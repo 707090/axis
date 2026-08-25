@@ -85,9 +85,6 @@ impl GameState {
         let mut stacks: BTreeMap<TerritoryId, UnitStacks> = BTreeMap::new();
         for (territory, territory_stacks) in &ruleset.setup.stacks {
             for stack in territory_stacks {
-                if stack.count() == 0 {
-                    continue;
-                }
                 // Carriers are unique per cargo load and must not merge.
                 if matches!(stack, UnitStack::Carrier(_)) {
                     stacks.entry(*territory).or_default().push(stack.clone());
@@ -293,9 +290,6 @@ impl GameState {
             eligible_attacker_submerge(ruleset, self.stacks_in(territory), self.current_power)?;
         validate_attacker_submerge(&eligible, selection, self.current_power)?;
         for stack in selection {
-            if stack.count() == 0 {
-                continue;
-            }
             self.move_stack_to_submerged(territory, stack.clone())?;
         }
         Ok(())
@@ -312,9 +306,6 @@ impl GameState {
             eligible_defender_submerge(ruleset, self.stacks_in(territory), self.current_power)?;
         validate_defender_submerge(&eligible, selection)?;
         for stack in selection {
-            if stack.count() == 0 {
-                continue;
-            }
             self.move_stack_to_submerged(territory, stack.clone())?;
         }
         Ok(())
@@ -342,9 +333,6 @@ impl GameState {
     ) -> Result<(), NextPhaseError> {
         let stacks = self.stacks.entry(territory).or_default();
         for stack in submerged {
-            if stack.count() == 0 {
-                continue;
-            }
             stacks.merge(stack);
         }
         Ok(())
@@ -469,9 +457,6 @@ impl GameState {
         )?;
         let territory = battle.territory;
         for stack in casualties {
-            if stack.count() == 0 {
-                continue;
-            }
             self.remove_matching(territory, stack)?;
         }
         if let Some(battle) = self.active_battle.as_mut() {
@@ -496,9 +481,6 @@ impl GameState {
         )?;
         let territory = battle.territory;
         for stack in casualties {
-            if stack.count() == 0 {
-                continue;
-            }
             self.remove_matching(territory, stack)?;
         }
         if let Some(battle) = self.active_battle.as_mut() {
@@ -613,10 +595,6 @@ impl GameState {
             if stack.power() != power {
                 continue;
             }
-            let count = stack.count();
-            if count == 0 {
-                continue;
-            }
             let unit = ruleset.unit_type(stack.unit_type()).map_err(catalog_err)?;
             if !domain_allowed_on(unit.domain, dest.kind()) {
                 return Err(NextPhaseError::InvalidRetreat(destination));
@@ -687,8 +665,10 @@ impl GameState {
                 remaining -= have;
                 stacks.remove(i);
             } else {
-                stacks[i] = (&stacks[i] - remaining)
-                    .map_err(|err| stack_err(territory, unit_type, err))?;
+                stacks.replace(
+                    i,
+                    (&stacks[i] - remaining).map_err(|err| stack_err(territory, unit_type, err))?,
+                );
                 remaining = 0;
             }
         }
@@ -854,13 +834,12 @@ impl GameState {
             });
         };
 
-        stacks[index] =
-            (&stacks[index] - count).map_err(|err| stack_err(territory, unit_type, err))?;
-        if stacks[index].count() == 0 {
-            stacks.remove(index);
-            if stacks.is_empty() {
-                self.stacks.remove(&territory);
-            }
+        stacks.replace(
+            index,
+            (&stacks[index] - count).map_err(|err| stack_err(territory, unit_type, err))?,
+        );
+        if stacks.is_empty() {
+            self.stacks.remove(&territory);
         }
         Ok(())
     }

@@ -219,23 +219,39 @@ impl Sub<u16> for &UnitStack {
     }
 }
 
-/// Unit stacks co-located in one place (territory, submerged zone, carrier cargo, …).
+/// Co-located unit stacks (territory, submerged zone, carrier cargo, …).
+///
+/// Every stored [`UnitStack`] has a non-zero [`UnitStack::count`]. Zero-count stacks are
+/// rejected on insertion and removed when an update would zero them out.
 #[derive(Clone, Debug, Eq, PartialEq, Default)]
 pub struct UnitStacks {
     inner: Vec<UnitStack>,
 }
 
 impl UnitStacks {
+    fn is_nonzero(stack: &UnitStack) -> bool {
+        stack.count() > 0
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
 
     pub fn from_vec(stacks: Vec<UnitStack>) -> Self {
-        Self { inner: stacks }
+        Self {
+            inner: stacks
+                .into_iter()
+                .filter(|stack| Self::is_nonzero(stack))
+                .collect(),
+        }
     }
 
     pub fn single(stack: UnitStack) -> Self {
-        Self::from_vec(vec![stack])
+        if Self::is_nonzero(&stack) {
+            Self::from_vec(vec![stack])
+        } else {
+            Self::new()
+        }
     }
 
     pub fn as_slice(&self) -> &[UnitStack] {
@@ -254,32 +270,48 @@ impl UnitStacks {
         self.inner.iter()
     }
 
+    // TODO: This gives the opportunity to mutate the stacks, which breaks our garuntee of no zero-count stacks.
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut UnitStack> {
         self.inner.iter_mut()
     }
 
     pub fn push(&mut self, stack: UnitStack) {
-        self.inner.push(stack);
+        if Self::is_nonzero(&stack) {
+            self.inner.push(stack);
+        }
     }
 
     pub fn remove(&mut self, index: usize) -> UnitStack {
         self.inner.remove(index)
     }
 
+    /// Assign `stack` at `index`, removing the slot if it would be zero-count.
+    pub fn replace(&mut self, index: usize, stack: UnitStack) {
+        if Self::is_nonzero(&stack) {
+            self.inner[index] = stack;
+        } else {
+            self.remove(index);
+        }
+    }
+
     /// Merge `incoming` into a compatible stack, or push it if none can absorb it.
     ///
     /// Compatible generics/aircraft are combined via [`Add`]. Carriers and other non-stackable
-    /// stacks always become their own entry.
+    /// stacks always become their own entry. Zero-count `incoming` is ignored.
     pub fn merge(&mut self, incoming: UnitStack) {
+        if !Self::is_nonzero(&incoming) {
+            return;
+        }
         for existing in self.inner.iter_mut() {
             match &*existing + &incoming {
                 Ok(merged) => {
+                    debug_assert!(Self::is_nonzero(&merged));
                     *existing = merged;
                     return;
                 }
                 Err(StackError::Incompatible | StackError::NonStackable) => {}
                 Err(StackError::Insufficient { .. }) => unreachable!(
-                    "You cannot have an insufficient stack when adding. This error is only for subtracting."
+                    "You cannot have an insufficient stack when merging. Those errors are only for subtracting."
                 ),
             }
         }
@@ -303,12 +335,6 @@ impl std::ops::Index<usize> for UnitStacks {
     }
 }
 
-impl std::ops::IndexMut<usize> for UnitStacks {
-    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-        &mut self.inner[index]
-    }
-}
-
 impl IntoIterator for UnitStacks {
     type Item = UnitStack;
     type IntoIter = std::vec::IntoIter<UnitStack>;
@@ -328,8 +354,8 @@ impl<'a> IntoIterator for &'a UnitStacks {
 }
 
 impl From<Vec<UnitStack>> for UnitStacks {
-    fn from(inner: Vec<UnitStack>) -> Self {
-        Self { inner }
+    fn from(stacks: Vec<UnitStack>) -> Self {
+        Self::from_vec(stacks)
     }
 }
 
@@ -459,5 +485,39 @@ mod tests {
         assert!(matches!(stacks[0], UnitStack::Carrier(_)));
         assert!(matches!(stacks[1], UnitStack::Generic(_)));
         assert_eq!(stacks[1].count(), 2);
+    }
+
+    #[test]
+    fn rejects_zero_count_on_push_and_merge() {
+        let mut stacks = UnitStacks::new();
+        stacks.push(UnitStack::new(0u16, 1u16, 0));
+        assert!(stacks.is_empty());
+        stacks.merge(UnitStack::new(0u16, 1u16, 0));
+        assert!(stacks.is_empty());
+    }
+
+    #[test]
+    fn from_vec_filters_zero_count_stacks() {
+        let stacks = UnitStacks::from_vec(vec![
+            UnitStack::new(0u16, 1u16, 2),
+            UnitStack::new(0u16, 1u16, 0),
+        ]);
+        assert_eq!(stacks.len(), 1);
+        assert_eq!(stacks[0].count(), 2);
+    }
+
+    #[test]
+    fn replace_removes_zero_count_stack() {
+        let mut stacks = UnitStacks::single(UnitStack::new(0u16, 1u16, 3));
+        stacks.replace(0, UnitStack::new(0u16, 1u16, 0));
+        assert!(stacks.is_empty());
+    }
+
+    #[test]
+    fn replace_updates_nonzero_stack() {
+        let mut stacks = UnitStacks::single(UnitStack::new(0u16, 1u16, 5));
+        stacks.replace(0, UnitStack::new(0u16, 1u16, 2));
+        assert_eq!(stacks.len(), 1);
+        assert_eq!(stacks[0].count(), 2);
     }
 }

@@ -94,9 +94,6 @@ pub fn side_has_asw(
         if on_attacker != is_attacker_side {
             continue;
         }
-        if stack.count() == 0 {
-            continue;
-        }
         let unit = ruleset.unit_type(stack.unit_type()).map_err(catalog_err)?;
         if unit.abilities.contains(&UnitAbility::AntiSubmarine) {
             return Ok(true);
@@ -133,9 +130,7 @@ pub fn eligible_attacker_submerge(
             continue;
         }
         let count = stack.count();
-        if count > 0 {
-            *out.entry(stack.unit_type()).or_insert(0) += count;
-        }
+        *out.entry(stack.unit_type()).or_insert(0) += count;
     }
     Ok(out)
 }
@@ -164,9 +159,7 @@ pub fn eligible_defender_submerge(
             continue;
         }
         let count = stack.count();
-        if count > 0 {
-            *out.entry((stack.power(), stack.unit_type())).or_insert(0) += count;
-        }
+        *out.entry((stack.power(), stack.unit_type())).or_insert(0) += count;
     }
     Ok(out)
 }
@@ -193,9 +186,6 @@ pub fn first_strike_stacks(
 ) -> Result<UnitStacks, NextPhaseError> {
     let mut out = UnitStacks::new();
     for stack in stacks {
-        if stack.count() == 0 {
-            continue;
-        }
         let unit = ruleset.unit_type(stack.unit_type()).map_err(catalog_err)?;
         if rolls_in_first_strike(unit, round) {
             out.push(stack.clone());
@@ -211,9 +201,6 @@ pub fn general_combat_stacks(
 ) -> Result<UnitStacks, NextPhaseError> {
     let mut out = UnitStacks::new();
     for stack in stacks {
-        if stack.count() == 0 {
-            continue;
-        }
         let unit = ruleset.unit_type(stack.unit_type()).map_err(catalog_err)?;
         if rolls_in_general(unit) {
             out.push(stack.clone());
@@ -318,9 +305,6 @@ pub fn validate_defender_casualties(
     // Availability check
     let mut needed: BTreeMap<(PowerId, UnitTypeId), u16> = BTreeMap::new();
     for stack in casualties {
-        if stack.count() == 0 {
-            continue;
-        }
         *needed
             .entry((stack.power(), stack.unit_type()))
             .or_insert(0) += stack.count();
@@ -361,9 +345,6 @@ pub fn validate_attacker_casualties(
     for stack in casualties {
         if stack.power() != attacker_power {
             return Err(NextPhaseError::BadCasualties);
-        }
-        if stack.count() == 0 {
-            continue;
         }
         *needed.entry(stack.unit_type()).or_insert(0) += stack.count();
     }
@@ -469,9 +450,6 @@ pub fn validate_attacker_submerge(
         if stack.power() != attacker_power {
             return Err(NextPhaseError::InvalidSubmerge);
         }
-        if stack.count() == 0 {
-            continue;
-        }
         *requested.entry(stack.unit_type()).or_insert(0) += stack.count();
     }
     for (unit_type, count) in &requested {
@@ -489,9 +467,6 @@ pub fn validate_defender_submerge(
 ) -> Result<(), NextPhaseError> {
     let mut requested: BTreeMap<(PowerId, UnitTypeId), u16> = BTreeMap::new();
     for stack in selection {
-        if stack.count() == 0 {
-            continue;
-        }
         *requested
             .entry((stack.power(), stack.unit_type()))
             .or_insert(0) += stack.count();
@@ -527,9 +502,7 @@ pub fn side_has_participating(
                 continue;
             }
         }
-        if stack.count() > 0 {
-            return Ok(true);
-        }
+        return Ok(true);
     }
     Ok(false)
 }
