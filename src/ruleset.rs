@@ -4,7 +4,7 @@ use std::fmt;
 use crate::board::Board;
 use crate::ids::{AllianceId, PowerId, TerritoryId, UnitTypeId};
 use crate::power::{Alliance, Power};
-use crate::setup::{Placement, StartingSetup};
+use crate::setup::{StartingSetup, UnitStack};
 use crate::territory::{Territory, TerritoryKind};
 use crate::unit::{UnitDomain, UnitType};
 
@@ -56,7 +56,7 @@ pub enum ValidateError {
         territory: TerritoryId,
         kind: TerritoryKind,
     },
-    ZeroPlacementCount(Placement),
+    ZeroStackCount(UnitStack),
 }
 
 impl fmt::Display for ValidateError {
@@ -66,7 +66,10 @@ impl fmt::Display for ValidateError {
                 write!(f, "duplicate {kind} name `{name}`")
             }
             ValidateError::UnknownAlliance { power, alliance } => {
-                write!(f, "power `{power}` references unknown alliance `{alliance}`")
+                write!(
+                    f,
+                    "power `{power}` references unknown alliance `{alliance}`"
+                )
             }
             ValidateError::UnknownOriginalOwner { territory, power } => {
                 write!(
@@ -96,11 +99,13 @@ impl fmt::Display for ValidateError {
                     "{domain:?} unit `{unit_type}` cannot be placed on {kind:?} territory `{territory}`"
                 )
             }
-            ValidateError::ZeroPlacementCount(placement) => {
+            ValidateError::ZeroStackCount(stack) => {
                 write!(
                     f,
-                    "placement of `{}` for `{}` in `{}` has count 0",
-                    placement.unit_type, placement.power, placement.territory
+                    "stack of `{}` for `{}` in `{}` has count 0",
+                    stack.unit_type(),
+                    stack.power(),
+                    stack.territory()
                 )
             }
         }
@@ -127,7 +132,7 @@ impl Ruleset {
         unit_types: Vec<UnitType>,
         territories: Vec<Territory>,
         edges: E,
-        placements: Vec<Placement>,
+        stacks: Vec<UnitStack>,
     ) -> Result<Self, Vec<ValidateError>>
     where
         E: IntoIterator<Item = (A, B)>,
@@ -167,7 +172,7 @@ impl Ruleset {
             powers,
             unit_types,
             board: Board::new(territories, edges),
-            setup: StartingSetup::new(placements),
+            setup: StartingSetup::new(stacks),
         };
 
         errors.extend(ruleset.reference_errors());
@@ -264,26 +269,26 @@ impl Ruleset {
             }
         }
 
-        for placement in &self.setup.placements {
-            if placement.count == 0 {
-                errors.push(ValidateError::ZeroPlacementCount(*placement));
+        for stack in &self.setup.stacks {
+            if stack.count() == 0 {
+                errors.push(ValidateError::ZeroStackCount(stack.clone()));
             }
-            if !self.has_power(placement.power) {
-                errors.push(ValidateError::UnknownPower(placement.power));
+            if !self.has_power(stack.power()) {
+                errors.push(ValidateError::UnknownPower(stack.power()));
             }
-            let Some(unit) = self.unit_type(placement.unit_type) else {
-                errors.push(ValidateError::UnknownUnitType(placement.unit_type));
+            let Some(unit) = self.unit_type(stack.unit_type()) else {
+                errors.push(ValidateError::UnknownUnitType(stack.unit_type()));
                 continue;
             };
-            let Some(territory) = self.board.territory(placement.territory) else {
-                errors.push(ValidateError::UnknownTerritory(placement.territory));
+            let Some(territory) = self.board.territory(stack.territory()) else {
+                errors.push(ValidateError::UnknownTerritory(stack.territory()));
                 continue;
             };
             if !domain_allowed_on(unit.domain, territory.kind()) {
                 errors.push(ValidateError::DomainMismatch {
-                    unit_type: placement.unit_type,
+                    unit_type: stack.unit_type(),
                     domain: unit.domain,
-                    territory: placement.territory,
+                    territory: stack.territory(),
                     kind: territory.kind(),
                 });
             }
@@ -340,15 +345,12 @@ impl Ruleset {
                 Territory::land("Westland", 2, BLUE),
                 Territory::sea("Narrow Sea"),
             ],
+            vec![(EASTLAND, NARROW_SEA), (WESTLAND, NARROW_SEA)],
             vec![
-                (EASTLAND, NARROW_SEA),
-                (WESTLAND, NARROW_SEA),
-            ],
-            vec![
-                Placement::new(EASTLAND, RED, INFANTRY, 3),
-                Placement::new(EASTLAND, RED, FIGHTER, 1),
-                Placement::new(WESTLAND, BLUE, INFANTRY, 2),
-                Placement::new(NARROW_SEA, BLUE, TRANSPORT, 1),
+                UnitStack::new(EASTLAND, RED, INFANTRY, 3),
+                UnitStack::new(EASTLAND, RED, FIGHTER, 1),
+                UnitStack::new(WESTLAND, BLUE, INFANTRY, 2),
+                UnitStack::new(NARROW_SEA, BLUE, TRANSPORT, 1),
             ],
         )
         .expect("example ruleset must be valid")
@@ -511,7 +513,7 @@ mod tests {
                 Territory::sea("Sea Zone 1"),
             ],
             Vec::<(u16, u16)>::new(),
-            vec![Placement::new(SEA, RED, INFANTRY, 1)],
+            vec![UnitStack::new(SEA, RED, INFANTRY, 1)],
         )
         .unwrap_err();
         assert!(
@@ -530,7 +532,7 @@ mod tests {
             vec![transport()],
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
-            vec![Placement::new(HOME, RED, TRANSPORT, 1)],
+            vec![UnitStack::new(HOME, RED, TRANSPORT, 1)],
         )
         .unwrap_err();
         assert!(
@@ -553,8 +555,8 @@ mod tests {
             ],
             vec![(HOME, SEA)],
             vec![
-                Placement::new(HOME, RED, FIGHTER, 1),
-                Placement::new(SEA, RED, FIGHTER, 1),
+                UnitStack::new(HOME, RED, FIGHTER, 1),
+                UnitStack::new(SEA, RED, FIGHTER, 1),
             ],
         )
         .expect("air units may start on land or sea");
@@ -566,10 +568,7 @@ mod tests {
         let errors = Ruleset::from_catalogs(
             "bad",
             vec![Alliance::new("Axis")],
-            vec![
-                Power::new("Red", AXIS, 0),
-                Power::new("Red", AXIS, 0),
-            ],
+            vec![Power::new("Red", AXIS, 0), Power::new("Red", AXIS, 0)],
             vec![infantry()],
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
@@ -612,13 +611,17 @@ mod tests {
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
             vec![
-                Placement::new(HOME, 9u16, INFANTRY, 1),
-                Placement::new(HOME, RED, 9u16, 1),
-                Placement::new(9u16, RED, INFANTRY, 1),
+                UnitStack::new(HOME, 9u16, INFANTRY, 1),
+                UnitStack::new(HOME, RED, 9u16, 1),
+                UnitStack::new(9u16, RED, INFANTRY, 1),
             ],
         )
         .unwrap_err();
-        assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownPower(_))));
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::UnknownPower(_)))
+        );
         assert!(
             errors
                 .iter()

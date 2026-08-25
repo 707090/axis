@@ -43,9 +43,7 @@ impl Territory {
     }
 
     pub fn sea(name: impl Into<String>) -> Self {
-        Self::Sea {
-            name: name.into(),
-        }
+        Self::Sea { name: name.into() }
     }
 
     pub fn name(&self) -> &str {
