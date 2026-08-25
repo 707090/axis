@@ -1,3 +1,9 @@
+use std::fmt;
+
+use crate::ids::{TerritoryId, UnitTypeId};
+use crate::territory::Territory;
+use crate::unit::UnitType;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum TurnPhase {
     Purchase,
@@ -19,6 +25,194 @@ impl TurnPhase {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnitMove {
+    /// Full route including origin and destination: `[start, …, end]`.
+    pub path: Vec<TerritoryId>,
+    pub unit_type: UnitTypeId,
+    pub count: u16,
+}
+
+impl UnitMove {
+    pub fn new(
+        path: impl IntoIterator<Item = impl Into<TerritoryId>>,
+        unit_type: impl Into<UnitTypeId>,
+        count: u16,
+    ) -> Self {
+        Self {
+            path: path.into_iter().map(Into::into).collect(),
+            unit_type: unit_type.into(),
+            count,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct UnitMovement {
+    pub moves: Vec<UnitMove>,
+}
+
+impl UnitMovement {
+    pub fn new(moves: Vec<UnitMove>) -> Self {
+        Self { moves }
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PurchaseAction {
+    pub orders: Vec<(UnitTypeId, u16)>,
+}
+
+impl PurchaseAction {
+    pub fn new(orders: Vec<(UnitTypeId, u16)>) -> Self {
+        Self { orders }
+    }
+}
+
+/// Stub until combat resolution exists.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ConductCombatAction;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct MobilizationAction {
+    pub placements: Vec<(UnitTypeId, TerritoryId, u16)>,
+}
+
+impl MobilizationAction {
+    pub fn new(placements: Vec<(UnitTypeId, TerritoryId, u16)>) -> Self {
+        Self { placements }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PhaseAction {
+    Purchase(PurchaseAction),
+    CombatMove(UnitMovement),
+    ConductCombat(ConductCombatAction),
+    NoncombatMove(UnitMovement),
+    Mobilization(MobilizationAction),
+}
+
+impl PhaseAction {
+    pub fn phase(&self) -> TurnPhase {
+        match self {
+            Self::Purchase(_) => TurnPhase::Purchase,
+            Self::CombatMove(_) => TurnPhase::CombatMove,
+            Self::ConductCombat(_) => TurnPhase::ConductCombat,
+            Self::NoncombatMove(_) => TurnPhase::NoncombatMove,
+            Self::Mobilization(_) => TurnPhase::Mobilization,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum NextPhaseError {
+    WrongPhase {
+        expected: TurnPhase,
+        got: TurnPhase,
+    },
+    UnknownUnitType(UnitTypeId),
+    CostOverflow {
+        unit: UnitType,
+        count: u16,
+    },
+    InsufficientIpc {
+        need: u16,
+        have: u16,
+    },
+    UnknownTerritory(TerritoryId),
+    DomainMismatch {
+        unit: UnitType,
+        territory: Territory,
+    },
+    UnownedPlacement(TerritoryId),
+    PurchaseMismatch,
+    InsufficientUnits {
+        territory: TerritoryId,
+        unit_type: UnitTypeId,
+        need: u16,
+        have: u16,
+    },
+    InvalidPath,
+    NotAdjacent {
+        from: TerritoryId,
+        to: TerritoryId,
+    },
+    ExceedsMovement {
+        unit_move: UnitMove,
+        movement_limit: u8,
+    },
+    NonGenericStack,
+    PathTooLong(UnitMove),
+}
+
+impl fmt::Display for NextPhaseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::WrongPhase { expected, got } => {
+                write!(f, "wrong phase action: expected {expected:?}, got {got:?}")
+            }
+            Self::UnknownUnitType(id) => write!(f, "unknown unit type `{id}`"),
+            Self::CostOverflow { unit, count } => {
+                write!(
+                    f,
+                    "cost overflow for unit `{0}`: {count}. Total cost for units is too high",
+                    unit.name
+                )
+            }
+            Self::InsufficientIpc { need, have } => {
+                write!(f, "insufficient IPC: need {need}, have {have}")
+            }
+            Self::UnknownTerritory(id) => write!(f, "unknown territory `{id}`"),
+            Self::DomainMismatch { unit, territory } => write!(
+                f,
+                "unit `{0}` cannot occupy territory `{1}` due to domain mismatch",
+                unit.name,
+                territory.name()
+            ),
+            Self::UnownedPlacement(id) => {
+                write!(f, "cannot place on unowned or foreign territory `{id}`")
+            }
+            Self::PurchaseMismatch => {
+                write!(f, "placements do not match pending purchases")
+            }
+            Self::InsufficientUnits {
+                territory,
+                unit_type,
+                need,
+                have,
+            } => write!(
+                f,
+                "insufficient `{unit_type}` in `{territory}`: need {need}, have {have}"
+            ),
+            Self::InvalidPath => write!(f, "invalid movement path"),
+            Self::NotAdjacent { from, to } => {
+                write!(f, "territories `{from}` and `{to}` are not adjacent")
+            }
+            Self::ExceedsMovement {
+                unit_move,
+                movement_limit,
+            } => write!(
+                f,
+                "unit `{0}` path has {1} hops but movement limit is {movement_limit}",
+                unit_move.unit_type,
+                unit_move.path.len() - 1
+            ),
+            Self::NonGenericStack => {
+                write!(f, "only generic stacks can move in this phase")
+            }
+            Self::PathTooLong(unit_move) => write!(
+                f,
+                "movement path of length {1} is too long for unit `{0}`",
+                unit_move.unit_type,
+                unit_move.path.len() - 1
+            ),
+        }
+    }
+}
+
+impl std::error::Error for NextPhaseError {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -35,5 +229,29 @@ mod tests {
         assert_eq!(phase.next(), TurnPhase::Mobilization);
         phase = phase.next();
         assert_eq!(phase.next(), TurnPhase::Purchase);
+    }
+
+    #[test]
+    fn phase_action_maps_to_turn_phase() {
+        assert_eq!(
+            PhaseAction::Purchase(PurchaseAction::default()).phase(),
+            TurnPhase::Purchase
+        );
+        assert_eq!(
+            PhaseAction::CombatMove(UnitMovement::default()).phase(),
+            TurnPhase::CombatMove
+        );
+        assert_eq!(
+            PhaseAction::ConductCombat(ConductCombatAction).phase(),
+            TurnPhase::ConductCombat
+        );
+        assert_eq!(
+            PhaseAction::NoncombatMove(UnitMovement::default()).phase(),
+            TurnPhase::NoncombatMove
+        );
+        assert_eq!(
+            PhaseAction::Mobilization(MobilizationAction::default()).phase(),
+            TurnPhase::Mobilization
+        );
     }
 }

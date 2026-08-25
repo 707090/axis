@@ -15,5 +15,8 @@ pub use ruleset::{CatalogKind, Ruleset, ValidateError};
 pub use setup::{AircraftStack, CarrierStack, GenericStack, StartingSetup, UnitStack};
 pub use state::GameState;
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
-pub use turn::TurnPhase;
+pub use turn::{
+    ConductCombatAction, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction,
+    TurnPhase, UnitMove, UnitMovement,
+};
 pub use unit::{CombatStats, UnitAbility, UnitDomain, UnitType};

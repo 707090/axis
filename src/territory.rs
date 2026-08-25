@@ -19,7 +19,7 @@ pub enum TerritoryTrait {
 pub enum Territory {
     Land {
         name: String,
-        ipc_value: u8,
+        ipc_value: u16,
         original_owner: Option<PowerId>,
         traits: BTreeSet<TerritoryTrait>,
     },
@@ -31,7 +31,7 @@ pub enum Territory {
 impl Territory {
     pub fn land(
         name: impl Into<String>,
-        ipc_value: u8,
+        ipc_value: u16,
         original_owner: impl Into<PowerId>,
     ) -> Self {
         Self::Land {
@@ -63,6 +63,13 @@ impl Territory {
         match self {
             Self::Land { original_owner, .. } => *original_owner,
             Self::Sea { .. } => None,
+        }
+    }
+
+    pub fn ipc_value(&self) -> u16 {
+        match self {
+            Self::Land { ipc_value, .. } => *ipc_value,
+            Self::Sea { .. } => 0u16,
         }
     }
 

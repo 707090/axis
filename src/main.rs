@@ -1,4 +1,7 @@
-use axis::{GameState, Ruleset, Territory};
+use axis::{
+    ConductCombatAction, GameState, MobilizationAction, PhaseAction, PowerId, PurchaseAction,
+    Ruleset, Territory, TerritoryId, UnitMovement, UnitTypeId,
+};
 
 fn main() {
     let ruleset = Ruleset::example_tiny();
@@ -29,16 +32,60 @@ fn main() {
         }
     }
 
-    let state = GameState::from_ruleset(&ruleset);
+    let mut state = GameState::from_ruleset(&ruleset);
     println!(
-        "Game: current power {} phase={:?} IPC={}",
+        "Start: power {} phase={:?} IPC={}",
         state.current_power,
         state.phase,
         state.ipc_of(state.current_power)
     );
-    for (id, power) in ruleset.iter_powers() {
-        println!("  power [{id}] {} ipc={}", power.name, state.ipc_of(id));
-    }
+
+    const INFANTRY: u16 = 0;
+    const EASTLAND: u16 = 0;
+
+    state
+        .next_phase(
+            &ruleset,
+            PhaseAction::Purchase(PurchaseAction::new(vec![(UnitTypeId::new(INFANTRY), 2)])),
+        )
+        .expect("purchase");
+    println!(
+        "After purchase: phase={:?} IPC={} pending={:?}",
+        state.phase,
+        state.ipc_of(state.current_power),
+        state.pending_purchases
+    );
+
+    state
+        .next_phase(&ruleset, PhaseAction::CombatMove(UnitMovement::default()))
+        .expect("combat move");
+    state
+        .next_phase(&ruleset, PhaseAction::ConductCombat(ConductCombatAction))
+        .expect("combat");
+    state
+        .next_phase(
+            &ruleset,
+            PhaseAction::NoncombatMove(UnitMovement::default()),
+        )
+        .expect("noncombat move");
+    state
+        .next_phase(
+            &ruleset,
+            PhaseAction::Mobilization(MobilizationAction::new(vec![(
+                UnitTypeId::new(INFANTRY),
+                TerritoryId::new(EASTLAND),
+                2,
+            )])),
+        )
+        .expect("mobilization");
+
+    println!(
+        "After Red turn: power {} phase={:?} Red IPC={} Blue IPC={}",
+        state.current_power,
+        state.phase,
+        state.ipc_of(PowerId::new(0)),
+        state.ipc_of(PowerId::new(1))
+    );
     for (id, territory) in ruleset.board.iter() {
         let owner = state
             .owner(id)

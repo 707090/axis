@@ -6,7 +6,7 @@ use crate::ids::{AllianceId, PowerId, TerritoryId, UnitTypeId};
 use crate::power::{Alliance, Power};
 use crate::setup::{StartingSetup, UnitStack};
 use crate::territory::{Territory, TerritoryKind};
-use crate::unit::{UnitDomain, UnitType};
+use crate::unit::{UnitDomain, UnitType, domain_allowed_on};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CatalogKind {
@@ -30,6 +30,9 @@ impl fmt::Display for CatalogKind {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ValidateError {
+    NoValues {
+        kind: CatalogKind,
+    },
     DuplicateName {
         kind: CatalogKind,
         name: String,
@@ -62,6 +65,9 @@ pub enum ValidateError {
 impl fmt::Display for ValidateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            ValidateError::NoValues { kind } => {
+                write!(f, "no {kind} values provided")
+            }
             ValidateError::DuplicateName { kind, name } => {
                 write!(f, "duplicate {kind} name `{name}`")
             }
@@ -144,6 +150,26 @@ impl Ruleset {
             .into_iter()
             .map(|(a, b)| (a.into(), b.into()))
             .collect();
+        if alliances.is_empty() {
+            errors.push(ValidateError::NoValues {
+                kind: CatalogKind::Alliance,
+            });
+        }
+        if powers.is_empty() {
+            errors.push(ValidateError::NoValues {
+                kind: CatalogKind::Power,
+            });
+        }
+        if unit_types.is_empty() {
+            errors.push(ValidateError::NoValues {
+                kind: CatalogKind::UnitType,
+            });
+        }
+        if territories.is_empty() {
+            errors.push(ValidateError::NoValues {
+                kind: CatalogKind::Territory,
+            });
+        }
         check_unique_names(
             CatalogKind::Alliance,
             alliances.iter().map(|alliance| alliance.name.as_str()),
@@ -185,6 +211,26 @@ impl Ruleset {
 
     pub fn validate(&self) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();
+        if self.alliances.is_empty() {
+            errors.push(ValidateError::NoValues {
+                kind: CatalogKind::Alliance,
+            });
+        }
+        if self.powers.is_empty() {
+            errors.push(ValidateError::NoValues {
+                kind: CatalogKind::Power,
+            });
+        }
+        if self.unit_types.is_empty() {
+            errors.push(ValidateError::NoValues {
+                kind: CatalogKind::UnitType,
+            });
+        }
+        if self.board.territories.is_empty() {
+            errors.push(ValidateError::NoValues {
+                kind: CatalogKind::Territory,
+            });
+        }
         check_unique_names(
             CatalogKind::Alliance,
             self.alliances.iter().map(|alliance| alliance.name.as_str()),
@@ -357,15 +403,6 @@ impl Ruleset {
     }
 }
 
-fn domain_allowed_on(domain: UnitDomain, kind: TerritoryKind) -> bool {
-    match (domain, kind) {
-        (UnitDomain::Land, TerritoryKind::Land) => true,
-        (UnitDomain::Sea, TerritoryKind::Sea) => true,
-        (UnitDomain::Air, _) => true,
-        _ => false,
-    }
-}
-
 fn edge_errors(territory_count: usize, edges: &[(TerritoryId, TerritoryId)]) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     let mut seen = BTreeSet::new();
@@ -456,6 +493,25 @@ mod tests {
             panic!("eastland should be land");
         };
         assert!(traits.contains(&TerritoryTrait::VictoryCity));
+    }
+
+    #[test]
+    fn rejects_no_values() {
+        let errors = Ruleset::from_catalogs(
+            "bad",
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            Vec::<(u16, u16)>::new(),
+            vec![],
+        )
+        .unwrap_err();
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::NoValues { .. }))
+        );
     }
 
     #[test]

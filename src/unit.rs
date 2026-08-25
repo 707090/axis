@@ -1,10 +1,21 @@
 use std::collections::BTreeSet;
 
+use crate::territory::TerritoryKind;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum UnitDomain {
     Land,
     Air,
     Sea,
+}
+
+pub fn domain_allowed_on(domain: UnitDomain, kind: TerritoryKind) -> bool {
+    match (domain, kind) {
+        (UnitDomain::Land, TerritoryKind::Land) => true,
+        (UnitDomain::Sea, TerritoryKind::Sea) => true,
+        (UnitDomain::Air, _) => true,
+        _ => false,
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

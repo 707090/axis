@@ -15,14 +15,14 @@ impl Alliance {
 pub struct Power {
     pub name: String,
     pub alliance: AllianceId,
-    pub starting_ipc: u32,
+    pub starting_ipc: u16,
 }
 
 impl Power {
     pub fn new(
         name: impl Into<String>,
         alliance: impl Into<AllianceId>,
-        starting_ipc: u32,
+        starting_ipc: u16,
     ) -> Self {
         Self {
             name: name.into(),
