@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::ids::{TerritoryId, UnitTypeId};
+use crate::ids::{PowerId, TerritoryId, UnitTypeId};
 use crate::territory::Territory;
 use crate::unit::UnitType;
 
@@ -8,21 +8,47 @@ use crate::unit::UnitType;
 pub enum TurnPhase {
     Purchase,
     CombatMove,
-    ConductCombat,
+    CombatSelectBattle,
+    CombatInBattle(TerritoryId),
     NoncombatMove,
     Mobilization,
 }
 
-impl TurnPhase {
-    pub fn next(self) -> Self {
-        match self {
-            Self::Purchase => Self::CombatMove,
-            Self::CombatMove => Self::ConductCombat,
-            Self::ConductCombat => Self::NoncombatMove,
-            Self::NoncombatMove => Self::Mobilization,
-            Self::Mobilization => Self::Purchase,
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub enum BattleKind {
+    Amphibious,
+    StrategicBombing,
+    Regular,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct PendingBattle {
+    pub territory: TerritoryId,
+    pub kind: BattleKind,
+}
+
+impl PendingBattle {
+    pub fn new(territory: impl Into<TerritoryId>, kind: BattleKind) -> Self {
+        Self {
+            territory: territory.into(),
+            kind,
         }
     }
+}
+
+/// Amphibious assaults must be chosen before strategic bombing or regular battles.
+pub fn check_battle_order(
+    pending: &[PendingBattle],
+    chosen: &PendingBattle,
+) -> Result<(), NextPhaseError> {
+    let amphibious_pending = pending.iter().any(|b| b.kind == BattleKind::Amphibious);
+    if amphibious_pending && chosen.kind != BattleKind::Amphibious {
+        return Err(NextPhaseError::AmphibiousMustResolveFirst {
+            territory: chosen.territory,
+            kind: chosen.kind,
+        });
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -69,10 +95,6 @@ impl PurchaseAction {
     }
 }
 
-/// Stub until combat resolution exists.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct ConductCombatAction;
-
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MobilizationAction {
     pub placements: Vec<(UnitTypeId, TerritoryId, u16)>,
@@ -88,7 +110,7 @@ impl MobilizationAction {
 pub enum PhaseAction {
     Purchase(PurchaseAction),
     CombatMove(UnitMovement),
-    ConductCombat(ConductCombatAction),
+    ResolveCombat(TerritoryId),
     NoncombatMove(UnitMovement),
     Mobilization(MobilizationAction),
 }
@@ -98,7 +120,7 @@ impl PhaseAction {
         match self {
             Self::Purchase(_) => TurnPhase::Purchase,
             Self::CombatMove(_) => TurnPhase::CombatMove,
-            Self::ConductCombat(_) => TurnPhase::ConductCombat,
+            Self::ResolveCombat(_) => TurnPhase::CombatSelectBattle,
             Self::NoncombatMove(_) => TurnPhase::NoncombatMove,
             Self::Mobilization(_) => TurnPhase::Mobilization,
         }
@@ -144,6 +166,12 @@ pub enum NextPhaseError {
     },
     NonGenericStack,
     PathTooLong(UnitMove),
+    NotContested(TerritoryId),
+    AmphibiousMustResolveFirst {
+        territory: TerritoryId,
+        kind: BattleKind,
+    },
+    UnknownPower(PowerId),
 }
 
 impl fmt::Display for NextPhaseError {
@@ -207,6 +235,14 @@ impl fmt::Display for NextPhaseError {
                 unit_move.unit_type,
                 unit_move.path.len() - 1
             ),
+            Self::NotContested(territory) => {
+                write!(f, "territory `{territory}` is not a pending battle")
+            }
+            Self::AmphibiousMustResolveFirst { territory, kind } => write!(
+                f,
+                "cannot resolve {kind:?} battle in `{territory}` while amphibious assaults remain"
+            ),
+            Self::UnknownPower(id) => write!(f, "unknown power `{id}`"),
         }
     }
 }
@@ -216,20 +252,6 @@ impl std::error::Error for NextPhaseError {}
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn cycles_through_five_phases() {
-        let mut phase = TurnPhase::Purchase;
-        assert_eq!(phase.next(), TurnPhase::CombatMove);
-        phase = phase.next();
-        assert_eq!(phase.next(), TurnPhase::ConductCombat);
-        phase = phase.next();
-        assert_eq!(phase.next(), TurnPhase::NoncombatMove);
-        phase = phase.next();
-        assert_eq!(phase.next(), TurnPhase::Mobilization);
-        phase = phase.next();
-        assert_eq!(phase.next(), TurnPhase::Purchase);
-    }
 
     #[test]
     fn phase_action_maps_to_turn_phase() {
@@ -242,8 +264,8 @@ mod tests {
             TurnPhase::CombatMove
         );
         assert_eq!(
-            PhaseAction::ConductCombat(ConductCombatAction).phase(),
-            TurnPhase::ConductCombat
+            PhaseAction::ResolveCombat(TerritoryId::new(0)).phase(),
+            TurnPhase::CombatSelectBattle
         );
         assert_eq!(
             PhaseAction::NoncombatMove(UnitMovement::default()).phase(),
@@ -253,5 +275,39 @@ mod tests {
             PhaseAction::Mobilization(MobilizationAction::default()).phase(),
             TurnPhase::Mobilization
         );
+    }
+
+    #[test]
+    fn amphibious_must_resolve_before_regular_and_strategic_bombing() {
+        let pending = vec![
+            PendingBattle::new(0u16, BattleKind::Amphibious),
+            PendingBattle::new(1u16, BattleKind::Regular),
+            PendingBattle::new(2u16, BattleKind::StrategicBombing),
+        ];
+        assert!(check_battle_order(&pending, &pending[0]).is_ok());
+        assert_eq!(
+            check_battle_order(&pending, &pending[1]).unwrap_err(),
+            NextPhaseError::AmphibiousMustResolveFirst {
+                territory: TerritoryId::new(1),
+                kind: BattleKind::Regular,
+            }
+        );
+        assert_eq!(
+            check_battle_order(&pending, &pending[2]).unwrap_err(),
+            NextPhaseError::AmphibiousMustResolveFirst {
+                territory: TerritoryId::new(2),
+                kind: BattleKind::StrategicBombing,
+            }
+        );
+    }
+
+    #[test]
+    fn strategic_bombing_allowed_when_no_amphibious_pending() {
+        let pending = vec![
+            PendingBattle::new(1u16, BattleKind::Regular),
+            PendingBattle::new(2u16, BattleKind::StrategicBombing),
+        ];
+        assert!(check_battle_order(&pending, &pending[0]).is_ok());
+        assert!(check_battle_order(&pending, &pending[1]).is_ok());
     }
 }

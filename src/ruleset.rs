@@ -41,6 +41,7 @@ pub enum ValidateError {
         power: PowerId,
         alliance: AllianceId,
     },
+    UnknownAllianceId(AllianceId),
     UnknownOriginalOwner {
         territory: TerritoryId,
         power: PowerId,
@@ -77,6 +78,7 @@ impl fmt::Display for ValidateError {
                     "power `{power}` references unknown alliance `{alliance}`"
                 )
             }
+            ValidateError::UnknownAllianceId(id) => write!(f, "unknown alliance `{id}`"),
             ValidateError::UnknownOriginalOwner { territory, power } => {
                 write!(
                     f,
@@ -280,16 +282,36 @@ impl Ruleset {
             .map(|(index, unit)| (UnitTypeId::from_index(index), unit))
     }
 
+    pub fn alliance(&self, id: AllianceId) -> Result<&Alliance, ValidateError> {
+        self.alliances
+            .get(id.as_usize())
+            .ok_or(ValidateError::UnknownAllianceId(id))
+    }
+
+    pub fn power(&self, id: PowerId) -> Result<&Power, ValidateError> {
+        self.powers
+            .get(id.as_usize())
+            .ok_or(ValidateError::UnknownPower(id))
+    }
+
+    pub fn unit_type(&self, id: UnitTypeId) -> Result<&UnitType, ValidateError> {
+        self.unit_types
+            .get(id.as_usize())
+            .ok_or(ValidateError::UnknownUnitType(id))
+    }
+
+    pub fn territory(&self, id: TerritoryId) -> Result<&Territory, ValidateError> {
+        self.board
+            .territory(id)
+            .ok_or(ValidateError::UnknownTerritory(id))
+    }
+
     fn has_alliance(&self, id: AllianceId) -> bool {
-        id.as_usize() < self.alliances.len()
+        self.alliance(id).is_ok()
     }
 
     fn has_power(&self, id: PowerId) -> bool {
-        id.as_usize() < self.powers.len()
-    }
-
-    fn unit_type(&self, id: UnitTypeId) -> Option<&UnitType> {
-        self.unit_types.get(id.as_usize())
+        self.power(id).is_ok()
     }
 
     fn reference_errors(&self) -> Vec<ValidateError> {
@@ -322,11 +344,11 @@ impl Ruleset {
             if !self.has_power(stack.power()) {
                 errors.push(ValidateError::UnknownPower(stack.power()));
             }
-            let Some(unit) = self.unit_type(stack.unit_type()) else {
+            let Ok(unit) = self.unit_type(stack.unit_type()) else {
                 errors.push(ValidateError::UnknownUnitType(stack.unit_type()));
                 continue;
             };
-            let Some(territory) = self.board.territory(stack.territory()) else {
+            let Ok(territory) = self.territory(stack.territory()) else {
                 errors.push(ValidateError::UnknownTerritory(stack.territory()));
                 continue;
             };

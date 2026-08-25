@@ -1,6 +1,6 @@
 use axis::{
-    ConductCombatAction, Game, MobilizationAction, PhaseAction, PowerId, PurchaseAction, Ruleset,
-    Territory, TerritoryId, UnitMovement, UnitTypeId,
+    Game, MobilizationAction, PhaseAction, PowerId, PurchaseAction, Ruleset, Territory,
+    TerritoryId, UnitMovement, UnitTypeId,
 };
 
 fn main() {
@@ -58,8 +58,6 @@ fn main() {
 
     game.play(PhaseAction::CombatMove(UnitMovement::default()))
         .expect("combat move");
-    game.play(PhaseAction::ConductCombat(ConductCombatAction))
-        .expect("combat");
     game.play(PhaseAction::NoncombatMove(UnitMovement::default()))
         .expect("noncombat move");
     game.play(PhaseAction::Mobilization(MobilizationAction::new(vec![(

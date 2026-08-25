@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
 
 use crate::ids::{PowerId, TerritoryId, UnitTypeId};
-use crate::ruleset::Ruleset;
+use crate::power::Power;
+use crate::ruleset::{Ruleset, ValidateError};
 use crate::setup::UnitStack;
 use crate::territory::TerritoryKind;
 use crate::turn::{
-    MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, TurnPhase, UnitMovement,
+    BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction, PurchaseAction,
+    TurnPhase, UnitMovement, check_battle_order,
 };
 use crate::unit::{UnitDomain, domain_allowed_on};
 
@@ -14,6 +16,15 @@ fn stack_kind(stack: &UnitStack) -> u8 {
         UnitStack::Generic(_) => 0,
         UnitStack::Carrier(_) => 1,
         UnitStack::Aircraft(_) => 2,
+    }
+}
+
+fn catalog_err(err: ValidateError) -> NextPhaseError {
+    match err {
+        ValidateError::UnknownPower(id) => NextPhaseError::UnknownPower(id),
+        ValidateError::UnknownUnitType(id) => NextPhaseError::UnknownUnitType(id),
+        ValidateError::UnknownTerritory(id) => NextPhaseError::UnknownTerritory(id),
+        other => unreachable!("unexpected catalog lookup error: {other}"),
     }
 }
 
@@ -84,6 +95,48 @@ impl GameState {
         self.ipc.get(power.as_usize()).copied().unwrap_or(0u16)
     }
 
+    pub fn is_hostile(&self, a: &Power, b: &Power) -> bool {
+        a.alliance != b.alliance
+    }
+
+    /// Contested territories for the current power, derived from live stacks.
+    pub fn pending_battles(
+        &self,
+        ruleset: &Ruleset,
+    ) -> Result<Vec<PendingBattle>, NextPhaseError> {
+        let current = ruleset.power(self.current_power).map_err(catalog_err)?;
+        let mut battles = Vec::new();
+        for (territory, _) in ruleset.board.iter() {
+            if !self.is_contested(ruleset, current, territory)? {
+                continue;
+            }
+            battles.push(PendingBattle::new(territory, BattleKind::Regular));
+        }
+        Ok(battles)
+    }
+
+    fn is_contested(
+        &self,
+        ruleset: &Ruleset,
+        current: &Power,
+        territory: TerritoryId,
+    ) -> Result<bool, NextPhaseError> {
+        let current_id = self.current_power;
+        let mut has_friendly = false;
+        let mut has_hostile = false;
+        for stack in self.stacks_in(territory) {
+            if stack.power() == current_id {
+                has_friendly = true;
+            } else {
+                let other = ruleset.power(stack.power()).map_err(catalog_err)?;
+                if self.is_hostile(current, other) {
+                    has_hostile = true;
+                }
+            }
+        }
+        Ok(has_friendly && has_hostile)
+    }
+
     pub fn next_phase(
         &mut self,
         ruleset: &Ruleset,
@@ -99,15 +152,38 @@ impl GameState {
         let leaving_mobilization = self.phase == TurnPhase::Mobilization;
 
         match action {
-            PhaseAction::Purchase(action) => self.apply_purchase(ruleset, action)?,
-            PhaseAction::CombatMove(movement) | PhaseAction::NoncombatMove(movement) => {
-                self.apply_movement(ruleset, &movement)?;
+            PhaseAction::Purchase(action) => {
+                self.apply_purchase(ruleset, action)?;
+                self.phase = TurnPhase::CombatMove;
             }
-            PhaseAction::ConductCombat(_) => {}
-            PhaseAction::Mobilization(action) => self.apply_mobilization(ruleset, action)?,
+            PhaseAction::CombatMove(movement) => {
+                self.apply_movement(ruleset, &movement)?;
+                if self.pending_battles(ruleset)?.is_empty() {
+                    self.phase = TurnPhase::NoncombatMove;
+                } else {
+                    self.phase = TurnPhase::CombatSelectBattle;
+                }
+            }
+            PhaseAction::ResolveCombat(territory) => {
+                let pending = self.pending_battles(ruleset)?;
+                let chosen = pending
+                    .iter()
+                    .find(|battle| battle.territory == territory)
+                    .copied()
+                    .ok_or(NextPhaseError::NotContested(territory))?;
+                check_battle_order(&pending, &chosen)?;
+                self.phase = TurnPhase::CombatInBattle(territory);
+            }
+            PhaseAction::NoncombatMove(movement) => {
+                self.apply_movement(ruleset, &movement)?;
+                self.phase = TurnPhase::Mobilization;
+            }
+            PhaseAction::Mobilization(action) => {
+                self.apply_mobilization(ruleset, action)?;
+                self.phase = TurnPhase::Purchase;
+            }
         }
 
-        self.phase = self.phase.next();
         if leaving_mobilization {
             let next = (self.current_power.as_usize() + 1) % ruleset.powers.len();
             self.current_power = PowerId::from_index(next);
@@ -125,10 +201,7 @@ impl GameState {
             if count == 0 {
                 continue;
             }
-            let unit = ruleset
-                .unit_types
-                .get(unit_type.as_usize())
-                .ok_or(NextPhaseError::UnknownUnitType(unit_type))?;
+            let unit = ruleset.unit_type(unit_type).map_err(catalog_err)?;
             let total_cost = u16::from(unit.stats.cost).checked_mul(count).ok_or(
                 NextPhaseError::CostOverflow {
                     unit: unit.clone(),
@@ -174,14 +247,10 @@ impl GameState {
 
             // Check that all territories are compatible with the unit type.
             for territory in &unit_move.path {
-                let territory = ruleset
-                    .board
-                    .territory(*territory)
-                    .ok_or(NextPhaseError::UnknownTerritory(*territory))?;
+                let territory = ruleset.territory(*territory).map_err(catalog_err)?;
                 let unit = ruleset
-                    .unit_types
-                    .get(unit_move.unit_type.as_usize())
-                    .ok_or(NextPhaseError::UnknownUnitType(unit_move.unit_type))?;
+                    .unit_type(unit_move.unit_type)
+                    .map_err(catalog_err)?;
                 if !domain_allowed_on(unit.domain, territory.kind()) {
                     return Err(NextPhaseError::DomainMismatch {
                         unit: unit.clone(),
@@ -200,9 +269,8 @@ impl GameState {
             }
 
             let unit = ruleset
-                .unit_types
-                .get(unit_move.unit_type.as_usize())
-                .ok_or(NextPhaseError::UnknownUnitType(unit_move.unit_type))?;
+                .unit_type(unit_move.unit_type)
+                .map_err(catalog_err)?;
 
             let hops = u8::try_from(unit_move.path.len() - 1)
                 .map_err(|_| NextPhaseError::PathTooLong(unit_move.clone()))?;
@@ -305,13 +373,8 @@ impl GameState {
             if count == 0 {
                 continue;
             }
-            let unit = ruleset
-                .unit_types
-                .get(unit_type.as_usize())
-                .ok_or(NextPhaseError::UnknownUnitType(unit_type))?;
-            let Some(dest) = ruleset.board.territory(territory) else {
-                return Err(NextPhaseError::UnknownTerritory(territory));
-            };
+            let unit = ruleset.unit_type(unit_type).map_err(catalog_err)?;
+            let dest = ruleset.territory(territory).map_err(catalog_err)?;
             if !domain_allowed_on(unit.domain, dest.kind()) {
                 return Err(NextPhaseError::DomainMismatch {
                     unit: unit.clone(),
@@ -373,12 +436,13 @@ mod tests {
     use crate::setup::UnitStack;
     use crate::territory::Territory;
     use crate::turn::{
-        ConductCombatAction, MobilizationAction, PhaseAction, PurchaseAction, UnitMove,
-        UnitMovement,
+        BattleKind, MobilizationAction, PendingBattle, PhaseAction, PurchaseAction, UnitMove,
+        UnitMovement, check_battle_order,
     };
     use crate::unit::{CombatStats, UnitDomain, UnitType};
 
     const AXIS: u16 = 0;
+    const ALLIES: u16 = 1;
     const RED: u16 = 0;
     const BLUE: u16 = 1;
     const INFANTRY: u16 = 0;
@@ -486,9 +550,7 @@ mod tests {
         state
             .next_phase(&ruleset, PhaseAction::CombatMove(UnitMovement::default()))
             .unwrap();
-        state
-            .next_phase(&ruleset, PhaseAction::ConductCombat(ConductCombatAction))
-            .unwrap();
+        assert_eq!(state.phase, TurnPhase::NoncombatMove);
         state
             .next_phase(
                 &ruleset,
@@ -558,7 +620,7 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(state.phase, TurnPhase::ConductCombat);
+        assert_eq!(state.phase, TurnPhase::NoncombatMove);
         let a: Vec<_> = state.stacks_in(TerritoryId::new(HOME_A)).collect();
         assert_eq!(a.len(), 1);
         assert_eq!(a[0].count(), 1);
@@ -684,5 +746,134 @@ mod tests {
         let state = GameState::from_ruleset(&ruleset);
         let stacks: Vec<_> = state.stacks_in(TerritoryId::new(0)).collect();
         assert_eq!(stacks.len(), 2);
+    }
+
+    fn contested_land_ruleset() -> Ruleset {
+        Ruleset::from_catalogs(
+            "contested",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![
+                Power::new("Red", AXIS, 20),
+                Power::new("Blue", ALLIES, 20),
+            ],
+            vec![UnitType::new(
+                "Infantry",
+                UnitDomain::Land,
+                CombatStats::new(1, 2, 1, 3),
+                [],
+            )],
+            vec![
+                Territory::land("Home A", 2, RED),
+                Territory::land("Home B", 2, BLUE),
+            ],
+            vec![(HOME_A, HOME_B)],
+            vec![
+                UnitStack::new(HOME_A, RED, INFANTRY, 2),
+                UnitStack::new(HOME_A, BLUE, INFANTRY, 1),
+            ],
+        )
+        .expect("contested land ruleset")
+    }
+
+    #[test]
+    fn empty_combat_move_skips_to_noncombat_when_uncontested() {
+        let ruleset = Ruleset::example_tiny();
+        let mut state = GameState::from_ruleset(&ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state
+            .next_phase(&ruleset, PhaseAction::CombatMove(UnitMovement::default()))
+            .unwrap();
+        assert_eq!(state.phase, TurnPhase::NoncombatMove);
+        assert!(state.pending_battles(&ruleset).unwrap().is_empty());
+    }
+
+    #[test]
+    fn combat_move_enters_select_battle_when_contested() {
+        let ruleset = contested_land_ruleset();
+        let mut state = GameState::from_ruleset(&ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .next_phase(&ruleset, PhaseAction::CombatMove(UnitMovement::default()))
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+        assert_eq!(
+            state.pending_battles(&ruleset).unwrap(),
+            vec![PendingBattle::new(HOME_A, BattleKind::Regular)]
+        );
+    }
+
+    #[test]
+    fn resolve_combat_enters_in_battle_for_chosen_territory() {
+        let ruleset = contested_land_ruleset();
+        let mut state = GameState::from_ruleset(&ruleset);
+        state.phase = TurnPhase::CombatSelectBattle;
+
+        state
+            .next_phase(
+                &ruleset,
+                PhaseAction::ResolveCombat(TerritoryId::new(HOME_A)),
+            )
+            .unwrap();
+
+        assert_eq!(
+            state.phase,
+            TurnPhase::CombatInBattle(TerritoryId::new(HOME_A))
+        );
+    }
+
+    #[test]
+    fn resolve_combat_rejects_non_pending_territory() {
+        let ruleset = contested_land_ruleset();
+        let mut state = GameState::from_ruleset(&ruleset);
+        state.phase = TurnPhase::CombatSelectBattle;
+
+        let err = state
+            .next_phase(
+                &ruleset,
+                PhaseAction::ResolveCombat(TerritoryId::new(HOME_B)),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::NotContested(TerritoryId::new(HOME_B))
+        );
+    }
+
+    #[test]
+    fn resolve_combat_rejects_wrong_phase_while_in_battle() {
+        let ruleset = contested_land_ruleset();
+        let mut state = GameState::from_ruleset(&ruleset);
+        state.phase = TurnPhase::CombatInBattle(TerritoryId::new(HOME_A));
+
+        let err = state
+            .next_phase(
+                &ruleset,
+                PhaseAction::ResolveCombat(TerritoryId::new(HOME_A)),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::WrongPhase {
+                expected: TurnPhase::CombatInBattle(TerritoryId::new(HOME_A)),
+                got: TurnPhase::CombatSelectBattle,
+            }
+        );
+    }
+
+    #[test]
+    fn check_battle_order_blocks_regular_while_amphibious_pending() {
+        let pending = vec![
+            PendingBattle::new(HOME_A, BattleKind::Amphibious),
+            PendingBattle::new(HOME_B, BattleKind::Regular),
+        ];
+        assert_eq!(
+            check_battle_order(&pending, &pending[1]).unwrap_err(),
+            NextPhaseError::AmphibiousMustResolveFirst {
+                territory: TerritoryId::new(HOME_B),
+                kind: BattleKind::Regular,
+            }
+        );
     }
 }

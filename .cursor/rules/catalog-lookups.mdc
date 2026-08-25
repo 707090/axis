@@ -1,0 +1,28 @@
+---
+description: Prefer resolved catalog objects; Ruleset owns Result lookups; never silently discard misses
+alwaysApply: true
+---
+
+# Catalog lookups and resolved objects
+
+- When logic needs a fully resolved `Power`, `Territory`, `UnitType`, or `Alliance`, take `&T` (or the owned value)—not a bare id—unless the function’s job is specifically id-based indexing.
+- Catalog lookups by id live on `Ruleset` (`power`, `territory`, `unit_type`, `alliance`) and return `Result`. Callers map `ValidateError` into the local error type (e.g. `NextPhaseError`); do not reimplement `.get(id).ok_or(...)` on `GameState` or elsewhere.
+- Never treat a missing catalog entry as a soft default (`unwrap_or`, `if let Some` that returns `false`/`0`/empty). Propagate the error.
+- If the function would be cleaner with fully resolved items prefer that. Only do ruleset lookups in that function if necessary. When determining if it is necessary to do the lookup, weigh the added complexity of the function returning a result, against the awkwardness of the calling function resolving the inputs.
+
+```rust
+// BAD — silent miss
+fn is_hostile(ruleset: &Ruleset, a: PowerId, b: PowerId) -> bool {
+    let Some(power_a) = ruleset.powers.get(a.as_usize()) else {
+        return false;
+    };
+    // ...
+}
+
+// GOOD — resolved objects; lookup on Ruleset
+fn is_hostile(a: &Power, b: &Power) -> bool {
+    a.alliance != b.alliance
+}
+let a = ruleset.power(a_id).map_err(catalog_err)?;
+```
+

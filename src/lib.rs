@@ -10,7 +10,7 @@ pub mod turn;
 pub mod unit;
 
 pub use board::Board;
-pub use game::{Game, HistoryEntry};
+pub use game::Game;
 pub use ids::{AllianceId, PowerId, TerritoryId, UnitTypeId};
 pub use power::{Alliance, Power};
 pub use ruleset::{CatalogKind, Ruleset, ValidateError};
@@ -18,7 +18,7 @@ pub use setup::{AircraftStack, CarrierStack, GenericStack, StartingSetup, UnitSt
 pub use state::GameState;
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
 pub use turn::{
-    ConductCombatAction, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction,
-    TurnPhase, UnitMove, UnitMovement,
+    BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction, PurchaseAction,
+    TurnPhase, UnitMove, UnitMovement, check_battle_order,
 };
 pub use unit::{CombatStats, UnitAbility, UnitDomain, UnitType};

@@ -1,4 +1,3 @@
-use crate::ids::PowerId;
 use crate::ruleset::Ruleset;
 use crate::state::GameState;
 use crate::turn::{NextPhaseError, PhaseAction};
@@ -31,11 +30,11 @@ impl Game {
     /// Rebuild a game by replaying `history` from a fresh ruleset setup.
     pub fn replay(
         ruleset: Ruleset,
-        history: impl IntoIterator<Item = HistoryEntry>,
+        history: impl IntoIterator<Item = PhaseAction>,
     ) -> Result<Self, NextPhaseError> {
         let mut game = Self::new(ruleset);
         for entry in history {
-            game.play(entry.action)?;
+            game.play(entry)?;
         }
         Ok(game)
     }
@@ -44,10 +43,8 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::{TerritoryId, UnitTypeId};
-    use crate::turn::{
-        ConductCombatAction, MobilizationAction, PurchaseAction, TurnPhase, UnitMovement,
-    };
+    use crate::ids::{PowerId, TerritoryId, UnitTypeId};
+    use crate::turn::{MobilizationAction, PurchaseAction, TurnPhase, UnitMovement};
 
     const RED: u16 = 0;
     const BLUE: u16 = 1;
@@ -58,7 +55,6 @@ mod tests {
         vec![
             PhaseAction::Purchase(PurchaseAction::new(vec![(UnitTypeId::new(INFANTRY), 2)])),
             PhaseAction::CombatMove(UnitMovement::default()),
-            PhaseAction::ConductCombat(ConductCombatAction),
             PhaseAction::NoncombatMove(UnitMovement::default()),
             PhaseAction::Mobilization(MobilizationAction::new(vec![(
                 UnitTypeId::new(INFANTRY),
@@ -77,8 +73,7 @@ mod tests {
             game.play(action).unwrap();
         }
 
-        assert_eq!(game.history.len(), 5);
-        assert!(game.history.iter().all(|e| e.power == PowerId::new(RED)));
+        assert_eq!(game.history.len(), 4);
         assert_eq!(game.state.current_power, PowerId::new(BLUE));
         assert_eq!(game.state.phase, TurnPhase::Purchase);
     }
