@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
 use crate::combat::{
-    first_strike_stacks, general_combat_stacks, ActiveBattle, eligible_attacker_submerge,
-    eligible_defender_submerge, BattleSide, roll_side, side_has_participating,
-    validate_attacker_casualties, validate_attacker_submerge, validate_defender_casualties,
-    validate_defender_submerge,
+    aaa_can_fire, first_strike_stacks, general_combat_stacks, roll_aaa, ActiveBattle,
+    eligible_attacker_submerge, eligible_defender_submerge, BattleSide, roll_side,
+    side_has_participating, validate_attacker_casualties, validate_attacker_submerge,
+    validate_defender_casualties, validate_defender_submerge,
 };
 use crate::ids::{PowerId, TerritoryId, UnitTypeId};
 use crate::power::Power;
@@ -221,7 +221,11 @@ impl GameState {
             }
             PhaseAction::SelectDefenderSubmerge(selection) => {
                 self.apply_defender_submerge(ruleset, &selection)?;
-                self.roll_first_strike_and_advance(ruleset)?;
+                self.after_defender_submerge(ruleset)?;
+            }
+            PhaseAction::SelectAaaCasualties(casualties) => {
+                self.apply_attacker_casualties(ruleset, &casualties)?;
+                self.after_aaa(ruleset)?;
             }
             PhaseAction::SelectDefenderFirstStrikeCasualties(casualties) => {
                 self.apply_defender_casualties(ruleset, &casualties)?;
@@ -274,9 +278,61 @@ impl GameState {
         if eligible.values().any(|&c| c > 0) {
             self.phase = TurnPhase::CombatDefenderSubmerge;
         } else {
+            self.after_defender_submerge(ruleset)?;
+        }
+        Ok(())
+    }
+
+    fn after_defender_submerge(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
+        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        let stacks = self.stacks_in(battle.territory);
+        if aaa_can_fire(ruleset, stacks, self.current_power, battle.round)? {
+            self.roll_aaa_and_advance(ruleset)?;
+        } else {
             self.roll_first_strike_and_advance(ruleset)?;
         }
         Ok(())
+    }
+
+    fn roll_aaa_and_advance(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
+        let battle = self
+            .active_battle
+            .clone()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
+        let stacks = UnitStacks::from_vec(self.stacks_in(battle.territory).to_vec());
+        let hits = roll_aaa(ruleset, &stacks, &mut self.rng_seed, self.current_power)?;
+        let battle = self
+            .active_battle
+            .as_mut()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
+        battle.defender_hits = hits;
+        if !battle.defender_hits.is_empty() {
+            self.phase = TurnPhase::CombatAaaCasualties;
+        } else {
+            self.after_aaa(ruleset)?;
+        }
+        Ok(())
+    }
+
+    fn after_aaa(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
+        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        let attackers_left = side_has_participating(
+            ruleset,
+            self.stacks_in(battle.territory),
+            true,
+            self.current_power,
+        )?;
+        let defenders_left = side_has_participating(
+            ruleset,
+            self.stacks_in(battle.territory),
+            false,
+            self.current_power,
+        )?;
+        if !attackers_left || !defenders_left {
+            self.end_battle(ruleset, None)?;
+            return Ok(());
+        }
+        self.roll_first_strike_and_advance(ruleset)
     }
 
     fn apply_attacker_submerge(
@@ -344,7 +400,7 @@ impl GameState {
             .clone()
             .ok_or(NextPhaseError::NoActiveBattle)?;
         let territory_stacks = self.stacks_in(battle.territory);
-        let rolling = first_strike_stacks(ruleset, territory_stacks, battle.round)?;
+        let rolling = first_strike_stacks(ruleset, territory_stacks)?;
         let attacker_hits = roll_side(
             ruleset,
             &rolling,
@@ -1443,6 +1499,204 @@ mod tests {
     }
 
     #[test]
+    fn aaa_fires_before_first_strike_and_requires_air_casualties() {
+        const AAA: u16 = 0;
+        const FIGHTER: u16 = 1;
+        const INFANTRY: u16 = 2;
+        const LAND: u16 = 0;
+
+        let ruleset = Ruleset::from_catalogs(
+            "aaa",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![
+                Power::new("Red", AXIS, 20),
+                Power::new("Blue", ALLIES, 20),
+            ],
+            vec![
+                UnitType::new(
+                    "AAA",
+                    UnitDomain::Land,
+                    CombatStats::new(0, 6, 1, 5),
+                    HitConstraint::Air,
+                    [UnitAbility::AntiAircraft],
+                ),
+                UnitType::new(
+                    "Fighter",
+                    UnitDomain::Air,
+                    CombatStats::new(3, 4, 4, 10),
+                    HitConstraint::Any,
+                    [],
+                ),
+                UnitType::new(
+                    "Infantry",
+                    UnitDomain::Land,
+                    CombatStats::new(1, 2, 1, 3),
+                    HitConstraint::Any,
+                    [],
+                ),
+            ],
+            vec![Territory::land("Field", 2, BLUE)],
+            Vec::<(u16, u16)>::new(),
+            vec![
+                (LAND, UnitStack::new(RED, FIGHTER, 2)),
+                (LAND, UnitStack::new(RED, INFANTRY, 1)),
+                (LAND, UnitStack::new(BLUE, AAA, 1)),
+                (LAND, UnitStack::new(BLUE, INFANTRY, 1)),
+            ],
+        )
+        .expect("aaa ruleset");
+
+        // Defense 6 AAA: every die hits. One gun × up to 3, capped by 2 air → 2 hits.
+        let mut state = GameState::from_ruleset_with_seed(&ruleset, 0);
+        state.phase = TurnPhase::CombatSelectBattle;
+        state
+            .next_phase(
+                &ruleset,
+                PhaseAction::ResolveCombat(TerritoryId::new(LAND)),
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::CombatAaaCasualties);
+        assert_eq!(
+            state.active_battle.as_ref().unwrap().defender_hits.total(),
+            2
+        );
+
+        let err = state
+            .next_phase(
+                &ruleset,
+                PhaseAction::SelectAaaCasualties(UnitStacks::single(UnitStack::new(
+                    RED, INFANTRY, 2,
+                ))),
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::BadCasualties);
+
+        state
+            .next_phase(
+                &ruleset,
+                PhaseAction::SelectAaaCasualties(UnitStacks::single(UnitStack::new(
+                    RED, FIGHTER, 2,
+                ))),
+            )
+            .unwrap();
+
+        let fighters: u16 = state
+            .stacks_in(TerritoryId::new(LAND))
+            .iter()
+            .filter(|s| s.unit_type() == UnitTypeId::new(FIGHTER))
+            .map(|s| s.count())
+            .sum();
+        assert_eq!(fighters, 0);
+        assert!(state.active_battle.is_some() || state.phase == TurnPhase::NoncombatMove);
+    }
+
+    #[test]
+    fn aaa_skipped_on_later_rounds() {
+        const AAA: u16 = 0;
+        const FIGHTER: u16 = 1;
+        const LAND: u16 = 0;
+
+        let ruleset = Ruleset::from_catalogs(
+            "aaa-round2",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![
+                Power::new("Red", AXIS, 20),
+                Power::new("Blue", ALLIES, 20),
+            ],
+            vec![
+                UnitType::new(
+                    "AAA",
+                    UnitDomain::Land,
+                    CombatStats::new(0, 1, 1, 5),
+                    HitConstraint::Air,
+                    [UnitAbility::AntiAircraft],
+                ),
+                UnitType::new(
+                    "Fighter",
+                    UnitDomain::Air,
+                    CombatStats::new(0, 0, 4, 10),
+                    HitConstraint::Any,
+                    [],
+                ),
+            ],
+            vec![Territory::land("Field", 2, BLUE)],
+            Vec::<(u16, u16)>::new(),
+            vec![
+                (LAND, UnitStack::new(RED, FIGHTER, 3)),
+                (LAND, UnitStack::new(BLUE, AAA, 1)),
+            ],
+        )
+        .expect("aaa round2 ruleset");
+
+        let mut state = GameState::from_ruleset_with_seed(&ruleset, 0);
+        state.phase = TurnPhase::CombatSelectBattle;
+        state
+            .next_phase(
+                &ruleset,
+                PhaseAction::ResolveCombat(TerritoryId::new(LAND)),
+            )
+            .unwrap();
+
+        // Round 1: AAA may or may not hit (defense 1). Clear into general decision then press.
+        if state.phase == TurnPhase::CombatAaaCasualties {
+            let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
+            state
+                .next_phase(
+                    &ruleset,
+                    PhaseAction::SelectAaaCasualties(UnitStacks::single(UnitStack::new(
+                        RED, FIGHTER, hits,
+                    ))),
+                )
+                .unwrap();
+        }
+        // Advance through empty first-strike / general until decision, then press.
+        while state.active_battle.is_some() {
+            match state.phase {
+                TurnPhase::CombatDefenderCasualties => {
+                    let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
+                    state
+                        .next_phase(
+                            &ruleset,
+                            PhaseAction::SelectDefenderCasualties(if hits > 0 {
+                                UnitStacks::single(UnitStack::new(BLUE, AAA, hits))
+                            } else {
+                                UnitStacks::new()
+                            }),
+                        )
+                        .unwrap();
+                }
+                TurnPhase::CombatAttackerDecision => {
+                    let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
+                    state
+                        .next_phase(
+                            &ruleset,
+                            PhaseAction::AttackerCombatDecision {
+                                casualties: if hits > 0 {
+                                    UnitStacks::single(UnitStack::new(RED, FIGHTER, hits))
+                                } else {
+                                    UnitStacks::new()
+                                },
+                                order: AttackOrder::Press,
+                            },
+                        )
+                        .unwrap();
+                    break;
+                }
+                TurnPhase::CombatAaaCasualties => {
+                    panic!("AAA must not fire after round 1");
+                }
+                other => panic!("unexpected phase {other:?}"),
+            }
+        }
+
+        if state.active_battle.is_some() {
+            assert_ne!(state.phase, TurnPhase::CombatAaaCasualties);
+            assert!(state.active_battle.as_ref().unwrap().round >= 2);
+        }
+    }
+
+    #[test]
     fn resolve_combat_rejects_non_pending_territory() {
         let ruleset = contested_land_ruleset();
         let mut state = GameState::from_ruleset(&ruleset);
@@ -1595,6 +1849,7 @@ mod tests {
                 state.phase,
                 TurnPhase::CombatAttackerSubmerge
                     | TurnPhase::CombatDefenderSubmerge
+                    | TurnPhase::CombatAaaCasualties
                     | TurnPhase::CombatDefenderFirstStrikeCasualties
                     | TurnPhase::CombatAttackerFirstStrikeCasualties
                     | TurnPhase::CombatDefenderCasualties

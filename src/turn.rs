@@ -12,6 +12,8 @@ pub enum TurnPhase {
     CombatSelectBattle,
     CombatAttackerSubmerge,
     CombatDefenderSubmerge,
+    /// Attacker assigns air casualties from defending AAA opening fire (round 1 only).
+    CombatAaaCasualties,
     CombatDefenderFirstStrikeCasualties,
     CombatAttackerFirstStrikeCasualties,
     CombatDefenderCasualties,
@@ -125,6 +127,7 @@ pub enum PhaseAction {
     ResolveCombat(TerritoryId),
     SelectAttackerSubmerge(UnitStacks),
     SelectDefenderSubmerge(UnitStacks),
+    SelectAaaCasualties(UnitStacks),
     SelectDefenderFirstStrikeCasualties(UnitStacks),
     SelectAttackerFirstStrikeCasualties(UnitStacks),
     SelectDefenderCasualties(UnitStacks),
@@ -144,6 +147,7 @@ impl PhaseAction {
             Self::ResolveCombat(_) => TurnPhase::CombatSelectBattle,
             Self::SelectAttackerSubmerge(_) => TurnPhase::CombatAttackerSubmerge,
             Self::SelectDefenderSubmerge(_) => TurnPhase::CombatDefenderSubmerge,
+            Self::SelectAaaCasualties(_) => TurnPhase::CombatAaaCasualties,
             Self::SelectDefenderFirstStrikeCasualties(_) => {
                 TurnPhase::CombatDefenderFirstStrikeCasualties
             }
@@ -317,6 +321,10 @@ mod tests {
         assert_eq!(
             PhaseAction::SelectDefenderSubmerge(UnitStacks::new()).phase(),
             TurnPhase::CombatDefenderSubmerge
+        );
+        assert_eq!(
+            PhaseAction::SelectAaaCasualties(UnitStacks::new()).phase(),
+            TurnPhase::CombatAaaCasualties
         );
         assert_eq!(
             PhaseAction::SelectDefenderFirstStrikeCasualties(UnitStacks::new()).phase(),

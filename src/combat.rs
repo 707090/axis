@@ -164,37 +164,35 @@ pub fn eligible_defender_submerge(
     Ok(out)
 }
 
-fn rolls_in_first_strike(unit: &UnitType, round: u16) -> bool {
-    if !unit.abilities.contains(&UnitAbility::FirstStrike) {
-        return false;
-    }
-    if unit.abilities.contains(&UnitAbility::AntiAircraft) && round != 1 {
-        return false;
-    }
-    true
+fn rolls_in_first_strike(unit: &UnitType) -> bool {
+    unit.abilities.contains(&UnitAbility::FirstStrike)
 }
 
 fn rolls_in_general(unit: &UnitType) -> bool {
     !unit.abilities.contains(&UnitAbility::FirstStrike)
+        && !unit.abilities.contains(&UnitAbility::AntiAircraft)
 }
 
-/// Stacks whose unit types roll during the first-strike phase this round.
+fn is_aaa(unit: &UnitType) -> bool {
+    unit.abilities.contains(&UnitAbility::AntiAircraft)
+}
+
+/// Stacks whose unit types roll during the first-strike phase.
 pub fn first_strike_stacks(
     ruleset: &Ruleset,
     stacks: &[UnitStack],
-    round: u16,
 ) -> Result<UnitStacks, NextPhaseError> {
     let mut out = UnitStacks::new();
     for stack in stacks {
         let unit = ruleset.unit_type(stack.unit_type()).map_err(catalog_err)?;
-        if rolls_in_first_strike(unit, round) {
+        if rolls_in_first_strike(unit) {
             out.push(stack.clone());
         }
     }
     Ok(out)
 }
 
-/// Stacks whose unit types roll during general combat (non-first-strike units).
+/// Stacks whose unit types roll during general combat (excludes FirstStrike and AAA).
 pub fn general_combat_stacks(
     ruleset: &Ruleset,
     stacks: &[UnitStack],
@@ -207,6 +205,106 @@ pub fn general_combat_stacks(
         }
     }
     Ok(out)
+}
+
+/// True when defending AAA can fire: round 1, AAA present, and attacking air present.
+pub fn aaa_can_fire(
+    ruleset: &Ruleset,
+    stacks: &[UnitStack],
+    attacker_power: PowerId,
+    round: u16,
+) -> Result<bool, NextPhaseError> {
+    if round != 1 {
+        return Ok(false);
+    }
+    Ok(count_defender_aaa(ruleset, stacks, attacker_power)? > 0
+        && count_attacking_air(ruleset, stacks, attacker_power)? > 0)
+}
+
+fn count_attacking_air(
+    ruleset: &Ruleset,
+    stacks: &[UnitStack],
+    attacker_power: PowerId,
+) -> Result<u16, NextPhaseError> {
+    let mut total = 0u16;
+    for stack in stacks {
+        if stack.power() != attacker_power {
+            continue;
+        }
+        let unit = ruleset.unit_type(stack.unit_type()).map_err(catalog_err)?;
+        if unit.domain == UnitDomain::Air {
+            total = total.saturating_add(stack.count());
+        }
+    }
+    Ok(total)
+}
+
+fn count_defender_aaa(
+    ruleset: &Ruleset,
+    stacks: &[UnitStack],
+    attacker_power: PowerId,
+) -> Result<u16, NextPhaseError> {
+    let attacker = ruleset.power(attacker_power).map_err(catalog_err)?;
+    let mut total = 0u16;
+    for stack in stacks {
+        if stack.power() == attacker_power {
+            continue;
+        }
+        let other = ruleset.power(stack.power()).map_err(catalog_err)?;
+        if other.alliance == attacker.alliance {
+            continue;
+        }
+        let unit = ruleset.unit_type(stack.unit_type()).map_err(catalog_err)?;
+        if is_aaa(unit) {
+            total = total.saturating_add(stack.count());
+        }
+    }
+    Ok(total)
+}
+
+/// AAA opening fire: each gun rolls up to 3 dice, total dice capped by attacking air.
+///
+/// Hits are recorded as defender hits (against the attacker) and must be assigned to air units.
+pub fn roll_aaa(
+    ruleset: &Ruleset,
+    stacks: &[UnitStack],
+    seed: &mut u64,
+    attacker_power: PowerId,
+) -> Result<CombatHits, NextPhaseError> {
+    let attacker = ruleset.power(attacker_power).map_err(catalog_err)?;
+    let mut air_budget = count_attacking_air(ruleset, stacks, attacker_power)?;
+    let mut hits = CombatHits::default();
+
+    for stack in stacks {
+        if stack.power() == attacker_power {
+            continue;
+        }
+        let other = ruleset.power(stack.power()).map_err(catalog_err)?;
+        if other.alliance == attacker.alliance {
+            continue;
+        }
+        let unit = ruleset.unit_type(stack.unit_type()).map_err(catalog_err)?;
+        if !is_aaa(unit) {
+            continue;
+        }
+        let threshold = unit.stats.defense;
+        for _ in 0..stack.count() {
+            if air_budget == 0 {
+                break;
+            }
+            let dice = (3u16).min(air_budget);
+            air_budget -= dice;
+            for _ in 0..dice {
+                if roll_d6(seed) <= threshold {
+                    add_hit(&mut hits, stack.unit_type());
+                }
+            }
+        }
+        if air_budget == 0 {
+            break;
+        }
+    }
+    Ok(hits)
 }
 
 fn add_hit(hits: &mut CombatHits, unit_type: UnitTypeId) {
