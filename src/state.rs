@@ -8,7 +8,7 @@ use crate::combat::{
 use crate::ids::{PowerId, TerritoryId, UnitTypeId};
 use crate::power::Power;
 use crate::ruleset::{Ruleset, ValidateError};
-use crate::setup::{StackError, UnitStack};
+use crate::setup::{StackError, UnitStack, UnitStacks, merge_units};
 use crate::territory::{TerritoryKind, TerritoryTrait};
 use crate::turn::{
     AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
@@ -45,7 +45,6 @@ fn stack_err(
             need,
             have,
         },
-        StackError::Overflow => NextPhaseError::UnitCountOverflow,
         StackError::Incompatible | StackError::NonStackable => NextPhaseError::NonGenericStack,
     }
 }
@@ -53,7 +52,7 @@ fn stack_err(
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GameState {
     pub control: Vec<Option<PowerId>>,
-    pub stacks: BTreeMap<TerritoryId, Vec<UnitStack>>,
+    pub stacks: BTreeMap<TerritoryId, UnitStacks>,
     pub ipc: Vec<u16>,
     pub current_power: PowerId,
     pub phase: TurnPhase,
@@ -82,7 +81,7 @@ impl GameState {
 
         let mut merged: BTreeMap<(TerritoryId, PowerId, UnitTypeId, u8), UnitStack> =
             BTreeMap::new();
-        let mut stacks: BTreeMap<TerritoryId, Vec<UnitStack>> = BTreeMap::new();
+        let mut stacks: BTreeMap<TerritoryId, UnitStacks> = BTreeMap::new();
         for (territory, territory_stacks) in &ruleset.setup.stacks {
             for stack in territory_stacks {
                 if stack.count() == 0 {
@@ -261,7 +260,7 @@ impl GameState {
     fn enter_start_of_round(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let eligible =
-            eligible_attacker_submerge(ruleset, battle, self.stacks_in(battle.territory), self.current_power)?;
+            eligible_attacker_submerge(ruleset, self.stacks_in(battle.territory), self.current_power)?;
         if eligible.values().any(|&c| c > 0) {
             self.phase = TurnPhase::CombatAttackerSubmerge;
         } else {
@@ -273,7 +272,7 @@ impl GameState {
     fn after_attacker_submerge(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let eligible =
-            eligible_defender_submerge(ruleset, battle, self.stacks_in(battle.territory), self.current_power)?;
+            eligible_defender_submerge(ruleset, self.stacks_in(battle.territory), self.current_power)?;
         if eligible.values().any(|&c| c > 0) {
             self.phase = TurnPhase::CombatDefenderSubmerge;
         } else {
@@ -288,19 +287,19 @@ impl GameState {
         selection: &[(UnitTypeId, u16)],
     ) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        let territory = battle.territory;
         let eligible =
-            eligible_attacker_submerge(ruleset, battle, self.stacks_in(battle.territory), self.current_power)?;
+            eligible_attacker_submerge(ruleset, self.stacks_in(territory), self.current_power)?;
         validate_attacker_submerge(&eligible, selection)?;
-        let battle = self
-            .active_battle
-            .as_mut()
-            .ok_or(NextPhaseError::NoActiveBattle)?;
         let power = self.current_power;
         for &(unit_type, count) in selection {
             if count == 0 {
                 continue;
             }
-            *battle.submerged.entry((power, unit_type)).or_insert(0) += count;
+            self.move_stack_to_submerged(
+                territory,
+                UnitStack::new(power, unit_type, count),
+            )?;
         }
         Ok(())
     }
@@ -311,18 +310,45 @@ impl GameState {
         selection: &[(PowerId, UnitTypeId, u16)],
     ) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        let territory = battle.territory;
         let eligible =
-            eligible_defender_submerge(ruleset, battle, self.stacks_in(battle.territory), self.current_power)?;
+            eligible_defender_submerge(ruleset, self.stacks_in(territory), self.current_power)?;
         validate_defender_submerge(&eligible, selection)?;
-        let battle = self
-            .active_battle
-            .as_mut()
-            .ok_or(NextPhaseError::NoActiveBattle)?;
         for &(power, unit_type, count) in selection {
             if count == 0 {
                 continue;
             }
-            *battle.submerged.entry((power, unit_type)).or_insert(0) += count;
+            self.move_stack_to_submerged(territory, UnitStack::new(power, unit_type, count))?;
+        }
+        Ok(())
+    }
+
+    /// Remove `stack` from the battle territory and park it in `ActiveBattle.submerged`.
+    fn move_stack_to_submerged(
+        &mut self,
+        territory: TerritoryId,
+        stack: UnitStack,
+    ) -> Result<(), NextPhaseError> {
+        self.remove_matching(territory, &stack)?;
+        let battle = self
+            .active_battle
+            .as_mut()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
+        merge_units(&mut battle.submerged, stack);
+        Ok(())
+    }
+
+    fn restore_submerged(
+        &mut self,
+        territory: TerritoryId,
+        submerged: UnitStacks,
+    ) -> Result<(), NextPhaseError> {
+        let stacks = self.stacks.entry(territory).or_default();
+        for stack in submerged {
+            if stack.count() == 0 {
+                continue;
+            }
+            merge_units(stacks, stack);
         }
         Ok(())
     }
@@ -381,14 +407,12 @@ impl GameState {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let attackers_left = side_has_participating(
             ruleset,
-            battle,
             self.stacks_in(battle.territory),
             true,
             self.current_power,
         )?;
         let defenders_left = side_has_participating(
             ruleset,
-            battle,
             self.stacks_in(battle.territory),
             false,
             self.current_power,
@@ -449,7 +473,6 @@ impl GameState {
         let hits = battle.attacker_hits.clone();
         validate_defender_casualties(
             ruleset,
-            battle,
             self.stacks_in(battle.territory),
             self.current_power,
             &hits,
@@ -460,7 +483,7 @@ impl GameState {
             if count == 0 {
                 continue;
             }
-            self.remove_units_of_power(territory, power, unit_type, count)?;
+            self.remove_matching(territory, &UnitStack::new(power, unit_type, count))?;
         }
         if let Some(battle) = self.active_battle.as_mut() {
             battle.attacker_hits.clear();
@@ -477,7 +500,6 @@ impl GameState {
         let hits = battle.defender_hits.clone();
         validate_attacker_casualties(
             ruleset,
-            battle,
             self.stacks_in(battle.territory),
             self.current_power,
             &hits,
@@ -489,7 +511,7 @@ impl GameState {
             if count == 0 {
                 continue;
             }
-            self.remove_units_of_power(territory, power, unit_type, count)?;
+            self.remove_matching(territory, &UnitStack::new(power, unit_type, count))?;
         }
         if let Some(battle) = self.active_battle.as_mut() {
             battle.defender_hits.clear();
@@ -508,14 +530,12 @@ impl GameState {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let attackers_left = side_has_participating(
             ruleset,
-            battle,
             self.stacks_in(battle.territory),
             true,
             self.current_power,
         )?;
         let defenders_left = side_has_participating(
             ruleset,
-            battle,
             self.stacks_in(battle.territory),
             false,
             self.current_power,
@@ -554,21 +574,21 @@ impl GameState {
             .take()
             .ok_or(NextPhaseError::NoActiveBattle)?;
         let territory = battle.territory;
+        let submerged = battle.submerged;
 
         if let Some(destination) = retreat_to {
-            self.retreat_attackers(ruleset, &battle, destination)?;
+            // Only surface (still in-territory) attackers retreat; submerged stay parked.
+            self.retreat_attackers(ruleset, territory, destination)?;
         } else {
             let attackers_left = side_has_participating(
                 ruleset,
-                &battle,
-                self.stacks_in(battle.territory),
+                self.stacks_in(territory),
                 true,
                 self.current_power,
             )?;
             let defenders_left = side_has_participating(
                 ruleset,
-                &battle,
-                self.stacks_in(battle.territory),
+                self.stacks_in(territory),
                 false,
                 self.current_power,
             )?;
@@ -576,6 +596,8 @@ impl GameState {
                 self.capture_territory(ruleset, territory)?;
             }
         }
+
+        self.restore_submerged(territory, submerged)?;
 
         if self.pending_battles(ruleset)?.is_empty() {
             self.phase = TurnPhase::NoncombatMove;
@@ -588,39 +610,35 @@ impl GameState {
     fn retreat_attackers(
         &mut self,
         ruleset: &Ruleset,
-        battle: &ActiveBattle,
+        territory: TerritoryId,
         destination: TerritoryId,
     ) -> Result<(), NextPhaseError> {
         // TODO: only allow destinations that at least one non-air attacker originally came from.
         let dest = ruleset.territory(destination).map_err(catalog_err)?;
-        if !ruleset
-            .board
-            .neighbors(battle.territory)
-            .contains(&destination)
-        {
+        if !ruleset.board.neighbors(territory).contains(&destination) {
             return Err(NextPhaseError::InvalidRetreat(destination));
         }
 
         let power = self.current_power;
-        let mut to_move: Vec<(UnitTypeId, u16)> = Vec::new();
-        for stack in self.stacks_in(battle.territory) {
+        let mut to_move: UnitStacks = Vec::new();
+        for stack in self.stacks_in(territory) {
             if stack.power() != power {
                 continue;
             }
-            let participating = crate::combat::participating_count(battle, stack);
-            if participating == 0 {
+            let count = stack.count();
+            if count == 0 {
                 continue;
             }
             let unit = ruleset.unit_type(stack.unit_type()).map_err(catalog_err)?;
             if !domain_allowed_on(unit.domain, dest.kind()) {
                 return Err(NextPhaseError::InvalidRetreat(destination));
             }
-            to_move.push((stack.unit_type(), participating));
+            to_move.push(stack.clone());
         }
 
-        for (unit_type, count) in to_move {
-            self.remove_units_of_power(battle.territory, power, unit_type, count)?;
-            self.add_units_of_power(destination, power, unit_type, count)?;
+        for stack in to_move {
+            self.remove_matching(territory, &stack)?;
+            self.add_stack(destination, stack);
         }
         Ok(())
     }
@@ -652,13 +670,14 @@ impl GameState {
         Ok(())
     }
 
-    fn remove_units_of_power(
+    fn remove_matching(
         &mut self,
         territory: TerritoryId,
-        power: PowerId,
-        unit_type: UnitTypeId,
-        count: u16,
+        stack: &UnitStack,
     ) -> Result<(), NextPhaseError> {
+        let power = stack.power();
+        let unit_type = stack.unit_type();
+        let count = stack.count();
         let Some(stacks) = self.stacks.get_mut(&territory) else {
             return Err(NextPhaseError::InsufficientUnits {
                 territory,
@@ -670,12 +689,12 @@ impl GameState {
         let mut remaining = count;
         let mut i = 0;
         while i < stacks.len() && remaining > 0 {
-            let stack = &stacks[i];
-            if stack.power() != power || stack.unit_type() != unit_type {
+            let existing = &stacks[i];
+            if existing.power() != power || existing.unit_type() != unit_type {
                 i += 1;
                 continue;
             }
-            let have = stack.count();
+            let have = existing.count();
             if have <= remaining {
                 remaining -= have;
                 stacks.remove(i);
@@ -699,24 +718,9 @@ impl GameState {
         Ok(())
     }
 
-    fn add_units_of_power(
-        &mut self,
-        destination: TerritoryId,
-        power: PowerId,
-        unit_type: UnitTypeId,
-        count: u16,
-    ) -> Result<(), NextPhaseError> {
+    fn add_stack(&mut self, destination: TerritoryId, stack: UnitStack) {
         let stacks = self.stacks.entry(destination).or_default();
-        if let Some(stack) = stacks.iter_mut().find(|stack| {
-            matches!(stack, UnitStack::Generic(_))
-                && stack.power() == power
-                && stack.unit_type() == unit_type
-        }) {
-            *stack = (&*stack + count).map_err(|err| stack_err(destination, unit_type, err))?;
-        } else {
-            stacks.push(UnitStack::new(power, unit_type, count));
-        }
-        Ok(())
+        merge_units(stacks, stack);
     }
 
     fn apply_purchase(
@@ -810,23 +814,25 @@ impl GameState {
             }
 
             let origin = unit_move.path[0];
-            self.take_generic_units(origin, unit_move.unit_type, unit_move.count)?;
-            self.add_generic_units(
-                *unit_move.path.last().ok_or(NextPhaseError::InvalidPath)?,
-                unit_move.unit_type,
-                unit_move.count,
-            )?;
+            let destination = *unit_move
+                .path
+                .last()
+                .ok_or(NextPhaseError::InvalidPath)?;
+            let stack = UnitStack::new(self.current_power, unit_move.unit_type, unit_move.count);
+            self.take_generic_stack(origin, &stack)?;
+            self.add_stack(destination, stack);
         }
         Ok(())
     }
 
-    fn take_generic_units(
+    fn take_generic_stack(
         &mut self,
         territory: TerritoryId,
-        unit_type: UnitTypeId,
-        count: u16,
+        stack: &UnitStack,
     ) -> Result<(), NextPhaseError> {
-        let power = self.current_power;
+        let power = stack.power();
+        let unit_type = stack.unit_type();
+        let count = stack.count();
         let Some(stacks) = self.stacks.get_mut(&territory) else {
             return Err(NextPhaseError::InsufficientUnits {
                 territory,
@@ -836,18 +842,18 @@ impl GameState {
             });
         };
 
-        let index = stacks.iter().position(|stack| {
-            matches!(stack, UnitStack::Generic(_))
-                && stack.power() == power
-                && stack.unit_type() == unit_type
+        let index = stacks.iter().position(|existing| {
+            matches!(existing, UnitStack::Generic(_))
+                && existing.power() == power
+                && existing.unit_type() == unit_type
         });
 
         let Some(index) = index else {
             // If a non-generic stack matches the identity, surface that limitation.
-            let has_non_generic = stacks.iter().any(|stack| {
-                !matches!(stack, UnitStack::Generic(_))
-                    && stack.power() == power
-                    && stack.unit_type() == unit_type
+            let has_non_generic = stacks.iter().any(|existing| {
+                !matches!(existing, UnitStack::Generic(_))
+                    && existing.power() == power
+                    && existing.unit_type() == unit_type
             });
             if has_non_generic {
                 return Err(NextPhaseError::NonGenericStack);
@@ -867,26 +873,6 @@ impl GameState {
             if stacks.is_empty() {
                 self.stacks.remove(&territory);
             }
-        }
-        Ok(())
-    }
-
-    fn add_generic_units(
-        &mut self,
-        destination: TerritoryId,
-        unit_type: UnitTypeId,
-        count: u16,
-    ) -> Result<(), NextPhaseError> {
-        let power = self.current_power;
-        let stacks = self.stacks.entry(destination).or_default();
-        if let Some(stack) = stacks.iter_mut().find(|stack| {
-            matches!(stack, UnitStack::Generic(_))
-                && stack.power() == power
-                && stack.unit_type() == unit_type
-        }) {
-            *stack = (&*stack + count).map_err(|err| stack_err(destination, unit_type, err))?;
-        } else {
-            stacks.push(UnitStack::new(power, unit_type, count));
         }
         Ok(())
     }
@@ -940,7 +926,10 @@ impl GameState {
             if count == 0 {
                 continue;
             }
-            self.add_generic_units(territory, unit_type, count)?;
+            self.add_stack(
+                territory,
+                UnitStack::new(self.current_power, unit_type, count),
+            );
         }
 
         self.collect_income(ruleset);
@@ -972,7 +961,7 @@ mod tests {
         AttackOrder, BattleKind, MobilizationAction, PendingBattle, PhaseAction, PurchaseAction,
         UnitMove, UnitMovement, check_battle_order,
     };
-    use crate::unit::{CombatStats, HitConstraint, UnitDomain, UnitType};
+    use crate::unit::{CombatStats, HitConstraint, UnitAbility, UnitDomain, UnitType};
 
     const AXIS: u16 = 0;
     const ALLIES: u16 = 1;
@@ -1312,6 +1301,100 @@ mod tests {
         assert_eq!(stacks.len(), 2);
         assert!(stacks.iter().all(|s| matches!(s, UnitStack::Carrier(_))));
         assert!(stacks.iter().all(|s| s.count() == 1));
+    }
+
+    #[test]
+    fn submerge_moves_units_to_battle_zone_and_restores_them() {
+        const SUB: u16 = 0;
+        const SEA: u16 = 0;
+        const SHORE: u16 = 1;
+
+        let ruleset = Ruleset::from_catalogs(
+            "submerge",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![
+                Power::new("Red", AXIS, 20),
+                Power::new("Blue", ALLIES, 20),
+            ],
+            vec![UnitType::new(
+                "Submarine",
+                UnitDomain::Sea,
+                CombatStats::new(2, 1, 2, 6),
+                HitConstraint::Any,
+                [UnitAbility::Submersible],
+            )],
+            vec![
+                Territory::sea("Sea Zone"),
+                Territory::land("Shore", 1, RED),
+            ],
+            vec![(SEA, SHORE)],
+            vec![
+                (SEA, UnitStack::new(RED, SUB, 2)),
+                (SEA, UnitStack::new(BLUE, SUB, 1)),
+            ],
+        )
+        .expect("sea battle with subs");
+
+        let mut state = GameState::from_ruleset_with_seed(&ruleset, 0);
+        state.phase = TurnPhase::CombatSelectBattle;
+        state
+            .next_phase(
+                &ruleset,
+                PhaseAction::ResolveCombat(TerritoryId::new(SEA)),
+            )
+            .unwrap();
+        assert_eq!(state.phase, TurnPhase::CombatAttackerSubmerge);
+
+        state
+            .next_phase(
+                &ruleset,
+                PhaseAction::SelectAttackerSubmerge(vec![(UnitTypeId::new(SUB), 2)]),
+            )
+            .unwrap();
+        assert!(
+            state
+                .stacks_in(TerritoryId::new(SEA))
+                .iter()
+                .all(|s| s.power() != PowerId::new(RED))
+        );
+        assert_eq!(
+            state
+                .active_battle
+                .as_ref()
+                .unwrap()
+                .submerged
+                .iter()
+                .map(|s| s.count())
+                .sum::<u16>(),
+            2
+        );
+
+        state
+            .next_phase(
+                &ruleset,
+                PhaseAction::SelectDefenderSubmerge(vec![(
+                    PowerId::new(BLUE),
+                    UnitTypeId::new(SUB),
+                    1,
+                )]),
+            )
+            .unwrap();
+
+        assert!(state.active_battle.is_none());
+        let red_total: u16 = state
+            .stacks_in(TerritoryId::new(SEA))
+            .iter()
+            .filter(|s| s.power() == PowerId::new(RED))
+            .map(|s| s.count())
+            .sum();
+        let blue_total: u16 = state
+            .stacks_in(TerritoryId::new(SEA))
+            .iter()
+            .filter(|s| s.power() == PowerId::new(BLUE))
+            .map(|s| s.count())
+            .sum();
+        assert_eq!(red_total, 2);
+        assert_eq!(blue_total, 1);
     }
 
     fn contested_land_ruleset() -> Ruleset {

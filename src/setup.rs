@@ -10,8 +10,6 @@ pub enum StackError {
     Incompatible,
     /// Carriers are unique (per-cargo) and cannot be stacked or resized.
     NonStackable,
-    /// Adding counts would overflow `u16`.
-    Overflow,
     /// Not enough units in the stack to subtract.
     Insufficient { have: u16, need: u16 },
 }
@@ -23,7 +21,6 @@ impl fmt::Display for StackError {
             Self::NonStackable => {
                 write!(f, "carrier stacks are unique and cannot be merged or resized")
             }
-            Self::Overflow => write!(f, "unit stack count overflow"),
             Self::Insufficient { have, need } => {
                 write!(f, "insufficient units in stack: need {need}, have {have}")
             }
@@ -58,14 +55,14 @@ impl GenericStack {
 pub struct CarrierStack {
     pub power: PowerId,
     pub unit_type: UnitTypeId,
-    pub cargo: Vec<UnitStack>,
+    pub cargo: UnitStacks,
 }
 
 impl CarrierStack {
     pub fn new(
         power: impl Into<PowerId>,
         unit_type: impl Into<UnitTypeId>,
-        cargo: Vec<UnitStack>,
+        cargo: UnitStacks,
     ) -> Self {
         Self {
             power: power.into(),
@@ -114,7 +111,7 @@ impl UnitStack {
     pub fn carrier(
         power: impl Into<PowerId>,
         unit_type: impl Into<UnitTypeId>,
-        cargo: Vec<UnitStack>,
+        cargo: UnitStacks,
     ) -> Self {
         Self::Carrier(CarrierStack::new(power, unit_type, cargo))
     }
@@ -202,8 +199,7 @@ impl Add<u16> for &UnitStack {
         if matches!(self, UnitStack::Carrier(_)) {
             return Err(StackError::NonStackable);
         }
-        let count = self.count().checked_add(rhs).ok_or(StackError::Overflow)?;
-        self.with_count(count)
+        self.with_count(self.count().saturating_add(rhs))
     }
 }
 
@@ -223,13 +219,34 @@ impl Sub<u16> for &UnitStack {
     }
 }
 
+/// A list of unit stacks in one place (territory, submerged zone, carrier cargo, …).
+pub type UnitStacks = Vec<UnitStack>;
+
+/// Merge `incoming` into a compatible stack in `stacks`, or push it if none can absorb it.
+///
+/// Compatible generics/aircraft are combined via [`Add`]. Carriers and other non-stackable
+/// stacks always become their own entry.
+pub fn merge_units(stacks: &mut UnitStacks, incoming: UnitStack) -> () {
+    for existing in stacks.iter_mut() {
+        match &*existing + &incoming {
+            Ok(merged) => {
+                *existing = merged;
+                return;
+            }
+            Err(StackError::Incompatible | StackError::NonStackable) => {}
+            Err(StackError::Insufficient {..}) => unreachable!("You cannot have an insufficient stack when adding. This error is only for subtracting."),
+        }
+    }
+    stacks.push(incoming);
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Default)]
 pub struct StartingSetup {
-    pub stacks: BTreeMap<TerritoryId, Vec<UnitStack>>,
+    pub stacks: BTreeMap<TerritoryId, UnitStacks>,
 }
 
 impl StartingSetup {
-    pub fn new(stacks: BTreeMap<TerritoryId, Vec<UnitStack>>) -> Self {
+    pub fn new(stacks: BTreeMap<TerritoryId, UnitStacks>) -> Self {
         Self { stacks }
     }
 
@@ -239,7 +256,7 @@ impl StartingSetup {
     where
         T: Into<TerritoryId>,
     {
-        let mut stacks: BTreeMap<TerritoryId, Vec<UnitStack>> = BTreeMap::new();
+        let mut stacks: BTreeMap<TerritoryId, UnitStacks> = BTreeMap::new();
         for (territory, stack) in placements {
             stacks.entry(territory.into()).or_default().push(stack);
         }
@@ -315,8 +332,37 @@ mod tests {
     }
 
     #[test]
-    fn add_u16_rejects_overflow() {
+    fn add_u16_saturates_instead_of_overflowing() {
         let stack = UnitStack::new(0u16, 1u16, u16::MAX);
-        assert_eq!(&stack + 1u16, Err(StackError::Overflow));
+        assert_eq!(
+            (&stack + 1u16).expect("saturating add"),
+            UnitStack::new(0u16, 1u16, u16::MAX)
+        );
+    }
+
+    #[test]
+    fn merge_units_combines_compatible_generics() {
+        let mut stacks: UnitStacks = vec![UnitStack::new(0u16, 1u16, 2)];
+        merge_units(&mut stacks, UnitStack::new(0u16, 1u16, 3));
+        assert_eq!(stacks.len(), 1);
+        assert_eq!(stacks[0].count(), 5);
+    }
+
+    #[test]
+    fn merge_units_keeps_carriers_separate() {
+        let mut stacks: UnitStacks = vec![UnitStack::carrier(0u16, 1u16, vec![])];
+        merge_units(&mut stacks, UnitStack::carrier(0u16, 1u16, vec![]));
+        assert_eq!(stacks.len(), 2);
+        assert!(stacks.iter().all(|s| matches!(s, UnitStack::Carrier(_))));
+    }
+
+    #[test]
+    fn merge_units_does_not_merge_generic_into_carrier() {
+        let mut stacks: UnitStacks = vec![UnitStack::carrier(0u16, 1u16, vec![])];
+        merge_units(&mut stacks, UnitStack::new(0u16, 1u16, 2));
+        assert_eq!(stacks.len(), 2);
+        assert!(matches!(stacks[0], UnitStack::Carrier(_)));
+        assert!(matches!(stacks[1], UnitStack::Generic(_)));
+        assert_eq!(stacks[1].count(), 2);
     }
 }

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::ids::{PowerId, TerritoryId, UnitTypeId};
 use crate::ruleset::{Ruleset, ValidateError};
-use crate::setup::UnitStack;
+use crate::setup::{UnitStack, UnitStacks};
 use crate::turn::NextPhaseError;
 use crate::unit::{HitConstraint, UnitAbility, UnitDomain, UnitType};
 
@@ -40,7 +40,8 @@ pub struct ActiveBattle {
     pub round: u16,
     pub attacker_hits: CombatHits,
     pub defender_hits: CombatHits,
-    pub submerged: BTreeMap<(PowerId, UnitTypeId), u16>,
+    /// Units temporarily removed from the territory while submerged.
+    pub submerged: UnitStacks,
 }
 
 impl ActiveBattle {
@@ -50,15 +51,8 @@ impl ActiveBattle {
             round: 1,
             attacker_hits: CombatHits::default(),
             defender_hits: CombatHits::default(),
-            submerged: BTreeMap::new(),
+            submerged: UnitStacks::new(),
         }
-    }
-
-    pub fn submerged_count(&self, power: PowerId, unit_type: UnitTypeId) -> u16 {
-        self.submerged
-            .get(&(power, unit_type))
-            .copied()
-            .unwrap_or(0)
     }
 }
 
@@ -89,17 +83,8 @@ pub fn can_hit(firer: &UnitType, target: &UnitType, firer_side_has_asw: bool) ->
     }
 }
 
-pub fn participating_count(
-    battle: &ActiveBattle,
-    stack: &UnitStack,
-) -> u16 {
-    let submerged = battle.submerged_count(stack.power(), stack.unit_type());
-    stack.count().saturating_sub(submerged)
-}
-
 pub fn side_has_asw(
     ruleset: &Ruleset,
-    battle: &ActiveBattle,
     stacks: &[UnitStack],
     is_attacker_side: bool,
     attacker_power: PowerId,
@@ -109,7 +94,7 @@ pub fn side_has_asw(
         if on_attacker != is_attacker_side {
             continue;
         }
-        if participating_count(battle, stack) == 0 {
+        if stack.count() == 0 {
             continue;
         }
         let unit = ruleset.unit_type(stack.unit_type()).map_err(catalog_err)?;
@@ -122,22 +107,20 @@ pub fn side_has_asw(
 
 pub fn enemy_has_asw(
     ruleset: &Ruleset,
-    battle: &ActiveBattle,
     stacks: &[UnitStack],
     for_attacker_side: bool,
     attacker_power: PowerId,
 ) -> Result<bool, NextPhaseError> {
-    side_has_asw(ruleset, battle, stacks, !for_attacker_side, attacker_power)
+    side_has_asw(ruleset, stacks, !for_attacker_side, attacker_power)
 }
 
 /// Eligible submersible counts for the attacker (`current_power`), keyed by unit type.
 pub fn eligible_attacker_submerge(
     ruleset: &Ruleset,
-    battle: &ActiveBattle,
     stacks: &[UnitStack],
     attacker_power: PowerId,
 ) -> Result<BTreeMap<UnitTypeId, u16>, NextPhaseError> {
-    if enemy_has_asw(ruleset, battle, stacks, true, attacker_power)? {
+    if enemy_has_asw(ruleset, stacks, true, attacker_power)? {
         return Ok(BTreeMap::new());
     }
     let mut out = BTreeMap::new();
@@ -149,7 +132,7 @@ pub fn eligible_attacker_submerge(
         if !unit.abilities.contains(&UnitAbility::Submersible) {
             continue;
         }
-        let count = participating_count(battle, stack);
+        let count = stack.count();
         if count > 0 {
             *out.entry(stack.unit_type()).or_insert(0) += count;
         }
@@ -160,11 +143,10 @@ pub fn eligible_attacker_submerge(
 /// Eligible submersible counts for defending powers, keyed by (power, unit type).
 pub fn eligible_defender_submerge(
     ruleset: &Ruleset,
-    battle: &ActiveBattle,
     stacks: &[UnitStack],
     attacker_power: PowerId,
 ) -> Result<BTreeMap<(PowerId, UnitTypeId), u16>, NextPhaseError> {
-    if enemy_has_asw(ruleset, battle, stacks, false, attacker_power)? {
+    if enemy_has_asw(ruleset, stacks, false, attacker_power)? {
         return Ok(BTreeMap::new());
     }
     let attacker = ruleset.power(attacker_power).map_err(catalog_err)?;
@@ -181,7 +163,7 @@ pub fn eligible_defender_submerge(
         if !unit.abilities.contains(&UnitAbility::Submersible) {
             continue;
         }
-        let count = participating_count(battle, stack);
+        let count = stack.count();
         if count > 0 {
             *out.entry((stack.power(), stack.unit_type())).or_insert(0) += count;
         }
@@ -245,7 +227,7 @@ pub fn roll_side(
             continue;
         }
 
-        let count = participating_count(battle, stack);
+        let count = stack.count();
         let threshold = if roll_attackers {
             unit.stats.attack
         } else {
@@ -283,23 +265,17 @@ fn expand_attacker_casualties(casualties: &[(UnitTypeId, u16)]) -> Vec<UnitTypeI
     slots
 }
 
-fn participating_by_key(
-    battle: &ActiveBattle,
-    stacks: &[UnitStack],
-    power: PowerId,
-    unit_type: UnitTypeId,
-) -> u16 {
+fn count_by_key(stacks: &[UnitStack], power: PowerId, unit_type: UnitTypeId) -> u16 {
     stacks
         .iter()
         .filter(|s| s.power() == power && s.unit_type() == unit_type)
-        .map(|s| participating_count(battle, s))
+        .map(|s| s.count())
         .sum()
 }
 
 /// Validate and confirm defender casualties can be assigned to attacker hits.
 pub fn validate_defender_casualties(
     ruleset: &Ruleset,
-    battle: &ActiveBattle,
     stacks: &[UnitStack],
     attacker_power: PowerId,
     hits: &CombatHits,
@@ -316,7 +292,7 @@ pub fn validate_defender_casualties(
         *needed.entry((power, unit_type)).or_insert(0) += count;
     }
     for ((power, unit_type), need) in &needed {
-        let have = participating_by_key(battle, stacks, *power, *unit_type);
+        let have = count_by_key(stacks, *power, *unit_type);
         if *need > have {
             return Err(NextPhaseError::BadCasualties);
         }
@@ -331,13 +307,12 @@ pub fn validate_defender_casualties(
         }
     }
 
-    let firer_has_asw = side_has_asw(ruleset, battle, stacks, true, attacker_power)?;
+    let firer_has_asw = side_has_asw(ruleset, stacks, true, attacker_power)?;
     assign_hits_to_defender_slots(ruleset, hits, &slots, firer_has_asw)
 }
 
 pub fn validate_attacker_casualties(
     ruleset: &Ruleset,
-    battle: &ActiveBattle,
     stacks: &[UnitStack],
     attacker_power: PowerId,
     hits: &CombatHits,
@@ -353,13 +328,13 @@ pub fn validate_attacker_casualties(
         *needed.entry(unit_type).or_insert(0) += count;
     }
     for (unit_type, need) in &needed {
-        let have = participating_by_key(battle, stacks, attacker_power, *unit_type);
+        let have = count_by_key(stacks, attacker_power, *unit_type);
         if *need > have {
             return Err(NextPhaseError::BadCasualties);
         }
     }
 
-    let firer_has_asw = side_has_asw(ruleset, battle, stacks, false, attacker_power)?;
+    let firer_has_asw = side_has_asw(ruleset, stacks, false, attacker_power)?;
     assign_hits_to_attacker_slots(ruleset, hits, &slots, firer_has_asw)
 }
 
@@ -480,7 +455,6 @@ pub fn validate_defender_submerge(
 
 pub fn side_has_participating(
     ruleset: &Ruleset,
-    battle: &ActiveBattle,
     stacks: &[UnitStack],
     attackers: bool,
     attacker_power: PowerId,
@@ -501,7 +475,7 @@ pub fn side_has_participating(
                 continue;
             }
         }
-        if participating_count(battle, stack) > 0 {
+        if stack.count() > 0 {
             return Ok(true);
         }
     }
