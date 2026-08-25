@@ -11,6 +11,7 @@ pub enum TerritoryKind {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum TerritoryTrait {
     VictoryCity,
+    Capital,
     Neutral,
     Impassable,
 }
@@ -78,5 +79,12 @@ impl Territory {
             traits.insert(trait_);
         }
         self
+    }
+
+    pub fn has_trait(&self, trait_: TerritoryTrait) -> bool {
+        match self {
+            Self::Land { traits, .. } => traits.contains(&trait_),
+            Self::Sea { .. } => false,
+        }
     }
 }

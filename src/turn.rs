@@ -9,7 +9,12 @@ pub enum TurnPhase {
     Purchase,
     CombatMove,
     CombatSelectBattle,
-    CombatInBattle(TerritoryId),
+    CombatAttackerSubmerge,
+    CombatDefenderSubmerge,
+    CombatDefenderFirstStrikeCasualties,
+    CombatAttackerFirstStrikeCasualties,
+    CombatDefenderCasualties,
+    CombatAttackerDecision,
     NoncombatMove,
     Mobilization,
 }
@@ -106,11 +111,26 @@ impl MobilizationAction {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub enum AttackOrder {
+    Press,
+    Retreat(TerritoryId),
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PhaseAction {
     Purchase(PurchaseAction),
     CombatMove(UnitMovement),
     ResolveCombat(TerritoryId),
+    SelectAttackerSubmerge(Vec<(UnitTypeId, u16)>),
+    SelectDefenderSubmerge(Vec<(PowerId, UnitTypeId, u16)>),
+    SelectDefenderFirstStrikeCasualties(Vec<(PowerId, UnitTypeId, u16)>),
+    SelectAttackerFirstStrikeCasualties(Vec<(UnitTypeId, u16)>),
+    SelectDefenderCasualties(Vec<(PowerId, UnitTypeId, u16)>),
+    AttackerCombatDecision {
+        casualties: Vec<(UnitTypeId, u16)>,
+        order: AttackOrder,
+    },
     NoncombatMove(UnitMovement),
     Mobilization(MobilizationAction),
 }
@@ -121,6 +141,16 @@ impl PhaseAction {
             Self::Purchase(_) => TurnPhase::Purchase,
             Self::CombatMove(_) => TurnPhase::CombatMove,
             Self::ResolveCombat(_) => TurnPhase::CombatSelectBattle,
+            Self::SelectAttackerSubmerge(_) => TurnPhase::CombatAttackerSubmerge,
+            Self::SelectDefenderSubmerge(_) => TurnPhase::CombatDefenderSubmerge,
+            Self::SelectDefenderFirstStrikeCasualties(_) => {
+                TurnPhase::CombatDefenderFirstStrikeCasualties
+            }
+            Self::SelectAttackerFirstStrikeCasualties(_) => {
+                TurnPhase::CombatAttackerFirstStrikeCasualties
+            }
+            Self::SelectDefenderCasualties(_) => TurnPhase::CombatDefenderCasualties,
+            Self::AttackerCombatDecision { .. } => TurnPhase::CombatAttackerDecision,
             Self::NoncombatMove(_) => TurnPhase::NoncombatMove,
             Self::Mobilization(_) => TurnPhase::Mobilization,
         }
@@ -172,6 +202,10 @@ pub enum NextPhaseError {
         kind: BattleKind,
     },
     UnknownPower(PowerId),
+    NoActiveBattle,
+    BadCasualties,
+    InvalidSubmerge,
+    InvalidRetreat(TerritoryId),
 }
 
 impl fmt::Display for NextPhaseError {
@@ -243,6 +277,12 @@ impl fmt::Display for NextPhaseError {
                 "cannot resolve {kind:?} battle in `{territory}` while amphibious assaults remain"
             ),
             Self::UnknownPower(id) => write!(f, "unknown power `{id}`"),
+            Self::NoActiveBattle => write!(f, "no active battle"),
+            Self::BadCasualties => write!(f, "invalid casualty selection"),
+            Self::InvalidSubmerge => write!(f, "invalid submerge selection"),
+            Self::InvalidRetreat(territory) => {
+                write!(f, "invalid retreat destination `{territory}`")
+            }
         }
     }
 }
@@ -266,6 +306,34 @@ mod tests {
         assert_eq!(
             PhaseAction::ResolveCombat(TerritoryId::new(0)).phase(),
             TurnPhase::CombatSelectBattle
+        );
+        assert_eq!(
+            PhaseAction::SelectAttackerSubmerge(vec![]).phase(),
+            TurnPhase::CombatAttackerSubmerge
+        );
+        assert_eq!(
+            PhaseAction::SelectDefenderSubmerge(vec![]).phase(),
+            TurnPhase::CombatDefenderSubmerge
+        );
+        assert_eq!(
+            PhaseAction::SelectDefenderFirstStrikeCasualties(vec![]).phase(),
+            TurnPhase::CombatDefenderFirstStrikeCasualties
+        );
+        assert_eq!(
+            PhaseAction::SelectAttackerFirstStrikeCasualties(vec![]).phase(),
+            TurnPhase::CombatAttackerFirstStrikeCasualties
+        );
+        assert_eq!(
+            PhaseAction::SelectDefenderCasualties(vec![]).phase(),
+            TurnPhase::CombatDefenderCasualties
+        );
+        assert_eq!(
+            PhaseAction::AttackerCombatDecision {
+                casualties: vec![],
+                order: AttackOrder::Press,
+            }
+            .phase(),
+            TurnPhase::CombatAttackerDecision
         );
         assert_eq!(
             PhaseAction::NoncombatMove(UnitMovement::default()).phase(),

@@ -368,7 +368,7 @@ impl Ruleset {
     /// Tiny fictional board for examples and tests — not an official map.
     pub fn example_tiny() -> Self {
         use crate::territory::TerritoryTrait;
-        use crate::unit::{CombatStats, UnitAbility};
+        use crate::unit::{CombatStats, HitConstraint, UnitAbility};
 
         const AXIS: u16 = 0;
         const ALLIES: u16 = 1;
@@ -393,24 +393,29 @@ impl Ruleset {
                     "Infantry",
                     UnitDomain::Land,
                     CombatStats::new(1, 2, 1, 3),
+                    HitConstraint::Any,
                     [],
                 ),
                 UnitType::new(
                     "Fighter",
                     UnitDomain::Air,
                     CombatStats::new(3, 4, 4, 10),
+                    HitConstraint::NonSubmersible,
                     [],
                 ),
                 UnitType::new(
                     "Transport",
                     UnitDomain::Sea,
                     CombatStats::new(0, 0, 2, 7),
+                    HitConstraint::Any,
                     [UnitAbility::Transport { capacity: 2 }],
                 ),
             ],
             vec![
-                Territory::land("Eastland", 3, RED).with_trait(TerritoryTrait::VictoryCity),
-                Territory::land("Westland", 2, BLUE),
+                Territory::land("Eastland", 3, RED)
+                    .with_trait(TerritoryTrait::VictoryCity)
+                    .with_trait(TerritoryTrait::Capital),
+                Territory::land("Westland", 2, BLUE).with_trait(TerritoryTrait::Capital),
                 Territory::sea("Narrow Sea"),
             ],
             vec![(EASTLAND, NARROW_SEA), (WESTLAND, NARROW_SEA)],
@@ -467,7 +472,7 @@ fn check_unique_names<'a>(
 mod tests {
     use super::*;
     use crate::territory::TerritoryTrait;
-    use crate::unit::CombatStats;
+    use crate::unit::{CombatStats, HitConstraint};
 
     const AXIS: u16 = 0;
     const RED: u16 = 0;
@@ -482,6 +487,7 @@ mod tests {
             "Infantry",
             UnitDomain::Land,
             CombatStats::new(1, 2, 1, 3),
+            HitConstraint::Any,
             [],
         )
     }
@@ -491,6 +497,7 @@ mod tests {
             "Transport",
             UnitDomain::Sea,
             CombatStats::new(0, 0, 2, 7),
+            HitConstraint::Any,
             [],
         )
     }
@@ -500,6 +507,7 @@ mod tests {
             "Fighter",
             UnitDomain::Air,
             CombatStats::new(3, 4, 4, 10),
+            HitConstraint::NonSubmersible,
             [],
         )
     }

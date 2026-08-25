@@ -38,11 +38,20 @@ impl CombatStats {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub enum HitConstraint {
+    Any,
+    Air,
+    Sea,
+    NonSubmersible,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum UnitAbility {
     Transport { capacity: u8 },
     Carrier { capacity: u8 },
     Bombard,
-    Submarine,
+    Submersible,
+    FirstStrike,
     AntiSubmarine,
     AntiAircraft,
     StrategicBomber,
@@ -53,6 +62,7 @@ pub struct UnitType {
     pub name: String,
     pub domain: UnitDomain,
     pub stats: CombatStats,
+    pub hit_constraint: HitConstraint,
     pub abilities: BTreeSet<UnitAbility>,
 }
 
@@ -61,12 +71,14 @@ impl UnitType {
         name: impl Into<String>,
         domain: UnitDomain,
         stats: CombatStats,
+        hit_constraint: HitConstraint,
         abilities: impl IntoIterator<Item = UnitAbility>,
     ) -> Self {
         Self {
             name: name.into(),
             domain,
             stats,
+            hit_constraint,
             abilities: abilities.into_iter().collect(),
         }
     }

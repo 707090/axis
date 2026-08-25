@@ -12,7 +12,11 @@ pub struct Game {
 
 impl Game {
     pub fn new(ruleset: Ruleset) -> Self {
-        let state = GameState::from_ruleset(&ruleset);
+        Self::with_seed(ruleset, 0)
+    }
+
+    pub fn with_seed(ruleset: Ruleset, rng_seed: u64) -> Self {
+        let state = GameState::from_ruleset_with_seed(&ruleset, rng_seed);
         Self {
             ruleset,
             state,
@@ -32,7 +36,15 @@ impl Game {
         ruleset: Ruleset,
         history: impl IntoIterator<Item = PhaseAction>,
     ) -> Result<Self, NextPhaseError> {
-        let mut game = Self::new(ruleset);
+        Self::replay_with_seed(ruleset, 0, history)
+    }
+
+    pub fn replay_with_seed(
+        ruleset: Ruleset,
+        rng_seed: u64,
+        history: impl IntoIterator<Item = PhaseAction>,
+    ) -> Result<Self, NextPhaseError> {
+        let mut game = Self::with_seed(ruleset, rng_seed);
         for entry in history {
             game.play(entry)?;
         }

@@ -1,13 +1,18 @@
 use std::collections::BTreeMap;
 
+use crate::combat::{
+    ActiveBattle, eligible_attacker_submerge, eligible_defender_submerge, roll_side,
+    side_has_participating, validate_attacker_casualties, validate_attacker_submerge,
+    validate_defender_casualties, validate_defender_submerge,
+};
 use crate::ids::{PowerId, TerritoryId, UnitTypeId};
 use crate::power::Power;
 use crate::ruleset::{Ruleset, ValidateError};
 use crate::setup::UnitStack;
-use crate::territory::TerritoryKind;
+use crate::territory::{TerritoryKind, TerritoryTrait};
 use crate::turn::{
-    BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction, PurchaseAction,
-    TurnPhase, UnitMovement, check_battle_order,
+    AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
+    PurchaseAction, TurnPhase, UnitMovement, check_battle_order,
 };
 use crate::unit::{UnitDomain, domain_allowed_on};
 
@@ -36,10 +41,16 @@ pub struct GameState {
     pub current_power: PowerId,
     pub phase: TurnPhase,
     pub pending_purchases: Vec<(UnitTypeId, u16)>,
+    pub rng_seed: u64,
+    pub active_battle: Option<ActiveBattle>,
 }
 
 impl GameState {
     pub fn from_ruleset(ruleset: &Ruleset) -> Self {
+        Self::from_ruleset_with_seed(ruleset, 0)
+    }
+
+    pub fn from_ruleset_with_seed(ruleset: &Ruleset, rng_seed: u64) -> Self {
         let control = ruleset
             .board
             .territories
@@ -78,6 +89,8 @@ impl GameState {
             current_power: PowerId::from_index(0),
             phase: TurnPhase::Purchase,
             pending_purchases: Vec::new(),
+            rng_seed,
+            active_battle: None,
         }
     }
 
@@ -172,7 +185,31 @@ impl GameState {
                     .copied()
                     .ok_or(NextPhaseError::NotContested(territory))?;
                 check_battle_order(&pending, &chosen)?;
-                self.phase = TurnPhase::CombatInBattle(territory);
+                self.active_battle = Some(ActiveBattle::new(territory));
+                self.enter_start_of_round(ruleset)?;
+            }
+            PhaseAction::SelectAttackerSubmerge(selection) => {
+                self.apply_attacker_submerge(ruleset, &selection)?;
+                self.after_attacker_submerge(ruleset)?;
+            }
+            PhaseAction::SelectDefenderSubmerge(selection) => {
+                self.apply_defender_submerge(ruleset, &selection)?;
+                self.roll_first_strike_and_advance(ruleset)?;
+            }
+            PhaseAction::SelectDefenderFirstStrikeCasualties(casualties) => {
+                self.apply_defender_casualties(ruleset, &casualties)?;
+                self.after_defender_first_strike(ruleset)?;
+            }
+            PhaseAction::SelectAttackerFirstStrikeCasualties(casualties) => {
+                self.apply_attacker_casualties(ruleset, &casualties)?;
+                self.after_attacker_first_strike(ruleset)?;
+            }
+            PhaseAction::SelectDefenderCasualties(casualties) => {
+                self.apply_defender_casualties(ruleset, &casualties)?;
+                self.phase = TurnPhase::CombatAttackerDecision;
+            }
+            PhaseAction::AttackerCombatDecision { casualties, order } => {
+                self.apply_attacker_decision(ruleset, &casualties, order)?;
             }
             PhaseAction::NoncombatMove(movement) => {
                 self.apply_movement(ruleset, &movement)?;
@@ -189,6 +226,452 @@ impl GameState {
             self.current_power = PowerId::from_index(next);
         }
         Ok(())
+    }
+
+    fn enter_start_of_round(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
+        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        let eligible =
+            eligible_attacker_submerge(ruleset, battle, &self.stacks, self.current_power)?;
+        if eligible.values().any(|&c| c > 0) {
+            self.phase = TurnPhase::CombatAttackerSubmerge;
+        } else {
+            self.after_attacker_submerge(ruleset)?;
+        }
+        Ok(())
+    }
+
+    fn after_attacker_submerge(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
+        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        let eligible =
+            eligible_defender_submerge(ruleset, battle, &self.stacks, self.current_power)?;
+        if eligible.values().any(|&c| c > 0) {
+            self.phase = TurnPhase::CombatDefenderSubmerge;
+        } else {
+            self.roll_first_strike_and_advance(ruleset)?;
+        }
+        Ok(())
+    }
+
+    fn apply_attacker_submerge(
+        &mut self,
+        ruleset: &Ruleset,
+        selection: &[(UnitTypeId, u16)],
+    ) -> Result<(), NextPhaseError> {
+        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        let eligible =
+            eligible_attacker_submerge(ruleset, battle, &self.stacks, self.current_power)?;
+        validate_attacker_submerge(&eligible, selection)?;
+        let battle = self
+            .active_battle
+            .as_mut()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
+        let power = self.current_power;
+        for &(unit_type, count) in selection {
+            if count == 0 {
+                continue;
+            }
+            *battle.submerged.entry((power, unit_type)).or_insert(0) += count;
+        }
+        Ok(())
+    }
+
+    fn apply_defender_submerge(
+        &mut self,
+        ruleset: &Ruleset,
+        selection: &[(PowerId, UnitTypeId, u16)],
+    ) -> Result<(), NextPhaseError> {
+        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        let eligible =
+            eligible_defender_submerge(ruleset, battle, &self.stacks, self.current_power)?;
+        validate_defender_submerge(&eligible, selection)?;
+        let battle = self
+            .active_battle
+            .as_mut()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
+        for &(power, unit_type, count) in selection {
+            if count == 0 {
+                continue;
+            }
+            *battle.submerged.entry((power, unit_type)).or_insert(0) += count;
+        }
+        Ok(())
+    }
+
+    fn roll_first_strike_and_advance(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
+        let battle = self
+            .active_battle
+            .clone()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
+        let attacker_hits = roll_side(
+            ruleset,
+            &battle,
+            &self.stacks,
+            &mut self.rng_seed,
+            self.current_power,
+            true,
+            true,
+        )?;
+        let defender_hits = roll_side(
+            ruleset,
+            &battle,
+            &self.stacks,
+            &mut self.rng_seed,
+            self.current_power,
+            false,
+            true,
+        )?;
+        let battle = self
+            .active_battle
+            .as_mut()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
+        battle.attacker_hits = attacker_hits;
+        battle.defender_hits = defender_hits;
+
+        if !battle.attacker_hits.is_empty() {
+            self.phase = TurnPhase::CombatDefenderFirstStrikeCasualties;
+        } else {
+            self.after_defender_first_strike(ruleset)?;
+        }
+        Ok(())
+    }
+
+    fn after_defender_first_strike(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
+        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        if !battle.defender_hits.is_empty() {
+            self.phase = TurnPhase::CombatAttackerFirstStrikeCasualties;
+        } else {
+            self.after_attacker_first_strike(ruleset)?;
+        }
+        Ok(())
+    }
+
+    fn after_attacker_first_strike(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
+        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        let attackers_left = side_has_participating(
+            ruleset,
+            battle,
+            &self.stacks,
+            true,
+            self.current_power,
+        )?;
+        let defenders_left = side_has_participating(
+            ruleset,
+            battle,
+            &self.stacks,
+            false,
+            self.current_power,
+        )?;
+        if !attackers_left || !defenders_left {
+            self.end_battle(ruleset, None)?;
+            return Ok(());
+        }
+        self.roll_general_and_advance(ruleset)
+    }
+
+    fn roll_general_and_advance(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
+        let battle = self
+            .active_battle
+            .clone()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
+        let attacker_hits = roll_side(
+            ruleset,
+            &battle,
+            &self.stacks,
+            &mut self.rng_seed,
+            self.current_power,
+            true,
+            false,
+        )?;
+        let defender_hits = roll_side(
+            ruleset,
+            &battle,
+            &self.stacks,
+            &mut self.rng_seed,
+            self.current_power,
+            false,
+            false,
+        )?;
+        let battle = self
+            .active_battle
+            .as_mut()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
+        battle.attacker_hits = attacker_hits;
+        battle.defender_hits = defender_hits;
+
+        if !battle.attacker_hits.is_empty() {
+            self.phase = TurnPhase::CombatDefenderCasualties;
+        } else {
+            self.phase = TurnPhase::CombatAttackerDecision;
+        }
+        Ok(())
+    }
+
+    fn apply_defender_casualties(
+        &mut self,
+        ruleset: &Ruleset,
+        casualties: &[(PowerId, UnitTypeId, u16)],
+    ) -> Result<(), NextPhaseError> {
+        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        let hits = battle.attacker_hits.clone();
+        validate_defender_casualties(
+            ruleset,
+            battle,
+            &self.stacks,
+            self.current_power,
+            &hits,
+            casualties,
+        )?;
+        let territory = battle.territory;
+        for &(power, unit_type, count) in casualties {
+            if count == 0 {
+                continue;
+            }
+            self.remove_units_of_power(territory, power, unit_type, count)?;
+        }
+        if let Some(battle) = self.active_battle.as_mut() {
+            battle.attacker_hits.clear();
+        }
+        Ok(())
+    }
+
+    fn apply_attacker_casualties(
+        &mut self,
+        ruleset: &Ruleset,
+        casualties: &[(UnitTypeId, u16)],
+    ) -> Result<(), NextPhaseError> {
+        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        let hits = battle.defender_hits.clone();
+        validate_attacker_casualties(
+            ruleset,
+            battle,
+            &self.stacks,
+            self.current_power,
+            &hits,
+            casualties,
+        )?;
+        let territory = battle.territory;
+        let power = self.current_power;
+        for &(unit_type, count) in casualties {
+            if count == 0 {
+                continue;
+            }
+            self.remove_units_of_power(territory, power, unit_type, count)?;
+        }
+        if let Some(battle) = self.active_battle.as_mut() {
+            battle.defender_hits.clear();
+        }
+        Ok(())
+    }
+
+    fn apply_attacker_decision(
+        &mut self,
+        ruleset: &Ruleset,
+        casualties: &[(UnitTypeId, u16)],
+        order: AttackOrder,
+    ) -> Result<(), NextPhaseError> {
+        self.apply_attacker_casualties(ruleset, casualties)?;
+
+        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        let attackers_left = side_has_participating(
+            ruleset,
+            battle,
+            &self.stacks,
+            true,
+            self.current_power,
+        )?;
+        let defenders_left = side_has_participating(
+            ruleset,
+            battle,
+            &self.stacks,
+            false,
+            self.current_power,
+        )?;
+
+        if !attackers_left || !defenders_left {
+            self.end_battle(ruleset, None)?;
+            return Ok(());
+        }
+
+        match order {
+            AttackOrder::Press => {
+                let battle = self
+                    .active_battle
+                    .as_mut()
+                    .ok_or(NextPhaseError::NoActiveBattle)?;
+                battle.round = battle.round.saturating_add(1);
+                battle.attacker_hits.clear();
+                battle.defender_hits.clear();
+                self.enter_start_of_round(ruleset)?;
+            }
+            AttackOrder::Retreat(destination) => {
+                self.end_battle(ruleset, Some(destination))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn end_battle(
+        &mut self,
+        ruleset: &Ruleset,
+        retreat_to: Option<TerritoryId>,
+    ) -> Result<(), NextPhaseError> {
+        let battle = self
+            .active_battle
+            .take()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
+        let territory = battle.territory;
+
+        if let Some(destination) = retreat_to {
+            self.retreat_attackers(ruleset, &battle, destination)?;
+        } else {
+            let attackers_left = side_has_participating(
+                ruleset,
+                &battle,
+                &self.stacks,
+                true,
+                self.current_power,
+            )?;
+            let defenders_left = side_has_participating(
+                ruleset,
+                &battle,
+                &self.stacks,
+                false,
+                self.current_power,
+            )?;
+            if attackers_left && !defenders_left {
+                self.capture_territory(ruleset, territory)?;
+            }
+        }
+
+        if self.pending_battles(ruleset)?.is_empty() {
+            self.phase = TurnPhase::NoncombatMove;
+        } else {
+            self.phase = TurnPhase::CombatSelectBattle;
+        }
+        Ok(())
+    }
+
+    fn retreat_attackers(
+        &mut self,
+        ruleset: &Ruleset,
+        battle: &ActiveBattle,
+        destination: TerritoryId,
+    ) -> Result<(), NextPhaseError> {
+        // TODO: only allow destinations that at least one non-air attacker originally came from.
+        let dest = ruleset.territory(destination).map_err(catalog_err)?;
+        if !ruleset
+            .board
+            .neighbors(battle.territory)
+            .contains(&destination)
+        {
+            return Err(NextPhaseError::InvalidRetreat(destination));
+        }
+
+        let power = self.current_power;
+        let mut to_move: Vec<(UnitTypeId, u16)> = Vec::new();
+        for stack in self.stacks.iter().filter(|s| {
+            s.territory() == battle.territory && s.power() == power
+        }) {
+            let participating = crate::combat::participating_count(battle, stack);
+            if participating == 0 {
+                continue;
+            }
+            let unit = ruleset.unit_type(stack.unit_type()).map_err(catalog_err)?;
+            if !domain_allowed_on(unit.domain, dest.kind()) {
+                return Err(NextPhaseError::InvalidRetreat(destination));
+            }
+            to_move.push((stack.unit_type(), participating));
+        }
+
+        for (unit_type, count) in to_move {
+            self.remove_units_of_power(battle.territory, power, unit_type, count)?;
+            self.add_units_of_power(destination, power, unit_type, count);
+        }
+        Ok(())
+    }
+
+    fn capture_territory(
+        &mut self,
+        ruleset: &Ruleset,
+        territory: TerritoryId,
+    ) -> Result<(), NextPhaseError> {
+        let terr = ruleset.territory(territory).map_err(catalog_err)?;
+        if terr.kind() != TerritoryKind::Land {
+            return Ok(());
+        }
+        if terr.has_trait(TerritoryTrait::Capital) {
+            if let Some(capital_power) = terr.original_owner() {
+                let stolen = self.ipc_of(capital_power);
+                if let Some(wallet) = self.ipc.get_mut(capital_power.as_usize()) {
+                    *wallet = 0;
+                }
+                if let Some(wallet) = self.ipc.get_mut(self.current_power.as_usize()) {
+                    *wallet = wallet.saturating_add(stolen);
+                }
+            }
+        }
+        if let Some(slot) = self.control.get_mut(territory.as_usize()) {
+            *slot = Some(self.current_power);
+        }
+        Ok(())
+    }
+
+    fn remove_units_of_power(
+        &mut self,
+        territory: TerritoryId,
+        power: PowerId,
+        unit_type: UnitTypeId,
+        count: u16,
+    ) -> Result<(), NextPhaseError> {
+        let mut remaining = count;
+        let mut i = 0;
+        while i < self.stacks.len() && remaining > 0 {
+            let stack = &self.stacks[i];
+            if stack.territory() != territory
+                || stack.power() != power
+                || stack.unit_type() != unit_type
+            {
+                i += 1;
+                continue;
+            }
+            let have = stack.count();
+            if have <= remaining {
+                remaining -= have;
+                self.stacks.remove(i);
+            } else {
+                self.stacks[i].stack_mut().count -= remaining;
+                remaining = 0;
+            }
+        }
+        if remaining > 0 {
+            return Err(NextPhaseError::InsufficientUnits {
+                territory,
+                unit_type,
+                need: count,
+                have: count - remaining,
+            });
+        }
+        Ok(())
+    }
+
+    fn add_units_of_power(
+        &mut self,
+        destination: TerritoryId,
+        power: PowerId,
+        unit_type: UnitTypeId,
+        count: u16,
+    ) {
+        if let Some(stack) = self.stacks.iter_mut().find(|stack| {
+            matches!(stack, UnitStack::Generic(_))
+                && stack.territory() == destination
+                && stack.power() == power
+                && stack.unit_type() == unit_type
+        }) {
+            stack.stack_mut().count += count;
+        } else {
+            self.stacks
+                .push(UnitStack::new(destination, power, unit_type, count));
+        }
     }
 
     fn apply_purchase(
@@ -434,12 +917,12 @@ mod tests {
     use super::*;
     use crate::power::{Alliance, Power};
     use crate::setup::UnitStack;
-    use crate::territory::Territory;
+    use crate::territory::{Territory, TerritoryTrait};
     use crate::turn::{
-        BattleKind, MobilizationAction, PendingBattle, PhaseAction, PurchaseAction, UnitMove,
-        UnitMovement, check_battle_order,
+        AttackOrder, BattleKind, MobilizationAction, PendingBattle, PhaseAction, PurchaseAction,
+        UnitMove, UnitMovement, check_battle_order,
     };
-    use crate::unit::{CombatStats, UnitDomain, UnitType};
+    use crate::unit::{CombatStats, HitConstraint, UnitDomain, UnitType};
 
     const AXIS: u16 = 0;
     const ALLIES: u16 = 1;
@@ -591,6 +1074,7 @@ mod tests {
                 "Infantry",
                 UnitDomain::Land,
                 CombatStats::new(1, 2, 1, 3),
+                HitConstraint::Any,
                 [],
             )],
             vec![
@@ -659,6 +1143,7 @@ mod tests {
                 "Infantry",
                 UnitDomain::Land,
                 CombatStats::new(1, 2, 1, 3),
+                HitConstraint::Any,
                 [],
             )],
             vec![
@@ -702,6 +1187,7 @@ mod tests {
                 "Infantry",
                 UnitDomain::Land,
                 CombatStats::new(1, 2, 1, 3),
+                HitConstraint::Any,
                 [],
             )],
             vec![Territory::land("Home", 1, RED)],
@@ -732,6 +1218,7 @@ mod tests {
                 "Infantry",
                 UnitDomain::Land,
                 CombatStats::new(1, 2, 1, 3),
+                HitConstraint::Any,
                 [],
             )],
             vec![Territory::land("Home", 1, RED)],
@@ -760,6 +1247,7 @@ mod tests {
                 "Infantry",
                 UnitDomain::Land,
                 CombatStats::new(1, 2, 1, 3),
+                HitConstraint::Any,
                 [],
             )],
             vec![
@@ -805,9 +1293,9 @@ mod tests {
     }
 
     #[test]
-    fn resolve_combat_enters_in_battle_for_chosen_territory() {
+    fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
         let ruleset = contested_land_ruleset();
-        let mut state = GameState::from_ruleset(&ruleset);
+        let mut state = GameState::from_ruleset_with_seed(&ruleset, 1);
         state.phase = TurnPhase::CombatSelectBattle;
 
         state
@@ -817,9 +1305,15 @@ mod tests {
             )
             .unwrap();
 
+        // Infantry has no FirstStrike; with seed 1 general combat may or may not score hits.
+        assert!(
+            state.phase == TurnPhase::CombatDefenderCasualties
+                || state.phase == TurnPhase::CombatAttackerDecision
+        );
+        assert!(state.active_battle.is_some());
         assert_eq!(
-            state.phase,
-            TurnPhase::CombatInBattle(TerritoryId::new(HOME_A))
+            state.active_battle.as_ref().unwrap().territory,
+            TerritoryId::new(HOME_A)
         );
     }
 
@@ -845,7 +1339,8 @@ mod tests {
     fn resolve_combat_rejects_wrong_phase_while_in_battle() {
         let ruleset = contested_land_ruleset();
         let mut state = GameState::from_ruleset(&ruleset);
-        state.phase = TurnPhase::CombatInBattle(TerritoryId::new(HOME_A));
+        state.phase = TurnPhase::CombatAttackerDecision;
+        state.active_battle = Some(ActiveBattle::new(TerritoryId::new(HOME_A)));
 
         let err = state
             .next_phase(
@@ -856,7 +1351,7 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {
-                expected: TurnPhase::CombatInBattle(TerritoryId::new(HOME_A)),
+                expected: TurnPhase::CombatAttackerDecision,
                 got: TurnPhase::CombatSelectBattle,
             }
         );
@@ -875,5 +1370,234 @@ mod tests {
                 kind: BattleKind::Regular,
             }
         );
+    }
+
+    #[test]
+    fn attacker_win_captures_territory_and_capital_wallet() {
+        let ruleset = Ruleset::from_catalogs(
+            "cap",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![
+                Power::new("Red", AXIS, 20),
+                Power::new("Blue", ALLIES, 15),
+            ],
+            vec![UnitType::new(
+                "Infantry",
+                UnitDomain::Land,
+                CombatStats::new(6, 0, 1, 3),
+                HitConstraint::Any,
+                [],
+            )],
+            vec![
+                Territory::land("Home A", 2, BLUE).with_trait(TerritoryTrait::Capital),
+                Territory::land("Home B", 2, BLUE),
+            ],
+            vec![(HOME_A, HOME_B)],
+            vec![
+                UnitStack::new(HOME_A, RED, INFANTRY, 1),
+                UnitStack::new(HOME_A, BLUE, INFANTRY, 1),
+            ],
+        )
+        .expect("cap ruleset");
+
+        // Seed chosen so attacker always hits and defender never does in general (attack 6).
+        let mut state = GameState::from_ruleset_with_seed(&ruleset, 0);
+        state.phase = TurnPhase::CombatSelectBattle;
+        state
+            .next_phase(
+                &ruleset,
+                PhaseAction::ResolveCombat(TerritoryId::new(HOME_A)),
+            )
+            .unwrap();
+
+        // Force a decisive general round by clearing to attacker decision with known hits.
+        // Walk the pipeline: no FS on infantry → general roll.
+        loop {
+            match state.phase {
+                TurnPhase::CombatDefenderCasualties => {
+                    let hits = state
+                        .active_battle
+                        .as_ref()
+                        .unwrap()
+                        .attacker_hits
+                        .total();
+                    let casualties = if hits > 0 {
+                        vec![(PowerId::new(BLUE), UnitTypeId::new(INFANTRY), hits)]
+                    } else {
+                        vec![]
+                    };
+                    state
+                        .next_phase(
+                            &ruleset,
+                            PhaseAction::SelectDefenderCasualties(casualties),
+                        )
+                        .unwrap();
+                }
+                TurnPhase::CombatAttackerDecision => {
+                    let hits = state
+                        .active_battle
+                        .as_ref()
+                        .unwrap()
+                        .defender_hits
+                        .total();
+                    let casualties = if hits > 0 {
+                        vec![(UnitTypeId::new(INFANTRY), hits)]
+                    } else {
+                        vec![]
+                    };
+                    state
+                        .next_phase(
+                            &ruleset,
+                            PhaseAction::AttackerCombatDecision {
+                                casualties,
+                                order: AttackOrder::Press,
+                            },
+                        )
+                        .unwrap();
+                    if state.phase == TurnPhase::NoncombatMove
+                        || state.phase == TurnPhase::CombatSelectBattle
+                    {
+                        break;
+                    }
+                }
+                other => panic!("unexpected phase {other:?}"),
+            }
+            if state.active_battle.is_none() {
+                break;
+            }
+            // Safety: if pressed into another round, keep resolving.
+            if matches!(
+                state.phase,
+                TurnPhase::CombatAttackerSubmerge
+                    | TurnPhase::CombatDefenderSubmerge
+                    | TurnPhase::CombatDefenderFirstStrikeCasualties
+                    | TurnPhase::CombatAttackerFirstStrikeCasualties
+                    | TurnPhase::CombatDefenderCasualties
+            ) {
+                continue;
+            }
+        }
+
+        assert_eq!(state.owner(TerritoryId::new(HOME_A)), Some(PowerId::new(RED)));
+        assert_eq!(state.ipc_of(PowerId::new(BLUE)), 0);
+        assert!(state.ipc_of(PowerId::new(RED)) >= 35); // 20 + 15 stolen
+    }
+
+    #[test]
+    fn retreat_moves_attackers_to_adjacent_territory() {
+        let ruleset = contested_land_ruleset();
+        let mut state = GameState::from_ruleset_with_seed(&ruleset, 99);
+        state.phase = TurnPhase::CombatSelectBattle;
+        state
+            .next_phase(
+                &ruleset,
+                PhaseAction::ResolveCombat(TerritoryId::new(HOME_A)),
+            )
+            .unwrap();
+
+        // Skip to attacker decision with empty hits if needed.
+        if state.phase == TurnPhase::CombatDefenderCasualties {
+            let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
+            state
+                .next_phase(
+                    &ruleset,
+                    PhaseAction::SelectDefenderCasualties(vec![(
+                        PowerId::new(BLUE),
+                        UnitTypeId::new(INFANTRY),
+                        hits,
+                    )]),
+                )
+                .unwrap();
+        }
+        assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
+        let def_hits = state.active_battle.as_ref().unwrap().defender_hits.total();
+        // Ensure both sides still present: if defender wiped, retreat path differs.
+        let blue_left: u16 = state
+            .stacks_in(TerritoryId::new(HOME_A))
+            .filter(|s| s.power() == PowerId::new(BLUE))
+            .map(|s| s.count())
+            .sum();
+        if blue_left == 0 {
+            return;
+        }
+        state
+            .next_phase(
+                &ruleset,
+                PhaseAction::AttackerCombatDecision {
+                    casualties: if def_hits > 0 {
+                        vec![(UnitTypeId::new(INFANTRY), def_hits)]
+                    } else {
+                        vec![]
+                    },
+                    order: AttackOrder::Retreat(TerritoryId::new(HOME_B)),
+                },
+            )
+            .unwrap();
+
+        assert!(state.active_battle.is_none());
+        assert_eq!(state.phase, TurnPhase::NoncombatMove);
+        let red_in_b: u16 = state
+            .stacks_in(TerritoryId::new(HOME_B))
+            .filter(|s| s.power() == PowerId::new(RED))
+            .map(|s| s.count())
+            .sum();
+        assert!(red_in_b > 0);
+    }
+
+    #[test]
+    fn seeded_combat_path_is_deterministic() {
+        fn run(seed: u64) -> GameState {
+            let ruleset = contested_land_ruleset();
+            let mut state = GameState::from_ruleset_with_seed(&ruleset, seed);
+            state.phase = TurnPhase::CombatSelectBattle;
+            state
+                .next_phase(
+                    &ruleset,
+                    PhaseAction::ResolveCombat(TerritoryId::new(HOME_A)),
+                )
+                .unwrap();
+            while state.active_battle.is_some() {
+                match state.phase {
+                    TurnPhase::CombatDefenderCasualties => {
+                        let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
+                        state
+                            .next_phase(
+                                &ruleset,
+                                PhaseAction::SelectDefenderCasualties(vec![(
+                                    PowerId::new(BLUE),
+                                    UnitTypeId::new(INFANTRY),
+                                    hits,
+                                )]),
+                            )
+                            .unwrap();
+                    }
+                    TurnPhase::CombatAttackerDecision => {
+                        let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
+                        state
+                            .next_phase(
+                                &ruleset,
+                                PhaseAction::AttackerCombatDecision {
+                                    casualties: if hits > 0 {
+                                        vec![(UnitTypeId::new(INFANTRY), hits)]
+                                    } else {
+                                        vec![]
+                                    },
+                                    order: AttackOrder::Press,
+                                },
+                            )
+                            .unwrap();
+                    }
+                    other => panic!("unexpected phase {other:?}"),
+                }
+            }
+            state
+        }
+
+        let a = run(42);
+        let b = run(42);
+        assert_eq!(a.stacks, b.stacks);
+        assert_eq!(a.control, b.control);
+        assert_eq!(a.rng_seed, b.rng_seed);
+        assert_eq!(a.ipc, b.ipc);
     }
 }
