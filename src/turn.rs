@@ -311,28 +311,28 @@ mod tests {
             TurnPhase::CombatSelectBattle
         );
         assert_eq!(
-            PhaseAction::SelectAttackerSubmerge(vec![]).phase(),
+            PhaseAction::SelectAttackerSubmerge(UnitStacks::new()).phase(),
             TurnPhase::CombatAttackerSubmerge
         );
         assert_eq!(
-            PhaseAction::SelectDefenderSubmerge(vec![]).phase(),
+            PhaseAction::SelectDefenderSubmerge(UnitStacks::new()).phase(),
             TurnPhase::CombatDefenderSubmerge
         );
         assert_eq!(
-            PhaseAction::SelectDefenderFirstStrikeCasualties(vec![]).phase(),
+            PhaseAction::SelectDefenderFirstStrikeCasualties(UnitStacks::new()).phase(),
             TurnPhase::CombatDefenderFirstStrikeCasualties
         );
         assert_eq!(
-            PhaseAction::SelectAttackerFirstStrikeCasualties(vec![]).phase(),
+            PhaseAction::SelectAttackerFirstStrikeCasualties(UnitStacks::new()).phase(),
             TurnPhase::CombatAttackerFirstStrikeCasualties
         );
         assert_eq!(
-            PhaseAction::SelectDefenderCasualties(vec![]).phase(),
+            PhaseAction::SelectDefenderCasualties(UnitStacks::new()).phase(),
             TurnPhase::CombatDefenderCasualties
         );
         assert_eq!(
             PhaseAction::AttackerCombatDecision {
-                casualties: vec![],
+                casualties: UnitStacks::new(),
                 order: AttackOrder::Press,
             }
             .phase(),

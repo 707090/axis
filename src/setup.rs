@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt;
-use std::ops::{Add, Sub};
+use std::ops::{Add, Deref, Sub};
 
 use crate::ids::{PowerId, TerritoryId, UnitTypeId};
 
@@ -219,25 +219,118 @@ impl Sub<u16> for &UnitStack {
     }
 }
 
-/// A list of unit stacks in one place (territory, submerged zone, carrier cargo, …).
-pub type UnitStacks = Vec<UnitStack>;
+/// Unit stacks co-located in one place (territory, submerged zone, carrier cargo, …).
+#[derive(Clone, Debug, Eq, PartialEq, Default)]
+pub struct UnitStacks {
+    inner: Vec<UnitStack>,
+}
 
-/// Merge `incoming` into a compatible stack in `stacks`, or push it if none can absorb it.
-///
-/// Compatible generics/aircraft are combined via [`Add`]. Carriers and other non-stackable
-/// stacks always become their own entry.
-pub fn merge_units(stacks: &mut UnitStacks, incoming: UnitStack) -> () {
-    for existing in stacks.iter_mut() {
-        match &*existing + &incoming {
-            Ok(merged) => {
-                *existing = merged;
-                return;
-            }
-            Err(StackError::Incompatible | StackError::NonStackable) => {}
-            Err(StackError::Insufficient {..}) => unreachable!("You cannot have an insufficient stack when adding. This error is only for subtracting."),
-        }
+impl UnitStacks {
+    pub fn new() -> Self {
+        Self::default()
     }
-    stacks.push(incoming);
+
+    pub fn from_vec(stacks: Vec<UnitStack>) -> Self {
+        Self { inner: stacks }
+    }
+
+    pub fn single(stack: UnitStack) -> Self {
+        Self::from_vec(vec![stack])
+    }
+
+    pub fn as_slice(&self) -> &[UnitStack] {
+        &self.inner
+    }
+
+    pub fn len(&self) -> usize {
+        self.inner.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.inner.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &UnitStack> {
+        self.inner.iter()
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut UnitStack> {
+        self.inner.iter_mut()
+    }
+
+    pub fn push(&mut self, stack: UnitStack) {
+        self.inner.push(stack);
+    }
+
+    pub fn remove(&mut self, index: usize) -> UnitStack {
+        self.inner.remove(index)
+    }
+
+    /// Merge `incoming` into a compatible stack, or push it if none can absorb it.
+    ///
+    /// Compatible generics/aircraft are combined via [`Add`]. Carriers and other non-stackable
+    /// stacks always become their own entry.
+    pub fn merge(&mut self, incoming: UnitStack) {
+        for existing in self.inner.iter_mut() {
+            match &*existing + &incoming {
+                Ok(merged) => {
+                    *existing = merged;
+                    return;
+                }
+                Err(StackError::Incompatible | StackError::NonStackable) => {}
+                Err(StackError::Insufficient { .. }) => unreachable!(
+                    "You cannot have an insufficient stack when adding. This error is only for subtracting."
+                ),
+            }
+        }
+        self.inner.push(incoming);
+    }
+}
+
+impl Deref for UnitStacks {
+    type Target = [UnitStack];
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl std::ops::Index<usize> for UnitStacks {
+    type Output = UnitStack;
+
+    fn index(&self, index: usize) -> &Self::Output {
+        &self.inner[index]
+    }
+}
+
+impl std::ops::IndexMut<usize> for UnitStacks {
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        &mut self.inner[index]
+    }
+}
+
+impl IntoIterator for UnitStacks {
+    type Item = UnitStack;
+    type IntoIter = std::vec::IntoIter<UnitStack>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.inner.into_iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a UnitStacks {
+    type Item = &'a UnitStack;
+    type IntoIter = std::slice::Iter<'a, UnitStack>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.inner.iter()
+    }
+}
+
+impl From<Vec<UnitStack>> for UnitStacks {
+    fn from(inner: Vec<UnitStack>) -> Self {
+        Self { inner }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Default)]
@@ -288,21 +381,21 @@ mod tests {
 
     #[test]
     fn add_rejects_carrier_stacks() {
-        let a = UnitStack::carrier(0u16, 1u16, vec![]);
-        let b = UnitStack::carrier(0u16, 1u16, vec![]);
+        let a = UnitStack::carrier(0u16, 1u16, UnitStacks::new());
+        let b = UnitStack::carrier(0u16, 1u16, UnitStacks::new());
         assert_eq!(&a + &b, Err(StackError::NonStackable));
         assert_eq!(&a + 1u16, Err(StackError::NonStackable));
     }
 
     #[test]
     fn carrier_count_is_always_one() {
-        let stack = UnitStack::carrier(0u16, 1u16, vec![]);
+        let stack = UnitStack::carrier(0u16, 1u16, UnitStacks::new());
         assert_eq!(stack.count(), 1);
     }
 
     #[test]
     fn sub_rejects_carrier_stacks() {
-        let stack = UnitStack::carrier(0u16, 1u16, vec![]);
+        let stack = UnitStack::carrier(0u16, 1u16, UnitStacks::new());
         assert_eq!(&stack - 1u16, Err(StackError::NonStackable));
     }
 
@@ -341,25 +434,27 @@ mod tests {
     }
 
     #[test]
-    fn merge_units_combines_compatible_generics() {
-        let mut stacks: UnitStacks = vec![UnitStack::new(0u16, 1u16, 2)];
-        merge_units(&mut stacks, UnitStack::new(0u16, 1u16, 3));
+    fn merge_combines_compatible_generics() {
+        let mut stacks = UnitStacks::single(UnitStack::new(0u16, 1u16, 2));
+        stacks.merge(UnitStack::new(0u16, 1u16, 3));
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count(), 5);
     }
 
     #[test]
-    fn merge_units_keeps_carriers_separate() {
-        let mut stacks: UnitStacks = vec![UnitStack::carrier(0u16, 1u16, vec![])];
-        merge_units(&mut stacks, UnitStack::carrier(0u16, 1u16, vec![]));
+    fn merge_keeps_carriers_separate() {
+        let mut stacks =
+            UnitStacks::single(UnitStack::carrier(0u16, 1u16, UnitStacks::new()));
+        stacks.merge(UnitStack::carrier(0u16, 1u16, UnitStacks::new()));
         assert_eq!(stacks.len(), 2);
         assert!(stacks.iter().all(|s| matches!(s, UnitStack::Carrier(_))));
     }
 
     #[test]
-    fn merge_units_does_not_merge_generic_into_carrier() {
-        let mut stacks: UnitStacks = vec![UnitStack::carrier(0u16, 1u16, vec![])];
-        merge_units(&mut stacks, UnitStack::new(0u16, 1u16, 2));
+    fn merge_does_not_merge_generic_into_carrier() {
+        let mut stacks =
+            UnitStacks::single(UnitStack::carrier(0u16, 1u16, UnitStacks::new()));
+        stacks.merge(UnitStack::new(0u16, 1u16, 2));
         assert_eq!(stacks.len(), 2);
         assert!(matches!(stacks[0], UnitStack::Carrier(_)));
         assert!(matches!(stacks[1], UnitStack::Generic(_)));
