@@ -1,4 +1,5 @@
 pub mod board;
+pub mod game;
 pub mod ids;
 pub mod power;
 pub mod ruleset;
@@ -9,6 +10,7 @@ pub mod turn;
 pub mod unit;
 
 pub use board::Board;
+pub use game::{Game, HistoryEntry};
 pub use ids::{AllianceId, PowerId, TerritoryId, UnitTypeId};
 pub use power::{Alliance, Power};
 pub use ruleset::{CatalogKind, Ruleset, ValidateError};
