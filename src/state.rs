@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use crate::combat::{
-    ActiveBattle, eligible_attacker_submerge, eligible_defender_submerge, roll_side,
-    side_has_participating, validate_attacker_casualties, validate_attacker_submerge,
-    validate_defender_casualties, validate_defender_submerge,
+    first_strike_stacks, general_combat_stacks, ActiveBattle, eligible_attacker_submerge,
+    eligible_defender_submerge, BattleSide, roll_side, side_has_participating,
+    validate_attacker_casualties, validate_attacker_submerge, validate_defender_casualties,
+    validate_defender_submerge,
 };
 use crate::ids::{PowerId, TerritoryId, UnitTypeId};
 use crate::power::Power;
@@ -354,25 +355,21 @@ impl GameState {
             .active_battle
             .clone()
             .ok_or(NextPhaseError::NoActiveBattle)?;
-        let stacks: &[UnitStack] =
-            self.stacks.get(&battle.territory).map_or(&[], UnitStacks::as_slice);
+        let territory_stacks = self.stacks_in(battle.territory);
+        let rolling = first_strike_stacks(ruleset, territory_stacks, battle.round)?;
         let attacker_hits = roll_side(
             ruleset,
-            &battle,
-            stacks,
+            &rolling,
             &mut self.rng_seed,
             self.current_power,
-            true,
-            true,
+            BattleSide::Attacker,
         )?;
         let defender_hits = roll_side(
             ruleset,
-            &battle,
-            stacks,
+            &rolling,
             &mut self.rng_seed,
             self.current_power,
-            false,
-            true,
+            BattleSide::Defender,
         )?;
         let battle = self
             .active_battle
@@ -425,25 +422,21 @@ impl GameState {
             .active_battle
             .clone()
             .ok_or(NextPhaseError::NoActiveBattle)?;
-        let stacks: &[UnitStack] =
-            self.stacks.get(&battle.territory).map_or(&[], UnitStacks::as_slice);
+        let territory_stacks = self.stacks_in(battle.territory);
+        let rolling = general_combat_stacks(ruleset, territory_stacks)?;
         let attacker_hits = roll_side(
             ruleset,
-            &battle,
-            stacks,
+            &rolling,
             &mut self.rng_seed,
             self.current_power,
-            true,
-            false,
+            BattleSide::Attacker,
         )?;
         let defender_hits = roll_side(
             ruleset,
-            &battle,
-            stacks,
+            &rolling,
             &mut self.rng_seed,
             self.current_power,
-            false,
-            false,
+            BattleSide::Defender,
         )?;
         let battle = self
             .active_battle

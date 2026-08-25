@@ -185,25 +185,66 @@ fn rolls_in_general(unit: &UnitType) -> bool {
     !unit.abilities.contains(&UnitAbility::FirstStrike)
 }
 
+/// Stacks whose unit types roll during the first-strike phase this round.
+pub fn first_strike_stacks(
+    ruleset: &Ruleset,
+    stacks: &[UnitStack],
+    round: u16,
+) -> Result<UnitStacks, NextPhaseError> {
+    let mut out = UnitStacks::new();
+    for stack in stacks {
+        if stack.count() == 0 {
+            continue;
+        }
+        let unit = ruleset.unit_type(stack.unit_type()).map_err(catalog_err)?;
+        if rolls_in_first_strike(unit, round) {
+            out.push(stack.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// Stacks whose unit types roll during general combat (non-first-strike units).
+pub fn general_combat_stacks(
+    ruleset: &Ruleset,
+    stacks: &[UnitStack],
+) -> Result<UnitStacks, NextPhaseError> {
+    let mut out = UnitStacks::new();
+    for stack in stacks {
+        if stack.count() == 0 {
+            continue;
+        }
+        let unit = ruleset.unit_type(stack.unit_type()).map_err(catalog_err)?;
+        if rolls_in_general(unit) {
+            out.push(stack.clone());
+        }
+    }
+    Ok(out)
+}
+
 fn add_hit(hits: &mut CombatHits, unit_type: UnitTypeId) {
     *hits.by_firer.entry(unit_type).or_insert(0) += 1;
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BattleSide {
+    Attacker,
+    Defender,
+}
+
 pub fn roll_side(
     ruleset: &Ruleset,
-    battle: &ActiveBattle,
     stacks: &[UnitStack],
     seed: &mut u64,
     attacker_power: PowerId,
-    roll_attackers: bool,
-    first_strike: bool,
+    side: BattleSide,
 ) -> Result<CombatHits, NextPhaseError> {
     let mut hits = CombatHits::default();
     let attacker = ruleset.power(attacker_power).map_err(catalog_err)?;
 
     for stack in stacks {
         let on_attacker = stack.power() == attacker_power;
-        if roll_attackers {
+        if side == BattleSide::Attacker {
             if !on_attacker {
                 continue;
             }
@@ -218,20 +259,10 @@ pub fn roll_side(
         }
 
         let unit = ruleset.unit_type(stack.unit_type()).map_err(catalog_err)?;
-        let eligible = if first_strike {
-            rolls_in_first_strike(unit, battle.round)
-        } else {
-            rolls_in_general(unit)
-        };
-        if !eligible {
-            continue;
-        }
-
         let count = stack.count();
-        let threshold = if roll_attackers {
-            unit.stats.attack
-        } else {
-            unit.stats.defense
+        let threshold = match side {
+            BattleSide::Attacker => unit.stats.attack,
+            BattleSide::Defender => unit.stats.defense,
         };
         for _ in 0..count {
             if roll_d6(seed) <= threshold {
