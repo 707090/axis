@@ -31,8 +31,9 @@ fn main() {
 
     let state = GameState::from_ruleset(&ruleset);
     println!(
-        "Game: current power {} IPC={}",
+        "Game: current power {} phase={:?} IPC={}",
         state.current_power,
+        state.phase,
         state.ipc_of(state.current_power)
     );
     for (id, power) in ruleset.iter_powers() {

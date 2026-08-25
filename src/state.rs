@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use crate::ids::{PowerId, TerritoryId, UnitTypeId};
 use crate::ruleset::Ruleset;
 use crate::setup::UnitStack;
+use crate::turn::TurnPhase;
 
 fn stack_kind(stack: &UnitStack) -> u8 {
     match stack {
@@ -18,7 +19,9 @@ pub struct GameState {
     pub stacks: Vec<UnitStack>,
     pub ipc: Vec<u32>,
     pub current_power: PowerId,
-    // TODO: apply legal actions (move, combat, collect income).
+    pub phase: TurnPhase,
+    pub pending_purchases: Vec<(UnitTypeId, u16)>,
+    // TODO: apply legal actions (move, combat, mobilize).
 }
 
 impl GameState {
@@ -59,6 +62,8 @@ impl GameState {
             stacks,
             ipc,
             current_power: PowerId::from_index(0),
+            phase: TurnPhase::Purchase,
+            pending_purchases: Vec::new(),
         }
     }
 
@@ -74,6 +79,17 @@ impl GameState {
 
     pub fn ipc_of(&self, power: PowerId) -> u32 {
         self.ipc.get(power.as_usize()).copied().unwrap_or(0)
+    }
+
+    pub fn advance_phase(&mut self, power_count: usize) {
+        self.phase = self.phase.next();
+        if self.phase == TurnPhase::Purchase {
+            self.pending_purchases.clear();
+            if power_count > 0 {
+                let next = (self.current_power.as_usize() + 1) % power_count;
+                self.current_power = PowerId::from_index(next);
+            }
+        }
     }
 }
 
@@ -139,6 +155,32 @@ mod tests {
         assert_eq!(state.ipc_of(PowerId::new(RED)), 20);
         assert_eq!(state.ipc_of(PowerId::new(BLUE)), 18);
         assert_eq!(state.current_power, PowerId::new(RED));
+        assert_eq!(state.phase, TurnPhase::Purchase);
+        assert!(state.pending_purchases.is_empty());
+    }
+
+    #[test]
+    fn advance_phase_cycles_and_wraps_to_next_power() {
+        let ruleset = Ruleset::example_tiny();
+        let mut state = GameState::from_ruleset(&ruleset);
+        state.pending_purchases.push((UnitTypeId::new(INFANTRY), 2));
+
+        assert_eq!(state.phase, TurnPhase::Purchase);
+        state.advance_phase(ruleset.powers.len());
+        assert_eq!(state.phase, TurnPhase::CombatMove);
+        state.advance_phase(ruleset.powers.len());
+        assert_eq!(state.phase, TurnPhase::ConductCombat);
+        state.advance_phase(ruleset.powers.len());
+        assert_eq!(state.phase, TurnPhase::NoncombatMove);
+        state.advance_phase(ruleset.powers.len());
+        assert_eq!(state.phase, TurnPhase::Mobilization);
+        assert_eq!(state.current_power, PowerId::new(RED));
+        assert!(!state.pending_purchases.is_empty());
+
+        state.advance_phase(ruleset.powers.len());
+        assert_eq!(state.phase, TurnPhase::Purchase);
+        assert_eq!(state.current_power, PowerId::new(BLUE));
+        assert!(state.pending_purchases.is_empty());
     }
 
     #[test]

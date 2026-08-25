@@ -5,6 +5,7 @@ pub mod ruleset;
 pub mod setup;
 pub mod state;
 pub mod territory;
+pub mod turn;
 pub mod unit;
 
 pub use board::Board;
@@ -14,4 +15,5 @@ pub use ruleset::{CatalogKind, Ruleset, ValidateError};
 pub use setup::{AircraftStack, CarrierStack, GenericStack, StartingSetup, UnitStack};
 pub use state::GameState;
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
+pub use turn::TurnPhase;
 pub use unit::{CombatStats, UnitAbility, UnitDomain, UnitType};
