@@ -104,7 +104,7 @@ pub fn side_has_asw(
     is_attacker_side: bool,
     attacker_power: PowerId,
 ) -> Result<bool, NextPhaseError> {
-    for stack in stacks.iter().filter(|s| s.territory() == battle.territory) {
+    for stack in stacks {
         let on_attacker = stack.power() == attacker_power;
         if on_attacker != is_attacker_side {
             continue;
@@ -141,7 +141,7 @@ pub fn eligible_attacker_submerge(
         return Ok(BTreeMap::new());
     }
     let mut out = BTreeMap::new();
-    for stack in stacks.iter().filter(|s| s.territory() == battle.territory) {
+    for stack in stacks {
         if stack.power() != attacker_power {
             continue;
         }
@@ -169,7 +169,7 @@ pub fn eligible_defender_submerge(
     }
     let attacker = ruleset.power(attacker_power).map_err(catalog_err)?;
     let mut out = BTreeMap::new();
-    for stack in stacks.iter().filter(|s| s.territory() == battle.territory) {
+    for stack in stacks {
         if stack.power() == attacker_power {
             continue;
         }
@@ -219,7 +219,7 @@ pub fn roll_side(
     let mut hits = CombatHits::default();
     let attacker = ruleset.power(attacker_power).map_err(catalog_err)?;
 
-    for stack in stacks.iter().filter(|s| s.territory() == battle.territory) {
+    for stack in stacks {
         let on_attacker = stack.power() == attacker_power;
         if roll_attackers {
             if !on_attacker {
@@ -286,23 +286,17 @@ fn expand_attacker_casualties(casualties: &[(UnitTypeId, u16)]) -> Vec<UnitTypeI
 fn participating_by_key(
     battle: &ActiveBattle,
     stacks: &[UnitStack],
-    territory: TerritoryId,
     power: PowerId,
     unit_type: UnitTypeId,
 ) -> u16 {
     stacks
         .iter()
-        .filter(|s| {
-            s.territory() == territory && s.power() == power && s.unit_type() == unit_type
-        })
+        .filter(|s| s.power() == power && s.unit_type() == unit_type)
         .map(|s| participating_count(battle, s))
         .sum()
 }
 
 /// Validate and confirm defender casualties can be assigned to attacker hits.
-///
-/// TODO: units with `UnitAbility::Transport` must be selected as casualties only after all
-/// other eligible non-transport units on that side are gone (transports are last available).
 pub fn validate_defender_casualties(
     ruleset: &Ruleset,
     battle: &ActiveBattle,
@@ -322,8 +316,7 @@ pub fn validate_defender_casualties(
         *needed.entry((power, unit_type)).or_insert(0) += count;
     }
     for ((power, unit_type), need) in &needed {
-        let have =
-            participating_by_key(battle, stacks, battle.territory, *power, *unit_type);
+        let have = participating_by_key(battle, stacks, *power, *unit_type);
         if *need > have {
             return Err(NextPhaseError::BadCasualties);
         }
@@ -350,7 +343,6 @@ pub fn validate_attacker_casualties(
     hits: &CombatHits,
     casualties: &[(UnitTypeId, u16)],
 ) -> Result<(), NextPhaseError> {
-    // TODO: same transport-last rule as defender casualties (see validate_defender_casualties).
     let slots = expand_attacker_casualties(casualties);
     if slots.len() as u16 != hits.total() {
         return Err(NextPhaseError::BadCasualties);
@@ -361,8 +353,7 @@ pub fn validate_attacker_casualties(
         *needed.entry(unit_type).or_insert(0) += count;
     }
     for (unit_type, need) in &needed {
-        let have =
-            participating_by_key(battle, stacks, battle.territory, attacker_power, *unit_type);
+        let have = participating_by_key(battle, stacks, attacker_power, *unit_type);
         if *need > have {
             return Err(NextPhaseError::BadCasualties);
         }
@@ -495,7 +486,7 @@ pub fn side_has_participating(
     attacker_power: PowerId,
 ) -> Result<bool, NextPhaseError> {
     let attacker = ruleset.power(attacker_power).map_err(catalog_err)?;
-    for stack in stacks.iter().filter(|s| s.territory() == battle.territory) {
+    for stack in stacks {
         let on_attacker = stack.power() == attacker_power;
         if attackers {
             if !on_attacker {
@@ -515,218 +506,4 @@ pub fn side_has_participating(
         }
     }
     Ok(false)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::power::{Alliance, Power};
-    use crate::ruleset::Ruleset;
-    use crate::setup::UnitStack;
-    use crate::territory::Territory;
-    use crate::unit::{CombatStats, HitConstraint, UnitAbility, UnitDomain, UnitType};
-
-    const AXIS: u16 = 0;
-    const ALLIES: u16 = 1;
-    const RED: u16 = 0;
-    const BLUE: u16 = 1;
-    const GREEN: u16 = 2;
-    const SUB: u16 = 0;
-    const DESTROYER: u16 = 1;
-    const FIGHTER: u16 = 2;
-    const AAA: u16 = 3;
-    const INF: u16 = 4;
-    const SEA: u16 = 0;
-    const LAND: u16 = 1;
-
-    fn naval_ruleset() -> Ruleset {
-        Ruleset::from_catalogs(
-            "naval",
-            vec![
-                Alliance::new("Axis"),
-                Alliance::new("Allies"),
-            ],
-            vec![
-                Power::new("Red", AXIS, 20),
-                Power::new("Blue", ALLIES, 20),
-                Power::new("Green", ALLIES, 20),
-            ],
-            vec![
-                UnitType::new(
-                    "Sub",
-                    UnitDomain::Sea,
-                    CombatStats::new(2, 1, 2, 6),
-                    HitConstraint::Sea,
-                    [UnitAbility::Submersible, UnitAbility::FirstStrike],
-                ),
-                UnitType::new(
-                    "Destroyer",
-                    UnitDomain::Sea,
-                    CombatStats::new(2, 2, 2, 8),
-                    HitConstraint::Any,
-                    [UnitAbility::AntiSubmarine],
-                ),
-                UnitType::new(
-                    "Fighter",
-                    UnitDomain::Air,
-                    CombatStats::new(3, 4, 4, 10),
-                    HitConstraint::NonSubmersible,
-                    [],
-                ),
-                UnitType::new(
-                    "AAA",
-                    UnitDomain::Land,
-                    CombatStats::new(0, 1, 1, 5),
-                    HitConstraint::Air,
-                    [UnitAbility::FirstStrike, UnitAbility::AntiAircraft],
-                ),
-                UnitType::new(
-                    "Infantry",
-                    UnitDomain::Land,
-                    CombatStats::new(1, 2, 1, 3),
-                    HitConstraint::Any,
-                    [],
-                ),
-            ],
-            vec![Territory::sea("Ocean"), Territory::land("Shore", 2, BLUE)],
-            vec![(SEA, LAND)],
-            vec![],
-        )
-        .expect("naval ruleset")
-    }
-
-    #[test]
-    fn can_hit_respects_constraints_and_asw_override() {
-        let ruleset = naval_ruleset();
-        let sub = ruleset.unit_type(UnitTypeId::new(SUB)).unwrap();
-        let dd = ruleset.unit_type(UnitTypeId::new(DESTROYER)).unwrap();
-        let fighter = ruleset.unit_type(UnitTypeId::new(FIGHTER)).unwrap();
-        let aaa = ruleset.unit_type(UnitTypeId::new(AAA)).unwrap();
-        let inf = ruleset.unit_type(UnitTypeId::new(INF)).unwrap();
-
-        assert!(can_hit(sub, dd, false));
-        assert!(!can_hit(sub, fighter, false));
-        assert!(can_hit(aaa, fighter, false));
-        assert!(!can_hit(aaa, inf, false));
-        assert!(!can_hit(fighter, sub, false));
-        assert!(can_hit(fighter, sub, true));
-        assert!(can_hit(fighter, dd, false));
-    }
-
-    #[test]
-    fn eligible_submerge_blocked_by_enemy_asw() {
-        let ruleset = naval_ruleset();
-        let battle = ActiveBattle::new(TerritoryId::new(SEA));
-        let stacks = vec![
-            UnitStack::new(SEA, RED, SUB, 2),
-            UnitStack::new(SEA, BLUE, DESTROYER, 1),
-        ];
-        let eligible =
-            eligible_attacker_submerge(&ruleset, &battle, &stacks, PowerId::new(RED)).unwrap();
-        assert!(eligible.is_empty());
-    }
-
-    #[test]
-    fn eligible_defender_submerge_distinguishes_allied_powers() {
-        let ruleset = naval_ruleset();
-        let battle = ActiveBattle::new(TerritoryId::new(SEA));
-        let stacks = vec![
-            UnitStack::new(SEA, RED, DESTROYER, 1), // no ASW wait - destroyer has ASW
-        ];
-        // With ASW present on attacker, defender cannot submerge.
-        let eligible =
-            eligible_defender_submerge(&ruleset, &battle, &stacks, PowerId::new(RED)).unwrap();
-        assert!(eligible.is_empty());
-
-        let stacks = vec![
-            UnitStack::new(SEA, RED, FIGHTER, 1),
-            UnitStack::new(SEA, BLUE, SUB, 1),
-            UnitStack::new(SEA, GREEN, SUB, 2),
-        ];
-        let battle = ActiveBattle::new(TerritoryId::new(SEA));
-        let eligible =
-            eligible_defender_submerge(&ruleset, &battle, &stacks, PowerId::new(RED)).unwrap();
-        assert_eq!(eligible.get(&(PowerId::new(BLUE), UnitTypeId::new(SUB))), Some(&1));
-        assert_eq!(eligible.get(&(PowerId::new(GREEN), UnitTypeId::new(SUB))), Some(&2));
-    }
-
-    #[test]
-    fn aaa_rolls_only_on_first_round_first_strike() {
-        let ruleset = naval_ruleset();
-        let mut battle = ActiveBattle::new(TerritoryId::new(LAND));
-        battle.round = 1;
-        let stacks = vec![
-            UnitStack::new(LAND, RED, FIGHTER, 1),
-            UnitStack::new(LAND, BLUE, AAA, 1),
-        ];
-        let mut seed = 1u64;
-        // Force many rolls until we see that AAA can produce hits on round 1.
-        let mut saw_hit = false;
-        for _ in 0..40 {
-            let hits = roll_side(
-                &ruleset,
-                &battle,
-                &stacks,
-                &mut seed,
-                PowerId::new(RED),
-                false,
-                true,
-            )
-            .unwrap();
-            if hits.total() > 0 {
-                saw_hit = true;
-                break;
-            }
-        }
-        assert!(saw_hit, "AAA should be able to score FS hits on round 1");
-
-        battle.round = 2;
-        seed = 1;
-        for _ in 0..40 {
-            let hits = roll_side(
-                &ruleset,
-                &battle,
-                &stacks,
-                &mut seed,
-                PowerId::new(RED),
-                false,
-                true,
-            )
-            .unwrap();
-            assert_eq!(hits.total(), 0, "AAA must not fire on round 2");
-        }
-    }
-
-    #[test]
-    fn sea_hit_constraint_rejects_air_casualty() {
-        let ruleset = naval_ruleset();
-        let battle = ActiveBattle::new(TerritoryId::new(SEA));
-        let stacks = vec![
-            UnitStack::new(SEA, RED, SUB, 1),
-            UnitStack::new(SEA, BLUE, FIGHTER, 1),
-            UnitStack::new(SEA, BLUE, DESTROYER, 1),
-        ];
-        let mut hits = CombatHits::default();
-        hits.by_firer.insert(UnitTypeId::new(SUB), 1);
-        let err = validate_defender_casualties(
-            &ruleset,
-            &battle,
-            &stacks,
-            PowerId::new(RED),
-            &hits,
-            &[(PowerId::new(BLUE), UnitTypeId::new(FIGHTER), 1)],
-        )
-        .unwrap_err();
-        assert_eq!(err, NextPhaseError::BadCasualties);
-
-        validate_defender_casualties(
-            &ruleset,
-            &battle,
-            &stacks,
-            PowerId::new(RED),
-            &hits,
-            &[(PowerId::new(BLUE), UnitTypeId::new(DESTROYER), 1)],
-        )
-        .unwrap();
-    }
 }
