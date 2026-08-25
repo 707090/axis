@@ -243,23 +243,21 @@ pub fn roll_side(
 }
 
 /// Expand casualty selections into individual (power, unit_type) slots.
-fn expand_defender_casualties(
-    casualties: &[(PowerId, UnitTypeId, u16)],
-) -> Vec<(PowerId, UnitTypeId)> {
+fn expand_defender_casualties(casualties: &[UnitStack]) -> Vec<(PowerId, UnitTypeId)> {
     let mut slots = Vec::new();
-    for &(power, unit_type, count) in casualties {
-        for _ in 0..count {
-            slots.push((power, unit_type));
+    for stack in casualties {
+        for _ in 0..stack.count() {
+            slots.push((stack.power(), stack.unit_type()));
         }
     }
     slots
 }
 
-fn expand_attacker_casualties(casualties: &[(UnitTypeId, u16)]) -> Vec<UnitTypeId> {
+fn expand_attacker_casualties(casualties: &[UnitStack]) -> Vec<UnitTypeId> {
     let mut slots = Vec::new();
-    for &(unit_type, count) in casualties {
-        for _ in 0..count {
-            slots.push(unit_type);
+    for stack in casualties {
+        for _ in 0..stack.count() {
+            slots.push(stack.unit_type());
         }
     }
     slots
@@ -279,7 +277,7 @@ pub fn validate_defender_casualties(
     stacks: &[UnitStack],
     attacker_power: PowerId,
     hits: &CombatHits,
-    casualties: &[(PowerId, UnitTypeId, u16)],
+    casualties: &[UnitStack],
 ) -> Result<(), NextPhaseError> {
     let slots = expand_defender_casualties(casualties);
     if slots.len() as u16 != hits.total() {
@@ -288,8 +286,13 @@ pub fn validate_defender_casualties(
 
     // Availability check
     let mut needed: BTreeMap<(PowerId, UnitTypeId), u16> = BTreeMap::new();
-    for &(power, unit_type, count) in casualties {
-        *needed.entry((power, unit_type)).or_insert(0) += count;
+    for stack in casualties {
+        if stack.count() == 0 {
+            continue;
+        }
+        *needed
+            .entry((stack.power(), stack.unit_type()))
+            .or_insert(0) += stack.count();
     }
     for ((power, unit_type), need) in &needed {
         let have = count_by_key(stacks, *power, *unit_type);
@@ -316,7 +319,7 @@ pub fn validate_attacker_casualties(
     stacks: &[UnitStack],
     attacker_power: PowerId,
     hits: &CombatHits,
-    casualties: &[(UnitTypeId, u16)],
+    casualties: &[UnitStack],
 ) -> Result<(), NextPhaseError> {
     let slots = expand_attacker_casualties(casualties);
     if slots.len() as u16 != hits.total() {
@@ -324,8 +327,14 @@ pub fn validate_attacker_casualties(
     }
 
     let mut needed: BTreeMap<UnitTypeId, u16> = BTreeMap::new();
-    for &(unit_type, count) in casualties {
-        *needed.entry(unit_type).or_insert(0) += count;
+    for stack in casualties {
+        if stack.power() != attacker_power {
+            return Err(NextPhaseError::BadCasualties);
+        }
+        if stack.count() == 0 {
+            continue;
+        }
+        *needed.entry(stack.unit_type()).or_insert(0) += stack.count();
     }
     for (unit_type, need) in &needed {
         let have = count_by_key(stacks, attacker_power, *unit_type);
@@ -421,11 +430,18 @@ fn assign_hits_to_attacker_slots(
 
 pub fn validate_attacker_submerge(
     eligible: &BTreeMap<UnitTypeId, u16>,
-    selection: &[(UnitTypeId, u16)],
+    selection: &[UnitStack],
+    attacker_power: PowerId,
 ) -> Result<(), NextPhaseError> {
     let mut requested: BTreeMap<UnitTypeId, u16> = BTreeMap::new();
-    for &(unit_type, count) in selection {
-        *requested.entry(unit_type).or_insert(0) += count;
+    for stack in selection {
+        if stack.power() != attacker_power {
+            return Err(NextPhaseError::InvalidSubmerge);
+        }
+        if stack.count() == 0 {
+            continue;
+        }
+        *requested.entry(stack.unit_type()).or_insert(0) += stack.count();
     }
     for (unit_type, count) in &requested {
         let have = eligible.get(unit_type).copied().unwrap_or(0);
@@ -438,11 +454,16 @@ pub fn validate_attacker_submerge(
 
 pub fn validate_defender_submerge(
     eligible: &BTreeMap<(PowerId, UnitTypeId), u16>,
-    selection: &[(PowerId, UnitTypeId, u16)],
+    selection: &[UnitStack],
 ) -> Result<(), NextPhaseError> {
     let mut requested: BTreeMap<(PowerId, UnitTypeId), u16> = BTreeMap::new();
-    for &(power, unit_type, count) in selection {
-        *requested.entry((power, unit_type)).or_insert(0) += count;
+    for stack in selection {
+        if stack.count() == 0 {
+            continue;
+        }
+        *requested
+            .entry((stack.power(), stack.unit_type()))
+            .or_insert(0) += stack.count();
     }
     for (key, count) in &requested {
         let have = eligible.get(key).copied().unwrap_or(0);

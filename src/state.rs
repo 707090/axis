@@ -284,22 +284,18 @@ impl GameState {
     fn apply_attacker_submerge(
         &mut self,
         ruleset: &Ruleset,
-        selection: &[(UnitTypeId, u16)],
+        selection: &[UnitStack],
     ) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let territory = battle.territory;
         let eligible =
             eligible_attacker_submerge(ruleset, self.stacks_in(territory), self.current_power)?;
-        validate_attacker_submerge(&eligible, selection)?;
-        let power = self.current_power;
-        for &(unit_type, count) in selection {
-            if count == 0 {
+        validate_attacker_submerge(&eligible, selection, self.current_power)?;
+        for stack in selection {
+            if stack.count() == 0 {
                 continue;
             }
-            self.move_stack_to_submerged(
-                territory,
-                UnitStack::new(power, unit_type, count),
-            )?;
+            self.move_stack_to_submerged(territory, stack.clone())?;
         }
         Ok(())
     }
@@ -307,18 +303,18 @@ impl GameState {
     fn apply_defender_submerge(
         &mut self,
         ruleset: &Ruleset,
-        selection: &[(PowerId, UnitTypeId, u16)],
+        selection: &[UnitStack],
     ) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let territory = battle.territory;
         let eligible =
             eligible_defender_submerge(ruleset, self.stacks_in(territory), self.current_power)?;
         validate_defender_submerge(&eligible, selection)?;
-        for &(power, unit_type, count) in selection {
-            if count == 0 {
+        for stack in selection {
+            if stack.count() == 0 {
                 continue;
             }
-            self.move_stack_to_submerged(territory, UnitStack::new(power, unit_type, count))?;
+            self.move_stack_to_submerged(territory, stack.clone())?;
         }
         Ok(())
     }
@@ -467,7 +463,7 @@ impl GameState {
     fn apply_defender_casualties(
         &mut self,
         ruleset: &Ruleset,
-        casualties: &[(PowerId, UnitTypeId, u16)],
+        casualties: &[UnitStack],
     ) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let hits = battle.attacker_hits.clone();
@@ -479,11 +475,11 @@ impl GameState {
             casualties,
         )?;
         let territory = battle.territory;
-        for &(power, unit_type, count) in casualties {
-            if count == 0 {
+        for stack in casualties {
+            if stack.count() == 0 {
                 continue;
             }
-            self.remove_matching(territory, &UnitStack::new(power, unit_type, count))?;
+            self.remove_matching(territory, stack)?;
         }
         if let Some(battle) = self.active_battle.as_mut() {
             battle.attacker_hits.clear();
@@ -494,7 +490,7 @@ impl GameState {
     fn apply_attacker_casualties(
         &mut self,
         ruleset: &Ruleset,
-        casualties: &[(UnitTypeId, u16)],
+        casualties: &[UnitStack],
     ) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let hits = battle.defender_hits.clone();
@@ -506,12 +502,11 @@ impl GameState {
             casualties,
         )?;
         let territory = battle.territory;
-        let power = self.current_power;
-        for &(unit_type, count) in casualties {
-            if count == 0 {
+        for stack in casualties {
+            if stack.count() == 0 {
                 continue;
             }
-            self.remove_matching(territory, &UnitStack::new(power, unit_type, count))?;
+            self.remove_matching(territory, stack)?;
         }
         if let Some(battle) = self.active_battle.as_mut() {
             battle.defender_hits.clear();
@@ -522,7 +517,7 @@ impl GameState {
     fn apply_attacker_decision(
         &mut self,
         ruleset: &Ruleset,
-        casualties: &[(UnitTypeId, u16)],
+        casualties: &[UnitStack],
         order: AttackOrder,
     ) -> Result<(), NextPhaseError> {
         self.apply_attacker_casualties(ruleset, casualties)?;
@@ -1348,7 +1343,7 @@ mod tests {
         state
             .next_phase(
                 &ruleset,
-                PhaseAction::SelectAttackerSubmerge(vec![(UnitTypeId::new(SUB), 2)]),
+                PhaseAction::SelectAttackerSubmerge(vec![UnitStack::new(RED, SUB, 2)]),
             )
             .unwrap();
         assert!(
@@ -1372,11 +1367,7 @@ mod tests {
         state
             .next_phase(
                 &ruleset,
-                PhaseAction::SelectDefenderSubmerge(vec![(
-                    PowerId::new(BLUE),
-                    UnitTypeId::new(SUB),
-                    1,
-                )]),
+                PhaseAction::SelectDefenderSubmerge(vec![UnitStack::new(BLUE, SUB, 1)]),
             )
             .unwrap();
 
@@ -1584,7 +1575,7 @@ mod tests {
                         .attacker_hits
                         .total();
                     let casualties = if hits > 0 {
-                        vec![(PowerId::new(BLUE), UnitTypeId::new(INFANTRY), hits)]
+                        vec![UnitStack::new(BLUE, INFANTRY, hits)]
                     } else {
                         vec![]
                     };
@@ -1603,7 +1594,7 @@ mod tests {
                         .defender_hits
                         .total();
                     let casualties = if hits > 0 {
-                        vec![(UnitTypeId::new(INFANTRY), hits)]
+                        vec![UnitStack::new(RED, INFANTRY, hits)]
                     } else {
                         vec![]
                     };
@@ -1663,11 +1654,7 @@ mod tests {
             state
                 .next_phase(
                     &ruleset,
-                    PhaseAction::SelectDefenderCasualties(vec![(
-                        PowerId::new(BLUE),
-                        UnitTypeId::new(INFANTRY),
-                        hits,
-                    )]),
+                    PhaseAction::SelectDefenderCasualties(vec![UnitStack::new(BLUE, INFANTRY, hits)]),
                 )
                 .unwrap();
         }
@@ -1688,7 +1675,7 @@ mod tests {
                 &ruleset,
                 PhaseAction::AttackerCombatDecision {
                     casualties: if def_hits > 0 {
-                        vec![(UnitTypeId::new(INFANTRY), def_hits)]
+                        vec![UnitStack::new(RED, INFANTRY, def_hits)]
                     } else {
                         vec![]
                     },
@@ -1727,10 +1714,8 @@ mod tests {
                         state
                             .next_phase(
                                 &ruleset,
-                                PhaseAction::SelectDefenderCasualties(vec![(
-                                    PowerId::new(BLUE),
-                                    UnitTypeId::new(INFANTRY),
-                                    hits,
+                                PhaseAction::SelectDefenderCasualties(vec![UnitStack::new(
+                                    BLUE, INFANTRY, hits,
                                 )]),
                             )
                             .unwrap();
@@ -1742,7 +1727,7 @@ mod tests {
                                 &ruleset,
                                 PhaseAction::AttackerCombatDecision {
                                     casualties: if hits > 0 {
-                                        vec![(UnitTypeId::new(INFANTRY), hits)]
+                                        vec![UnitStack::new(RED, INFANTRY, hits)]
                                     } else {
                                         vec![]
                                     },

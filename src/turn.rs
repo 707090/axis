@@ -1,6 +1,7 @@
 use std::fmt;
 
 use crate::ids::{PowerId, TerritoryId, UnitTypeId};
+use crate::setup::UnitStacks;
 use crate::territory::Territory;
 use crate::unit::UnitType;
 
@@ -122,13 +123,13 @@ pub enum PhaseAction {
     Purchase(PurchaseAction),
     CombatMove(UnitMovement),
     ResolveCombat(TerritoryId),
-    SelectAttackerSubmerge(Vec<(UnitTypeId, u16)>),
-    SelectDefenderSubmerge(Vec<(PowerId, UnitTypeId, u16)>),
-    SelectDefenderFirstStrikeCasualties(Vec<(PowerId, UnitTypeId, u16)>),
-    SelectAttackerFirstStrikeCasualties(Vec<(UnitTypeId, u16)>),
-    SelectDefenderCasualties(Vec<(PowerId, UnitTypeId, u16)>),
+    SelectAttackerSubmerge(UnitStacks),
+    SelectDefenderSubmerge(UnitStacks),
+    SelectDefenderFirstStrikeCasualties(UnitStacks),
+    SelectAttackerFirstStrikeCasualties(UnitStacks),
+    SelectDefenderCasualties(UnitStacks),
     AttackerCombatDecision {
-        casualties: Vec<(UnitTypeId, u16)>,
+        casualties: UnitStacks,
         order: AttackOrder,
     },
     NoncombatMove(UnitMovement),
