@@ -16,7 +16,9 @@ pub use game::Game;
 pub use ids::{AllianceId, PowerId, TerritoryId, UnitTypeId};
 pub use power::{Alliance, Power};
 pub use ruleset::{CatalogKind, Ruleset, ValidateError};
-pub use setup::{AircraftStack, CarrierStack, GenericStack, StartingSetup, UnitStack};
+pub use setup::{
+    AircraftStack, CarrierStack, GenericStack, StackError, StartingSetup, UnitStack,
+};
 pub use state::GameState;
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
 pub use turn::{

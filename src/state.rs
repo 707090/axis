@@ -8,7 +8,7 @@ use crate::combat::{
 use crate::ids::{PowerId, TerritoryId, UnitTypeId};
 use crate::power::Power;
 use crate::ruleset::{Ruleset, ValidateError};
-use crate::setup::UnitStack;
+use crate::setup::{StackError, UnitStack};
 use crate::territory::{TerritoryKind, TerritoryTrait};
 use crate::turn::{
     AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
@@ -30,6 +30,23 @@ fn catalog_err(err: ValidateError) -> NextPhaseError {
         ValidateError::UnknownUnitType(id) => NextPhaseError::UnknownUnitType(id),
         ValidateError::UnknownTerritory(id) => NextPhaseError::UnknownTerritory(id),
         other => unreachable!("unexpected catalog lookup error: {other}"),
+    }
+}
+
+fn stack_err(
+    territory: TerritoryId,
+    unit_type: UnitTypeId,
+    err: StackError,
+) -> NextPhaseError {
+    match err {
+        StackError::Insufficient { have, need } => NextPhaseError::InsufficientUnits {
+            territory,
+            unit_type,
+            need,
+            have,
+        },
+        StackError::Overflow => NextPhaseError::UnitCountOverflow,
+        StackError::Incompatible | StackError::NonStackable => NextPhaseError::NonGenericStack,
     }
 }
 
@@ -65,9 +82,15 @@ impl GameState {
 
         let mut merged: BTreeMap<(TerritoryId, PowerId, UnitTypeId, u8), UnitStack> =
             BTreeMap::new();
-        for (territory, stacks) in &ruleset.setup.stacks {
-            for stack in stacks {
+        let mut stacks: BTreeMap<TerritoryId, Vec<UnitStack>> = BTreeMap::new();
+        for (territory, territory_stacks) in &ruleset.setup.stacks {
+            for stack in territory_stacks {
                 if stack.count() == 0 {
+                    continue;
+                }
+                // Carriers are unique per cargo load and must not merge.
+                if matches!(stack, UnitStack::Carrier(_)) {
+                    stacks.entry(*territory).or_default().push(stack.clone());
                     continue;
                 }
                 let key = (
@@ -78,11 +101,13 @@ impl GameState {
                 );
                 merged
                     .entry(key)
-                    .and_modify(|existing| existing.stack_mut().count += stack.count())
+                    .and_modify(|existing| {
+                        *existing = (&*existing + stack)
+                            .expect("merge key guarantees compatible stacks");
+                    })
                     .or_insert(stack.clone());
             }
         }
-        let mut stacks: BTreeMap<TerritoryId, Vec<UnitStack>> = BTreeMap::new();
         for ((territory, _, _, _), stack) in merged {
             stacks.entry(territory).or_default().push(stack);
         }
@@ -595,7 +620,7 @@ impl GameState {
 
         for (unit_type, count) in to_move {
             self.remove_units_of_power(battle.territory, power, unit_type, count)?;
-            self.add_units_of_power(destination, power, unit_type, count);
+            self.add_units_of_power(destination, power, unit_type, count)?;
         }
         Ok(())
     }
@@ -627,7 +652,6 @@ impl GameState {
         Ok(())
     }
 
-    // TODO: implement add and subtract on unit stacks with automatic validation
     fn remove_units_of_power(
         &mut self,
         territory: TerritoryId,
@@ -656,7 +680,8 @@ impl GameState {
                 remaining -= have;
                 stacks.remove(i);
             } else {
-                stacks[i].stack_mut().count -= remaining;
+                stacks[i] = (&stacks[i] - remaining)
+                    .map_err(|err| stack_err(territory, unit_type, err))?;
                 remaining = 0;
             }
         }
@@ -680,17 +705,18 @@ impl GameState {
         power: PowerId,
         unit_type: UnitTypeId,
         count: u16,
-    ) {
+    ) -> Result<(), NextPhaseError> {
         let stacks = self.stacks.entry(destination).or_default();
         if let Some(stack) = stacks.iter_mut().find(|stack| {
             matches!(stack, UnitStack::Generic(_))
                 && stack.power() == power
                 && stack.unit_type() == unit_type
         }) {
-            stack.stack_mut().count += count;
+            *stack = (&*stack + count).map_err(|err| stack_err(destination, unit_type, err))?;
         } else {
             stacks.push(UnitStack::new(power, unit_type, count));
         }
+        Ok(())
     }
 
     fn apply_purchase(
@@ -789,7 +815,7 @@ impl GameState {
                 *unit_move.path.last().ok_or(NextPhaseError::InvalidPath)?,
                 unit_move.unit_type,
                 unit_move.count,
-            );
+            )?;
         }
         Ok(())
     }
@@ -834,28 +860,23 @@ impl GameState {
             });
         };
 
-        let have = stacks[index].count();
-        if have < count {
-            return Err(NextPhaseError::InsufficientUnits {
-                territory,
-                unit_type,
-                need: count,
-                have,
-            });
-        }
-
-        if have == count {
+        stacks[index] =
+            (&stacks[index] - count).map_err(|err| stack_err(territory, unit_type, err))?;
+        if stacks[index].count() == 0 {
             stacks.remove(index);
             if stacks.is_empty() {
                 self.stacks.remove(&territory);
             }
-        } else {
-            stacks[index].stack_mut().count -= count;
         }
         Ok(())
     }
 
-    fn add_generic_units(&mut self, destination: TerritoryId, unit_type: UnitTypeId, count: u16) {
+    fn add_generic_units(
+        &mut self,
+        destination: TerritoryId,
+        unit_type: UnitTypeId,
+        count: u16,
+    ) -> Result<(), NextPhaseError> {
         let power = self.current_power;
         let stacks = self.stacks.entry(destination).or_default();
         if let Some(stack) = stacks.iter_mut().find(|stack| {
@@ -863,10 +884,11 @@ impl GameState {
                 && stack.power() == power
                 && stack.unit_type() == unit_type
         }) {
-            stack.stack_mut().count += count;
+            *stack = (&*stack + count).map_err(|err| stack_err(destination, unit_type, err))?;
         } else {
             stacks.push(UnitStack::new(power, unit_type, count));
         }
+        Ok(())
     }
 
     fn apply_mobilization(
@@ -918,7 +940,7 @@ impl GameState {
             if count == 0 {
                 continue;
             }
-            self.add_generic_units(territory, unit_type, count);
+            self.add_generic_units(territory, unit_type, count)?;
         }
 
         self.collect_income(ruleset);
@@ -1253,7 +1275,7 @@ mod tests {
             Vec::<(u16, u16)>::new(),
             vec![
                 (0u16, UnitStack::new(RED, INFANTRY, 2)),
-                (0u16, UnitStack::carrier(RED, INFANTRY, 1, vec![])),
+                (0u16, UnitStack::carrier(RED, INFANTRY, vec![])),
             ],
         )
         .expect("carrier cargo stacks are distinct from generic stacks");
@@ -1261,6 +1283,35 @@ mod tests {
         let state = GameState::from_ruleset(&ruleset);
         let stacks = state.stacks_in(TerritoryId::new(0));
         assert_eq!(stacks.len(), 2);
+    }
+
+    #[test]
+    fn does_not_merge_duplicate_carrier_stacks() {
+        let ruleset = Ruleset::from_catalogs(
+            "carriers",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 10)],
+            vec![UnitType::new(
+                "Transport",
+                UnitDomain::Sea,
+                CombatStats::new(0, 0, 2, 7),
+                HitConstraint::Any,
+                [],
+            )],
+            vec![Territory::sea("Ocean")],
+            Vec::<(u16, u16)>::new(),
+            vec![
+                (0u16, UnitStack::carrier(RED, INFANTRY, vec![])),
+                (0u16, UnitStack::carrier(RED, INFANTRY, vec![])),
+            ],
+        )
+        .expect("each carrier keeps its own cargo slot");
+
+        let state = GameState::from_ruleset(&ruleset);
+        let stacks = state.stacks_in(TerritoryId::new(0));
+        assert_eq!(stacks.len(), 2);
+        assert!(stacks.iter().all(|s| matches!(s, UnitStack::Carrier(_))));
+        assert!(stacks.iter().all(|s| s.count() == 1));
     }
 
     fn contested_land_ruleset() -> Ruleset {

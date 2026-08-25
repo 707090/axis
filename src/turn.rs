@@ -195,6 +195,7 @@ pub enum NextPhaseError {
         movement_limit: u8,
     },
     NonGenericStack,
+    UnitCountOverflow,
     PathTooLong(UnitMove),
     NotContested(TerritoryId),
     AmphibiousMustResolveFirst {
@@ -263,6 +264,7 @@ impl fmt::Display for NextPhaseError {
             Self::NonGenericStack => {
                 write!(f, "only generic stacks can move in this phase")
             }
+            Self::UnitCountOverflow => write!(f, "unit stack count overflow"),
             Self::PathTooLong(unit_move) => write!(
                 f,
                 "movement path of length {1} is too long for unit `{0}`",
