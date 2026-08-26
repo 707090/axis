@@ -16,17 +16,9 @@ use crate::turn::{
     AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
     PurchaseAction, TurnPhase, check_battle_order,
 };
-use crate::unit::{Unit, UnitAbility, UnitDomain};
+use crate::unit::{UnitAbility, UnitDomain};
 use crate::dto::stack::UnitMoveIds;
 use crate::dto::turn::PhaseActionIds;
-
-fn stack_kind<'a>(stack: &UnitStack<'a>) -> u8 {
-    match stack {
-        UnitStack::Generic(_) => 0,
-        UnitStack::Carrier(_) => 1,
-        UnitStack::Aircraft(_) => 2,
-    }
-}
 
 fn unit_move_ids(ruleset: &Ruleset, unit_move: &crate::stack::UnitMove<'_>) -> UnitMoveIds {
     UnitMoveIds {
@@ -91,40 +83,12 @@ impl<'a> GameState<'a> {
             .map(|power| power.starting_ipc)
             .collect();
 
-        let mut merged: BTreeMap<(TerritoryId, *const Power, *const Unit, u8), UnitStack<'a>> =
-            BTreeMap::new();
         let mut stacks: BTreeMap<TerritoryId, UnitStacks<'a>> = BTreeMap::new();
         for (territory, territory_stacks) in &ruleset.setup {
             let resolved = ruleset
                 .resolve_stacks(territory_stacks)
                 .expect("validated setup");
-            for stack in resolved {
-                if matches!(stack, UnitStack::Carrier(_)) {
-                    stacks.entry(*territory).or_default().push(stack);
-                    continue;
-                }
-                let key = (
-                    *territory,
-                    stack.power(),
-                    stack.unit(),
-                    stack_kind(&stack),
-                );
-                merged
-                    .entry((
-                        key.0,
-                        key.1 as *const Power,
-                        key.2 as *const Unit,
-                        key.3,
-                    ))
-                    .and_modify(|existing| {
-                        *existing = (&*existing + &stack)
-                            .expect("merge key guarantees compatible stacks");
-                    })
-                    .or_insert(stack);
-            }
-        }
-        for ((territory, _, _, _), stack) in merged {
-            stacks.entry(territory).or_default().push(stack);
+            stacks.insert(*territory, resolved);
         }
 
         Self {
@@ -1304,38 +1268,7 @@ mod tests {
     }
 
     #[test]
-    fn merges_duplicate_placement_keys() {
-        let ruleset = Ruleset::from_catalogs(
-            "merge",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 10)],
-            vec![Unit::new(
-                "Infantry",
-                UnitDomain::Land,
-                CombatStats::new(1, 2, 1, 3),
-                HitConstraint::Any,
-                [],
-            )],
-            vec![Territory::land("Home", 1, RED)],
-            Vec::<(u16, u16)>::new(),
-            vec![
-                (0u16, UnitStackIds::new(RED, INFANTRY, 2)),
-                (0u16, UnitStackIds::new(RED, INFANTRY, 3)),
-            ],
-        )
-        .expect("duplicate placements of the same stack are valid setup data");
-
-        let state = GameState::from_ruleset(&ruleset);
-        let stacks = state.stacks_in(TerritoryId::new(0));
-        assert_eq!(stacks.len(), 1);
-        assert_eq!(stacks[0].count(), 5);
-        assert_eq!(ruleset.power_id(stacks[0].power()), PowerId::new(RED));
-        assert_eq!(ruleset.unit_id(stacks[0].unit()), UnitId::new(INFANTRY));
-        assert!(matches!(stacks[0], UnitStack::Generic(_)));
-    }
-
-    #[test]
-    fn does_not_merge_generic_and_carrier_stacks() {
+    fn keeps_generic_and_carrier_stacks_distinct() {
         let ruleset = Ruleset::from_catalogs(
             "special",
             vec![Alliance::new("Axis")],
@@ -1362,7 +1295,7 @@ mod tests {
     }
 
     #[test]
-    fn does_not_merge_duplicate_carrier_stacks() {
+    fn keeps_duplicate_carrier_stacks_distinct() {
         let ruleset = Ruleset::from_catalogs(
             "carriers",
             vec![Alliance::new("Axis")],

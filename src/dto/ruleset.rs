@@ -65,6 +65,12 @@ pub enum ValidateError {
         territory: TerritoryId,
         stack: UnitStackIds,
     },
+    /// Two setup stacks in the same territory (or carrier cargo) would merge at runtime.
+    MergibleSetupStacks {
+        territory: TerritoryId,
+        a: UnitStackIds,
+        b: UnitStackIds,
+    },
 }
 
 impl fmt::Display for ValidateError {
@@ -117,6 +123,17 @@ impl fmt::Display for ValidateError {
                     "stack of `{}` for `{}` in `{territory}` has count 0",
                     stack.unit(),
                     stack.power(),
+                )
+            }
+            ValidateError::MergibleSetupStacks { territory, a, b } => {
+                write!(
+                    f,
+                    "mergible setup stacks in `{territory}`: `{}`×{} and `{}`×{} for power `{}` (combine into one placement)",
+                    a.unit(),
+                    a.count(),
+                    b.unit(),
+                    b.count(),
+                    a.power(),
                 )
             }
         }
@@ -578,6 +595,7 @@ impl Ruleset {
         }
 
         for (territory_id, stacks) in &self.setup {
+            collect_mergible_setup_errors(*territory_id, stacks.as_slice(), &mut errors);
             for stack in stacks {
                 if stack.count() == 0 {
                     errors.push(ValidateError::ZeroStackCount {
@@ -672,6 +690,28 @@ impl Ruleset {
             ],
         )
         .expect("example ruleset must be valid")
+    }
+}
+
+/// Reject pairs of stacks that [`UnitStackIds`] addition would merge.
+fn collect_mergible_setup_errors(
+    territory: TerritoryId,
+    stacks: &[UnitStackIds],
+    errors: &mut Vec<ValidateError>,
+) {
+    for (i, stack) in stacks.iter().enumerate() {
+        if let UnitStackIds::Carrier(carrier) = stack {
+            collect_mergible_setup_errors(territory, carrier.cargo.as_slice(), errors);
+        }
+        for other in &stacks[i + 1..] {
+            if std::ops::Add::add(stack, other).is_ok() {
+                errors.push(ValidateError::MergibleSetupStacks {
+                    territory,
+                    a: stack.clone(),
+                    b: other.clone(),
+                });
+            }
+        }
     }
 }
 
@@ -997,5 +1037,45 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, ValidateError::UnknownTerritory(_)))
         );
+    }
+
+    #[test]
+    fn rejects_mergible_setup_stacks() {
+        let errors = Ruleset::from_catalogs(
+            "bad",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 0)],
+            vec![infantry()],
+            vec![Territory::land("Home", 1, RED)],
+            Vec::<(u16, u16)>::new(),
+            vec![
+                (HOME, UnitStackIds::new(RED, INFANTRY, 2)),
+                (HOME, UnitStackIds::new(RED, INFANTRY, 3)),
+            ],
+        )
+        .unwrap_err();
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. }))
+        );
+    }
+
+    #[test]
+    fn allows_non_mergible_carrier_duplicates() {
+        let ruleset = Ruleset::from_catalogs(
+            "ok",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 0)],
+            vec![transport()],
+            vec![Territory::sea("Ocean")],
+            Vec::<(u16, u16)>::new(),
+            vec![
+                (HOME, UnitStackIds::carrier(RED, TRANSPORT, UnitStacksIds::new())),
+                (HOME, UnitStackIds::carrier(RED, TRANSPORT, UnitStacksIds::new())),
+            ],
+        )
+        .expect("carriers are not mergible");
+        ruleset.validate().unwrap();
     }
 }
