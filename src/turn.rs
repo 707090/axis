@@ -352,6 +352,12 @@ impl<'a> PhaseAction<'a> {
         }
     }
 
+    /// Resolve wire/history ids into catalog borrows from `ruleset`.
+    ///
+    /// This is the trust boundary for action payloads: unknown ids become
+    /// [`NextPhaseError::UnknownPower`] / [`UnknownUnit`](NextPhaseError::UnknownUnit) /
+    /// [`UnknownTerritory`](NextPhaseError::UnknownTerritory). After a successful resolve,
+    /// engine code may treat the returned refs as belonging to `ruleset`.
     pub fn resolve(
         ruleset: &'a Ruleset,
         ids: &PhaseActionIds,

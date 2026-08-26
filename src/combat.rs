@@ -376,8 +376,8 @@ pub fn validate_defender_casualties<'a>(
             .or_insert(0) += stack.count();
     }
     for ((power_id, unit_id), need) in &needed {
-        let power = ruleset.power(*power_id).map_err(catalog_err)?;
-        let unit = ruleset.unit(*unit_id).map_err(catalog_err)?;
+        let power = ruleset.power_at(*power_id);
+        let unit = ruleset.unit_at(*unit_id);
         let have = count_by_key(stacks, power, unit);
         if *need > have {
             return Err(NextPhaseError::BadCasualties);
@@ -414,7 +414,7 @@ pub fn validate_attacker_casualties<'a>(
         *needed.entry(ruleset.unit_id(stack.unit())).or_insert(0) += stack.count();
     }
     for (unit_id, need) in &needed {
-        let unit = ruleset.unit(*unit_id).map_err(catalog_err)?;
+        let unit = ruleset.unit_at(*unit_id);
         let have = count_by_key(stacks, attacker, unit);
         if *need > have {
             return Err(NextPhaseError::BadCasualties);
@@ -423,15 +423,6 @@ pub fn validate_attacker_casualties<'a>(
 
     let firer_has_asw = side_has_asw(stacks, false, attacker);
     assign_hits_to_attacker_slots(ruleset, hits, &slots, firer_has_asw)
-}
-
-fn catalog_err(err: crate::ruleset::ValidateError) -> NextPhaseError {
-    match err {
-        crate::ruleset::ValidateError::UnknownPower(id) => NextPhaseError::UnknownPower(id),
-        crate::ruleset::ValidateError::UnknownUnit(id) => NextPhaseError::UnknownUnit(id),
-        crate::ruleset::ValidateError::UnknownTerritory(id) => NextPhaseError::UnknownTerritory(id),
-        other => unreachable!("unexpected catalog lookup error: {other}"),
-    }
 }
 
 fn assign_hits_to_defender_slots(
@@ -446,23 +437,17 @@ fn assign_hits_to_defender_slots(
             remaining_hits.push(firer);
         }
     }
-    remaining_hits.sort_by_key(|&firer| {
-        let unit = ruleset.unit(firer).ok();
-        match unit.map(|u| u.hit_constraint) {
-            Some(HitConstraint::Air) | Some(HitConstraint::Sea) => 0u8,
-            Some(HitConstraint::NonSubmersible) => 1,
-            _ => 2,
-        }
+    remaining_hits.sort_by_key(|&firer| match ruleset.unit_at(firer).hit_constraint {
+        HitConstraint::Air | HitConstraint::Sea => 0u8,
+        HitConstraint::NonSubmersible => 1,
+        HitConstraint::Any => 2,
     });
 
     let mut remaining_slots: Vec<(PowerId, UnitId)> = slots.to_vec();
     for firer_id in remaining_hits {
-        let firer = ruleset.unit(firer_id).map_err(catalog_err)?;
+        let firer = ruleset.unit_at(firer_id);
         let idx = remaining_slots.iter().position(|&(_, target_id)| {
-            ruleset
-                .unit(target_id)
-                .map(|target| can_hit(firer, target, firer_has_asw))
-                .unwrap_or(false)
+            can_hit(firer, ruleset.unit_at(target_id), firer_has_asw)
         });
         match idx {
             Some(i) => {
@@ -486,23 +471,17 @@ fn assign_hits_to_attacker_slots(
             remaining_hits.push(firer);
         }
     }
-    remaining_hits.sort_by_key(|&firer| {
-        let unit = ruleset.unit(firer).ok();
-        match unit.map(|u| u.hit_constraint) {
-            Some(HitConstraint::Air) | Some(HitConstraint::Sea) => 0u8,
-            Some(HitConstraint::NonSubmersible) => 1,
-            _ => 2,
-        }
+    remaining_hits.sort_by_key(|&firer| match ruleset.unit_at(firer).hit_constraint {
+        HitConstraint::Air | HitConstraint::Sea => 0u8,
+        HitConstraint::NonSubmersible => 1,
+        HitConstraint::Any => 2,
     });
 
     let mut remaining_slots: Vec<UnitId> = slots.to_vec();
     for firer_id in remaining_hits {
-        let firer = ruleset.unit(firer_id).map_err(catalog_err)?;
+        let firer = ruleset.unit_at(firer_id);
         let idx = remaining_slots.iter().position(|&target_id| {
-            ruleset
-                .unit(target_id)
-                .map(|target| can_hit(firer, target, firer_has_asw))
-                .unwrap_or(false)
+            can_hit(firer, ruleset.unit_at(target_id), firer_has_asw)
         });
         match idx {
             Some(i) => {

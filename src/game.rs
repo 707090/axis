@@ -4,11 +4,15 @@ use crate::turn::{NextPhaseError, PhaseAction, PhaseActionIds};
 
 /// Live match bound to a borrowed ruleset: board state plus an append-only action log.
 ///
-/// The caller owns the [`Ruleset`]; this session only borrows it for the match lifetime.
+/// The caller owns the [`Ruleset`]; this session only borrows it for the entire match.
+/// [`GameState`](crate::state::GameState) and resolved [`PhaseAction`]s must not outlive
+/// that borrow.
 ///
 /// History is **not** updated by [`Session::play`]. Typical request flow:
-/// decode [`PhaseActionIds`] → [`PhaseAction::resolve`] → `play` → on success, push the
-/// original ids onto [`Session::history`].
+/// 1. Decode [`PhaseActionIds`] (wire / client payload).
+/// 2. [`PhaseAction::resolve`] against `session.ruleset` (unknown ids fail here).
+/// 3. [`Session::play`] the resolved action.
+/// 4. On success, push the original ids onto [`Session::history`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Session<'a> {
     pub ruleset: &'a Ruleset,

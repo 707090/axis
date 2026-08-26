@@ -53,6 +53,6 @@ impl Board {
         self.adjacency
             .get(id.as_usize())
             .map(Vec::as_slice)
-            .unwrap_or(&[]) // TODO: panic if not found
+            .unwrap_or_else(|| panic!("unknown territory `{id}` after validation"))
     }
 }

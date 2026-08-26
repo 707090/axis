@@ -8,7 +8,7 @@ use crate::combat::{
 };
 use crate::ids::{TerritoryId, UnitId};
 use crate::power::Power;
-use crate::ruleset::{Ruleset, ValidateError};
+use crate::ruleset::Ruleset;
 use crate::setup::{StackError, UnitStack, UnitStacks};
 use crate::territory::{TerritoryKind, TerritoryTrait};
 use crate::turn::{
@@ -22,15 +22,6 @@ fn stack_kind<'a>(stack: &UnitStack<'a>) -> u8 {
         UnitStack::Generic(_) => 0,
         UnitStack::Carrier(_) => 1,
         UnitStack::Aircraft(_) => 2,
-    }
-}
-
-fn catalog_err(err: ValidateError) -> NextPhaseError {
-    match err {
-        ValidateError::UnknownPower(id) => NextPhaseError::UnknownPower(id),
-        ValidateError::UnknownUnit(id) => NextPhaseError::UnknownUnit(id),
-        ValidateError::UnknownTerritory(id) => NextPhaseError::UnknownTerritory(id),
-        other => unreachable!("unexpected catalog lookup error: {other}"),
     }
 }
 
@@ -685,7 +676,7 @@ impl<'a> GameState<'a> {
         destination: TerritoryId,
     ) -> Result<(), NextPhaseError> {
         // TODO: only allow destinations that at least one non-air attacker originally came from.
-        let dest = ruleset.territory(destination).map_err(catalog_err)?;
+        let dest = ruleset.territory_at(destination);
         if !ruleset.board.neighbors(territory).contains(&destination) {
             return Err(NextPhaseError::InvalidRetreat(destination));
         }
@@ -714,13 +705,13 @@ impl<'a> GameState<'a> {
         ruleset: &Ruleset,
         territory: TerritoryId,
     ) -> Result<(), NextPhaseError> {
-        let terr = ruleset.territory(territory).map_err(catalog_err)?;
+        let terr = ruleset.territory_at(territory);
         if terr.kind() != TerritoryKind::Land {
             return Ok(());
         }
         if terr.has_trait(TerritoryTrait::Capital) {
             if let Some(capital_power) = terr.original_owner() {
-                let capital = ruleset.power(capital_power).map_err(catalog_err)?;
+                let capital = ruleset.power_at(capital_power);
                 let stolen = self.ipc_of(ruleset, capital);
                 if let Some(wallet) = self.ipc.get_mut(ruleset.power_id(capital).as_usize()) {
                     *wallet = 0;

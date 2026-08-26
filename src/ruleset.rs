@@ -313,6 +313,26 @@ impl Ruleset {
             .ok_or(ValidateError::UnknownTerritory(id))
     }
 
+    /// Infallible catalog access for ids already known to belong to this ruleset
+    /// (engine-originated or previously resolved). Panics on a bad id.
+    pub fn power_at(&self, id: PowerId) -> &Power {
+        self.powers
+            .get(id.as_usize())
+            .unwrap_or_else(|| panic!("unknown power `{id}` after validation"))
+    }
+
+    pub fn unit_at(&self, id: UnitId) -> &Unit {
+        self.units
+            .get(id.as_usize())
+            .unwrap_or_else(|| panic!("unknown unit `{id}` after validation"))
+    }
+
+    pub fn territory_at(&self, id: TerritoryId) -> &Territory {
+        self.board
+            .territory(id)
+            .unwrap_or_else(|| panic!("unknown territory `{id}` after validation"))
+    }
+
     /// Recover the catalog id for a territory borrowed from this ruleset.
     pub fn territory_id(&self, territory: &Territory) -> TerritoryId {
         self.board
