@@ -1,0 +1,315 @@
+{
+  "info": {
+    "_postman_id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+    "name": "Axis Server",
+    "description": "Basic interaction with `axis-server`, mirroring the demo turn in `src/main.rs`:\n\n1. Create a game\n2. Purchase 2 Infantry\n3. Empty combat move\n4. Empty noncombat move\n5. Mobilize 2 Infantry onto Russia (territory id 135)\n\nStart the server first:\n\n```bash\ncargo run --bin axis-server\n```\n\nSelect the **Axis Server Local** environment (`baseUrl` defaults to `http://127.0.0.1:3000`). Run the **Demo turn (like main.rs)** folder in order — Create Game saves `gameId` for later requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3000"
+    },
+    {
+      "key": "gameId",
+      "value": ""
+    },
+    {
+      "key": "infantryUnitId",
+      "value": "0"
+    },
+    {
+      "key": "russiaTerritoryId",
+      "value": "135"
+    }
+  ],
+  "item": [
+    {
+      "name": "Games",
+      "item": [
+        {
+          "name": "List Games",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/games",
+            "description": "List in-memory game IDs."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Game",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('has game id', function () {",
+                  "  pm.expect(body.id).to.be.a('string');",
+                  "});",
+                  "pm.collectionVariables.set('gameId', body.id);",
+                  "pm.environment.set('gameId', body.id);",
+                  "pm.test('starts on Purchase for Soviet Union (power 0)', function () {",
+                  "  pm.expect(body.state.phase).to.eql('Purchase');",
+                  "  pm.expect(body.state.current_power).to.eql(0);",
+                  "  pm.expect(body.history_len).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/games",
+            "description": "Create a new Session on the 1942 ruleset. Saves `gameId`."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Game",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('id matches', function () {",
+                  "  pm.expect(body.id).to.eql(pm.collectionVariables.get('gameId') || pm.environment.get('gameId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/games/{{gameId}}",
+            "description": "Fetch current `GameStateIds` + history length."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Game",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 204', function () {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/games/{{gameId}}",
+            "description": "Remove the game from the server."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Demo turn (like main.rs)",
+      "description": "Same sequence as `src/main.rs`: buy 2 Infantry, skip combat/noncombat moves, mobilize them in Russia.",
+      "item": [
+        {
+          "name": "0. Create Game",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('gameId', body.id);",
+                  "pm.environment.set('gameId', body.id);",
+                  "console.log('gameId=' + body.id);",
+                  "pm.test('phase Purchase', function () {",
+                  "  pm.expect(body.state.phase).to.eql('Purchase');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/games"
+          },
+          "response": []
+        },
+        {
+          "name": "1. Purchase 2 Infantry",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('after purchase', function () {",
+                  "  pm.expect(body.state.phase).to.eql('CombatMove');",
+                  "  pm.expect(body.state.pending_purchases).to.eql([[Number(pm.collectionVariables.get('infantryUnitId')), 2]]);",
+                  "  pm.expect(body.history_len).to.eql(1);",
+                  "  // Soviet Union starts at 24 IPC; 2 infantry cost 6 → 18",
+                  "  pm.expect(body.state.ipc[0]).to.eql(18);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Purchase\": {\n    \"orders\": [[{{infantryUnitId}}, 2]]\n  }\n}\n"
+            },
+            "url": "{{baseUrl}}/games/{{gameId}}/actions",
+            "description": "`PhaseActionIds::Purchase` — buy 2 Infantry (unit id 0)."
+          },
+          "response": []
+        },
+        {
+          "name": "2. Combat Move (empty)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('skips to NoncombatMove when uncontested', function () {",
+                  "  pm.expect(body.state.phase).to.eql('NoncombatMove');",
+                  "  pm.expect(body.history_len).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CombatMove\": {\n    \"moves\": []\n  }\n}\n"
+            },
+            "url": "{{baseUrl}}/games/{{gameId}}/actions",
+            "description": "Empty combat move (no contested territories → NoncombatMove)."
+          },
+          "response": []
+        },
+        {
+          "name": "3. Noncombat Move (empty)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('phase Mobilization', function () {",
+                  "  pm.expect(body.state.phase).to.eql('Mobilization');",
+                  "  pm.expect(body.history_len).to.eql(3);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"NoncombatMove\": {\n    \"moves\": []\n  }\n}\n"
+            },
+            "url": "{{baseUrl}}/games/{{gameId}}/actions",
+            "description": "Empty noncombat move."
+          },
+          "response": []
+        },
+        {
+          "name": "4. Mobilize 2 Infantry in Russia",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('Soviet turn complete; next power Purchase', function () {",
+                  "  pm.expect(body.state.phase).to.eql('Purchase');",
+                  "  pm.expect(body.state.current_power).to.eql(1);",
+                  "  pm.expect(body.state.pending_purchases).to.eql([]);",
+                  "  pm.expect(body.history_len).to.eql(4);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Mobilization\": {\n    \"placements\": [[{{infantryUnitId}}, {{russiaTerritoryId}}, 2]]\n  }\n}\n"
+            },
+            "url": "{{baseUrl}}/games/{{gameId}}/actions",
+            "description": "Place the 2 purchased Infantry in Russia (territory id 135 in `config/aa_1942.json`)."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
