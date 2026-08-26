@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use crate::combat::{
-    aaa_can_fire, roll_aaa, ActiveBattle, eligible_attacker_submerge, eligible_defender_submerge,
-    BattleSide, roll_side, side_has_participating, validate_attacker_casualties,
-    validate_attacker_submerge, validate_defender_casualties, validate_defender_submerge,
+    aaa_can_fire, roll_aaa, ActiveBattle, eligible_submerge, BattleSide, roll_side,
+    side_has_participating, validate_attacker_casualties, validate_defender_casualties,
+    validate_submerge,
 };
 use crate::ids::{TerritoryId, UnitId};
 use crate::power::Power;
@@ -287,12 +287,12 @@ impl<'a> GameState<'a> {
 
     fn enter_start_of_round(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
-        let eligible = eligible_attacker_submerge(
-            ruleset,
+        let eligible = eligible_submerge(
             self.stacks_in(battle.territory),
             self.current_power,
-        )?;
-        if eligible.values().any(|&c| c > 0) {
+            BattleSide::Attacker,
+        );
+        if !eligible.is_empty() {
             self.phase = TurnPhase::CombatAttackerSubmerge;
         } else {
             self.after_attacker_submerge(ruleset)?;
@@ -302,12 +302,12 @@ impl<'a> GameState<'a> {
 
     fn after_attacker_submerge(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
-        let eligible = eligible_defender_submerge(
-            ruleset,
+        let eligible = eligible_submerge(
             self.stacks_in(battle.territory),
             self.current_power,
-        )?;
-        if eligible.values().any(|&c| c > 0) {
+            BattleSide::Defender,
+        );
+        if !eligible.is_empty() {
             self.phase = TurnPhase::CombatDefenderSubmerge;
         } else {
             self.after_defender_submerge(ruleset)?;
@@ -379,12 +379,12 @@ impl<'a> GameState<'a> {
     ) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let territory = battle.territory;
-        let eligible = eligible_attacker_submerge(
-            ruleset,
+        let eligible = eligible_submerge(
             self.stacks_in(territory),
             self.current_power,
-        )?;
-        validate_attacker_submerge(ruleset, &eligible, selection, self.current_power)?;
+            BattleSide::Attacker,
+        );
+        validate_submerge(&eligible, selection, BattleSide::Attacker, self.current_power)?;
         for stack in selection {
             self.move_stack_to_submerged(ruleset, territory, stack.clone())?;
         }
@@ -398,12 +398,12 @@ impl<'a> GameState<'a> {
     ) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let territory = battle.territory;
-        let eligible = eligible_defender_submerge(
-            ruleset,
+        let eligible = eligible_submerge(
             self.stacks_in(territory),
             self.current_power,
-        )?;
-        validate_defender_submerge(ruleset, &eligible, selection)?;
+            BattleSide::Defender,
+        );
+        validate_submerge(&eligible, selection, BattleSide::Defender, self.current_power)?;
         for stack in selection {
             self.move_stack_to_submerged(ruleset, territory, stack.clone())?;
         }

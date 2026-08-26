@@ -66,15 +66,19 @@ impl BattleSide {
         }
     }
 
+    pub fn includes(self, stack: &UnitStack<'_>, attacker: &Power) -> bool {
+        match self {
+            BattleSide::Attacker => from_power(attacker)(stack),
+            BattleSide::Defender => not_in_alliance_with(attacker)(stack),
+        }
+    }
+
     pub fn stacks_for_side<'a, 'b>(
         self,
         stacks: &'a [UnitStack<'b>],
         attacker: &'a Power,
     ) -> impl Iterator<Item = &'a UnitStack<'b>> + 'a {
-        stacks.iter().filter(move |s| match self {
-            BattleSide::Attacker => from_power(attacker)(s),
-            BattleSide::Defender => not_in_alliance_with(attacker)(s),
-        })
+        stacks.iter().filter(move |s| self.includes(s, attacker))
     }
 }
 
@@ -88,45 +92,21 @@ pub fn enemy_has_asw<'a>(
         .any(|s| with_ability(UnitAbility::AntiSubmarine)(s))
 }
 
-/// Eligible submersible counts for the attacker, keyed by unit type.
-pub fn eligible_attacker_submerge<'a>(
-    ruleset: &Ruleset,
+/// Eligible submersible stacks for `side` (empty when the enemy has ASW).
+pub fn eligible_submerge<'a>(
     stacks: &[UnitStack<'a>],
     attacker: &Power,
-) -> Result<BTreeMap<UnitId, u16>, NextPhaseError> {
-    if enemy_has_asw(stacks, BattleSide::Attacker, attacker) {
-        return Ok(BTreeMap::new());
+    side: BattleSide,
+) -> UnitStacks<'a> {
+    if enemy_has_asw(stacks, side, attacker) {
+        return UnitStacks::new();
     }
-    let mut out = BTreeMap::new();
-    for stack in stacks
-        .iter()
-        .filter(|s| from_power(attacker)(s))
-        .filter(|s| with_ability(UnitAbility::Submersible)(s))
-    {
-        *out.entry(ruleset.unit_id(stack.unit())).or_insert(0) += stack.count();
-    }
-    Ok(out)
-}
-
-/// Eligible submersible counts for defending powers, keyed by (power, unit type).
-pub fn eligible_defender_submerge<'a>(
-    ruleset: &Ruleset,
-    stacks: &[UnitStack<'a>],
-    attacker: &Power,
-) -> Result<BTreeMap<(PowerId, UnitId), u16>, NextPhaseError> {
-    if enemy_has_asw(stacks, BattleSide::Defender, attacker) {
-        return Ok(BTreeMap::new());
-    }
-    let mut out = BTreeMap::new();
-    for stack in stacks
-        .iter()
-        .filter(|s| not_in_alliance_with(attacker)(s))
-        .filter(|s| with_ability(UnitAbility::Submersible)(s))
-    {
-        *out.entry((ruleset.power_id(stack.power()), ruleset.unit_id(stack.unit())))
-            .or_insert(0) += stack.count();
-    }
-    Ok(out)
+    UnitStacks::from_vec(
+        side.stacks_for_side(stacks, attacker)
+            .filter(|s| with_ability(UnitAbility::Submersible)(s))
+            .cloned()
+            .collect(),
+    )
 }
 
 /// True when defending AAA can fire: round 1, AAA present, and attacking air present.
@@ -398,42 +378,23 @@ fn assign_hits_to_attacker_slots(
     Ok(())
 }
 
-pub fn validate_attacker_submerge<'a>(
-    ruleset: &Ruleset,
-    eligible: &BTreeMap<UnitId, u16>,
+pub fn validate_submerge<'a>(
+    eligible: &[UnitStack<'a>],
     selection: &[UnitStack<'a>],
+    side: BattleSide,
     attacker: &Power,
 ) -> Result<(), NextPhaseError> {
-    if selection.iter().any(|s| !from_power(attacker)(s)) {
+    if selection.iter().any(|s| !side.includes(s, attacker)) {
         return Err(NextPhaseError::InvalidSubmerge);
     }
-    let mut requested: BTreeMap<UnitId, u16> = BTreeMap::new();
-    for stack in selection {
-        *requested.entry(ruleset.unit_id(stack.unit())).or_insert(0) += stack.count();
-    }
-    for (unit, count) in &requested {
-        let have = eligible.get(unit).copied().unwrap_or(0);
-        if *count > have {
-            return Err(NextPhaseError::InvalidSubmerge);
-        }
-    }
-    Ok(())
-}
 
-pub fn validate_defender_submerge<'a>(
-    ruleset: &Ruleset,
-    eligible: &BTreeMap<(PowerId, UnitId), u16>,
-    selection: &[UnitStack<'a>],
-) -> Result<(), NextPhaseError> {
-    let mut requested: BTreeMap<(PowerId, UnitId), u16> = BTreeMap::new();
+    let mut requested = UnitStacks::new();
     for stack in selection {
-        *requested
-            .entry((ruleset.power_id(stack.power()), ruleset.unit_id(stack.unit())))
-            .or_insert(0) += stack.count();
+        requested.merge(stack.clone());
     }
-    for (key, count) in &requested {
-        let have = eligible.get(key).copied().unwrap_or(0);
-        if *count > have {
+    for stack in requested.iter() {
+        let have = count_by_key(eligible, stack.power(), stack.unit());
+        if stack.count() > have {
             return Err(NextPhaseError::InvalidSubmerge);
         }
     }
