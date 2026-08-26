@@ -400,7 +400,7 @@ impl From<Vec<UnitStackIds>> for UnitStacksIds {
 }
 
 /// Wire/history form of a single unit move (catalog IDs only).
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct UnitMoveIds {
     /// Full route including origin and destination: `[start, …, end]`.
     pub path: Vec<TerritoryId>,
@@ -423,7 +423,7 @@ impl UnitMoveIds {
 }
 
 /// Wire/history form of a movement phase payload.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct UnitMovementIds {
     pub moves: Vec<UnitMoveIds>,
 }

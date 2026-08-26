@@ -31,4 +31,5 @@ pub use unit::{CombatStats, HitConstraint, UnitAbility, UnitDomain, Unit};
 pub use dto::{
     AircraftStackIds, AttackOrderIds, CarrierStackIds, GenericStackIds, MobilizationActionIds,
     PhaseActionIds, PurchaseActionIds, UnitMoveIds, UnitMovementIds, UnitStackIds, UnitStacksIds,
+    ActiveBattleIds, GameStateIds,
 };

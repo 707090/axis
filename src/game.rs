@@ -9,7 +9,8 @@ use crate::dto::turn::PhaseActionIds;
 /// [`GameState`](crate::state::GameState) and resolved [`PhaseAction`]s must not outlive
 /// that borrow.
 ///
-/// History is **not** updated by [`Session::play`]. Typical request flow:
+/// History is **not** updated by [`Session::play`]. Prefer [`Session::play_ids`] for the
+/// typical request flow (resolve, play, append on success). Manual flow:
 /// 1. Decode [`PhaseActionIds`] (wire / client payload).
 /// 2. [`PhaseAction::resolve`] against `session.ruleset` (unknown ids fail here).
 /// 3. [`Session::play`] the resolved action.
@@ -38,6 +39,14 @@ impl<'a> Session<'a> {
     /// Apply a resolved phase action. Does not append to [`Session::history`].
     pub fn play(&mut self, action: PhaseAction<'a>) -> Result<(), NextPhaseError> {
         self.state.next_phase(self.ruleset, action)
+    }
+
+    /// Resolve wire ids, apply the action, and append to history on success.
+    pub fn play_ids(&mut self, ids: PhaseActionIds) -> Result<(), NextPhaseError> {
+        let action = PhaseAction::resolve(self.ruleset, &ids)?;
+        self.play(action)?;
+        self.history.push(ids);
+        Ok(())
     }
 
     /// Rebuild a session by replaying wire/history ids from a fresh ruleset setup.
@@ -96,10 +105,7 @@ mod tests {
     }
 
     fn play_recorded(session: &mut Session<'_>, ids: PhaseActionIds) -> Result<(), NextPhaseError> {
-        let action = PhaseAction::resolve(session.ruleset, &ids)?;
-        session.play(action)?;
-        session.history.push(ids);
-        Ok(())
+        session.play_ids(ids)
     }
 
     #[test]

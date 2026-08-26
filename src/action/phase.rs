@@ -3,6 +3,7 @@ use crate::ids::TerritoryId;
 use super::error::NextPhaseError;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum TurnPhase {
     Purchase,
     CombatMove,
@@ -20,6 +21,7 @@ pub enum TurnPhase {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum BattleKind {
     Amphibious,
     StrategicBombing,
@@ -27,6 +29,7 @@ pub enum BattleKind {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct PendingBattle {
     pub territory: TerritoryId,
     pub kind: BattleKind,

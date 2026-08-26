@@ -11,7 +11,7 @@ use crate::unit::{HitConstraint, UnitAbility, Unit, UnitDomain};
 
 use crate::random::roll_hits;
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CombatHits {
     pub by_constraint: BTreeMap<HitConstraint, u16>,
 }

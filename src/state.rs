@@ -126,6 +126,11 @@ impl<'a> GameState<'a> {
         battles
     }
 
+    /// Snapshot this state as catalog IDs for wire / JSON responses.
+    pub fn to_ids(&self, ruleset: &Ruleset) -> crate::dto::state::GameStateIds {
+        crate::dto::state::GameStateIds::from_state(ruleset, self)
+    }
+
     fn is_contested(&self, territory: TerritoryId) -> bool {
         self.stacks_in_side(territory, BattleSide::Attacker, self.current_power)
             .next()

@@ -7,7 +7,9 @@ use crate::power::{Alliance, Power};
 use crate::stack::{AircraftStack, CarrierStack, GenericStack, UnitStack, UnitStacks};
 use crate::territory::{Territory, TerritoryKind};
 use crate::unit::{Unit, UnitDomain};
-use crate::dto::stack::{UnitStackIds, UnitStacksIds};
+use crate::dto::stack::{
+    AircraftStackIds, CarrierStackIds, GenericStackIds, UnitStackIds, UnitStacksIds,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CatalogKind {
@@ -564,6 +566,38 @@ impl Ruleset {
             stacks.push(self.resolve_stack(stack_ids)?);
         }
         Ok(stacks)
+    }
+
+    /// Encode a lifetime-resolved stack as catalog IDs.
+    pub fn stack_ids(&self, stack: &UnitStack<'_>) -> UnitStackIds {
+        match stack {
+            UnitStack::Generic(s) => UnitStackIds::Generic(GenericStackIds {
+                power: self.power_id(s.power),
+                unit: self.unit_id(s.unit),
+                count: s.count,
+                moved: s.moved,
+            }),
+            UnitStack::Carrier(s) => UnitStackIds::Carrier(CarrierStackIds {
+                power: self.power_id(s.power),
+                unit: self.unit_id(s.unit),
+                cargo: self.stacks_ids(&s.cargo),
+                moved: s.moved,
+            }),
+            UnitStack::Aircraft(s) => UnitStackIds::Aircraft(AircraftStackIds {
+                stack: GenericStackIds {
+                    power: self.power_id(s.stack.power),
+                    unit: self.unit_id(s.stack.unit),
+                    count: s.stack.count,
+                    moved: s.stack.moved,
+                },
+                fuel: s.fuel,
+            }),
+        }
+    }
+
+    /// Encode lifetime-resolved stacks as catalog IDs.
+    pub fn stacks_ids(&self, stacks: &UnitStacks<'_>) -> UnitStacksIds {
+        UnitStacksIds::from_vec(stacks.iter().map(|s| self.stack_ids(s)).collect())
     }
 
     fn has_alliance(&self, id: AllianceId) -> bool {

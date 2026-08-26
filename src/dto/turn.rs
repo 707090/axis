@@ -3,7 +3,7 @@ use crate::action::TurnPhase;
 use crate::dto::stack::{UnitMovementIds, UnitStacksIds};
 
 /// Wire/history form of a purchase phase payload.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PurchaseActionIds {
     pub orders: Vec<(UnitId, u16)>,
 }
@@ -15,7 +15,7 @@ impl PurchaseActionIds {
 }
 
 /// Wire/history form of a mobilization phase payload.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct MobilizationActionIds {
     pub placements: Vec<(UnitId, TerritoryId, u16)>,
 }
@@ -28,13 +28,14 @@ impl MobilizationActionIds {
 
 /// Wire/history form of an attacker combat decision order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum AttackOrderIds {
     Press,
     Retreat(TerritoryId),
 }
 
 /// Wire/history form of a phase action (catalog IDs only).
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum PhaseActionIds {
     Purchase(PurchaseActionIds),
     CombatMove(UnitMovementIds),
