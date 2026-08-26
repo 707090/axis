@@ -270,7 +270,7 @@ impl<'a> GameState<'a> {
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
         casualties::apply_defender(self, ruleset, casualties)?;
-        self.after_defender_first_strike(ruleset)
+        self.after_defender_first_strike_casualties_selected(ruleset)
     }
 
     fn attempt_attacker_first_strike_casualties(
@@ -279,7 +279,7 @@ impl<'a> GameState<'a> {
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
         casualties::apply_attacker(self, ruleset, casualties)?;
-        self.after_attacker_first_strike(ruleset)
+        self.after_attacker_first_strike_casualties_selected(ruleset)
     }
 
     fn attempt_defender_casualties(
@@ -379,7 +379,7 @@ impl<'a> GameState<'a> {
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderFirstStrikeCasualties)
         } else {
-            self.after_defender_first_strike(ruleset)
+            self.after_defender_first_strike_casualties_selected(ruleset)
         }
     }
 
@@ -402,7 +402,7 @@ impl<'a> GameState<'a> {
         self.enter_start_of_round(ruleset)
     }
 
-    fn after_defender_first_strike(
+    fn after_defender_first_strike_casualties_selected(
         &mut self,
         ruleset: &Ruleset,
     ) -> Result<TurnPhase, NextPhaseError> {
@@ -413,11 +413,11 @@ impl<'a> GameState<'a> {
         if !battle.defender_hits.is_empty() {
             Ok(TurnPhase::CombatAttackerFirstStrikeCasualties)
         } else {
-            self.after_attacker_first_strike(ruleset)
+            self.after_attacker_first_strike_casualties_selected(ruleset)
         }
     }
 
-    fn after_attacker_first_strike(
+    fn after_attacker_first_strike_casualties_selected(
         &mut self,
         ruleset: &Ruleset,
     ) -> Result<TurnPhase, NextPhaseError> {
