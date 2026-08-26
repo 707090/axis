@@ -4,7 +4,10 @@ use std::fmt;
 use crate::board::Board;
 use crate::ids::{AllianceId, PowerId, TerritoryId, UnitId};
 use crate::power::{Alliance, Power};
-use crate::setup::{StartingSetup, UnitStack};
+use crate::setup::{
+    AircraftStack, CarrierStack, GenericStack, StartingSetup, UnitStack, UnitStackIds,
+    UnitStacks, UnitStacksIds,
+};
 use crate::territory::{Territory, TerritoryKind};
 use crate::unit::{UnitDomain, Unit, domain_allowed_on};
 
@@ -62,7 +65,7 @@ pub enum ValidateError {
     },
     ZeroStackCount {
         territory: TerritoryId,
-        stack: UnitStack,
+        stack: UnitStackIds,
     },
 }
 
@@ -148,7 +151,7 @@ impl Ruleset {
         E: IntoIterator<Item = (A, B)>,
         A: Into<TerritoryId>,
         B: Into<TerritoryId>,
-        P: IntoIterator<Item = (T, UnitStack)>,
+        P: IntoIterator<Item = (T, UnitStackIds)>,
         T: Into<TerritoryId>,
     {
         let mut errors = Vec::new();
@@ -329,6 +332,54 @@ impl Ruleset {
             .expect("unit reference is not from this ruleset")
     }
 
+    /// Recover the catalog id for a power borrowed from this ruleset.
+    pub fn power_id(&self, power: &Power) -> PowerId {
+        self.powers
+            .iter()
+            .position(|entry| std::ptr::eq(entry, power))
+            .map(PowerId::from_index)
+            .expect("power reference is not from this ruleset")
+    }
+
+    /// Resolve an id-based stack into lifetime-resolved catalog references.
+    pub fn resolve_stack<'a>(
+        &'a self,
+        ids: &UnitStackIds,
+    ) -> Result<UnitStack<'a>, ValidateError> {
+        Ok(match ids {
+            UnitStackIds::Generic(stack) => UnitStack::Generic(GenericStack {
+                power: self.power(stack.power)?,
+                unit: self.unit(stack.unit)?,
+                count: stack.count,
+            }),
+            UnitStackIds::Carrier(stack) => UnitStack::Carrier(CarrierStack {
+                power: self.power(stack.power)?,
+                unit: self.unit(stack.unit)?,
+                cargo: self.resolve_stacks(&stack.cargo)?,
+            }),
+            UnitStackIds::Aircraft(stack) => UnitStack::Aircraft(AircraftStack {
+                stack: GenericStack {
+                    power: self.power(stack.stack.power)?,
+                    unit: self.unit(stack.stack.unit)?,
+                    count: stack.stack.count,
+                },
+                fuel: stack.fuel,
+            }),
+        })
+    }
+
+    /// Resolve id-based stacks into lifetime-resolved catalog references.
+    pub fn resolve_stacks<'a>(
+        &'a self,
+        ids: &UnitStacksIds,
+    ) -> Result<UnitStacks<'a>, ValidateError> {
+        let mut stacks = UnitStacks::new();
+        for stack_ids in ids.iter() {
+            stacks.push(self.resolve_stack(stack_ids)?);
+        }
+        Ok(stacks)
+    }
+
     fn has_alliance(&self, id: AllianceId) -> bool {
         self.alliance(id).is_ok()
     }
@@ -448,10 +499,10 @@ impl Ruleset {
             ],
             vec![(EASTLAND, NARROW_SEA), (WESTLAND, NARROW_SEA)],
             vec![
-                (EASTLAND, UnitStack::new(RED, INFANTRY, 3)),
-                (EASTLAND, UnitStack::new(RED, FIGHTER, 1)),
-                (WESTLAND, UnitStack::new(BLUE, INFANTRY, 2)),
-                (NARROW_SEA, UnitStack::new(BLUE, TRANSPORT, 1)),
+                (EASTLAND, UnitStackIds::new(RED, INFANTRY, 3)),
+                (EASTLAND, UnitStackIds::new(RED, FIGHTER, 1)),
+                (WESTLAND, UnitStackIds::new(BLUE, INFANTRY, 2)),
+                (NARROW_SEA, UnitStackIds::new(BLUE, TRANSPORT, 1)),
             ],
         )
         .expect("example ruleset must be valid")
@@ -562,7 +613,7 @@ mod tests {
             vec![],
             vec![],
             Vec::<(u16, u16)>::new(),
-            Vec::<(u16, UnitStack)>::new(),
+            Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
         assert!(
@@ -581,7 +632,7 @@ mod tests {
             vec![infantry()],
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
-            Vec::<(u16, UnitStack)>::new(),
+            Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
         assert!(
@@ -600,7 +651,7 @@ mod tests {
             vec![infantry()],
             vec![Territory::land("Home", 1, RED)],
             vec![(HOME, HOME), (HOME, 9u16)],
-            Vec::<(u16, UnitStack)>::new(),
+            Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
         assert!(
@@ -627,7 +678,7 @@ mod tests {
                 Territory::sea("Sea Zone 1"),
             ],
             Vec::<(u16, u16)>::new(),
-            vec![(SEA, UnitStack::new(RED, INFANTRY, 1))],
+            vec![(SEA, UnitStackIds::new(RED, INFANTRY, 1))],
         )
         .unwrap_err();
         assert!(
@@ -646,7 +697,7 @@ mod tests {
             vec![transport()],
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
-            vec![(HOME, UnitStack::new(RED, TRANSPORT, 1))],
+            vec![(HOME, UnitStackIds::new(RED, TRANSPORT, 1))],
         )
         .unwrap_err();
         assert!(
@@ -669,8 +720,8 @@ mod tests {
             ],
             vec![(HOME, SEA)],
             vec![
-                (HOME, UnitStack::new(RED, FIGHTER, 1)),
-                (SEA, UnitStack::new(RED, FIGHTER, 1)),
+                (HOME, UnitStackIds::new(RED, FIGHTER, 1)),
+                (SEA, UnitStackIds::new(RED, FIGHTER, 1)),
             ],
         )
         .expect("air units may start on land or sea");
@@ -686,7 +737,7 @@ mod tests {
             vec![infantry()],
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
-            Vec::<(u16, UnitStack)>::new(),
+            Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
         assert!(
@@ -705,7 +756,7 @@ mod tests {
             vec![infantry()],
             vec![Territory::land("A", 1, RED), Territory::land("B", 1, RED)],
             vec![(0u16, 1u16), (1u16, 0u16)],
-            Vec::<(u16, UnitStack)>::new(),
+            Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
         assert!(
@@ -725,9 +776,9 @@ mod tests {
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
             vec![
-                (HOME, UnitStack::new(9u16, INFANTRY, 1)),
-                (HOME, UnitStack::new(RED, 9u16, 1)),
-                (9u16, UnitStack::new(RED, INFANTRY, 1)),
+                (HOME, UnitStackIds::new(9u16, INFANTRY, 1)),
+                (HOME, UnitStackIds::new(RED, 9u16, 1)),
+                (9u16, UnitStackIds::new(RED, INFANTRY, 1)),
             ],
         )
         .unwrap_err();

@@ -12,7 +12,7 @@ use crate::turn::{NextPhaseError, PhaseAction, PhaseActionIds};
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Session<'a> {
     pub ruleset: &'a Ruleset,
-    pub state: GameState,
+    pub state: GameState<'a>,
     pub history: Vec<PhaseActionIds>,
 }
 
@@ -62,7 +62,7 @@ impl<'a> Session<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::{PowerId, TerritoryId, UnitId};
+    use crate::ids::{TerritoryId, UnitId};
     use crate::turn::{
         MobilizationActionIds, PurchaseActionIds, TurnPhase, UnitMovementIds,
     };
@@ -106,7 +106,7 @@ mod tests {
         }
 
         assert_eq!(session.history.len(), 4);
-        assert_eq!(session.state.current_power, PowerId::new(BLUE));
+        assert_eq!(session.state.current_power, &ruleset.powers[BLUE as usize]);
         assert_eq!(session.state.phase, TurnPhase::Purchase);
     }
 
@@ -125,7 +125,7 @@ mod tests {
         );
         assert!(session.history.is_empty());
         assert_eq!(session.state.phase, TurnPhase::Purchase);
-        assert_eq!(session.state.ipc_of(PowerId::new(RED)), 20);
+        assert_eq!(session.state.ipc_of(&ruleset, &ruleset.powers[RED as usize]), 20);
     }
 
     #[test]

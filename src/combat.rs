@@ -1,19 +1,11 @@
 use std::collections::BTreeMap;
 
 use crate::ids::{PowerId, TerritoryId, UnitId};
-use crate::ruleset::{Ruleset, ValidateError};
+use crate::power::Power;
+use crate::ruleset::Ruleset;
 use crate::setup::{UnitStack, UnitStacks};
 use crate::turn::NextPhaseError;
-use crate::unit::{HitConstraint, UnitAbility, UnitDomain, Unit};
-
-fn catalog_err(err: ValidateError) -> NextPhaseError {
-    match err {
-        ValidateError::UnknownPower(id) => NextPhaseError::UnknownPower(id),
-        ValidateError::UnknownUnit(id) => NextPhaseError::UnknownUnit(id),
-        ValidateError::UnknownTerritory(id) => NextPhaseError::UnknownTerritory(id),
-        other => unreachable!("unexpected catalog lookup error: {other}"),
-    }
-}
+use crate::unit::{HitConstraint, UnitAbility, Unit, UnitDomain};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CombatHits {
@@ -35,16 +27,16 @@ impl CombatHits {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ActiveBattle {
+pub struct ActiveBattle<'a> {
     pub territory: TerritoryId,
     pub round: u16,
     pub attacker_hits: CombatHits,
     pub defender_hits: CombatHits,
     /// Units temporarily removed from the territory while submerged.
-    pub submerged: UnitStacks,
+    pub submerged: UnitStacks<'a>,
 }
 
-impl ActiveBattle {
+impl<'a> ActiveBattle<'a> {
     pub fn new(territory: TerritoryId) -> Self {
         Self {
             territory,
@@ -83,83 +75,78 @@ pub fn can_hit(firer: &Unit, target: &Unit, firer_side_has_asw: bool) -> bool {
     }
 }
 
-pub fn side_has_asw(
-    ruleset: &Ruleset,
-    stacks: &[UnitStack],
+pub fn side_has_asw<'a>(
+    stacks: &[UnitStack<'a>],
     is_attacker_side: bool,
-    attacker_power: PowerId,
-) -> Result<bool, NextPhaseError> {
+    attacker: &Power,
+) -> bool {
     for stack in stacks {
-        let on_attacker = stack.power() == attacker_power;
+        let on_attacker = std::ptr::eq(stack.power(), attacker);
         if on_attacker != is_attacker_side {
             continue;
         }
-        let unit = ruleset.unit(stack.unit()).map_err(catalog_err)?;
-        if unit.abilities.contains(&UnitAbility::AntiSubmarine) {
-            return Ok(true);
+        if stack.unit().abilities.contains(&UnitAbility::AntiSubmarine) {
+            return true;
         }
     }
-    Ok(false)
+    false
 }
 
-pub fn enemy_has_asw(
-    ruleset: &Ruleset,
-    stacks: &[UnitStack],
+pub fn enemy_has_asw<'a>(
+    stacks: &[UnitStack<'a>],
     for_attacker_side: bool,
-    attacker_power: PowerId,
-) -> Result<bool, NextPhaseError> {
-    side_has_asw(ruleset, stacks, !for_attacker_side, attacker_power)
+    attacker: &Power,
+) -> bool {
+    side_has_asw(stacks, !for_attacker_side, attacker)
 }
 
-/// Eligible submersible counts for the attacker (`current_power`), keyed by unit type.
-pub fn eligible_attacker_submerge(
+/// Eligible submersible counts for the attacker, keyed by unit type.
+pub fn eligible_attacker_submerge<'a>(
     ruleset: &Ruleset,
-    stacks: &[UnitStack],
-    attacker_power: PowerId,
+    stacks: &[UnitStack<'a>],
+    attacker: &Power,
 ) -> Result<BTreeMap<UnitId, u16>, NextPhaseError> {
-    if enemy_has_asw(ruleset, stacks, true, attacker_power)? {
+    if enemy_has_asw(stacks, true, attacker) {
         return Ok(BTreeMap::new());
     }
     let mut out = BTreeMap::new();
     for stack in stacks {
-        if stack.power() != attacker_power {
+        if !std::ptr::eq(stack.power(), attacker) {
             continue;
         }
-        let unit = ruleset.unit(stack.unit()).map_err(catalog_err)?;
-        if !unit.abilities.contains(&UnitAbility::Submersible) {
+        if !stack.unit().abilities.contains(&UnitAbility::Submersible) {
             continue;
         }
         let count = stack.count();
-        *out.entry(stack.unit()).or_insert(0) += count;
+        *out.entry(ruleset.unit_id(stack.unit())).or_insert(0) += count;
     }
     Ok(out)
 }
 
 /// Eligible submersible counts for defending powers, keyed by (power, unit type).
-pub fn eligible_defender_submerge(
+pub fn eligible_defender_submerge<'a>(
     ruleset: &Ruleset,
-    stacks: &[UnitStack],
-    attacker_power: PowerId,
+    stacks: &[UnitStack<'a>],
+    attacker: &Power,
 ) -> Result<BTreeMap<(PowerId, UnitId), u16>, NextPhaseError> {
-    if enemy_has_asw(ruleset, stacks, false, attacker_power)? {
+    if enemy_has_asw(stacks, false, attacker) {
         return Ok(BTreeMap::new());
     }
-    let attacker = ruleset.power(attacker_power).map_err(catalog_err)?;
     let mut out = BTreeMap::new();
     for stack in stacks {
-        if stack.power() == attacker_power {
+        if std::ptr::eq(stack.power(), attacker) {
             continue;
         }
-        let other = ruleset.power(stack.power()).map_err(catalog_err)?;
-        if other.alliance == attacker.alliance {
+        if stack.power().alliance == attacker.alliance {
             continue;
         }
-        let unit = ruleset.unit(stack.unit()).map_err(catalog_err)?;
-        if !unit.abilities.contains(&UnitAbility::Submersible) {
+        if !stack.unit().abilities.contains(&UnitAbility::Submersible) {
             continue;
         }
         let count = stack.count();
-        *out.entry((stack.power(), stack.unit())).or_insert(0) += count;
+        *out
+            .entry((ruleset.power_id(stack.power()), ruleset.unit_id(stack.unit())))
+            .or_insert(0) += count;
     }
     Ok(out)
 }
@@ -178,116 +165,91 @@ fn is_aaa(unit: &Unit) -> bool {
 }
 
 /// Stacks whose unit types roll during the first-strike phase.
-pub fn first_strike_stacks(
-    ruleset: &Ruleset,
-    stacks: &[UnitStack],
-) -> Result<UnitStacks, NextPhaseError> {
+pub fn first_strike_stacks<'a>(stacks: &[UnitStack<'a>]) -> UnitStacks<'a> {
     let mut out = UnitStacks::new();
     for stack in stacks {
-        let unit = ruleset.unit(stack.unit()).map_err(catalog_err)?;
-        if rolls_in_first_strike(unit) {
+        if rolls_in_first_strike(stack.unit()) {
             out.push(stack.clone());
         }
     }
-    Ok(out)
+    out
 }
 
 /// Stacks whose unit types roll during general combat (excludes FirstStrike and AAA).
-pub fn general_combat_stacks(
-    ruleset: &Ruleset,
-    stacks: &[UnitStack],
-) -> Result<UnitStacks, NextPhaseError> {
+pub fn general_combat_stacks<'a>(stacks: &[UnitStack<'a>]) -> UnitStacks<'a> {
     let mut out = UnitStacks::new();
     for stack in stacks {
-        let unit = ruleset.unit(stack.unit()).map_err(catalog_err)?;
-        if rolls_in_general(unit) {
+        if rolls_in_general(stack.unit()) {
             out.push(stack.clone());
         }
     }
-    Ok(out)
+    out
 }
 
 /// True when defending AAA can fire: round 1, AAA present, and attacking air present.
-pub fn aaa_can_fire(
-    ruleset: &Ruleset,
-    stacks: &[UnitStack],
-    attacker_power: PowerId,
+pub fn aaa_can_fire<'a>(
+    stacks: &[UnitStack<'a>],
+    attacker: &Power,
     round: u16,
-) -> Result<bool, NextPhaseError> {
+) -> bool {
     if round != 1 {
-        return Ok(false);
+        return false;
     }
-    Ok(count_defender_aaa(ruleset, stacks, attacker_power)? > 0
-        && count_attacking_air(ruleset, stacks, attacker_power)? > 0)
+    count_defender_aaa(stacks, attacker) > 0 && count_attacking_air(stacks, attacker) > 0
 }
 
-fn count_attacking_air(
-    ruleset: &Ruleset,
-    stacks: &[UnitStack],
-    attacker_power: PowerId,
-) -> Result<u16, NextPhaseError> {
+fn count_attacking_air<'a>(stacks: &[UnitStack<'a>], attacker: &Power) -> u16 {
     let mut total = 0u16;
     for stack in stacks {
-        if stack.power() != attacker_power {
+        if !std::ptr::eq(stack.power(), attacker) {
             continue;
         }
-        let unit = ruleset.unit(stack.unit()).map_err(catalog_err)?;
-        if unit.domain == UnitDomain::Air {
+        if stack.unit().domain == UnitDomain::Air {
             total = total.saturating_add(stack.count());
         }
     }
-    Ok(total)
+    total
 }
 
-fn count_defender_aaa(
-    ruleset: &Ruleset,
-    stacks: &[UnitStack],
-    attacker_power: PowerId,
-) -> Result<u16, NextPhaseError> {
-    let attacker = ruleset.power(attacker_power).map_err(catalog_err)?;
+fn count_defender_aaa<'a>(stacks: &[UnitStack<'a>], attacker: &Power) -> u16 {
     let mut total = 0u16;
     for stack in stacks {
-        if stack.power() == attacker_power {
+        if std::ptr::eq(stack.power(), attacker) {
             continue;
         }
-        let other = ruleset.power(stack.power()).map_err(catalog_err)?;
-        if other.alliance == attacker.alliance {
+        if stack.power().alliance == attacker.alliance {
             continue;
         }
-        let unit = ruleset.unit(stack.unit()).map_err(catalog_err)?;
-        if is_aaa(unit) {
+        if is_aaa(stack.unit()) {
             total = total.saturating_add(stack.count());
         }
     }
-    Ok(total)
+    total
 }
 
 /// AAA opening fire: each gun rolls up to 3 dice, total dice capped by attacking air.
 ///
 /// Hits are recorded as defender hits (against the attacker) and must be assigned to air units.
-pub fn roll_aaa(
+pub fn roll_aaa<'a>(
     ruleset: &Ruleset,
-    stacks: &[UnitStack],
+    stacks: &[UnitStack<'a>],
     seed: &mut u64,
-    attacker_power: PowerId,
-) -> Result<CombatHits, NextPhaseError> {
-    let attacker = ruleset.power(attacker_power).map_err(catalog_err)?;
-    let mut air_budget = count_attacking_air(ruleset, stacks, attacker_power)?;
+    attacker: &Power,
+) -> CombatHits {
+    let mut air_budget = count_attacking_air(stacks, attacker);
     let mut hits = CombatHits::default();
 
     for stack in stacks {
-        if stack.power() == attacker_power {
+        if std::ptr::eq(stack.power(), attacker) {
             continue;
         }
-        let other = ruleset.power(stack.power()).map_err(catalog_err)?;
-        if other.alliance == attacker.alliance {
+        if stack.power().alliance == attacker.alliance {
             continue;
         }
-        let unit = ruleset.unit(stack.unit()).map_err(catalog_err)?;
-        if !is_aaa(unit) {
+        if !is_aaa(stack.unit()) {
             continue;
         }
-        let threshold = unit.stats.defense;
+        let threshold = stack.unit().stats.defense;
         for _ in 0..stack.count() {
             if air_budget == 0 {
                 break;
@@ -296,7 +258,7 @@ pub fn roll_aaa(
             air_budget -= dice;
             for _ in 0..dice {
                 if roll_d6(seed) <= threshold {
-                    add_hit(&mut hits, stack.unit());
+                    add_hit(&mut hits, ruleset.unit_id(stack.unit()));
                 }
             }
         }
@@ -304,7 +266,7 @@ pub fn roll_aaa(
             break;
         }
     }
-    Ok(hits)
+    hits
 }
 
 fn add_hit(hits: &mut CombatHits, unit: UnitId) {
@@ -317,18 +279,17 @@ pub enum BattleSide {
     Defender,
 }
 
-pub fn roll_side(
+pub fn roll_side<'a>(
     ruleset: &Ruleset,
-    stacks: &[UnitStack],
+    stacks: &[UnitStack<'a>],
     seed: &mut u64,
-    attacker_power: PowerId,
+    attacker: &Power,
     side: BattleSide,
-) -> Result<CombatHits, NextPhaseError> {
+) -> CombatHits {
     let mut hits = CombatHits::default();
-    let attacker = ruleset.power(attacker_power).map_err(catalog_err)?;
 
     for stack in stacks {
-        let on_attacker = stack.power() == attacker_power;
+        let on_attacker = std::ptr::eq(stack.power(), attacker);
         if side == BattleSide::Attacker {
             if !on_attacker {
                 continue;
@@ -337,124 +298,140 @@ pub fn roll_side(
             if on_attacker {
                 continue;
             }
-            let other = ruleset.power(stack.power()).map_err(catalog_err)?;
-            if other.alliance == attacker.alliance {
+            if stack.power().alliance == attacker.alliance {
                 continue;
             }
         }
 
-        let unit = ruleset.unit(stack.unit()).map_err(catalog_err)?;
+        let unit = stack.unit();
         let count = stack.count();
         let threshold = match side {
             BattleSide::Attacker => unit.stats.attack,
             BattleSide::Defender => unit.stats.defense,
         };
+        let unit_id = ruleset.unit_id(unit);
         for _ in 0..count {
             if roll_d6(seed) <= threshold {
-                add_hit(&mut hits, stack.unit());
+                add_hit(&mut hits, unit_id);
             }
         }
     }
-    Ok(hits)
+    hits
 }
 
-/// Expand casualty selections into individual (power, unit) slots.
-fn expand_defender_casualties(casualties: &[UnitStack]) -> Vec<(PowerId, UnitId)> {
+fn expand_defender_casualties<'a>(
+    ruleset: &Ruleset,
+    casualties: &[UnitStack<'a>],
+) -> Vec<(PowerId, UnitId)> {
     let mut slots = Vec::new();
     for stack in casualties {
+        let power = ruleset.power_id(stack.power());
+        let unit = ruleset.unit_id(stack.unit());
         for _ in 0..stack.count() {
-            slots.push((stack.power(), stack.unit()));
+            slots.push((power, unit));
         }
     }
     slots
 }
 
-fn expand_attacker_casualties(casualties: &[UnitStack]) -> Vec<UnitId> {
+fn expand_attacker_casualties<'a>(
+    ruleset: &Ruleset,
+    casualties: &[UnitStack<'a>],
+) -> Vec<UnitId> {
     let mut slots = Vec::new();
     for stack in casualties {
+        let unit = ruleset.unit_id(stack.unit());
         for _ in 0..stack.count() {
-            slots.push(stack.unit());
+            slots.push(unit);
         }
     }
     slots
 }
 
-fn count_by_key(stacks: &[UnitStack], power: PowerId, unit: UnitId) -> u16 {
+fn count_by_key<'a>(stacks: &[UnitStack<'a>], power: &Power, unit: &Unit) -> u16 {
     stacks
         .iter()
-        .filter(|s| s.power() == power && s.unit() == unit)
+        .filter(|s| std::ptr::eq(s.power(), power) && std::ptr::eq(s.unit(), unit))
         .map(|s| s.count())
         .sum()
 }
 
 /// Validate and confirm defender casualties can be assigned to attacker hits.
-pub fn validate_defender_casualties(
+pub fn validate_defender_casualties<'a>(
     ruleset: &Ruleset,
-    stacks: &[UnitStack],
-    attacker_power: PowerId,
+    stacks: &[UnitStack<'a>],
+    attacker: &Power,
     hits: &CombatHits,
-    casualties: &[UnitStack],
+    casualties: &[UnitStack<'a>],
 ) -> Result<(), NextPhaseError> {
-    let slots = expand_defender_casualties(casualties);
+    let slots = expand_defender_casualties(ruleset, casualties);
     if slots.len() as u16 != hits.total() {
         return Err(NextPhaseError::BadCasualties);
     }
 
-    // Availability check
     let mut needed: BTreeMap<(PowerId, UnitId), u16> = BTreeMap::new();
     for stack in casualties {
         *needed
-            .entry((stack.power(), stack.unit()))
+            .entry((ruleset.power_id(stack.power()), ruleset.unit_id(stack.unit())))
             .or_insert(0) += stack.count();
     }
-    for ((power, unit), need) in &needed {
-        let have = count_by_key(stacks, *power, *unit);
+    for ((power_id, unit_id), need) in &needed {
+        let power = ruleset.power(*power_id).map_err(catalog_err)?;
+        let unit = ruleset.unit(*unit_id).map_err(catalog_err)?;
+        let have = count_by_key(stacks, power, unit);
         if *need > have {
             return Err(NextPhaseError::BadCasualties);
         }
-        // Must be a defending (hostile) stack
-        if *power == attacker_power {
+        if std::ptr::eq(power, attacker) {
             return Err(NextPhaseError::BadCasualties);
         }
-        let attacker = ruleset.power(attacker_power).map_err(catalog_err)?;
-        let other = ruleset.power(*power).map_err(catalog_err)?;
-        if other.alliance == attacker.alliance {
+        if power.alliance == attacker.alliance {
             return Err(NextPhaseError::BadCasualties);
         }
     }
 
-    let firer_has_asw = side_has_asw(ruleset, stacks, true, attacker_power)?;
+    let firer_has_asw = side_has_asw(stacks, true, attacker);
     assign_hits_to_defender_slots(ruleset, hits, &slots, firer_has_asw)
 }
 
-pub fn validate_attacker_casualties(
+pub fn validate_attacker_casualties<'a>(
     ruleset: &Ruleset,
-    stacks: &[UnitStack],
-    attacker_power: PowerId,
+    stacks: &[UnitStack<'a>],
+    attacker: &Power,
     hits: &CombatHits,
-    casualties: &[UnitStack],
+    casualties: &[UnitStack<'a>],
 ) -> Result<(), NextPhaseError> {
-    let slots = expand_attacker_casualties(casualties);
+    let slots = expand_attacker_casualties(ruleset, casualties);
     if slots.len() as u16 != hits.total() {
         return Err(NextPhaseError::BadCasualties);
     }
 
     let mut needed: BTreeMap<UnitId, u16> = BTreeMap::new();
     for stack in casualties {
-        if stack.power() != attacker_power {
+        if !std::ptr::eq(stack.power(), attacker) {
             return Err(NextPhaseError::BadCasualties);
         }
-        *needed.entry(stack.unit()).or_insert(0) += stack.count();
+        *needed.entry(ruleset.unit_id(stack.unit())).or_insert(0) += stack.count();
     }
-    for (unit, need) in &needed {
-        let have = count_by_key(stacks, attacker_power, *unit);
+    for (unit_id, need) in &needed {
+        let unit = ruleset.unit(*unit_id).map_err(catalog_err)?;
+        let have = count_by_key(stacks, attacker, unit);
         if *need > have {
             return Err(NextPhaseError::BadCasualties);
         }
     }
 
-    let firer_has_asw = side_has_asw(ruleset, stacks, false, attacker_power)?;
+    let firer_has_asw = side_has_asw(stacks, false, attacker);
     assign_hits_to_attacker_slots(ruleset, hits, &slots, firer_has_asw)
+}
+
+fn catalog_err(err: crate::ruleset::ValidateError) -> NextPhaseError {
+    match err {
+        crate::ruleset::ValidateError::UnknownPower(id) => NextPhaseError::UnknownPower(id),
+        crate::ruleset::ValidateError::UnknownUnit(id) => NextPhaseError::UnknownUnit(id),
+        crate::ruleset::ValidateError::UnknownTerritory(id) => NextPhaseError::UnknownTerritory(id),
+        other => unreachable!("unexpected catalog lookup error: {other}"),
+    }
 }
 
 fn assign_hits_to_defender_slots(
@@ -463,7 +440,6 @@ fn assign_hits_to_defender_slots(
     slots: &[(PowerId, UnitId)],
     firer_has_asw: bool,
 ) -> Result<(), NextPhaseError> {
-    // Greedy: most constrained firers first
     let mut remaining_hits: Vec<UnitId> = Vec::new();
     for (&firer, &count) in &hits.by_firer {
         for _ in 0..count {
@@ -538,17 +514,18 @@ fn assign_hits_to_attacker_slots(
     Ok(())
 }
 
-pub fn validate_attacker_submerge(
+pub fn validate_attacker_submerge<'a>(
+    ruleset: &Ruleset,
     eligible: &BTreeMap<UnitId, u16>,
-    selection: &[UnitStack],
-    attacker_power: PowerId,
+    selection: &[UnitStack<'a>],
+    attacker: &Power,
 ) -> Result<(), NextPhaseError> {
     let mut requested: BTreeMap<UnitId, u16> = BTreeMap::new();
     for stack in selection {
-        if stack.power() != attacker_power {
+        if !std::ptr::eq(stack.power(), attacker) {
             return Err(NextPhaseError::InvalidSubmerge);
         }
-        *requested.entry(stack.unit()).or_insert(0) += stack.count();
+        *requested.entry(ruleset.unit_id(stack.unit())).or_insert(0) += stack.count();
     }
     for (unit, count) in &requested {
         let have = eligible.get(unit).copied().unwrap_or(0);
@@ -559,14 +536,15 @@ pub fn validate_attacker_submerge(
     Ok(())
 }
 
-pub fn validate_defender_submerge(
+pub fn validate_defender_submerge<'a>(
+    ruleset: &Ruleset,
     eligible: &BTreeMap<(PowerId, UnitId), u16>,
-    selection: &[UnitStack],
+    selection: &[UnitStack<'a>],
 ) -> Result<(), NextPhaseError> {
     let mut requested: BTreeMap<(PowerId, UnitId), u16> = BTreeMap::new();
     for stack in selection {
         *requested
-            .entry((stack.power(), stack.unit()))
+            .entry((ruleset.power_id(stack.power()), ruleset.unit_id(stack.unit())))
             .or_insert(0) += stack.count();
     }
     for (key, count) in &requested {
@@ -578,15 +556,13 @@ pub fn validate_defender_submerge(
     Ok(())
 }
 
-pub fn side_has_participating(
-    ruleset: &Ruleset,
-    stacks: &[UnitStack],
+pub fn side_has_participating<'a>(
+    stacks: &[UnitStack<'a>],
     attackers: bool,
-    attacker_power: PowerId,
-) -> Result<bool, NextPhaseError> {
-    let attacker = ruleset.power(attacker_power).map_err(catalog_err)?;
+    attacker: &Power,
+) -> bool {
     for stack in stacks {
-        let on_attacker = stack.power() == attacker_power;
+        let on_attacker = std::ptr::eq(stack.power(), attacker);
         if attackers {
             if !on_attacker {
                 continue;
@@ -595,12 +571,11 @@ pub fn side_has_participating(
             if on_attacker {
                 continue;
             }
-            let other = ruleset.power(stack.power()).map_err(catalog_err)?;
-            if other.alliance == attacker.alliance {
+            if stack.power().alliance == attacker.alliance {
                 continue;
             }
         }
-        return Ok(true);
+        return true;
     }
-    Ok(false)
+    false
 }

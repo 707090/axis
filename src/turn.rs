@@ -2,7 +2,7 @@ use std::fmt;
 
 use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::ruleset::Ruleset;
-use crate::setup::UnitStacks;
+use crate::setup::{UnitStacks, UnitStacksIds};
 use crate::territory::Territory;
 use crate::unit::Unit;
 
@@ -132,14 +132,14 @@ pub enum PhaseActionIds {
     Purchase(PurchaseActionIds),
     CombatMove(UnitMovementIds),
     ResolveCombat(TerritoryId),
-    SelectAttackerSubmerge(UnitStacks),
-    SelectDefenderSubmerge(UnitStacks),
-    SelectAaaCasualties(UnitStacks),
-    SelectDefenderFirstStrikeCasualties(UnitStacks),
-    SelectAttackerFirstStrikeCasualties(UnitStacks),
-    SelectDefenderCasualties(UnitStacks),
+    SelectAttackerSubmerge(UnitStacksIds),
+    SelectDefenderSubmerge(UnitStacksIds),
+    SelectAaaCasualties(UnitStacksIds),
+    SelectDefenderFirstStrikeCasualties(UnitStacksIds),
+    SelectAttackerFirstStrikeCasualties(UnitStacksIds),
+    SelectDefenderCasualties(UnitStacksIds),
     AttackerCombatDecision {
-        casualties: UnitStacks,
+        casualties: UnitStacksIds,
         order: AttackOrderIds,
     },
     NoncombatMove(UnitMovementIds),
@@ -316,14 +316,14 @@ pub enum PhaseAction<'a> {
     Purchase(PurchaseAction<'a>),
     CombatMove(UnitMovement<'a>),
     ResolveCombat(&'a Territory),
-    SelectAttackerSubmerge(UnitStacks),
-    SelectDefenderSubmerge(UnitStacks),
-    SelectAaaCasualties(UnitStacks),
-    SelectDefenderFirstStrikeCasualties(UnitStacks),
-    SelectAttackerFirstStrikeCasualties(UnitStacks),
-    SelectDefenderCasualties(UnitStacks),
+    SelectAttackerSubmerge(UnitStacks<'a>),
+    SelectDefenderSubmerge(UnitStacks<'a>),
+    SelectAaaCasualties(UnitStacks<'a>),
+    SelectDefenderFirstStrikeCasualties(UnitStacks<'a>),
+    SelectAttackerFirstStrikeCasualties(UnitStacks<'a>),
+    SelectDefenderCasualties(UnitStacks<'a>),
     AttackerCombatDecision {
-        casualties: UnitStacks,
+        casualties: UnitStacks<'a>,
         order: AttackOrder<'a>,
     },
     NoncombatMove(UnitMovement<'a>),
@@ -368,27 +368,45 @@ impl<'a> PhaseAction<'a> {
                     .territory(*territory_id)
                     .map_err(resolve_catalog_err)?,
             ),
-            PhaseActionIds::SelectAttackerSubmerge(stacks) => {
-                Self::SelectAttackerSubmerge(stacks.clone())
-            }
-            PhaseActionIds::SelectDefenderSubmerge(stacks) => {
-                Self::SelectDefenderSubmerge(stacks.clone())
-            }
-            PhaseActionIds::SelectAaaCasualties(stacks) => {
-                Self::SelectAaaCasualties(stacks.clone())
-            }
+            PhaseActionIds::SelectAttackerSubmerge(stacks) => Self::SelectAttackerSubmerge(
+                ruleset
+                    .resolve_stacks(stacks)
+                    .map_err(resolve_catalog_err)?,
+            ),
+            PhaseActionIds::SelectDefenderSubmerge(stacks) => Self::SelectDefenderSubmerge(
+                ruleset
+                    .resolve_stacks(stacks)
+                    .map_err(resolve_catalog_err)?,
+            ),
+            PhaseActionIds::SelectAaaCasualties(stacks) => Self::SelectAaaCasualties(
+                ruleset
+                    .resolve_stacks(stacks)
+                    .map_err(resolve_catalog_err)?,
+            ),
             PhaseActionIds::SelectDefenderFirstStrikeCasualties(stacks) => {
-                Self::SelectDefenderFirstStrikeCasualties(stacks.clone())
+                Self::SelectDefenderFirstStrikeCasualties(
+                    ruleset
+                        .resolve_stacks(stacks)
+                        .map_err(resolve_catalog_err)?,
+                )
             }
             PhaseActionIds::SelectAttackerFirstStrikeCasualties(stacks) => {
-                Self::SelectAttackerFirstStrikeCasualties(stacks.clone())
+                Self::SelectAttackerFirstStrikeCasualties(
+                    ruleset
+                        .resolve_stacks(stacks)
+                        .map_err(resolve_catalog_err)?,
+                )
             }
-            PhaseActionIds::SelectDefenderCasualties(stacks) => {
-                Self::SelectDefenderCasualties(stacks.clone())
-            }
+            PhaseActionIds::SelectDefenderCasualties(stacks) => Self::SelectDefenderCasualties(
+                ruleset
+                    .resolve_stacks(stacks)
+                    .map_err(resolve_catalog_err)?,
+            ),
             PhaseActionIds::AttackerCombatDecision { casualties, order } => {
                 Self::AttackerCombatDecision {
-                    casualties: casualties.clone(),
+                    casualties: ruleset
+                        .resolve_stacks(casualties)
+                        .map_err(resolve_catalog_err)?,
                     order: AttackOrder::resolve(ruleset, order)?,
                 }
             }
@@ -564,32 +582,32 @@ mod tests {
             TurnPhase::CombatSelectBattle
         );
         assert_eq!(
-            PhaseActionIds::SelectAttackerSubmerge(UnitStacks::new()).phase(),
+            PhaseActionIds::SelectAttackerSubmerge(UnitStacksIds::new()).phase(),
             TurnPhase::CombatAttackerSubmerge
         );
         assert_eq!(
-            PhaseActionIds::SelectDefenderSubmerge(UnitStacks::new()).phase(),
+            PhaseActionIds::SelectDefenderSubmerge(UnitStacksIds::new()).phase(),
             TurnPhase::CombatDefenderSubmerge
         );
         assert_eq!(
-            PhaseActionIds::SelectAaaCasualties(UnitStacks::new()).phase(),
+            PhaseActionIds::SelectAaaCasualties(UnitStacksIds::new()).phase(),
             TurnPhase::CombatAaaCasualties
         );
         assert_eq!(
-            PhaseActionIds::SelectDefenderFirstStrikeCasualties(UnitStacks::new()).phase(),
+            PhaseActionIds::SelectDefenderFirstStrikeCasualties(UnitStacksIds::new()).phase(),
             TurnPhase::CombatDefenderFirstStrikeCasualties
         );
         assert_eq!(
-            PhaseActionIds::SelectAttackerFirstStrikeCasualties(UnitStacks::new()).phase(),
+            PhaseActionIds::SelectAttackerFirstStrikeCasualties(UnitStacksIds::new()).phase(),
             TurnPhase::CombatAttackerFirstStrikeCasualties
         );
         assert_eq!(
-            PhaseActionIds::SelectDefenderCasualties(UnitStacks::new()).phase(),
+            PhaseActionIds::SelectDefenderCasualties(UnitStacksIds::new()).phase(),
             TurnPhase::CombatDefenderCasualties
         );
         assert_eq!(
             PhaseActionIds::AttackerCombatDecision {
-                casualties: UnitStacks::new(),
+                casualties: UnitStacksIds::new(),
                 order: AttackOrderIds::Press,
             }
             .phase(),

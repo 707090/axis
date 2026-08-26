@@ -6,7 +6,7 @@ use crate::combat::{
     side_has_participating, validate_attacker_casualties, validate_attacker_submerge,
     validate_defender_casualties, validate_defender_submerge,
 };
-use crate::ids::{PowerId, TerritoryId, UnitId};
+use crate::ids::{TerritoryId, UnitId};
 use crate::power::Power;
 use crate::ruleset::{Ruleset, ValidateError};
 use crate::setup::{StackError, UnitStack, UnitStacks};
@@ -15,9 +15,9 @@ use crate::turn::{
     AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
     PhaseActionIds, PurchaseAction, TurnPhase, UnitMoveIds, UnitMovement, check_battle_order,
 };
-use crate::unit::{UnitDomain, domain_allowed_on};
+use crate::unit::{Unit, UnitDomain, domain_allowed_on};
 
-fn stack_kind(stack: &UnitStack) -> u8 {
+fn stack_kind<'a>(stack: &UnitStack<'a>) -> u8 {
     match stack {
         UnitStack::Generic(_) => 0,
         UnitStack::Carrier(_) => 1,
@@ -47,14 +47,15 @@ fn unit_move_ids(ruleset: &Ruleset, unit_move: &crate::turn::UnitMove<'_>) -> Un
 }
 
 fn stack_err(
+    ruleset: &Ruleset,
     territory: TerritoryId,
-    unit: UnitId,
+    unit: &crate::unit::Unit,
     err: StackError,
 ) -> NextPhaseError {
     match err {
         StackError::Insufficient { have, need } => NextPhaseError::InsufficientUnits {
             territory,
-            unit,
+            unit: ruleset.unit_id(unit),
             need,
             have,
         },
@@ -63,28 +64,32 @@ fn stack_err(
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct GameState {
-    pub control: Vec<Option<PowerId>>,
-    pub stacks: BTreeMap<TerritoryId, UnitStacks>,
+pub struct GameState<'a> {
+    pub control: Vec<Option<&'a Power>>,
+    pub stacks: BTreeMap<TerritoryId, UnitStacks<'a>>,
     pub ipc: Vec<u16>,
-    pub current_power: PowerId,
+    pub current_power: &'a Power,
     pub phase: TurnPhase,
-    pub pending_purchases: Vec<(UnitId, u16)>,
+    pub pending_purchases: Vec<(&'a crate::unit::Unit, u16)>,
     pub rng_seed: u64,
-    pub active_battle: Option<ActiveBattle>,
+    pub active_battle: Option<ActiveBattle<'a>>,
 }
 
-impl GameState {
-    pub fn from_ruleset(ruleset: &Ruleset) -> Self {
+impl<'a> GameState<'a> {
+    pub fn from_ruleset(ruleset: &'a Ruleset) -> Self {
         Self::from_ruleset_with_seed(ruleset, 0)
     }
 
-    pub fn from_ruleset_with_seed(ruleset: &Ruleset, rng_seed: u64) -> Self {
+    pub fn from_ruleset_with_seed(ruleset: &'a Ruleset, rng_seed: u64) -> Self {
         let control = ruleset
             .board
             .territories
             .iter()
-            .map(|territory| territory.original_owner())
+            .map(|territory| {
+                territory
+                    .original_owner()
+                    .map(|id| ruleset.power(id).expect("validated setup"))
+            })
             .collect();
         let ipc: Vec<u16> = ruleset
             .powers
@@ -92,29 +97,36 @@ impl GameState {
             .map(|power| power.starting_ipc)
             .collect();
 
-        let mut merged: BTreeMap<(TerritoryId, PowerId, UnitId, u8), UnitStack> =
+        let mut merged: BTreeMap<(TerritoryId, *const Power, *const Unit, u8), UnitStack<'a>> =
             BTreeMap::new();
-        let mut stacks: BTreeMap<TerritoryId, UnitStacks> = BTreeMap::new();
+        let mut stacks: BTreeMap<TerritoryId, UnitStacks<'a>> = BTreeMap::new();
         for (territory, territory_stacks) in &ruleset.setup.stacks {
-            for stack in territory_stacks {
-                // Carriers are unique per cargo load and must not merge.
+            let resolved = ruleset
+                .resolve_stacks(territory_stacks)
+                .expect("validated setup");
+            for stack in resolved {
                 if matches!(stack, UnitStack::Carrier(_)) {
-                    stacks.entry(*territory).or_default().push(stack.clone());
+                    stacks.entry(*territory).or_default().push(stack);
                     continue;
                 }
                 let key = (
                     *territory,
                     stack.power(),
                     stack.unit(),
-                    stack_kind(stack),
+                    stack_kind(&stack),
                 );
                 merged
-                    .entry(key)
+                    .entry((
+                        key.0,
+                        key.1 as *const Power,
+                        key.2 as *const Unit,
+                        key.3,
+                    ))
                     .and_modify(|existing| {
-                        *existing = (&*existing + stack)
+                        *existing = (&*existing + &stack)
                             .expect("merge key guarantees compatible stacks");
                     })
-                    .or_insert(stack.clone());
+                    .or_insert(stack);
             }
         }
         for ((territory, _, _, _), stack) in merged {
@@ -125,7 +137,7 @@ impl GameState {
             control,
             stacks,
             ipc,
-            current_power: PowerId::from_index(0),
+            current_power: &ruleset.powers[0],
             phase: TurnPhase::Purchase,
             pending_purchases: Vec::new(),
             rng_seed,
@@ -133,18 +145,21 @@ impl GameState {
         }
     }
 
-    pub fn owner(&self, territory: TerritoryId) -> Option<PowerId> {
+    pub fn owner(&self, territory: TerritoryId) -> Option<&'a Power> {
         self.control.get(territory.as_usize()).copied().flatten()
     }
 
-    pub fn stacks_in(&self, territory: TerritoryId) -> &[UnitStack] {
+    pub fn stacks_in(&self, territory: TerritoryId) -> &[UnitStack<'a>] {
         self.stacks
             .get(&territory)
             .map_or(&[], UnitStacks::as_slice)
     }
 
-    pub fn ipc_of(&self, power: PowerId) -> u16 {
-        self.ipc.get(power.as_usize()).copied().unwrap_or(0u16)
+    pub fn ipc_of(&self, ruleset: &Ruleset, power: &Power) -> u16 {
+        self.ipc
+            .get(ruleset.power_id(power).as_usize())
+            .copied()
+            .unwrap_or(0u16)
     }
 
     pub fn is_hostile(&self, a: &Power, b: &Power) -> bool {
@@ -156,10 +171,9 @@ impl GameState {
         &self,
         ruleset: &Ruleset,
     ) -> Result<Vec<PendingBattle>, NextPhaseError> {
-        let current = ruleset.power(self.current_power).map_err(catalog_err)?;
         let mut battles = Vec::new();
         for (territory, _) in ruleset.board.iter() {
-            if !self.is_contested(ruleset, current, territory)? {
+            if !self.is_contested(ruleset, self.current_power, territory)? {
                 continue;
             }
             battles.push(PendingBattle::new(territory, BattleKind::Regular));
@@ -169,21 +183,17 @@ impl GameState {
 
     fn is_contested(
         &self,
-        ruleset: &Ruleset,
+        _ruleset: &Ruleset,
         current: &Power,
         territory: TerritoryId,
     ) -> Result<bool, NextPhaseError> {
-        let current_id = self.current_power;
         let mut has_friendly = false;
         let mut has_hostile = false;
         for stack in self.stacks_in(territory) {
-            if stack.power() == current_id {
+            if std::ptr::eq(stack.power(), current) {
                 has_friendly = true;
-            } else {
-                let other = ruleset.power(stack.power()).map_err(catalog_err)?;
-                if self.is_hostile(current, other) {
-                    has_hostile = true;
-                }
+            } else if self.is_hostile(current, stack.power()) {
+                has_hostile = true;
             }
         }
         Ok(has_friendly && has_hostile)
@@ -191,8 +201,8 @@ impl GameState {
 
     pub fn next_phase(
         &mut self,
-        ruleset: &Ruleset,
-        action: PhaseAction<'_>,
+        ruleset: &'a Ruleset,
+        action: PhaseAction<'a>,
     ) -> Result<(), NextPhaseError> {
         if action.phase() != self.phase {
             return Err(NextPhaseError::WrongPhase {
@@ -266,8 +276,9 @@ impl GameState {
         }
 
         if leaving_mobilization {
-            let next = (self.current_power.as_usize() + 1) % ruleset.powers.len();
-            self.current_power = PowerId::from_index(next);
+            let next =
+                (ruleset.power_id(self.current_power).as_usize() + 1) % ruleset.powers.len();
+            self.current_power = &ruleset.powers[next];
         }
         Ok(())
     }
@@ -275,7 +286,7 @@ impl GameState {
     /// Resolve wire/action ids against `ruleset` and apply via [`GameState::next_phase`].
     pub fn play_ids(
         &mut self,
-        ruleset: &Ruleset,
+        ruleset: &'a Ruleset,
         ids: PhaseActionIds,
     ) -> Result<(), NextPhaseError> {
         self.next_phase(ruleset, PhaseAction::resolve(ruleset, &ids)?)
@@ -283,8 +294,11 @@ impl GameState {
 
     fn enter_start_of_round(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
-        let eligible =
-            eligible_attacker_submerge(ruleset, self.stacks_in(battle.territory), self.current_power)?;
+        let eligible = eligible_attacker_submerge(
+            ruleset,
+            self.stacks_in(battle.territory),
+            self.current_power,
+        )?;
         if eligible.values().any(|&c| c > 0) {
             self.phase = TurnPhase::CombatAttackerSubmerge;
         } else {
@@ -295,8 +309,11 @@ impl GameState {
 
     fn after_attacker_submerge(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
-        let eligible =
-            eligible_defender_submerge(ruleset, self.stacks_in(battle.territory), self.current_power)?;
+        let eligible = eligible_defender_submerge(
+            ruleset,
+            self.stacks_in(battle.territory),
+            self.current_power,
+        )?;
         if eligible.values().any(|&c| c > 0) {
             self.phase = TurnPhase::CombatDefenderSubmerge;
         } else {
@@ -308,7 +325,7 @@ impl GameState {
     fn after_defender_submerge(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let stacks = self.stacks_in(battle.territory);
-        if aaa_can_fire(ruleset, stacks, self.current_power, battle.round)? {
+        if aaa_can_fire(stacks, self.current_power, battle.round) {
             self.roll_aaa_and_advance(ruleset)?;
         } else {
             self.roll_first_strike_and_advance(ruleset)?;
@@ -321,8 +338,15 @@ impl GameState {
             .active_battle
             .clone()
             .ok_or(NextPhaseError::NoActiveBattle)?;
-        let stacks = UnitStacks::from_vec(self.stacks_in(battle.territory).to_vec());
-        let hits = roll_aaa(ruleset, &stacks, &mut self.rng_seed, self.current_power)?;
+        let territory = battle.territory;
+        let attacker = self.current_power;
+        let empty: &[UnitStack<'a>] = &[];
+        let stacks = self
+            .stacks
+            .get(&territory)
+            .map(|s| s.as_slice())
+            .unwrap_or(empty);
+        let hits = roll_aaa(ruleset, stacks, &mut self.rng_seed, attacker);
         let battle = self
             .active_battle
             .as_mut()
@@ -339,17 +363,15 @@ impl GameState {
     fn after_aaa(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let attackers_left = side_has_participating(
-            ruleset,
             self.stacks_in(battle.territory),
             true,
             self.current_power,
-        )?;
+        );
         let defenders_left = side_has_participating(
-            ruleset,
             self.stacks_in(battle.territory),
             false,
             self.current_power,
-        )?;
+        );
         if !attackers_left || !defenders_left {
             self.end_battle(ruleset, None)?;
             return Ok(());
@@ -360,15 +382,18 @@ impl GameState {
     fn apply_attacker_submerge(
         &mut self,
         ruleset: &Ruleset,
-        selection: &[UnitStack],
+        selection: &[UnitStack<'a>],
     ) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let territory = battle.territory;
-        let eligible =
-            eligible_attacker_submerge(ruleset, self.stacks_in(territory), self.current_power)?;
-        validate_attacker_submerge(&eligible, selection, self.current_power)?;
+        let eligible = eligible_attacker_submerge(
+            ruleset,
+            self.stacks_in(territory),
+            self.current_power,
+        )?;
+        validate_attacker_submerge(ruleset, &eligible, selection, self.current_power)?;
         for stack in selection {
-            self.move_stack_to_submerged(territory, stack.clone())?;
+            self.move_stack_to_submerged(ruleset, territory, stack.clone())?;
         }
         Ok(())
     }
@@ -376,15 +401,18 @@ impl GameState {
     fn apply_defender_submerge(
         &mut self,
         ruleset: &Ruleset,
-        selection: &[UnitStack],
+        selection: &[UnitStack<'a>],
     ) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let territory = battle.territory;
-        let eligible =
-            eligible_defender_submerge(ruleset, self.stacks_in(territory), self.current_power)?;
-        validate_defender_submerge(&eligible, selection)?;
+        let eligible = eligible_defender_submerge(
+            ruleset,
+            self.stacks_in(territory),
+            self.current_power,
+        )?;
+        validate_defender_submerge(ruleset, &eligible, selection)?;
         for stack in selection {
-            self.move_stack_to_submerged(territory, stack.clone())?;
+            self.move_stack_to_submerged(ruleset, territory, stack.clone())?;
         }
         Ok(())
     }
@@ -392,10 +420,11 @@ impl GameState {
     /// Remove `stack` from the battle territory and park it in `ActiveBattle.submerged`.
     fn move_stack_to_submerged(
         &mut self,
+        ruleset: &Ruleset,
         territory: TerritoryId,
-        stack: UnitStack,
+        stack: UnitStack<'a>,
     ) -> Result<(), NextPhaseError> {
-        self.remove_matching(territory, &stack)?;
+        self.remove_matching(ruleset, territory, &stack)?;
         let battle = self
             .active_battle
             .as_mut()
@@ -407,7 +436,7 @@ impl GameState {
     fn restore_submerged(
         &mut self,
         territory: TerritoryId,
-        submerged: UnitStacks,
+        submerged: UnitStacks<'a>,
     ) -> Result<(), NextPhaseError> {
         let stacks = self.stacks.entry(territory).or_default();
         for stack in submerged {
@@ -422,21 +451,21 @@ impl GameState {
             .clone()
             .ok_or(NextPhaseError::NoActiveBattle)?;
         let territory_stacks = self.stacks_in(battle.territory);
-        let rolling = first_strike_stacks(ruleset, territory_stacks)?;
+        let rolling = first_strike_stacks(territory_stacks);
         let attacker_hits = roll_side(
             ruleset,
             &rolling,
             &mut self.rng_seed,
             self.current_power,
             BattleSide::Attacker,
-        )?;
+        );
         let defender_hits = roll_side(
             ruleset,
             &rolling,
             &mut self.rng_seed,
             self.current_power,
             BattleSide::Defender,
-        )?;
+        );
         let battle = self
             .active_battle
             .as_mut()
@@ -465,17 +494,15 @@ impl GameState {
     fn after_attacker_first_strike(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let attackers_left = side_has_participating(
-            ruleset,
             self.stacks_in(battle.territory),
             true,
             self.current_power,
-        )?;
+        );
         let defenders_left = side_has_participating(
-            ruleset,
             self.stacks_in(battle.territory),
             false,
             self.current_power,
-        )?;
+        );
         if !attackers_left || !defenders_left {
             self.end_battle(ruleset, None)?;
             return Ok(());
@@ -489,21 +516,21 @@ impl GameState {
             .clone()
             .ok_or(NextPhaseError::NoActiveBattle)?;
         let territory_stacks = self.stacks_in(battle.territory);
-        let rolling = general_combat_stacks(ruleset, territory_stacks)?;
+        let rolling = general_combat_stacks(territory_stacks);
         let attacker_hits = roll_side(
             ruleset,
             &rolling,
             &mut self.rng_seed,
             self.current_power,
             BattleSide::Attacker,
-        )?;
+        );
         let defender_hits = roll_side(
             ruleset,
             &rolling,
             &mut self.rng_seed,
             self.current_power,
             BattleSide::Defender,
-        )?;
+        );
         let battle = self
             .active_battle
             .as_mut()
@@ -522,7 +549,7 @@ impl GameState {
     fn apply_defender_casualties(
         &mut self,
         ruleset: &Ruleset,
-        casualties: &[UnitStack],
+        casualties: &[UnitStack<'a>],
     ) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let hits = battle.attacker_hits.clone();
@@ -535,7 +562,7 @@ impl GameState {
         )?;
         let territory = battle.territory;
         for stack in casualties {
-            self.remove_matching(territory, stack)?;
+            self.remove_matching(ruleset, territory, stack)?;
         }
         if let Some(battle) = self.active_battle.as_mut() {
             battle.attacker_hits.clear();
@@ -546,7 +573,7 @@ impl GameState {
     fn apply_attacker_casualties(
         &mut self,
         ruleset: &Ruleset,
-        casualties: &[UnitStack],
+        casualties: &[UnitStack<'a>],
     ) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let hits = battle.defender_hits.clone();
@@ -559,7 +586,7 @@ impl GameState {
         )?;
         let territory = battle.territory;
         for stack in casualties {
-            self.remove_matching(territory, stack)?;
+            self.remove_matching(ruleset, territory, stack)?;
         }
         if let Some(battle) = self.active_battle.as_mut() {
             battle.defender_hits.clear();
@@ -570,24 +597,22 @@ impl GameState {
     fn apply_attacker_decision(
         &mut self,
         ruleset: &Ruleset,
-        casualties: &[UnitStack],
-        order: AttackOrder<'_>,
+        casualties: &[UnitStack<'a>],
+        order: AttackOrder<'a>,
     ) -> Result<(), NextPhaseError> {
         self.apply_attacker_casualties(ruleset, casualties)?;
 
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let attackers_left = side_has_participating(
-            ruleset,
             self.stacks_in(battle.territory),
             true,
             self.current_power,
-        )?;
+        );
         let defenders_left = side_has_participating(
-            ruleset,
             self.stacks_in(battle.territory),
             false,
             self.current_power,
-        )?;
+        );
 
         if !attackers_left || !defenders_left {
             self.end_battle(ruleset, None)?;
@@ -629,17 +654,15 @@ impl GameState {
             self.retreat_attackers(ruleset, territory, destination)?;
         } else {
             let attackers_left = side_has_participating(
-                ruleset,
                 self.stacks_in(territory),
                 true,
                 self.current_power,
-            )?;
+            );
             let defenders_left = side_has_participating(
-                ruleset,
                 self.stacks_in(territory),
                 false,
                 self.current_power,
-            )?;
+            );
             if attackers_left && !defenders_left {
                 self.capture_territory(ruleset, territory)?;
             }
@@ -670,18 +693,17 @@ impl GameState {
         let power = self.current_power;
         let mut to_move = UnitStacks::new();
         for stack in self.stacks_in(territory) {
-            if stack.power() != power {
+            if !std::ptr::eq(stack.power(), power) {
                 continue;
             }
-            let unit = ruleset.unit(stack.unit()).map_err(catalog_err)?;
-            if !domain_allowed_on(unit.domain, dest.kind()) {
+            if !domain_allowed_on(stack.unit().domain, dest.kind()) {
                 return Err(NextPhaseError::InvalidRetreat(destination));
             }
             to_move.push(stack.clone());
         }
 
         for stack in to_move {
-            self.remove_matching(territory, &stack)?;
+            self.remove_matching(ruleset, territory, &stack)?;
             self.add_stack(destination, stack);
         }
         Ok(())
@@ -698,16 +720,19 @@ impl GameState {
         }
         if terr.has_trait(TerritoryTrait::Capital) {
             if let Some(capital_power) = terr.original_owner() {
-                let stolen = self.ipc_of(capital_power);
-                if let Some(wallet) = self.ipc.get_mut(capital_power.as_usize()) {
+                let capital = ruleset.power(capital_power).map_err(catalog_err)?;
+                let stolen = self.ipc_of(ruleset, capital);
+                if let Some(wallet) = self.ipc.get_mut(ruleset.power_id(capital).as_usize()) {
                     *wallet = 0;
                 }
-                if let Some(wallet) = self.ipc.get_mut(self.current_power.as_usize()) {
+                if let Some(wallet) = self
+                    .ipc
+                    .get_mut(ruleset.power_id(self.current_power).as_usize())
+                {
                     *wallet = wallet.saturating_add(stolen);
                 }
             }
         }
-        // TODO: include liberation logic. Taking over a territory which originally belonged to an allied power which still holds their own capital is turned back over to the original power.
         if let Some(slot) = self.control.get_mut(territory.as_usize()) {
             *slot = Some(self.current_power);
         }
@@ -716,16 +741,18 @@ impl GameState {
 
     fn remove_matching(
         &mut self,
+        ruleset: &Ruleset,
         territory: TerritoryId,
-        stack: &UnitStack,
+        stack: &UnitStack<'a>,
     ) -> Result<(), NextPhaseError> {
         let power = stack.power();
         let unit = stack.unit();
         let count = stack.count();
+        let unit_id = ruleset.unit_id(unit);
         let Some(stacks) = self.stacks.get_mut(&territory) else {
             return Err(NextPhaseError::InsufficientUnits {
                 territory,
-                unit,
+                unit: unit_id,
                 need: count,
                 have: 0,
             });
@@ -734,7 +761,7 @@ impl GameState {
         let mut i = 0;
         while i < stacks.len() && remaining > 0 {
             let existing = &stacks[i];
-            if existing.power() != power || existing.unit() != unit {
+            if !std::ptr::eq(existing.power(), power) || !std::ptr::eq(existing.unit(), unit) {
                 i += 1;
                 continue;
             }
@@ -745,7 +772,8 @@ impl GameState {
             } else {
                 stacks.replace(
                     i,
-                    (&stacks[i] - remaining).map_err(|err| stack_err(territory, unit, err))?,
+                    (&stacks[i] - remaining)
+                        .map_err(|err| stack_err(ruleset, territory, unit, err))?,
                 );
                 remaining = 0;
             }
@@ -756,7 +784,7 @@ impl GameState {
         if remaining > 0 {
             return Err(NextPhaseError::InsufficientUnits {
                 territory,
-                unit,
+                unit: unit_id,
                 need: count,
                 have: count - remaining,
             });
@@ -764,7 +792,7 @@ impl GameState {
         Ok(())
     }
 
-    fn add_stack(&mut self, destination: TerritoryId, stack: UnitStack) {
+    fn add_stack(&mut self, destination: TerritoryId, stack: UnitStack<'a>) {
         let stacks = self.stacks.entry(destination).or_default();
         stacks.merge(stack);
     }
@@ -772,7 +800,7 @@ impl GameState {
     fn apply_purchase(
         &mut self,
         ruleset: &Ruleset,
-        action: PurchaseAction<'_>,
+        action: PurchaseAction<'a>,
     ) -> Result<(), NextPhaseError> {
         let mut need = 0u16;
         for &(unit, count) in &action.orders {
@@ -793,19 +821,21 @@ impl GameState {
                 })?;
         }
 
-        let have = self.ipc_of(self.current_power);
+        let have = self.ipc_of(ruleset, self.current_power);
         if need > have {
             return Err(NextPhaseError::InsufficientIpc { need, have });
         }
 
-        if let Some(wallet) = self.ipc.get_mut(self.current_power.as_usize()) {
+        if let Some(wallet) = self
+            .ipc
+            .get_mut(ruleset.power_id(self.current_power).as_usize())
+        {
             *wallet -= need;
         }
         self.pending_purchases = action
             .orders
             .into_iter()
             .filter(|(_, count)| *count > 0)
-            .map(|(unit, count)| (ruleset.unit_id(unit), count))
             .collect();
         Ok(())
     }
@@ -813,7 +843,7 @@ impl GameState {
     fn apply_movement(
         &mut self,
         ruleset: &Ruleset,
-        movement: &UnitMovement<'_>,
+        movement: &UnitMovement<'a>,
     ) -> Result<(), NextPhaseError> {
         for unit_move in &movement.moves {
             if unit_move.count == 0 {
@@ -862,12 +892,8 @@ impl GameState {
                     .copied()
                     .ok_or(NextPhaseError::InvalidPath)?,
             );
-            let stack = UnitStack::new(
-                self.current_power,
-                ruleset.unit_id(unit),
-                unit_move.count,
-            );
-            self.take_generic_stack(origin, &stack)?;
+            let stack = UnitStack::new(self.current_power, unit, unit_move.count);
+            self.take_generic_stack(ruleset, origin, &stack)?;
             self.add_stack(destination, stack);
         }
         Ok(())
@@ -875,16 +901,18 @@ impl GameState {
 
     fn take_generic_stack(
         &mut self,
+        ruleset: &Ruleset,
         territory: TerritoryId,
-        stack: &UnitStack,
+        stack: &UnitStack<'a>,
     ) -> Result<(), NextPhaseError> {
         let power = stack.power();
         let unit = stack.unit();
         let count = stack.count();
+        let unit_id = ruleset.unit_id(unit);
         let Some(stacks) = self.stacks.get_mut(&territory) else {
             return Err(NextPhaseError::InsufficientUnits {
                 territory,
-                unit,
+                unit: unit_id,
                 need: count,
                 have: 0,
             });
@@ -892,23 +920,22 @@ impl GameState {
 
         let index = stacks.iter().position(|existing| {
             matches!(existing, UnitStack::Generic(_))
-                && existing.power() == power
-                && existing.unit() == unit
+                && std::ptr::eq(existing.power(), power)
+                && std::ptr::eq(existing.unit(), unit)
         });
 
         let Some(index) = index else {
-            // If a non-generic stack matches the identity, surface that limitation.
             let has_non_generic = stacks.iter().any(|existing| {
                 !matches!(existing, UnitStack::Generic(_))
-                    && existing.power() == power
-                    && existing.unit() == unit
+                    && std::ptr::eq(existing.power(), power)
+                    && std::ptr::eq(existing.unit(), unit)
             });
             if has_non_generic {
                 return Err(NextPhaseError::NonGenericStack);
             }
             return Err(NextPhaseError::InsufficientUnits {
                 territory,
-                unit,
+                unit: unit_id,
                 need: count,
                 have: 0,
             });
@@ -916,7 +943,7 @@ impl GameState {
 
         stacks.replace(
             index,
-            (&stacks[index] - count).map_err(|err| stack_err(territory, unit, err))?,
+            (&stacks[index] - count).map_err(|err| stack_err(ruleset, territory, unit, err))?,
         );
         if stacks.is_empty() {
             self.stacks.remove(&territory);
@@ -927,11 +954,11 @@ impl GameState {
     fn apply_mobilization(
         &mut self,
         ruleset: &Ruleset,
-        action: MobilizationAction<'_>,
+        action: MobilizationAction<'a>,
     ) -> Result<(), NextPhaseError> {
         let mut pending_totals: BTreeMap<UnitId, u16> = BTreeMap::new();
         for &(unit, count) in &self.pending_purchases {
-            *pending_totals.entry(unit).or_insert(0) += count;
+            *pending_totals.entry(ruleset.unit_id(unit)).or_insert(0) += count;
         }
 
         let mut placed_totals: BTreeMap<UnitId, u16> = BTreeMap::new();
@@ -949,13 +976,20 @@ impl GameState {
             }
             match unit.domain {
                 UnitDomain::Land => {
-                    if self.owner(territory_id) != Some(self.current_power) {
+                    if !self
+                        .owner(territory_id)
+                        .map(|owner| std::ptr::eq(owner, self.current_power))
+                        .unwrap_or(false)
+                    {
                         return Err(NextPhaseError::UnownedPlacement(territory_id));
                     }
                 }
                 UnitDomain::Air => {
                     if territory.kind() == TerritoryKind::Land
-                        && self.owner(territory_id) != Some(self.current_power)
+                        && !self
+                            .owner(territory_id)
+                            .map(|owner| std::ptr::eq(owner, self.current_power))
+                            .unwrap_or(false)
                     {
                         return Err(NextPhaseError::UnownedPlacement(territory_id));
                     }
@@ -975,7 +1009,7 @@ impl GameState {
             }
             self.add_stack(
                 ruleset.territory_id(territory),
-                UnitStack::new(self.current_power, ruleset.unit_id(unit), count),
+                UnitStack::new(self.current_power, unit, count),
             );
         }
 
@@ -985,14 +1019,20 @@ impl GameState {
     }
 
     fn collect_income(&mut self, ruleset: &Ruleset) {
-        let power = self.current_power;
         let mut income = 0u16;
         for (territory_id, territory) in ruleset.board.iter() {
-            if self.owner(territory_id) == Some(power) {
+            if self
+                .owner(territory_id)
+                .map(|owner| std::ptr::eq(owner, self.current_power))
+                .unwrap_or(false)
+            {
                 income += territory.ipc_value();
             }
         }
-        if let Some(wallet) = self.ipc.get_mut(power.as_usize()) {
+        if let Some(wallet) = self
+            .ipc
+            .get_mut(ruleset.power_id(self.current_power).as_usize())
+        {
             *wallet = wallet.saturating_add(income);
         }
     }
@@ -1001,12 +1041,14 @@ impl GameState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ids::{PowerId, TerritoryId, UnitId};
     use crate::power::{Alliance, Power};
-    use crate::setup::UnitStack;
+    use crate::ruleset::Ruleset;
+    use crate::setup::{UnitStack, UnitStackIds, UnitStacksIds};
     use crate::territory::{Territory, TerritoryTrait};
     use crate::turn::{
         AttackOrderIds, BattleKind, MobilizationActionIds, PendingBattle, PhaseActionIds,
-        PurchaseActionIds, UnitMoveIds, UnitMovementIds, check_battle_order,
+        PurchaseActionIds, UnitMoveIds, UnitMovementIds,
     };
     use crate::unit::{CombatStats, HitConstraint, UnitAbility, UnitDomain, Unit};
 
@@ -1029,44 +1071,44 @@ mod tests {
         let state = GameState::from_ruleset(&ruleset);
 
         assert_eq!(
-            state.owner(TerritoryId::new(EASTLAND)),
-            Some(PowerId::new(RED))
+            ruleset.power_id(state.owner(TerritoryId::new(EASTLAND)).unwrap()),
+            PowerId::new(RED)
         );
         assert_eq!(
-            state.owner(TerritoryId::new(WESTLAND)),
-            Some(PowerId::new(BLUE))
+            ruleset.power_id(state.owner(TerritoryId::new(WESTLAND)).unwrap()),
+            PowerId::new(BLUE)
         );
         assert_eq!(state.owner(TerritoryId::new(NARROW_SEA)), None);
 
         let east = state.stacks_in(TerritoryId::new(EASTLAND));
         assert_eq!(east.len(), 2);
         assert!(east.iter().any(|s| {
-            s.power() == PowerId::new(RED)
-                && s.unit() == UnitId::new(INFANTRY)
+            ruleset.power_id(s.power()) == PowerId::new(RED)
+                && ruleset.unit_id(s.unit()) == UnitId::new(INFANTRY)
                 && s.count() == 3
         }));
         assert!(east.iter().any(|s| {
-            s.power() == PowerId::new(RED)
-                && s.unit() == UnitId::new(FIGHTER)
+            ruleset.power_id(s.power()) == PowerId::new(RED)
+                && ruleset.unit_id(s.unit()) == UnitId::new(FIGHTER)
                 && s.count() == 1
         }));
 
         let west = state.stacks_in(TerritoryId::new(WESTLAND));
         assert_eq!(west.len(), 1);
-        assert_eq!(west[0].power(), PowerId::new(BLUE));
-        assert_eq!(west[0].unit(), UnitId::new(INFANTRY));
+        assert_eq!(ruleset.power_id(west[0].power()), PowerId::new(BLUE));
+        assert_eq!(ruleset.unit_id(west[0].unit()), UnitId::new(INFANTRY));
         assert_eq!(west[0].count(), 2);
         assert!(matches!(west[0], UnitStack::Generic(_)));
 
         let sea = state.stacks_in(TerritoryId::new(NARROW_SEA));
         assert_eq!(sea.len(), 1);
-        assert_eq!(sea[0].power(), PowerId::new(BLUE));
-        assert_eq!(sea[0].unit(), UnitId::new(TRANSPORT));
+        assert_eq!(ruleset.power_id(sea[0].power()), PowerId::new(BLUE));
+        assert_eq!(ruleset.unit_id(sea[0].unit()), UnitId::new(TRANSPORT));
         assert_eq!(sea[0].count(), 1);
 
-        assert_eq!(state.ipc_of(PowerId::new(RED)), 20);
-        assert_eq!(state.ipc_of(PowerId::new(BLUE)), 18);
-        assert_eq!(state.current_power, PowerId::new(RED));
+        assert_eq!(state.ipc_of(&ruleset, &ruleset.powers[RED as usize]), 20);
+        assert_eq!(state.ipc_of(&ruleset, &ruleset.powers[BLUE as usize]), 18);
+        assert!(std::ptr::eq(state.current_power, &ruleset.powers[RED as usize]));
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert!(state.pending_purchases.is_empty());
     }
@@ -1098,10 +1140,10 @@ mod tests {
             )
             .unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
-        assert_eq!(state.ipc_of(PowerId::new(RED)), 14);
+        assert_eq!(state.ipc_of(&ruleset, &ruleset.powers[RED as usize]), 14);
         assert_eq!(
             state.pending_purchases,
-            vec![(UnitId::new(INFANTRY), 2)]
+            vec![(&ruleset.units[INFANTRY as usize], 2)]
         );
     }
 
@@ -1138,15 +1180,18 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.phase, TurnPhase::Purchase);
-        assert_eq!(state.current_power, PowerId::new(BLUE));
+        assert!(std::ptr::eq(state.current_power, &ruleset.powers[BLUE as usize]));
         assert!(state.pending_purchases.is_empty());
         // 20 - 6 + 3 Eastland income
-        assert_eq!(state.ipc_of(PowerId::new(RED)), 17);
+        assert_eq!(state.ipc_of(&ruleset, &ruleset.powers[RED as usize]), 17);
 
         let east = state.stacks_in(TerritoryId::new(EASTLAND));
         let infantry = east
             .iter()
-            .find(|s| s.power() == PowerId::new(RED) && s.unit() == UnitId::new(INFANTRY))
+            .find(|s| {
+                ruleset.power_id(s.power()) == PowerId::new(RED)
+                    && ruleset.unit_id(s.unit()) == UnitId::new(INFANTRY)
+            })
             .expect("red infantry on eastland");
         assert_eq!(infantry.count(), 5);
     }
@@ -1168,7 +1213,7 @@ mod tests {
                 Territory::land("Home B", 2, RED),
             ],
             vec![(HOME_A, HOME_B)],
-            vec![(HOME_A, UnitStack::new(RED, INFANTRY, 3))],
+            vec![(HOME_A, UnitStackIds::new(RED, INFANTRY, 3))],
         )
         .expect("two-land ruleset")
     }
@@ -1197,7 +1242,7 @@ mod tests {
         let b = state.stacks_in(TerritoryId::new(HOME_B));
         assert_eq!(b.len(), 1);
         assert_eq!(b[0].count(), 2);
-        assert_eq!(b[0].power(), PowerId::new(RED));
+        assert_eq!(ruleset.power_id(b[0].power()), PowerId::new(RED));
     }
 
     #[test]
@@ -1238,7 +1283,7 @@ mod tests {
                 Territory::land("C", 1, RED),
             ],
             vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![(0u16, UnitStack::new(RED, INFANTRY, 1))],
+            vec![(0u16, UnitStackIds::new(RED, INFANTRY, 1))],
         )
         .expect("long path");
         let mut state = GameState::from_ruleset(&ruleset);
@@ -1279,8 +1324,8 @@ mod tests {
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
             vec![
-                (0u16, UnitStack::new(RED, INFANTRY, 2)),
-                (0u16, UnitStack::new(RED, INFANTRY, 3)),
+                (0u16, UnitStackIds::new(RED, INFANTRY, 2)),
+                (0u16, UnitStackIds::new(RED, INFANTRY, 3)),
             ],
         )
         .expect("duplicate placements of the same stack are valid setup data");
@@ -1289,8 +1334,8 @@ mod tests {
         let stacks = state.stacks_in(TerritoryId::new(0));
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count(), 5);
-        assert_eq!(stacks[0].power(), PowerId::new(RED));
-        assert_eq!(stacks[0].unit(), UnitId::new(INFANTRY));
+        assert_eq!(ruleset.power_id(stacks[0].power()), PowerId::new(RED));
+        assert_eq!(ruleset.unit_id(stacks[0].unit()), UnitId::new(INFANTRY));
         assert!(matches!(stacks[0], UnitStack::Generic(_)));
     }
 
@@ -1310,8 +1355,8 @@ mod tests {
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
             vec![
-                (0u16, UnitStack::new(RED, INFANTRY, 2)),
-                (0u16, UnitStack::carrier(RED, INFANTRY, UnitStacks::new())),
+                (0u16, UnitStackIds::new(RED, INFANTRY, 2)),
+                (0u16, UnitStackIds::carrier(RED, INFANTRY, UnitStacksIds::new())),
             ],
         )
         .expect("carrier cargo stacks are distinct from generic stacks");
@@ -1337,8 +1382,8 @@ mod tests {
             vec![Territory::sea("Ocean")],
             Vec::<(u16, u16)>::new(),
             vec![
-                (0u16, UnitStack::carrier(RED, INFANTRY, UnitStacks::new())),
-                (0u16, UnitStack::carrier(RED, INFANTRY, UnitStacks::new())),
+                (0u16, UnitStackIds::carrier(RED, INFANTRY, UnitStacksIds::new())),
+                (0u16, UnitStackIds::carrier(RED, INFANTRY, UnitStacksIds::new())),
             ],
         )
         .expect("each carrier keeps its own cargo slot");
@@ -1376,8 +1421,8 @@ mod tests {
             ],
             vec![(SEA, SHORE)],
             vec![
-                (SEA, UnitStack::new(RED, SUB, 2)),
-                (SEA, UnitStack::new(BLUE, SUB, 1)),
+                (SEA, UnitStackIds::new(RED, SUB, 2)),
+                (SEA, UnitStackIds::new(BLUE, SUB, 1)),
             ],
         )
         .expect("sea battle with subs");
@@ -1395,14 +1440,16 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::SelectAttackerSubmerge(UnitStacks::single(UnitStack::new(RED, SUB, 2))),
+                PhaseActionIds::SelectAttackerSubmerge(UnitStacksIds::single(UnitStackIds::new(
+                    RED, SUB, 2,
+                ))),
             )
             .unwrap();
         assert!(
             state
                 .stacks_in(TerritoryId::new(SEA))
                 .iter()
-                .all(|s| s.power() != PowerId::new(RED))
+                .all(|s| ruleset.power_id(s.power()) != PowerId::new(RED))
         );
         assert_eq!(
             state
@@ -1419,7 +1466,9 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::SelectDefenderSubmerge(UnitStacks::single(UnitStack::new(BLUE, SUB, 1))),
+                PhaseActionIds::SelectDefenderSubmerge(UnitStacksIds::single(UnitStackIds::new(
+                    BLUE, SUB, 1,
+                ))),
             )
             .unwrap();
 
@@ -1427,13 +1476,13 @@ mod tests {
         let red_total: u16 = state
             .stacks_in(TerritoryId::new(SEA))
             .iter()
-            .filter(|s| s.power() == PowerId::new(RED))
+            .filter(|s| ruleset.power_id(s.power()) == PowerId::new(RED))
             .map(|s| s.count())
             .sum();
         let blue_total: u16 = state
             .stacks_in(TerritoryId::new(SEA))
             .iter()
-            .filter(|s| s.power() == PowerId::new(BLUE))
+            .filter(|s| ruleset.power_id(s.power()) == PowerId::new(BLUE))
             .map(|s| s.count())
             .sum();
         assert_eq!(red_total, 2);
@@ -1461,8 +1510,8 @@ mod tests {
             ],
             vec![(HOME_A, HOME_B)],
             vec![
-                (HOME_A, UnitStack::new(RED, INFANTRY, 2)),
-                (HOME_A, UnitStack::new(BLUE, INFANTRY, 1)),
+                (HOME_A, UnitStackIds::new(RED, INFANTRY, 2)),
+                (HOME_A, UnitStackIds::new(BLUE, INFANTRY, 1)),
             ],
         )
         .expect("contested land ruleset")
@@ -1562,10 +1611,10 @@ mod tests {
             vec![Territory::land("Field", 2, BLUE)],
             Vec::<(u16, u16)>::new(),
             vec![
-                (LAND, UnitStack::new(RED, FIGHTER, 2)),
-                (LAND, UnitStack::new(RED, INFANTRY, 1)),
-                (LAND, UnitStack::new(BLUE, AAA, 1)),
-                (LAND, UnitStack::new(BLUE, INFANTRY, 1)),
+                (LAND, UnitStackIds::new(RED, FIGHTER, 2)),
+                (LAND, UnitStackIds::new(RED, INFANTRY, 1)),
+                (LAND, UnitStackIds::new(BLUE, AAA, 1)),
+                (LAND, UnitStackIds::new(BLUE, INFANTRY, 1)),
             ],
         )
         .expect("aaa ruleset");
@@ -1589,7 +1638,7 @@ mod tests {
         let err = state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::SelectAaaCasualties(UnitStacks::single(UnitStack::new(
+                PhaseActionIds::SelectAaaCasualties(UnitStacksIds::single(UnitStackIds::new(
                     RED, INFANTRY, 2,
                 ))),
             )
@@ -1599,7 +1648,7 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::SelectAaaCasualties(UnitStacks::single(UnitStack::new(
+                PhaseActionIds::SelectAaaCasualties(UnitStacksIds::single(UnitStackIds::new(
                     RED, FIGHTER, 2,
                 ))),
             )
@@ -1608,7 +1657,7 @@ mod tests {
         let fighters: u16 = state
             .stacks_in(TerritoryId::new(LAND))
             .iter()
-            .filter(|s| s.unit() == UnitId::new(FIGHTER))
+            .filter(|s| ruleset.unit_id(s.unit()) == UnitId::new(FIGHTER))
             .map(|s| s.count())
             .sum();
         assert_eq!(fighters, 0);
@@ -1647,8 +1696,8 @@ mod tests {
             vec![Territory::land("Field", 2, BLUE)],
             Vec::<(u16, u16)>::new(),
             vec![
-                (LAND, UnitStack::new(RED, FIGHTER, 3)),
-                (LAND, UnitStack::new(BLUE, AAA, 1)),
+                (LAND, UnitStackIds::new(RED, FIGHTER, 3)),
+                (LAND, UnitStackIds::new(BLUE, AAA, 1)),
             ],
         )
         .expect("aaa round2 ruleset");
@@ -1668,7 +1717,7 @@ mod tests {
             state
                 .play_ids(
                     &ruleset,
-                    PhaseActionIds::SelectAaaCasualties(UnitStacks::single(UnitStack::new(
+                    PhaseActionIds::SelectAaaCasualties(UnitStacksIds::single(UnitStackIds::new(
                         RED, FIGHTER, hits,
                     ))),
                 )
@@ -1683,9 +1732,9 @@ mod tests {
                         .play_ids(
                             &ruleset,
                             PhaseActionIds::SelectDefenderCasualties(if hits > 0 {
-                                UnitStacks::single(UnitStack::new(BLUE, AAA, hits))
+                                UnitStacksIds::single(UnitStackIds::new(BLUE, AAA, hits))
                             } else {
-                                UnitStacks::new()
+                                UnitStacksIds::new()
                             }),
                         )
                         .unwrap();
@@ -1697,9 +1746,9 @@ mod tests {
                             &ruleset,
                             PhaseActionIds::AttackerCombatDecision {
                                 casualties: if hits > 0 {
-                                    UnitStacks::single(UnitStack::new(RED, FIGHTER, hits))
+                                    UnitStacksIds::single(UnitStackIds::new(RED, FIGHTER, hits))
                                 } else {
-                                    UnitStacks::new()
+                                    UnitStacksIds::new()
                                 },
                                 order: AttackOrderIds::Press,
                             },
@@ -1797,8 +1846,8 @@ mod tests {
             ],
             vec![(HOME_A, HOME_B)],
             vec![
-                (HOME_A, UnitStack::new(RED, INFANTRY, 1)),
-                (HOME_A, UnitStack::new(BLUE, INFANTRY, 1)),
+                (HOME_A, UnitStackIds::new(RED, INFANTRY, 1)),
+                (HOME_A, UnitStackIds::new(BLUE, INFANTRY, 1)),
             ],
         )
         .expect("cap ruleset");
@@ -1825,9 +1874,9 @@ mod tests {
                         .attacker_hits
                         .total();
                     let casualties = if hits > 0 {
-                        UnitStacks::single(UnitStack::new(BLUE, INFANTRY, hits))
+                        UnitStacksIds::single(UnitStackIds::new(BLUE, INFANTRY, hits))
                     } else {
-                        UnitStacks::new()
+                        UnitStacksIds::new()
                     };
                     state
                         .play_ids(
@@ -1844,9 +1893,9 @@ mod tests {
                         .defender_hits
                         .total();
                     let casualties = if hits > 0 {
-                        UnitStacks::single(UnitStack::new(RED, INFANTRY, hits))
+                        UnitStacksIds::single(UnitStackIds::new(RED, INFANTRY, hits))
                     } else {
-                        UnitStacks::new()
+                        UnitStacksIds::new()
                     };
                     state
                         .play_ids(
@@ -1882,9 +1931,12 @@ mod tests {
             }
         }
 
-        assert_eq!(state.owner(TerritoryId::new(HOME_A)), Some(PowerId::new(RED)));
-        assert_eq!(state.ipc_of(PowerId::new(BLUE)), 0);
-        assert!(state.ipc_of(PowerId::new(RED)) >= 35); // 20 + 15 stolen
+        assert_eq!(
+            ruleset.power_id(state.owner(TerritoryId::new(HOME_A)).unwrap()),
+            PowerId::new(RED)
+        );
+        assert_eq!(state.ipc_of(&ruleset, &ruleset.powers[BLUE as usize]), 0);
+        assert!(state.ipc_of(&ruleset, &ruleset.powers[RED as usize]) >= 35); // 20 + 15 stolen
     }
 
     #[test]
@@ -1905,7 +1957,9 @@ mod tests {
             state
                 .play_ids(
                     &ruleset,
-                    PhaseActionIds::SelectDefenderCasualties(UnitStacks::single(UnitStack::new(BLUE, INFANTRY, hits))),
+                    PhaseActionIds::SelectDefenderCasualties(UnitStacksIds::single(
+                        UnitStackIds::new(BLUE, INFANTRY, hits),
+                    )),
                 )
                 .unwrap();
         }
@@ -1915,7 +1969,7 @@ mod tests {
         let blue_left: u16 = state
             .stacks_in(TerritoryId::new(HOME_A))
             .iter()
-            .filter(|s| s.power() == PowerId::new(BLUE))
+            .filter(|s| ruleset.power_id(s.power()) == PowerId::new(BLUE))
             .map(|s| s.count())
             .sum();
         if blue_left == 0 {
@@ -1926,9 +1980,9 @@ mod tests {
                 &ruleset,
                 PhaseActionIds::AttackerCombatDecision {
                     casualties: if def_hits > 0 {
-                        UnitStacks::single(UnitStack::new(RED, INFANTRY, def_hits))
+                        UnitStacksIds::single(UnitStackIds::new(RED, INFANTRY, def_hits))
                     } else {
-                        UnitStacks::new()
+                        UnitStacksIds::new()
                     },
                     order: AttackOrderIds::Retreat(TerritoryId::new(HOME_B)),
                 },
@@ -1940,7 +1994,7 @@ mod tests {
         let red_in_b: u16 = state
             .stacks_in(TerritoryId::new(HOME_B))
             .iter()
-            .filter(|s| s.power() == PowerId::new(RED))
+            .filter(|s| ruleset.power_id(s.power()) == PowerId::new(RED))
             .map(|s| s.count())
             .sum();
         assert!(red_in_b > 0);
@@ -1948,13 +2002,12 @@ mod tests {
 
     #[test]
     fn seeded_combat_path_is_deterministic() {
-        fn run(seed: u64) -> GameState {
-            let ruleset = contested_land_ruleset();
-            let mut state = GameState::from_ruleset_with_seed(&ruleset, seed);
+        fn run_combat(ruleset: &Ruleset, seed: u64) -> GameState<'_> {
+            let mut state = GameState::from_ruleset_with_seed(ruleset, seed);
             state.phase = TurnPhase::CombatSelectBattle;
             state
                 .play_ids(
-                    &ruleset,
+                    ruleset,
                     PhaseActionIds::ResolveCombat(TerritoryId::new(HOME_A)),
                 )
                 .unwrap();
@@ -1964,9 +2017,9 @@ mod tests {
                         let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                         state
                             .play_ids(
-                                &ruleset,
-                                PhaseActionIds::SelectDefenderCasualties(UnitStacks::single(
-                                    UnitStack::new(BLUE, INFANTRY, hits),
+                                ruleset,
+                                PhaseActionIds::SelectDefenderCasualties(UnitStacksIds::single(
+                                    UnitStackIds::new(BLUE, INFANTRY, hits),
                                 )),
                             )
                             .unwrap();
@@ -1975,12 +2028,12 @@ mod tests {
                         let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                         state
                             .play_ids(
-                                &ruleset,
+                                ruleset,
                                 PhaseActionIds::AttackerCombatDecision {
                                     casualties: if hits > 0 {
-                                        UnitStacks::single(UnitStack::new(RED, INFANTRY, hits))
+                                        UnitStacksIds::single(UnitStackIds::new(RED, INFANTRY, hits))
                                     } else {
-                                        UnitStacks::new()
+                                        UnitStacksIds::new()
                                     },
                                     order: AttackOrderIds::Press,
                                 },
@@ -1993,8 +2046,9 @@ mod tests {
             state
         }
 
-        let a = run(42);
-        let b = run(42);
+        let ruleset = contested_land_ruleset();
+        let a = run_combat(&ruleset, 42);
+        let b = run_combat(&ruleset, 42);
         assert_eq!(a.stacks, b.stacks);
         assert_eq!(a.control, b.control);
         assert_eq!(a.rng_seed, b.rng_seed);

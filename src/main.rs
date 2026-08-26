@@ -1,6 +1,6 @@
 use axis::{
-    MobilizationActionIds, PhaseAction, PhaseActionIds, PowerId, PurchaseActionIds, Ruleset,
-    Session, Territory, TerritoryId, UnitMovementIds, UnitId,
+    MobilizationActionIds, PhaseAction, PhaseActionIds, PurchaseActionIds, Ruleset, Session,
+    Territory, TerritoryId, UnitMovementIds, UnitId,
 };
 
 fn main() {
@@ -35,9 +35,9 @@ fn main() {
     let mut session = Session::new(&ruleset);
     println!(
         "Start: power {} phase={:?} IPC={}",
-        session.state.current_power,
+        session.state.current_power.name,
         session.state.phase,
-        session.state.ipc_of(session.state.current_power)
+        session.state.ipc_of(&ruleset, session.state.current_power)
     );
 
     const INFANTRY: u16 = 0;
@@ -54,7 +54,7 @@ fn main() {
     println!(
         "After purchase: phase={:?} IPC={} pending={:?} history={}",
         session.state.phase,
-        session.state.ipc_of(session.state.current_power),
+        session.state.ipc_of(&ruleset, session.state.current_power),
         session.state.pending_purchases,
         session.history.len()
     );
@@ -83,26 +83,25 @@ fn main() {
 
     println!(
         "After Red turn: power {} phase={:?} Red IPC={} Blue IPC={} history={}",
-        session.state.current_power,
+        session.state.current_power.name,
         session.state.phase,
-        session.state.ipc_of(PowerId::new(0)),
-        session.state.ipc_of(PowerId::new(1)),
+        session.state.ipc_of(&ruleset, &session.ruleset.powers[0]),
+        session.state.ipc_of(&ruleset, &session.ruleset.powers[1]),
         session.history.len()
     );
     for (id, territory) in session.ruleset.board.iter() {
         let owner = session
             .state
             .owner(id)
-            .map(|p| p.to_string())
-            .unwrap_or_else(|| "-".into());
+            .map(|p| p.name.as_str())
+            .unwrap_or("-");
         println!("  [{}] {} owner={}", id, territory.name(), owner);
         for stack in session.state.stacks_in(id) {
-            let unit = &session.ruleset.units[stack.unit().as_usize()];
             println!(
                 "    {} x{} (power {})",
-                unit.name,
+                stack.unit().name,
                 stack.count(),
-                stack.power()
+                stack.power().name
             );
         }
     }

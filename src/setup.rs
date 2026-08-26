@@ -3,6 +3,8 @@ use std::fmt;
 use std::ops::{Add, Deref, Sub};
 
 use crate::ids::{PowerId, TerritoryId, UnitId};
+use crate::power::Power;
+use crate::unit::Unit;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StackError {
@@ -30,14 +32,18 @@ impl fmt::Display for StackError {
 
 impl std::error::Error for StackError {}
 
+// ---------------------------------------------------------------------------
+// ID-based stacks (wire / ruleset setup)
+// ---------------------------------------------------------------------------
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-pub struct GenericStack {
+pub struct GenericStackIds {
     pub power: PowerId,
     pub unit: UnitId,
     pub count: u16,
 }
 
-impl GenericStack {
+impl GenericStackIds {
     pub fn new(
         power: impl Into<PowerId>,
         unit: impl Into<UnitId>,
@@ -52,17 +58,17 @@ impl GenericStack {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CarrierStack {
+pub struct CarrierStackIds {
     pub power: PowerId,
     pub unit: UnitId,
-    pub cargo: UnitStacks,
+    pub cargo: UnitStacksIds,
 }
 
-impl CarrierStack {
+impl CarrierStackIds {
     pub fn new(
         power: impl Into<PowerId>,
         unit: impl Into<UnitId>,
-        cargo: UnitStacks,
+        cargo: UnitStacksIds,
     ) -> Self {
         Self {
             power: power.into(),
@@ -73,12 +79,12 @@ impl CarrierStack {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-pub struct AircraftStack {
-    pub stack: GenericStack,
+pub struct AircraftStackIds {
+    pub stack: GenericStackIds,
     pub fuel: u16,
 }
 
-impl AircraftStack {
+impl AircraftStackIds {
     pub fn new(
         power: impl Into<PowerId>,
         unit: impl Into<UnitId>,
@@ -86,34 +92,34 @@ impl AircraftStack {
         fuel: u16,
     ) -> Self {
         Self {
-            stack: GenericStack::new(power, unit, count),
+            stack: GenericStackIds::new(power, unit, count),
             fuel,
         }
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum UnitStack {
-    Generic(GenericStack),
-    Carrier(CarrierStack),
-    Aircraft(AircraftStack),
+pub enum UnitStackIds {
+    Generic(GenericStackIds),
+    Carrier(CarrierStackIds),
+    Aircraft(AircraftStackIds),
 }
 
-impl UnitStack {
+impl UnitStackIds {
     pub fn new(
         power: impl Into<PowerId>,
         unit: impl Into<UnitId>,
         count: u16,
     ) -> Self {
-        Self::Generic(GenericStack::new(power, unit, count))
+        Self::Generic(GenericStackIds::new(power, unit, count))
     }
 
     pub fn carrier(
         power: impl Into<PowerId>,
         unit: impl Into<UnitId>,
-        cargo: UnitStacks,
+        cargo: UnitStacksIds,
     ) -> Self {
-        Self::Carrier(CarrierStack::new(power, unit, cargo))
+        Self::Carrier(CarrierStackIds::new(power, unit, cargo))
     }
 
     pub fn aircraft(
@@ -122,7 +128,7 @@ impl UnitStack {
         count: u16,
         fuel: u16,
     ) -> Self {
-        Self::Aircraft(AircraftStack::new(power, unit, count, fuel))
+        Self::Aircraft(AircraftStackIds::new(power, unit, count, fuel))
     }
 
     pub fn power(&self) -> PowerId {
@@ -158,13 +164,13 @@ impl UnitStack {
 
     fn with_count(&self, count: u16) -> Result<Self, StackError> {
         match self {
-            Self::Generic(stack) => Ok(Self::Generic(GenericStack {
+            Self::Generic(stack) => Ok(Self::Generic(GenericStackIds {
                 power: stack.power,
                 unit: stack.unit,
                 count,
             })),
-            Self::Aircraft(stack) => Ok(Self::Aircraft(AircraftStack {
-                stack: GenericStack {
+            Self::Aircraft(stack) => Ok(Self::Aircraft(AircraftStackIds {
+                stack: GenericStackIds {
                     power: stack.stack.power,
                     unit: stack.stack.unit,
                     count,
@@ -176,13 +182,11 @@ impl UnitStack {
     }
 }
 
-impl Add for &UnitStack {
-    type Output = Result<UnitStack, StackError>;
+impl Add for &UnitStackIds {
+    type Output = Result<UnitStackIds, StackError>;
 
-    /// Merge two stacks of the same kind, power, and unit type by summing counts.
-    /// Carriers are never stackable. Aircraft keep fuel from `self`.
     fn add(self, rhs: Self) -> Self::Output {
-        if matches!(self, UnitStack::Carrier(_)) || matches!(rhs, UnitStack::Carrier(_)) {
+        if matches!(self, UnitStackIds::Carrier(_)) || matches!(rhs, UnitStackIds::Carrier(_)) {
             return Err(StackError::NonStackable);
         }
         if !self.same_identity(rhs) {
@@ -192,23 +196,22 @@ impl Add for &UnitStack {
     }
 }
 
-impl Add<u16> for &UnitStack {
-    type Output = Result<UnitStack, StackError>;
+impl Add<u16> for &UnitStackIds {
+    type Output = Result<UnitStackIds, StackError>;
 
     fn add(self, rhs: u16) -> Self::Output {
-        if matches!(self, UnitStack::Carrier(_)) {
+        if matches!(self, UnitStackIds::Carrier(_)) {
             return Err(StackError::NonStackable);
         }
         self.with_count(self.count().saturating_add(rhs))
     }
 }
 
-impl Sub<u16> for &UnitStack {
-    type Output = Result<UnitStack, StackError>;
+impl Sub<u16> for &UnitStackIds {
+    type Output = Result<UnitStackIds, StackError>;
 
     fn sub(self, rhs: u16) -> Self::Output {
-        if matches!(self, UnitStack::Carrier(_)) {
-            // Callers must remove the whole carrier entry; counts are not resized.
+        if matches!(self, UnitStackIds::Carrier(_)) {
             return Err(StackError::NonStackable);
         }
         let have = self.count();
@@ -221,15 +224,15 @@ impl Sub<u16> for &UnitStack {
 
 /// Co-located unit stacks (territory, submerged zone, carrier cargo, …).
 ///
-/// Every stored [`UnitStack`] has a non-zero [`UnitStack::count`]. Zero-count stacks are
+/// Every stored [`UnitStackIds`] has a non-zero [`UnitStackIds::count`]. Zero-count stacks are
 /// rejected on insertion and removed when an update would zero them out.
 #[derive(Clone, Debug, Eq, PartialEq, Default)]
-pub struct UnitStacks {
-    inner: Vec<UnitStack>,
+pub struct UnitStacksIds {
+    inner: Vec<UnitStackIds>,
 }
 
-impl UnitStacks {
-    fn is_nonzero(stack: &UnitStack) -> bool {
+impl UnitStacksIds {
+    fn is_nonzero(stack: &UnitStackIds) -> bool {
         stack.count() > 0
     }
 
@@ -237,7 +240,7 @@ impl UnitStacks {
         Self::default()
     }
 
-    pub fn from_vec(stacks: Vec<UnitStack>) -> Self {
+    pub fn from_vec(stacks: Vec<UnitStackIds>) -> Self {
         Self {
             inner: stacks
                 .into_iter()
@@ -246,7 +249,7 @@ impl UnitStacks {
         }
     }
 
-    pub fn single(stack: UnitStack) -> Self {
+    pub fn single(stack: UnitStackIds) -> Self {
         if Self::is_nonzero(&stack) {
             Self::from_vec(vec![stack])
         } else {
@@ -254,7 +257,7 @@ impl UnitStacks {
         }
     }
 
-    pub fn as_slice(&self) -> &[UnitStack] {
+    pub fn as_slice(&self) -> &[UnitStackIds] {
         &self.inner
     }
 
@@ -266,27 +269,25 @@ impl UnitStacks {
         self.inner.is_empty()
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = &UnitStack> {
+    pub fn iter(&self) -> impl Iterator<Item = &UnitStackIds> {
         self.inner.iter()
     }
 
-    // TODO: This gives the opportunity to mutate the stacks, which breaks our garuntee of no zero-count stacks.
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut UnitStack> {
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut UnitStackIds> {
         self.inner.iter_mut()
     }
 
-    pub fn push(&mut self, stack: UnitStack) {
+    pub fn push(&mut self, stack: UnitStackIds) {
         if Self::is_nonzero(&stack) {
             self.inner.push(stack);
         }
     }
 
-    pub fn remove(&mut self, index: usize) -> UnitStack {
+    pub fn remove(&mut self, index: usize) -> UnitStackIds {
         self.inner.remove(index)
     }
 
-    /// Assign `stack` at `index`, removing the slot if it would be zero-count.
-    pub fn replace(&mut self, index: usize, stack: UnitStack) {
+    pub fn replace(&mut self, index: usize, stack: UnitStackIds) {
         if Self::is_nonzero(&stack) {
             self.inner[index] = stack;
         } else {
@@ -294,11 +295,7 @@ impl UnitStacks {
         }
     }
 
-    /// Merge `incoming` into a compatible stack, or push it if none can absorb it.
-    ///
-    /// Compatible generics/aircraft are combined via [`Add`]. Carriers and other non-stackable
-    /// stacks always become their own entry. Zero-count `incoming` is ignored.
-    pub fn merge(&mut self, incoming: UnitStack) {
+    pub fn merge(&mut self, incoming: UnitStackIds) {
         if !Self::is_nonzero(&incoming) {
             return;
         }
@@ -319,67 +316,352 @@ impl UnitStacks {
     }
 }
 
-impl Deref for UnitStacks {
-    type Target = [UnitStack];
+impl Deref for UnitStacksIds {
+    type Target = [UnitStackIds];
 
     fn deref(&self) -> &Self::Target {
         &self.inner
     }
 }
 
-impl std::ops::Index<usize> for UnitStacks {
-    type Output = UnitStack;
+impl std::ops::Index<usize> for UnitStacksIds {
+    type Output = UnitStackIds;
 
     fn index(&self, index: usize) -> &Self::Output {
         &self.inner[index]
     }
 }
 
-impl IntoIterator for UnitStacks {
-    type Item = UnitStack;
-    type IntoIter = std::vec::IntoIter<UnitStack>;
+impl IntoIterator for UnitStacksIds {
+    type Item = UnitStackIds;
+    type IntoIter = std::vec::IntoIter<UnitStackIds>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.inner.into_iter()
     }
 }
 
-impl<'a> IntoIterator for &'a UnitStacks {
-    type Item = &'a UnitStack;
-    type IntoIter = std::slice::Iter<'a, UnitStack>;
+impl<'a> IntoIterator for &'a UnitStacksIds {
+    type Item = &'a UnitStackIds;
+    type IntoIter = std::slice::Iter<'a, UnitStackIds>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.inner.iter()
     }
 }
 
-impl From<Vec<UnitStack>> for UnitStacks {
-    fn from(stacks: Vec<UnitStack>) -> Self {
+impl From<Vec<UnitStackIds>> for UnitStacksIds {
+    fn from(stacks: Vec<UnitStackIds>) -> Self {
         Self::from_vec(stacks)
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Default)]
 pub struct StartingSetup {
-    pub stacks: BTreeMap<TerritoryId, UnitStacks>,
+    pub stacks: BTreeMap<TerritoryId, UnitStacksIds>,
 }
 
 impl StartingSetup {
-    pub fn new(stacks: BTreeMap<TerritoryId, UnitStacks>) -> Self {
+    pub fn new(stacks: BTreeMap<TerritoryId, UnitStacksIds>) -> Self {
         Self { stacks }
     }
 
     pub fn from_placements<T>(
-        placements: impl IntoIterator<Item = (T, UnitStack)>,
+        placements: impl IntoIterator<Item = (T, UnitStackIds)>,
     ) -> Self
     where
         T: Into<TerritoryId>,
     {
-        let mut stacks: BTreeMap<TerritoryId, UnitStacks> = BTreeMap::new();
+        let mut stacks: BTreeMap<TerritoryId, UnitStacksIds> = BTreeMap::new();
         for (territory, stack) in placements {
             stacks.entry(territory.into()).or_default().push(stack);
         }
         Self { stacks }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lifetime-resolved stacks (live game state)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GenericStack<'a> {
+    pub power: &'a Power,
+    pub unit: &'a Unit,
+    pub count: u16,
+}
+
+impl<'a> GenericStack<'a> {
+    pub fn new(power: &'a Power, unit: &'a Unit, count: u16) -> Self {
+        Self { power, unit, count }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CarrierStack<'a> {
+    pub power: &'a Power,
+    pub unit: &'a Unit,
+    pub cargo: UnitStacks<'a>,
+}
+
+impl<'a> CarrierStack<'a> {
+    pub fn new(power: &'a Power, unit: &'a Unit, cargo: UnitStacks<'a>) -> Self {
+        Self { power, unit, cargo }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AircraftStack<'a> {
+    pub stack: GenericStack<'a>,
+    pub fuel: u16,
+}
+
+impl<'a> AircraftStack<'a> {
+    pub fn new(power: &'a Power, unit: &'a Unit, count: u16, fuel: u16) -> Self {
+        Self {
+            stack: GenericStack::new(power, unit, count),
+            fuel,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum UnitStack<'a> {
+    Generic(GenericStack<'a>),
+    Carrier(CarrierStack<'a>),
+    Aircraft(AircraftStack<'a>),
+}
+
+impl<'a> UnitStack<'a> {
+    pub fn new(power: &'a Power, unit: &'a Unit, count: u16) -> Self {
+        Self::Generic(GenericStack::new(power, unit, count))
+    }
+
+    pub fn carrier(power: &'a Power, unit: &'a Unit, cargo: UnitStacks<'a>) -> Self {
+        Self::Carrier(CarrierStack::new(power, unit, cargo))
+    }
+
+    pub fn aircraft(power: &'a Power, unit: &'a Unit, count: u16, fuel: u16) -> Self {
+        Self::Aircraft(AircraftStack::new(power, unit, count, fuel))
+    }
+
+    pub fn power(&self) -> &'a Power {
+        match self {
+            Self::Generic(stack) => stack.power,
+            Self::Carrier(stack) => stack.power,
+            Self::Aircraft(stack) => stack.stack.power,
+        }
+    }
+
+    pub fn unit(&self) -> &'a Unit {
+        match self {
+            Self::Generic(stack) => stack.unit,
+            Self::Carrier(stack) => stack.unit,
+            Self::Aircraft(stack) => stack.stack.unit,
+        }
+    }
+
+    pub fn count(&self) -> u16 {
+        match self {
+            Self::Generic(stack) => stack.count,
+            Self::Carrier(_) => 1,
+            Self::Aircraft(stack) => stack.stack.count,
+        }
+    }
+
+    fn same_identity(&self, other: &Self) -> bool {
+        std::mem::discriminant(self) == std::mem::discriminant(other)
+            && std::ptr::eq(self.power(), other.power())
+            && std::ptr::eq(self.unit(), other.unit())
+    }
+
+    fn with_count(&self, count: u16) -> Result<Self, StackError> {
+        match self {
+            Self::Generic(stack) => Ok(Self::Generic(GenericStack {
+                power: stack.power,
+                unit: stack.unit,
+                count,
+            })),
+            Self::Aircraft(stack) => Ok(Self::Aircraft(AircraftStack {
+                stack: GenericStack {
+                    power: stack.stack.power,
+                    unit: stack.stack.unit,
+                    count,
+                },
+                fuel: stack.fuel,
+            })),
+            Self::Carrier(_) => Err(StackError::NonStackable),
+        }
+    }
+}
+
+impl<'a> Add for &UnitStack<'a> {
+    type Output = Result<UnitStack<'a>, StackError>;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        if matches!(self, UnitStack::Carrier(_)) || matches!(rhs, UnitStack::Carrier(_)) {
+            return Err(StackError::NonStackable);
+        }
+        if !self.same_identity(rhs) {
+            return Err(StackError::Incompatible);
+        }
+        self + rhs.count()
+    }
+}
+
+impl<'a> Add<u16> for &UnitStack<'a> {
+    type Output = Result<UnitStack<'a>, StackError>;
+
+    fn add(self, rhs: u16) -> Self::Output {
+        if matches!(self, UnitStack::Carrier(_)) {
+            return Err(StackError::NonStackable);
+        }
+        self.with_count(self.count().saturating_add(rhs))
+    }
+}
+
+impl<'a> Sub<u16> for &UnitStack<'a> {
+    type Output = Result<UnitStack<'a>, StackError>;
+
+    fn sub(self, rhs: u16) -> Self::Output {
+        if matches!(self, UnitStack::Carrier(_)) {
+            return Err(StackError::NonStackable);
+        }
+        let have = self.count();
+        if have < rhs {
+            return Err(StackError::Insufficient { have, need: rhs });
+        }
+        self.with_count(have - rhs)
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Default)]
+pub struct UnitStacks<'a> {
+    inner: Vec<UnitStack<'a>>,
+}
+
+impl<'a> UnitStacks<'a> {
+    fn is_nonzero(stack: &UnitStack<'a>) -> bool {
+        stack.count() > 0
+    }
+
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn from_vec(stacks: Vec<UnitStack<'a>>) -> Self {
+        Self {
+            inner: stacks
+                .into_iter()
+                .filter(|stack| Self::is_nonzero(stack))
+                .collect(),
+        }
+    }
+
+    pub fn single(stack: UnitStack<'a>) -> Self {
+        if Self::is_nonzero(&stack) {
+            Self::from_vec(vec![stack])
+        } else {
+            Self::new()
+        }
+    }
+
+    pub fn as_slice(&self) -> &[UnitStack<'a>] {
+        &self.inner
+    }
+
+    pub fn len(&self) -> usize {
+        self.inner.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.inner.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &UnitStack<'a>> {
+        self.inner.iter()
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut UnitStack<'a>> {
+        self.inner.iter_mut()
+    }
+
+    pub fn push(&mut self, stack: UnitStack<'a>) {
+        if Self::is_nonzero(&stack) {
+            self.inner.push(stack);
+        }
+    }
+
+    pub fn remove(&mut self, index: usize) -> UnitStack<'a> {
+        self.inner.remove(index)
+    }
+
+    pub fn replace(&mut self, index: usize, stack: UnitStack<'a>) {
+        if Self::is_nonzero(&stack) {
+            self.inner[index] = stack;
+        } else {
+            self.remove(index);
+        }
+    }
+
+    pub fn merge(&mut self, incoming: UnitStack<'a>) {
+        if !Self::is_nonzero(&incoming) {
+            return;
+        }
+        for existing in self.inner.iter_mut() {
+            match &*existing + &incoming {
+                Ok(merged) => {
+                    debug_assert!(Self::is_nonzero(&merged));
+                    *existing = merged;
+                    return;
+                }
+                Err(StackError::Incompatible | StackError::NonStackable) => {}
+                Err(StackError::Insufficient { .. }) => unreachable!(
+                    "You cannot have an insufficient stack when merging. Those errors are only for subtracting."
+                ),
+            }
+        }
+        self.inner.push(incoming);
+    }
+}
+
+impl<'a> Deref for UnitStacks<'a> {
+    type Target = [UnitStack<'a>];
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl<'a> std::ops::Index<usize> for UnitStacks<'a> {
+    type Output = UnitStack<'a>;
+
+    fn index(&self, index: usize) -> &Self::Output {
+        &self.inner[index]
+    }
+}
+
+impl<'a> IntoIterator for UnitStacks<'a> {
+    type Item = UnitStack<'a>;
+    type IntoIter = std::vec::IntoIter<UnitStack<'a>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.inner.into_iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a UnitStacks<'a> {
+    type Item = &'a UnitStack<'a>;
+    type IntoIter = std::slice::Iter<'a, UnitStack<'a>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.inner.iter()
+    }
+}
+
+impl<'a> From<Vec<UnitStack<'a>>> for UnitStacks<'a> {
+    fn from(stacks: Vec<UnitStack<'a>>) -> Self {
+        Self::from_vec(stacks)
     }
 }
 
@@ -389,45 +671,45 @@ mod tests {
 
     #[test]
     fn add_merges_compatible_generic_stacks() {
-        let a = UnitStack::new(0u16, 1u16, 2);
-        let b = UnitStack::new(0u16, 1u16, 3);
+        let a = UnitStackIds::new(0u16, 1u16, 2);
+        let b = UnitStackIds::new(0u16, 1u16, 3);
         let merged = (&a + &b).expect("compatible");
         assert_eq!(merged.count(), 5);
         assert_eq!(a.count(), 2);
         assert_eq!(b.count(), 3);
-        assert!(matches!(merged, UnitStack::Generic(_)));
+        assert!(matches!(merged, UnitStackIds::Generic(_)));
     }
 
     #[test]
     fn add_rejects_incompatible_stacks() {
-        let a = UnitStack::new(0u16, 1u16, 2);
-        let b = UnitStack::aircraft(0u16, 1u16, 1, 3);
+        let a = UnitStackIds::new(0u16, 1u16, 2);
+        let b = UnitStackIds::aircraft(0u16, 1u16, 1, 3);
         assert_eq!(&a + &b, Err(StackError::Incompatible));
     }
 
     #[test]
     fn add_rejects_carrier_stacks() {
-        let a = UnitStack::carrier(0u16, 1u16, UnitStacks::new());
-        let b = UnitStack::carrier(0u16, 1u16, UnitStacks::new());
+        let a = UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new());
+        let b = UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new());
         assert_eq!(&a + &b, Err(StackError::NonStackable));
         assert_eq!(&a + 1u16, Err(StackError::NonStackable));
     }
 
     #[test]
     fn carrier_count_is_always_one() {
-        let stack = UnitStack::carrier(0u16, 1u16, UnitStacks::new());
+        let stack = UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new());
         assert_eq!(stack.count(), 1);
     }
 
     #[test]
     fn sub_rejects_carrier_stacks() {
-        let stack = UnitStack::carrier(0u16, 1u16, UnitStacks::new());
+        let stack = UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new());
         assert_eq!(&stack - 1u16, Err(StackError::NonStackable));
     }
 
     #[test]
     fn add_u16_increases_count() {
-        let stack = UnitStack::new(0u16, 1u16, 2);
+        let stack = UnitStackIds::new(0u16, 1u16, 2);
         let next = (&stack + 3u16).expect("no overflow");
         assert_eq!(next.count(), 5);
         assert_eq!(stack.count(), 2);
@@ -435,7 +717,7 @@ mod tests {
 
     #[test]
     fn sub_u16_reduces_count() {
-        let stack = UnitStack::new(0u16, 1u16, 5);
+        let stack = UnitStackIds::new(0u16, 1u16, 5);
         let next = (&stack - 2u16).expect("enough units");
         assert_eq!(next.count(), 3);
         assert_eq!(stack.count(), 5);
@@ -443,7 +725,7 @@ mod tests {
 
     #[test]
     fn sub_u16_rejects_insufficient() {
-        let stack = UnitStack::new(0u16, 1u16, 2);
+        let stack = UnitStackIds::new(0u16, 1u16, 2);
         assert_eq!(
             &stack - 3u16,
             Err(StackError::Insufficient { have: 2, need: 3 })
@@ -452,17 +734,17 @@ mod tests {
 
     #[test]
     fn add_u16_saturates_instead_of_overflowing() {
-        let stack = UnitStack::new(0u16, 1u16, u16::MAX);
+        let stack = UnitStackIds::new(0u16, 1u16, u16::MAX);
         assert_eq!(
             (&stack + 1u16).expect("saturating add"),
-            UnitStack::new(0u16, 1u16, u16::MAX)
+            UnitStackIds::new(0u16, 1u16, u16::MAX)
         );
     }
 
     #[test]
     fn merge_combines_compatible_generics() {
-        let mut stacks = UnitStacks::single(UnitStack::new(0u16, 1u16, 2));
-        stacks.merge(UnitStack::new(0u16, 1u16, 3));
+        let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 2));
+        stacks.merge(UnitStackIds::new(0u16, 1u16, 3));
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count(), 5);
     }
@@ -470,37 +752,37 @@ mod tests {
     #[test]
     fn merge_keeps_carriers_separate() {
         let mut stacks =
-            UnitStacks::single(UnitStack::carrier(0u16, 1u16, UnitStacks::new()));
-        stacks.merge(UnitStack::carrier(0u16, 1u16, UnitStacks::new()));
+            UnitStacksIds::single(UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new()));
+        stacks.merge(UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new()));
         assert_eq!(stacks.len(), 2);
-        assert!(stacks.iter().all(|s| matches!(s, UnitStack::Carrier(_))));
+        assert!(stacks.iter().all(|s| matches!(s, UnitStackIds::Carrier(_))));
     }
 
     #[test]
     fn merge_does_not_merge_generic_into_carrier() {
         let mut stacks =
-            UnitStacks::single(UnitStack::carrier(0u16, 1u16, UnitStacks::new()));
-        stacks.merge(UnitStack::new(0u16, 1u16, 2));
+            UnitStacksIds::single(UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new()));
+        stacks.merge(UnitStackIds::new(0u16, 1u16, 2));
         assert_eq!(stacks.len(), 2);
-        assert!(matches!(stacks[0], UnitStack::Carrier(_)));
-        assert!(matches!(stacks[1], UnitStack::Generic(_)));
+        assert!(matches!(stacks[0], UnitStackIds::Carrier(_)));
+        assert!(matches!(stacks[1], UnitStackIds::Generic(_)));
         assert_eq!(stacks[1].count(), 2);
     }
 
     #[test]
     fn rejects_zero_count_on_push_and_merge() {
-        let mut stacks = UnitStacks::new();
-        stacks.push(UnitStack::new(0u16, 1u16, 0));
+        let mut stacks = UnitStacksIds::new();
+        stacks.push(UnitStackIds::new(0u16, 1u16, 0));
         assert!(stacks.is_empty());
-        stacks.merge(UnitStack::new(0u16, 1u16, 0));
+        stacks.merge(UnitStackIds::new(0u16, 1u16, 0));
         assert!(stacks.is_empty());
     }
 
     #[test]
     fn from_vec_filters_zero_count_stacks() {
-        let stacks = UnitStacks::from_vec(vec![
-            UnitStack::new(0u16, 1u16, 2),
-            UnitStack::new(0u16, 1u16, 0),
+        let stacks = UnitStacksIds::from_vec(vec![
+            UnitStackIds::new(0u16, 1u16, 2),
+            UnitStackIds::new(0u16, 1u16, 0),
         ]);
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count(), 2);
@@ -508,15 +790,15 @@ mod tests {
 
     #[test]
     fn replace_removes_zero_count_stack() {
-        let mut stacks = UnitStacks::single(UnitStack::new(0u16, 1u16, 3));
-        stacks.replace(0, UnitStack::new(0u16, 1u16, 0));
+        let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 3));
+        stacks.replace(0, UnitStackIds::new(0u16, 1u16, 0));
         assert!(stacks.is_empty());
     }
 
     #[test]
     fn replace_updates_nonzero_stack() {
-        let mut stacks = UnitStacks::single(UnitStack::new(0u16, 1u16, 5));
-        stacks.replace(0, UnitStack::new(0u16, 1u16, 2));
+        let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 5));
+        stacks.replace(0, UnitStackIds::new(0u16, 1u16, 2));
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count(), 2);
     }
