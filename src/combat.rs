@@ -82,31 +82,16 @@ impl BattleSide {
     }
 }
 
-pub fn enemy_has_asw<'a>(
-    stacks: &[UnitStack<'a>],
-    side: BattleSide,
-    attacker: &Power,
-) -> bool {
-    side.enemy()
-        .stacks_for_side(stacks, attacker)
-        .any(|s| with_ability(UnitAbility::AntiSubmarine)(s))
-}
-
 /// Eligible submersible stacks for `side` (empty when the enemy has ASW).
 pub fn eligible_submerge<'a>(
     stacks: &[UnitStack<'a>],
     attacker: &Power,
     side: BattleSide,
 ) -> UnitStacks<'a> {
-    if enemy_has_asw(stacks, side, attacker) {
+    if side.enemy().stacks_for_side(stacks, attacker).any(|s| with_ability(UnitAbility::AntiSubmarine)(s)) {
         return UnitStacks::new();
     }
-    UnitStacks::from_vec(
-        side.stacks_for_side(stacks, attacker)
-            .filter(|s| with_ability(UnitAbility::Submersible)(s))
-            .cloned()
-            .collect(),
-    )
+    UnitStacks::from_vec(side.stacks_for_side(stacks, attacker).filter(|s| with_ability(UnitAbility::Submersible)(s)).cloned().collect())
 }
 
 /// True when defending AAA can fire: round 1, AAA present, and attacking air present.
