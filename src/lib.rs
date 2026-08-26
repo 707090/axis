@@ -22,7 +22,8 @@ pub use setup::{
 pub use state::GameState;
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
 pub use turn::{
-    AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
-    PurchaseAction, TurnPhase, UnitMove, UnitMovement, check_battle_order,
+    AttackOrder, AttackOrderIds, BattleKind, MobilizationAction, MobilizationActionIds,
+    NextPhaseError, PendingBattle, PhaseAction, PhaseActionIds, PurchaseAction, PurchaseActionIds,
+    TurnPhase, UnitMove, UnitMoveIds, UnitMovement, UnitMovementIds, check_battle_order,
 };
 pub use unit::{CombatStats, HitConstraint, UnitAbility, UnitDomain, UnitType};

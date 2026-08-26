@@ -59,15 +59,16 @@ pub fn check_battle_order(
     Ok(())
 }
 
+/// Wire/history form of a single unit move (catalog IDs only).
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct UnitMove {
+pub struct UnitMoveIds {
     /// Full route including origin and destination: `[start, …, end]`.
     pub path: Vec<TerritoryId>,
     pub unit_type: UnitTypeId,
     pub count: u16,
 }
 
-impl UnitMove {
+impl UnitMoveIds {
     pub fn new(
         path: impl IntoIterator<Item = impl Into<TerritoryId>>,
         unit_type: impl Into<UnitTypeId>,
@@ -81,49 +82,54 @@ impl UnitMove {
     }
 }
 
+/// Wire/history form of a movement phase payload.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct UnitMovement {
-    pub moves: Vec<UnitMove>,
+pub struct UnitMovementIds {
+    pub moves: Vec<UnitMoveIds>,
 }
 
-impl UnitMovement {
-    pub fn new(moves: Vec<UnitMove>) -> Self {
+impl UnitMovementIds {
+    pub fn new(moves: Vec<UnitMoveIds>) -> Self {
         Self { moves }
     }
 }
 
+/// Wire/history form of a purchase phase payload.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct PurchaseAction {
+pub struct PurchaseActionIds {
     pub orders: Vec<(UnitTypeId, u16)>,
 }
 
-impl PurchaseAction {
+impl PurchaseActionIds {
     pub fn new(orders: Vec<(UnitTypeId, u16)>) -> Self {
         Self { orders }
     }
 }
 
+/// Wire/history form of a mobilization phase payload.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct MobilizationAction {
+pub struct MobilizationActionIds {
     pub placements: Vec<(UnitTypeId, TerritoryId, u16)>,
 }
 
-impl MobilizationAction {
+impl MobilizationActionIds {
     pub fn new(placements: Vec<(UnitTypeId, TerritoryId, u16)>) -> Self {
         Self { placements }
     }
 }
 
+/// Wire/history form of an attacker combat decision order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-pub enum AttackOrder {
+pub enum AttackOrderIds {
     Press,
     Retreat(TerritoryId),
 }
 
+/// Wire/history form of a phase action (catalog IDs only).
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum PhaseAction {
-    Purchase(PurchaseAction),
-    CombatMove(UnitMovement),
+pub enum PhaseActionIds {
+    Purchase(PurchaseActionIds),
+    CombatMove(UnitMovementIds),
     ResolveCombat(TerritoryId),
     SelectAttackerSubmerge(UnitStacks),
     SelectDefenderSubmerge(UnitStacks),
@@ -133,13 +139,13 @@ pub enum PhaseAction {
     SelectDefenderCasualties(UnitStacks),
     AttackerCombatDecision {
         casualties: UnitStacks,
-        order: AttackOrder,
+        order: AttackOrderIds,
     },
-    NoncombatMove(UnitMovement),
-    Mobilization(MobilizationAction),
+    NoncombatMove(UnitMovementIds),
+    Mobilization(MobilizationActionIds),
 }
 
-impl PhaseAction {
+impl PhaseActionIds {
     pub fn phase(&self) -> TurnPhase {
         match self {
             Self::Purchase(_) => TurnPhase::Purchase,
@@ -161,6 +167,14 @@ impl PhaseAction {
         }
     }
 }
+
+// Domain names remain aliases of the ID forms until Step 3 introduces lifetime-resolved types.
+pub type UnitMove = UnitMoveIds;
+pub type UnitMovement = UnitMovementIds;
+pub type PurchaseAction = PurchaseActionIds;
+pub type MobilizationAction = MobilizationActionIds;
+pub type AttackOrder = AttackOrderIds;
+pub type PhaseAction = PhaseActionIds;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum NextPhaseError {

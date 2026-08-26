@@ -1,5 +1,5 @@
 use axis::{
-    MobilizationAction, PhaseAction, PowerId, PurchaseAction, Ruleset, Session, Territory,
+    MobilizationAction, PhaseActionIds, PowerId, PurchaseAction, Ruleset, Session, Territory,
     TerritoryId, UnitMovement, UnitTypeId,
 };
 
@@ -43,12 +43,13 @@ fn main() {
     const INFANTRY: u16 = 0;
     const EASTLAND: u16 = 0;
 
-    session
-        .play(PhaseAction::Purchase(PurchaseAction::new(vec![(
-            UnitTypeId::new(INFANTRY),
-            2,
-        )])))
-        .expect("purchase");
+    // Decode ids → play (resolve is identity until Step 3) → record wire form on success.
+    let purchase = PhaseActionIds::Purchase(PurchaseAction::new(vec![(
+        UnitTypeId::new(INFANTRY),
+        2,
+    )]));
+    session.play(purchase.clone()).expect("purchase");
+    session.history.push(purchase);
     println!(
         "After purchase: phase={:?} IPC={} pending={:?} history={}",
         session.state.phase,
@@ -57,19 +58,21 @@ fn main() {
         session.history.len()
     );
 
-    session
-        .play(PhaseAction::CombatMove(UnitMovement::default()))
-        .expect("combat move");
-    session
-        .play(PhaseAction::NoncombatMove(UnitMovement::default()))
-        .expect("noncombat move");
-    session
-        .play(PhaseAction::Mobilization(MobilizationAction::new(vec![(
-            UnitTypeId::new(INFANTRY),
-            TerritoryId::new(EASTLAND),
-            2,
-        )])))
-        .expect("mobilization");
+    let combat_move = PhaseActionIds::CombatMove(UnitMovement::default());
+    session.play(combat_move.clone()).expect("combat move");
+    session.history.push(combat_move);
+
+    let noncombat_move = PhaseActionIds::NoncombatMove(UnitMovement::default());
+    session.play(noncombat_move.clone()).expect("noncombat move");
+    session.history.push(noncombat_move);
+
+    let mobilization = PhaseActionIds::Mobilization(MobilizationAction::new(vec![(
+        UnitTypeId::new(INFANTRY),
+        TerritoryId::new(EASTLAND),
+        2,
+    )]));
+    session.play(mobilization.clone()).expect("mobilization");
+    session.history.push(mobilization);
 
     println!(
         "After Red turn: power {} phase={:?} Red IPC={} Blue IPC={} history={}",

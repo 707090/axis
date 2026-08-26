@@ -1,15 +1,19 @@
 use crate::ruleset::Ruleset;
 use crate::state::GameState;
-use crate::turn::{NextPhaseError, PhaseAction};
+use crate::turn::{NextPhaseError, PhaseAction, PhaseActionIds};
 
 /// Live match bound to a borrowed ruleset: board state plus an append-only action log.
 ///
 /// The caller owns the [`Ruleset`]; this session only borrows it for the match lifetime.
+///
+/// History is **not** updated by [`Session::play`]. Typical request flow:
+/// decode [`PhaseActionIds`] → resolve to [`PhaseAction`] → `play` → on success, push the
+/// original ids onto [`Session::history`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Session<'a> {
     pub ruleset: &'a Ruleset,
     pub state: GameState,
-    pub history: Vec<PhaseAction>,
+    pub history: Vec<PhaseActionIds>,
 }
 
 impl<'a> Session<'a> {
@@ -26,17 +30,15 @@ impl<'a> Session<'a> {
         }
     }
 
-    /// Apply a phase action and append it to history only on success.
+    /// Apply a phase action. Does not append to [`Session::history`].
     pub fn play(&mut self, action: PhaseAction) -> Result<(), NextPhaseError> {
-        self.state.next_phase(self.ruleset, action.clone())?;
-        self.history.push(action);
-        Ok(())
+        self.state.next_phase(self.ruleset, action)
     }
 
-    /// Rebuild a session by replaying `history` from a fresh ruleset setup.
+    /// Rebuild a session by replaying wire/history ids from a fresh ruleset setup.
     pub fn replay(
         ruleset: &'a Ruleset,
-        history: impl IntoIterator<Item = PhaseAction>,
+        history: impl IntoIterator<Item = PhaseActionIds>,
     ) -> Result<Self, NextPhaseError> {
         Self::replay_with_seed(ruleset, 0, history)
     }
@@ -44,12 +46,15 @@ impl<'a> Session<'a> {
     pub fn replay_with_seed(
         ruleset: &'a Ruleset,
         rng_seed: u64,
-        history: impl IntoIterator<Item = PhaseAction>,
+        history: impl IntoIterator<Item = PhaseActionIds>,
     ) -> Result<Self, NextPhaseError> {
+        let history: Vec<PhaseActionIds> = history.into_iter().collect();
         let mut session = Self::with_seed(ruleset, rng_seed);
-        for entry in history {
-            session.play(entry)?;
+        for entry in &history {
+            // Until Step 3, domain actions are aliases of the id forms.
+            session.play(entry.clone())?;
         }
+        session.history = history;
         Ok(session)
     }
 }
@@ -65,17 +70,23 @@ mod tests {
     const INFANTRY: u16 = 0;
     const EASTLAND: u16 = 0;
 
-    fn red_full_turn() -> Vec<PhaseAction> {
+    fn red_full_turn() -> Vec<PhaseActionIds> {
         vec![
-            PhaseAction::Purchase(PurchaseAction::new(vec![(UnitTypeId::new(INFANTRY), 2)])),
-            PhaseAction::CombatMove(UnitMovement::default()),
-            PhaseAction::NoncombatMove(UnitMovement::default()),
-            PhaseAction::Mobilization(MobilizationAction::new(vec![(
+            PhaseActionIds::Purchase(PurchaseAction::new(vec![(UnitTypeId::new(INFANTRY), 2)])),
+            PhaseActionIds::CombatMove(UnitMovement::default()),
+            PhaseActionIds::NoncombatMove(UnitMovement::default()),
+            PhaseActionIds::Mobilization(MobilizationAction::new(vec![(
                 UnitTypeId::new(INFANTRY),
                 TerritoryId::new(EASTLAND),
                 2,
             )])),
         ]
+    }
+
+    fn play_recorded(session: &mut Session<'_>, ids: PhaseActionIds) -> Result<(), NextPhaseError> {
+        session.play(ids.clone())?;
+        session.history.push(ids);
+        Ok(())
     }
 
     #[test]
@@ -85,7 +96,7 @@ mod tests {
         assert!(session.history.is_empty());
 
         for action in red_full_turn() {
-            session.play(action).unwrap();
+            play_recorded(&mut session, action).unwrap();
         }
 
         assert_eq!(session.history.len(), 4);
@@ -97,9 +108,8 @@ mod tests {
     fn failed_play_does_not_append() {
         let ruleset = Ruleset::example_tiny();
         let mut session = Session::new(&ruleset);
-        let err = session
-            .play(PhaseAction::CombatMove(UnitMovement::default()))
-            .unwrap_err();
+        let ids = PhaseActionIds::CombatMove(UnitMovement::default());
+        let err = play_recorded(&mut session, ids).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {
@@ -117,7 +127,7 @@ mod tests {
         let ruleset = Ruleset::example_tiny();
         let mut live = Session::new(&ruleset);
         for action in red_full_turn() {
-            live.play(action).unwrap();
+            play_recorded(&mut live, action).unwrap();
         }
 
         let rebuilt = Session::replay(&ruleset, live.history.clone()).unwrap();
