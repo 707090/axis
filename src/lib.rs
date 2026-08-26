@@ -1,12 +1,13 @@
 pub mod combat;
+pub mod dto;
 pub mod game;
-pub mod ruleset;
-pub mod setup;
+pub mod stack;
 pub mod state;
 pub mod turn;
 pub mod random;
 
-pub use ruleset::{board, ids, power, territory, unit};
+pub use dto::{board, ids, power, territory, unit};
+pub use dto::ruleset;
 
 pub use board::Board;
 pub use combat::{ActiveBattle, CombatHits};
@@ -16,15 +17,18 @@ pub use power::{Alliance, Power};
 pub use ruleset::{
     CatalogKind, Ruleset, RulesetFile, RulesetLoadError, SetupPlacement, ValidateError,
 };
-pub use setup::{
-    AircraftStack, AircraftStackIds, CarrierStack, CarrierStackIds, GenericStack, GenericStackIds,
-    StackError, StartingSetup, UnitStack, UnitStackIds, UnitStacks, UnitStacksIds,
+pub use stack::{
+    AircraftStack, CarrierStack, GenericStack, StackError, UnitMove, UnitMovement, UnitStack,
+    UnitStacks,
 };
 pub use state::GameState;
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
 pub use turn::{
-    AttackOrder, AttackOrderIds, BattleKind, MobilizationAction, MobilizationActionIds,
-    NextPhaseError, PendingBattle, PhaseAction, PhaseActionIds, PurchaseAction, PurchaseActionIds,
-    TurnPhase, UnitMove, UnitMoveIds, UnitMovement, UnitMovementIds, check_battle_order,
+    AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
+    PurchaseAction, TurnPhase, check_battle_order,
 };
 pub use unit::{CombatStats, HitConstraint, UnitAbility, UnitDomain, Unit};
+pub use dto::{
+    AircraftStackIds, AttackOrderIds, CarrierStackIds, GenericStackIds, MobilizationActionIds,
+    PhaseActionIds, PurchaseActionIds, UnitMoveIds, UnitMovementIds, UnitStackIds, UnitStacksIds,
+};

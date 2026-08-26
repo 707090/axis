@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::power::Power;
 use crate::ruleset::Ruleset;
-use crate::setup::{
+use crate::stack::{
     from_power, not_in_alliance_with, with_ability, UnitStack, UnitStacks,
 };
 use crate::turn::NextPhaseError;

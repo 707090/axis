@@ -1,15 +1,13 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::board::Board;
 use crate::ids::{AllianceId, PowerId, TerritoryId, UnitId};
 use crate::power::{Alliance, Power};
-use crate::setup::{
-    AircraftStack, CarrierStack, GenericStack, StartingSetup, UnitStack, UnitStackIds,
-    UnitStacks, UnitStacksIds,
-};
+use crate::stack::{AircraftStack, CarrierStack, GenericStack, UnitStack, UnitStacks};
 use crate::territory::{Territory, TerritoryKind};
 use crate::unit::{Unit, UnitDomain};
+use crate::dto::stack::{UnitStackIds, UnitStacksIds};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CatalogKind {
@@ -172,19 +170,9 @@ impl From<serde_json::Error> for RulesetLoadError {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Ruleset {
-    pub name: String,
-    pub alliances: Vec<Alliance>,
-    pub powers: Vec<Power>,
-    pub units: Vec<Unit>,
-    pub board: Board,
-    pub setup: StartingSetup,
-}
-
 /// On-disk / wire shape for a ruleset: catalogs, adjacency edges, and starting stacks.
 ///
-/// [`Board`] adjacency is rebuilt from `edges` on load; it is not stored separately.
+/// [`crate::board::Board`] adjacency is rebuilt from `edges` on load; it is not stored separately.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RulesetFile {
     pub name: String,
@@ -215,7 +203,7 @@ impl RulesetFile {
             }
         }
         let mut setup = Vec::new();
-        for (territory, stacks) in &ruleset.setup.stacks {
+        for (territory, stacks) in &ruleset.setup {
             for stack in stacks.iter() {
                 setup.push(SetupPlacement {
                     territory: *territory,
@@ -249,6 +237,16 @@ impl RulesetFile {
                 .map(|placement| (placement.territory, placement.stack)),
         )
     }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Ruleset {
+    pub name: String,
+    pub alliances: Vec<Alliance>,
+    pub powers: Vec<Power>,
+    pub units: Vec<Unit>,
+    pub board: Board,
+    pub setup: BTreeMap<TerritoryId, UnitStacksIds>,
 }
 
 impl Ruleset {
@@ -338,13 +336,18 @@ impl Ruleset {
         );
         errors.extend(edge_errors(territories.len(), &edges));
 
+        let mut setup: BTreeMap<TerritoryId, UnitStacksIds> = BTreeMap::new();
+        for (territory, stack) in stacks {
+            setup.entry(territory.into()).or_default().push(stack);
+        }
+
         let ruleset = Self {
             name: name.into(),
             alliances,
             powers,
             units,
             board: Board::new(territories, edges),
-            setup: StartingSetup::from_placements(stacks),
+            setup,
         };
 
         errors.extend(ruleset.reference_errors());
@@ -574,7 +577,7 @@ impl Ruleset {
             }
         }
 
-        for (territory_id, stacks) in &self.setup.stacks {
+        for (territory_id, stacks) in &self.setup {
             for stack in stacks {
                 if stack.count() == 0 {
                     errors.push(ValidateError::ZeroStackCount {

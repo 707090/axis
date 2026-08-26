@@ -7,16 +7,18 @@ use crate::combat::{
 use crate::ids::{TerritoryId, UnitId};
 use crate::power::Power;
 use crate::ruleset::Ruleset;
-use crate::setup::{
-    from_power, not_in_alliance_with, StackError, UnitStack, UnitStacks, with_ability,
+use crate::stack::{
+    from_power, not_in_alliance_with, StackError, UnitMovement, UnitStack, UnitStacks, with_ability,
     without_ability,
 };
 use crate::territory::{TerritoryKind, TerritoryTrait};
 use crate::turn::{
     AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
-    PhaseActionIds, PurchaseAction, TurnPhase, UnitMoveIds, UnitMovement, check_battle_order,
+    PurchaseAction, TurnPhase, check_battle_order,
 };
 use crate::unit::{Unit, UnitAbility, UnitDomain};
+use crate::dto::stack::UnitMoveIds;
+use crate::dto::turn::PhaseActionIds;
 
 fn stack_kind<'a>(stack: &UnitStack<'a>) -> u8 {
     match stack {
@@ -26,7 +28,7 @@ fn stack_kind<'a>(stack: &UnitStack<'a>) -> u8 {
     }
 }
 
-fn unit_move_ids(ruleset: &Ruleset, unit_move: &crate::turn::UnitMove<'_>) -> UnitMoveIds {
+fn unit_move_ids(ruleset: &Ruleset, unit_move: &crate::stack::UnitMove<'_>) -> UnitMoveIds {
     UnitMoveIds {
         path: unit_move
             .path
@@ -92,7 +94,7 @@ impl<'a> GameState<'a> {
         let mut merged: BTreeMap<(TerritoryId, *const Power, *const Unit, u8), UnitStack<'a>> =
             BTreeMap::new();
         let mut stacks: BTreeMap<TerritoryId, UnitStacks<'a>> = BTreeMap::new();
-        for (territory, territory_stacks) in &ruleset.setup.stacks {
+        for (territory, territory_stacks) in &ruleset.setup {
             let resolved = ruleset
                 .resolve_stacks(territory_stacks)
                 .expect("validated setup");
@@ -154,41 +156,32 @@ impl<'a> GameState<'a> {
             .unwrap_or(0u16)
     }
 
-    pub fn is_hostile(&self, a: &Power, b: &Power) -> bool {
-        a.alliance != b.alliance
-    }
-
     /// Contested territories for the current power, derived from live stacks.
-    pub fn pending_battles(
-        &self,
-        ruleset: &Ruleset,
-    ) -> Result<Vec<PendingBattle>, NextPhaseError> {
+    pub fn pending_battles(&self) -> Vec<PendingBattle> {
         let mut battles = Vec::new();
-        for (territory, _) in ruleset.board.iter() {
-            if !self.is_contested(ruleset, self.current_power, territory)? {
+        for &territory in self.stacks.keys() {
+            if !self.is_contested(territory) {
                 continue;
             }
             battles.push(PendingBattle::new(territory, BattleKind::Regular));
         }
-        Ok(battles)
+        battles
     }
 
     fn is_contested(
         &self,
-        _ruleset: &Ruleset,
-        current: &Power,
         territory: TerritoryId,
-    ) -> Result<bool, NextPhaseError> {
+    ) -> bool {
         let mut has_friendly = false;
         let mut has_hostile = false;
         for stack in self.stacks_in(territory) {
-            if std::ptr::eq(stack.power(), current) {
+            if std::ptr::eq(stack.power(), self.current_power) {
                 has_friendly = true;
-            } else if self.is_hostile(current, stack.power()) {
+            } else if self.current_power.alliance != stack.power().alliance {
                 has_hostile = true;
             }
         }
-        Ok(has_friendly && has_hostile)
+        has_friendly && has_hostile
     }
 
     pub fn next_phase(
@@ -212,7 +205,7 @@ impl<'a> GameState<'a> {
             }
             PhaseAction::CombatMove(movement) => {
                 self.apply_movement(ruleset, &movement)?;
-                if self.pending_battles(ruleset)?.is_empty() {
+                if self.pending_battles().is_empty() {
                     self.phase = TurnPhase::NoncombatMove;
                 } else {
                     self.phase = TurnPhase::CombatSelectBattle;
@@ -220,7 +213,7 @@ impl<'a> GameState<'a> {
             }
             PhaseAction::ResolveCombat(territory) => {
                 let territory_id = ruleset.territory_id(territory);
-                let pending = self.pending_battles(ruleset)?;
+                let pending = self.pending_battles();
                 let chosen = pending
                     .iter()
                     .find(|battle| battle.territory == territory_id)
@@ -671,7 +664,7 @@ impl<'a> GameState<'a> {
 
         self.restore_submerged(territory, submerged)?;
 
-        if self.pending_battles(ruleset)?.is_empty() {
+        if self.pending_battles().is_empty() {
             self.phase = TurnPhase::NoncombatMove;
         } else {
             self.phase = TurnPhase::CombatSelectBattle;
@@ -1045,13 +1038,14 @@ mod tests {
     use crate::ids::{PowerId, TerritoryId, UnitId};
     use crate::power::{Alliance, Power};
     use crate::ruleset::Ruleset;
-    use crate::setup::{UnitStack, UnitStackIds, UnitStacksIds};
+    use crate::stack::UnitStack;
     use crate::territory::{Territory, TerritoryTrait};
-    use crate::turn::{
-        AttackOrderIds, BattleKind, MobilizationActionIds, PendingBattle, PhaseActionIds,
-        PurchaseActionIds, UnitMoveIds, UnitMovementIds,
-    };
+    use crate::turn::{BattleKind, PendingBattle};
     use crate::unit::{CombatStats, HitConstraint, UnitAbility, UnitDomain, Unit};
+    use crate::dto::stack::{UnitMoveIds, UnitMovementIds, UnitStackIds, UnitStacksIds};
+    use crate::dto::turn::{
+        AttackOrderIds, MobilizationActionIds, PhaseActionIds, PurchaseActionIds,
+    };
 
     const AXIS: u16 = 0;
     const ALLIES: u16 = 1;
@@ -1527,7 +1521,7 @@ mod tests {
             .play_ids(&ruleset, PhaseActionIds::CombatMove(UnitMovementIds::default()))
             .unwrap();
         assert_eq!(state.phase, TurnPhase::NoncombatMove);
-        assert!(state.pending_battles(&ruleset).unwrap().is_empty());
+        assert!(state.pending_battles().is_empty());
     }
 
     #[test]
@@ -1542,7 +1536,7 @@ mod tests {
 
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
         assert_eq!(
-            state.pending_battles(&ruleset).unwrap(),
+            state.pending_battles(),
             vec![PendingBattle::new(HOME_A, BattleKind::Regular)]
         );
     }
