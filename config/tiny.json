@@ -1,0 +1,147 @@
+{
+  "name": "tiny",
+  "alliances": [
+    {
+      "name": "Axis"
+    },
+    {
+      "name": "Allies"
+    }
+  ],
+  "powers": [
+    {
+      "name": "Red Empire",
+      "alliance": 0,
+      "starting_ipc": 20
+    },
+    {
+      "name": "Blue Republic",
+      "alliance": 1,
+      "starting_ipc": 18
+    }
+  ],
+  "units": [
+    {
+      "name": "Infantry",
+      "domain": "Land",
+      "stats": {
+        "attack": 1,
+        "defense": 2,
+        "movement": 1,
+        "cost": 3
+      },
+      "hit_constraint": "Any",
+      "abilities": []
+    },
+    {
+      "name": "Fighter",
+      "domain": "Air",
+      "stats": {
+        "attack": 3,
+        "defense": 4,
+        "movement": 4,
+        "cost": 10
+      },
+      "hit_constraint": "NonSubmersible",
+      "abilities": []
+    },
+    {
+      "name": "Transport",
+      "domain": "Sea",
+      "stats": {
+        "attack": 0,
+        "defense": 0,
+        "movement": 2,
+        "cost": 7
+      },
+      "hit_constraint": "Any",
+      "abilities": [
+        {
+          "Transport": {
+            "capacity": 2
+          }
+        }
+      ]
+    }
+  ],
+  "territories": [
+    {
+      "Land": {
+        "name": "Eastland",
+        "ipc_value": 3,
+        "original_owner": 0,
+        "traits": [
+          "VictoryCity",
+          "Capital"
+        ]
+      }
+    },
+    {
+      "Land": {
+        "name": "Westland",
+        "ipc_value": 2,
+        "original_owner": 1,
+        "traits": [
+          "Capital"
+        ]
+      }
+    },
+    {
+      "Sea": {
+        "name": "Narrow Sea"
+      }
+    }
+  ],
+  "edges": [
+    [
+      0,
+      2
+    ],
+    [
+      1,
+      2
+    ]
+  ],
+  "setup": [
+    {
+      "territory": 0,
+      "stack": {
+        "Generic": {
+          "power": 0,
+          "unit": 0,
+          "count": 3
+        }
+      }
+    },
+    {
+      "territory": 0,
+      "stack": {
+        "Generic": {
+          "power": 0,
+          "unit": 1,
+          "count": 1
+        }
+      }
+    },
+    {
+      "territory": 1,
+      "stack": {
+        "Generic": {
+          "power": 1,
+          "unit": 0,
+          "count": 2
+        }
+      }
+    },
+    {
+      "territory": 2,
+      "stack": {
+        "Generic": {
+          "power": 1,
+          "unit": 2,
+          "count": 1
+        }
+      }
+    }
+  ]
+}

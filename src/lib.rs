@@ -13,7 +13,9 @@ pub use combat::{ActiveBattle, CombatHits};
 pub use game::Session;
 pub use ids::{AllianceId, PowerId, TerritoryId, UnitId};
 pub use power::{Alliance, Power};
-pub use ruleset::{CatalogKind, Ruleset, ValidateError};
+pub use ruleset::{
+    CatalogKind, Ruleset, RulesetFile, RulesetLoadError, SetupPlacement, ValidateError,
+};
 pub use setup::{
     AircraftStack, AircraftStackIds, CarrierStack, CarrierStackIds, GenericStack, GenericStackIds,
     StackError, StartingSetup, UnitStack, UnitStackIds, UnitStacks, UnitStacksIds,

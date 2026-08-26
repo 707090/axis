@@ -127,6 +127,51 @@ impl fmt::Display for ValidateError {
 
 impl std::error::Error for ValidateError {}
 
+#[derive(Debug)]
+pub enum RulesetLoadError {
+    Io(std::io::Error),
+    Json(serde_json::Error),
+    Invalid(Vec<ValidateError>),
+}
+
+impl fmt::Display for RulesetLoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RulesetLoadError::Io(err) => write!(f, "failed to read ruleset file: {err}"),
+            RulesetLoadError::Json(err) => write!(f, "failed to parse ruleset JSON: {err}"),
+            RulesetLoadError::Invalid(errors) => {
+                write!(f, "ruleset failed validation ({} errors)", errors.len())?;
+                for err in errors {
+                    write!(f, "\n  - {err}")?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+impl std::error::Error for RulesetLoadError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            RulesetLoadError::Io(err) => Some(err),
+            RulesetLoadError::Json(err) => Some(err),
+            RulesetLoadError::Invalid(_) => None,
+        }
+    }
+}
+
+impl From<std::io::Error> for RulesetLoadError {
+    fn from(err: std::io::Error) -> Self {
+        Self::Io(err)
+    }
+}
+
+impl From<serde_json::Error> for RulesetLoadError {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Json(err)
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Ruleset {
     pub name: String,
@@ -137,7 +182,99 @@ pub struct Ruleset {
     pub setup: StartingSetup,
 }
 
+/// On-disk / wire shape for a ruleset: catalogs, adjacency edges, and starting stacks.
+///
+/// [`Board`] adjacency is rebuilt from `edges` on load; it is not stored separately.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct RulesetFile {
+    pub name: String,
+    pub alliances: Vec<Alliance>,
+    pub powers: Vec<Power>,
+    pub units: Vec<Unit>,
+    pub territories: Vec<Territory>,
+    pub edges: Vec<[u16; 2]>,
+    pub setup: Vec<SetupPlacement>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SetupPlacement {
+    pub territory: TerritoryId,
+    pub stack: UnitStackIds,
+}
+
+impl RulesetFile {
+    pub fn from_ruleset(ruleset: &Ruleset) -> Self {
+        let mut edges = Vec::new();
+        let mut seen = BTreeSet::new();
+        for (a, _) in ruleset.board.iter() {
+            for &b in ruleset.board.neighbors(a) {
+                let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+                if seen.insert((lo, hi)) {
+                    edges.push([lo.get(), hi.get()]);
+                }
+            }
+        }
+        let mut setup = Vec::new();
+        for (territory, stacks) in &ruleset.setup.stacks {
+            for stack in stacks.iter() {
+                setup.push(SetupPlacement {
+                    territory: *territory,
+                    stack: stack.clone(),
+                });
+            }
+        }
+        Self {
+            name: ruleset.name.clone(),
+            alliances: ruleset.alliances.clone(),
+            powers: ruleset.powers.clone(),
+            units: ruleset.units.clone(),
+            territories: ruleset.board.territories.clone(),
+            edges,
+            setup,
+        }
+    }
+
+    pub fn into_ruleset(self) -> Result<Ruleset, Vec<ValidateError>> {
+        Ruleset::from_catalogs(
+            self.name,
+            self.alliances,
+            self.powers,
+            self.units,
+            self.territories,
+            self.edges
+                .into_iter()
+                .map(|[a, b]| (TerritoryId::new(a), TerritoryId::new(b))),
+            self.setup
+                .into_iter()
+                .map(|placement| (placement.territory, placement.stack)),
+        )
+    }
+}
+
 impl Ruleset {
+    pub fn from_json(json: &str) -> Result<Self, RulesetLoadError> {
+        let file: RulesetFile = serde_json::from_str(json)?;
+        file.into_ruleset().map_err(RulesetLoadError::Invalid)
+    }
+
+    pub fn from_json_slice(json: &[u8]) -> Result<Self, RulesetLoadError> {
+        let file: RulesetFile = serde_json::from_slice(json)?;
+        file.into_ruleset().map_err(RulesetLoadError::Invalid)
+    }
+
+    pub fn from_json_path(path: impl AsRef<std::path::Path>) -> Result<Self, RulesetLoadError> {
+        let json = std::fs::read_to_string(path)?;
+        Self::from_json(&json)
+    }
+
+    pub fn to_file(&self) -> RulesetFile {
+        RulesetFile::from_ruleset(self)
+    }
+
+    pub fn to_json_pretty(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_string_pretty(&self.to_file())
+    }
+
     pub fn from_catalogs<E, A, B, P, T>(
         name: impl Into<String>,
         alliances: Vec<Alliance>,
@@ -622,6 +759,40 @@ mod tests {
             panic!("eastland should be land");
         };
         assert!(traits.contains(&TerritoryTrait::VictoryCity));
+    }
+
+    #[test]
+    fn example_tiny_json_roundtrip() {
+        let ruleset = Ruleset::example_tiny();
+        let json = ruleset.to_json_pretty().expect("serialize");
+        let loaded = Ruleset::from_json(&json).expect("deserialize");
+        assert_eq!(loaded, ruleset);
+    }
+
+    #[test]
+    fn loads_aa_1942_config() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
+        let ruleset = Ruleset::from_json_path(&path).expect("load aa_1942");
+        ruleset.validate().expect("aa_1942 should validate");
+        assert_eq!(ruleset.name, "Axis & Allies 1942 Second Edition");
+        assert_eq!(ruleset.powers.len(), 5);
+        assert_eq!(ruleset.units.len(), 12);
+        assert_eq!(ruleset.board.territories.len(), 161);
+        assert_eq!(ruleset.powers[0].name, "Soviet Union");
+        assert_eq!(ruleset.powers[0].starting_ipc, 24);
+        assert!(
+            ruleset
+                .board
+                .iter()
+                .any(|(_, t)| t.name() == "Germany" && t.has_trait(TerritoryTrait::Capital))
+        );
+    }
+
+    #[test]
+    fn loads_tiny_config() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/tiny.json");
+        let loaded = Ruleset::from_json_path(&path).expect("load tiny");
+        assert_eq!(loaded, Ruleset::example_tiny());
     }
 
     #[test]

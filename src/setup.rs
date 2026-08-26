@@ -37,6 +37,7 @@ impl std::error::Error for StackError {}
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct GenericStackIds {
     pub power: PowerId,
     pub unit: UnitId,
@@ -57,7 +58,7 @@ impl GenericStackIds {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CarrierStackIds {
     pub power: PowerId,
     pub unit: UnitId,
@@ -79,6 +80,7 @@ impl CarrierStackIds {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct AircraftStackIds {
     pub stack: GenericStackIds,
     pub fuel: u16,
@@ -98,7 +100,7 @@ impl AircraftStackIds {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum UnitStackIds {
     Generic(GenericStackIds),
     Carrier(CarrierStackIds),
@@ -227,7 +229,8 @@ impl Sub<u16> for &UnitStackIds {
 ///
 /// Every stored [`UnitStackIds`] has a non-zero [`UnitStackIds::count`]. Zero-count stacks are
 /// rejected on insertion and removed when an update would zero them out.
-#[derive(Clone, Debug, Eq, PartialEq, Default)]
+#[derive(Clone, Debug, Eq, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
 pub struct UnitStacksIds {
     inner: Vec<UnitStackIds>,
 }
@@ -396,7 +399,7 @@ impl From<Vec<UnitStackIds>> for UnitStacksIds {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Default)]
+#[derive(Clone, Debug, Eq, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct StartingSetup {
     pub stacks: BTreeMap<TerritoryId, UnitStacksIds>,
 }

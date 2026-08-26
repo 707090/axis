@@ -3,12 +3,14 @@ use std::collections::BTreeSet;
 use crate::ids::PowerId;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum TerritoryKind {
     Land,
     Sea,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum TerritoryTrait {
     VictoryCity,
     Capital,
@@ -16,7 +18,7 @@ pub enum TerritoryTrait {
     Impassable,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Territory {
     Land {
         name: String,

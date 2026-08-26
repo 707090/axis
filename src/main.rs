@@ -1,10 +1,16 @@
+use std::path::PathBuf;
+
 use axis::{
     MobilizationActionIds, PhaseAction, PhaseActionIds, PurchaseActionIds, Ruleset, Session,
     Territory, TerritoryId, UnitMovementIds, UnitId,
 };
 
 fn main() {
-    let ruleset = Ruleset::example_tiny();
+    let config_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
+    let ruleset = Ruleset::from_json_path(&config_path).unwrap_or_else(|err| {
+        panic!("failed to load {}: {err}", config_path.display());
+    });
+
     println!(
         "Loaded ruleset `{}` with {} territories, {} powers, {} unit types",
         ruleset.name,
@@ -12,25 +18,15 @@ fn main() {
         ruleset.powers.len(),
         ruleset.units.len()
     );
-    for (id, territory) in ruleset.board.iter() {
-        let neighbors: Vec<_> = ruleset
-            .board
-            .neighbors(id)
+    println!(
+        "Powers: {}",
+        ruleset
+            .powers
             .iter()
-            .map(|n| n.to_string())
-            .collect();
-        match territory {
-            Territory::Land {
-                name, ipc_value, ..
-            } => println!(
-                "  [{id}] {name} land ipc={ipc_value} neighbors={}",
-                neighbors.join(", ")
-            ),
-            Territory::Sea { name } => {
-                println!("  [{id}] {name} sea neighbors={}", neighbors.join(", "))
-            }
-        }
-    }
+            .map(|p| p.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
 
     let mut session = Session::new(&ruleset);
     println!(
@@ -40,8 +36,14 @@ fn main() {
         session.state.ipc_of(&ruleset, session.state.current_power)
     );
 
+    // Demo turn uses unit/territory ids from the loaded catalog (Infantry=0, Russia capital).
     const INFANTRY: u16 = 0;
-    const EASTLAND: u16 = 0;
+    let russia = ruleset
+        .board
+        .iter()
+        .find(|(_, t)| matches!(t, Territory::Land { name, .. } if name == "Russia"))
+        .map(|(id, _)| id)
+        .expect("Russia territory");
 
     let purchase = PhaseActionIds::Purchase(PurchaseActionIds::new(vec![(
         UnitId::new(INFANTRY),
@@ -73,7 +75,7 @@ fn main() {
 
     let mobilization = PhaseActionIds::Mobilization(MobilizationActionIds::new(vec![(
         UnitId::new(INFANTRY),
-        TerritoryId::new(EASTLAND),
+        TerritoryId::new(russia.get()),
         2,
     )]));
     session
@@ -82,27 +84,19 @@ fn main() {
     session.history.push(mobilization);
 
     println!(
-        "After Red turn: power {} phase={:?} Red IPC={} Blue IPC={} history={}",
+        "After {} turn: power {} phase={:?} history={}",
+        ruleset.powers[0].name,
         session.state.current_power.name,
         session.state.phase,
-        session.state.ipc_of(&ruleset, &session.ruleset.powers[0]),
-        session.state.ipc_of(&ruleset, &session.ruleset.powers[1]),
         session.history.len()
     );
-    for (id, territory) in session.ruleset.board.iter() {
-        let owner = session
-            .state
-            .owner(id)
-            .map(|p| p.name.as_str())
-            .unwrap_or("-");
-        println!("  [{}] {} owner={}", id, territory.name(), owner);
-        for stack in session.state.stacks_in(id) {
-            println!(
-                "    {} x{} (power {})",
-                stack.unit().name,
-                stack.count(),
-                stack.power().name
-            );
-        }
-    }
+    println!(
+        "IPC: {}",
+        ruleset
+            .powers
+            .iter()
+            .map(|p| format!("{}={}", p.name, session.state.ipc_of(&ruleset, p)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
 }
