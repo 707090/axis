@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::power::Power;
 use crate::ruleset::Ruleset;
-use crate::setup::{UnitStack, UnitStacks};
+use crate::setup::{from_power, not_in_alliance_with, with_ability, UnitStack, UnitStacks};
 use crate::turn::NextPhaseError;
 use crate::unit::{HitConstraint, UnitAbility, Unit, UnitDomain};
 
@@ -50,29 +50,22 @@ impl<'a> ActiveBattle<'a> {
     }
 }
 
-pub fn side_has_asw<'a>(
-    stacks: &[UnitStack<'a>],
-    is_attacker_side: bool,
-    attacker: &Power,
-) -> bool {
-    for stack in stacks {
-        let on_attacker = std::ptr::eq(stack.power(), attacker);
-        if on_attacker != is_attacker_side {
-            continue;
-        }
-        if stack.unit().abilities.contains(&UnitAbility::AntiSubmarine) {
-            return true;
-        }
-    }
-    false
-}
-
 pub fn enemy_has_asw<'a>(
     stacks: &[UnitStack<'a>],
     for_attacker_side: bool,
     attacker: &Power,
 ) -> bool {
-    side_has_asw(stacks, !for_attacker_side, attacker)
+    if for_attacker_side {
+        stacks
+            .iter()
+            .filter(|s| not_in_alliance_with(attacker)(s))
+            .any(|s| with_ability(UnitAbility::AntiSubmarine)(s))
+    } else {
+        stacks
+            .iter()
+            .filter(|s| from_power(attacker)(s))
+            .any(|s| with_ability(UnitAbility::AntiSubmarine)(s))
+    }
 }
 
 /// Eligible submersible counts for the attacker, keyed by unit type.
@@ -126,39 +119,8 @@ pub fn eligible_defender_submerge<'a>(
     Ok(out)
 }
 
-fn rolls_in_first_strike(unit: &Unit) -> bool {
-    unit.abilities.contains(&UnitAbility::FirstStrike)
-}
-
-fn rolls_in_general(unit: &Unit) -> bool {
-    !unit.abilities.contains(&UnitAbility::FirstStrike)
-        && !unit.abilities.contains(&UnitAbility::AntiAircraft)
-}
-
 fn is_aaa(unit: &Unit) -> bool {
     unit.abilities.contains(&UnitAbility::AntiAircraft)
-}
-
-/// Stacks whose unit types roll during the first-strike phase.
-pub fn first_strike_stacks<'a>(stacks: &[UnitStack<'a>]) -> UnitStacks<'a> {
-    let mut out = UnitStacks::new();
-    for stack in stacks {
-        if rolls_in_first_strike(stack.unit()) {
-            out.push(stack.clone());
-        }
-    }
-    out
-}
-
-/// Stacks whose unit types roll during general combat (excludes FirstStrike and AAA).
-pub fn general_combat_stacks<'a>(stacks: &[UnitStack<'a>]) -> UnitStacks<'a> {
-    let mut out = UnitStacks::new();
-    for stack in stacks {
-        if rolls_in_general(stack.unit()) {
-            out.push(stack.clone());
-        }
-    }
-    out
 }
 
 /// True when defending AAA can fire: round 1, AAA present, and attacking air present.

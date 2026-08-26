@@ -1,21 +1,23 @@
 use std::collections::BTreeMap;
 
 use crate::combat::{
-    aaa_can_fire, first_strike_stacks, general_combat_stacks, roll_aaa, ActiveBattle,
-    eligible_attacker_submerge, eligible_defender_submerge, BattleSide, roll_side, side_has_asw,
-    side_has_participating, validate_attacker_casualties, validate_attacker_submerge,
-    validate_defender_casualties, validate_defender_submerge,
+    aaa_can_fire, roll_aaa, ActiveBattle, eligible_attacker_submerge, eligible_defender_submerge,
+    BattleSide, roll_side, side_has_participating, validate_attacker_casualties,
+    validate_attacker_submerge, validate_defender_casualties, validate_defender_submerge,
 };
 use crate::ids::{TerritoryId, UnitId};
 use crate::power::Power;
 use crate::ruleset::Ruleset;
-use crate::setup::{StackError, UnitStack, UnitStacks};
+use crate::setup::{
+    from_power, not_in_alliance_with, StackError, UnitStack, UnitStacks, with_ability,
+    without_ability,
+};
 use crate::territory::{TerritoryKind, TerritoryTrait};
 use crate::turn::{
     AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
     PhaseActionIds, PurchaseAction, TurnPhase, UnitMoveIds, UnitMovement, check_battle_order,
 };
-use crate::unit::{Unit, UnitDomain};
+use crate::unit::{Unit, UnitAbility, UnitDomain};
 
 fn stack_kind<'a>(stack: &UnitStack<'a>) -> u8 {
     match stack {
@@ -442,9 +444,19 @@ impl<'a> GameState<'a> {
             .clone()
             .ok_or(NextPhaseError::NoActiveBattle)?;
         let territory_stacks = self.stacks_in(battle.territory);
-        let rolling = first_strike_stacks(territory_stacks);
-        let attacker_has_asw = side_has_asw(territory_stacks, true, self.current_power);
-        let defender_has_asw = side_has_asw(territory_stacks, false, self.current_power);
+        let rolling: Vec<_> = territory_stacks
+            .iter()
+            .cloned()
+            .filter(with_ability(UnitAbility::FirstStrike))
+            .collect();
+        let attacker_has_asw = territory_stacks
+            .iter()
+            .filter(|s| from_power(self.current_power)(s))
+            .any(|s| with_ability(UnitAbility::AntiSubmarine)(s));
+        let defender_has_asw = territory_stacks
+            .iter()
+            .filter(|s| not_in_alliance_with(self.current_power)(s))
+            .any(|s| with_ability(UnitAbility::AntiSubmarine)(s));
         let attacker_hits = roll_side(
             &rolling,
             &mut self.rng_seed,
@@ -509,9 +521,19 @@ impl<'a> GameState<'a> {
             .clone()
             .ok_or(NextPhaseError::NoActiveBattle)?;
         let territory_stacks = self.stacks_in(battle.territory);
-        let rolling = general_combat_stacks(territory_stacks);
-        let attacker_has_asw = side_has_asw(territory_stacks, true, self.current_power);
-        let defender_has_asw = side_has_asw(territory_stacks, false, self.current_power);
+        let rolling: Vec<_> = territory_stacks
+            .iter()
+            .cloned()
+            .filter(without_ability(UnitAbility::FirstStrike))
+            .collect();
+        let attacker_has_asw = territory_stacks
+            .iter()
+            .filter(|s| from_power(self.current_power)(s))
+            .any(|s| with_ability(UnitAbility::AntiSubmarine)(s));
+        let defender_has_asw = territory_stacks
+            .iter()
+            .filter(|s| not_in_alliance_with(self.current_power)(s))
+            .any(|s| with_ability(UnitAbility::AntiSubmarine)(s));
         let attacker_hits = roll_side(
             &rolling,
             &mut self.rng_seed,

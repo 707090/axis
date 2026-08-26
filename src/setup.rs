@@ -4,7 +4,7 @@ use std::ops::{Add, Deref, Sub};
 
 use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::power::Power;
-use crate::unit::Unit;
+use crate::unit::{Unit, UnitAbility};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StackError {
@@ -623,6 +623,36 @@ impl<'a> UnitStacks<'a> {
         }
         self.inner.push(incoming);
     }
+}
+
+/// Predicate: stack unit has the given ability.
+pub fn with_ability(ability: UnitAbility) -> impl Fn(&UnitStack<'_>) -> bool {
+    move |stack| stack.unit().abilities.contains(&ability)
+}
+
+/// Predicate: stack unit lacks the given ability.
+pub fn without_ability(ability: UnitAbility) -> impl Fn(&UnitStack<'_>) -> bool {
+    move |stack| !stack.unit().abilities.contains(&ability)
+}
+
+/// Predicate: stack belongs to the given power.
+pub fn from_power<'p>(power: &'p Power) -> impl Fn(&UnitStack<'_>) -> bool + 'p {
+    move |stack| std::ptr::eq(stack.power(), power)
+}
+
+/// Predicate: stack does not belong to the given power.
+pub fn not_from_power<'p>(power: &'p Power) -> impl Fn(&UnitStack<'_>) -> bool + 'p {
+    move |stack| !std::ptr::eq(stack.power(), power)
+}
+
+/// Predicate: stack's power shares an alliance with the given power.
+pub fn in_alliance_with<'p>(power: &'p Power) -> impl Fn(&UnitStack<'_>) -> bool + 'p {
+    move |stack| stack.power().alliance == power.alliance
+}
+
+/// Predicate: stack's power is hostile to the given power.
+pub fn not_in_alliance_with<'p>(power: &'p Power) -> impl Fn(&UnitStack<'_>) -> bool + 'p {
+    move |stack| stack.power().alliance != power.alliance
 }
 
 impl<'a> Deref for UnitStacks<'a> {
