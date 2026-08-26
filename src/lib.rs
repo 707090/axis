@@ -4,6 +4,7 @@ pub mod ruleset;
 pub mod setup;
 pub mod state;
 pub mod turn;
+pub mod random;
 
 pub use ruleset::{board, ids, power, territory, unit};
 

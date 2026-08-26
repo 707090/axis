@@ -7,6 +7,8 @@ use crate::setup::{UnitStack, UnitStacks};
 use crate::turn::NextPhaseError;
 use crate::unit::{HitConstraint, UnitAbility, Unit, UnitDomain};
 
+use crate::random::roll_d6;
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CombatHits {
     pub by_constraint: BTreeMap<HitConstraint, u16>,
@@ -46,18 +48,6 @@ impl<'a> ActiveBattle<'a> {
             submerged: UnitStacks::new(),
         }
     }
-}
-
-/// Deterministic LCG; advances `seed` and returns the next u32.
-pub fn next_u32(seed: &mut u64) -> u32 {
-    *seed = seed
-        .wrapping_mul(6364136223846793005)
-        .wrapping_add(1);
-    (*seed >> 32) as u32
-}
-
-pub fn roll_d6(seed: &mut u64) -> u8 {
-    (next_u32(seed) % 6) as u8 + 1
 }
 
 pub fn side_has_asw<'a>(
