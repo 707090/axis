@@ -46,5 +46,5 @@ macro_rules! int_id {
 
 int_id!(AllianceId);
 int_id!(PowerId);
-int_id!(UnitTypeId);
+int_id!(UnitId);
 int_id!(TerritoryId);

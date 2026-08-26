@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::{Add, Deref, Sub};
 
-use crate::ids::{PowerId, TerritoryId, UnitTypeId};
+use crate::ids::{PowerId, TerritoryId, UnitId};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StackError {
@@ -33,19 +33,19 @@ impl std::error::Error for StackError {}
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct GenericStack {
     pub power: PowerId,
-    pub unit_type: UnitTypeId,
+    pub unit: UnitId,
     pub count: u16,
 }
 
 impl GenericStack {
     pub fn new(
         power: impl Into<PowerId>,
-        unit_type: impl Into<UnitTypeId>,
+        unit: impl Into<UnitId>,
         count: u16,
     ) -> Self {
         Self {
             power: power.into(),
-            unit_type: unit_type.into(),
+            unit: unit.into(),
             count,
         }
     }
@@ -54,19 +54,19 @@ impl GenericStack {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CarrierStack {
     pub power: PowerId,
-    pub unit_type: UnitTypeId,
+    pub unit: UnitId,
     pub cargo: UnitStacks,
 }
 
 impl CarrierStack {
     pub fn new(
         power: impl Into<PowerId>,
-        unit_type: impl Into<UnitTypeId>,
+        unit: impl Into<UnitId>,
         cargo: UnitStacks,
     ) -> Self {
         Self {
             power: power.into(),
-            unit_type: unit_type.into(),
+            unit: unit.into(),
             cargo,
         }
     }
@@ -81,12 +81,12 @@ pub struct AircraftStack {
 impl AircraftStack {
     pub fn new(
         power: impl Into<PowerId>,
-        unit_type: impl Into<UnitTypeId>,
+        unit: impl Into<UnitId>,
         count: u16,
         fuel: u16,
     ) -> Self {
         Self {
-            stack: GenericStack::new(power, unit_type, count),
+            stack: GenericStack::new(power, unit, count),
             fuel,
         }
     }
@@ -102,27 +102,27 @@ pub enum UnitStack {
 impl UnitStack {
     pub fn new(
         power: impl Into<PowerId>,
-        unit_type: impl Into<UnitTypeId>,
+        unit: impl Into<UnitId>,
         count: u16,
     ) -> Self {
-        Self::Generic(GenericStack::new(power, unit_type, count))
+        Self::Generic(GenericStack::new(power, unit, count))
     }
 
     pub fn carrier(
         power: impl Into<PowerId>,
-        unit_type: impl Into<UnitTypeId>,
+        unit: impl Into<UnitId>,
         cargo: UnitStacks,
     ) -> Self {
-        Self::Carrier(CarrierStack::new(power, unit_type, cargo))
+        Self::Carrier(CarrierStack::new(power, unit, cargo))
     }
 
     pub fn aircraft(
         power: impl Into<PowerId>,
-        unit_type: impl Into<UnitTypeId>,
+        unit: impl Into<UnitId>,
         count: u16,
         fuel: u16,
     ) -> Self {
-        Self::Aircraft(AircraftStack::new(power, unit_type, count, fuel))
+        Self::Aircraft(AircraftStack::new(power, unit, count, fuel))
     }
 
     pub fn power(&self) -> PowerId {
@@ -133,11 +133,11 @@ impl UnitStack {
         }
     }
 
-    pub fn unit_type(&self) -> UnitTypeId {
+    pub fn unit(&self) -> UnitId {
         match self {
-            Self::Generic(stack) => stack.unit_type,
-            Self::Carrier(stack) => stack.unit_type,
-            Self::Aircraft(stack) => stack.stack.unit_type,
+            Self::Generic(stack) => stack.unit,
+            Self::Carrier(stack) => stack.unit,
+            Self::Aircraft(stack) => stack.stack.unit,
         }
     }
 
@@ -153,20 +153,20 @@ impl UnitStack {
     fn same_identity(&self, other: &Self) -> bool {
         std::mem::discriminant(self) == std::mem::discriminant(other)
             && self.power() == other.power()
-            && self.unit_type() == other.unit_type()
+            && self.unit() == other.unit()
     }
 
     fn with_count(&self, count: u16) -> Result<Self, StackError> {
         match self {
             Self::Generic(stack) => Ok(Self::Generic(GenericStack {
                 power: stack.power,
-                unit_type: stack.unit_type,
+                unit: stack.unit,
                 count,
             })),
             Self::Aircraft(stack) => Ok(Self::Aircraft(AircraftStack {
                 stack: GenericStack {
                     power: stack.stack.power,
-                    unit_type: stack.stack.unit_type,
+                    unit: stack.stack.unit,
                     count,
                 },
                 fuel: stack.fuel,

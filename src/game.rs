@@ -7,7 +7,7 @@ use crate::turn::{NextPhaseError, PhaseAction, PhaseActionIds};
 /// The caller owns the [`Ruleset`]; this session only borrows it for the match lifetime.
 ///
 /// History is **not** updated by [`Session::play`]. Typical request flow:
-/// decode [`PhaseActionIds`] → resolve to [`PhaseAction`] → `play` → on success, push the
+/// decode [`PhaseActionIds`] → [`PhaseAction::resolve`] → `play` → on success, push the
 /// original ids onto [`Session::history`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Session<'a> {
@@ -30,8 +30,8 @@ impl<'a> Session<'a> {
         }
     }
 
-    /// Apply a phase action. Does not append to [`Session::history`].
-    pub fn play(&mut self, action: PhaseAction) -> Result<(), NextPhaseError> {
+    /// Apply a resolved phase action. Does not append to [`Session::history`].
+    pub fn play(&mut self, action: PhaseAction<'a>) -> Result<(), NextPhaseError> {
         self.state.next_phase(self.ruleset, action)
     }
 
@@ -51,8 +51,8 @@ impl<'a> Session<'a> {
         let history: Vec<PhaseActionIds> = history.into_iter().collect();
         let mut session = Self::with_seed(ruleset, rng_seed);
         for entry in &history {
-            // Until Step 3, domain actions are aliases of the id forms.
-            session.play(entry.clone())?;
+            let action = PhaseAction::resolve(ruleset, entry)?;
+            session.play(action)?;
         }
         session.history = history;
         Ok(session)
@@ -62,8 +62,10 @@ impl<'a> Session<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::{PowerId, TerritoryId, UnitTypeId};
-    use crate::turn::{MobilizationAction, PurchaseAction, TurnPhase, UnitMovement};
+    use crate::ids::{PowerId, TerritoryId, UnitId};
+    use crate::turn::{
+        MobilizationActionIds, PurchaseActionIds, TurnPhase, UnitMovementIds,
+    };
 
     const RED: u16 = 0;
     const BLUE: u16 = 1;
@@ -72,11 +74,14 @@ mod tests {
 
     fn red_full_turn() -> Vec<PhaseActionIds> {
         vec![
-            PhaseActionIds::Purchase(PurchaseAction::new(vec![(UnitTypeId::new(INFANTRY), 2)])),
-            PhaseActionIds::CombatMove(UnitMovement::default()),
-            PhaseActionIds::NoncombatMove(UnitMovement::default()),
-            PhaseActionIds::Mobilization(MobilizationAction::new(vec![(
-                UnitTypeId::new(INFANTRY),
+            PhaseActionIds::Purchase(PurchaseActionIds::new(vec![(
+                UnitId::new(INFANTRY),
+                2,
+            )])),
+            PhaseActionIds::CombatMove(UnitMovementIds::default()),
+            PhaseActionIds::NoncombatMove(UnitMovementIds::default()),
+            PhaseActionIds::Mobilization(MobilizationActionIds::new(vec![(
+                UnitId::new(INFANTRY),
                 TerritoryId::new(EASTLAND),
                 2,
             )])),
@@ -84,7 +89,8 @@ mod tests {
     }
 
     fn play_recorded(session: &mut Session<'_>, ids: PhaseActionIds) -> Result<(), NextPhaseError> {
-        session.play(ids.clone())?;
+        let action = PhaseAction::resolve(session.ruleset, &ids)?;
+        session.play(action)?;
         session.history.push(ids);
         Ok(())
     }
@@ -108,7 +114,7 @@ mod tests {
     fn failed_play_does_not_append() {
         let ruleset = Ruleset::example_tiny();
         let mut session = Session::new(&ruleset);
-        let ids = PhaseActionIds::CombatMove(UnitMovement::default());
+        let ids = PhaseActionIds::CombatMove(UnitMovementIds::default());
         let err = play_recorded(&mut session, ids).unwrap_err();
         assert_eq!(
             err,

@@ -2,17 +2,17 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use crate::board::Board;
-use crate::ids::{AllianceId, PowerId, TerritoryId, UnitTypeId};
+use crate::ids::{AllianceId, PowerId, TerritoryId, UnitId};
 use crate::power::{Alliance, Power};
 use crate::setup::{StartingSetup, UnitStack};
 use crate::territory::{Territory, TerritoryKind};
-use crate::unit::{UnitDomain, UnitType, domain_allowed_on};
+use crate::unit::{UnitDomain, Unit, domain_allowed_on};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CatalogKind {
     Alliance,
     Power,
-    UnitType,
+    Unit,
     Territory,
 }
 
@@ -21,7 +21,7 @@ impl fmt::Display for CatalogKind {
         let label = match self {
             CatalogKind::Alliance => "alliance",
             CatalogKind::Power => "power",
-            CatalogKind::UnitType => "unit type",
+            CatalogKind::Unit => "unit",
             CatalogKind::Territory => "territory",
         };
         f.write_str(label)
@@ -48,14 +48,14 @@ pub enum ValidateError {
     },
     UnknownTerritory(TerritoryId),
     UnknownPower(PowerId),
-    UnknownUnitType(UnitTypeId),
+    UnknownUnit(UnitId),
     SelfAdjacency(TerritoryId),
     DuplicateConnection {
         a: TerritoryId,
         b: TerritoryId,
     },
     DomainMismatch {
-        unit_type: UnitTypeId,
+        unit: UnitId,
         domain: UnitDomain,
         territory: TerritoryId,
         kind: TerritoryKind,
@@ -92,7 +92,7 @@ impl fmt::Display for ValidateError {
                 write!(f, "unknown territory `{id}`")
             }
             ValidateError::UnknownPower(id) => write!(f, "unknown power `{id}`"),
-            ValidateError::UnknownUnitType(id) => write!(f, "unknown unit type `{id}`"),
+            ValidateError::UnknownUnit(id) => write!(f, "unknown unit type `{id}`"),
             ValidateError::SelfAdjacency(id) => {
                 write!(f, "territory `{id}` cannot be adjacent to itself")
             }
@@ -100,21 +100,21 @@ impl fmt::Display for ValidateError {
                 write!(f, "duplicate connection between `{a}` and `{b}`")
             }
             ValidateError::DomainMismatch {
-                unit_type,
+                unit,
                 domain,
                 territory,
                 kind,
             } => {
                 write!(
                     f,
-                    "{domain:?} unit `{unit_type}` cannot be placed on {kind:?} territory `{territory}`"
+                    "{domain:?} unit `{unit}` cannot be placed on {kind:?} territory `{territory}`"
                 )
             }
             ValidateError::ZeroStackCount { territory, stack } => {
                 write!(
                     f,
                     "stack of `{}` for `{}` in `{territory}` has count 0",
-                    stack.unit_type(),
+                    stack.unit(),
                     stack.power(),
                 )
             }
@@ -129,7 +129,7 @@ pub struct Ruleset {
     pub name: String,
     pub alliances: Vec<Alliance>,
     pub powers: Vec<Power>,
-    pub unit_types: Vec<UnitType>,
+    pub units: Vec<Unit>,
     pub board: Board,
     pub setup: StartingSetup,
 }
@@ -139,7 +139,7 @@ impl Ruleset {
         name: impl Into<String>,
         alliances: Vec<Alliance>,
         powers: Vec<Power>,
-        unit_types: Vec<UnitType>,
+        units: Vec<Unit>,
         territories: Vec<Territory>,
         edges: E,
         stacks: P,
@@ -166,9 +166,9 @@ impl Ruleset {
                 kind: CatalogKind::Power,
             });
         }
-        if unit_types.is_empty() {
+        if units.is_empty() {
             errors.push(ValidateError::NoValues {
-                kind: CatalogKind::UnitType,
+                kind: CatalogKind::Unit,
             });
         }
         if territories.is_empty() {
@@ -187,8 +187,8 @@ impl Ruleset {
             &mut errors,
         );
         check_unique_names(
-            CatalogKind::UnitType,
-            unit_types.iter().map(|unit| unit.name.as_str()),
+            CatalogKind::Unit,
+            units.iter().map(|unit| unit.name.as_str()),
             &mut errors,
         );
         check_unique_names(
@@ -202,7 +202,7 @@ impl Ruleset {
             name: name.into(),
             alliances,
             powers,
-            unit_types,
+            units,
             board: Board::new(territories, edges),
             setup: StartingSetup::from_placements(stacks),
         };
@@ -227,9 +227,9 @@ impl Ruleset {
                 kind: CatalogKind::Power,
             });
         }
-        if self.unit_types.is_empty() {
+        if self.units.is_empty() {
             errors.push(ValidateError::NoValues {
-                kind: CatalogKind::UnitType,
+                kind: CatalogKind::Unit,
             });
         }
         if self.board.territories.is_empty() {
@@ -248,8 +248,8 @@ impl Ruleset {
             &mut errors,
         );
         check_unique_names(
-            CatalogKind::UnitType,
-            self.unit_types.iter().map(|unit| unit.name.as_str()),
+            CatalogKind::Unit,
+            self.units.iter().map(|unit| unit.name.as_str()),
             &mut errors,
         );
         check_unique_names(
@@ -279,11 +279,11 @@ impl Ruleset {
             .map(|(index, power)| (PowerId::from_index(index), power))
     }
 
-    pub fn iter_unit_types(&self) -> impl Iterator<Item = (UnitTypeId, &UnitType)> {
-        self.unit_types
+    pub fn iter_units(&self) -> impl Iterator<Item = (UnitId, &Unit)> {
+        self.units
             .iter()
             .enumerate()
-            .map(|(index, unit)| (UnitTypeId::from_index(index), unit))
+            .map(|(index, unit)| (UnitId::from_index(index), unit))
     }
 
     pub fn alliance(&self, id: AllianceId) -> Result<&Alliance, ValidateError> {
@@ -298,16 +298,35 @@ impl Ruleset {
             .ok_or(ValidateError::UnknownPower(id))
     }
 
-    pub fn unit_type(&self, id: UnitTypeId) -> Result<&UnitType, ValidateError> {
-        self.unit_types
+    pub fn unit(&self, id: UnitId) -> Result<&Unit, ValidateError> {
+        self.units
             .get(id.as_usize())
-            .ok_or(ValidateError::UnknownUnitType(id))
+            .ok_or(ValidateError::UnknownUnit(id))
     }
 
     pub fn territory(&self, id: TerritoryId) -> Result<&Territory, ValidateError> {
         self.board
             .territory(id)
             .ok_or(ValidateError::UnknownTerritory(id))
+    }
+
+    /// Recover the catalog id for a territory borrowed from this ruleset.
+    pub fn territory_id(&self, territory: &Territory) -> TerritoryId {
+        self.board
+            .territories
+            .iter()
+            .position(|entry| std::ptr::eq(entry, territory))
+            .map(TerritoryId::from_index)
+            .expect("territory reference is not from this ruleset")
+    }
+
+    /// Recover the catalog id for a unit type borrowed from this ruleset.
+    pub fn unit_id(&self, unit: &Unit) -> UnitId {
+        self.units
+            .iter()
+            .position(|entry| std::ptr::eq(entry, unit))
+            .map(UnitId::from_index)
+            .expect("unit reference is not from this ruleset")
     }
 
     fn has_alliance(&self, id: AllianceId) -> bool {
@@ -352,8 +371,8 @@ impl Ruleset {
                 if !self.has_power(stack.power()) {
                     errors.push(ValidateError::UnknownPower(stack.power()));
                 }
-                let Ok(unit) = self.unit_type(stack.unit_type()) else {
-                    errors.push(ValidateError::UnknownUnitType(stack.unit_type()));
+                let Ok(unit) = self.unit(stack.unit()) else {
+                    errors.push(ValidateError::UnknownUnit(stack.unit()));
                     continue;
                 };
                 let Ok(territory) = self.territory(*territory_id) else {
@@ -362,7 +381,7 @@ impl Ruleset {
                 };
                 if !domain_allowed_on(unit.domain, territory.kind()) {
                     errors.push(ValidateError::DomainMismatch {
-                        unit_type: stack.unit_type(),
+                        unit: stack.unit(),
                         domain: unit.domain,
                         territory: *territory_id,
                         kind: territory.kind(),
@@ -398,21 +417,21 @@ impl Ruleset {
                 Power::new("Blue Republic", ALLIES, 18),
             ],
             vec![
-                UnitType::new(
+                Unit::new(
                     "Infantry",
                     UnitDomain::Land,
                     CombatStats::new(1, 2, 1, 3),
                     HitConstraint::Any,
                     [],
                 ),
-                UnitType::new(
+                Unit::new(
                     "Fighter",
                     UnitDomain::Air,
                     CombatStats::new(3, 4, 4, 10),
                     HitConstraint::NonSubmersible,
                     [],
                 ),
-                UnitType::new(
+                Unit::new(
                     "Transport",
                     UnitDomain::Sea,
                     CombatStats::new(0, 0, 2, 7),
@@ -491,8 +510,8 @@ mod tests {
     const HOME: u16 = 0;
     const SEA: u16 = 1;
 
-    fn infantry() -> UnitType {
-        UnitType::new(
+    fn infantry() -> Unit {
+        Unit::new(
             "Infantry",
             UnitDomain::Land,
             CombatStats::new(1, 2, 1, 3),
@@ -501,8 +520,8 @@ mod tests {
         )
     }
 
-    fn transport() -> UnitType {
-        UnitType::new(
+    fn transport() -> Unit {
+        Unit::new(
             "Transport",
             UnitDomain::Sea,
             CombatStats::new(0, 0, 2, 7),
@@ -511,8 +530,8 @@ mod tests {
         )
     }
 
-    fn fighter() -> UnitType {
-        UnitType::new(
+    fn fighter() -> Unit {
+        Unit::new(
             "Fighter",
             UnitDomain::Air,
             CombatStats::new(3, 4, 4, 10),
@@ -720,7 +739,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|e| matches!(e, ValidateError::UnknownUnitType(_)))
+                .any(|e| matches!(e, ValidateError::UnknownUnit(_)))
         );
         assert!(
             errors

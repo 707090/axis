@@ -1,6 +1,6 @@
 use axis::{
-    MobilizationAction, PhaseActionIds, PowerId, PurchaseAction, Ruleset, Session, Territory,
-    TerritoryId, UnitMovement, UnitTypeId,
+    MobilizationActionIds, PhaseAction, PhaseActionIds, PowerId, PurchaseActionIds, Ruleset,
+    Session, Territory, TerritoryId, UnitMovementIds, UnitId,
 };
 
 fn main() {
@@ -10,7 +10,7 @@ fn main() {
         ruleset.name,
         ruleset.board.territories.len(),
         ruleset.powers.len(),
-        ruleset.unit_types.len()
+        ruleset.units.len()
     );
     for (id, territory) in ruleset.board.iter() {
         let neighbors: Vec<_> = ruleset
@@ -43,12 +43,13 @@ fn main() {
     const INFANTRY: u16 = 0;
     const EASTLAND: u16 = 0;
 
-    // Decode ids → play (resolve is identity until Step 3) → record wire form on success.
-    let purchase = PhaseActionIds::Purchase(PurchaseAction::new(vec![(
-        UnitTypeId::new(INFANTRY),
+    let purchase = PhaseActionIds::Purchase(PurchaseActionIds::new(vec![(
+        UnitId::new(INFANTRY),
         2,
     )]));
-    session.play(purchase.clone()).expect("purchase");
+    session
+        .play(PhaseAction::resolve(&ruleset, &purchase).expect("resolve purchase"))
+        .expect("purchase");
     session.history.push(purchase);
     println!(
         "After purchase: phase={:?} IPC={} pending={:?} history={}",
@@ -58,20 +59,26 @@ fn main() {
         session.history.len()
     );
 
-    let combat_move = PhaseActionIds::CombatMove(UnitMovement::default());
-    session.play(combat_move.clone()).expect("combat move");
+    let combat_move = PhaseActionIds::CombatMove(UnitMovementIds::default());
+    session
+        .play(PhaseAction::resolve(&ruleset, &combat_move).expect("resolve combat move"))
+        .expect("combat move");
     session.history.push(combat_move);
 
-    let noncombat_move = PhaseActionIds::NoncombatMove(UnitMovement::default());
-    session.play(noncombat_move.clone()).expect("noncombat move");
+    let noncombat_move = PhaseActionIds::NoncombatMove(UnitMovementIds::default());
+    session
+        .play(PhaseAction::resolve(&ruleset, &noncombat_move).expect("resolve noncombat move"))
+        .expect("noncombat move");
     session.history.push(noncombat_move);
 
-    let mobilization = PhaseActionIds::Mobilization(MobilizationAction::new(vec![(
-        UnitTypeId::new(INFANTRY),
+    let mobilization = PhaseActionIds::Mobilization(MobilizationActionIds::new(vec![(
+        UnitId::new(INFANTRY),
         TerritoryId::new(EASTLAND),
         2,
     )]));
-    session.play(mobilization.clone()).expect("mobilization");
+    session
+        .play(PhaseAction::resolve(&ruleset, &mobilization).expect("resolve mobilization"))
+        .expect("mobilization");
     session.history.push(mobilization);
 
     println!(
@@ -90,7 +97,7 @@ fn main() {
             .unwrap_or_else(|| "-".into());
         println!("  [{}] {} owner={}", id, territory.name(), owner);
         for stack in session.state.stacks_in(id) {
-            let unit = &session.ruleset.unit_types[stack.unit_type().as_usize()];
+            let unit = &session.ruleset.units[stack.unit().as_usize()];
             println!(
                 "    {} x{} (power {})",
                 unit.name,

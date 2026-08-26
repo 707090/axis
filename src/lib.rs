@@ -13,7 +13,7 @@ pub mod unit;
 pub use board::Board;
 pub use combat::{ActiveBattle, CombatHits};
 pub use game::Session;
-pub use ids::{AllianceId, PowerId, TerritoryId, UnitTypeId};
+pub use ids::{AllianceId, PowerId, TerritoryId, UnitId};
 pub use power::{Alliance, Power};
 pub use ruleset::{CatalogKind, Ruleset, ValidateError};
 pub use setup::{
@@ -26,4 +26,4 @@ pub use turn::{
     NextPhaseError, PendingBattle, PhaseAction, PhaseActionIds, PurchaseAction, PurchaseActionIds,
     TurnPhase, UnitMove, UnitMoveIds, UnitMovement, UnitMovementIds, check_battle_order,
 };
-pub use unit::{CombatStats, HitConstraint, UnitAbility, UnitDomain, UnitType};
+pub use unit::{CombatStats, HitConstraint, UnitAbility, UnitDomain, Unit};

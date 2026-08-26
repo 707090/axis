@@ -1,9 +1,10 @@
 use std::fmt;
 
-use crate::ids::{PowerId, TerritoryId, UnitTypeId};
+use crate::ids::{PowerId, TerritoryId, UnitId};
+use crate::ruleset::Ruleset;
 use crate::setup::UnitStacks;
 use crate::territory::Territory;
-use crate::unit::UnitType;
+use crate::unit::Unit;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum TurnPhase {
@@ -64,19 +65,19 @@ pub fn check_battle_order(
 pub struct UnitMoveIds {
     /// Full route including origin and destination: `[start, …, end]`.
     pub path: Vec<TerritoryId>,
-    pub unit_type: UnitTypeId,
+    pub unit: UnitId,
     pub count: u16,
 }
 
 impl UnitMoveIds {
     pub fn new(
         path: impl IntoIterator<Item = impl Into<TerritoryId>>,
-        unit_type: impl Into<UnitTypeId>,
+        unit: impl Into<UnitId>,
         count: u16,
     ) -> Self {
         Self {
             path: path.into_iter().map(Into::into).collect(),
-            unit_type: unit_type.into(),
+            unit: unit.into(),
             count,
         }
     }
@@ -97,11 +98,11 @@ impl UnitMovementIds {
 /// Wire/history form of a purchase phase payload.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PurchaseActionIds {
-    pub orders: Vec<(UnitTypeId, u16)>,
+    pub orders: Vec<(UnitId, u16)>,
 }
 
 impl PurchaseActionIds {
-    pub fn new(orders: Vec<(UnitTypeId, u16)>) -> Self {
+    pub fn new(orders: Vec<(UnitId, u16)>) -> Self {
         Self { orders }
     }
 }
@@ -109,11 +110,11 @@ impl PurchaseActionIds {
 /// Wire/history form of a mobilization phase payload.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MobilizationActionIds {
-    pub placements: Vec<(UnitTypeId, TerritoryId, u16)>,
+    pub placements: Vec<(UnitId, TerritoryId, u16)>,
 }
 
 impl MobilizationActionIds {
-    pub fn new(placements: Vec<(UnitTypeId, TerritoryId, u16)>) -> Self {
+    pub fn new(placements: Vec<(UnitId, TerritoryId, u16)>) -> Self {
         Self { placements }
     }
 }
@@ -168,13 +169,247 @@ impl PhaseActionIds {
     }
 }
 
-// Domain names remain aliases of the ID forms until Step 3 introduces lifetime-resolved types.
-pub type UnitMove = UnitMoveIds;
-pub type UnitMovement = UnitMovementIds;
-pub type PurchaseAction = PurchaseActionIds;
-pub type MobilizationAction = MobilizationActionIds;
-pub type AttackOrder = AttackOrderIds;
-pub type PhaseAction = PhaseActionIds;
+/// Resolved unit move: path and unit type borrow the ruleset catalogs.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnitMove<'a> {
+    /// Full route including origin and destination: `[start, …, end]`.
+    pub path: Vec<&'a Territory>,
+    pub unit: &'a Unit,
+    pub count: u16,
+}
+
+impl<'a> UnitMove<'a> {
+    pub fn new(
+        path: impl IntoIterator<Item = &'a Territory>,
+        unit: &'a Unit,
+        count: u16,
+    ) -> Self {
+        Self {
+            path: path.into_iter().collect(),
+            unit,
+            count,
+        }
+    }
+
+    pub fn resolve(
+        ruleset: &'a Ruleset,
+        ids: &UnitMoveIds,
+    ) -> Result<Self, NextPhaseError> {
+        let unit = ruleset
+            .unit(ids.unit)
+            .map_err(resolve_catalog_err)?;
+        let mut path = Vec::with_capacity(ids.path.len());
+        for &territory_id in &ids.path {
+            path.push(
+                ruleset
+                    .territory(territory_id)
+                    .map_err(resolve_catalog_err)?,
+            );
+        }
+        Ok(Self {
+            path,
+            unit,
+            count: ids.count,
+        })
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct UnitMovement<'a> {
+    pub moves: Vec<UnitMove<'a>>,
+}
+
+impl<'a> UnitMovement<'a> {
+    pub fn new(moves: Vec<UnitMove<'a>>) -> Self {
+        Self { moves }
+    }
+
+    pub fn resolve(
+        ruleset: &'a Ruleset,
+        ids: &UnitMovementIds,
+    ) -> Result<Self, NextPhaseError> {
+        let mut moves = Vec::with_capacity(ids.moves.len());
+        for unit_move in &ids.moves {
+            moves.push(UnitMove::resolve(ruleset, unit_move)?);
+        }
+        Ok(Self { moves })
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PurchaseAction<'a> {
+    pub orders: Vec<(&'a Unit, u16)>,
+}
+
+impl<'a> PurchaseAction<'a> {
+    pub fn new(orders: Vec<(&'a Unit, u16)>) -> Self {
+        Self { orders }
+    }
+
+    pub fn resolve(
+        ruleset: &'a Ruleset,
+        ids: &PurchaseActionIds,
+    ) -> Result<Self, NextPhaseError> {
+        let mut orders = Vec::with_capacity(ids.orders.len());
+        for &(unit_id, count) in &ids.orders {
+            let unit = ruleset
+                .unit(unit_id)
+                .map_err(resolve_catalog_err)?;
+            orders.push((unit, count));
+        }
+        Ok(Self { orders })
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct MobilizationAction<'a> {
+    pub placements: Vec<(&'a Unit, &'a Territory, u16)>,
+}
+
+impl<'a> MobilizationAction<'a> {
+    pub fn new(placements: Vec<(&'a Unit, &'a Territory, u16)>) -> Self {
+        Self { placements }
+    }
+
+    pub fn resolve(
+        ruleset: &'a Ruleset,
+        ids: &MobilizationActionIds,
+    ) -> Result<Self, NextPhaseError> {
+        let mut placements = Vec::with_capacity(ids.placements.len());
+        for &(unit_id, territory_id, count) in &ids.placements {
+            let unit = ruleset
+                .unit(unit_id)
+                .map_err(resolve_catalog_err)?;
+            let territory = ruleset
+                .territory(territory_id)
+                .map_err(resolve_catalog_err)?;
+            placements.push((unit, territory, count));
+        }
+        Ok(Self { placements })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AttackOrder<'a> {
+    Press,
+    Retreat(&'a Territory),
+}
+
+impl<'a> AttackOrder<'a> {
+    pub fn resolve(
+        ruleset: &'a Ruleset,
+        ids: &AttackOrderIds,
+    ) -> Result<Self, NextPhaseError> {
+        match ids {
+            AttackOrderIds::Press => Ok(Self::Press),
+            AttackOrderIds::Retreat(territory_id) => Ok(Self::Retreat(
+                ruleset
+                    .territory(*territory_id)
+                    .map_err(resolve_catalog_err)?,
+            )),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PhaseAction<'a> {
+    Purchase(PurchaseAction<'a>),
+    CombatMove(UnitMovement<'a>),
+    ResolveCombat(&'a Territory),
+    SelectAttackerSubmerge(UnitStacks),
+    SelectDefenderSubmerge(UnitStacks),
+    SelectAaaCasualties(UnitStacks),
+    SelectDefenderFirstStrikeCasualties(UnitStacks),
+    SelectAttackerFirstStrikeCasualties(UnitStacks),
+    SelectDefenderCasualties(UnitStacks),
+    AttackerCombatDecision {
+        casualties: UnitStacks,
+        order: AttackOrder<'a>,
+    },
+    NoncombatMove(UnitMovement<'a>),
+    Mobilization(MobilizationAction<'a>),
+}
+
+impl<'a> PhaseAction<'a> {
+    pub fn phase(&self) -> TurnPhase {
+        match self {
+            Self::Purchase(_) => TurnPhase::Purchase,
+            Self::CombatMove(_) => TurnPhase::CombatMove,
+            Self::ResolveCombat(_) => TurnPhase::CombatSelectBattle,
+            Self::SelectAttackerSubmerge(_) => TurnPhase::CombatAttackerSubmerge,
+            Self::SelectDefenderSubmerge(_) => TurnPhase::CombatDefenderSubmerge,
+            Self::SelectAaaCasualties(_) => TurnPhase::CombatAaaCasualties,
+            Self::SelectDefenderFirstStrikeCasualties(_) => {
+                TurnPhase::CombatDefenderFirstStrikeCasualties
+            }
+            Self::SelectAttackerFirstStrikeCasualties(_) => {
+                TurnPhase::CombatAttackerFirstStrikeCasualties
+            }
+            Self::SelectDefenderCasualties(_) => TurnPhase::CombatDefenderCasualties,
+            Self::AttackerCombatDecision { .. } => TurnPhase::CombatAttackerDecision,
+            Self::NoncombatMove(_) => TurnPhase::NoncombatMove,
+            Self::Mobilization(_) => TurnPhase::Mobilization,
+        }
+    }
+
+    pub fn resolve(
+        ruleset: &'a Ruleset,
+        ids: &PhaseActionIds,
+    ) -> Result<Self, NextPhaseError> {
+        Ok(match ids {
+            PhaseActionIds::Purchase(action) => {
+                Self::Purchase(PurchaseAction::resolve(ruleset, action)?)
+            }
+            PhaseActionIds::CombatMove(movement) => {
+                Self::CombatMove(UnitMovement::resolve(ruleset, movement)?)
+            }
+            PhaseActionIds::ResolveCombat(territory_id) => Self::ResolveCombat(
+                ruleset
+                    .territory(*territory_id)
+                    .map_err(resolve_catalog_err)?,
+            ),
+            PhaseActionIds::SelectAttackerSubmerge(stacks) => {
+                Self::SelectAttackerSubmerge(stacks.clone())
+            }
+            PhaseActionIds::SelectDefenderSubmerge(stacks) => {
+                Self::SelectDefenderSubmerge(stacks.clone())
+            }
+            PhaseActionIds::SelectAaaCasualties(stacks) => {
+                Self::SelectAaaCasualties(stacks.clone())
+            }
+            PhaseActionIds::SelectDefenderFirstStrikeCasualties(stacks) => {
+                Self::SelectDefenderFirstStrikeCasualties(stacks.clone())
+            }
+            PhaseActionIds::SelectAttackerFirstStrikeCasualties(stacks) => {
+                Self::SelectAttackerFirstStrikeCasualties(stacks.clone())
+            }
+            PhaseActionIds::SelectDefenderCasualties(stacks) => {
+                Self::SelectDefenderCasualties(stacks.clone())
+            }
+            PhaseActionIds::AttackerCombatDecision { casualties, order } => {
+                Self::AttackerCombatDecision {
+                    casualties: casualties.clone(),
+                    order: AttackOrder::resolve(ruleset, order)?,
+                }
+            }
+            PhaseActionIds::NoncombatMove(movement) => {
+                Self::NoncombatMove(UnitMovement::resolve(ruleset, movement)?)
+            }
+            PhaseActionIds::Mobilization(action) => {
+                Self::Mobilization(MobilizationAction::resolve(ruleset, action)?)
+            }
+        })
+    }
+}
+
+fn resolve_catalog_err(err: crate::ruleset::ValidateError) -> NextPhaseError {
+    match err {
+        crate::ruleset::ValidateError::UnknownPower(id) => NextPhaseError::UnknownPower(id),
+        crate::ruleset::ValidateError::UnknownUnit(id) => NextPhaseError::UnknownUnit(id),
+        crate::ruleset::ValidateError::UnknownTerritory(id) => NextPhaseError::UnknownTerritory(id),
+        other => unreachable!("unexpected catalog lookup error: {other}"),
+    }
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum NextPhaseError {
@@ -182,9 +417,9 @@ pub enum NextPhaseError {
         expected: TurnPhase,
         got: TurnPhase,
     },
-    UnknownUnitType(UnitTypeId),
+    UnknownUnit(UnitId),
     CostOverflow {
-        unit: UnitType,
+        unit: Unit,
         count: u16,
     },
     InsufficientIpc {
@@ -193,14 +428,14 @@ pub enum NextPhaseError {
     },
     UnknownTerritory(TerritoryId),
     DomainMismatch {
-        unit: UnitType,
+        unit: Unit,
         territory: Territory,
     },
     UnownedPlacement(TerritoryId),
     PurchaseMismatch,
     InsufficientUnits {
         territory: TerritoryId,
-        unit_type: UnitTypeId,
+        unit: UnitId,
         need: u16,
         have: u16,
     },
@@ -210,12 +445,12 @@ pub enum NextPhaseError {
         to: TerritoryId,
     },
     ExceedsMovement {
-        unit_move: UnitMove,
+        unit_move: UnitMoveIds,
         movement_limit: u8,
     },
     NonGenericStack,
     UnitCountOverflow,
-    PathTooLong(UnitMove),
+    PathTooLong(UnitMoveIds),
     NotContested(TerritoryId),
     AmphibiousMustResolveFirst {
         territory: TerritoryId,
@@ -234,7 +469,7 @@ impl fmt::Display for NextPhaseError {
             Self::WrongPhase { expected, got } => {
                 write!(f, "wrong phase action: expected {expected:?}, got {got:?}")
             }
-            Self::UnknownUnitType(id) => write!(f, "unknown unit type `{id}`"),
+            Self::UnknownUnit(id) => write!(f, "unknown unit type `{id}`"),
             Self::CostOverflow { unit, count } => {
                 write!(
                     f,
@@ -260,12 +495,12 @@ impl fmt::Display for NextPhaseError {
             }
             Self::InsufficientUnits {
                 territory,
-                unit_type,
+                unit,
                 need,
                 have,
             } => write!(
                 f,
-                "insufficient `{unit_type}` in `{territory}`: need {need}, have {have}"
+                "insufficient `{unit}` in `{territory}`: need {need}, have {have}"
             ),
             Self::InvalidPath => write!(f, "invalid movement path"),
             Self::NotAdjacent { from, to } => {
@@ -277,7 +512,7 @@ impl fmt::Display for NextPhaseError {
             } => write!(
                 f,
                 "unit `{0}` path has {1} hops but movement limit is {movement_limit}",
-                unit_move.unit_type,
+                unit_move.unit,
                 unit_move.path.len() - 1
             ),
             Self::NonGenericStack => {
@@ -287,7 +522,7 @@ impl fmt::Display for NextPhaseError {
             Self::PathTooLong(unit_move) => write!(
                 f,
                 "movement path of length {1} is too long for unit `{0}`",
-                unit_move.unit_type,
+                unit_move.unit,
                 unit_move.path.len() - 1
             ),
             Self::NotContested(territory) => {
@@ -317,55 +552,55 @@ mod tests {
     #[test]
     fn phase_action_maps_to_turn_phase() {
         assert_eq!(
-            PhaseAction::Purchase(PurchaseAction::default()).phase(),
+            PhaseActionIds::Purchase(PurchaseActionIds::default()).phase(),
             TurnPhase::Purchase
         );
         assert_eq!(
-            PhaseAction::CombatMove(UnitMovement::default()).phase(),
+            PhaseActionIds::CombatMove(UnitMovementIds::default()).phase(),
             TurnPhase::CombatMove
         );
         assert_eq!(
-            PhaseAction::ResolveCombat(TerritoryId::new(0)).phase(),
+            PhaseActionIds::ResolveCombat(TerritoryId::new(0)).phase(),
             TurnPhase::CombatSelectBattle
         );
         assert_eq!(
-            PhaseAction::SelectAttackerSubmerge(UnitStacks::new()).phase(),
+            PhaseActionIds::SelectAttackerSubmerge(UnitStacks::new()).phase(),
             TurnPhase::CombatAttackerSubmerge
         );
         assert_eq!(
-            PhaseAction::SelectDefenderSubmerge(UnitStacks::new()).phase(),
+            PhaseActionIds::SelectDefenderSubmerge(UnitStacks::new()).phase(),
             TurnPhase::CombatDefenderSubmerge
         );
         assert_eq!(
-            PhaseAction::SelectAaaCasualties(UnitStacks::new()).phase(),
+            PhaseActionIds::SelectAaaCasualties(UnitStacks::new()).phase(),
             TurnPhase::CombatAaaCasualties
         );
         assert_eq!(
-            PhaseAction::SelectDefenderFirstStrikeCasualties(UnitStacks::new()).phase(),
+            PhaseActionIds::SelectDefenderFirstStrikeCasualties(UnitStacks::new()).phase(),
             TurnPhase::CombatDefenderFirstStrikeCasualties
         );
         assert_eq!(
-            PhaseAction::SelectAttackerFirstStrikeCasualties(UnitStacks::new()).phase(),
+            PhaseActionIds::SelectAttackerFirstStrikeCasualties(UnitStacks::new()).phase(),
             TurnPhase::CombatAttackerFirstStrikeCasualties
         );
         assert_eq!(
-            PhaseAction::SelectDefenderCasualties(UnitStacks::new()).phase(),
+            PhaseActionIds::SelectDefenderCasualties(UnitStacks::new()).phase(),
             TurnPhase::CombatDefenderCasualties
         );
         assert_eq!(
-            PhaseAction::AttackerCombatDecision {
+            PhaseActionIds::AttackerCombatDecision {
                 casualties: UnitStacks::new(),
-                order: AttackOrder::Press,
+                order: AttackOrderIds::Press,
             }
             .phase(),
             TurnPhase::CombatAttackerDecision
         );
         assert_eq!(
-            PhaseAction::NoncombatMove(UnitMovement::default()).phase(),
+            PhaseActionIds::NoncombatMove(UnitMovementIds::default()).phase(),
             TurnPhase::NoncombatMove
         );
         assert_eq!(
-            PhaseAction::Mobilization(MobilizationAction::default()).phase(),
+            PhaseActionIds::Mobilization(MobilizationActionIds::default()).phase(),
             TurnPhase::Mobilization
         );
     }

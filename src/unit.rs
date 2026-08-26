@@ -58,7 +58,7 @@ pub enum UnitAbility {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct UnitType {
+pub struct Unit {
     pub name: String,
     pub domain: UnitDomain,
     pub stats: CombatStats,
@@ -66,7 +66,7 @@ pub struct UnitType {
     pub abilities: BTreeSet<UnitAbility>,
 }
 
-impl UnitType {
+impl Unit {
     pub fn new(
         name: impl Into<String>,
         domain: UnitDomain,
