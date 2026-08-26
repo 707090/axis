@@ -1,3 +1,4 @@
+use crate::combat::BattleSide;
 use crate::ids::TerritoryId;
 use crate::ruleset::Ruleset;
 use crate::stack::UnitStack;
@@ -63,11 +64,7 @@ fn validate_retreat(
         return Err(NextPhaseError::InvalidRetreat(destination));
     }
 
-    let power = state.current_power;
-    for stack in state.stacks_in(territory) {
-        if !std::ptr::eq(stack.power(), power) {
-            continue;
-        }
+    for stack in state.stacks_in_side(territory, BattleSide::Attacker, state.current_power) {
         if !stack.unit().domain.allowed_on(dest.kind()) {
             return Err(NextPhaseError::InvalidRetreat(destination));
         }

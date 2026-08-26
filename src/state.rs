@@ -7,14 +7,12 @@ use crate::action::{
 };
 use crate::combat::{
     aaa_can_fire, roll_aaa, ActiveBattle, eligible_submerge, BattleSide, roll_side,
-    side_has_participating,
 };
 use crate::ids::TerritoryId;
 use crate::power::Power;
 use crate::ruleset::Ruleset;
 use crate::stack::{
-    from_power, not_in_alliance_with, StackError, UnitMovement, UnitStack, UnitStacks, with_ability,
-    without_ability,
+    StackError, UnitMovement, UnitStack, UnitStacks, with_ability, without_ability,
 };
 use crate::territory::{Territory, TerritoryKind, TerritoryTrait};
 use crate::unit::UnitAbility;
@@ -101,6 +99,16 @@ impl<'a> GameState<'a> {
             .map_or(&[], UnitStacks::as_slice)
     }
 
+    /// Stacks in `territory` belonging to `side`, relative to `current_power` as the attacker.
+    pub fn stacks_in_side<'b>(
+        &'b self,
+        territory: TerritoryId,
+        side: BattleSide,
+        current_power: &'b Power,
+    ) -> impl Iterator<Item = &'b UnitStack<'a>> + 'b {
+        side.stacks_for_side(self.stacks_in(territory), current_power)
+    }
+
     pub fn ipc_of(&self, ruleset: &Ruleset, power: &Power) -> u16 {
         self.ipc
             .get(ruleset.power_id(power).as_usize())
@@ -120,20 +128,14 @@ impl<'a> GameState<'a> {
         battles
     }
 
-    fn is_contested(
-        &self,
-        territory: TerritoryId,
-    ) -> bool {
-        let mut has_friendly = false;
-        let mut has_hostile = false;
-        for stack in self.stacks_in(territory) {
-            if std::ptr::eq(stack.power(), self.current_power) {
-                has_friendly = true;
-            } else if self.current_power.alliance != stack.power().alliance {
-                has_hostile = true;
-            }
-        }
-        has_friendly && has_hostile
+    fn is_contested(&self, territory: TerritoryId) -> bool {
+        self.stacks_in_side(territory, BattleSide::Attacker, self.current_power)
+            .next()
+            .is_some()
+            && self
+                .stacks_in_side(territory, BattleSide::Defender, self.current_power)
+                .next()
+                .is_some()
     }
 
     pub fn next_phase(
@@ -299,16 +301,14 @@ impl<'a> GameState<'a> {
             .active_battle
             .as_ref()
             .ok_or(NextPhaseError::NoActiveBattle)?;
-        let attackers_left = side_has_participating(
-            self.stacks_in(battle.territory),
-            BattleSide::Attacker,
-            self.current_power,
-        );
-        let defenders_left = side_has_participating(
-            self.stacks_in(battle.territory),
-            BattleSide::Defender,
-            self.current_power,
-        );
+        let attackers_left = self
+            .stacks_in_side(battle.territory, BattleSide::Attacker, self.current_power)
+            .next()
+            .is_some();
+        let defenders_left = self
+            .stacks_in_side(battle.territory, BattleSide::Defender, self.current_power)
+            .next()
+            .is_some();
 
         if !attackers_left || !defenders_left {
             return self.end_battle(ruleset, None);
@@ -418,16 +418,14 @@ impl<'a> GameState<'a> {
             .active_battle
             .as_ref()
             .ok_or(NextPhaseError::NoActiveBattle)?;
-        let attackers_left = side_has_participating(
-            self.stacks_in(battle.territory),
-            BattleSide::Attacker,
-            self.current_power,
-        );
-        let defenders_left = side_has_participating(
-            self.stacks_in(battle.territory),
-            BattleSide::Defender,
-            self.current_power,
-        );
+        let attackers_left = self
+            .stacks_in_side(battle.territory, BattleSide::Attacker, self.current_power)
+            .next()
+            .is_some();
+        let defenders_left = self
+            .stacks_in_side(battle.territory, BattleSide::Defender, self.current_power)
+            .next()
+            .is_some();
         if !attackers_left || !defenders_left {
             return self.end_battle(ruleset, None);
         }
@@ -438,45 +436,11 @@ impl<'a> GameState<'a> {
         &mut self,
         ruleset: &Ruleset,
     ) -> Result<TurnPhase, NextPhaseError> {
+        self.roll_and_store_hits(with_ability(UnitAbility::FirstStrike))?;
         let battle = self
             .active_battle
-            .clone()
+            .as_ref()
             .ok_or(NextPhaseError::NoActiveBattle)?;
-        let territory_stacks = self.stacks_in(battle.territory);
-        let rolling: Vec<_> = territory_stacks
-            .iter()
-            .cloned()
-            .filter(with_ability(UnitAbility::FirstStrike))
-            .collect();
-        let attacker_has_asw = territory_stacks
-            .iter()
-            .filter(|s| from_power(self.current_power)(s))
-            .any(|s| with_ability(UnitAbility::AntiSubmarine)(s));
-        let defender_has_asw = territory_stacks
-            .iter()
-            .filter(|s| not_in_alliance_with(self.current_power)(s))
-            .any(|s| with_ability(UnitAbility::AntiSubmarine)(s));
-        let attacker_hits = roll_side(
-            &rolling,
-            &mut self.rng_seed,
-            self.current_power,
-            BattleSide::Attacker,
-            attacker_has_asw,
-        );
-        let defender_hits = roll_side(
-            &rolling,
-            &mut self.rng_seed,
-            self.current_power,
-            BattleSide::Defender,
-            defender_has_asw,
-        );
-        let battle = self
-            .active_battle
-            .as_mut()
-            .ok_or(NextPhaseError::NoActiveBattle)?;
-        battle.attacker_hits = attacker_hits;
-        battle.defender_hits = defender_hits;
-
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderFirstStrikeCasualties)
         } else {
@@ -507,16 +471,14 @@ impl<'a> GameState<'a> {
             .active_battle
             .as_ref()
             .ok_or(NextPhaseError::NoActiveBattle)?;
-        let attackers_left = side_has_participating(
-            self.stacks_in(battle.territory),
-            BattleSide::Attacker,
-            self.current_power,
-        );
-        let defenders_left = side_has_participating(
-            self.stacks_in(battle.territory),
-            BattleSide::Defender,
-            self.current_power,
-        );
+        let attackers_left = self
+            .stacks_in_side(battle.territory, BattleSide::Attacker, self.current_power)
+            .next()
+            .is_some();
+        let defenders_left = self
+            .stacks_in_side(battle.territory, BattleSide::Defender, self.current_power)
+            .next()
+            .is_some();
         if !attackers_left || !defenders_left {
             return self.end_battle(ruleset, None);
         }
@@ -524,23 +486,39 @@ impl<'a> GameState<'a> {
     }
 
     fn roll_general_and_advance(&mut self) -> Result<TurnPhase, NextPhaseError> {
+        self.roll_and_store_hits(without_ability(UnitAbility::FirstStrike))?;
         let battle = self
             .active_battle
-            .clone()
+            .as_ref()
             .ok_or(NextPhaseError::NoActiveBattle)?;
-        let territory_stacks = self.stacks_in(battle.territory);
-        let rolling: Vec<_> = territory_stacks
+        if !battle.attacker_hits.is_empty() {
+            Ok(TurnPhase::CombatDefenderCasualties)
+        } else {
+            Ok(TurnPhase::CombatAttackerDecision)
+        }
+    }
+
+    /// Roll attacker and defender hits for stacks matching `include`, storing results on the active battle.
+    fn roll_and_store_hits(
+        &mut self,
+        include: impl Fn(&UnitStack<'_>) -> bool,
+    ) -> Result<(), NextPhaseError> {
+        let territory = self
+            .active_battle
+            .as_ref()
+            .ok_or(NextPhaseError::NoActiveBattle)?
+            .territory;
+        let rolling: Vec<_> = self
+            .stacks_in(territory)
             .iter()
             .cloned()
-            .filter(without_ability(UnitAbility::FirstStrike))
+            .filter(|s| include(s))
             .collect();
-        let attacker_has_asw = territory_stacks
-            .iter()
-            .filter(|s| from_power(self.current_power)(s))
+        let attacker_has_asw = self
+            .stacks_in_side(territory, BattleSide::Attacker, self.current_power)
             .any(|s| with_ability(UnitAbility::AntiSubmarine)(s));
-        let defender_has_asw = territory_stacks
-            .iter()
-            .filter(|s| not_in_alliance_with(self.current_power)(s))
+        let defender_has_asw = self
+            .stacks_in_side(territory, BattleSide::Defender, self.current_power)
             .any(|s| with_ability(UnitAbility::AntiSubmarine)(s));
         let attacker_hits = roll_side(
             &rolling,
@@ -562,12 +540,7 @@ impl<'a> GameState<'a> {
             .ok_or(NextPhaseError::NoActiveBattle)?;
         battle.attacker_hits = attacker_hits;
         battle.defender_hits = defender_hits;
-
-        if !battle.attacker_hits.is_empty() {
-            Ok(TurnPhase::CombatDefenderCasualties)
-        } else {
-            Ok(TurnPhase::CombatAttackerDecision)
-        }
+        Ok(())
     }
 
     /// Remove validated casualties and clear the corresponding hit bucket.
@@ -611,16 +584,14 @@ impl<'a> GameState<'a> {
             // Only surface (still in-territory) attackers retreat; submerged stay parked.
             self.retreat_attackers(ruleset, territory, destination)?;
         } else {
-            let attackers_left = side_has_participating(
-                self.stacks_in(territory),
-                BattleSide::Attacker,
-                self.current_power,
-            );
-            let defenders_left = side_has_participating(
-                self.stacks_in(territory),
-                BattleSide::Defender,
-                self.current_power,
-            );
+            let attackers_left = self
+                .stacks_in_side(territory, BattleSide::Attacker, self.current_power)
+                .next()
+                .is_some();
+            let defenders_left = self
+                .stacks_in_side(territory, BattleSide::Defender, self.current_power)
+                .next()
+                .is_some();
             if attackers_left && !defenders_left {
                 self.capture_territory(ruleset, territory)?;
             }
@@ -642,12 +613,8 @@ impl<'a> GameState<'a> {
         destination: TerritoryId,
     ) -> Result<(), NextPhaseError> {
         // Destination validity is checked in attacker_combat_decision::validate.
-        let power = self.current_power;
         let mut to_move = UnitStacks::new();
-        for stack in self.stacks_in(territory) {
-            if !std::ptr::eq(stack.power(), power) {
-                continue;
-            }
+        for stack in self.stacks_in_side(territory, BattleSide::Attacker, self.current_power) {
             to_move.push(stack.clone());
         }
 

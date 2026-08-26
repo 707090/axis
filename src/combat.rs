@@ -336,11 +336,3 @@ fn assign_hits_to_attacker_slots(
     }
     Ok(())
 }
-
-pub fn side_has_participating<'a>(
-    stacks: &[UnitStack<'a>],
-    side: BattleSide,
-    attacker: &Power,
-) -> bool {
-    side.stacks_for_side(stacks, attacker).next().is_some()
-}
