@@ -363,29 +363,6 @@ fn assign_hits_to_attacker_slots(
     Ok(())
 }
 
-pub fn validate_submerge<'a>(
-    eligible: &[UnitStack<'a>],
-    selection: &[UnitStack<'a>],
-    side: BattleSide,
-    attacker: &Power,
-) -> Result<(), NextPhaseError> {
-    if selection.iter().any(|s| !side.includes(s, attacker)) {
-        return Err(NextPhaseError::InvalidSubmerge);
-    }
-
-    let mut requested = UnitStacks::new();
-    for stack in selection {
-        requested.merge(stack.clone());
-    }
-    for stack in requested.iter() {
-        let have = count_by_key(eligible, stack.power(), stack.unit());
-        if stack.count() > have {
-            return Err(NextPhaseError::InvalidSubmerge);
-        }
-    }
-    Ok(())
-}
-
 pub fn side_has_participating<'a>(
     stacks: &[UnitStack<'a>],
     side: BattleSide,

@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 use crate::combat::{
     aaa_can_fire, roll_aaa, ActiveBattle, eligible_submerge, BattleSide, roll_side,
     side_has_participating, validate_attacker_casualties, validate_defender_casualties,
-    validate_submerge,
 };
 use crate::ids::{TerritoryId, UnitId};
 use crate::power::Power;
@@ -232,11 +231,11 @@ impl<'a> GameState<'a> {
                 self.enter_start_of_round(ruleset)?;
             }
             PhaseAction::SelectAttackerSubmerge(selection) => {
-                self.apply_attacker_submerge(ruleset, &selection)?;
+                self.apply_submerge(ruleset, &selection, BattleSide::Attacker)?;
                 self.after_attacker_submerge(ruleset)?;
             }
             PhaseAction::SelectDefenderSubmerge(selection) => {
-                self.apply_defender_submerge(ruleset, &selection)?;
+                self.apply_submerge(ruleset, &selection, BattleSide::Defender)?;
                 self.after_defender_submerge(ruleset)?;
             }
             PhaseAction::SelectAaaCasualties(casualties) => {
@@ -372,38 +371,25 @@ impl<'a> GameState<'a> {
         self.roll_first_strike_and_advance(ruleset)
     }
 
-    fn apply_attacker_submerge(
+    fn apply_submerge(
         &mut self,
         ruleset: &Ruleset,
         selection: &[UnitStack<'a>],
+        side: BattleSide,
     ) -> Result<(), NextPhaseError> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let territory = battle.territory;
-        let eligible = eligible_submerge(
+        let mut eligible = eligible_submerge(
             self.stacks_in(territory),
             self.current_power,
-            BattleSide::Attacker,
+            side,
         );
-        validate_submerge(&eligible, selection, BattleSide::Attacker, self.current_power)?;
+        // Selection is valid iff every requested stack can be taken from the eligible set.
         for stack in selection {
-            self.move_stack_to_submerged(ruleset, territory, stack.clone())?;
+            eligible
+                .take(stack)
+                .map_err(|_| NextPhaseError::InvalidSubmerge)?;
         }
-        Ok(())
-    }
-
-    fn apply_defender_submerge(
-        &mut self,
-        ruleset: &Ruleset,
-        selection: &[UnitStack<'a>],
-    ) -> Result<(), NextPhaseError> {
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
-        let territory = battle.territory;
-        let eligible = eligible_submerge(
-            self.stacks_in(territory),
-            self.current_power,
-            BattleSide::Defender,
-        );
-        validate_submerge(&eligible, selection, BattleSide::Defender, self.current_power)?;
         for stack in selection {
             self.move_stack_to_submerged(ruleset, territory, stack.clone())?;
         }
