@@ -1,0 +1,151 @@
+use std::fmt;
+
+use crate::ids::{PowerId, TerritoryId, UnitId};
+use crate::territory::Territory;
+use crate::unit::Unit;
+use crate::dto::stack::UnitMoveIds;
+
+use super::phase::BattleKind;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum NextPhaseError {
+    WrongPhase {
+        expected: super::phase::TurnPhase,
+        got: super::phase::TurnPhase,
+    },
+    UnknownUnit(UnitId),
+    CostOverflow {
+        unit: Unit,
+        count: u16,
+    },
+    InsufficientIpc {
+        need: u16,
+        have: u16,
+    },
+    UnknownTerritory(TerritoryId),
+    DomainMismatch {
+        unit: Unit,
+        territory: Territory,
+    },
+    UnownedPlacement(TerritoryId),
+    PurchaseMismatch,
+    InsufficientUnits {
+        territory: TerritoryId,
+        unit: UnitId,
+        need: u16,
+        have: u16,
+    },
+    InvalidPath,
+    NotAdjacent {
+        from: TerritoryId,
+        to: TerritoryId,
+    },
+    ExceedsMovement {
+        unit_move: UnitMoveIds,
+        movement_limit: u8,
+    },
+    NonGenericStack,
+    UnitCountOverflow,
+    PathTooLong(UnitMoveIds),
+    NotContested(TerritoryId),
+    AmphibiousMustResolveFirst {
+        territory: TerritoryId,
+        kind: BattleKind,
+    },
+    UnknownPower(PowerId),
+    NoActiveBattle,
+    BadCasualties,
+    InvalidSubmerge,
+    InvalidRetreat(TerritoryId),
+}
+
+impl fmt::Display for NextPhaseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::WrongPhase { expected, got } => {
+                write!(f, "wrong phase action: expected {expected:?}, got {got:?}")
+            }
+            Self::UnknownUnit(id) => write!(f, "unknown unit type `{id}`"),
+            Self::CostOverflow { unit, count } => {
+                write!(
+                    f,
+                    "cost overflow for unit `{0}`: {count}. Total cost for units is too high",
+                    unit.name
+                )
+            }
+            Self::InsufficientIpc { need, have } => {
+                write!(f, "insufficient IPC: need {need}, have {have}")
+            }
+            Self::UnknownTerritory(id) => write!(f, "unknown territory `{id}`"),
+            Self::DomainMismatch { unit, territory } => write!(
+                f,
+                "unit `{0}` cannot occupy territory `{1}` due to domain mismatch",
+                unit.name,
+                territory.name()
+            ),
+            Self::UnownedPlacement(id) => {
+                write!(f, "cannot place on unowned or foreign territory `{id}`")
+            }
+            Self::PurchaseMismatch => {
+                write!(f, "placements do not match pending purchases")
+            }
+            Self::InsufficientUnits {
+                territory,
+                unit,
+                need,
+                have,
+            } => write!(
+                f,
+                "insufficient `{unit}` in `{territory}`: need {need}, have {have}"
+            ),
+            Self::InvalidPath => write!(f, "invalid movement path"),
+            Self::NotAdjacent { from, to } => {
+                write!(f, "territories `{from}` and `{to}` are not adjacent")
+            }
+            Self::ExceedsMovement {
+                unit_move,
+                movement_limit,
+            } => write!(
+                f,
+                "unit `{0}` path has {1} hops but movement limit is {movement_limit}",
+                unit_move.unit,
+                unit_move.path.len() - 1
+            ),
+            Self::NonGenericStack => {
+                write!(f, "only generic stacks can move in this phase")
+            }
+            Self::UnitCountOverflow => write!(f, "unit stack count overflow"),
+            Self::PathTooLong(unit_move) => write!(
+                f,
+                "movement path of length {1} is too long for unit `{0}`",
+                unit_move.unit,
+                unit_move.path.len() - 1
+            ),
+            Self::NotContested(territory) => {
+                write!(f, "territory `{territory}` is not a pending battle")
+            }
+            Self::AmphibiousMustResolveFirst { territory, kind } => write!(
+                f,
+                "cannot resolve {kind:?} battle in `{territory}` while amphibious assaults remain"
+            ),
+            Self::UnknownPower(id) => write!(f, "unknown power `{id}`"),
+            Self::NoActiveBattle => write!(f, "no active battle"),
+            Self::BadCasualties => write!(f, "invalid casualty selection"),
+            Self::InvalidSubmerge => write!(f, "invalid submerge selection"),
+            Self::InvalidRetreat(territory) => {
+                write!(f, "invalid retreat destination `{territory}`")
+            }
+        }
+    }
+}
+
+impl std::error::Error for NextPhaseError {}
+
+pub(crate) fn resolve_catalog_err(err: crate::ruleset::ValidateError) -> NextPhaseError {
+    match err {
+        crate::ruleset::ValidateError::UnknownPower(id) => NextPhaseError::UnknownPower(id),
+        crate::ruleset::ValidateError::UnknownUnit(id) => NextPhaseError::UnknownUnit(id),
+        crate::ruleset::ValidateError::UnknownTerritory(id) => NextPhaseError::UnknownTerritory(id),
+        other => unreachable!("unexpected catalog lookup error: {other}"),
+    }
+}

@@ -1,6 +1,6 @@
 use crate::ruleset::Ruleset;
 use crate::state::GameState;
-use crate::turn::{NextPhaseError, PhaseAction};
+use crate::action::{NextPhaseError, PhaseAction};
 use crate::dto::turn::PhaseActionIds;
 
 /// Live match bound to a borrowed ruleset: board state plus an append-only action log.
@@ -68,7 +68,7 @@ impl<'a> Session<'a> {
 mod tests {
     use super::*;
     use crate::ids::{TerritoryId, UnitId};
-    use crate::turn::TurnPhase;
+    use crate::action::TurnPhase;
     use crate::dto::stack::UnitMovementIds;
     use crate::dto::turn::{
         MobilizationActionIds, PhaseActionIds, PurchaseActionIds,

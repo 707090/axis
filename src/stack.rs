@@ -4,7 +4,7 @@ use std::ops::{Add, Deref, Sub};
 use crate::power::Power;
 use crate::ruleset::Ruleset;
 use crate::territory::Territory;
-use crate::turn::NextPhaseError;
+use crate::action::error::{resolve_catalog_err, NextPhaseError};
 use crate::unit::{Unit, UnitAbility};
 use crate::dto::stack::{UnitMoveIds, UnitMovementIds};
 
@@ -448,14 +448,5 @@ impl<'a> UnitMovement<'a> {
             moves.push(UnitMove::resolve(ruleset, unit_move)?);
         }
         Ok(Self { moves })
-    }
-}
-
-fn resolve_catalog_err(err: crate::ruleset::ValidateError) -> NextPhaseError {
-    match err {
-        crate::ruleset::ValidateError::UnknownPower(id) => NextPhaseError::UnknownPower(id),
-        crate::ruleset::ValidateError::UnknownUnit(id) => NextPhaseError::UnknownUnit(id),
-        crate::ruleset::ValidateError::UnknownTerritory(id) => NextPhaseError::UnknownTerritory(id),
-        other => unreachable!("unexpected catalog lookup error: {other}"),
     }
 }

@@ -1,5 +1,5 @@
 use crate::ids::{TerritoryId, UnitId};
-use crate::turn::TurnPhase;
+use crate::action::TurnPhase;
 use crate::dto::stack::{UnitMovementIds, UnitStacksIds};
 
 /// Wire/history form of a purchase phase payload.

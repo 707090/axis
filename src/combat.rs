@@ -6,7 +6,7 @@ use crate::ruleset::Ruleset;
 use crate::stack::{
     from_power, not_in_alliance_with, with_ability, UnitStack, UnitStacks,
 };
-use crate::turn::NextPhaseError;
+use crate::action::NextPhaseError;
 use crate::unit::{HitConstraint, UnitAbility, Unit, UnitDomain};
 
 use crate::random::roll_hits;

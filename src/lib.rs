@@ -1,9 +1,9 @@
+pub mod action;
 pub mod combat;
 pub mod dto;
 pub mod game;
 pub mod stack;
 pub mod state;
-pub mod turn;
 pub mod random;
 
 pub use dto::{board, ids, power, territory, unit};
@@ -23,7 +23,7 @@ pub use stack::{
 };
 pub use state::GameState;
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
-pub use turn::{
+pub use action::{
     AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
     PurchaseAction, TurnPhase, check_battle_order,
 };

@@ -1,36 +1,24 @@
 use std::collections::BTreeMap;
 
+use crate::action::{
+    attacker_combat_decision, casualties, combat_move, mobilization, noncombat_move, purchase,
+    resolve_combat, submerge, AttackOrder, BattleKind, MobilizationAction, NextPhaseError,
+    PendingBattle, PhaseAction, PurchaseAction, TurnPhase,
+};
 use crate::combat::{
     aaa_can_fire, roll_aaa, ActiveBattle, eligible_submerge, BattleSide, roll_side,
-    side_has_participating, validate_attacker_casualties, validate_defender_casualties,
+    side_has_participating,
 };
-use crate::ids::{TerritoryId, UnitId};
+use crate::ids::TerritoryId;
 use crate::power::Power;
 use crate::ruleset::Ruleset;
 use crate::stack::{
     from_power, not_in_alliance_with, StackError, UnitMovement, UnitStack, UnitStacks, with_ability,
     without_ability,
 };
-use crate::territory::{TerritoryKind, TerritoryTrait};
-use crate::turn::{
-    AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
-    PurchaseAction, TurnPhase, check_battle_order,
-};
-use crate::unit::{UnitAbility, UnitDomain};
-use crate::dto::stack::UnitMoveIds;
+use crate::territory::{Territory, TerritoryKind, TerritoryTrait};
+use crate::unit::UnitAbility;
 use crate::dto::turn::PhaseActionIds;
-
-fn unit_move_ids(ruleset: &Ruleset, unit_move: &crate::stack::UnitMove<'_>) -> UnitMoveIds {
-    UnitMoveIds {
-        path: unit_move
-            .path
-            .iter()
-            .map(|territory| ruleset.territory_id(territory))
-            .collect(),
-        unit: ruleset.unit_id(unit_move.unit),
-        count: unit_move.count,
-    }
-}
 
 fn stack_err(
     ruleset: &Ruleset,
@@ -162,67 +150,38 @@ impl<'a> GameState<'a> {
 
         let leaving_mobilization = self.phase == TurnPhase::Mobilization;
 
-        match action {
-            PhaseAction::Purchase(action) => {
-                self.apply_purchase(ruleset, action)?;
-                self.phase = TurnPhase::CombatMove;
-            }
-            PhaseAction::CombatMove(movement) => {
-                self.apply_movement(ruleset, &movement)?;
-                if self.pending_battles().is_empty() {
-                    self.phase = TurnPhase::NoncombatMove;
-                } else {
-                    self.phase = TurnPhase::CombatSelectBattle;
-                }
-            }
+        self.phase = match action {
+            PhaseAction::Purchase(action) => self.attempt_purchase(ruleset, action)?,
+            PhaseAction::CombatMove(movement) => self.attempt_combat_move(ruleset, movement)?,
             PhaseAction::ResolveCombat(territory) => {
-                let territory_id = ruleset.territory_id(territory);
-                let pending = self.pending_battles();
-                let chosen = pending
-                    .iter()
-                    .find(|battle| battle.territory == territory_id)
-                    .copied()
-                    .ok_or(NextPhaseError::NotContested(territory_id))?;
-                check_battle_order(&pending, &chosen)?;
-                self.active_battle = Some(ActiveBattle::new(territory_id));
-                self.enter_start_of_round(ruleset)?;
+                self.attempt_resolve_combat(ruleset, territory)?
             }
             PhaseAction::SelectAttackerSubmerge(selection) => {
-                self.apply_submerge(ruleset, &selection, BattleSide::Attacker)?;
-                self.after_attacker_submerge(ruleset)?;
+                self.attempt_submerge(ruleset, &selection, BattleSide::Attacker)?
             }
             PhaseAction::SelectDefenderSubmerge(selection) => {
-                self.apply_submerge(ruleset, &selection, BattleSide::Defender)?;
-                self.after_defender_submerge(ruleset)?;
+                self.attempt_submerge(ruleset, &selection, BattleSide::Defender)?
             }
             PhaseAction::SelectAaaCasualties(casualties) => {
-                self.apply_attacker_casualties(ruleset, &casualties)?;
-                self.after_aaa(ruleset)?;
+                self.attempt_aaa_casualties(ruleset, &casualties)?
             }
             PhaseAction::SelectDefenderFirstStrikeCasualties(casualties) => {
-                self.apply_defender_casualties(ruleset, &casualties)?;
-                self.after_defender_first_strike(ruleset)?;
+                self.attempt_defender_first_strike_casualties(ruleset, &casualties)?
             }
             PhaseAction::SelectAttackerFirstStrikeCasualties(casualties) => {
-                self.apply_attacker_casualties(ruleset, &casualties)?;
-                self.after_attacker_first_strike(ruleset)?;
+                self.attempt_attacker_first_strike_casualties(ruleset, &casualties)?
             }
             PhaseAction::SelectDefenderCasualties(casualties) => {
-                self.apply_defender_casualties(ruleset, &casualties)?;
-                self.phase = TurnPhase::CombatAttackerDecision;
+                self.attempt_defender_casualties(ruleset, &casualties)?
             }
             PhaseAction::AttackerCombatDecision { casualties, order } => {
-                self.apply_attacker_decision(ruleset, &casualties, order)?;
+                self.attempt_attacker_combat_decision(ruleset, &casualties, order)?
             }
             PhaseAction::NoncombatMove(movement) => {
-                self.apply_movement(ruleset, &movement)?;
-                self.phase = TurnPhase::Mobilization;
+                self.attempt_noncombat_move(ruleset, movement)?
             }
-            PhaseAction::Mobilization(action) => {
-                self.apply_mobilization(ruleset, action)?;
-                self.phase = TurnPhase::Purchase;
-            }
-        }
+            PhaseAction::Mobilization(action) => self.attempt_mobilization(ruleset, action)?,
+        };
 
         if leaving_mobilization {
             self.current_power = ruleset.next_power_after(self.current_power);
@@ -239,48 +198,196 @@ impl<'a> GameState<'a> {
         self.next_phase(ruleset, PhaseAction::resolve(ruleset, &ids)?)
     }
 
-    fn enter_start_of_round(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+    fn attempt_purchase(
+        &mut self,
+        ruleset: &Ruleset,
+        action: PurchaseAction<'a>,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        purchase::apply(self, ruleset, action)?;
+        Ok(TurnPhase::CombatMove)
+    }
+
+    fn attempt_combat_move(
+        &mut self,
+        ruleset: &Ruleset,
+        movement: UnitMovement<'a>,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        combat_move::apply(self, ruleset, &movement)?;
+        if self.pending_battles().is_empty() {
+            Ok(TurnPhase::NoncombatMove)
+        } else {
+            Ok(TurnPhase::CombatSelectBattle)
+        }
+    }
+
+    fn attempt_noncombat_move(
+        &mut self,
+        ruleset: &Ruleset,
+        movement: UnitMovement<'a>,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        noncombat_move::apply(self, ruleset, &movement)?;
+        Ok(TurnPhase::Mobilization)
+    }
+
+    fn attempt_resolve_combat(
+        &mut self,
+        ruleset: &Ruleset,
+        territory: &Territory,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        resolve_combat::apply(self, ruleset, territory)?;
+        self.enter_start_of_round(ruleset)
+    }
+
+    fn attempt_submerge(
+        &mut self,
+        ruleset: &Ruleset,
+        selection: &[UnitStack<'a>],
+        side: BattleSide,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        submerge::apply(self, ruleset, selection, side)?;
+        match side {
+            BattleSide::Attacker => self.after_attacker_submerge(ruleset),
+            BattleSide::Defender => self.after_defender_submerge(ruleset),
+        }
+    }
+
+    fn attempt_aaa_casualties(
+        &mut self,
+        ruleset: &Ruleset,
+        casualties: &[UnitStack<'a>],
+    ) -> Result<TurnPhase, NextPhaseError> {
+        casualties::apply_attacker(self, ruleset, casualties)?;
+        self.after_aaa(ruleset)
+    }
+
+    fn attempt_defender_first_strike_casualties(
+        &mut self,
+        ruleset: &Ruleset,
+        casualties: &[UnitStack<'a>],
+    ) -> Result<TurnPhase, NextPhaseError> {
+        casualties::apply_defender(self, ruleset, casualties)?;
+        self.after_defender_first_strike(ruleset)
+    }
+
+    fn attempt_attacker_first_strike_casualties(
+        &mut self,
+        ruleset: &Ruleset,
+        casualties: &[UnitStack<'a>],
+    ) -> Result<TurnPhase, NextPhaseError> {
+        casualties::apply_attacker(self, ruleset, casualties)?;
+        self.after_attacker_first_strike(ruleset)
+    }
+
+    fn attempt_defender_casualties(
+        &mut self,
+        ruleset: &Ruleset,
+        casualties: &[UnitStack<'a>],
+    ) -> Result<TurnPhase, NextPhaseError> {
+        casualties::apply_defender(self, ruleset, casualties)?;
+        Ok(TurnPhase::CombatAttackerDecision)
+    }
+
+    fn attempt_attacker_combat_decision(
+        &mut self,
+        ruleset: &Ruleset,
+        casualties: &[UnitStack<'a>],
+        order: AttackOrder<'a>,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        attacker_combat_decision::apply(self, ruleset, casualties, order)?;
+
+        let battle = self
+            .active_battle
+            .as_ref()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
+        let attackers_left = side_has_participating(
+            self.stacks_in(battle.territory),
+            BattleSide::Attacker,
+            self.current_power,
+        );
+        let defenders_left = side_has_participating(
+            self.stacks_in(battle.territory),
+            BattleSide::Defender,
+            self.current_power,
+        );
+
+        if !attackers_left || !defenders_left {
+            return self.end_battle(ruleset, None);
+        }
+
+        match order {
+            AttackOrder::Press => {
+                let battle = self
+                    .active_battle
+                    .as_mut()
+                    .ok_or(NextPhaseError::NoActiveBattle)?;
+                battle.round = battle.round.saturating_add(1);
+                battle.attacker_hits.clear();
+                battle.defender_hits.clear();
+                self.enter_start_of_round(ruleset)
+            }
+            AttackOrder::Retreat(destination) => {
+                self.end_battle(ruleset, Some(ruleset.territory_id(destination)))
+            }
+        }
+    }
+
+    fn attempt_mobilization(
+        &mut self,
+        ruleset: &Ruleset,
+        action: MobilizationAction<'a>,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        mobilization::apply(self, ruleset, action)?;
+        Ok(TurnPhase::Purchase)
+    }
+
+    fn enter_start_of_round(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+        let battle = self
+            .active_battle
+            .as_ref()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
         let eligible = eligible_submerge(
             self.stacks_in(battle.territory),
             self.current_power,
             BattleSide::Attacker,
         );
         if !eligible.is_empty() {
-            self.phase = TurnPhase::CombatAttackerSubmerge;
+            Ok(TurnPhase::CombatAttackerSubmerge)
         } else {
-            self.after_attacker_submerge(ruleset)?;
+            self.after_attacker_submerge(ruleset)
         }
-        Ok(())
     }
 
-    fn after_attacker_submerge(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+    fn after_attacker_submerge(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+        let battle = self
+            .active_battle
+            .as_ref()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
         let eligible = eligible_submerge(
             self.stacks_in(battle.territory),
             self.current_power,
             BattleSide::Defender,
         );
         if !eligible.is_empty() {
-            self.phase = TurnPhase::CombatDefenderSubmerge;
+            Ok(TurnPhase::CombatDefenderSubmerge)
         } else {
-            self.after_defender_submerge(ruleset)?;
+            self.after_defender_submerge(ruleset)
         }
-        Ok(())
     }
 
-    fn after_defender_submerge(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+    fn after_defender_submerge(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+        let battle = self
+            .active_battle
+            .as_ref()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
         let stacks = self.stacks_in(battle.territory);
         if aaa_can_fire(stacks, self.current_power, battle.round) {
-            self.roll_aaa_and_advance(ruleset)?;
+            self.roll_aaa_and_advance(ruleset)
         } else {
-            self.roll_first_strike_and_advance(ruleset)?;
+            self.roll_first_strike_and_advance(ruleset)
         }
-        Ok(())
     }
 
-    fn roll_aaa_and_advance(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
+    fn roll_aaa_and_advance(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .clone()
@@ -300,15 +407,17 @@ impl<'a> GameState<'a> {
             .ok_or(NextPhaseError::NoActiveBattle)?;
         battle.defender_hits = hits;
         if !battle.defender_hits.is_empty() {
-            self.phase = TurnPhase::CombatAaaCasualties;
+            Ok(TurnPhase::CombatAaaCasualties)
         } else {
-            self.after_aaa(ruleset)?;
+            self.after_aaa(ruleset)
         }
-        Ok(())
     }
 
-    fn after_aaa(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+    fn after_aaa(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+        let battle = self
+            .active_battle
+            .as_ref()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
         let attackers_left = side_has_participating(
             self.stacks_in(battle.territory),
             BattleSide::Attacker,
@@ -320,66 +429,15 @@ impl<'a> GameState<'a> {
             self.current_power,
         );
         if !attackers_left || !defenders_left {
-            self.end_battle(ruleset, None)?;
-            return Ok(());
+            return self.end_battle(ruleset, None);
         }
         self.roll_first_strike_and_advance(ruleset)
     }
 
-    fn apply_submerge(
+    fn roll_first_strike_and_advance(
         &mut self,
         ruleset: &Ruleset,
-        selection: &[UnitStack<'a>],
-        side: BattleSide,
-    ) -> Result<(), NextPhaseError> {
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
-        let territory = battle.territory;
-        let mut eligible = eligible_submerge(
-            self.stacks_in(territory),
-            self.current_power,
-            side,
-        );
-        // Selection is valid iff every requested stack can be taken from the eligible set.
-        for stack in selection {
-            eligible
-                .take(stack)
-                .map_err(|_| NextPhaseError::InvalidSubmerge)?;
-        }
-        for stack in selection {
-            self.move_stack_to_submerged(ruleset, territory, stack.clone())?;
-        }
-        Ok(())
-    }
-
-    /// Remove `stack` from the battle territory and park it in `ActiveBattle.submerged`.
-    fn move_stack_to_submerged(
-        &mut self,
-        ruleset: &Ruleset,
-        territory: TerritoryId,
-        stack: UnitStack<'a>,
-    ) -> Result<(), NextPhaseError> {
-        self.remove_matching(ruleset, territory, &stack)?;
-        let battle = self
-            .active_battle
-            .as_mut()
-            .ok_or(NextPhaseError::NoActiveBattle)?;
-        battle.submerged.merge(stack);
-        Ok(())
-    }
-
-    fn restore_submerged(
-        &mut self,
-        territory: TerritoryId,
-        submerged: UnitStacks<'a>,
-    ) -> Result<(), NextPhaseError> {
-        let stacks = self.stacks.entry(territory).or_default();
-        for stack in submerged {
-            stacks.merge(stack);
-        }
-        Ok(())
-    }
-
-    fn roll_first_strike_and_advance(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
+    ) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .clone()
@@ -420,25 +478,35 @@ impl<'a> GameState<'a> {
         battle.defender_hits = defender_hits;
 
         if !battle.attacker_hits.is_empty() {
-            self.phase = TurnPhase::CombatDefenderFirstStrikeCasualties;
+            Ok(TurnPhase::CombatDefenderFirstStrikeCasualties)
         } else {
-            self.after_defender_first_strike(ruleset)?;
+            self.after_defender_first_strike(ruleset)
         }
-        Ok(())
     }
 
-    fn after_defender_first_strike(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+    fn after_defender_first_strike(
+        &mut self,
+        ruleset: &Ruleset,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        let battle = self
+            .active_battle
+            .as_ref()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
         if !battle.defender_hits.is_empty() {
-            self.phase = TurnPhase::CombatAttackerFirstStrikeCasualties;
+            Ok(TurnPhase::CombatAttackerFirstStrikeCasualties)
         } else {
-            self.after_attacker_first_strike(ruleset)?;
+            self.after_attacker_first_strike(ruleset)
         }
-        Ok(())
     }
 
-    fn after_attacker_first_strike(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+    fn after_attacker_first_strike(
+        &mut self,
+        ruleset: &Ruleset,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        let battle = self
+            .active_battle
+            .as_ref()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
         let attackers_left = side_has_participating(
             self.stacks_in(battle.territory),
             BattleSide::Attacker,
@@ -450,13 +518,12 @@ impl<'a> GameState<'a> {
             self.current_power,
         );
         if !attackers_left || !defenders_left {
-            self.end_battle(ruleset, None)?;
-            return Ok(());
+            return self.end_battle(ruleset, None);
         }
         self.roll_general_and_advance()
     }
 
-    fn roll_general_and_advance(&mut self) -> Result<(), NextPhaseError> {
+    fn roll_general_and_advance(&mut self) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .clone()
@@ -497,99 +564,32 @@ impl<'a> GameState<'a> {
         battle.defender_hits = defender_hits;
 
         if !battle.attacker_hits.is_empty() {
-            self.phase = TurnPhase::CombatDefenderCasualties;
+            Ok(TurnPhase::CombatDefenderCasualties)
         } else {
-            self.phase = TurnPhase::CombatAttackerDecision;
+            Ok(TurnPhase::CombatAttackerDecision)
         }
-        Ok(())
     }
 
-    fn apply_defender_casualties(
+    /// Remove validated casualties and clear the corresponding hit bucket.
+    pub(crate) fn remove_casualties(
         &mut self,
         ruleset: &Ruleset,
         casualties: &[UnitStack<'a>],
+        clear_defender_hits: bool,
     ) -> Result<(), NextPhaseError> {
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
-        let hits = battle.attacker_hits.clone();
-        validate_defender_casualties(
-            ruleset,
-            self.stacks_in(battle.territory),
-            self.current_power,
-            &hits,
-            casualties,
-        )?;
+        let battle = self
+            .active_battle
+            .as_ref()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
         let territory = battle.territory;
         for stack in casualties {
             self.remove_matching(ruleset, territory, stack)?;
         }
         if let Some(battle) = self.active_battle.as_mut() {
-            battle.attacker_hits.clear();
-        }
-        Ok(())
-    }
-
-    fn apply_attacker_casualties(
-        &mut self,
-        ruleset: &Ruleset,
-        casualties: &[UnitStack<'a>],
-    ) -> Result<(), NextPhaseError> {
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
-        let hits = battle.defender_hits.clone();
-        validate_attacker_casualties(
-            ruleset,
-            self.stacks_in(battle.territory),
-            self.current_power,
-            &hits,
-            casualties,
-        )?;
-        let territory = battle.territory;
-        for stack in casualties {
-            self.remove_matching(ruleset, territory, stack)?;
-        }
-        if let Some(battle) = self.active_battle.as_mut() {
-            battle.defender_hits.clear();
-        }
-        Ok(())
-    }
-
-    fn apply_attacker_decision(
-        &mut self,
-        ruleset: &Ruleset,
-        casualties: &[UnitStack<'a>],
-        order: AttackOrder<'a>,
-    ) -> Result<(), NextPhaseError> {
-        self.apply_attacker_casualties(ruleset, casualties)?;
-
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
-        let attackers_left = side_has_participating(
-            self.stacks_in(battle.territory),
-            BattleSide::Attacker,
-            self.current_power,
-        );
-        let defenders_left = side_has_participating(
-            self.stacks_in(battle.territory),
-            BattleSide::Defender,
-            self.current_power,
-        );
-
-        if !attackers_left || !defenders_left {
-            self.end_battle(ruleset, None)?;
-            return Ok(());
-        }
-
-        match order {
-            AttackOrder::Press => {
-                let battle = self
-                    .active_battle
-                    .as_mut()
-                    .ok_or(NextPhaseError::NoActiveBattle)?;
-                battle.round = battle.round.saturating_add(1);
-                battle.attacker_hits.clear();
+            if clear_defender_hits {
                 battle.defender_hits.clear();
-                self.enter_start_of_round(ruleset)?;
-            }
-            AttackOrder::Retreat(destination) => {
-                self.end_battle(ruleset, Some(ruleset.territory_id(destination)))?;
+            } else {
+                battle.attacker_hits.clear();
             }
         }
         Ok(())
@@ -599,7 +599,7 @@ impl<'a> GameState<'a> {
         &mut self,
         ruleset: &Ruleset,
         retreat_to: Option<TerritoryId>,
-    ) -> Result<(), NextPhaseError> {
+    ) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .take()
@@ -626,14 +626,13 @@ impl<'a> GameState<'a> {
             }
         }
 
-        self.restore_submerged(territory, submerged)?;
+        submerge::restore_submerged(self, territory, submerged)?;
 
         if self.pending_battles().is_empty() {
-            self.phase = TurnPhase::NoncombatMove;
+            Ok(TurnPhase::NoncombatMove)
         } else {
-            self.phase = TurnPhase::CombatSelectBattle;
+            Ok(TurnPhase::CombatSelectBattle)
         }
-        Ok(())
     }
 
     fn retreat_attackers(
@@ -642,20 +641,12 @@ impl<'a> GameState<'a> {
         territory: TerritoryId,
         destination: TerritoryId,
     ) -> Result<(), NextPhaseError> {
-        // TODO: only allow destinations that at least one non-air attacker originally came from.
-        let dest = ruleset.territory_at(destination);
-        if !ruleset.board.neighbors(territory).contains(&destination) {
-            return Err(NextPhaseError::InvalidRetreat(destination));
-        }
-
+        // Destination validity is checked in attacker_combat_decision::validate.
         let power = self.current_power;
         let mut to_move = UnitStacks::new();
         for stack in self.stacks_in(territory) {
             if !std::ptr::eq(stack.power(), power) {
                 continue;
-            }
-            if !stack.unit().domain.allowed_on(dest.kind()) {
-                return Err(NextPhaseError::InvalidRetreat(destination));
             }
             to_move.push(stack.clone());
         }
@@ -697,7 +688,7 @@ impl<'a> GameState<'a> {
         Ok(())
     }
 
-    fn remove_matching(
+    pub(crate) fn remove_matching(
         &mut self,
         ruleset: &Ruleset,
         territory: TerritoryId,
@@ -750,114 +741,12 @@ impl<'a> GameState<'a> {
         Ok(())
     }
 
-    fn add_stack(&mut self, destination: TerritoryId, stack: UnitStack<'a>) {
+    pub(crate) fn add_stack(&mut self, destination: TerritoryId, stack: UnitStack<'a>) {
         let stacks = self.stacks.entry(destination).or_default();
         stacks.merge(stack);
     }
 
-    fn apply_purchase(
-        &mut self,
-        ruleset: &Ruleset,
-        action: PurchaseAction<'a>,
-    ) -> Result<(), NextPhaseError> {
-        let mut need = 0u16;
-        for &(unit, count) in &action.orders {
-            if count == 0 {
-                continue;
-            }
-            let total_cost = u16::from(unit.stats.cost).checked_mul(count).ok_or(
-                NextPhaseError::CostOverflow {
-                    unit: unit.clone(),
-                    count,
-                },
-            )?;
-            need = need
-                .checked_add(total_cost)
-                .ok_or(NextPhaseError::CostOverflow {
-                    unit: unit.clone(),
-                    count: total_cost,
-                })?;
-        }
-
-        let have = self.ipc_of(ruleset, self.current_power);
-        if need > have {
-            return Err(NextPhaseError::InsufficientIpc { need, have });
-        }
-
-        if let Some(wallet) = self
-            .ipc
-            .get_mut(ruleset.power_id(self.current_power).as_usize())
-        {
-            *wallet -= need;
-        }
-        self.pending_purchases = action
-            .orders
-            .into_iter()
-            .filter(|(_, count)| *count > 0)
-            .collect();
-        Ok(())
-    }
-
-    fn apply_movement(
-        &mut self,
-        ruleset: &Ruleset,
-        movement: &UnitMovement<'a>,
-    ) -> Result<(), NextPhaseError> {
-        for unit_move in &movement.moves {
-            if unit_move.count == 0 {
-                continue;
-            }
-            if unit_move.path.len() < 2 {
-                return Err(NextPhaseError::InvalidPath);
-            }
-
-            let unit = unit_move.unit;
-
-            // Check that all territories are compatible with the unit type.
-            for territory in &unit_move.path {
-                if !unit.domain.allowed_on(territory.kind()) {
-                    return Err(NextPhaseError::DomainMismatch {
-                        unit: unit.clone(),
-                        territory: (*territory).clone(),
-                    });
-                }
-            }
-
-            // Check that all territories are adjacent.
-            for window in unit_move.path.windows(2) {
-                let from = ruleset.territory_id(window[0]);
-                let to = ruleset.territory_id(window[1]);
-                if !ruleset.board.neighbors(from).contains(&to) {
-                    return Err(NextPhaseError::NotAdjacent { from, to });
-                }
-            }
-
-            let hops = u8::try_from(unit_move.path.len() - 1).map_err(|_| {
-                NextPhaseError::PathTooLong(unit_move_ids(ruleset, unit_move))
-            })?;
-            if hops > unit.stats.movement {
-                return Err(NextPhaseError::ExceedsMovement {
-                    unit_move: unit_move_ids(ruleset, unit_move),
-                    movement_limit: unit.stats.movement,
-                });
-            }
-
-            let origin = ruleset.territory_id(unit_move.path[0]);
-            let destination = ruleset.territory_id(
-                unit_move
-                    .path
-                    .last()
-                    .copied()
-                    .ok_or(NextPhaseError::InvalidPath)?,
-            );
-            let stack = UnitStack::new(self.current_power, unit, unit_move.count);
-            self.take_generic_stack(ruleset, origin, &stack)?;
-            self.add_stack(destination, stack);
-        }
-        Ok(())
-    }
-
-    fn take_generic_stack(
+    pub(crate) fn take_generic_stack(
         &mut self,
         ruleset: &Ruleset,
         territory: TerritoryId,
@@ -909,74 +798,7 @@ impl<'a> GameState<'a> {
         Ok(())
     }
 
-    fn apply_mobilization(
-        &mut self,
-        ruleset: &Ruleset,
-        action: MobilizationAction<'a>,
-    ) -> Result<(), NextPhaseError> {
-        let mut pending_totals: BTreeMap<UnitId, u16> = BTreeMap::new();
-        for &(unit, count) in &self.pending_purchases {
-            *pending_totals.entry(ruleset.unit_id(unit)).or_insert(0) += count;
-        }
-
-        let mut placed_totals: BTreeMap<UnitId, u16> = BTreeMap::new();
-        for &(unit, territory, count) in &action.placements {
-            if count == 0 {
-                continue;
-            }
-            let unit_id = ruleset.unit_id(unit);
-            let territory_id = ruleset.territory_id(territory);
-            if !unit.domain.allowed_on(territory.kind()) {
-                return Err(NextPhaseError::DomainMismatch {
-                    unit: unit.clone(),
-                    territory: territory.clone(),
-                });
-            }
-            match unit.domain {
-                UnitDomain::Land => {
-                    if !self
-                        .owner(territory_id)
-                        .map(|owner| std::ptr::eq(owner, self.current_power))
-                        .unwrap_or(false)
-                    {
-                        return Err(NextPhaseError::UnownedPlacement(territory_id));
-                    }
-                }
-                UnitDomain::Air => {
-                    if territory.kind() == TerritoryKind::Land
-                        && !self
-                            .owner(territory_id)
-                            .map(|owner| std::ptr::eq(owner, self.current_power))
-                            .unwrap_or(false)
-                    {
-                        return Err(NextPhaseError::UnownedPlacement(territory_id));
-                    }
-                }
-                UnitDomain::Sea => {}
-            }
-            *placed_totals.entry(unit_id).or_insert(0) += count;
-        }
-
-        if placed_totals != pending_totals {
-            return Err(NextPhaseError::PurchaseMismatch);
-        }
-
-        for &(unit, territory, count) in &action.placements {
-            if count == 0 {
-                continue;
-            }
-            self.add_stack(
-                ruleset.territory_id(territory),
-                UnitStack::new(self.current_power, unit, count),
-            );
-        }
-
-        self.collect_income(ruleset);
-        self.pending_purchases.clear();
-        Ok(())
-    }
-
-    fn collect_income(&mut self, ruleset: &Ruleset) {
+    pub(crate) fn collect_income(&mut self, ruleset: &Ruleset) {
         let mut income = 0u16;
         for (territory_id, territory) in ruleset.board.iter() {
             if self
@@ -999,12 +821,13 @@ impl<'a> GameState<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::action::{check_battle_order, BattleKind, NextPhaseError, PendingBattle, TurnPhase};
+    use crate::combat::ActiveBattle;
     use crate::ids::{PowerId, TerritoryId, UnitId};
     use crate::power::{Alliance, Power};
     use crate::ruleset::Ruleset;
     use crate::stack::UnitStack;
     use crate::territory::{Territory, TerritoryTrait};
-    use crate::turn::{BattleKind, PendingBattle};
     use crate::unit::{CombatStats, HitConstraint, UnitAbility, UnitDomain, Unit};
     use crate::dto::stack::{UnitMoveIds, UnitMovementIds, UnitStackIds, UnitStacksIds};
     use crate::dto::turn::{
