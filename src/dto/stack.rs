@@ -9,6 +9,8 @@ pub struct GenericStackIds {
     pub power: PowerId,
     pub unit: UnitId,
     pub count: u16,
+    #[serde(default)]
+    pub moved: bool,
 }
 
 impl GenericStackIds {
@@ -21,6 +23,7 @@ impl GenericStackIds {
             power: power.into(),
             unit: unit.into(),
             count,
+            moved: false,
         }
     }
 }
@@ -30,6 +33,8 @@ pub struct CarrierStackIds {
     pub power: PowerId,
     pub unit: UnitId,
     pub cargo: UnitStacksIds,
+    #[serde(default)]
+    pub moved: bool,
 }
 
 impl CarrierStackIds {
@@ -42,6 +47,7 @@ impl CarrierStackIds {
             power: power.into(),
             unit: unit.into(),
             cargo,
+            moved: false,
         }
     }
 }
@@ -100,6 +106,14 @@ impl UnitStackIds {
         Self::Aircraft(AircraftStackIds::new(power, unit, count, fuel))
     }
 
+    pub fn with_moved(self, moved: bool) -> Self {
+        match self {
+            Self::Generic(stack) => Self::Generic(GenericStackIds { moved, ..stack }),
+            Self::Carrier(stack) => Self::Carrier(CarrierStackIds { moved, ..stack }),
+            Self::Aircraft(stack) => Self::Aircraft(stack),
+        }
+    }
+
     pub fn power(&self) -> PowerId {
         match self {
             Self::Generic(stack) => stack.power,
@@ -125,11 +139,28 @@ impl UnitStackIds {
         }
     }
 
-    // TODO: this function currently acts as a way to tell if two stacks are mergable, but aircraft are only mergable if their fuel levels are the same.
+    fn moved(&self) -> bool {
+        match self {
+            Self::Generic(stack) => stack.moved,
+            Self::Carrier(stack) => stack.moved,
+            Self::Aircraft(_) => false,
+        }
+    }
+
     fn same_identity(&self, other: &Self) -> bool {
+        self.same_unit_identity(other) && self.moved() == other.moved()
+    }
+
+    fn same_unit_identity(&self, other: &Self) -> bool {
         std::mem::discriminant(self) == std::mem::discriminant(other)
             && self.power() == other.power()
             && self.unit() == other.unit()
+            && match (self, other) {
+                (Self::Aircraft(a), Self::Aircraft(b)) => a.fuel == b.fuel,
+                (Self::Generic(_), Self::Generic(_))
+                | (Self::Carrier(_), Self::Carrier(_)) => true,
+                _ => false,
+            }
     }
 
     fn with_count(&self, count: u16) -> Result<Self, StackError> {
@@ -138,12 +169,14 @@ impl UnitStackIds {
                 power: stack.power,
                 unit: stack.unit,
                 count,
+                moved: stack.moved,
             })),
             Self::Aircraft(stack) => Ok(Self::Aircraft(AircraftStackIds {
                 stack: GenericStackIds {
                     power: stack.stack.power,
                     unit: stack.stack.unit,
                     count,
+                    moved: stack.stack.moved,
                 },
                 fuel: stack.fuel,
             })),
@@ -478,11 +511,23 @@ mod tests {
     }
 
     #[test]
-    fn merge_combines_compatible_generics() {
+    fn merge_keeps_moved_and_unmoved_generic_stacks_separate() {
         let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 2));
-        stacks.merge(UnitStackIds::new(0u16, 1u16, 3));
-        assert_eq!(stacks.len(), 1);
-        assert_eq!(stacks[0].count(), 5);
+        stacks.merge(UnitStackIds::new(0u16, 1u16, 3).with_moved(true));
+        assert_eq!(stacks.len(), 2);
+        assert_eq!(stacks[0].count(), 2);
+        assert_eq!(stacks[1].count(), 3);
+    }
+
+    #[test]
+    fn merge_keeps_aircraft_with_different_fuel_separate() {
+        let mut stacks = UnitStacksIds::single(UnitStackIds::aircraft(0u16, 1u16, 1, 3));
+        stacks.merge(UnitStackIds::aircraft(0u16, 1u16, 2, 4));
+        assert_eq!(stacks.len(), 2);
+        stacks.merge(UnitStackIds::aircraft(0u16, 1u16, 1, 3));
+        assert_eq!(stacks.len(), 2);
+        assert_eq!(stacks[0].count(), 2);
+        assert_eq!(stacks[1].count(), 2);
     }
 
     #[test]

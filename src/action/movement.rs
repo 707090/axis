@@ -64,6 +64,9 @@ pub fn validate(
 }
 
 /// Validate paths and relocate stacks from origin to destination.
+///
+/// Takes unmoved stacks (`moved: false`) and places them at the destination with
+/// `moved: true`.
 pub fn apply<'a>(
     state: &mut GameState<'a>,
     ruleset: &Ruleset,
@@ -82,9 +85,9 @@ pub fn apply<'a>(
                 .copied()
                 .ok_or(NextPhaseError::InvalidPath)?,
         );
-        let stack = UnitStack::new(state.current_power, unit_move.unit, unit_move.count);
-        state.take_generic_stack(ruleset, origin, &stack)?;
-        state.add_stack(destination, stack);
+        let unmoved = UnitStack::new(state.current_power, unit_move.unit, unit_move.count);
+        state.take_generic_stack(ruleset, origin, &unmoved)?;
+        state.add_stack(destination, unmoved.with_moved(true));
     }
     Ok(())
 }

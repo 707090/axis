@@ -184,6 +184,7 @@ impl<'a> GameState<'a> {
         };
 
         if leaving_mobilization {
+            self.merge_up_moved(self.current_power);
             self.current_power = ruleset.next_power_after(self.current_power);
         }
         Ok(())
@@ -563,37 +564,62 @@ impl<'a> GameState<'a> {
             });
         };
 
-        let index = stacks.iter().position(|existing| {
-            matches!(existing, UnitStack::Generic(_))
-                && std::ptr::eq(existing.power(), power)
-                && std::ptr::eq(existing.unit(), unit)
-        });
-
-        let Some(index) = index else {
-            let has_non_generic = stacks.iter().any(|existing| {
-                !matches!(existing, UnitStack::Generic(_))
-                    && std::ptr::eq(existing.power(), power)
-                    && std::ptr::eq(existing.unit(), unit)
-            });
-            if has_non_generic {
-                return Err(NextPhaseError::NonGenericStack);
+        match stacks.take(stack) {
+            Ok(taken) => {
+                if !matches!(taken, UnitStack::Generic(_)) {
+                    // Restore and report — take should only match generics when requested is generic.
+                    stacks.merge(taken);
+                    return Err(NextPhaseError::NonGenericStack);
+                }
+                if stacks.is_empty() {
+                    self.stacks.remove(&territory);
+                }
+                Ok(())
             }
-            return Err(NextPhaseError::InsufficientUnits {
+            Err(StackError::NonStackable) => Err(NextPhaseError::NonGenericStack),
+            Err(StackError::Incompatible) => {
+                let has_non_generic = stacks.iter().any(|existing| {
+                    !matches!(existing, UnitStack::Generic(_))
+                        && std::ptr::eq(existing.power(), power)
+                        && std::ptr::eq(existing.unit(), unit)
+                });
+                if has_non_generic {
+                    return Err(NextPhaseError::NonGenericStack);
+                }
+                let has_already_moved = !stack.moved()
+                    && stacks.iter().any(|existing| {
+                        matches!(existing, UnitStack::Generic(_))
+                            && std::ptr::eq(existing.power(), power)
+                            && std::ptr::eq(existing.unit(), unit)
+                            && existing.moved()
+                    });
+                if has_already_moved {
+                    return Err(NextPhaseError::AlreadyMoved {
+                        territory,
+                        unit: unit_id,
+                    });
+                }
+                Err(NextPhaseError::InsufficientUnits {
+                    territory,
+                    unit: unit_id,
+                    need: count,
+                    have: 0,
+                })
+            }
+            Err(StackError::Insufficient { have, need }) => Err(NextPhaseError::InsufficientUnits {
                 territory,
                 unit: unit_id,
-                need: count,
-                have: 0,
-            });
-        };
-
-        stacks.replace(
-            index,
-            (&stacks[index] - count).map_err(|err| stack_err(ruleset, territory, unit, err))?,
-        );
-        if stacks.is_empty() {
-            self.stacks.remove(&territory);
+                need,
+                have,
+            }),
         }
-        Ok(())
+    }
+
+    /// Clear spent-movement flags for `power` and merge stacks that only differed by `moved`.
+    pub(crate) fn merge_up_moved(&mut self, power: &Power) {
+        for stacks in self.stacks.values_mut() {
+            stacks.merge_up_for(power);
+        }
     }
 
     pub(crate) fn collect_income(&mut self, ruleset: &Ruleset) {
@@ -624,7 +650,7 @@ mod tests {
     use crate::ids::{PowerId, TerritoryId, UnitId};
     use crate::power::{Alliance, Power};
     use crate::ruleset::Ruleset;
-    use crate::stack::UnitStack;
+    use crate::stack::{UnitStack, UnitStacks};
     use crate::territory::{Territory, TerritoryTrait};
     use crate::unit::{CombatStats, HitConstraint, UnitAbility, UnitDomain, Unit};
     use crate::dto::stack::{UnitMoveIds, UnitMovementIds, UnitStackIds, UnitStacksIds};
@@ -819,10 +845,166 @@ mod tests {
         let a = state.stacks_in(TerritoryId::new(HOME_A));
         assert_eq!(a.len(), 1);
         assert_eq!(a[0].count(), 1);
+        assert!(!a[0].moved());
         let b = state.stacks_in(TerritoryId::new(HOME_B));
         assert_eq!(b.len(), 1);
         assert_eq!(b[0].count(), 2);
+        assert!(b[0].moved());
         assert_eq!(ruleset.power_id(b[0].power()), PowerId::new(RED));
+    }
+
+    #[test]
+    fn noncombat_rejects_already_moved_stacks() {
+        let ruleset = two_land_ruleset();
+        let mut state = GameState::from_ruleset(&ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::CombatMove(UnitMovementIds::new(vec![UnitMoveIds::new(
+                    [HOME_A, HOME_B],
+                    INFANTRY,
+                    2,
+                )])),
+            )
+            .unwrap();
+
+        let err = state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::NoncombatMove(UnitMovementIds::new(vec![UnitMoveIds::new(
+                    [HOME_B, HOME_A],
+                    INFANTRY,
+                    1,
+                )])),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::AlreadyMoved {
+                territory: TerritoryId::new(HOME_B),
+                unit: UnitId::new(INFANTRY),
+            }
+        );
+    }
+
+    #[test]
+    fn noncombat_allows_unmoved_half_after_partial_combat_move() {
+        let ruleset = two_land_ruleset();
+        let mut state = GameState::from_ruleset(&ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::CombatMove(UnitMovementIds::new(vec![UnitMoveIds::new(
+                    [HOME_A, HOME_B],
+                    INFANTRY,
+                    2,
+                )])),
+            )
+            .unwrap();
+
+        state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::NoncombatMove(UnitMovementIds::new(vec![UnitMoveIds::new(
+                    [HOME_A, HOME_B],
+                    INFANTRY,
+                    1,
+                )])),
+            )
+            .unwrap();
+
+        let a = state.stacks_in(TerritoryId::new(HOME_A));
+        assert!(a.is_empty());
+        let b = state.stacks_in(TerritoryId::new(HOME_B));
+        // 2 combat-moved + 1 noncombat-moved share moved=true → one stack of 3
+        assert_eq!(b.len(), 1);
+        assert_eq!(b[0].count(), 3);
+        assert!(b[0].moved());
+    }
+
+    #[test]
+    fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
+        let ruleset = two_land_ruleset();
+        let mut state = GameState::from_ruleset(&ruleset);
+        let red = &ruleset.powers[RED as usize];
+        let infantry = &ruleset.units[INFANTRY as usize];
+        let home_a = TerritoryId::new(HOME_A);
+
+        // Simulate: 2 attacked and retreated (moved), 1 never left (unmoved).
+        state.stacks.insert(
+            home_a,
+            UnitStacks::from_vec(vec![
+                UnitStack::new(red, infantry, 1),
+                UnitStack::new(red, infantry, 2).with_moved(true),
+            ]),
+        );
+        assert_eq!(state.stacks_in(home_a).len(), 2);
+
+        state.phase = TurnPhase::NoncombatMove;
+        // Unmoved half can still leave.
+        state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::NoncombatMove(UnitMovementIds::new(vec![UnitMoveIds::new(
+                    [HOME_A, HOME_B],
+                    INFANTRY,
+                    1,
+                )])),
+            )
+            .unwrap();
+        assert_eq!(state.phase, TurnPhase::Mobilization);
+        assert!(state.stacks_in(home_a).iter().all(|s| s.moved()));
+        assert_eq!(
+            state
+                .stacks_in(home_a)
+                .iter()
+                .map(|s| s.count())
+                .sum::<u16>(),
+            2
+        );
+
+        // Remaining retreated units cannot move again (already spent).
+        state.phase = TurnPhase::NoncombatMove;
+        let err = state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::NoncombatMove(UnitMovementIds::new(vec![UnitMoveIds::new(
+                    [HOME_A, HOME_B],
+                    INFANTRY,
+                    1,
+                )])),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::AlreadyMoved {
+                territory: home_a,
+                unit: UnitId::new(INFANTRY),
+            }
+        );
+
+        // Restore a moved/unmoved split and finish the turn to merge-up.
+        state.stacks.insert(
+            home_a,
+            UnitStacks::from_vec(vec![
+                UnitStack::new(red, infantry, 1),
+                UnitStack::new(red, infantry, 2).with_moved(true),
+            ]),
+        );
+        state.phase = TurnPhase::Mobilization;
+        state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::Mobilization(MobilizationActionIds::default()),
+            )
+            .unwrap();
+
+        let stacks = state.stacks_in(home_a);
+        assert_eq!(stacks.len(), 1);
+        assert_eq!(stacks[0].count(), 3);
+        assert!(!stacks[0].moved());
     }
 
     #[test]

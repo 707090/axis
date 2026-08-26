@@ -24,7 +24,7 @@ pub fn validate(
     );
     for stack in selection {
         eligible
-            .take(stack)
+            .take_unit(stack)
             .map_err(|_| NextPhaseError::InvalidSubmerge)?;
     }
     Ok(())
@@ -50,18 +50,29 @@ pub fn apply<'a>(
 }
 
 /// Remove `stack` from the battle territory and park it in `ActiveBattle.submerged`.
+///
+/// Uses unit identity (ignores `moved`) so the parked stack keeps its real movement flag.
 fn move_stack_to_submerged<'a>(
     state: &mut GameState<'a>,
-    ruleset: &Ruleset,
+    _ruleset: &Ruleset,
     territory: TerritoryId,
     stack: UnitStack<'a>,
 ) -> Result<(), NextPhaseError> {
-    state.remove_matching(ruleset, territory, &stack)?;
+    let stacks = state
+        .stacks
+        .get_mut(&territory)
+        .ok_or(NextPhaseError::InvalidSubmerge)?;
+    let taken = stacks
+        .take_unit(&stack)
+        .map_err(|_| NextPhaseError::InvalidSubmerge)?;
+    if stacks.is_empty() {
+        state.stacks.remove(&territory);
+    }
     let battle = state
         .active_battle
         .as_mut()
         .ok_or(NextPhaseError::NoActiveBattle)?;
-    battle.submerged.merge(stack);
+    battle.submerged.merge(taken);
     Ok(())
 }
 

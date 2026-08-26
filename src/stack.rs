@@ -39,11 +39,18 @@ pub struct GenericStack<'a> {
     pub power: &'a Power,
     pub unit: &'a Unit,
     pub count: u16,
+    /// Spent combat or noncombat movement this turn. Part of merge identity.
+    pub moved: bool,
 }
 
 impl<'a> GenericStack<'a> {
     pub fn new(power: &'a Power, unit: &'a Unit, count: u16) -> Self {
-        Self { power, unit, count }
+        Self {
+            power,
+            unit,
+            count,
+            moved: false,
+        }
     }
 }
 
@@ -52,11 +59,17 @@ pub struct CarrierStack<'a> {
     pub power: &'a Power,
     pub unit: &'a Unit,
     pub cargo: UnitStacks<'a>,
+    pub moved: bool,
 }
 
 impl<'a> CarrierStack<'a> {
     pub fn new(power: &'a Power, unit: &'a Unit, cargo: UnitStacks<'a>) -> Self {
-        Self { power, unit, cargo }
+        Self {
+            power,
+            unit,
+            cargo,
+            moved: false,
+        }
     }
 }
 
@@ -119,10 +132,52 @@ impl<'a> UnitStack<'a> {
         }
     }
 
-    fn same_identity(&self, other: &Self) -> bool {
+    pub fn moved(&self) -> bool {
+        match self {
+            Self::Generic(stack) => stack.moved,
+            Self::Carrier(stack) => stack.moved,
+            // Aircraft use remaining fuel as their cross-phase budget, not this flag.
+            // TODO: This is not preferred to have this silently give irrelevant data. Check for ways to use typing to garuntee that callers dont try using this on aircraft
+            Self::Aircraft(_) => false,
+        }
+    }
+
+    pub fn with_moved(self, moved: bool) -> Self {
+        match self {
+            Self::Generic(stack) => Self::Generic(GenericStack { moved, ..stack }),
+            Self::Carrier(stack) => Self::Carrier(CarrierStack { moved, ..stack }),
+            // TODO: This is not preferred to have this silently modify irrelevant data. Check for ways to use typing to garuntee that callers dont try using this on aircraft
+            Self::Aircraft(stack) => Self::Aircraft(stack),
+        }
+    }
+
+    /// Clear spent-movement flags (recurses into carrier cargo).
+    pub fn clear_moved(&mut self) {
+        match self {
+            Self::Generic(stack) => stack.moved = false,
+            Self::Carrier(stack) => {
+                stack.moved = false;
+                stack.cargo.clear_moved();
+            }
+            Self::Aircraft(stack) => stack.stack.moved = false,
+        }
+    }
+
+    pub(crate) fn same_identity(&self, other: &Self) -> bool {
+        self.same_unit_identity(other) && self.moved() == other.moved()
+    }
+
+    /// Combat removal identity: kind, power, unit, and aircraft fuel — not `moved`.
+    pub(crate) fn same_unit_identity(&self, other: &Self) -> bool {
         std::mem::discriminant(self) == std::mem::discriminant(other)
             && std::ptr::eq(self.power(), other.power())
             && std::ptr::eq(self.unit(), other.unit())
+            && match (self, other) {
+                (Self::Aircraft(a), Self::Aircraft(b)) => a.fuel == b.fuel,
+                (Self::Generic(_), Self::Generic(_))
+                | (Self::Carrier(_), Self::Carrier(_)) => true,
+                _ => false,
+            }
     }
 
     fn with_count(&self, count: u16) -> Result<Self, StackError> {
@@ -131,12 +186,14 @@ impl<'a> UnitStack<'a> {
                 power: stack.power,
                 unit: stack.unit,
                 count,
+                moved: stack.moved,
             })),
             Self::Aircraft(stack) => Ok(Self::Aircraft(AircraftStack {
                 stack: GenericStack {
                     power: stack.stack.power,
                     unit: stack.stack.unit,
                     count,
+                    moved: stack.stack.moved,
                 },
                 fuel: stack.fuel,
             })),
@@ -274,29 +331,45 @@ impl<'a> UnitStacks<'a> {
         self.inner.push(incoming);
     }
 
-    /// Remove units matching `requested` (same kind, power, and unit) and return them.
+    /// Remove units matching `requested` (same kind, power, unit, and movement identity)
+    /// and return them.
     ///
     /// Finds a single stored stack with equal or greater count, subtracts the requested
     /// quantity (or removes the stack entirely when counts match), and returns the taken
     /// stack. Returns [`StackError::Incompatible`] when no matching identity exists, or
     /// [`StackError::Insufficient`] when a match exists but none has enough units.
     pub fn take(&mut self, requested: &UnitStack<'a>) -> Result<UnitStack<'a>, StackError> {
+        self.take_matching(requested, UnitStack::same_identity)
+    }
+
+    /// Like [`take`], but ignores `moved` so combat actions can select by unit type.
+    pub fn take_unit(&mut self, requested: &UnitStack<'a>) -> Result<UnitStack<'a>, StackError> {
+        self.take_matching(requested, UnitStack::same_unit_identity)
+    }
+
+    fn take_matching(
+        &mut self,
+        requested: &UnitStack<'a>,
+        same: fn(&UnitStack<'a>, &UnitStack<'a>) -> bool,
+    ) -> Result<UnitStack<'a>, StackError> {
         let need = requested.count();
         if need == 0 {
             return Ok(requested.clone());
         }
 
-        if !self.inner.iter().any(|existing| existing.same_identity(requested)) {
+        if !self.inner.iter().any(|existing| same(existing, requested)) {
             return Err(StackError::Incompatible);
         }
 
-        let Some(index) = self.inner.iter().position(|existing| {
-            existing.same_identity(requested) && existing.count() >= need
-        }) else {
+        let Some(index) = self
+            .inner
+            .iter()
+            .position(|existing| same(existing, requested) && existing.count() >= need)
+        else {
             let have = self
                 .inner
                 .iter()
-                .filter(|existing| existing.same_identity(requested))
+                .filter(|existing| same(existing, requested))
                 .map(UnitStack::count)
                 .max()
                 .unwrap_or(0);
@@ -311,6 +384,36 @@ impl<'a> UnitStacks<'a> {
         let remaining = (&self.inner[index] - need)?;
         self.replace(index, remaining);
         Ok(taken)
+    }
+
+    /// Clear `moved` on every stack (including carrier cargo).
+    pub fn clear_moved(&mut self) {
+        for stack in &mut self.inner {
+            stack.clear_moved();
+        }
+    }
+
+    /// Clear `moved` on stacks belonging to `power`, then merge compatible stacks.
+    pub fn merge_up_for(&mut self, power: &Power) {
+        for stack in &mut self.inner {
+            if std::ptr::eq(stack.power(), power) {
+                stack.clear_moved();
+            } else if let UnitStack::Carrier(carrier) = stack {
+                carrier.cargo.merge_up_for(power);
+            }
+        }
+        self.consolidate();
+    }
+
+    /// Re-merge all stacks so equal identities collapse (recurses into carrier cargo).
+    pub fn consolidate(&mut self) {
+        let old = std::mem::take(&mut self.inner);
+        for mut stack in old {
+            if let UnitStack::Carrier(carrier) = &mut stack {
+                carrier.cargo.consolidate();
+            }
+            self.merge(stack);
+        }
     }
 }
 

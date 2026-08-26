@@ -534,17 +534,20 @@ impl Ruleset {
                 power: self.power(stack.power)?,
                 unit: self.unit(stack.unit)?,
                 count: stack.count,
+                moved: stack.moved,
             }),
             UnitStackIds::Carrier(stack) => UnitStack::Carrier(CarrierStack {
                 power: self.power(stack.power)?,
                 unit: self.unit(stack.unit)?,
                 cargo: self.resolve_stacks(&stack.cargo)?,
+                moved: stack.moved,
             }),
             UnitStackIds::Aircraft(stack) => UnitStack::Aircraft(AircraftStack {
                 stack: GenericStack {
                     power: self.power(stack.stack.power)?,
                     unit: self.unit(stack.stack.unit)?,
                     count: stack.stack.count,
+                    moved: stack.stack.moved,
                 },
                 fuel: stack.fuel,
             }),
