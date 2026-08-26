@@ -1,5 +1,5 @@
 use axis::{
-    Game, MobilizationAction, PhaseAction, PowerId, PurchaseAction, Ruleset, Territory,
+    MobilizationAction, PhaseAction, PowerId, PurchaseAction, Ruleset, Session, Territory,
     TerritoryId, UnitMovement, UnitTypeId,
 };
 
@@ -32,58 +32,62 @@ fn main() {
         }
     }
 
-    let mut game = Game::new(ruleset);
+    let mut session = Session::new(&ruleset);
     println!(
         "Start: power {} phase={:?} IPC={}",
-        game.state.current_power,
-        game.state.phase,
-        game.state.ipc_of(game.state.current_power)
+        session.state.current_power,
+        session.state.phase,
+        session.state.ipc_of(session.state.current_power)
     );
 
     const INFANTRY: u16 = 0;
     const EASTLAND: u16 = 0;
 
-    game.play(PhaseAction::Purchase(PurchaseAction::new(vec![(
-        UnitTypeId::new(INFANTRY),
-        2,
-    )])))
-    .expect("purchase");
+    session
+        .play(PhaseAction::Purchase(PurchaseAction::new(vec![(
+            UnitTypeId::new(INFANTRY),
+            2,
+        )])))
+        .expect("purchase");
     println!(
         "After purchase: phase={:?} IPC={} pending={:?} history={}",
-        game.state.phase,
-        game.state.ipc_of(game.state.current_power),
-        game.state.pending_purchases,
-        game.history.len()
+        session.state.phase,
+        session.state.ipc_of(session.state.current_power),
+        session.state.pending_purchases,
+        session.history.len()
     );
 
-    game.play(PhaseAction::CombatMove(UnitMovement::default()))
+    session
+        .play(PhaseAction::CombatMove(UnitMovement::default()))
         .expect("combat move");
-    game.play(PhaseAction::NoncombatMove(UnitMovement::default()))
+    session
+        .play(PhaseAction::NoncombatMove(UnitMovement::default()))
         .expect("noncombat move");
-    game.play(PhaseAction::Mobilization(MobilizationAction::new(vec![(
-        UnitTypeId::new(INFANTRY),
-        TerritoryId::new(EASTLAND),
-        2,
-    )])))
-    .expect("mobilization");
+    session
+        .play(PhaseAction::Mobilization(MobilizationAction::new(vec![(
+            UnitTypeId::new(INFANTRY),
+            TerritoryId::new(EASTLAND),
+            2,
+        )])))
+        .expect("mobilization");
 
     println!(
         "After Red turn: power {} phase={:?} Red IPC={} Blue IPC={} history={}",
-        game.state.current_power,
-        game.state.phase,
-        game.state.ipc_of(PowerId::new(0)),
-        game.state.ipc_of(PowerId::new(1)),
-        game.history.len()
+        session.state.current_power,
+        session.state.phase,
+        session.state.ipc_of(PowerId::new(0)),
+        session.state.ipc_of(PowerId::new(1)),
+        session.history.len()
     );
-    for (id, territory) in game.ruleset.board.iter() {
-        let owner = game
+    for (id, territory) in session.ruleset.board.iter() {
+        let owner = session
             .state
             .owner(id)
             .map(|p| p.to_string())
             .unwrap_or_else(|| "-".into());
         println!("  [{}] {} owner={}", id, territory.name(), owner);
-        for stack in game.state.stacks_in(id) {
-            let unit = &game.ruleset.unit_types[stack.unit_type().as_usize()];
+        for stack in session.state.stacks_in(id) {
+            let unit = &session.ruleset.unit_types[stack.unit_type().as_usize()];
             println!(
                 "    {} x{} (power {})",
                 unit.name,

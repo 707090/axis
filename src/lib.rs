@@ -12,7 +12,7 @@ pub mod unit;
 
 pub use board::Board;
 pub use combat::{ActiveBattle, CombatHits};
-pub use game::Game;
+pub use game::Session;
 pub use ids::{AllianceId, PowerId, TerritoryId, UnitTypeId};
 pub use power::{Alliance, Power};
 pub use ruleset::{CatalogKind, Ruleset, ValidateError};

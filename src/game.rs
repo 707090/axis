@@ -2,21 +2,23 @@ use crate::ruleset::Ruleset;
 use crate::state::GameState;
 use crate::turn::{NextPhaseError, PhaseAction};
 
-/// Live match: current board state plus an append-only action log.
+/// Live match bound to a borrowed ruleset: board state plus an append-only action log.
+///
+/// The caller owns the [`Ruleset`]; this session only borrows it for the match lifetime.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Game {
-    pub ruleset: Ruleset,
+pub struct Session<'a> {
+    pub ruleset: &'a Ruleset,
     pub state: GameState,
     pub history: Vec<PhaseAction>,
 }
 
-impl Game {
-    pub fn new(ruleset: Ruleset) -> Self {
+impl<'a> Session<'a> {
+    pub fn new(ruleset: &'a Ruleset) -> Self {
         Self::with_seed(ruleset, 0)
     }
 
-    pub fn with_seed(ruleset: Ruleset, rng_seed: u64) -> Self {
-        let state = GameState::from_ruleset_with_seed(&ruleset, rng_seed);
+    pub fn with_seed(ruleset: &'a Ruleset, rng_seed: u64) -> Self {
+        let state = GameState::from_ruleset_with_seed(ruleset, rng_seed);
         Self {
             ruleset,
             state,
@@ -26,29 +28,29 @@ impl Game {
 
     /// Apply a phase action and append it to history only on success.
     pub fn play(&mut self, action: PhaseAction) -> Result<(), NextPhaseError> {
-        self.state.next_phase(&self.ruleset, action.clone())?;
-        self.history.push(action.clone());
+        self.state.next_phase(self.ruleset, action.clone())?;
+        self.history.push(action);
         Ok(())
     }
 
-    /// Rebuild a game by replaying `history` from a fresh ruleset setup.
+    /// Rebuild a session by replaying `history` from a fresh ruleset setup.
     pub fn replay(
-        ruleset: Ruleset,
+        ruleset: &'a Ruleset,
         history: impl IntoIterator<Item = PhaseAction>,
     ) -> Result<Self, NextPhaseError> {
         Self::replay_with_seed(ruleset, 0, history)
     }
 
     pub fn replay_with_seed(
-        ruleset: Ruleset,
+        ruleset: &'a Ruleset,
         rng_seed: u64,
         history: impl IntoIterator<Item = PhaseAction>,
     ) -> Result<Self, NextPhaseError> {
-        let mut game = Self::with_seed(ruleset, rng_seed);
+        let mut session = Self::with_seed(ruleset, rng_seed);
         for entry in history {
-            game.play(entry)?;
+            session.play(entry)?;
         }
-        Ok(game)
+        Ok(session)
     }
 }
 
@@ -78,22 +80,24 @@ mod tests {
 
     #[test]
     fn play_appends_on_success() {
-        let mut game = Game::new(Ruleset::example_tiny());
-        assert!(game.history.is_empty());
+        let ruleset = Ruleset::example_tiny();
+        let mut session = Session::new(&ruleset);
+        assert!(session.history.is_empty());
 
         for action in red_full_turn() {
-            game.play(action).unwrap();
+            session.play(action).unwrap();
         }
 
-        assert_eq!(game.history.len(), 4);
-        assert_eq!(game.state.current_power, PowerId::new(BLUE));
-        assert_eq!(game.state.phase, TurnPhase::Purchase);
+        assert_eq!(session.history.len(), 4);
+        assert_eq!(session.state.current_power, PowerId::new(BLUE));
+        assert_eq!(session.state.phase, TurnPhase::Purchase);
     }
 
     #[test]
     fn failed_play_does_not_append() {
-        let mut game = Game::new(Ruleset::example_tiny());
-        let err = game
+        let ruleset = Ruleset::example_tiny();
+        let mut session = Session::new(&ruleset);
+        let err = session
             .play(PhaseAction::CombatMove(UnitMovement::default()))
             .unwrap_err();
         assert_eq!(
@@ -103,19 +107,20 @@ mod tests {
                 got: TurnPhase::CombatMove,
             }
         );
-        assert!(game.history.is_empty());
-        assert_eq!(game.state.phase, TurnPhase::Purchase);
-        assert_eq!(game.state.ipc_of(PowerId::new(RED)), 20);
+        assert!(session.history.is_empty());
+        assert_eq!(session.state.phase, TurnPhase::Purchase);
+        assert_eq!(session.state.ipc_of(PowerId::new(RED)), 20);
     }
 
     #[test]
     fn replay_matches_live_state() {
-        let mut live = Game::new(Ruleset::example_tiny());
+        let ruleset = Ruleset::example_tiny();
+        let mut live = Session::new(&ruleset);
         for action in red_full_turn() {
             live.play(action).unwrap();
         }
 
-        let rebuilt = Game::replay(Ruleset::example_tiny(), live.history.clone()).unwrap();
+        let rebuilt = Session::replay(&ruleset, live.history.clone()).unwrap();
         assert_eq!(rebuilt.state, live.state);
         assert_eq!(rebuilt.history, live.history);
     }
