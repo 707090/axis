@@ -9,7 +9,7 @@ use crate::setup::{
     UnitStacks, UnitStacksIds,
 };
 use crate::territory::{Territory, TerritoryKind};
-use crate::unit::{UnitDomain, Unit, domain_allowed_on};
+use crate::unit::{Unit, UnitDomain};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CatalogKind {
@@ -450,7 +450,7 @@ impl Ruleset {
                     errors.push(ValidateError::UnknownTerritory(*territory_id));
                     continue;
                 };
-                if !domain_allowed_on(unit.domain, territory.kind()) {
+                if !unit.domain.allowed_on(territory.kind()) {
                     errors.push(ValidateError::DomainMismatch {
                         unit: stack.unit(),
                         domain: unit.domain,

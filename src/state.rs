@@ -15,7 +15,7 @@ use crate::turn::{
     AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
     PhaseActionIds, PurchaseAction, TurnPhase, UnitMoveIds, UnitMovement, check_battle_order,
 };
-use crate::unit::{Unit, UnitDomain, domain_allowed_on};
+use crate::unit::{Unit, UnitDomain};
 
 fn stack_kind<'a>(stack: &UnitStack<'a>) -> u8 {
     match stack {
@@ -687,7 +687,7 @@ impl<'a> GameState<'a> {
             if !std::ptr::eq(stack.power(), power) {
                 continue;
             }
-            if !domain_allowed_on(stack.unit().domain, dest.kind()) {
+            if !stack.unit().domain.allowed_on(dest.kind()) {
                 return Err(NextPhaseError::InvalidRetreat(destination));
             }
             to_move.push(stack.clone());
@@ -848,7 +848,7 @@ impl<'a> GameState<'a> {
 
             // Check that all territories are compatible with the unit type.
             for territory in &unit_move.path {
-                if !domain_allowed_on(unit.domain, territory.kind()) {
+                if !unit.domain.allowed_on(territory.kind()) {
                     return Err(NextPhaseError::DomainMismatch {
                         unit: unit.clone(),
                         territory: (*territory).clone(),
@@ -959,7 +959,7 @@ impl<'a> GameState<'a> {
             }
             let unit_id = ruleset.unit_id(unit);
             let territory_id = ruleset.territory_id(territory);
-            if !domain_allowed_on(unit.domain, territory.kind()) {
+            if !unit.domain.allowed_on(territory.kind()) {
                 return Err(NextPhaseError::DomainMismatch {
                     unit: unit.clone(),
                     territory: territory.clone(),

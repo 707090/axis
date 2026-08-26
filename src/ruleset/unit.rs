@@ -9,12 +9,14 @@ pub enum UnitDomain {
     Sea,
 }
 
-pub fn domain_allowed_on(domain: UnitDomain, kind: TerritoryKind) -> bool {
-    match (domain, kind) {
-        (UnitDomain::Land, TerritoryKind::Land) => true,
-        (UnitDomain::Sea, TerritoryKind::Sea) => true,
-        (UnitDomain::Air, _) => true,
-        _ => false,
+impl UnitDomain {
+    pub fn allowed_on(self, kind: TerritoryKind) -> bool {
+        match (self, kind) {
+            (UnitDomain::Land, TerritoryKind::Land) => true,
+            (UnitDomain::Sea, TerritoryKind::Sea) => true,
+            (UnitDomain::Air, _) => true,
+            _ => false,
+        }
     }
 }
 

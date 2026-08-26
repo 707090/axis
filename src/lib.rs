@@ -1,14 +1,11 @@
-pub mod board;
 pub mod combat;
 pub mod game;
-pub mod ids;
-pub mod power;
 pub mod ruleset;
 pub mod setup;
 pub mod state;
-pub mod territory;
 pub mod turn;
-pub mod unit;
+
+pub use ruleset::{board, ids, power, territory, unit};
 
 pub use board::Board;
 pub use combat::{ActiveBattle, CombatHits};
