@@ -5,7 +5,7 @@ use crate::action::{
     resolve_combat, submerge, AttackOrder, BattleKind, MobilizationAction, NextPhaseError,
     PendingBattle, PhaseAction, PurchaseAction, TurnPhase,
 };
-use crate::combat::{aaa_can_fire, ActiveBattle, eligible_submerge, BattleSide};
+use crate::combat::{ActiveBattle, eligible_submerge, BattleSide};
 use crate::ids::TerritoryId;
 use crate::power::Power;
 use crate::ruleset::Ruleset;
@@ -235,7 +235,11 @@ impl<'a> GameState<'a> {
         territory: &Territory,
     ) -> Result<TurnPhase, NextPhaseError> {
         resolve_combat::apply(self, ruleset, territory)?;
-        self.enter_opening_fire(ruleset)
+        if casualties::roll_aaa(self)? {
+            Ok(TurnPhase::CombatAaaCasualties)
+        } else {
+            self.after_aaa(ruleset)
+        }
     }
 
     fn attempt_submerge(
@@ -332,20 +336,6 @@ impl<'a> GameState<'a> {
         Ok(TurnPhase::Purchase)
     }
 
-    /// AAA opening fire before the first combat round (after ResolveCombat only).
-    fn enter_opening_fire(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
-        let battle = self
-            .active_battle
-            .as_ref()
-            .ok_or(NextPhaseError::NoActiveBattle)?;
-        let stacks = self.stacks_in(battle.territory);
-        if aaa_can_fire(stacks, self.current_power, battle.round) {
-            self.roll_aaa_and_advance(ruleset)
-        } else {
-            self.enter_start_of_round(ruleset)
-        }
-    }
-
     fn enter_start_of_round(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
@@ -381,19 +371,15 @@ impl<'a> GameState<'a> {
     }
 
     fn after_defender_submerge(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
-        self.roll_first_strike_and_advance(ruleset)
-    }
-
-    fn roll_aaa_and_advance(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
-        casualties::roll_aaa(self)?;
+        casualties::roll_and_store_hits(self, with_ability(UnitAbility::FirstStrike))?;
         let battle = self
             .active_battle
             .as_ref()
             .ok_or(NextPhaseError::NoActiveBattle)?;
-        if !battle.defender_hits.is_empty() {
-            Ok(TurnPhase::CombatAaaCasualties)
+        if !battle.attacker_hits.is_empty() {
+            Ok(TurnPhase::CombatDefenderFirstStrikeCasualties)
         } else {
-            self.after_aaa(ruleset)
+            self.after_defender_first_strike(ruleset)
         }
     }
 
@@ -414,22 +400,6 @@ impl<'a> GameState<'a> {
             return self.end_battle(ruleset, None);
         }
         self.enter_start_of_round(ruleset)
-    }
-
-    fn roll_first_strike_and_advance(
-        &mut self,
-        ruleset: &Ruleset,
-    ) -> Result<TurnPhase, NextPhaseError> {
-        casualties::roll_and_store_hits(self, with_ability(UnitAbility::FirstStrike))?;
-        let battle = self
-            .active_battle
-            .as_ref()
-            .ok_or(NextPhaseError::NoActiveBattle)?;
-        if !battle.attacker_hits.is_empty() {
-            Ok(TurnPhase::CombatDefenderFirstStrikeCasualties)
-        } else {
-            self.after_defender_first_strike(ruleset)
-        }
     }
 
     fn after_defender_first_strike(
@@ -466,10 +436,6 @@ impl<'a> GameState<'a> {
         if !attackers_left || !defenders_left {
             return self.end_battle(ruleset, None);
         }
-        self.roll_general_and_advance()
-    }
-
-    fn roll_general_and_advance(&mut self) -> Result<TurnPhase, NextPhaseError> {
         casualties::roll_and_store_hits(self, without_ability(UnitAbility::FirstStrike))?;
         let battle = self
             .active_battle

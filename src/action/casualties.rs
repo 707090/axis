@@ -1,5 +1,5 @@
 use crate::combat::{
-    roll_aaa as combat_roll_aaa, roll_side, validate_attacker_casualties,
+    aaa_can_fire, roll_aaa as combat_roll_aaa, roll_side, validate_attacker_casualties,
     validate_defender_casualties, BattleSide, CombatHits,
 };
 use crate::ruleset::Ruleset;
@@ -106,13 +106,15 @@ pub fn apply_defender<'a>(
     remove_casualties(state, ruleset, casualties, false)
 }
 
-/// Roll AAA opening fire and store defender hits on the active battle.
-pub fn roll_aaa(state: &mut GameState<'_>) -> Result<(), NextPhaseError> {
-    let battle = state
-        .active_battle
-        .as_ref()
-        .ok_or(NextPhaseError::NoActiveBattle)?;
-    let territory = battle.territory;
+/// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
+pub fn roll_aaa(state: &mut GameState<'_>) -> Result<bool, NextPhaseError> {
+    let (territory, round) = {
+        let battle = state
+            .active_battle
+            .as_ref()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
+        (battle.territory, battle.round)
+    };
     let attacker = state.current_power;
     let empty: &[UnitStack<'_>] = &[];
     let stacks = state
@@ -120,13 +122,17 @@ pub fn roll_aaa(state: &mut GameState<'_>) -> Result<(), NextPhaseError> {
         .get(&territory)
         .map(|s| s.as_slice())
         .unwrap_or(empty);
+    if !aaa_can_fire(stacks, attacker, round) {
+        return Ok(false);
+    }
     let hits = combat_roll_aaa(stacks, &mut state.rng_seed, attacker);
-    let battle = state
+    let has_hits = !hits.is_empty();
+    state
         .active_battle
         .as_mut()
-        .ok_or(NextPhaseError::NoActiveBattle)?;
-    battle.defender_hits = hits;
-    Ok(())
+        .ok_or(NextPhaseError::NoActiveBattle)?
+        .defender_hits = hits;
+    Ok(has_hits)
 }
 
 /// Roll attacker and defender hits for stacks matching `include`, storing results on the active battle.
