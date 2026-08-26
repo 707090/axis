@@ -1592,7 +1592,7 @@ mod tests {
                 Unit::new(
                     "AAA",
                     UnitDomain::Land,
-                    CombatStats::new(0, 6, 1, 5),
+                    CombatStats::new(0, 1, 1, 5),
                     HitConstraint::Air,
                     [UnitAbility::AntiAircraft],
                 ),
@@ -1622,7 +1622,7 @@ mod tests {
         )
         .expect("aaa ruleset");
 
-        // Defense 6 AAA: every die hits. One gun × up to 3, capped by 2 air → 2 hits.
+        // AAA hits on 1. Seed 0: two dice (1 gun × up to 3, capped by 2 air) → rolls 1, 6 → 1 hit.
         let mut state = GameState::from_ruleset_with_seed(&ruleset, 0);
         state.phase = TurnPhase::CombatSelectBattle;
         state
@@ -1635,14 +1635,14 @@ mod tests {
         assert_eq!(state.phase, TurnPhase::CombatAaaCasualties);
         assert_eq!(
             state.active_battle.as_ref().unwrap().defender_hits.total(),
-            2
+            1
         );
 
         let err = state
             .play_ids(
                 &ruleset,
                 PhaseActionIds::SelectAaaCasualties(UnitStacksIds::single(UnitStackIds::new(
-                    RED, INFANTRY, 2,
+                    RED, INFANTRY, 1,
                 ))),
             )
             .unwrap_err();
@@ -1652,7 +1652,7 @@ mod tests {
             .play_ids(
                 &ruleset,
                 PhaseActionIds::SelectAaaCasualties(UnitStacksIds::single(UnitStackIds::new(
-                    RED, FIGHTER, 2,
+                    RED, FIGHTER, 1,
                 ))),
             )
             .unwrap();
@@ -1663,7 +1663,7 @@ mod tests {
             .filter(|s| ruleset.unit_id(s.unit()) == UnitId::new(FIGHTER))
             .map(|s| s.count())
             .sum();
-        assert_eq!(fighters, 0);
+        assert_eq!(fighters, 1);
         assert!(state.active_battle.is_some() || state.phase == TurnPhase::NoncombatMove);
     }
 

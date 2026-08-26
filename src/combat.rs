@@ -9,7 +9,7 @@ use crate::setup::{
 use crate::turn::NextPhaseError;
 use crate::unit::{HitConstraint, UnitAbility, Unit, UnitDomain};
 
-use crate::random::roll_d6;
+use crate::random::roll_hits;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CombatHits {
@@ -100,28 +100,15 @@ pub fn aaa_can_fire<'a>(
     attacker: &Power,
     round: u16,
 ) -> bool {
-    if round != 1 {
-        return false;
-    }
-    count_defender_aaa(stacks, attacker) > 0 && count_attacking_air(stacks, attacker) > 0
-}
-
-fn count_attacking_air<'a>(stacks: &[UnitStack<'a>], attacker: &Power) -> u16 {
-    stacks
-        .iter()
-        .filter(|s| from_power(attacker)(s))
-        .filter(|s| s.unit().domain == UnitDomain::Air)
-        .map(|s| s.count())
-        .fold(0u16, u16::saturating_add)
-}
-
-fn count_defender_aaa<'a>(stacks: &[UnitStack<'a>], attacker: &Power) -> u16 {
+    round == 1 &&
     stacks
         .iter()
         .filter(|s| not_in_alliance_with(attacker)(s))
-        .filter(|s| with_ability(UnitAbility::AntiAircraft)(s))
-        .map(|s| s.count())
-        .fold(0u16, u16::saturating_add)
+        .filter(|s| with_ability(UnitAbility::AntiAircraft)(s)).next().is_some() && 
+    stacks
+        .iter()
+        .filter(|s| from_power(attacker)(s))
+        .filter(|s| s.unit().domain == UnitDomain::Air).next().is_some()
 }
 
 /// AAA opening fire: each gun rolls up to 3 dice, total dice capped by attacking air.
@@ -132,37 +119,28 @@ pub fn roll_aaa<'a>(
     seed: &mut u64,
     attacker: &Power,
 ) -> CombatHits {
-    let mut air_budget = count_attacking_air(stacks, attacker);
-    let mut hits = CombatHits::default();
-
-    for stack in stacks
+    let attacking_aircraft: u16 = stacks
+        .iter()
+        .filter(|s| from_power(attacker)(s))
+        .filter(|s| s.unit().domain == UnitDomain::Air)
+        .map(|s| s.count()).sum();
+    let defending_aaa_units: u16 = stacks
         .iter()
         .filter(|s| not_in_alliance_with(attacker)(s))
         .filter(|s| with_ability(UnitAbility::AntiAircraft)(s))
-    {
-        let threshold = stack.unit().stats.defense;
-        let constraint = stack.unit().hit_constraint;
-        for _ in 0..stack.count() {
-            if air_budget == 0 {
-                break;
-            }
-            let dice = (3u16).min(air_budget);
-            air_budget -= dice;
-            for _ in 0..dice {
-                if roll_d6(seed) <= threshold {
-                    add_hit(&mut hits, constraint);
-                }
-            }
-        }
-        if air_budget == 0 {
-            break;
-        }
-    }
+        .map(|s| s.count()).sum();
+    let mut hits = CombatHits::default();
+
+    let max_dice = attacking_aircraft.min(defending_aaa_units * 3);
+    add_hits(&mut hits, HitConstraint::Air, roll_hits(seed, max_dice, 1));
     hits
 }
 
-fn add_hit(hits: &mut CombatHits, constraint: HitConstraint) {
-    *hits.by_constraint.entry(constraint).or_insert(0) += 1;
+fn add_hits(hits: &mut CombatHits, constraint: HitConstraint, count: u16) {
+    if count == 0 {
+        return;
+    }
+    *hits.by_constraint.entry(constraint).or_insert(0) += count;
 }
 
 pub fn roll_side<'a>(
@@ -186,11 +164,7 @@ pub fn roll_side<'a>(
         } else {
             unit.hit_constraint
         };
-        for _ in 0..count {
-            if roll_d6(seed) <= threshold {
-                add_hit(&mut hits, constraint);
-            }
-        }
+        add_hits(&mut hits, constraint, roll_hits(seed, count, threshold));
     }
     hits
 }
