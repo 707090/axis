@@ -9,12 +9,12 @@ use crate::unit::{HitConstraint, UnitAbility, Unit, UnitDomain};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CombatHits {
-    pub by_firer: BTreeMap<UnitId, u16>,
+    pub by_constraint: BTreeMap<HitConstraint, u16>,
 }
 
 impl CombatHits {
     pub fn total(&self) -> u16 {
-        self.by_firer.values().copied().sum()
+        self.by_constraint.values().copied().sum()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -22,7 +22,7 @@ impl CombatHits {
     }
 
     pub fn clear(&mut self) {
-        self.by_firer.clear();
+        self.by_constraint.clear();
     }
 }
 
@@ -60,12 +60,11 @@ pub fn roll_d6(seed: &mut u64) -> u8 {
     (next_u32(seed) % 6) as u8 + 1
 }
 
-pub fn can_hit(firer: &Unit, target: &Unit, firer_side_has_asw: bool) -> bool {
-    let constraint = if firer_side_has_asw && firer.hit_constraint == HitConstraint::NonSubmersible
-    {
+pub fn can_hit(constraint: HitConstraint, target: &Unit, firer_side_has_asw: bool) -> bool {
+    let constraint = if firer_side_has_asw && constraint == HitConstraint::NonSubmersible {
         HitConstraint::Any
     } else {
-        firer.hit_constraint
+        constraint
     };
     match constraint {
         HitConstraint::Any => true,
@@ -231,7 +230,6 @@ fn count_defender_aaa<'a>(stacks: &[UnitStack<'a>], attacker: &Power) -> u16 {
 ///
 /// Hits are recorded as defender hits (against the attacker) and must be assigned to air units.
 pub fn roll_aaa<'a>(
-    ruleset: &Ruleset,
     stacks: &[UnitStack<'a>],
     seed: &mut u64,
     attacker: &Power,
@@ -250,6 +248,7 @@ pub fn roll_aaa<'a>(
             continue;
         }
         let threshold = stack.unit().stats.defense;
+        let constraint = stack.unit().hit_constraint;
         for _ in 0..stack.count() {
             if air_budget == 0 {
                 break;
@@ -258,7 +257,7 @@ pub fn roll_aaa<'a>(
             air_budget -= dice;
             for _ in 0..dice {
                 if roll_d6(seed) <= threshold {
-                    add_hit(&mut hits, ruleset.unit_id(stack.unit()));
+                    add_hit(&mut hits, constraint);
                 }
             }
         }
@@ -269,8 +268,8 @@ pub fn roll_aaa<'a>(
     hits
 }
 
-fn add_hit(hits: &mut CombatHits, unit: UnitId) {
-    *hits.by_firer.entry(unit).or_insert(0) += 1;
+fn add_hit(hits: &mut CombatHits, constraint: HitConstraint) {
+    *hits.by_constraint.entry(constraint).or_insert(0) += 1;
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -280,7 +279,6 @@ pub enum BattleSide {
 }
 
 pub fn roll_side<'a>(
-    ruleset: &Ruleset,
     stacks: &[UnitStack<'a>],
     seed: &mut u64,
     attacker: &Power,
@@ -309,10 +307,10 @@ pub fn roll_side<'a>(
             BattleSide::Attacker => unit.stats.attack,
             BattleSide::Defender => unit.stats.defense,
         };
-        let unit_id = ruleset.unit_id(unit);
+        let constraint = unit.hit_constraint;
         for _ in 0..count {
             if roll_d6(seed) <= threshold {
-                add_hit(&mut hits, unit_id);
+                add_hit(&mut hits, constraint);
             }
         }
     }
@@ -425,29 +423,32 @@ pub fn validate_attacker_casualties<'a>(
     assign_hits_to_attacker_slots(ruleset, hits, &slots, firer_has_asw)
 }
 
+fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
+    match constraint {
+        HitConstraint::Air | HitConstraint::Sea => 0,
+        HitConstraint::NonSubmersible => 1,
+        HitConstraint::Any => 2,
+    }
+}
+
 fn assign_hits_to_defender_slots(
     ruleset: &Ruleset,
     hits: &CombatHits,
     slots: &[(PowerId, UnitId)],
     firer_has_asw: bool,
 ) -> Result<(), NextPhaseError> {
-    let mut remaining_hits: Vec<UnitId> = Vec::new();
-    for (&firer, &count) in &hits.by_firer {
+    let mut remaining_hits: Vec<HitConstraint> = Vec::new();
+    for (&constraint, &count) in &hits.by_constraint {
         for _ in 0..count {
-            remaining_hits.push(firer);
+            remaining_hits.push(constraint);
         }
     }
-    remaining_hits.sort_by_key(|&firer| match ruleset.unit_at(firer).hit_constraint {
-        HitConstraint::Air | HitConstraint::Sea => 0u8,
-        HitConstraint::NonSubmersible => 1,
-        HitConstraint::Any => 2,
-    });
+    remaining_hits.sort_by_key(|&c| constraint_assign_priority(c));
 
     let mut remaining_slots: Vec<(PowerId, UnitId)> = slots.to_vec();
-    for firer_id in remaining_hits {
-        let firer = ruleset.unit_at(firer_id);
+    for constraint in remaining_hits {
         let idx = remaining_slots.iter().position(|&(_, target_id)| {
-            can_hit(firer, ruleset.unit_at(target_id), firer_has_asw)
+            can_hit(constraint, ruleset.unit_at(target_id), firer_has_asw)
         });
         match idx {
             Some(i) => {
@@ -465,23 +466,18 @@ fn assign_hits_to_attacker_slots(
     slots: &[UnitId],
     firer_has_asw: bool,
 ) -> Result<(), NextPhaseError> {
-    let mut remaining_hits: Vec<UnitId> = Vec::new();
-    for (&firer, &count) in &hits.by_firer {
+    let mut remaining_hits: Vec<HitConstraint> = Vec::new();
+    for (&constraint, &count) in &hits.by_constraint {
         for _ in 0..count {
-            remaining_hits.push(firer);
+            remaining_hits.push(constraint);
         }
     }
-    remaining_hits.sort_by_key(|&firer| match ruleset.unit_at(firer).hit_constraint {
-        HitConstraint::Air | HitConstraint::Sea => 0u8,
-        HitConstraint::NonSubmersible => 1,
-        HitConstraint::Any => 2,
-    });
+    remaining_hits.sort_by_key(|&c| constraint_assign_priority(c));
 
     let mut remaining_slots: Vec<UnitId> = slots.to_vec();
-    for firer_id in remaining_hits {
-        let firer = ruleset.unit_at(firer_id);
+    for constraint in remaining_hits {
         let idx = remaining_slots.iter().position(|&target_id| {
-            can_hit(firer, ruleset.unit_at(target_id), firer_has_asw)
+            can_hit(constraint, ruleset.unit_at(target_id), firer_has_asw)
         });
         match idx {
             Some(i) => {

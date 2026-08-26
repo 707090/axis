@@ -337,7 +337,7 @@ impl<'a> GameState<'a> {
             .get(&territory)
             .map(|s| s.as_slice())
             .unwrap_or(empty);
-        let hits = roll_aaa(ruleset, stacks, &mut self.rng_seed, attacker);
+        let hits = roll_aaa(stacks, &mut self.rng_seed, attacker);
         let battle = self
             .active_battle
             .as_mut()
@@ -444,14 +444,12 @@ impl<'a> GameState<'a> {
         let territory_stacks = self.stacks_in(battle.territory);
         let rolling = first_strike_stacks(territory_stacks);
         let attacker_hits = roll_side(
-            ruleset,
             &rolling,
             &mut self.rng_seed,
             self.current_power,
             BattleSide::Attacker,
         );
         let defender_hits = roll_side(
-            ruleset,
             &rolling,
             &mut self.rng_seed,
             self.current_power,
@@ -498,10 +496,10 @@ impl<'a> GameState<'a> {
             self.end_battle(ruleset, None)?;
             return Ok(());
         }
-        self.roll_general_and_advance(ruleset)
+        self.roll_general_and_advance()
     }
 
-    fn roll_general_and_advance(&mut self, ruleset: &Ruleset) -> Result<(), NextPhaseError> {
+    fn roll_general_and_advance(&mut self) -> Result<(), NextPhaseError> {
         let battle = self
             .active_battle
             .clone()
@@ -509,14 +507,12 @@ impl<'a> GameState<'a> {
         let territory_stacks = self.stacks_in(battle.territory);
         let rolling = general_combat_stacks(territory_stacks);
         let attacker_hits = roll_side(
-            ruleset,
             &rolling,
             &mut self.rng_seed,
             self.current_power,
             BattleSide::Attacker,
         );
         let defender_hits = roll_side(
-            ruleset,
             &rolling,
             &mut self.rng_seed,
             self.current_power,
