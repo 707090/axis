@@ -47,6 +47,25 @@ pub enum HitConstraint {
     NonSubmersible,
 }
 
+impl HitConstraint {
+    pub fn can_hit(self, target: &Unit) -> bool {
+        match self {
+            HitConstraint::Any => true,
+            HitConstraint::Air => target.domain == UnitDomain::Air,
+            HitConstraint::Sea => target.domain == UnitDomain::Sea,
+            HitConstraint::NonSubmersible => !target.abilities.contains(&UnitAbility::Submersible),
+        }
+    }
+
+    /// Upgrade NonSubmersible to Any when the firer's side has anti-submarine support.
+    pub fn with_antisubmarine_support(self) -> Self {
+        match self {
+            HitConstraint::NonSubmersible => HitConstraint::Any,
+            other => other,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum UnitAbility {
     Transport { capacity: u8 },

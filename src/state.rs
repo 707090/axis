@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::combat::{
     aaa_can_fire, first_strike_stacks, general_combat_stacks, roll_aaa, ActiveBattle,
-    eligible_attacker_submerge, eligible_defender_submerge, BattleSide, roll_side,
+    eligible_attacker_submerge, eligible_defender_submerge, BattleSide, roll_side, side_has_asw,
     side_has_participating, validate_attacker_casualties, validate_attacker_submerge,
     validate_defender_casualties, validate_defender_submerge,
 };
@@ -443,17 +443,21 @@ impl<'a> GameState<'a> {
             .ok_or(NextPhaseError::NoActiveBattle)?;
         let territory_stacks = self.stacks_in(battle.territory);
         let rolling = first_strike_stacks(territory_stacks);
+        let attacker_has_asw = side_has_asw(territory_stacks, true, self.current_power);
+        let defender_has_asw = side_has_asw(territory_stacks, false, self.current_power);
         let attacker_hits = roll_side(
             &rolling,
             &mut self.rng_seed,
             self.current_power,
             BattleSide::Attacker,
+            attacker_has_asw,
         );
         let defender_hits = roll_side(
             &rolling,
             &mut self.rng_seed,
             self.current_power,
             BattleSide::Defender,
+            defender_has_asw,
         );
         let battle = self
             .active_battle
@@ -506,17 +510,21 @@ impl<'a> GameState<'a> {
             .ok_or(NextPhaseError::NoActiveBattle)?;
         let territory_stacks = self.stacks_in(battle.territory);
         let rolling = general_combat_stacks(territory_stacks);
+        let attacker_has_asw = side_has_asw(territory_stacks, true, self.current_power);
+        let defender_has_asw = side_has_asw(territory_stacks, false, self.current_power);
         let attacker_hits = roll_side(
             &rolling,
             &mut self.rng_seed,
             self.current_power,
             BattleSide::Attacker,
+            attacker_has_asw,
         );
         let defender_hits = roll_side(
             &rolling,
             &mut self.rng_seed,
             self.current_power,
             BattleSide::Defender,
+            defender_has_asw,
         );
         let battle = self
             .active_battle
