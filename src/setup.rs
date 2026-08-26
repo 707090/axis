@@ -156,6 +156,7 @@ impl UnitStackIds {
         }
     }
 
+    // TODO: this function currently acts as a way to tell if two stacks are mergable, but aircraft are only mergable if their fuel levels are the same.
     fn same_identity(&self, other: &Self) -> bool {
         std::mem::discriminant(self) == std::mem::discriminant(other)
             && self.power() == other.power()
@@ -313,6 +314,45 @@ impl UnitStacksIds {
             }
         }
         self.inner.push(incoming);
+    }
+
+    /// Remove units matching `requested` (same kind, power, and unit) and return them.
+    ///
+    /// Finds a single stored stack with equal or greater count, subtracts the requested
+    /// quantity (or removes the stack entirely when counts match), and returns the taken
+    /// stack. Returns [`StackError::Incompatible`] when no matching identity exists, or
+    /// [`StackError::Insufficient`] when a match exists but none has enough units.
+    pub fn take(&mut self, requested: &UnitStackIds) -> Result<UnitStackIds, StackError> {
+        let need = requested.count();
+        if need == 0 {
+            return Ok(requested.clone());
+        }
+
+        if !self.inner.iter().any(|existing| existing.same_identity(requested)) {
+            return Err(StackError::Incompatible);
+        }
+
+        let Some(index) = self.inner.iter().position(|existing| {
+            existing.same_identity(requested) && existing.count() >= need
+        }) else {
+            let have = self
+                .inner
+                .iter()
+                .filter(|existing| existing.same_identity(requested))
+                .map(UnitStackIds::count)
+                .max()
+                .unwrap_or(0);
+            return Err(StackError::Insufficient { have, need });
+        };
+
+        if self.inner[index].count() == need {
+            return Ok(self.inner.remove(index));
+        }
+
+        let taken = self.inner[index].with_count(need)?;
+        let remaining = (&self.inner[index] - need)?;
+        self.replace(index, remaining);
+        Ok(taken)
     }
 }
 
@@ -623,6 +663,45 @@ impl<'a> UnitStacks<'a> {
         }
         self.inner.push(incoming);
     }
+
+    /// Remove units matching `requested` (same kind, power, and unit) and return them.
+    ///
+    /// Finds a single stored stack with equal or greater count, subtracts the requested
+    /// quantity (or removes the stack entirely when counts match), and returns the taken
+    /// stack. Returns [`StackError::Incompatible`] when no matching identity exists, or
+    /// [`StackError::Insufficient`] when a match exists but none has enough units.
+    pub fn take(&mut self, requested: &UnitStack<'a>) -> Result<UnitStack<'a>, StackError> {
+        let need = requested.count();
+        if need == 0 {
+            return Ok(requested.clone());
+        }
+
+        if !self.inner.iter().any(|existing| existing.same_identity(requested)) {
+            return Err(StackError::Incompatible);
+        }
+
+        let Some(index) = self.inner.iter().position(|existing| {
+            existing.same_identity(requested) && existing.count() >= need
+        }) else {
+            let have = self
+                .inner
+                .iter()
+                .filter(|existing| existing.same_identity(requested))
+                .map(UnitStack::count)
+                .max()
+                .unwrap_or(0);
+            return Err(StackError::Insufficient { have, need });
+        };
+
+        if self.inner[index].count() == need {
+            return Ok(self.inner.remove(index));
+        }
+
+        let taken = self.inner[index].with_count(need)?;
+        let remaining = (&self.inner[index] - need)?;
+        self.replace(index, remaining);
+        Ok(taken)
+    }
 }
 
 /// Predicate: stack unit has the given ability.
@@ -831,5 +910,72 @@ mod tests {
         stacks.replace(0, UnitStackIds::new(0u16, 1u16, 2));
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count(), 2);
+    }
+
+    #[test]
+    fn take_removes_partial_matching_stack() {
+        let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 5));
+        let taken = stacks
+            .take(&UnitStackIds::new(0u16, 1u16, 2))
+            .expect("enough units");
+        assert_eq!(taken.count(), 2);
+        assert_eq!(stacks.len(), 1);
+        assert_eq!(stacks[0].count(), 3);
+    }
+
+    #[test]
+    fn take_removes_entire_matching_stack() {
+        let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 3));
+        let taken = stacks
+            .take(&UnitStackIds::new(0u16, 1u16, 3))
+            .expect("exact match");
+        assert_eq!(taken.count(), 3);
+        assert!(stacks.is_empty());
+    }
+
+    #[test]
+    fn take_removes_carrier_entirely() {
+        let carrier = UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new());
+        let mut stacks = UnitStacksIds::single(carrier.clone());
+        let taken = stacks.take(&carrier).expect("carrier present");
+        assert!(matches!(taken, UnitStackIds::Carrier(_)));
+        assert!(stacks.is_empty());
+    }
+
+    #[test]
+    fn take_rejects_incompatible_identity() {
+        let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 3));
+        assert_eq!(
+            stacks.take(&UnitStackIds::new(0u16, 2u16, 1)),
+            Err(StackError::Incompatible)
+        );
+        assert_eq!(stacks.len(), 1);
+        assert_eq!(stacks[0].count(), 3);
+    }
+
+    #[test]
+    fn take_rejects_insufficient_quantity() {
+        let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 2));
+        assert_eq!(
+            stacks.take(&UnitStackIds::new(0u16, 1u16, 5)),
+            Err(StackError::Insufficient { have: 2, need: 5 })
+        );
+        assert_eq!(stacks.len(), 1);
+        assert_eq!(stacks[0].count(), 2);
+    }
+
+    #[test]
+    fn take_uses_stack_with_sufficient_quantity() {
+        let mut stacks = UnitStacksIds::from_vec(vec![
+            UnitStackIds::new(0u16, 1u16, 1),
+            UnitStackIds::new(0u16, 1u16, 4),
+        ]);
+        let taken = stacks
+            .take(&UnitStackIds::new(0u16, 1u16, 3))
+            .expect("second stack has enough");
+        assert_eq!(taken.count(), 3);
+        assert_eq!(stacks.len(), 2);
+        assert_eq!(stacks[0].count(), 1);
+        assert_eq!(stacks[1].count(), 1);
     }
 }
