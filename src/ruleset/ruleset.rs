@@ -498,6 +498,12 @@ impl Ruleset {
             .expect("power reference is not from this ruleset")
     }
 
+    /// The next power in catalog order after `power`, wrapping to the first.
+    pub fn next_power_after(&self, power: &Power) -> &Power {
+        let next = (self.power_id(power).as_usize() + 1) % self.powers.len();
+        &self.powers[next]
+    }
+
     /// Resolve an id-based stack into lifetime-resolved catalog references.
     pub fn resolve_stack<'a>(
         &'a self,

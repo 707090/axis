@@ -268,9 +268,7 @@ impl<'a> GameState<'a> {
         }
 
         if leaving_mobilization {
-            let next =
-                (ruleset.power_id(self.current_power).as_usize() + 1) % ruleset.powers.len();
-            self.current_power = &ruleset.powers[next];
+            self.current_power = ruleset.next_power_after(self.current_power);
         }
         Ok(())
     }
