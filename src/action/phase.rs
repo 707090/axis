@@ -7,10 +7,10 @@ pub enum TurnPhase {
     Purchase,
     CombatMove,
     CombatSelectBattle,
+    /// Attacker assigns air casualties from defending AAA opening fire (before round 1 combat).
+    CombatAaaCasualties,
     CombatAttackerSubmerge,
     CombatDefenderSubmerge,
-    /// Attacker assigns air casualties from defending AAA opening fire (round 1 only).
-    CombatAaaCasualties,
     CombatDefenderFirstStrikeCasualties,
     CombatAttackerFirstStrikeCasualties,
     CombatDefenderCasualties,

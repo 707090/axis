@@ -5,16 +5,14 @@ use crate::action::{
     resolve_combat, submerge, AttackOrder, BattleKind, MobilizationAction, NextPhaseError,
     PendingBattle, PhaseAction, PurchaseAction, TurnPhase,
 };
-use crate::combat::{
-    aaa_can_fire, roll_aaa, ActiveBattle, eligible_submerge, BattleSide, roll_side,
-};
+use crate::combat::{aaa_can_fire, ActiveBattle, eligible_submerge, BattleSide};
 use crate::ids::TerritoryId;
 use crate::power::Power;
 use crate::ruleset::Ruleset;
 use crate::stack::{
     StackError, UnitMovement, UnitStack, UnitStacks, with_ability, without_ability,
 };
-use crate::territory::{Territory, TerritoryKind, TerritoryTrait};
+use crate::territory::Territory;
 use crate::unit::UnitAbility;
 use crate::dto::turn::PhaseActionIds;
 
@@ -158,14 +156,14 @@ impl<'a> GameState<'a> {
             PhaseAction::ResolveCombat(territory) => {
                 self.attempt_resolve_combat(ruleset, territory)?
             }
+            PhaseAction::SelectAaaCasualties(casualties) => {
+                self.attempt_aaa_casualties(ruleset, &casualties)?
+            }
             PhaseAction::SelectAttackerSubmerge(selection) => {
                 self.attempt_submerge(ruleset, &selection, BattleSide::Attacker)?
             }
             PhaseAction::SelectDefenderSubmerge(selection) => {
                 self.attempt_submerge(ruleset, &selection, BattleSide::Defender)?
-            }
-            PhaseAction::SelectAaaCasualties(casualties) => {
-                self.attempt_aaa_casualties(ruleset, &casualties)?
             }
             PhaseAction::SelectDefenderFirstStrikeCasualties(casualties) => {
                 self.attempt_defender_first_strike_casualties(ruleset, &casualties)?
@@ -237,7 +235,7 @@ impl<'a> GameState<'a> {
         territory: &Territory,
     ) -> Result<TurnPhase, NextPhaseError> {
         resolve_combat::apply(self, ruleset, territory)?;
-        self.enter_start_of_round(ruleset)
+        self.enter_opening_fire(ruleset)
     }
 
     fn attempt_submerge(
@@ -316,13 +314,7 @@ impl<'a> GameState<'a> {
 
         match order {
             AttackOrder::Press => {
-                let battle = self
-                    .active_battle
-                    .as_mut()
-                    .ok_or(NextPhaseError::NoActiveBattle)?;
-                battle.round = battle.round.saturating_add(1);
-                battle.attacker_hits.clear();
-                battle.defender_hits.clear();
+                attacker_combat_decision::begin_next_round(self)?;
                 self.enter_start_of_round(ruleset)
             }
             AttackOrder::Retreat(destination) => {
@@ -338,6 +330,20 @@ impl<'a> GameState<'a> {
     ) -> Result<TurnPhase, NextPhaseError> {
         mobilization::apply(self, ruleset, action)?;
         Ok(TurnPhase::Purchase)
+    }
+
+    /// AAA opening fire before the first combat round (after ResolveCombat only).
+    fn enter_opening_fire(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+        let battle = self
+            .active_battle
+            .as_ref()
+            .ok_or(NextPhaseError::NoActiveBattle)?;
+        let stacks = self.stacks_in(battle.territory);
+        if aaa_can_fire(stacks, self.current_power, battle.round) {
+            self.roll_aaa_and_advance(ruleset)
+        } else {
+            self.enter_start_of_round(ruleset)
+        }
     }
 
     fn enter_start_of_round(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
@@ -375,37 +381,15 @@ impl<'a> GameState<'a> {
     }
 
     fn after_defender_submerge(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+        self.roll_first_strike_and_advance(ruleset)
+    }
+
+    fn roll_aaa_and_advance(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+        casualties::roll_aaa(self)?;
         let battle = self
             .active_battle
             .as_ref()
             .ok_or(NextPhaseError::NoActiveBattle)?;
-        let stacks = self.stacks_in(battle.territory);
-        if aaa_can_fire(stacks, self.current_power, battle.round) {
-            self.roll_aaa_and_advance(ruleset)
-        } else {
-            self.roll_first_strike_and_advance(ruleset)
-        }
-    }
-
-    fn roll_aaa_and_advance(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
-        let battle = self
-            .active_battle
-            .clone()
-            .ok_or(NextPhaseError::NoActiveBattle)?;
-        let territory = battle.territory;
-        let attacker = self.current_power;
-        let empty: &[UnitStack<'a>] = &[];
-        let stacks = self
-            .stacks
-            .get(&territory)
-            .map(|s| s.as_slice())
-            .unwrap_or(empty);
-        let hits = roll_aaa(stacks, &mut self.rng_seed, attacker);
-        let battle = self
-            .active_battle
-            .as_mut()
-            .ok_or(NextPhaseError::NoActiveBattle)?;
-        battle.defender_hits = hits;
         if !battle.defender_hits.is_empty() {
             Ok(TurnPhase::CombatAaaCasualties)
         } else {
@@ -429,14 +413,14 @@ impl<'a> GameState<'a> {
         if !attackers_left || !defenders_left {
             return self.end_battle(ruleset, None);
         }
-        self.roll_first_strike_and_advance(ruleset)
+        self.enter_start_of_round(ruleset)
     }
 
     fn roll_first_strike_and_advance(
         &mut self,
         ruleset: &Ruleset,
     ) -> Result<TurnPhase, NextPhaseError> {
-        self.roll_and_store_hits(with_ability(UnitAbility::FirstStrike))?;
+        casualties::roll_and_store_hits(self, with_ability(UnitAbility::FirstStrike))?;
         let battle = self
             .active_battle
             .as_ref()
@@ -486,7 +470,7 @@ impl<'a> GameState<'a> {
     }
 
     fn roll_general_and_advance(&mut self) -> Result<TurnPhase, NextPhaseError> {
-        self.roll_and_store_hits(without_ability(UnitAbility::FirstStrike))?;
+        casualties::roll_and_store_hits(self, without_ability(UnitAbility::FirstStrike))?;
         let battle = self
             .active_battle
             .as_ref()
@@ -496,76 +480,6 @@ impl<'a> GameState<'a> {
         } else {
             Ok(TurnPhase::CombatAttackerDecision)
         }
-    }
-
-    /// Roll attacker and defender hits for stacks matching `include`, storing results on the active battle.
-    fn roll_and_store_hits(
-        &mut self,
-        include: impl Fn(&UnitStack<'_>) -> bool,
-    ) -> Result<(), NextPhaseError> {
-        let territory = self
-            .active_battle
-            .as_ref()
-            .ok_or(NextPhaseError::NoActiveBattle)?
-            .territory;
-        let rolling: Vec<_> = self
-            .stacks_in(territory)
-            .iter()
-            .cloned()
-            .filter(|s| include(s))
-            .collect();
-        let attacker_has_asw = self
-            .stacks_in_side(territory, BattleSide::Attacker, self.current_power)
-            .any(|s| with_ability(UnitAbility::AntiSubmarine)(s));
-        let defender_has_asw = self
-            .stacks_in_side(territory, BattleSide::Defender, self.current_power)
-            .any(|s| with_ability(UnitAbility::AntiSubmarine)(s));
-        let attacker_hits = roll_side(
-            &rolling,
-            &mut self.rng_seed,
-            self.current_power,
-            BattleSide::Attacker,
-            attacker_has_asw,
-        );
-        let defender_hits = roll_side(
-            &rolling,
-            &mut self.rng_seed,
-            self.current_power,
-            BattleSide::Defender,
-            defender_has_asw,
-        );
-        let battle = self
-            .active_battle
-            .as_mut()
-            .ok_or(NextPhaseError::NoActiveBattle)?;
-        battle.attacker_hits = attacker_hits;
-        battle.defender_hits = defender_hits;
-        Ok(())
-    }
-
-    /// Remove validated casualties and clear the corresponding hit bucket.
-    pub(crate) fn remove_casualties(
-        &mut self,
-        ruleset: &Ruleset,
-        casualties: &[UnitStack<'a>],
-        clear_defender_hits: bool,
-    ) -> Result<(), NextPhaseError> {
-        let battle = self
-            .active_battle
-            .as_ref()
-            .ok_or(NextPhaseError::NoActiveBattle)?;
-        let territory = battle.territory;
-        for stack in casualties {
-            self.remove_matching(ruleset, territory, stack)?;
-        }
-        if let Some(battle) = self.active_battle.as_mut() {
-            if clear_defender_hits {
-                battle.defender_hits.clear();
-            } else {
-                battle.attacker_hits.clear();
-            }
-        }
-        Ok(())
     }
 
     fn end_battle(
@@ -582,7 +496,7 @@ impl<'a> GameState<'a> {
 
         if let Some(destination) = retreat_to {
             // Only surface (still in-territory) attackers retreat; submerged stay parked.
-            self.retreat_attackers(ruleset, territory, destination)?;
+            attacker_combat_decision::retreat_attackers(self, ruleset, territory, destination)?;
         } else {
             let attackers_left = self
                 .stacks_in_side(territory, BattleSide::Attacker, self.current_power)
@@ -593,7 +507,7 @@ impl<'a> GameState<'a> {
                 .next()
                 .is_some();
             if attackers_left && !defenders_left {
-                self.capture_territory(ruleset, territory)?;
+                attacker_combat_decision::capture_territory(self, ruleset, territory)?;
             }
         }
 
@@ -604,55 +518,6 @@ impl<'a> GameState<'a> {
         } else {
             Ok(TurnPhase::CombatSelectBattle)
         }
-    }
-
-    fn retreat_attackers(
-        &mut self,
-        ruleset: &Ruleset,
-        territory: TerritoryId,
-        destination: TerritoryId,
-    ) -> Result<(), NextPhaseError> {
-        // Destination validity is checked in attacker_combat_decision::validate.
-        let mut to_move = UnitStacks::new();
-        for stack in self.stacks_in_side(territory, BattleSide::Attacker, self.current_power) {
-            to_move.push(stack.clone());
-        }
-
-        for stack in to_move {
-            self.remove_matching(ruleset, territory, &stack)?;
-            self.add_stack(destination, stack);
-        }
-        Ok(())
-    }
-
-    fn capture_territory(
-        &mut self,
-        ruleset: &Ruleset,
-        territory: TerritoryId,
-    ) -> Result<(), NextPhaseError> {
-        let terr = ruleset.territory_at(territory);
-        if terr.kind() != TerritoryKind::Land {
-            return Ok(());
-        }
-        if terr.has_trait(TerritoryTrait::Capital) {
-            if let Some(capital_power) = terr.original_owner() {
-                let capital = ruleset.power_at(capital_power);
-                let stolen = self.ipc_of(ruleset, capital);
-                if let Some(wallet) = self.ipc.get_mut(ruleset.power_id(capital).as_usize()) {
-                    *wallet = 0;
-                }
-                if let Some(wallet) = self
-                    .ipc
-                    .get_mut(ruleset.power_id(self.current_power).as_usize())
-                {
-                    *wallet = wallet.saturating_add(stolen);
-                }
-            }
-        }
-        if let Some(slot) = self.control.get_mut(territory.as_usize()) {
-            *slot = Some(self.current_power);
-        }
-        Ok(())
     }
 
     pub(crate) fn remove_matching(
@@ -1290,7 +1155,7 @@ mod tests {
     }
 
     #[test]
-    fn aaa_fires_before_first_strike_and_requires_air_casualties() {
+    fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
         const AAA: u16 = 0;
         const FIGHTER: u16 = 1;
         const INFANTRY: u16 = 2;

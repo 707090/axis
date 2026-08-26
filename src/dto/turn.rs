@@ -39,9 +39,9 @@ pub enum PhaseActionIds {
     Purchase(PurchaseActionIds),
     CombatMove(UnitMovementIds),
     ResolveCombat(TerritoryId),
+    SelectAaaCasualties(UnitStacksIds),
     SelectAttackerSubmerge(UnitStacksIds),
     SelectDefenderSubmerge(UnitStacksIds),
-    SelectAaaCasualties(UnitStacksIds),
     SelectDefenderFirstStrikeCasualties(UnitStacksIds),
     SelectAttackerFirstStrikeCasualties(UnitStacksIds),
     SelectDefenderCasualties(UnitStacksIds),
@@ -59,9 +59,9 @@ impl PhaseActionIds {
             Self::Purchase(_) => TurnPhase::Purchase,
             Self::CombatMove(_) => TurnPhase::CombatMove,
             Self::ResolveCombat(_) => TurnPhase::CombatSelectBattle,
+            Self::SelectAaaCasualties(_) => TurnPhase::CombatAaaCasualties,
             Self::SelectAttackerSubmerge(_) => TurnPhase::CombatAttackerSubmerge,
             Self::SelectDefenderSubmerge(_) => TurnPhase::CombatDefenderSubmerge,
-            Self::SelectAaaCasualties(_) => TurnPhase::CombatAaaCasualties,
             Self::SelectDefenderFirstStrikeCasualties(_) => {
                 TurnPhase::CombatDefenderFirstStrikeCasualties
             }
@@ -95,16 +95,16 @@ mod tests {
             TurnPhase::CombatSelectBattle
         );
         assert_eq!(
+            PhaseActionIds::SelectAaaCasualties(UnitStacksIds::new()).phase(),
+            TurnPhase::CombatAaaCasualties
+        );
+        assert_eq!(
             PhaseActionIds::SelectAttackerSubmerge(UnitStacksIds::new()).phase(),
             TurnPhase::CombatAttackerSubmerge
         );
         assert_eq!(
             PhaseActionIds::SelectDefenderSubmerge(UnitStacksIds::new()).phase(),
             TurnPhase::CombatDefenderSubmerge
-        );
-        assert_eq!(
-            PhaseActionIds::SelectAaaCasualties(UnitStacksIds::new()).phase(),
-            TurnPhase::CombatAaaCasualties
         );
         assert_eq!(
             PhaseActionIds::SelectDefenderFirstStrikeCasualties(UnitStacksIds::new()).phase(),

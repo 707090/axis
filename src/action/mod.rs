@@ -28,9 +28,9 @@ pub enum PhaseAction<'a> {
     Purchase(PurchaseAction<'a>),
     CombatMove(UnitMovement<'a>),
     ResolveCombat(&'a Territory),
+    SelectAaaCasualties(UnitStacks<'a>),
     SelectAttackerSubmerge(UnitStacks<'a>),
     SelectDefenderSubmerge(UnitStacks<'a>),
-    SelectAaaCasualties(UnitStacks<'a>),
     SelectDefenderFirstStrikeCasualties(UnitStacks<'a>),
     SelectAttackerFirstStrikeCasualties(UnitStacks<'a>),
     SelectDefenderCasualties(UnitStacks<'a>),
@@ -48,9 +48,9 @@ impl<'a> PhaseAction<'a> {
             Self::Purchase(_) => TurnPhase::Purchase,
             Self::CombatMove(_) => TurnPhase::CombatMove,
             Self::ResolveCombat(_) => TurnPhase::CombatSelectBattle,
+            Self::SelectAaaCasualties(_) => TurnPhase::CombatAaaCasualties,
             Self::SelectAttackerSubmerge(_) => TurnPhase::CombatAttackerSubmerge,
             Self::SelectDefenderSubmerge(_) => TurnPhase::CombatDefenderSubmerge,
-            Self::SelectAaaCasualties(_) => TurnPhase::CombatAaaCasualties,
             Self::SelectDefenderFirstStrikeCasualties(_) => {
                 TurnPhase::CombatDefenderFirstStrikeCasualties
             }
@@ -86,17 +86,17 @@ impl<'a> PhaseAction<'a> {
                     .territory(*territory_id)
                     .map_err(resolve_catalog_err)?,
             ),
+            PhaseActionIds::SelectAaaCasualties(stacks) => Self::SelectAaaCasualties(
+                ruleset
+                    .resolve_stacks(stacks)
+                    .map_err(resolve_catalog_err)?,
+            ),
             PhaseActionIds::SelectAttackerSubmerge(stacks) => Self::SelectAttackerSubmerge(
                 ruleset
                     .resolve_stacks(stacks)
                     .map_err(resolve_catalog_err)?,
             ),
             PhaseActionIds::SelectDefenderSubmerge(stacks) => Self::SelectDefenderSubmerge(
-                ruleset
-                    .resolve_stacks(stacks)
-                    .map_err(resolve_catalog_err)?,
-            ),
-            PhaseActionIds::SelectAaaCasualties(stacks) => Self::SelectAaaCasualties(
                 ruleset
                     .resolve_stacks(stacks)
                     .map_err(resolve_catalog_err)?,

@@ -94,7 +94,7 @@ pub fn eligible_submerge<'a>(
     UnitStacks::from_vec(side.stacks_for_side(stacks, attacker).filter(|s| with_ability(UnitAbility::Submersible)(s)).cloned().collect())
 }
 
-/// True when defending AAA can fire: round 1, AAA present, and attacking air present.
+/// True when defending AAA can fire: before round-1 combat, AAA present, and attacking air present.
 pub fn aaa_can_fire<'a>(
     stacks: &[UnitStack<'a>],
     attacker: &Power,

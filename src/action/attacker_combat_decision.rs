@@ -1,9 +1,9 @@
 use crate::combat::BattleSide;
 use crate::ids::TerritoryId;
 use crate::ruleset::Ruleset;
-use crate::stack::UnitStack;
+use crate::stack::{UnitStack, UnitStacks};
 use crate::state::GameState;
-use crate::territory::Territory;
+use crate::territory::{Territory, TerritoryKind, TerritoryTrait};
 use crate::dto::turn::AttackOrderIds;
 
 use super::casualties;
@@ -80,5 +80,68 @@ pub fn apply<'a>(
     order: AttackOrder<'_>,
 ) -> Result<(), NextPhaseError> {
     validate(state, ruleset, casualties, order)?;
-    state.remove_casualties(ruleset, casualties, true)
+    casualties::remove_casualties(state, ruleset, casualties, true)
+}
+
+/// Bump the battle round and clear hit buckets before the next combat round.
+pub fn begin_next_round(state: &mut GameState<'_>) -> Result<(), NextPhaseError> {
+    let battle = state
+        .active_battle
+        .as_mut()
+        .ok_or(NextPhaseError::NoActiveBattle)?;
+    battle.round = battle.round.saturating_add(1);
+    battle.attacker_hits.clear();
+    battle.defender_hits.clear();
+    Ok(())
+}
+
+/// Move surface attackers from the battle territory to an adjacent retreat destination.
+pub fn retreat_attackers<'a>(
+    state: &mut GameState<'a>,
+    ruleset: &Ruleset,
+    territory: TerritoryId,
+    destination: TerritoryId,
+) -> Result<(), NextPhaseError> {
+    // Destination validity is checked in validate.
+    let mut to_move = UnitStacks::new();
+    for stack in state.stacks_in_side(territory, BattleSide::Attacker, state.current_power) {
+        to_move.push(stack.clone());
+    }
+
+    for stack in to_move {
+        state.remove_matching(ruleset, territory, &stack)?;
+        state.add_stack(destination, stack);
+    }
+    Ok(())
+}
+
+/// Flip land control to the current power; steal capital IPC when applicable.
+pub fn capture_territory(
+    state: &mut GameState<'_>,
+    ruleset: &Ruleset,
+    territory: TerritoryId,
+) -> Result<(), NextPhaseError> {
+    let terr = ruleset.territory_at(territory);
+    if terr.kind() != TerritoryKind::Land {
+        return Ok(());
+    }
+    if terr.has_trait(TerritoryTrait::Capital) {
+        if let Some(capital_power) = terr.original_owner() {
+            let capital = ruleset.power_at(capital_power);
+            let stolen = state.ipc_of(ruleset, capital);
+            if let Some(wallet) = state.ipc.get_mut(ruleset.power_id(capital).as_usize()) {
+                *wallet = 0;
+            }
+            if let Some(wallet) = state
+                .ipc
+                .get_mut(ruleset.power_id(state.current_power).as_usize())
+            {
+                *wallet = wallet.saturating_add(stolen);
+            }
+        }
+    }
+    if let Some(slot) = state.control.get_mut(territory.as_usize()) {
+        *slot = Some(state.current_power);
+    }
+    Ok(())
 }
