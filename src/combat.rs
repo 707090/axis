@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::power::Power;
 use crate::ruleset::Ruleset;
-use crate::setup::{from_power, not_in_alliance_with, with_ability, UnitStack, UnitStacks};
+use crate::setup::{
+    from_power, not_in_alliance_with, with_ability, UnitStack, UnitStacks,
+};
 use crate::turn::NextPhaseError;
 use crate::unit::{HitConstraint, UnitAbility, Unit, UnitDomain};
 
@@ -50,22 +52,40 @@ impl<'a> ActiveBattle<'a> {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BattleSide {
+    Attacker,
+    Defender,
+}
+
+impl BattleSide {
+    pub fn enemy(self) -> Self {
+        match self {
+            BattleSide::Attacker => BattleSide::Defender,
+            BattleSide::Defender => BattleSide::Attacker,
+        }
+    }
+
+    pub fn stacks_for_side<'a, 'b>(
+        self,
+        stacks: &'a [UnitStack<'b>],
+        attacker: &'a Power,
+    ) -> impl Iterator<Item = &'a UnitStack<'b>> + 'a {
+        stacks.iter().filter(move |s| match self {
+            BattleSide::Attacker => from_power(attacker)(s),
+            BattleSide::Defender => not_in_alliance_with(attacker)(s),
+        })
+    }
+}
+
 pub fn enemy_has_asw<'a>(
     stacks: &[UnitStack<'a>],
-    for_attacker_side: bool,
+    side: BattleSide,
     attacker: &Power,
 ) -> bool {
-    if for_attacker_side {
-        stacks
-            .iter()
-            .filter(|s| not_in_alliance_with(attacker)(s))
-            .any(|s| with_ability(UnitAbility::AntiSubmarine)(s))
-    } else {
-        stacks
-            .iter()
-            .filter(|s| from_power(attacker)(s))
-            .any(|s| with_ability(UnitAbility::AntiSubmarine)(s))
-    }
+    side.enemy()
+        .stacks_for_side(stacks, attacker)
+        .any(|s| with_ability(UnitAbility::AntiSubmarine)(s))
 }
 
 /// Eligible submersible counts for the attacker, keyed by unit type.
@@ -74,19 +94,16 @@ pub fn eligible_attacker_submerge<'a>(
     stacks: &[UnitStack<'a>],
     attacker: &Power,
 ) -> Result<BTreeMap<UnitId, u16>, NextPhaseError> {
-    if enemy_has_asw(stacks, true, attacker) {
+    if enemy_has_asw(stacks, BattleSide::Attacker, attacker) {
         return Ok(BTreeMap::new());
     }
     let mut out = BTreeMap::new();
-    for stack in stacks {
-        if !std::ptr::eq(stack.power(), attacker) {
-            continue;
-        }
-        if !stack.unit().abilities.contains(&UnitAbility::Submersible) {
-            continue;
-        }
-        let count = stack.count();
-        *out.entry(ruleset.unit_id(stack.unit())).or_insert(0) += count;
+    for stack in stacks
+        .iter()
+        .filter(|s| from_power(attacker)(s))
+        .filter(|s| with_ability(UnitAbility::Submersible)(s))
+    {
+        *out.entry(ruleset.unit_id(stack.unit())).or_insert(0) += stack.count();
     }
     Ok(out)
 }
@@ -97,30 +114,19 @@ pub fn eligible_defender_submerge<'a>(
     stacks: &[UnitStack<'a>],
     attacker: &Power,
 ) -> Result<BTreeMap<(PowerId, UnitId), u16>, NextPhaseError> {
-    if enemy_has_asw(stacks, false, attacker) {
+    if enemy_has_asw(stacks, BattleSide::Defender, attacker) {
         return Ok(BTreeMap::new());
     }
     let mut out = BTreeMap::new();
-    for stack in stacks {
-        if std::ptr::eq(stack.power(), attacker) {
-            continue;
-        }
-        if stack.power().alliance == attacker.alliance {
-            continue;
-        }
-        if !stack.unit().abilities.contains(&UnitAbility::Submersible) {
-            continue;
-        }
-        let count = stack.count();
-        *out
-            .entry((ruleset.power_id(stack.power()), ruleset.unit_id(stack.unit())))
-            .or_insert(0) += count;
+    for stack in stacks
+        .iter()
+        .filter(|s| not_in_alliance_with(attacker)(s))
+        .filter(|s| with_ability(UnitAbility::Submersible)(s))
+    {
+        *out.entry((ruleset.power_id(stack.power()), ruleset.unit_id(stack.unit())))
+            .or_insert(0) += stack.count();
     }
     Ok(out)
-}
-
-fn is_aaa(unit: &Unit) -> bool {
-    unit.abilities.contains(&UnitAbility::AntiAircraft)
 }
 
 /// True when defending AAA can fire: round 1, AAA present, and attacking air present.
@@ -136,32 +142,21 @@ pub fn aaa_can_fire<'a>(
 }
 
 fn count_attacking_air<'a>(stacks: &[UnitStack<'a>], attacker: &Power) -> u16 {
-    let mut total = 0u16;
-    for stack in stacks {
-        if !std::ptr::eq(stack.power(), attacker) {
-            continue;
-        }
-        if stack.unit().domain == UnitDomain::Air {
-            total = total.saturating_add(stack.count());
-        }
-    }
-    total
+    stacks
+        .iter()
+        .filter(|s| from_power(attacker)(s))
+        .filter(|s| s.unit().domain == UnitDomain::Air)
+        .map(|s| s.count())
+        .fold(0u16, u16::saturating_add)
 }
 
 fn count_defender_aaa<'a>(stacks: &[UnitStack<'a>], attacker: &Power) -> u16 {
-    let mut total = 0u16;
-    for stack in stacks {
-        if std::ptr::eq(stack.power(), attacker) {
-            continue;
-        }
-        if stack.power().alliance == attacker.alliance {
-            continue;
-        }
-        if is_aaa(stack.unit()) {
-            total = total.saturating_add(stack.count());
-        }
-    }
-    total
+    stacks
+        .iter()
+        .filter(|s| not_in_alliance_with(attacker)(s))
+        .filter(|s| with_ability(UnitAbility::AntiAircraft)(s))
+        .map(|s| s.count())
+        .fold(0u16, u16::saturating_add)
 }
 
 /// AAA opening fire: each gun rolls up to 3 dice, total dice capped by attacking air.
@@ -175,16 +170,11 @@ pub fn roll_aaa<'a>(
     let mut air_budget = count_attacking_air(stacks, attacker);
     let mut hits = CombatHits::default();
 
-    for stack in stacks {
-        if std::ptr::eq(stack.power(), attacker) {
-            continue;
-        }
-        if stack.power().alliance == attacker.alliance {
-            continue;
-        }
-        if !is_aaa(stack.unit()) {
-            continue;
-        }
+    for stack in stacks
+        .iter()
+        .filter(|s| not_in_alliance_with(attacker)(s))
+        .filter(|s| with_ability(UnitAbility::AntiAircraft)(s))
+    {
         let threshold = stack.unit().stats.defense;
         let constraint = stack.unit().hit_constraint;
         for _ in 0..stack.count() {
@@ -210,12 +200,6 @@ fn add_hit(hits: &mut CombatHits, constraint: HitConstraint) {
     *hits.by_constraint.entry(constraint).or_insert(0) += 1;
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum BattleSide {
-    Attacker,
-    Defender,
-}
-
 pub fn roll_side<'a>(
     stacks: &[UnitStack<'a>],
     seed: &mut u64,
@@ -225,21 +209,7 @@ pub fn roll_side<'a>(
 ) -> CombatHits {
     let mut hits = CombatHits::default();
 
-    for stack in stacks {
-        let on_attacker = std::ptr::eq(stack.power(), attacker);
-        if side == BattleSide::Attacker {
-            if !on_attacker {
-                continue;
-            }
-        } else {
-            if on_attacker {
-                continue;
-            }
-            if stack.power().alliance == attacker.alliance {
-                continue;
-            }
-        }
-
+    for stack in side.stacks_for_side(stacks, attacker) {
         let unit = stack.unit();
         let count = stack.count();
         let threshold = match side {
@@ -264,35 +234,34 @@ fn expand_defender_casualties<'a>(
     ruleset: &Ruleset,
     casualties: &[UnitStack<'a>],
 ) -> Vec<(PowerId, UnitId)> {
-    let mut slots = Vec::new();
-    for stack in casualties {
-        let power = ruleset.power_id(stack.power());
-        let unit = ruleset.unit_id(stack.unit());
-        for _ in 0..stack.count() {
-            slots.push((power, unit));
-        }
-    }
-    slots
+    casualties
+        .iter()
+        .flat_map(|stack| {
+            let power = ruleset.power_id(stack.power());
+            let unit = ruleset.unit_id(stack.unit());
+            std::iter::repeat_n((power, unit), stack.count() as usize)
+        })
+        .collect()
 }
 
 fn expand_attacker_casualties<'a>(
     ruleset: &Ruleset,
     casualties: &[UnitStack<'a>],
 ) -> Vec<UnitId> {
-    let mut slots = Vec::new();
-    for stack in casualties {
-        let unit = ruleset.unit_id(stack.unit());
-        for _ in 0..stack.count() {
-            slots.push(unit);
-        }
-    }
-    slots
+    casualties
+        .iter()
+        .flat_map(|stack| {
+            let unit = ruleset.unit_id(stack.unit());
+            std::iter::repeat_n(unit, stack.count() as usize)
+        })
+        .collect()
 }
 
 fn count_by_key<'a>(stacks: &[UnitStack<'a>], power: &Power, unit: &Unit) -> u16 {
     stacks
         .iter()
-        .filter(|s| std::ptr::eq(s.power(), power) && std::ptr::eq(s.unit(), unit))
+        .filter(|s| from_power(power)(s))
+        .filter(|s| std::ptr::eq(s.unit(), unit))
         .map(|s| s.count())
         .sum()
 }
@@ -346,11 +315,12 @@ pub fn validate_attacker_casualties<'a>(
         return Err(NextPhaseError::BadCasualties);
     }
 
+    if casualties.iter().any(|s| !from_power(attacker)(s)) {
+        return Err(NextPhaseError::BadCasualties);
+    }
+
     let mut needed: BTreeMap<UnitId, u16> = BTreeMap::new();
     for stack in casualties {
-        if !std::ptr::eq(stack.power(), attacker) {
-            return Err(NextPhaseError::BadCasualties);
-        }
         *needed.entry(ruleset.unit_id(stack.unit())).or_insert(0) += stack.count();
     }
     for (unit_id, need) in &needed {
@@ -434,11 +404,11 @@ pub fn validate_attacker_submerge<'a>(
     selection: &[UnitStack<'a>],
     attacker: &Power,
 ) -> Result<(), NextPhaseError> {
+    if selection.iter().any(|s| !from_power(attacker)(s)) {
+        return Err(NextPhaseError::InvalidSubmerge);
+    }
     let mut requested: BTreeMap<UnitId, u16> = BTreeMap::new();
     for stack in selection {
-        if !std::ptr::eq(stack.power(), attacker) {
-            return Err(NextPhaseError::InvalidSubmerge);
-        }
         *requested.entry(ruleset.unit_id(stack.unit())).or_insert(0) += stack.count();
     }
     for (unit, count) in &requested {
@@ -472,24 +442,8 @@ pub fn validate_defender_submerge<'a>(
 
 pub fn side_has_participating<'a>(
     stacks: &[UnitStack<'a>],
-    attackers: bool,
+    side: BattleSide,
     attacker: &Power,
 ) -> bool {
-    for stack in stacks {
-        let on_attacker = std::ptr::eq(stack.power(), attacker);
-        if attackers {
-            if !on_attacker {
-                continue;
-            }
-        } else {
-            if on_attacker {
-                continue;
-            }
-            if stack.power().alliance == attacker.alliance {
-                continue;
-            }
-        }
-        return true;
-    }
-    false
+    side.stacks_for_side(stacks, attacker).next().is_some()
 }

@@ -357,12 +357,12 @@ impl<'a> GameState<'a> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let attackers_left = side_has_participating(
             self.stacks_in(battle.territory),
-            true,
+            BattleSide::Attacker,
             self.current_power,
         );
         let defenders_left = side_has_participating(
             self.stacks_in(battle.territory),
-            false,
+            BattleSide::Defender,
             self.current_power,
         );
         if !attackers_left || !defenders_left {
@@ -500,12 +500,12 @@ impl<'a> GameState<'a> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let attackers_left = side_has_participating(
             self.stacks_in(battle.territory),
-            true,
+            BattleSide::Attacker,
             self.current_power,
         );
         let defenders_left = side_has_participating(
             self.stacks_in(battle.territory),
-            false,
+            BattleSide::Defender,
             self.current_power,
         );
         if !attackers_left || !defenders_left {
@@ -622,12 +622,12 @@ impl<'a> GameState<'a> {
         let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
         let attackers_left = side_has_participating(
             self.stacks_in(battle.territory),
-            true,
+            BattleSide::Attacker,
             self.current_power,
         );
         let defenders_left = side_has_participating(
             self.stacks_in(battle.territory),
-            false,
+            BattleSide::Defender,
             self.current_power,
         );
 
@@ -672,12 +672,12 @@ impl<'a> GameState<'a> {
         } else {
             let attackers_left = side_has_participating(
                 self.stacks_in(territory),
-                true,
+                BattleSide::Attacker,
                 self.current_power,
             );
             let defenders_left = side_has_participating(
                 self.stacks_in(territory),
-                false,
+                BattleSide::Defender,
                 self.current_power,
             );
             if attackers_left && !defenders_left {
