@@ -18,6 +18,8 @@ Listens on `0.0.0.0:3000` by default (`AXIS_PORT`, `AXIS_RULESET` optional).
 
 ## Run the client
 
+Requires **Node.js 18+** (Vite 5).
+
 ```bash
 cd client
 npm install
