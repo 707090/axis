@@ -1,0 +1,15 @@
+type: object
+required: [attack, defense, movement, cost]
+properties:
+  attack:
+    type: integer
+    format: uint16
+  defense:
+    type: integer
+    format: uint16
+  movement:
+    type: integer
+    format: uint16
+  cost:
+    type: integer
+    format: uint16

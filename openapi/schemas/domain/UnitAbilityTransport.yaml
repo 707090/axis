@@ -1,0 +1,12 @@
+type: object
+required: [Transport]
+additionalProperties: false
+properties:
+  Transport:
+    type: object
+    required: [capacity]
+    additionalProperties: false
+    properties:
+      capacity:
+        type: integer
+        format: uint16

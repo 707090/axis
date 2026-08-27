@@ -1,0 +1,8 @@
+type: string
+enum:
+  - Bombard
+  - Submersible
+  - FirstStrike
+  - AntiSubmarine
+  - AntiAircraft
+  - StrategicBomber

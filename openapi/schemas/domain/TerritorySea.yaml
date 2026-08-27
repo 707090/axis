@@ -1,0 +1,6 @@
+type: object
+required: [Sea]
+additionalProperties: false
+properties:
+  Sea:
+    $ref: './SeaTerritory.yaml'

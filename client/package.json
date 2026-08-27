@@ -7,7 +7,8 @@
     "node": ">=18.18"
   },
   "scripts": {
-    "generate:api": "openapi-ts -f openapi-ts.config.ts && node ./scripts/patch-generated.mjs",
+    "generate:api": "npm run bundle:api && openapi-ts -f openapi-ts.config.ts && node ./scripts/patch-generated.mjs",
+    "bundle:api": "../openapi/node_modules/.bin/redocly bundle ../openapi/openapi.yaml --output .openapi.bundled.yaml",
     "predev": "npm run generate:api",
     "dev": "vite",
     "prebuild": "npm run generate:api",

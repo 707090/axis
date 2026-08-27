@@ -1,0 +1,6 @@
+type: object
+required: [Land]
+additionalProperties: false
+properties:
+  Land:
+    $ref: './LandTerritory.yaml'

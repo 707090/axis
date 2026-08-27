@@ -1,0 +1,45 @@
+type: object
+required:
+  - name
+  - alliances
+  - powers
+  - units
+  - territories
+  - edges
+  - setup
+properties:
+  name:
+    type: string
+  alliances:
+    type: array
+    items:
+      $ref: './Alliance.yaml'
+  powers:
+    type: array
+    items:
+      $ref: './Power.yaml'
+  units:
+    type: array
+    items:
+      $ref: './Unit.yaml'
+  territories:
+    type: array
+    items:
+      $ref: './Territory.yaml'
+  edges:
+    type: array
+    items:
+      type: array
+      minItems: 2
+      maxItems: 2
+      items:
+        $ref: './TerritoryId.yaml'
+  setup:
+    type: array
+    items:
+      $ref: './SetupPlacement.yaml'
+  geometry:
+    $ref: './BoardGeometry.yaml'
+description: >
+  On-disk / wire shape for a ruleset: catalogs, adjacency edges, and starting stacks.
+  Board adjacency is rebuilt from `edges` on load.

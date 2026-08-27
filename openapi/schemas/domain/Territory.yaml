@@ -1,0 +1,5 @@
+oneOf:
+  - $ref: './TerritoryLand.yaml'
+  - $ref: './TerritorySea.yaml'
+description: >
+  Externally tagged serde union (e.g. {"Land": {...}} or {"Sea": {...}}).

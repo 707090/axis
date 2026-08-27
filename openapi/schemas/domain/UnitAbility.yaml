@@ -1,0 +1,7 @@
+oneOf:
+  - $ref: './UnitAbilityName.yaml'
+  - $ref: './UnitAbilityTransport.yaml'
+  - $ref: './UnitAbilityCarrier.yaml'
+description: >
+  Externally tagged serde union. Unit variants are bare strings
+  (e.g. "Bombard"); Transport/Carrier are single-key objects with capacity.
