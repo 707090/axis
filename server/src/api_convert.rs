@@ -1,7 +1,7 @@
 //! Convert between generated OpenAPI models and engine wire DTOs.
 //!
-//! Both sides share the same JSON shape (OpenAPI is the contract); conversion
-//! is a serde round-trip so we do not duplicate mapping logic.
+//! Both sides share the same internally tagged JSON shape (OpenAPI is the contract);
+//! conversion is a serde round-trip so we do not duplicate mapping logic.
 
 use crate::openapi_gen;
 use crate::{GameStateIds, PhaseActionIds, Session};

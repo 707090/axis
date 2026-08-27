@@ -106,41 +106,37 @@
     {
       "territory": 0,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 0,
-          "count": 3
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 0,
+        "count": 3
       }
     },
     {
       "territory": 0,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 1,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 2,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 2,
+        "count": 1
       }
     }
   ]

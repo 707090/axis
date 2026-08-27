@@ -47,35 +47,50 @@ export function describeTerritory(id: TerritoryId): {
 }
 
 export function stackCount(stack: UnitStackIds): number {
-  if ('Generic' in stack) return stack.Generic.count
-  if ('Carrier' in stack) return 1
-  return stack.Aircraft.stack.count
+  switch (stack.kind) {
+    case 'Generic':
+      return stack.count
+    case 'Carrier':
+      return 1
+    case 'Aircraft':
+      return stack.stack.count
+  }
 }
 
 export function stackPower(stack: UnitStackIds): PowerId {
-  if ('Generic' in stack) return stack.Generic.power
-  if ('Carrier' in stack) return stack.Carrier.power
-  return stack.Aircraft.stack.power
+  switch (stack.kind) {
+    case 'Generic':
+      return stack.power
+    case 'Carrier':
+      return stack.power
+    case 'Aircraft':
+      return stack.stack.power
+  }
 }
 
 export function stackUnit(stack: UnitStackIds): UnitId {
-  if ('Generic' in stack) return stack.Generic.unit
-  if ('Carrier' in stack) return stack.Carrier.unit
-  return stack.Aircraft.stack.unit
+  switch (stack.kind) {
+    case 'Generic':
+      return stack.unit
+    case 'Carrier':
+      return stack.unit
+    case 'Aircraft':
+      return stack.stack.unit
+  }
 }
 
 export function formatStack(stack: UnitStackIds): string {
   const power = powerName(stackPower(stack))
   const unit = unitName(stackUnit(stack))
   const count = stackCount(stack)
-  if ('Carrier' in stack) {
-    const cargo = stack.Carrier.cargo.map(formatStack).join('; ')
+  if (stack.kind === 'Carrier') {
+    const cargo = stack.cargo.map(formatStack).join('; ')
     return cargo
       ? `${power} ${unit} (cargo: ${cargo})`
       : `${power} ${unit}`
   }
-  if ('Aircraft' in stack) {
-    return `${power} ${unit}×${count} (fuel ${stack.Aircraft.fuel})`
+  if (stack.kind === 'Aircraft') {
+    return `${power} ${unit}×${count} (fuel ${stack.fuel})`
   }
   return `${power} ${unit}×${count}`
 }

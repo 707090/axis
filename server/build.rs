@@ -101,7 +101,7 @@ fn write_include_shim(out_dir: &Path, gen_dir: &Path) {
 
     let shim_path = out_dir.join("openapi_gen_shim.rs");
     fs::write(&shim_path, shim).unwrap_or_else(|err| {
-        panic!("failed to write {}: {err}", shim_path.display());
+        panic!("failed to write {}: {err}", shim_path.display())
     });
 }
 

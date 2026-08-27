@@ -1168,7 +1168,7 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::ResolveCombat(TerritoryId::new(SEA)),
+                PhaseActionIds::ResolveCombat { territory: TerritoryId::new(SEA) },
             )
             .unwrap();
         assert_eq!(state.phase, TurnPhase::CombatAttackerSubmerge);
@@ -1176,9 +1176,9 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::SelectAttackerSubmerge(UnitStacksIds::single(UnitStackIds::new(
+                PhaseActionIds::SelectAttackerSubmerge { stacks: UnitStacksIds::single(UnitStackIds::new(
                     RED, SUB, 2,
-                ))),
+                )) },
             )
             .unwrap();
         assert!(
@@ -1202,9 +1202,9 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::SelectDefenderSubmerge(UnitStacksIds::single(UnitStackIds::new(
+                PhaseActionIds::SelectDefenderSubmerge { stacks: UnitStacksIds::single(UnitStackIds::new(
                     BLUE, SUB, 1,
-                ))),
+                )) },
             )
             .unwrap();
 
@@ -1291,7 +1291,7 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::ResolveCombat(TerritoryId::new(HOME_A)),
+                PhaseActionIds::ResolveCombat { territory: TerritoryId::new(HOME_A) },
             )
             .unwrap();
 
@@ -1361,7 +1361,7 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::ResolveCombat(TerritoryId::new(LAND)),
+                PhaseActionIds::ResolveCombat { territory: TerritoryId::new(LAND) },
             )
             .unwrap();
 
@@ -1374,9 +1374,9 @@ mod tests {
         let err = state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::SelectAaaCasualties(UnitStacksIds::single(UnitStackIds::new(
+                PhaseActionIds::SelectAaaCasualties { stacks: UnitStacksIds::single(UnitStackIds::new(
                     RED, INFANTRY, 1,
-                ))),
+                )) },
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::BadCasualties);
@@ -1384,9 +1384,9 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::SelectAaaCasualties(UnitStacksIds::single(UnitStackIds::new(
+                PhaseActionIds::SelectAaaCasualties { stacks: UnitStacksIds::single(UnitStackIds::new(
                     RED, FIGHTER, 1,
-                ))),
+                )) },
             )
             .unwrap();
 
@@ -1443,7 +1443,7 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::ResolveCombat(TerritoryId::new(LAND)),
+                PhaseActionIds::ResolveCombat { territory: TerritoryId::new(LAND) },
             )
             .unwrap();
 
@@ -1453,9 +1453,9 @@ mod tests {
             state
                 .play_ids(
                     &ruleset,
-                    PhaseActionIds::SelectAaaCasualties(UnitStacksIds::single(UnitStackIds::new(
+                    PhaseActionIds::SelectAaaCasualties { stacks: UnitStacksIds::single(UnitStackIds::new(
                         RED, FIGHTER, hits,
-                    ))),
+                    )) },
                 )
                 .unwrap();
         }
@@ -1467,11 +1467,11 @@ mod tests {
                     state
                         .play_ids(
                             &ruleset,
-                            PhaseActionIds::SelectDefenderCasualties(if hits > 0 {
+                            PhaseActionIds::SelectDefenderCasualties { stacks: if hits > 0 {
                                 UnitStacksIds::single(UnitStackIds::new(BLUE, AAA, hits))
                             } else {
                                 UnitStacksIds::new()
-                            }),
+                            } },
                         )
                         .unwrap();
                 }
@@ -1514,7 +1514,7 @@ mod tests {
         let err = state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::ResolveCombat(TerritoryId::new(HOME_B)),
+                PhaseActionIds::ResolveCombat { territory: TerritoryId::new(HOME_B) },
             )
             .unwrap_err();
         assert_eq!(
@@ -1533,7 +1533,7 @@ mod tests {
         let err = state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::ResolveCombat(TerritoryId::new(HOME_A)),
+                PhaseActionIds::ResolveCombat { territory: TerritoryId::new(HOME_A) },
             )
             .unwrap_err();
         assert_eq!(
@@ -1594,7 +1594,7 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::ResolveCombat(TerritoryId::new(HOME_A)),
+                PhaseActionIds::ResolveCombat { territory: TerritoryId::new(HOME_A) },
             )
             .unwrap();
 
@@ -1617,7 +1617,7 @@ mod tests {
                     state
                         .play_ids(
                             &ruleset,
-                            PhaseActionIds::SelectDefenderCasualties(casualties),
+                            PhaseActionIds::SelectDefenderCasualties { stacks: casualties },
                         )
                         .unwrap();
                 }
@@ -1683,7 +1683,7 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::ResolveCombat(TerritoryId::new(HOME_A)),
+                PhaseActionIds::ResolveCombat { territory: TerritoryId::new(HOME_A) },
             )
             .unwrap();
 
@@ -1693,9 +1693,9 @@ mod tests {
             state
                 .play_ids(
                     &ruleset,
-                    PhaseActionIds::SelectDefenderCasualties(UnitStacksIds::single(
+                    PhaseActionIds::SelectDefenderCasualties { stacks: UnitStacksIds::single(
                         UnitStackIds::new(BLUE, INFANTRY, hits),
-                    )),
+                    ) },
                 )
                 .unwrap();
         }
@@ -1720,7 +1720,7 @@ mod tests {
                     } else {
                         UnitStacksIds::new()
                     },
-                    order: AttackOrderIds::Retreat(TerritoryId::new(HOME_B)),
+                    order: AttackOrderIds::Retreat { territory: TerritoryId::new(HOME_B) },
                 },
             )
             .unwrap();
@@ -1744,7 +1744,7 @@ mod tests {
             state
                 .play_ids(
                     ruleset,
-                    PhaseActionIds::ResolveCombat(TerritoryId::new(HOME_A)),
+                    PhaseActionIds::ResolveCombat { territory: TerritoryId::new(HOME_A) },
                 )
                 .unwrap();
             while state.active_battle.is_some() {
@@ -1754,9 +1754,9 @@ mod tests {
                         state
                             .play_ids(
                                 ruleset,
-                                PhaseActionIds::SelectDefenderCasualties(UnitStacksIds::single(
+                                PhaseActionIds::SelectDefenderCasualties { stacks: UnitStacksIds::single(
                                     UnitStackIds::new(BLUE, INFANTRY, hits),
-                                )),
+                                ) },
                             )
                             .unwrap();
                     }

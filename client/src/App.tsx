@@ -23,22 +23,21 @@ type DemoAction = {
 const DEMO_ACTIONS: DemoAction[] = [
   {
     label: 'Purchase 2 Infantry',
-    action: { Purchase: { orders: [[INFANTRY_UNIT_ID, 2]] } },
+    action: { kind: 'Purchase', orders: [[INFANTRY_UNIT_ID, 2]] },
   },
   {
     label: 'Combat Move (empty)',
-    action: { CombatMove: { moves: [] } },
+    action: { kind: 'CombatMove', moves: [] },
   },
   {
     label: 'Noncombat Move (empty)',
-    action: { NoncombatMove: { moves: [] } },
+    action: { kind: 'NoncombatMove', moves: [] },
   },
   {
     label: 'Mobilize 2 Infantry in Russia',
     action: {
-      Mobilization: {
-        placements: [[INFANTRY_UNIT_ID, RUSSIA_TERRITORY_ID, 2]],
-      },
+      kind: 'Mobilization',
+      placements: [[INFANTRY_UNIT_ID, RUSSIA_TERRITORY_ID, 2]],
     },
   },
 ]

@@ -29,28 +29,65 @@ impl MobilizationActionIds {
 /// Wire/history form of an attacker combat decision order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 #[derive(serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind")]
 pub enum AttackOrderIds {
+    #[serde(rename = "Press")]
     Press,
-    Retreat(TerritoryId),
+    #[serde(rename = "Retreat")]
+    Retreat { territory: TerritoryId },
 }
 
 /// Wire/history form of a phase action (catalog IDs only).
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind")]
 pub enum PhaseActionIds {
+    #[serde(rename = "Purchase")]
     Purchase(PurchaseActionIds),
+    #[serde(rename = "CombatMove")]
     CombatMove(UnitMovementIds),
-    ResolveCombat(TerritoryId),
-    SelectAaaCasualties(UnitStacksIds),
-    SelectAttackerSubmerge(UnitStacksIds),
-    SelectDefenderSubmerge(UnitStacksIds),
-    SelectDefenderFirstStrikeCasualties(UnitStacksIds),
-    SelectAttackerFirstStrikeCasualties(UnitStacksIds),
-    SelectDefenderCasualties(UnitStacksIds),
+    #[serde(rename = "ResolveCombat")]
+    ResolveCombat {
+        #[serde(rename = "ResolveCombat")]
+        territory: TerritoryId,
+    },
+    #[serde(rename = "SelectAaaCasualties")]
+    SelectAaaCasualties {
+        #[serde(rename = "SelectAaaCasualties")]
+        stacks: UnitStacksIds,
+    },
+    #[serde(rename = "SelectAttackerSubmerge")]
+    SelectAttackerSubmerge {
+        #[serde(rename = "SelectAttackerSubmerge")]
+        stacks: UnitStacksIds,
+    },
+    #[serde(rename = "SelectDefenderSubmerge")]
+    SelectDefenderSubmerge {
+        #[serde(rename = "SelectDefenderSubmerge")]
+        stacks: UnitStacksIds,
+    },
+    #[serde(rename = "SelectDefenderFirstStrikeCasualties")]
+    SelectDefenderFirstStrikeCasualties {
+        #[serde(rename = "SelectDefenderFirstStrikeCasualties")]
+        stacks: UnitStacksIds,
+    },
+    #[serde(rename = "SelectAttackerFirstStrikeCasualties")]
+    SelectAttackerFirstStrikeCasualties {
+        #[serde(rename = "SelectAttackerFirstStrikeCasualties")]
+        stacks: UnitStacksIds,
+    },
+    #[serde(rename = "SelectDefenderCasualties")]
+    SelectDefenderCasualties {
+        #[serde(rename = "SelectDefenderCasualties")]
+        stacks: UnitStacksIds,
+    },
+    #[serde(rename = "AttackerCombatDecision")]
     AttackerCombatDecision {
         casualties: UnitStacksIds,
         order: AttackOrderIds,
     },
+    #[serde(rename = "NoncombatMove")]
     NoncombatMove(UnitMovementIds),
+    #[serde(rename = "Mobilization")]
     Mobilization(MobilizationActionIds),
 }
 
@@ -59,17 +96,17 @@ impl PhaseActionIds {
         match self {
             Self::Purchase(_) => TurnPhase::Purchase,
             Self::CombatMove(_) => TurnPhase::CombatMove,
-            Self::ResolveCombat(_) => TurnPhase::CombatSelectBattle,
-            Self::SelectAaaCasualties(_) => TurnPhase::CombatAaaCasualties,
-            Self::SelectAttackerSubmerge(_) => TurnPhase::CombatAttackerSubmerge,
-            Self::SelectDefenderSubmerge(_) => TurnPhase::CombatDefenderSubmerge,
-            Self::SelectDefenderFirstStrikeCasualties(_) => {
+            Self::ResolveCombat { .. } => TurnPhase::CombatSelectBattle,
+            Self::SelectAaaCasualties { .. } => TurnPhase::CombatAaaCasualties,
+            Self::SelectAttackerSubmerge { .. } => TurnPhase::CombatAttackerSubmerge,
+            Self::SelectDefenderSubmerge { .. } => TurnPhase::CombatDefenderSubmerge,
+            Self::SelectDefenderFirstStrikeCasualties { .. } => {
                 TurnPhase::CombatDefenderFirstStrikeCasualties
             }
-            Self::SelectAttackerFirstStrikeCasualties(_) => {
+            Self::SelectAttackerFirstStrikeCasualties { .. } => {
                 TurnPhase::CombatAttackerFirstStrikeCasualties
             }
-            Self::SelectDefenderCasualties(_) => TurnPhase::CombatDefenderCasualties,
+            Self::SelectDefenderCasualties { .. } => TurnPhase::CombatDefenderCasualties,
             Self::AttackerCombatDecision { .. } => TurnPhase::CombatAttackerDecision,
             Self::NoncombatMove(_) => TurnPhase::NoncombatMove,
             Self::Mobilization(_) => TurnPhase::Mobilization,
@@ -92,31 +129,52 @@ mod tests {
             TurnPhase::CombatMove
         );
         assert_eq!(
-            PhaseActionIds::ResolveCombat(TerritoryId::new(0)).phase(),
+            PhaseActionIds::ResolveCombat {
+                territory: TerritoryId::new(0)
+            }
+            .phase(),
             TurnPhase::CombatSelectBattle
         );
         assert_eq!(
-            PhaseActionIds::SelectAaaCasualties(UnitStacksIds::new()).phase(),
+            PhaseActionIds::SelectAaaCasualties {
+                stacks: UnitStacksIds::new()
+            }
+            .phase(),
             TurnPhase::CombatAaaCasualties
         );
         assert_eq!(
-            PhaseActionIds::SelectAttackerSubmerge(UnitStacksIds::new()).phase(),
+            PhaseActionIds::SelectAttackerSubmerge {
+                stacks: UnitStacksIds::new()
+            }
+            .phase(),
             TurnPhase::CombatAttackerSubmerge
         );
         assert_eq!(
-            PhaseActionIds::SelectDefenderSubmerge(UnitStacksIds::new()).phase(),
+            PhaseActionIds::SelectDefenderSubmerge {
+                stacks: UnitStacksIds::new()
+            }
+            .phase(),
             TurnPhase::CombatDefenderSubmerge
         );
         assert_eq!(
-            PhaseActionIds::SelectDefenderFirstStrikeCasualties(UnitStacksIds::new()).phase(),
+            PhaseActionIds::SelectDefenderFirstStrikeCasualties {
+                stacks: UnitStacksIds::new()
+            }
+            .phase(),
             TurnPhase::CombatDefenderFirstStrikeCasualties
         );
         assert_eq!(
-            PhaseActionIds::SelectAttackerFirstStrikeCasualties(UnitStacksIds::new()).phase(),
+            PhaseActionIds::SelectAttackerFirstStrikeCasualties {
+                stacks: UnitStacksIds::new()
+            }
+            .phase(),
             TurnPhase::CombatAttackerFirstStrikeCasualties
         );
         assert_eq!(
-            PhaseActionIds::SelectDefenderCasualties(UnitStacksIds::new()).phase(),
+            PhaseActionIds::SelectDefenderCasualties {
+                stacks: UnitStacksIds::new()
+            }
+            .phase(),
             TurnPhase::CombatDefenderCasualties
         );
         assert_eq!(

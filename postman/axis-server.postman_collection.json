@@ -189,7 +189,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"Purchase\": {\n    \"orders\": [[{{infantryUnitId}}, 2]]\n  }\n}\n"
+              "raw": "{\n  \"kind\": \"Purchase\",\n  \"orders\": [[{{infantryUnitId}}, 2]]\n}\n"
             },
             "url": "{{baseUrl}}/games/{{gameId}}/actions",
             "description": "`PhaseActionIds::Purchase` — buy 2 Infantry (unit id 0)."
@@ -226,7 +226,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"CombatMove\": {\n    \"moves\": []\n  }\n}\n"
+              "raw": "{\n  \"kind\": \"CombatMove\",\n  \"moves\": []\n}\n"
             },
             "url": "{{baseUrl}}/games/{{gameId}}/actions",
             "description": "Empty combat move (no contested territories → NoncombatMove)."
@@ -263,7 +263,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"NoncombatMove\": {\n    \"moves\": []\n  }\n}\n"
+              "raw": "{\n  \"kind\": \"NoncombatMove\",\n  \"moves\": []\n}\n"
             },
             "url": "{{baseUrl}}/games/{{gameId}}/actions",
             "description": "Empty noncombat move."
@@ -302,7 +302,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"Mobilization\": {\n    \"placements\": [[{{infantryUnitId}}, {{russiaTerritoryId}}, 2]]\n  }\n}\n"
+              "raw": "{\n  \"kind\": \"Mobilization\",\n  \"placements\": [[{{infantryUnitId}}, {{russiaTerritoryId}}, 2]]\n}\n"
             },
             "url": "{{baseUrl}}/games/{{gameId}}/actions",
             "description": "Place the 2 purchased Infantry in Russia (territory id 135 in `config/aa_1942.json`)."

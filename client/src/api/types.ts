@@ -26,7 +26,7 @@ export type {
   UnitStacks,
 } from './generated/types.gen'
 
-/** Board code alias for the externally tagged stack enum. */
+/** Board code alias for the internally tagged stack union. */
 export type { UnitStack as UnitStackIds } from './generated/types.gen'
 
 /** Catalog-only ID alias (not an HTTP schema). */

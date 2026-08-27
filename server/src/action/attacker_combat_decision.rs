@@ -22,9 +22,9 @@ impl<'a> AttackOrder<'a> {
     ) -> Result<Self, NextPhaseError> {
         match ids {
             AttackOrderIds::Press => Ok(Self::Press),
-            AttackOrderIds::Retreat(territory_id) => Ok(Self::Retreat(
+            AttackOrderIds::Retreat { territory } => Ok(Self::Retreat(
                 ruleset
-                    .territory(*territory_id)
+                    .territory(*territory)
                     .map_err(resolve_catalog_err)?,
             )),
         }

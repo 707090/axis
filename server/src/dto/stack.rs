@@ -74,9 +74,13 @@ impl AircraftStackIds {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind")]
 pub enum UnitStackIds {
+    #[serde(rename = "Generic")]
     Generic(GenericStackIds),
+    #[serde(rename = "Carrier")]
     Carrier(CarrierStackIds),
+    #[serde(rename = "Aircraft")]
     Aircraft(AircraftStackIds),
 }
 

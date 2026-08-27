@@ -81,41 +81,41 @@ impl<'a> PhaseAction<'a> {
             PhaseActionIds::CombatMove(movement) => {
                 Self::CombatMove(UnitMovement::resolve(ruleset, movement)?)
             }
-            PhaseActionIds::ResolveCombat(territory_id) => Self::ResolveCombat(
+            PhaseActionIds::ResolveCombat { territory } => Self::ResolveCombat(
                 ruleset
-                    .territory(*territory_id)
+                    .territory(*territory)
                     .map_err(resolve_catalog_err)?,
             ),
-            PhaseActionIds::SelectAaaCasualties(stacks) => Self::SelectAaaCasualties(
-                ruleset
-                    .resolve_stacks(stacks)
-                    .map_err(resolve_catalog_err)?,
-            ),
-            PhaseActionIds::SelectAttackerSubmerge(stacks) => Self::SelectAttackerSubmerge(
+            PhaseActionIds::SelectAaaCasualties { stacks } => Self::SelectAaaCasualties(
                 ruleset
                     .resolve_stacks(stacks)
                     .map_err(resolve_catalog_err)?,
             ),
-            PhaseActionIds::SelectDefenderSubmerge(stacks) => Self::SelectDefenderSubmerge(
+            PhaseActionIds::SelectAttackerSubmerge { stacks } => Self::SelectAttackerSubmerge(
                 ruleset
                     .resolve_stacks(stacks)
                     .map_err(resolve_catalog_err)?,
             ),
-            PhaseActionIds::SelectDefenderFirstStrikeCasualties(stacks) => {
+            PhaseActionIds::SelectDefenderSubmerge { stacks } => Self::SelectDefenderSubmerge(
+                ruleset
+                    .resolve_stacks(stacks)
+                    .map_err(resolve_catalog_err)?,
+            ),
+            PhaseActionIds::SelectDefenderFirstStrikeCasualties { stacks } => {
                 Self::SelectDefenderFirstStrikeCasualties(
                     ruleset
                         .resolve_stacks(stacks)
                         .map_err(resolve_catalog_err)?,
                 )
             }
-            PhaseActionIds::SelectAttackerFirstStrikeCasualties(stacks) => {
+            PhaseActionIds::SelectAttackerFirstStrikeCasualties { stacks } => {
                 Self::SelectAttackerFirstStrikeCasualties(
                     ruleset
                         .resolve_stacks(stacks)
                         .map_err(resolve_catalog_err)?,
                 )
             }
-            PhaseActionIds::SelectDefenderCasualties(stacks) => Self::SelectDefenderCasualties(
+            PhaseActionIds::SelectDefenderCasualties { stacks } => Self::SelectDefenderCasualties(
                 ruleset
                     .resolve_stacks(stacks)
                     .map_err(resolve_catalog_err)?,

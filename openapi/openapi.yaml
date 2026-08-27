@@ -266,24 +266,48 @@ components:
 
     UnitStack:
       oneOf:
+        - $ref: '#/components/schemas/UnitStackGeneric'
+        - $ref: '#/components/schemas/UnitStackCarrier'
+        - $ref: '#/components/schemas/UnitStackAircraft'
+      discriminator:
+        propertyName: kind
+        mapping:
+          Generic: '#/components/schemas/UnitStackGeneric'
+          Carrier: '#/components/schemas/UnitStackCarrier'
+          Aircraft: '#/components/schemas/UnitStackAircraft'
+
+    UnitStackGeneric:
+      allOf:
+        - $ref: '#/components/schemas/GenericStack'
         - type: object
-          required: [Generic]
+          required: [kind]
           additionalProperties: false
           properties:
-            Generic:
-              $ref: '#/components/schemas/GenericStack'
+            kind:
+              type: string
+              enum: [Generic]
+
+    UnitStackCarrier:
+      allOf:
+        - $ref: '#/components/schemas/CarrierStack'
         - type: object
-          required: [Carrier]
+          required: [kind]
           additionalProperties: false
           properties:
-            Carrier:
-              $ref: '#/components/schemas/CarrierStack'
+            kind:
+              type: string
+              enum: [Carrier]
+
+    UnitStackAircraft:
+      allOf:
+        - $ref: '#/components/schemas/AircraftStack'
         - type: object
-          required: [Aircraft]
+          required: [kind]
           additionalProperties: false
           properties:
-            Aircraft:
-              $ref: '#/components/schemas/AircraftStack'
+            kind:
+              type: string
+              enum: [Aircraft]
 
     UnitStacks:
       type: array
@@ -334,14 +358,33 @@ components:
 
     AttackOrder:
       oneOf:
-        - type: string
-          const: Press
-        - type: object
-          required: [Retreat]
-          additionalProperties: false
-          properties:
-            Retreat:
-              $ref: '#/components/schemas/TerritoryId'
+        - $ref: '#/components/schemas/AttackOrderPress'
+        - $ref: '#/components/schemas/AttackOrderRetreat'
+      discriminator:
+        propertyName: kind
+        mapping:
+          Press: '#/components/schemas/AttackOrderPress'
+          Retreat: '#/components/schemas/AttackOrderRetreat'
+
+    AttackOrderPress:
+      type: object
+      required: [kind]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [Press]
+
+    AttackOrderRetreat:
+      type: object
+      required: [kind, territory]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [Retreat]
+        territory:
+          $ref: '#/components/schemas/TerritoryId'
 
     AttackerCombatDecision:
       type: object
@@ -354,78 +397,167 @@ components:
 
     PhaseAction:
       oneOf:
+        - $ref: '#/components/schemas/PhaseActionPurchase'
+        - $ref: '#/components/schemas/PhaseActionCombatMove'
+        - $ref: '#/components/schemas/PhaseActionResolveCombat'
+        - $ref: '#/components/schemas/PhaseActionSelectAaaCasualties'
+        - $ref: '#/components/schemas/PhaseActionSelectAttackerSubmerge'
+        - $ref: '#/components/schemas/PhaseActionSelectDefenderSubmerge'
+        - $ref: '#/components/schemas/PhaseActionSelectDefenderFirstStrikeCasualties'
+        - $ref: '#/components/schemas/PhaseActionSelectAttackerFirstStrikeCasualties'
+        - $ref: '#/components/schemas/PhaseActionSelectDefenderCasualties'
+        - $ref: '#/components/schemas/PhaseActionAttackerCombatDecision'
+        - $ref: '#/components/schemas/PhaseActionNoncombatMove'
+        - $ref: '#/components/schemas/PhaseActionMobilization'
+      discriminator:
+        propertyName: kind
+        mapping:
+          Purchase: '#/components/schemas/PhaseActionPurchase'
+          CombatMove: '#/components/schemas/PhaseActionCombatMove'
+          ResolveCombat: '#/components/schemas/PhaseActionResolveCombat'
+          SelectAaaCasualties: '#/components/schemas/PhaseActionSelectAaaCasualties'
+          SelectAttackerSubmerge: '#/components/schemas/PhaseActionSelectAttackerSubmerge'
+          SelectDefenderSubmerge: '#/components/schemas/PhaseActionSelectDefenderSubmerge'
+          SelectDefenderFirstStrikeCasualties: '#/components/schemas/PhaseActionSelectDefenderFirstStrikeCasualties'
+          SelectAttackerFirstStrikeCasualties: '#/components/schemas/PhaseActionSelectAttackerFirstStrikeCasualties'
+          SelectDefenderCasualties: '#/components/schemas/PhaseActionSelectDefenderCasualties'
+          AttackerCombatDecision: '#/components/schemas/PhaseActionAttackerCombatDecision'
+          NoncombatMove: '#/components/schemas/PhaseActionNoncombatMove'
+          Mobilization: '#/components/schemas/PhaseActionMobilization'
+      description: >
+        Internally tagged union keyed by `kind` (e.g. {"kind":"Purchase","orders":[...]}).
+
+    PhaseActionPurchase:
+      allOf:
+        - $ref: '#/components/schemas/PurchaseAction'
         - type: object
-          required: [Purchase]
+          required: [kind]
           additionalProperties: false
           properties:
-            Purchase:
-              $ref: '#/components/schemas/PurchaseAction'
+            kind:
+              type: string
+              enum: [Purchase]
+
+    PhaseActionCombatMove:
+      allOf:
+        - $ref: '#/components/schemas/UnitMovement'
         - type: object
-          required: [CombatMove]
+          required: [kind]
           additionalProperties: false
           properties:
-            CombatMove:
-              $ref: '#/components/schemas/UnitMovement'
+            kind:
+              type: string
+              enum: [CombatMove]
+
+    PhaseActionResolveCombat:
+      type: object
+      required: [kind, ResolveCombat]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [ResolveCombat]
+        ResolveCombat:
+          $ref: '#/components/schemas/TerritoryId'
+
+    PhaseActionSelectAaaCasualties:
+      type: object
+      required: [kind, SelectAaaCasualties]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [SelectAaaCasualties]
+        SelectAaaCasualties:
+          $ref: '#/components/schemas/UnitStacks'
+
+    PhaseActionSelectAttackerSubmerge:
+      type: object
+      required: [kind, SelectAttackerSubmerge]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [SelectAttackerSubmerge]
+        SelectAttackerSubmerge:
+          $ref: '#/components/schemas/UnitStacks'
+
+    PhaseActionSelectDefenderSubmerge:
+      type: object
+      required: [kind, SelectDefenderSubmerge]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [SelectDefenderSubmerge]
+        SelectDefenderSubmerge:
+          $ref: '#/components/schemas/UnitStacks'
+
+    PhaseActionSelectDefenderFirstStrikeCasualties:
+      type: object
+      required: [kind, SelectDefenderFirstStrikeCasualties]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [SelectDefenderFirstStrikeCasualties]
+        SelectDefenderFirstStrikeCasualties:
+          $ref: '#/components/schemas/UnitStacks'
+
+    PhaseActionSelectAttackerFirstStrikeCasualties:
+      type: object
+      required: [kind, SelectAttackerFirstStrikeCasualties]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [SelectAttackerFirstStrikeCasualties]
+        SelectAttackerFirstStrikeCasualties:
+          $ref: '#/components/schemas/UnitStacks'
+
+    PhaseActionSelectDefenderCasualties:
+      type: object
+      required: [kind, SelectDefenderCasualties]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [SelectDefenderCasualties]
+        SelectDefenderCasualties:
+          $ref: '#/components/schemas/UnitStacks'
+
+    PhaseActionAttackerCombatDecision:
+      allOf:
+        - $ref: '#/components/schemas/AttackerCombatDecision'
         - type: object
-          required: [ResolveCombat]
+          required: [kind]
           additionalProperties: false
           properties:
-            ResolveCombat:
-              $ref: '#/components/schemas/TerritoryId'
+            kind:
+              type: string
+              enum: [AttackerCombatDecision]
+
+    PhaseActionNoncombatMove:
+      allOf:
+        - $ref: '#/components/schemas/UnitMovement'
         - type: object
-          required: [SelectAaaCasualties]
+          required: [kind]
           additionalProperties: false
           properties:
-            SelectAaaCasualties:
-              $ref: '#/components/schemas/UnitStacks'
+            kind:
+              type: string
+              enum: [NoncombatMove]
+
+    PhaseActionMobilization:
+      allOf:
+        - $ref: '#/components/schemas/MobilizationAction'
         - type: object
-          required: [SelectAttackerSubmerge]
+          required: [kind]
           additionalProperties: false
           properties:
-            SelectAttackerSubmerge:
-              $ref: '#/components/schemas/UnitStacks'
-        - type: object
-          required: [SelectDefenderSubmerge]
-          additionalProperties: false
-          properties:
-            SelectDefenderSubmerge:
-              $ref: '#/components/schemas/UnitStacks'
-        - type: object
-          required: [SelectDefenderFirstStrikeCasualties]
-          additionalProperties: false
-          properties:
-            SelectDefenderFirstStrikeCasualties:
-              $ref: '#/components/schemas/UnitStacks'
-        - type: object
-          required: [SelectAttackerFirstStrikeCasualties]
-          additionalProperties: false
-          properties:
-            SelectAttackerFirstStrikeCasualties:
-              $ref: '#/components/schemas/UnitStacks'
-        - type: object
-          required: [SelectDefenderCasualties]
-          additionalProperties: false
-          properties:
-            SelectDefenderCasualties:
-              $ref: '#/components/schemas/UnitStacks'
-        - type: object
-          required: [AttackerCombatDecision]
-          additionalProperties: false
-          properties:
-            AttackerCombatDecision:
-              $ref: '#/components/schemas/AttackerCombatDecision'
-        - type: object
-          required: [NoncombatMove]
-          additionalProperties: false
-          properties:
-            NoncombatMove:
-              $ref: '#/components/schemas/UnitMovement'
-        - type: object
-          required: [Mobilization]
-          additionalProperties: false
-          properties:
-            Mobilization:
-              $ref: '#/components/schemas/MobilizationAction'
+            kind:
+              type: string
+              enum: [Mobilization]
 
     ActiveBattle:
       type: object

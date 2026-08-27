@@ -2998,1653 +2998,1487 @@
     {
       "territory": 3,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 7,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 7,
+        "count": 1
       }
     },
     {
       "territory": 4,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 6,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 6,
+        "count": 1
       }
     },
     {
       "territory": 4,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 7,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 7,
+        "count": 2
       }
     },
     {
       "territory": 4,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 9,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 9,
+        "count": 1
       }
     },
     {
       "territory": 6,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 6,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 6,
+        "count": 1
       }
     },
     {
       "territory": 6,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 11,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 11,
+        "count": 1
       }
     },
     {
       "territory": 8,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 7,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 7,
+        "count": 2
       }
     },
     {
       "territory": 9,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 6,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 6,
+        "count": 1
       }
     },
     {
       "territory": 9,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 8,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 8,
+        "count": 1
       }
     },
     {
       "territory": 10,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 6,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 6,
+        "count": 2
       }
     },
     {
       "territory": 10,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 8,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 8,
+        "count": 1
       }
     },
     {
       "territory": 13,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 9,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 9,
+        "count": 1
       }
     },
     {
       "territory": 14,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 6,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 6,
+        "count": 1
       }
     },
     {
       "territory": 14,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 11,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 11,
+        "count": 1
       }
     },
     {
       "territory": 16,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 8,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 8,
+        "count": 1
       }
     },
     {
       "territory": 18,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 9,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 9,
+        "count": 1
       }
     },
     {
       "territory": 34,
       "stack": {
-        "Carrier": {
-          "power": 2,
-          "unit": 10,
-          "cargo": [
-            {
-              "Generic": {
-                "power": 2,
-                "unit": 4,
-                "count": 1
-              }
-            }
-          ]
-        }
+        "kind": "Carrier",
+        "power": 2,
+        "unit": 10,
+        "cargo": [
+          {
+            "kind": "Generic",
+            "power": 2,
+            "unit": 4,
+            "count": 1
+          }
+        ]
       }
     },
     {
       "territory": 34,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 6,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 6,
+        "count": 1
       }
     },
     {
       "territory": 34,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 9,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 9,
+        "count": 1
       }
     },
     {
       "territory": 36,
       "stack": {
-        "Carrier": {
-          "power": 3,
-          "unit": 10,
-          "cargo": [
-            {
-              "Generic": {
-                "power": 3,
-                "unit": 4,
-                "count": 2
-              }
-            }
-          ]
-        }
+        "kind": "Carrier",
+        "power": 3,
+        "unit": 10,
+        "cargo": [
+          {
+            "kind": "Generic",
+            "power": 3,
+            "unit": 4,
+            "count": 2
+          }
+        ]
       }
     },
     {
       "territory": 36,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 11,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 11,
+        "count": 1
       }
     },
     {
       "territory": 38,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 6,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 6,
+        "count": 1
       }
     },
     {
       "territory": 38,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 7,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 7,
+        "count": 1
       }
     },
     {
       "territory": 38,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 9,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 9,
+        "count": 1
       }
     },
     {
       "territory": 43,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 7,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 7,
+        "count": 1
       }
     },
     {
       "territory": 49,
       "stack": {
-        "Carrier": {
-          "power": 3,
-          "unit": 10,
-          "cargo": [
-            {
-              "Generic": {
-                "power": 3,
-                "unit": 4,
-                "count": 1
-              }
-            }
-          ]
-        }
+        "kind": "Carrier",
+        "power": 3,
+        "unit": 10,
+        "cargo": [
+          {
+            "kind": "Generic",
+            "power": 3,
+            "unit": 4,
+            "count": 1
+          }
+        ]
       }
     },
     {
       "territory": 49,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 9,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 9,
+        "count": 1
       }
     },
     {
       "territory": 52,
       "stack": {
-        "Carrier": {
-          "power": 4,
-          "unit": 10,
-          "cargo": [
-            {
-              "Generic": {
-                "power": 4,
-                "unit": 4,
-                "count": 1
-              }
-            }
-          ]
-        }
+        "kind": "Carrier",
+        "power": 4,
+        "unit": 10,
+        "cargo": [
+          {
+            "kind": "Generic",
+            "power": 4,
+            "unit": 4,
+            "count": 1
+          }
+        ]
       }
     },
     {
       "territory": 52,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 7,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 7,
+        "count": 1
       }
     },
     {
       "territory": 52,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 8,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 8,
+        "count": 1
       }
     },
     {
       "territory": 55,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 6,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 6,
+        "count": 1
       }
     },
     {
       "territory": 55,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 8,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 8,
+        "count": 1
       }
     },
     {
       "territory": 55,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 11,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 11,
+        "count": 1
       }
     },
     {
       "territory": 59,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 6,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 6,
+        "count": 1
       }
     },
     {
       "territory": 59,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 8,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 8,
+        "count": 1
       }
     },
     {
       "territory": 59,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 11,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 11,
+        "count": 1
       }
     },
     {
       "territory": 60,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 6,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 6,
+        "count": 1
       }
     },
     {
       "territory": 60,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 8,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 8,
+        "count": 1
       }
     },
     {
       "territory": 66,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 67,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 67,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 70,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 71,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 71,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 72,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 72,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 74,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 3
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 3
       }
     },
     {
       "territory": 75,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 77,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 77,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 77,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 78,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 79,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 80,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 81,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 0,
-          "count": 3
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 0,
+        "count": 3
       }
     },
     {
       "territory": 81,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 81,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 81,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 3,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 3,
+        "count": 1
       }
     },
     {
       "territory": 83,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 86,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 88,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 89,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 90,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 90,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 90,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 90,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 3,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 3,
+        "count": 1
       }
     },
     {
       "territory": 90,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 90,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 5,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 5,
+        "count": 1
       }
     },
     {
       "territory": 91,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 91,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 91,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 91,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 93,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 94,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 3
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 3
       }
     },
     {
       "territory": 96,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 96,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 2,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 2,
+        "count": 2
       }
     },
     {
       "territory": 96,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 3,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 3,
+        "count": 1
       }
     },
     {
       "territory": 98,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 98,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 98,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 101,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 3
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 3
       }
     },
     {
       "territory": 101,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 2,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 2,
+        "count": 2
       }
     },
     {
       "territory": 101,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 3,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 3,
+        "count": 1
       }
     },
     {
       "territory": 101,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 101,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 5,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 5,
+        "count": 1
       }
     },
     {
       "territory": 104,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 104,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 107,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 0,
-          "count": 3
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 0,
+        "count": 3
       }
     },
     {
       "territory": 107,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 3,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 3,
+        "count": 1
       }
     },
     {
       "territory": 109,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 109,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 109,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 3,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 3,
+        "count": 1
       }
     },
     {
       "territory": 110,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 111,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 4
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 4
       }
     },
     {
       "territory": 111,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 111,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 111,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 3,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 3,
+        "count": 1
       }
     },
     {
       "territory": 111,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 111,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 5,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 5,
+        "count": 1
       }
     },
     {
       "territory": 112,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 0,
-          "count": 4
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 0,
+        "count": 4
       }
     },
     {
       "territory": 112,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 112,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 113,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 114,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 4
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 4
       }
     },
     {
       "territory": 115,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 115,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 116,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 116,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 117,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 118,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 3
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 3
       }
     },
     {
       "territory": 118,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 120,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 122,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 124,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 125,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 126,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 126,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 126,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 127,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 127,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 128,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 129,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 130,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 132,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 132,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 133,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 133,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 133,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 135,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 0,
-          "count": 4
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 0,
+        "count": 4
       }
     },
     {
       "territory": 135,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 135,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 2,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 2,
+        "count": 2
       }
     },
     {
       "territory": 135,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 3,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 3,
+        "count": 1
       }
     },
     {
       "territory": 135,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 139,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 140,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 140,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 141,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 145,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 145,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 146,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 148,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 3
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 3
       }
     },
     {
       "territory": 148,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 148,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 148,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 149,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 150,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 150,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 150,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 150,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 3,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 3,
+        "count": 1
       }
     },
     {
       "territory": 150,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 4,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 4,
+        "count": 2
       }
     },
     {
       "territory": 150,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 5,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 5,
+        "count": 1
       }
     },
     {
       "territory": 153,
       "stack": {
-        "Generic": {
-          "power": 3,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 3,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 155,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 0,
-          "count": 3
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 0,
+        "count": 3
       }
     },
     {
       "territory": 155,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 1,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 1,
+        "count": 1
       }
     },
     {
       "territory": 155,
       "stack": {
-        "Generic": {
-          "power": 1,
-          "unit": 2,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 1,
+        "unit": 2,
+        "count": 1
       }
     },
     {
       "territory": 156,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 157,
       "stack": {
-        "Generic": {
-          "power": 2,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 2,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 158,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 0,
+        "count": 2
       }
     },
     {
       "territory": 158,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 3,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 3,
+        "count": 1
       }
     },
     {
       "territory": 158,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 4,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 4,
+        "count": 1
       }
     },
     {
       "territory": 159,
       "stack": {
-        "Generic": {
-          "power": 0,
-          "unit": 0,
-          "count": 1
-        }
+        "kind": "Generic",
+        "power": 0,
+        "unit": 0,
+        "count": 1
       }
     },
     {
       "territory": 160,
       "stack": {
-        "Generic": {
-          "power": 4,
-          "unit": 0,
-          "count": 2
-        }
+        "kind": "Generic",
+        "power": 4,
+        "unit": 0,
+        "count": 2
       }
     }
   ],

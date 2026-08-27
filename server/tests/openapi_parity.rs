@@ -23,15 +23,21 @@ fn purchase_action_round_trips_through_openapi_types() {
 #[test]
 fn combat_and_decision_actions_round_trip() {
     let cases = [
-        PhaseActionIds::ResolveCombat(TerritoryId::new(12)),
-        PhaseActionIds::SelectAaaCasualties(UnitStacksIds::new()),
+        PhaseActionIds::ResolveCombat {
+            territory: TerritoryId::new(12),
+        },
+        PhaseActionIds::SelectAaaCasualties {
+            stacks: UnitStacksIds::new(),
+        },
         PhaseActionIds::AttackerCombatDecision {
             casualties: UnitStacksIds::new(),
             order: AttackOrderIds::Press,
         },
         PhaseActionIds::AttackerCombatDecision {
             casualties: UnitStacksIds::new(),
-            order: AttackOrderIds::Retreat(TerritoryId::new(4)),
+            order: AttackOrderIds::Retreat {
+                territory: TerritoryId::new(4),
+            },
         },
         PhaseActionIds::CombatMove(UnitMovementIds::default()),
         PhaseActionIds::Mobilization(MobilizationActionIds::new(vec![(
