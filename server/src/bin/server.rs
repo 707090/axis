@@ -7,12 +7,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use axis::{GameStateIds, PhaseActionIds, Ruleset, Session};
 use tokio::sync::RwLock;
+use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
@@ -162,6 +163,14 @@ async fn main() {
         games: RwLock::new(HashMap::new()),
     });
 
+    let cors = CorsLayer::new()
+        .allow_origin([
+            HeaderValue::from_static("http://localhost:5173"),
+            HeaderValue::from_static("http://127.0.0.1:5173"),
+        ])
+        .allow_methods([Method::GET, Method::POST, Method::DELETE])
+        .allow_headers([axum::http::header::CONTENT_TYPE]);
+
     let app = Router::new()
         .route("/games", get(list_games).post(create_game))
         .route(
@@ -170,6 +179,7 @@ async fn main() {
         )
         .route("/games/{id}/actions", post(play_action))
         .layer(TraceLayer::new_for_http())
+        .layer(cors)
         .with_state(app_state);
 
     let addr = listen_addr();

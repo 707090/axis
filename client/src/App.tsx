@@ -1,0 +1,247 @@
+import { useCallback, useEffect, useState } from 'react'
+import {
+  ApiError,
+  createGame,
+  deleteGame,
+  getGame,
+  listGames,
+  playAction,
+} from './api/games'
+import type { GameResponse, GameSummary, PhaseActionIds } from './api/types'
+import './App.css'
+
+const INFANTRY_UNIT_ID = 0
+const RUSSIA_TERRITORY_ID = 135
+
+type DemoAction = {
+  label: string
+  action: PhaseActionIds
+}
+
+const DEMO_ACTIONS: DemoAction[] = [
+  {
+    label: 'Purchase 2 Infantry',
+    action: { Purchase: { orders: [[INFANTRY_UNIT_ID, 2]] } },
+  },
+  {
+    label: 'Combat Move (empty)',
+    action: { CombatMove: { moves: [] } },
+  },
+  {
+    label: 'Noncombat Move (empty)',
+    action: { NoncombatMove: { moves: [] } },
+  },
+  {
+    label: 'Mobilize 2 Infantry in Russia',
+    action: {
+      Mobilization: {
+        placements: [[INFANTRY_UNIT_ID, RUSSIA_TERRITORY_ID, 2]],
+      },
+    },
+  },
+]
+
+function App() {
+  const [games, setGames] = useState<GameSummary[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [game, setGame] = useState<GameResponse | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const refreshList = useCallback(async () => {
+    const next = await listGames()
+    setGames(next)
+  }, [])
+
+  const loadGame = useCallback(async (id: string) => {
+    const next = await getGame(id)
+    setGame(next)
+    setSelectedId(id)
+  }, [])
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        setError(null)
+        await refreshList()
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err))
+      }
+    })()
+  }, [refreshList])
+
+  async function withBusy(run: () => Promise<void>) {
+    setBusy(true)
+    setError(null)
+    try {
+      await run()
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : String(err)
+      setError(message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onCreate() {
+    await withBusy(async () => {
+      const created = await createGame()
+      setGame(created)
+      setSelectedId(created.id)
+      await refreshList()
+    })
+  }
+
+  async function onSelect(id: string) {
+    await withBusy(async () => {
+      await loadGame(id)
+    })
+  }
+
+  async function onDelete(id: string) {
+    await withBusy(async () => {
+      await deleteGame(id)
+      if (selectedId === id) {
+        setSelectedId(null)
+        setGame(null)
+      }
+      await refreshList()
+    })
+  }
+
+  async function onRefresh() {
+    if (!selectedId) return
+    await withBusy(async () => {
+      await loadGame(selectedId)
+      await refreshList()
+    })
+  }
+
+  async function onAction(action: PhaseActionIds) {
+    if (!selectedId) return
+    await withBusy(async () => {
+      const next = await playAction(selectedId, action)
+      setGame(next)
+      await refreshList()
+    })
+  }
+
+  return (
+    <div className="app">
+      <header className="header">
+        <h1>Axis</h1>
+        <p>Minimal client for <code>axis-server</code></p>
+      </header>
+
+      {error ? <div className="error" role="alert">{error}</div> : null}
+
+      <section className="panel">
+        <div className="panel-header">
+          <h2>Games</h2>
+          <button type="button" disabled={busy} onClick={() => void onCreate()}>
+            Create game
+          </button>
+        </div>
+        {games.length === 0 ? (
+          <p className="muted">No games yet.</p>
+        ) : (
+          <ul className="game-list">
+            {games.map((g) => (
+              <li key={g.id} className={g.id === selectedId ? 'selected' : undefined}>
+                <button
+                  type="button"
+                  className="linkish"
+                  disabled={busy}
+                  onClick={() => void onSelect(g.id)}
+                >
+                  {g.id}
+                </button>
+                <button
+                  type="button"
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => void onDelete(g.id)}
+                >
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="panel">
+        <div className="panel-header">
+          <h2>Game detail</h2>
+          <button type="button" disabled={busy || !selectedId} onClick={() => void onRefresh()}>
+            Refresh
+          </button>
+        </div>
+        {!game ? (
+          <p className="muted">Select or create a game.</p>
+        ) : (
+          <dl className="detail">
+            <div>
+              <dt>ID</dt>
+              <dd>
+                <code>{game.id}</code>
+              </dd>
+            </div>
+            <div>
+              <dt>Phase</dt>
+              <dd>{game.state.phase}</dd>
+            </div>
+            <div>
+              <dt>Current power</dt>
+              <dd>{game.state.current_power}</dd>
+            </div>
+            <div>
+              <dt>IPC</dt>
+              <dd>{game.state.ipc.join(', ')}</dd>
+            </div>
+            <div>
+              <dt>Pending purchases</dt>
+              <dd>
+                {game.state.pending_purchases.length === 0
+                  ? '—'
+                  : game.state.pending_purchases
+                      .map(([unit, count]) => `unit ${unit}×${count}`)
+                      .join(', ')}
+              </dd>
+            </div>
+            <div>
+              <dt>History length</dt>
+              <dd>{game.history_len}</dd>
+            </div>
+          </dl>
+        )}
+      </section>
+
+      <section className="panel">
+        <h2>Demo actions</h2>
+        <p className="muted">
+          Mirrors the Postman demo turn (Purchase → empty moves → Mobilize on Russia).
+        </p>
+        <div className="actions">
+          {DEMO_ACTIONS.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              disabled={busy || !selectedId}
+              onClick={() => void onAction(item.action)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+export default App

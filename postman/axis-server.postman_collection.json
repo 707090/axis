@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
     "name": "Axis Server",
-    "description": "Basic interaction with `axis-server`, mirroring the demo turn in `src/main.rs`:\n\n1. Create a game\n2. Purchase 2 Infantry\n3. Empty combat move\n4. Empty noncombat move\n5. Mobilize 2 Infantry onto Russia (territory id 135)\n\nStart the server first:\n\n```bash\ncargo run --bin axis-server\n```\n\nSelect the **Axis Server Local** environment (`baseUrl` defaults to `http://127.0.0.1:3000`). Run the **Demo turn (like main.rs)** folder in order — Create Game saves `gameId` for later requests.",
+    "description": "Basic interaction with `axis-server`, mirroring the demo turn in `server/src/main.rs`:\n\n1. Create a game\n2. Purchase 2 Infantry\n3. Empty combat move\n4. Empty noncombat move\n5. Mobilize 2 Infantry onto Russia (territory id 135)\n\nStart the server first:\n\n```bash\ncargo run --manifest-path server/Cargo.toml --bin axis-server\n```\n\nSelect the **Axis Server Local** environment (`baseUrl` defaults to `http://127.0.0.1:3000`). Run the **Demo turn (like main.rs)** folder in order — Create Game saves `gameId` for later requests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [

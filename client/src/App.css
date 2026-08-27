@@ -1,0 +1,138 @@
+.app {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: 0.04em;
+}
+
+.header p {
+  margin: 0.35rem 0 0;
+  color: #4a5240;
+}
+
+.panel {
+  background: #f7f8f4;
+  border: 1px solid #c5ccb8;
+  padding: 1rem 1.1rem 1.15rem;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.panel h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.panel-header h2 {
+  margin: 0;
+}
+
+.muted {
+  margin: 0;
+  color: #5c6652;
+}
+
+.error {
+  background: #f4e0de;
+  border: 1px solid #c45c52;
+  color: #6b221c;
+  padding: 0.75rem 1rem;
+}
+
+.game-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.game-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid transparent;
+}
+
+.game-list li.selected {
+  border-color: #6b7a4e;
+  background: #eef1e6;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid #6b7a4e;
+  background: #dfe6d0;
+  color: #1a1f16;
+  padding: 0.4rem 0.75rem;
+}
+
+button:hover:not(:disabled) {
+  background: #d0d9bc;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+button.linkish {
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  color: #2f3d1f;
+  text-decoration: underline;
+  word-break: break-all;
+}
+
+button.danger {
+  border-color: #a85a52;
+  background: #f0d8d5;
+}
+
+.detail {
+  margin: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.detail > div {
+  display: grid;
+  grid-template-columns: 10rem 1fr;
+  gap: 0.75rem;
+}
+
+.detail dt {
+  margin: 0;
+  color: #5c6652;
+}
+
+.detail dd {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
