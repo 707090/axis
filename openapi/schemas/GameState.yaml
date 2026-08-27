@@ -38,8 +38,7 @@ properties:
       $ref: './UnitCountPair.yaml'
   rng_seed:
     type: integer
-    minimum: 0
-    format: int64
+    format: uint64
   active_battle:
     oneOf:
       - type: 'null'

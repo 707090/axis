@@ -232,6 +232,141 @@ pub fn phase_action_to_engine(
     PhaseActionIds::try_from(action)
 }
 
+fn unit_move_openapi(mv: &UnitMoveIds) -> openapi_gen::UnitMove {
+    openapi_gen::UnitMove {
+        path: mv.path.iter().map(|t| t.get()).collect(),
+        unit: mv.unit.get(),
+        count: mv.count,
+    }
+}
+
+fn unit_movement_openapi(movement: &UnitMovementIds) -> openapi_gen::UnitMovement {
+    openapi_gen::UnitMovement {
+        moves: movement.moves.iter().map(unit_move_openapi).collect(),
+    }
+}
+
+fn attack_order_openapi(order: &AttackOrderIds) -> openapi_gen::AttackOrder {
+    match order {
+        AttackOrderIds::Press => {
+            openapi_gen::AttackOrder::AttackOrderPress(openapi_gen::AttackOrderPress {})
+        }
+        AttackOrderIds::Retreat { territory } => {
+            openapi_gen::AttackOrder::AttackOrderRetreat(openapi_gen::AttackOrderRetreat {
+                territory: territory.get(),
+            })
+        }
+    }
+}
+
+fn purchase_action_openapi(action: &PurchaseActionIds) -> openapi_gen::PhaseActionPurchase {
+    openapi_gen::PhaseActionPurchase {
+        orders: action
+            .orders
+            .iter()
+            .map(|(unit, count)| vec![unit.get(), *count])
+            .collect(),
+    }
+}
+
+fn mobilization_action_openapi(
+    action: &MobilizationActionIds,
+) -> openapi_gen::PhaseActionMobilization {
+    openapi_gen::PhaseActionMobilization {
+        placements: action
+            .placements
+            .iter()
+            .map(|(unit, territory, count)| vec![unit.get(), territory.get(), *count])
+            .collect(),
+    }
+}
+
+impl From<&PhaseActionIds> for openapi_gen::PhaseAction {
+    fn from(action: &PhaseActionIds) -> Self {
+        match action {
+            PhaseActionIds::Purchase(action) => {
+                Self::PhaseActionPurchase(purchase_action_openapi(action))
+            }
+            PhaseActionIds::CombatMove(movement) => {
+                let openapi = unit_movement_openapi(movement);
+                Self::PhaseActionCombatMove(openapi_gen::PhaseActionCombatMove {
+                    moves: openapi.moves,
+                })
+            }
+            PhaseActionIds::ResolveCombat { territory } => {
+                Self::PhaseActionResolveCombat(openapi_gen::PhaseActionResolveCombat {
+                    resolve_combat: territory.get(),
+                })
+            }
+            PhaseActionIds::SelectAaaCasualties { stacks } => {
+                Self::PhaseActionSelectAaaCasualties(openapi_gen::PhaseActionSelectAaaCasualties {
+                    select_aaa_casualties: Box::new(unit_stacks_openapi(stacks)),
+                })
+            }
+            PhaseActionIds::SelectAttackerSubmerge { stacks } => {
+                Self::PhaseActionSelectAttackerSubmerge(
+                    openapi_gen::PhaseActionSelectAttackerSubmerge {
+                        select_attacker_submerge: Box::new(unit_stacks_openapi(stacks)),
+                    },
+                )
+            }
+            PhaseActionIds::SelectDefenderSubmerge { stacks } => {
+                Self::PhaseActionSelectDefenderSubmerge(
+                    openapi_gen::PhaseActionSelectDefenderSubmerge {
+                        select_defender_submerge: Box::new(unit_stacks_openapi(stacks)),
+                    },
+                )
+            }
+            PhaseActionIds::SelectDefenderFirstStrikeCasualties { stacks } => {
+                Self::PhaseActionSelectDefenderFirstStrikeCasualties(
+                    openapi_gen::PhaseActionSelectDefenderFirstStrikeCasualties {
+                        select_defender_first_strike_casualties: Box::new(unit_stacks_openapi(
+                            stacks,
+                        )),
+                    },
+                )
+            }
+            PhaseActionIds::SelectAttackerFirstStrikeCasualties { stacks } => {
+                Self::PhaseActionSelectAttackerFirstStrikeCasualties(
+                    openapi_gen::PhaseActionSelectAttackerFirstStrikeCasualties {
+                        select_attacker_first_strike_casualties: Box::new(unit_stacks_openapi(
+                            stacks,
+                        )),
+                    },
+                )
+            }
+            PhaseActionIds::SelectDefenderCasualties { stacks } => {
+                Self::PhaseActionSelectDefenderCasualties(
+                    openapi_gen::PhaseActionSelectDefenderCasualties {
+                        select_defender_casualties: Box::new(unit_stacks_openapi(stacks)),
+                    },
+                )
+            }
+            PhaseActionIds::AttackerCombatDecision { casualties, order } => {
+                Self::PhaseActionAttackerCombatDecision(
+                    openapi_gen::PhaseActionAttackerCombatDecision {
+                        casualties: Box::new(unit_stacks_openapi(casualties)),
+                        order: attack_order_openapi(order),
+                    },
+                )
+            }
+            PhaseActionIds::NoncombatMove(movement) => {
+                let openapi = unit_movement_openapi(movement);
+                Self::PhaseActionNoncombatMove(openapi_gen::PhaseActionNoncombatMove {
+                    moves: openapi.moves,
+                })
+            }
+            PhaseActionIds::Mobilization(action) => {
+                Self::PhaseActionMobilization(mobilization_action_openapi(action))
+            }
+        }
+    }
+}
+
+pub fn phase_action_from_engine(action: &PhaseActionIds) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::from(action)
+}
+
 fn turn_phase_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
     match phase {
         TurnPhase::Purchase => openapi_gen::TurnPhase::Purchase,
@@ -367,8 +502,6 @@ impl TryFrom<&GameStateIds> for openapi_gen::GameState {
     type Error = ConvertError;
 
     fn try_from(state: &GameStateIds) -> Result<Self, Self::Error> {
-        let rng_seed = i64::try_from(state.rng_seed)
-            .map_err(|_| ConvertError::new("rng_seed exceeds i64"))?;
         Ok(Self {
             control: state
                 .control
@@ -384,7 +517,7 @@ impl TryFrom<&GameStateIds> for openapi_gen::GameState {
                 .iter()
                 .map(|(unit, count)| pending_purchase_openapi(*unit, *count))
                 .collect(),
-            rng_seed,
+            rng_seed: state.rng_seed,
             active_battle: state.active_battle.as_ref().map(active_battle_openapi),
             pending_battles: state
                 .pending_battles
@@ -409,8 +542,8 @@ pub fn game_response(
     Ok(openapi_gen::GameResponse {
         id,
         state: game_state_to_openapi(&state)?,
-        history_len: i64::try_from(session.history.len()).map_err(|_| {
-            ConvertError("history_len exceeds i64".into())
+        history_len: u64::try_from(session.history.len()).map_err(|_| {
+            ConvertError("history_len exceeds u64".into())
         })?,
     })
 }
@@ -478,7 +611,7 @@ mod tests {
         let openapi = openapi_gen::GameState::try_from(&state).unwrap();
         assert_eq!(openapi.control, vec![Some(0), None, Some(2)]);
         assert_eq!(openapi.current_power, 0);
-        assert_eq!(openapi.rng_seed, 42);
+        assert_eq!(openapi.rng_seed, 42u64);
         assert_eq!(openapi.phase, openapi_gen::TurnPhase::CombatMove);
         assert_eq!(openapi.pending_purchases, vec![vec![1, 3]]);
         assert!(openapi.active_battle.is_none());

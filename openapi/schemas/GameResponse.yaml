@@ -8,4 +8,4 @@ properties:
     $ref: './GameState.yaml'
   history_len:
     type: integer
-    minimum: 0
+    format: uint64

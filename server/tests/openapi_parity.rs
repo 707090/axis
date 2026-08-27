@@ -1,7 +1,8 @@
 //! OpenAPI ↔ engine wire conversion checks.
 
-use axis::api_convert::{game_state_to_openapi, phase_action_to_engine};
-use axis::openapi_gen;
+use axis::api_convert::{
+    game_state_to_openapi, phase_action_from_engine, phase_action_to_engine,
+};
 use axis::{
     AttackOrderIds, MobilizationActionIds, PhaseActionIds, PurchaseActionIds, TerritoryId,
     UnitMovementIds, UnitStackIds, UnitStacksIds,
@@ -9,20 +10,18 @@ use axis::{
 use axis::{GameStateIds, PowerId, TurnPhase, UnitId};
 
 #[test]
-fn purchase_action_converts_from_openapi_types() {
+fn purchase_action_round_trips_explicitly() {
     let engine = PhaseActionIds::Purchase(PurchaseActionIds::new(vec![
         (UnitId::new(0), 2),
         (UnitId::new(3), 1),
     ]));
-    // Build the generated type from shared JSON wire shape, then convert explicitly.
-    let openapi: openapi_gen::PhaseAction =
-        serde_json::from_value(serde_json::to_value(&engine).unwrap()).unwrap();
+    let openapi = phase_action_from_engine(&engine);
     let back = phase_action_to_engine(&openapi).unwrap();
     assert_eq!(back, engine);
 }
 
 #[test]
-fn combat_and_decision_actions_convert_from_openapi_types() {
+fn combat_and_decision_actions_round_trip_explicitly() {
     let cases = [
         PhaseActionIds::ResolveCombat {
             territory: TerritoryId::new(12),
@@ -48,8 +47,7 @@ fn combat_and_decision_actions_convert_from_openapi_types() {
         )])),
     ];
     for engine in cases {
-        let openapi: openapi_gen::PhaseAction =
-            serde_json::from_value(serde_json::to_value(&engine).unwrap()).unwrap();
+        let openapi = phase_action_from_engine(&engine);
         let back = phase_action_to_engine(&openapi).unwrap();
         assert_eq!(back, engine);
     }
@@ -70,7 +68,7 @@ fn game_state_with_null_control_converts_to_openapi() {
     };
     let openapi = game_state_to_openapi(&state).unwrap();
     assert_eq!(openapi.current_power, 0);
-    assert_eq!(openapi.rng_seed, 42);
+    assert_eq!(openapi.rng_seed, 42u64);
     assert_eq!(openapi.control, vec![Some(0), None, Some(2)]);
     assert_eq!(openapi.pending_purchases, vec![vec![1, 3]]);
     assert!(openapi.active_battle.is_none());

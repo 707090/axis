@@ -102,6 +102,7 @@ impl GamesApi for ApiState {
             Ok(id) => id,
             Err(body) => return PlayActionResponse::NotFound(body),
         };
+
         let action = match api_convert::phase_action_to_engine(&body) {
             Ok(action) => action,
             Err(err) => {
