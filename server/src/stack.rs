@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::{Add, Deref, DerefMut, Sub};
 
-use crate::action::error::{resolve_catalog_err, NextPhaseError};
+use crate::action::error::{NextPhaseError, resolve_catalog_err};
 use crate::dto::stack::{UnitMoveIds, UnitMovementIds};
 use crate::ids::TerritoryId;
 use crate::power::Power;

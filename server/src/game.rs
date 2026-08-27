@@ -80,9 +80,7 @@ mod tests {
     use crate::action::TurnPhase;
     use crate::dto::stack::{UnitStackIds, UnitStacksIds};
     use crate::ids::TerritoryId;
-    use crate::test_support::{
-        empty_combat_move, empty_noncombat_move, mobilization, purchase,
-    };
+    use crate::test_support::{empty_combat_move, empty_noncombat_move, mobilization, purchase};
     use std::collections::BTreeMap;
 
     const RED: u16 = 0;

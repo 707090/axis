@@ -1,9 +1,9 @@
 use crate::combat::{
-    aaa_can_fire, roll_aaa as combat_roll_aaa, roll_side, validate_attacker_casualties,
-    validate_defender_casualties, BattleSide, CombatHits,
+    BattleSide, CombatHits, aaa_can_fire, roll_aaa as combat_roll_aaa, roll_side,
+    validate_attacker_casualties, validate_defender_casualties,
 };
 use crate::ruleset::Ruleset;
-use crate::stack::{with_ability, UnitStack};
+use crate::stack::{UnitStack, with_ability};
 use crate::state::GameState;
 use crate::unit::UnitAbility;
 

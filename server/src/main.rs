@@ -1,11 +1,7 @@
 use std::path::PathBuf;
 
-use axis::test_support::{
-    empty_combat_move, empty_noncombat_move, mobilization, purchase,
-};
-use axis::{
-    Ruleset, Session, Territory, TerritoryId, UnitId, UnitStackIds, UnitStacksIds,
-};
+use axis::test_support::{empty_combat_move, empty_noncombat_move, mobilization, purchase};
+use axis::{Ruleset, Session, Territory, TerritoryId, UnitId, UnitStackIds, UnitStacksIds};
 use std::collections::BTreeMap;
 
 fn main() {

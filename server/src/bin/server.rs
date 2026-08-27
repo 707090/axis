@@ -7,14 +7,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use axum::http::{HeaderValue, Method};
 use axis::api_convert;
 use axis::openapi_gen::server::{
-    games_api_router, CreateGameResponse, DeleteGameResponse, GamesApi, GetGameResponse,
-    ListGamesServerResponse, PlayActionResponse,
+    CreateGameResponse, DeleteGameResponse, GamesApi, GetGameResponse, ListGamesServerResponse,
+    PlayActionResponse, games_api_router,
 };
 use axis::openapi_gen::{ErrorBody, GameSummary, PhaseAction};
 use axis::{Ruleset, Session};
+use axum::http::{HeaderValue, Method};
 use tokio::sync::RwLock;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
@@ -47,13 +47,7 @@ fn parse_game_id(id: &str) -> Result<Uuid, ErrorBody> {
 impl GamesApi for ApiState {
     async fn list_games(&self) -> ListGamesServerResponse {
         let games = self.inner.games.read().await;
-        ListGamesServerResponse::Ok(
-            games
-                .keys()
-                .copied()
-                .map(|id| GameSummary { id })
-                .collect(),
-        )
+        ListGamesServerResponse::Ok(games.keys().copied().map(|id| GameSummary { id }).collect())
     }
 
     async fn create_game(&self) -> CreateGameResponse {
@@ -124,9 +118,7 @@ impl GamesApi for ApiState {
 fn load_ruleset() -> Ruleset {
     let path = env::var_os("AXIS_RULESET")
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json")
-        });
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json"));
     Ruleset::from_json_path(&path).unwrap_or_else(|err| {
         panic!("failed to load ruleset {}: {err}", path.display());
     })

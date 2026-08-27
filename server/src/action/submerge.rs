@@ -1,4 +1,4 @@
-use crate::combat::{eligible_submerge, BattleSide};
+use crate::combat::{BattleSide, eligible_submerge};
 use crate::ids::TerritoryId;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitStack, UnitStacks};

@@ -1,9 +1,9 @@
 use crate::dto::stack::UnitStacksIds;
 use crate::ruleset::Ruleset;
-use crate::stack::{from_power, UnitStack, UnitStacks};
+use crate::stack::{UnitStack, UnitStacks, from_power};
 use crate::state::GameState;
 
-use super::error::{resolve_catalog_err, NextPhaseError};
+use super::error::{NextPhaseError, resolve_catalog_err};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PurchaseAction<'a> {

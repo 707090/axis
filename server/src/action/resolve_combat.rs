@@ -4,7 +4,7 @@ use crate::state::GameState;
 use crate::territory::Territory;
 
 use super::error::NextPhaseError;
-use super::phase::{check_battle_order, PendingBattle};
+use super::phase::{PendingBattle, check_battle_order};
 
 /// Validates that `territory` is a pending battle and battle order is respected.
 /// Returns the chosen pending battle on success.
