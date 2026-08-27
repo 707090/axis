@@ -9,7 +9,6 @@ pub mod phase;
 pub mod purchase;
 pub mod resolve_combat;
 pub mod submerge;
-pub mod wire;
 
 pub use attacker_combat_decision::AttackOrder;
 pub use error::NextPhaseError;
@@ -160,7 +159,8 @@ impl<'a> PhaseAction<'a> {
                 Self::NoncombatMove(UnitMoves::resolve(ruleset, &movement)?)
             }
             openapi_gen::PhaseAction::PhaseActionMobilization(action) => {
-                let placements = wire::placed_stacks_ids(action)?;
+                let placements = api_convert::placed_stacks_from_openapi(&action.placements)
+                    .map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
                 Self::Mobilization(MobilizationAction::resolve(ruleset, &placements)?)
             }
         })
