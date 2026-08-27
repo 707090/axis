@@ -9,6 +9,9 @@ use openapi_to_rust::config::ConfigFile;
 use openapi_to_rust::spec_source::parse_spec;
 use openapi_to_rust::{CodeGenerator, SchemaAnalyzer};
 
+#[path = "build/openapi_uint16_patch.rs"]
+mod openapi_uint16_patch;
+
 fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
@@ -22,6 +25,7 @@ fn main() {
     println!("cargo:rerun-if-changed={}", config_path.display());
     println!("cargo:rerun-if-changed={}", spec_path.display());
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=build/openapi_uint16_patch.rs");
 
     let mut config = ConfigFile::load(&config_path)
         .unwrap_or_else(|err| panic!("failed to load {}: {err}", config_path.display()))
@@ -51,6 +55,9 @@ fn main() {
     generator
         .write_files(&result)
         .unwrap_or_else(|err| panic!("failed to write generated OpenAPI code: {err}"));
+
+    // REMOVE when openapi-to-rust maps format: uint16 → u16 natively.
+    let _ = openapi_uint16_patch::patch_uint16_fallbacks(&gen_dir.join("types.rs"));
 
     write_include_shim(&out_dir, &gen_dir);
     emit_required_deps_hint(&gen_dir);

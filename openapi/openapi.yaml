@@ -139,18 +139,15 @@ components:
 
     PowerId:
       type: integer
-      minimum: 0
-      maximum: 65535
+      format: uint16
 
     TerritoryId:
       type: integer
-      minimum: 0
-      maximum: 65535
+      format: uint16
 
     UnitId:
       type: integer
-      minimum: 0
-      maximum: 65535
+      format: uint16
 
     TurnPhase:
       type: string
@@ -200,8 +197,7 @@ components:
           type: object
           additionalProperties:
             type: integer
-            minimum: 0
-            maximum: 65535
+            format: uint16
           propertyNames:
             $ref: '#/components/schemas/HitConstraint'
 
@@ -211,8 +207,7 @@ components:
       maxItems: 2
       items:
         type: integer
-        minimum: 0
-        maximum: 65535
+        format: uint16
 
     UnitTerritoryCountTriple:
       type: array
@@ -220,8 +215,7 @@ components:
       maxItems: 3
       items:
         type: integer
-        minimum: 0
-        maximum: 65535
+        format: uint16
 
     GenericStack:
       type: object
@@ -233,8 +227,7 @@ components:
           $ref: '#/components/schemas/UnitId'
         count:
           type: integer
-          minimum: 0
-          maximum: 65535
+          format: uint16
         moved:
           type: boolean
           default: false
@@ -261,8 +254,7 @@ components:
           $ref: '#/components/schemas/GenericStack'
         fuel:
           type: integer
-          minimum: 0
-          maximum: 65535
+          format: uint16
 
     UnitStack:
       oneOf:
@@ -326,8 +318,7 @@ components:
           $ref: '#/components/schemas/UnitId'
         count:
           type: integer
-          minimum: 0
-          maximum: 65535
+          format: uint16
 
     UnitMovement:
       type: object
@@ -572,8 +563,7 @@ components:
           $ref: '#/components/schemas/TerritoryId'
         round:
           type: integer
-          minimum: 0
-          maximum: 65535
+          format: uint16
         attacker_hits:
           $ref: '#/components/schemas/CombatHits'
         defender_hits:
@@ -598,8 +588,7 @@ components:
           type: array
           items:
             type: [integer, 'null']
-            minimum: 0
-            maximum: 65535
+            format: uint16
         stacks:
           type: object
           additionalProperties:
@@ -611,8 +600,7 @@ components:
           type: array
           items:
             type: integer
-            minimum: 0
-            maximum: 65535
+            format: uint16
         current_power:
           $ref: '#/components/schemas/PowerId'
         phase:

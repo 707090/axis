@@ -1,0 +1,169 @@
+//! Temporary patch: map OpenAPI `format: uint16` to Rust `u16`.
+//!
+//! openapi-to-rust 0.13 falls through unknown integer formats (including the
+//! registered `uint16`) to `i64`. Once the crate emits `u16` natively, this
+//! module becomes a no-op — delete the `patch_uint16_fallbacks` call from
+//! `build.rs` and remove this file.
+
+use std::fs;
+use std::path::Path;
+
+const UINT16_ALIASES: &[&str] = &["TerritoryId", "PowerId", "UnitId"];
+
+/// Inline / container fields that are `format: uint16` in the OpenAPI spec.
+const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
+    ("pub count: i64,", "pub count: u16,"),
+    ("pub fuel: i64,", "pub fuel: u16,"),
+    ("pub round: i64,", "pub round: u16,"),
+    ("pub ipc: Vec<i64>,", "pub ipc: Vec<u16>,"),
+    (
+        "std::collections::BTreeMap<String, i64>",
+        "std::collections::BTreeMap<String, u16>",
+    ),
+    ("pub type UnitCountPair = Vec<i64>;", "pub type UnitCountPair = Vec<u16>;"),
+    (
+        "pub type UnitTerritoryCountTriple = Vec<i64>;",
+        "pub type UnitTerritoryCountTriple = Vec<u16>;",
+    ),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PatchOutcome {
+    /// Rewrote i64 fallthroughs to u16.
+    Applied,
+    /// Generator already emitted u16; printed a cargo warning to remove this patch.
+    AlreadyNative,
+}
+
+pub fn patch_uint16_fallbacks(types_path: &Path) -> PatchOutcome {
+    let source = fs::read_to_string(types_path)
+        .unwrap_or_else(|err| panic!("read {}: {err}", types_path.display()));
+
+    if already_native_uint16(&source) {
+        println!(
+            "cargo:warning=openapi-to-rust already emits u16 for uint16; \
+             remove build/openapi_uint16_patch.rs"
+        );
+        return PatchOutcome::AlreadyNative;
+    }
+
+    let patched = apply_patch(&source);
+    if patched == source {
+        panic!(
+            "uint16 patch found no i64 aliases to rewrite in {}; \
+             expected TerritoryId/PowerId/UnitId = i64 until openapi-to-rust supports uint16",
+            types_path.display()
+        );
+    }
+
+    fs::write(types_path, patched)
+        .unwrap_or_else(|err| panic!("write {}: {err}", types_path.display()));
+    PatchOutcome::Applied
+}
+
+fn already_native_uint16(source: &str) -> bool {
+    UINT16_ALIASES
+        .iter()
+        .all(|name| source.contains(&format!("pub type {name} = u16;")))
+        && UINT16_ALIASES
+            .iter()
+            .all(|name| !source.contains(&format!("pub type {name} = i64;")))
+}
+
+fn apply_patch(source: &str) -> String {
+    let mut out = source.to_string();
+
+    for name in UINT16_ALIASES {
+        out = out.replace(
+            &format!("pub type {name} = i64;"),
+            &format!("pub type {name} = u16;"),
+        );
+    }
+
+    for (from, to) in UINT16_FIELD_REPLACEMENTS {
+        out = out.replace(from, to);
+    }
+
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_types_path(label: &str) -> std::path::PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("time")
+            .as_nanos();
+        std::env::temp_dir().join(format!("axis-uint16-patch-{label}-{nanos}.rs"))
+    }
+
+    #[test]
+    fn rewrites_aliases_and_uint16_fields() {
+        let input = r#"pub type TerritoryId = i64;
+pub type PowerId = i64;
+pub type UnitId = i64;
+pub type UnitCountPair = Vec<i64>;
+    pub count: i64,
+    pub fuel: i64,
+    pub round: i64,
+    pub history_len: i64,
+    pub rng_seed: i64,
+pub ipc: Vec<i64>,
+    pub additional_properties: std::collections::BTreeMap<String, i64>,
+"#;
+        let out = apply_patch(input);
+        assert!(out.contains("pub type TerritoryId = u16;"));
+        assert!(out.contains("pub type UnitCountPair = Vec<u16>;"));
+        assert!(out.contains("pub count: u16,"));
+        assert!(out.contains("pub fuel: u16,"));
+        assert!(out.contains("pub round: u16,"));
+        assert!(out.contains("pub history_len: i64,"));
+        assert!(out.contains("pub rng_seed: i64,"));
+        assert!(out.contains("pub ipc: Vec<u16>,"));
+        assert!(out.contains("BTreeMap<String, u16>"));
+        assert!(already_native_uint16(&out));
+    }
+
+    #[test]
+    fn already_native_u16_is_noop_with_warning_outcome() {
+        let native = r#"pub type TerritoryId = u16;
+pub type PowerId = u16;
+pub type UnitId = u16;
+    pub count: u16,
+"#;
+        let path = temp_types_path("native");
+        fs::write(&path, native).expect("write temp types");
+
+        let outcome = patch_uint16_fallbacks(&path);
+        assert_eq!(outcome, PatchOutcome::AlreadyNative);
+
+        let after = fs::read_to_string(&path).expect("read temp types");
+        assert_eq!(after, native, "native u16 types.rs must be left unchanged");
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn applied_outcome_rewrites_file() {
+        let input = r#"pub type TerritoryId = i64;
+pub type PowerId = i64;
+pub type UnitId = i64;
+    pub count: i64,
+"#;
+        let path = temp_types_path("applied");
+        fs::write(&path, input).expect("write temp types");
+
+        let outcome = patch_uint16_fallbacks(&path);
+        assert_eq!(outcome, PatchOutcome::Applied);
+
+        let after = fs::read_to_string(&path).expect("read temp types");
+        assert!(after.contains("pub type TerritoryId = u16;"));
+        assert!(after.contains("pub count: u16,"));
+        assert!(!after.contains("= i64;"));
+
+        let _ = fs::remove_file(&path);
+    }
+}

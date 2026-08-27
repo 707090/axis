@@ -1,19 +1,20 @@
-//! Serde / OpenAPI wire-shape parity checks.
+//! OpenAPI ↔ engine wire conversion checks.
 
 use axis::api_convert::{game_state_to_openapi, phase_action_to_engine};
 use axis::openapi_gen;
 use axis::{
     AttackOrderIds, MobilizationActionIds, PhaseActionIds, PurchaseActionIds, TerritoryId,
-    UnitMovementIds, UnitStacksIds,
+    UnitMovementIds, UnitStackIds, UnitStacksIds,
 };
 use axis::{GameStateIds, PowerId, TurnPhase, UnitId};
 
 #[test]
-fn purchase_action_round_trips_through_openapi_types() {
+fn purchase_action_converts_from_openapi_types() {
     let engine = PhaseActionIds::Purchase(PurchaseActionIds::new(vec![
         (UnitId::new(0), 2),
         (UnitId::new(3), 1),
     ]));
+    // Build the generated type from shared JSON wire shape, then convert explicitly.
     let openapi: openapi_gen::PhaseAction =
         serde_json::from_value(serde_json::to_value(&engine).unwrap()).unwrap();
     let back = phase_action_to_engine(&openapi).unwrap();
@@ -21,13 +22,13 @@ fn purchase_action_round_trips_through_openapi_types() {
 }
 
 #[test]
-fn combat_and_decision_actions_round_trip() {
+fn combat_and_decision_actions_convert_from_openapi_types() {
     let cases = [
         PhaseActionIds::ResolveCombat {
             territory: TerritoryId::new(12),
         },
         PhaseActionIds::SelectAaaCasualties {
-            stacks: UnitStacksIds::new(),
+            stacks: UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 2)),
         },
         PhaseActionIds::AttackerCombatDecision {
             casualties: UnitStacksIds::new(),
