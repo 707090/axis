@@ -14,7 +14,8 @@ pub use board::Board;
 pub use ids::{AllianceId, PowerId, TerritoryId, UnitId};
 pub use power::{Alliance, Power};
 pub use ruleset::{
-    CatalogKind, Ruleset, RulesetFile, RulesetLoadError, SetupPlacement, ValidateError,
+    BoardGeometry, CatalogKind, Ruleset, RulesetFile, RulesetLoadError, SetupPlacement,
+    ValidateError,
 };
 pub use stack::{
     AircraftStackIds, CarrierStackIds, GenericStackIds, UnitMoveIds, UnitMovementIds, UnitStackIds,

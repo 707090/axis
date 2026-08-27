@@ -73,6 +73,11 @@ pub enum ValidateError {
         a: UnitStackIds,
         b: UnitStackIds,
     },
+    /// `geometry.labels` length must match the territory catalog.
+    GeometryLabelCount {
+        labels: usize,
+        territories: usize,
+    },
 }
 
 impl fmt::Display for ValidateError {
@@ -138,6 +143,15 @@ impl fmt::Display for ValidateError {
                     a.power(),
                 )
             }
+            ValidateError::GeometryLabelCount {
+                labels,
+                territories,
+            } => {
+                write!(
+                    f,
+                    "geometry has {labels} label(s) but {territories} territor(ies)"
+                )
+            }
         }
     }
 }
@@ -189,10 +203,21 @@ impl From<serde_json::Error> for RulesetLoadError {
     }
 }
 
+/// Presentation layout for the board map (ignored by game rules).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct BoardGeometry {
+    /// Sibling SVG filename relative to the ruleset JSON (e.g. `"aa_1942.svg"`).
+    pub svg: String,
+    /// SVG `viewBox` attribute value (e.g. `"0 0 2400 1400"`).
+    pub view_box: String,
+    /// Label anchors, dense by [`TerritoryId`].
+    pub labels: Vec<[f64; 2]>,
+}
+
 /// On-disk / wire shape for a ruleset: catalogs, adjacency edges, and starting stacks.
 ///
 /// [`crate::board::Board`] adjacency is rebuilt from `edges` on load; it is not stored separately.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RulesetFile {
     pub name: String,
     pub alliances: Vec<Alliance>,
@@ -201,6 +226,8 @@ pub struct RulesetFile {
     pub territories: Vec<Territory>,
     pub edges: Vec<[u16; 2]>,
     pub setup: Vec<SetupPlacement>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geometry: Option<BoardGeometry>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -238,11 +265,12 @@ impl RulesetFile {
             territories: ruleset.board.territories.clone(),
             edges,
             setup,
+            geometry: ruleset.geometry.clone(),
         }
     }
 
     pub fn into_ruleset(self) -> Result<Ruleset, Vec<ValidateError>> {
-        Ruleset::from_catalogs(
+        let mut ruleset = Ruleset::from_catalogs(
             self.name,
             self.alliances,
             self.powers,
@@ -254,11 +282,23 @@ impl RulesetFile {
             self.setup
                 .into_iter()
                 .map(|placement| (placement.territory, placement.stack)),
-        )
+        )?;
+        if let Some(ref geometry) = self.geometry {
+            let territories = ruleset.board.territories.len();
+            let labels = geometry.labels.len();
+            if labels != territories {
+                return Err(vec![ValidateError::GeometryLabelCount {
+                    labels,
+                    territories,
+                }]);
+            }
+        }
+        ruleset.geometry = self.geometry;
+        Ok(ruleset)
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Ruleset {
     pub name: String,
     pub alliances: Vec<Alliance>,
@@ -266,6 +306,7 @@ pub struct Ruleset {
     pub units: Vec<Unit>,
     pub board: Board,
     pub setup: BTreeMap<TerritoryId, UnitStacksIds>,
+    pub geometry: Option<BoardGeometry>,
 }
 
 impl Ruleset {
@@ -367,6 +408,7 @@ impl Ruleset {
             units,
             board: Board::new(territories, edges),
             setup,
+            geometry: None,
         };
 
         errors.extend(ruleset.reference_errors());
@@ -420,6 +462,7 @@ impl Ruleset {
             &mut errors,
         );
         errors.extend(self.reference_errors());
+        errors.extend(self.geometry_errors());
         if errors.is_empty() {
             Ok(())
         } else {
@@ -606,6 +649,22 @@ impl Ruleset {
 
     fn has_power(&self, id: PowerId) -> bool {
         self.power(id).is_ok()
+    }
+
+    fn geometry_errors(&self) -> Vec<ValidateError> {
+        let Some(geometry) = &self.geometry else {
+            return Vec::new();
+        };
+        let territories = self.board.territories.len();
+        let labels = geometry.labels.len();
+        if labels != territories {
+            vec![ValidateError::GeometryLabelCount {
+                labels,
+                territories,
+            }]
+        } else {
+            Vec::new()
+        }
     }
 
     fn reference_errors(&self) -> Vec<ValidateError> {

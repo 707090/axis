@@ -15,7 +15,7 @@ use crate::dto::turn::PhaseActionIds;
 /// 2. [`PhaseAction::resolve`] against `session.ruleset` (unknown ids fail here).
 /// 3. [`Session::play`] the resolved action.
 /// 4. On success, push the original ids onto [`Session::history`].
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Session<'a> {
     pub ruleset: &'a Ruleset,
     pub state: GameState<'a>,

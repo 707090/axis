@@ -8,6 +8,8 @@ import {
   playAction,
 } from './api/games'
 import type { GameResponse, GameSummary, PhaseActionIds } from './api/types'
+import { Board } from './board/Board'
+import { unitName } from './board/catalog'
 import './App.css'
 
 const INFANTRY_UNIT_ID = 0
@@ -210,7 +212,7 @@ function App() {
                 {game.state.pending_purchases.length === 0
                   ? '—'
                   : game.state.pending_purchases
-                      .map(([unit, count]) => `unit ${unit}×${count}`)
+                      .map(([unit, count]) => `${unitName(unit)}×${count}`)
                       .join(', ')}
               </dd>
             </div>
@@ -219,6 +221,15 @@ function App() {
               <dd>{game.history_len}</dd>
             </div>
           </dl>
+        )}
+      </section>
+
+      <section className="panel board-panel">
+        <h2>Board</h2>
+        {!game ? (
+          <p className="muted">Select or create a game to view the board.</p>
+        ) : (
+          <Board state={game.state} />
         )}
       </section>
 

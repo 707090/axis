@@ -1,0 +1,119 @@
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16rem;
+  gap: 1rem;
+  align-items: start;
+}
+
+.board-map-wrap {
+  border: 1px solid #c5ccb8;
+  background: #c5d4e0;
+  overflow: auto;
+  max-height: min(70vh, 56rem);
+}
+
+.board-map {
+  min-width: 40rem;
+}
+
+.board-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.board-map path.territory {
+  stroke: #2a3324;
+  stroke-width: 1.25;
+  cursor: pointer;
+  transition: stroke-width 120ms ease, filter 120ms ease;
+}
+
+.board-map path.territory:hover {
+  stroke-width: 2.5;
+  filter: brightness(1.08);
+}
+
+.board-map path.territory.selected {
+  stroke: #111;
+  stroke-width: 3;
+  filter: brightness(1.12);
+}
+
+.board-detail {
+  background: #f7f8f4;
+  border: 1px solid #c5ccb8;
+  padding: 0.85rem 1rem 1rem;
+}
+
+.board-detail h3,
+.board-detail h4 {
+  margin: 0 0 0.65rem;
+  font-size: 1rem;
+}
+
+.board-detail-list {
+  margin: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.board-detail-list > div {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  gap: 0.5rem;
+}
+
+.board-detail-list dt {
+  margin: 0;
+  color: #5c6652;
+}
+
+.board-detail-list dd {
+  margin: 0;
+}
+
+.stack-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.board-legend {
+  margin-top: 1.25rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid #c5ccb8;
+}
+
+.board-legend ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.board-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.92rem;
+}
+
+.board-legend .swatch {
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 1px solid #2a3324;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 52rem) {
+  .board {
+    grid-template-columns: 1fr;
+  }
+
+  .board-map {
+    min-width: 0;
+  }
+}

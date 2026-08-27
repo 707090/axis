@@ -1,5 +1,5 @@
 .app {
-  max-width: 52rem;
+  max-width: 72rem;
   margin: 0 auto;
   padding: 2rem 1.25rem 3rem;
   display: flex;
@@ -39,6 +39,10 @@
 
 .panel-header h2 {
   margin: 0;
+}
+
+.board-panel {
+  padding-bottom: 1.25rem;
 }
 
 .muted {

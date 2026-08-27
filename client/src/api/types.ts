@@ -2,6 +2,7 @@
 export type PowerId = number
 export type TerritoryId = number
 export type UnitId = number
+export type AllianceId = number
 
 export type TurnPhase =
   | 'Purchase'
@@ -42,10 +43,38 @@ export type PhaseActionIds =
   | { NoncombatMove: UnitMovementIds }
   | { Mobilization: MobilizationActionIds }
 
-/** Wire form of live game state (fields the UI reads; stacks kept opaque for now). */
+export type GenericStackIds = {
+  power: PowerId
+  unit: UnitId
+  count: number
+  moved?: boolean
+}
+
+export type CarrierStackIds = {
+  power: PowerId
+  unit: UnitId
+  cargo: UnitStackIds[]
+  moved?: boolean
+}
+
+export type AircraftStackIds = {
+  stack: GenericStackIds
+  fuel: number
+}
+
+/** Externally tagged unit stack (wire form). */
+export type UnitStackIds =
+  | { Generic: GenericStackIds }
+  | { Carrier: CarrierStackIds }
+  | { Aircraft: AircraftStackIds }
+
+export type UnitStacksIds = UnitStackIds[]
+
+/** Wire form of live game state. */
 export type GameStateIds = {
   control: (PowerId | null)[]
-  stacks: Record<string, unknown>
+  /** Territory id → stacks (JSON object keys are decimal strings). */
+  stacks: Record<string, UnitStacksIds>
   ipc: number[]
   current_power: PowerId
   phase: TurnPhase
