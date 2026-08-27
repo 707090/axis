@@ -14,7 +14,7 @@ use crate::stack::{
     PlacedUnitStacks, StackError, UnitMoves, UnitStack, UnitStacks, with_ability, without_ability,
 };
 use crate::territory::Territory;
-use crate::unit::UnitAbility;
+use crate::unit::UnitAbilityName;
 
 fn stack_err(
     ruleset: &Ruleset,
@@ -372,7 +372,7 @@ impl<'a> GameState<'a> {
     }
 
     fn after_defender_submerge(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
-        casualties::roll_and_store_hits(self, with_ability(UnitAbility::FirstStrike))?;
+        casualties::roll_and_store_hits(self, with_ability(UnitAbilityName::FirstStrike))?;
         let battle = self
             .active_battle
             .as_ref()
@@ -437,7 +437,7 @@ impl<'a> GameState<'a> {
         if !attackers_left || !defenders_left {
             return self.end_battle(ruleset, None);
         }
-        casualties::roll_and_store_hits(self, without_ability(UnitAbility::FirstStrike))?;
+        casualties::roll_and_store_hits(self, without_ability(UnitAbilityName::FirstStrike))?;
         let battle = self
             .active_battle
             .as_ref()
@@ -659,7 +659,9 @@ mod tests {
         noncombat_move, press, purchase, resolve_combat, retreat, select_aaa_casualties,
         select_attacker_submerge, select_defender_casualties, select_defender_submerge,
     };
-    use crate::unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitDomain};
+    use crate::unit::{
+        CombatStats, HitConstraint, Unit, UnitAbilityName, UnitDomain, ability_named,
+    };
 
     const AXIS: u16 = 0;
     const ALLIES: u16 = 1;
@@ -1197,7 +1199,7 @@ mod tests {
                 UnitDomain::Sea,
                 CombatStats::new(2, 1, 2, 6),
                 HitConstraint::Any,
-                [UnitAbility::Submersible],
+                [ability_named(UnitAbilityName::Submersible)],
             )],
             vec![Territory::sea("Sea Zone"), Territory::land("Shore", 1, RED)],
             vec![(SEA, SHORE)],
@@ -1352,7 +1354,7 @@ mod tests {
                     UnitDomain::Land,
                     CombatStats::new(0, 1, 1, 5),
                     HitConstraint::Air,
-                    [UnitAbility::AntiAircraft],
+                    [ability_named(UnitAbilityName::AntiAircraft)],
                 ),
                 Unit::new(
                     "Fighter",
@@ -1434,7 +1436,7 @@ mod tests {
                     UnitDomain::Land,
                     CombatStats::new(0, 1, 1, 5),
                     HitConstraint::Air,
-                    [UnitAbility::AntiAircraft],
+                    [ability_named(UnitAbilityName::AntiAircraft)],
                 ),
                 Unit::new(
                     "Fighter",

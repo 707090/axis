@@ -1,9 +1,4 @@
-use crate::ids::AllianceId;
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Alliance {
-    pub name: String,
-}
+pub use crate::openapi_gen::{Alliance, Power};
 
 impl Alliance {
     pub fn new(name: impl Into<String>) -> Self {
@@ -11,17 +6,10 @@ impl Alliance {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Power {
-    pub name: String,
-    pub alliance: AllianceId,
-    pub starting_ipc: u16,
-}
-
 impl Power {
     pub fn new(
         name: impl Into<String>,
-        alliance: impl Into<AllianceId>,
+        alliance: impl Into<crate::openapi_gen::AllianceId>,
         starting_ipc: u16,
     ) -> Self {
         Self {

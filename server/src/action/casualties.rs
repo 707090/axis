@@ -5,7 +5,7 @@ use crate::combat::{
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitStack, with_ability};
 use crate::state::GameState;
-use crate::unit::UnitAbility;
+use crate::unit::UnitAbilityName;
 
 use super::error::NextPhaseError;
 
@@ -153,10 +153,10 @@ pub fn roll_and_store_hits(
         .collect();
     let attacker_has_asw = state
         .stacks_in_side(territory, BattleSide::Attacker, state.current_power)
-        .any(|s| with_ability(UnitAbility::AntiSubmarine)(s));
+        .any(|s| with_ability(UnitAbilityName::AntiSubmarine)(s));
     let defender_has_asw = state
         .stacks_in_side(territory, BattleSide::Defender, state.current_power)
-        .any(|s| with_ability(UnitAbility::AntiSubmarine)(s));
+        .any(|s| with_ability(UnitAbilityName::AntiSubmarine)(s));
     let attacker_hits = roll_side(
         &rolling,
         &mut state.rng_seed,

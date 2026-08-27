@@ -9,7 +9,8 @@ pub fn roll_d6(seed: &mut u64) -> u8 {
 }
 
 /// Roll `dice` d6s and return how many results are `<= threshold`.
-pub fn roll_hits(seed: &mut u64, dice: u16, threshold: u8) -> u16 {
+pub fn roll_hits(seed: &mut u64, dice: u16, threshold: u16) -> u16 {
+    let threshold = u8::try_from(threshold).unwrap_or(u8::MAX);
     let mut hits = 0u16;
     for _ in 0..dice {
         if roll_d6(seed) <= threshold {

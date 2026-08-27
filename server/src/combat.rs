@@ -5,7 +5,7 @@ use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::power::Power;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitStack, UnitStacks, from_power, not_in_alliance_with, with_ability};
-use crate::unit::{HitConstraint, Unit, UnitAbility, UnitDomain};
+use crate::unit::{HitConstraint, Unit, UnitAbilityName, UnitDomain};
 
 use crate::random::roll_hits;
 
@@ -89,13 +89,13 @@ pub fn eligible_submerge<'a>(
     if side
         .enemy()
         .stacks_for_side(stacks, attacker)
-        .any(|s| with_ability(UnitAbility::AntiSubmarine)(s))
+        .any(|s| with_ability(UnitAbilityName::AntiSubmarine)(s))
     {
         return UnitStacks::new();
     }
     UnitStacks::from_vec(
         side.stacks_for_side(stacks, attacker)
-            .filter(|s| with_ability(UnitAbility::Submersible)(s))
+            .filter(|s| with_ability(UnitAbilityName::Submersible)(s))
             .cloned()
             .collect(),
     )
@@ -107,7 +107,7 @@ pub fn aaa_can_fire<'a>(stacks: &[UnitStack<'a>], attacker: &Power, round: u16) 
         && stacks
             .iter()
             .filter(|s| not_in_alliance_with(attacker)(s))
-            .filter(|s| with_ability(UnitAbility::AntiAircraft)(s))
+            .filter(|s| with_ability(UnitAbilityName::AntiAircraft)(s))
             .next()
             .is_some()
         && stacks
@@ -131,7 +131,7 @@ pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: &Power) 
     let defending_aaa_units: u16 = stacks
         .iter()
         .filter(|s| not_in_alliance_with(attacker)(s))
-        .filter(|s| with_ability(UnitAbility::AntiAircraft)(s))
+        .filter(|s| with_ability(UnitAbilityName::AntiAircraft)(s))
         .map(|s| s.count())
         .sum();
     let mut hits = CombatHits::default();

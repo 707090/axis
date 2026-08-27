@@ -13,7 +13,7 @@ use crate::stack::{
     AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, UnitStack, UnitStacks,
 };
 use crate::territory::{Territory, TerritoryKind};
-use crate::unit::{Unit, UnitDomain};
+use crate::unit::{Unit, UnitDomain, ability_transport};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CatalogKind {
@@ -232,15 +232,7 @@ impl From<serde_json::Error> for RulesetLoadError {
 }
 
 /// Presentation layout for the board map (ignored by game rules).
-#[derive(Clone, Debug, PartialEq)]
-pub struct BoardGeometry {
-    /// Sibling SVG filename relative to the ruleset JSON (e.g. `"aa_1942.svg"`).
-    pub svg: String,
-    /// SVG `viewBox` attribute value (e.g. `"0 0 2400 1400"`).
-    pub view_box: String,
-    /// Label anchors, dense by [`TerritoryId`].
-    pub labels: Vec<[f64; 2]>,
-}
+pub use crate::openapi_gen::BoardGeometry;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ruleset {
@@ -639,10 +631,11 @@ impl Ruleset {
         let mut errors = Vec::new();
 
         for (power_id, power) in self.iter_powers() {
-            if !self.has_alliance(power.alliance) {
+            let alliance = AllianceId::new(power.alliance);
+            if !self.has_alliance(alliance) {
                 errors.push(ValidateError::UnknownAlliance {
                     power: power_id,
-                    alliance: power.alliance,
+                    alliance,
                 });
             }
         }
@@ -695,7 +688,7 @@ impl Ruleset {
     /// Tiny fictional board for examples and tests — not an official map.
     pub fn example_tiny() -> Self {
         use crate::territory::TerritoryTrait;
-        use crate::unit::{CombatStats, HitConstraint, UnitAbility};
+        use crate::unit::{CombatStats, HitConstraint};
 
         const AXIS: u16 = 0;
         const ALLIES: u16 = 1;
@@ -735,7 +728,7 @@ impl Ruleset {
                     UnitDomain::Sea,
                     CombatStats::new(0, 0, 2, 7),
                     HitConstraint::Any,
-                    [UnitAbility::Transport { capacity: 2 }],
+                    [ability_transport(2)],
                 ),
             ],
             vec![
@@ -867,11 +860,8 @@ mod tests {
         ruleset.validate().expect("tiny example should validate");
         assert_eq!(ruleset.board.territories.len(), 3);
         assert_eq!(ruleset.board.neighbors(TerritoryId::new(0)).len(), 1);
-        let Territory::Land { traits, .. } = ruleset.board.territory(TerritoryId::new(0)).unwrap()
-        else {
-            panic!("eastland should be land");
-        };
-        assert!(traits.contains(&TerritoryTrait::VictoryCity));
+        let eastland = ruleset.board.territory(TerritoryId::new(0)).unwrap();
+        assert!(eastland.has_trait(TerritoryTrait::VictoryCity));
     }
 
     #[test]

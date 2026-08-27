@@ -1,7 +1,7 @@
 use crate::ids::TerritoryId;
 use crate::territory::Territory;
 
-#[derive(Clone, Debug, Eq, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Board {
     /// Dense catalog: index is `TerritoryId`.
     pub territories: Vec<Territory>,

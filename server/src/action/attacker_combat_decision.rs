@@ -51,6 +51,7 @@ pub fn validate(
     Ok(())
 }
 
+// TODO: Actually validating the destination for retreat requires knowing the paths of the units that attacked. Retreat is only possible to one of the territories in which one of the land or sea stacks attack from.
 fn validate_retreat(
     state: &GameState<'_>,
     ruleset: &Ruleset,

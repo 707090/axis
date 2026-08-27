@@ -46,7 +46,7 @@ pub enum NextPhaseError {
     },
     ExceedsMovement {
         unit_move: UnitMoveIds,
-        movement_limit: u8,
+        movement_limit: u16,
     },
     NonGenericStack,
     AlreadyMoved {

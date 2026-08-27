@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use axis::test_support::{empty_combat_move, empty_noncombat_move, mobilization, purchase};
-use axis::{Ruleset, Session, Territory, TerritoryId, UnitId, UnitStackIds, UnitStacksIds};
+use axis::{Ruleset, Session, TerritoryId, UnitId, UnitStackIds, UnitStacksIds};
 use std::collections::BTreeMap;
 
 fn main() {
@@ -40,7 +40,7 @@ fn main() {
     let russia = ruleset
         .board
         .iter()
-        .find(|(_, t)| matches!(t, Territory::Land { name, .. } if name == "Russia"))
+        .find(|(_, t)| t.name() == "Russia")
         .map(|(id, _)| id)
         .expect("Russia territory");
 

@@ -24,13 +24,16 @@ pub use dto::{
 };
 pub use game::Session;
 pub use ids::{AllianceId, PowerId, TerritoryId, UnitId};
-pub use openapi_gen::{RulesetFile, SetupPlacement};
+pub use openapi_gen::{BoardGeometry, RulesetFile, SetupPlacement};
 pub use power::{Alliance, Power};
-pub use ruleset::{BoardGeometry, CatalogKind, Ruleset, RulesetLoadError, ValidateError};
+pub use ruleset::{CatalogKind, Ruleset, RulesetLoadError, ValidateError};
 pub use stack::{
     AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, StackError, UnitMove, UnitMoves,
     UnitStack, UnitStacks,
 };
 pub use state::GameState;
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
-pub use unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitDomain};
+pub use unit::{
+    CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityName, UnitDomain, ability_carrier,
+    ability_named, ability_transport, unit_has_ability,
+};

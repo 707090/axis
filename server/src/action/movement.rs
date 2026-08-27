@@ -38,7 +38,7 @@ pub fn validate(
             }
         }
 
-        let hops = u8::try_from(unit_move.path.len() - 1).map_err(|_| {
+        let hops = u16::try_from(unit_move.path.len() - 1).map_err(|_| {
             NextPhaseError::PathTooLong(api_convert::borrowed_unit_move_to_ids(ruleset, unit_move))
         })?;
         if hops > unit.stats.movement {

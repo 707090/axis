@@ -8,7 +8,7 @@ use crate::ids::TerritoryId;
 use crate::power::Power;
 use crate::ruleset::Ruleset;
 use crate::territory::{Territory, TerritoryKind};
-use crate::unit::{Unit, UnitAbility, UnitDomain};
+use crate::unit::{Unit, UnitAbilityName, UnitDomain, unit_has_ability};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StackError {
@@ -139,7 +139,9 @@ impl<'a> UnitStack<'a> {
 
     // TODO: Having PhaseError in this struct is not preferred. Make a it so that all overflows in the crate use a standard overflow error.
     pub fn total_cost(&self) -> Result<u16, NextPhaseError> {
-        u16::from(self.unit().stats.cost)
+        self.unit()
+            .stats
+            .cost
             .checked_mul(self.count())
             .ok_or(NextPhaseError::CostOverflow {
                 unit: self.unit().clone(),
@@ -432,13 +434,13 @@ impl<'a> UnitStacks<'a> {
 }
 
 /// Predicate: stack unit has the given ability.
-pub fn with_ability(ability: UnitAbility) -> impl Fn(&UnitStack<'_>) -> bool {
-    move |stack| stack.unit().abilities.contains(&ability)
+pub fn with_ability(ability: UnitAbilityName) -> impl Fn(&UnitStack<'_>) -> bool {
+    move |stack| unit_has_ability(stack.unit(), ability)
 }
 
 /// Predicate: stack unit lacks the given ability.
-pub fn without_ability(ability: UnitAbility) -> impl Fn(&UnitStack<'_>) -> bool {
-    move |stack| !stack.unit().abilities.contains(&ability)
+pub fn without_ability(ability: UnitAbilityName) -> impl Fn(&UnitStack<'_>) -> bool {
+    move |stack| !unit_has_ability(stack.unit(), ability)
 }
 
 /// Predicate: stack belongs to the given power.

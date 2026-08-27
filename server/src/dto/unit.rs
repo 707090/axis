@@ -1,13 +1,8 @@
-use std::collections::BTreeSet;
-
+pub use crate::openapi_gen::{
+    CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityCarrier, UnitAbilityCarrierAbility,
+    UnitAbilityName, UnitAbilityTransport, UnitAbilityTransportAbility, UnitDomain,
+};
 use crate::territory::TerritoryKind;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-pub enum UnitDomain {
-    Land,
-    Air,
-    Sea,
-}
 
 impl UnitDomain {
     pub fn allowed_on(self, kind: TerritoryKind) -> bool {
@@ -20,16 +15,8 @@ impl UnitDomain {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct CombatStats {
-    pub attack: u8,
-    pub defense: u8,
-    pub movement: u8,
-    pub cost: u8,
-}
-
 impl CombatStats {
-    pub fn new(attack: u8, defense: u8, movement: u8, cost: u8) -> Self {
+    pub fn new(attack: u16, defense: u16, movement: u16, cost: u16) -> Self {
         Self {
             attack,
             defense,
@@ -39,21 +26,15 @@ impl CombatStats {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-pub enum HitConstraint {
-    Any,
-    Air,
-    Sea,
-    NonSubmersible,
-}
-
 impl HitConstraint {
     pub fn can_hit(self, target: &Unit) -> bool {
         match self {
             HitConstraint::Any => true,
             HitConstraint::Air => target.domain == UnitDomain::Air,
             HitConstraint::Sea => target.domain == UnitDomain::Sea,
-            HitConstraint::NonSubmersible => !target.abilities.contains(&UnitAbility::Submersible),
+            HitConstraint::NonSubmersible => {
+                !unit_has_ability(target, UnitAbilityName::Submersible)
+            }
         }
     }
 
@@ -66,25 +47,28 @@ impl HitConstraint {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-pub enum UnitAbility {
-    Transport { capacity: u8 },
-    Carrier { capacity: u8 },
-    Bombard,
-    Submersible,
-    FirstStrike,
-    AntiSubmarine,
-    AntiAircraft,
-    StrategicBomber,
+pub fn unit_has_ability(unit: &Unit, ability: UnitAbilityName) -> bool {
+    unit.abilities
+        .iter()
+        .any(|entry| matches!(entry, UnitAbility::UnitAbilityName(name) if *name == ability))
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Unit {
-    pub name: String,
-    pub domain: UnitDomain,
-    pub stats: CombatStats,
-    pub hit_constraint: HitConstraint,
-    pub abilities: BTreeSet<UnitAbility>,
+pub fn ability_named(name: UnitAbilityName) -> UnitAbility {
+    UnitAbility::UnitAbilityName(name)
+}
+
+pub fn ability_transport(capacity: u16) -> UnitAbility {
+    UnitAbility::UnitAbilityTransport(UnitAbilityTransport {
+        ability: UnitAbilityTransportAbility::Transport,
+        capacity,
+    })
+}
+
+pub fn ability_carrier(capacity: u16) -> UnitAbility {
+    UnitAbility::UnitAbilityCarrier(UnitAbilityCarrier {
+        ability: UnitAbilityCarrierAbility::Carrier,
+        capacity,
+    })
 }
 
 impl Unit {

@@ -57,9 +57,8 @@
       "hit_constraint": "Any",
       "abilities": [
         {
-          "Transport": {
-            "capacity": 2
-          }
+          "ability": "Transport",
+          "capacity": 2
         }
       ]
     }

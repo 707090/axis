@@ -124,9 +124,8 @@
       "hit_constraint": "Any",
       "abilities": [
         {
-          "Transport": {
-            "capacity": 2
-          }
+          "ability": "Transport",
+          "capacity": 2
         }
       ]
     },
@@ -185,9 +184,8 @@
       "hit_constraint": "Any",
       "abilities": [
         {
-          "Carrier": {
-            "capacity": 2
-          }
+          "ability": "Carrier",
+          "capacity": 2
         }
       ]
     },

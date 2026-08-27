@@ -12,14 +12,12 @@ use crate::dto::stack::{
     AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitMoveIds,
     UnitMovesIds, UnitStackIds, UnitStacksIds,
 };
-use crate::ids::{AllianceId, PowerId, TerritoryId, UnitId};
+use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::openapi_gen;
-use crate::power::{Alliance, Power};
-use crate::ruleset::{BoardGeometry, Ruleset, ValidateError};
+use crate::ruleset::{Ruleset, ValidateError};
 use crate::stack::{PlacedUnitStacks, UnitMove, UnitStacks};
 use crate::state::GameState;
-use crate::territory::{Territory, TerritoryTrait};
-use crate::unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitDomain};
+use crate::unit::HitConstraint;
 
 #[derive(Debug)]
 pub struct ConvertError(String);
@@ -67,22 +65,8 @@ fn battle_kind_to_openapi(kind: BattleKind) -> openapi_gen::BattleKind {
     }
 }
 
-fn hit_constraint_from_openapi(constraint: openapi_gen::HitConstraint) -> HitConstraint {
-    match constraint {
-        openapi_gen::HitConstraint::Any => HitConstraint::Any,
-        openapi_gen::HitConstraint::Air => HitConstraint::Air,
-        openapi_gen::HitConstraint::Sea => HitConstraint::Sea,
-        openapi_gen::HitConstraint::NonSubmersible => HitConstraint::NonSubmersible,
-    }
-}
-
 fn hit_constraint_to_openapi(constraint: HitConstraint) -> openapi_gen::HitConstraint {
-    match constraint {
-        HitConstraint::Any => openapi_gen::HitConstraint::Any,
-        HitConstraint::Air => openapi_gen::HitConstraint::Air,
-        HitConstraint::Sea => openapi_gen::HitConstraint::Sea,
-        HitConstraint::NonSubmersible => openapi_gen::HitConstraint::NonSubmersible,
-    }
+    constraint
 }
 
 fn combat_hits_to_openapi(hits: &CombatHits) -> openapi_gen::CombatHits {
@@ -367,207 +351,6 @@ pub fn placed_stacks_to_openapi(
     }
 }
 
-fn fit_u8(field: &'static str, value: u16) -> Result<u8, ValidateError> {
-    u8::try_from(value).map_err(|_| ValidateError::ValueOutOfRange { field, value })
-}
-
-fn alliance_from_openapi(alliance: &openapi_gen::Alliance) -> Alliance {
-    Alliance::new(&alliance.name)
-}
-
-fn alliance_to_openapi(alliance: &Alliance) -> openapi_gen::Alliance {
-    openapi_gen::Alliance {
-        name: alliance.name.clone(),
-    }
-}
-
-fn power_from_openapi(power: &openapi_gen::Power) -> Power {
-    Power::new(
-        &power.name,
-        AllianceId::new(power.alliance),
-        power.starting_ipc,
-    )
-}
-
-fn power_to_openapi(power: &Power) -> openapi_gen::Power {
-    openapi_gen::Power {
-        name: power.name.clone(),
-        alliance: power.alliance.get(),
-        starting_ipc: power.starting_ipc,
-    }
-}
-
-fn unit_domain_from_openapi(domain: openapi_gen::UnitDomain) -> UnitDomain {
-    match domain {
-        openapi_gen::UnitDomain::Land => UnitDomain::Land,
-        openapi_gen::UnitDomain::Air => UnitDomain::Air,
-        openapi_gen::UnitDomain::Sea => UnitDomain::Sea,
-    }
-}
-
-fn unit_domain_to_openapi(domain: UnitDomain) -> openapi_gen::UnitDomain {
-    match domain {
-        UnitDomain::Land => openapi_gen::UnitDomain::Land,
-        UnitDomain::Air => openapi_gen::UnitDomain::Air,
-        UnitDomain::Sea => openapi_gen::UnitDomain::Sea,
-    }
-}
-
-fn unit_ability_from_openapi(
-    ability: &openapi_gen::UnitAbility,
-) -> Result<UnitAbility, ValidateError> {
-    Ok(match ability {
-        openapi_gen::UnitAbility::UnitAbilityName(name) => match name {
-            openapi_gen::UnitAbilityName::Bombard => UnitAbility::Bombard,
-            openapi_gen::UnitAbilityName::Submersible => UnitAbility::Submersible,
-            openapi_gen::UnitAbilityName::FirstStrike => UnitAbility::FirstStrike,
-            openapi_gen::UnitAbilityName::AntiSubmarine => UnitAbility::AntiSubmarine,
-            openapi_gen::UnitAbilityName::AntiAircraft => UnitAbility::AntiAircraft,
-            openapi_gen::UnitAbilityName::StrategicBomber => UnitAbility::StrategicBomber,
-        },
-        openapi_gen::UnitAbility::UnitAbilityTransport(transport) => UnitAbility::Transport {
-            capacity: fit_u8("abilities.Transport.capacity", transport.transport.capacity)?,
-        },
-        openapi_gen::UnitAbility::UnitAbilityCarrier(carrier) => UnitAbility::Carrier {
-            capacity: fit_u8("abilities.Carrier.capacity", carrier.carrier.capacity)?,
-        },
-    })
-}
-
-fn unit_ability_to_openapi(ability: &UnitAbility) -> openapi_gen::UnitAbility {
-    match ability {
-        UnitAbility::Bombard => {
-            openapi_gen::UnitAbility::UnitAbilityName(openapi_gen::UnitAbilityName::Bombard)
-        }
-        UnitAbility::Submersible => {
-            openapi_gen::UnitAbility::UnitAbilityName(openapi_gen::UnitAbilityName::Submersible)
-        }
-        UnitAbility::FirstStrike => {
-            openapi_gen::UnitAbility::UnitAbilityName(openapi_gen::UnitAbilityName::FirstStrike)
-        }
-        UnitAbility::AntiSubmarine => {
-            openapi_gen::UnitAbility::UnitAbilityName(openapi_gen::UnitAbilityName::AntiSubmarine)
-        }
-        UnitAbility::AntiAircraft => {
-            openapi_gen::UnitAbility::UnitAbilityName(openapi_gen::UnitAbilityName::AntiAircraft)
-        }
-        UnitAbility::StrategicBomber => {
-            openapi_gen::UnitAbility::UnitAbilityName(openapi_gen::UnitAbilityName::StrategicBomber)
-        }
-        UnitAbility::Transport { capacity } => {
-            openapi_gen::UnitAbility::UnitAbilityTransport(openapi_gen::UnitAbilityTransport {
-                transport: openapi_gen::UnitAbilityTransportTransport {
-                    capacity: u16::from(*capacity),
-                },
-            })
-        }
-        UnitAbility::Carrier { capacity } => {
-            openapi_gen::UnitAbility::UnitAbilityCarrier(openapi_gen::UnitAbilityCarrier {
-                carrier: openapi_gen::UnitAbilityCarrierCarrier {
-                    capacity: u16::from(*capacity),
-                },
-            })
-        }
-    }
-}
-
-fn unit_from_openapi(unit: &openapi_gen::Unit) -> Result<Unit, ValidateError> {
-    let mut abilities = Vec::with_capacity(unit.abilities.len());
-    for ability in &unit.abilities {
-        abilities.push(unit_ability_from_openapi(ability)?);
-    }
-    Ok(Unit::new(
-        &unit.name,
-        unit_domain_from_openapi(unit.domain.clone()),
-        CombatStats::new(
-            fit_u8("stats.attack", unit.stats.attack)?,
-            fit_u8("stats.defense", unit.stats.defense)?,
-            fit_u8("stats.movement", unit.stats.movement)?,
-            fit_u8("stats.cost", unit.stats.cost)?,
-        ),
-        hit_constraint_from_openapi(unit.hit_constraint.clone()),
-        abilities,
-    ))
-}
-
-fn unit_to_openapi(unit: &Unit) -> openapi_gen::Unit {
-    openapi_gen::Unit {
-        name: unit.name.clone(),
-        domain: unit_domain_to_openapi(unit.domain),
-        stats: openapi_gen::CombatStats {
-            attack: u16::from(unit.stats.attack),
-            defense: u16::from(unit.stats.defense),
-            movement: u16::from(unit.stats.movement),
-            cost: u16::from(unit.stats.cost),
-        },
-        hit_constraint: hit_constraint_to_openapi(unit.hit_constraint),
-        abilities: unit.abilities.iter().map(unit_ability_to_openapi).collect(),
-    }
-}
-
-fn territory_trait_from_openapi(trait_: openapi_gen::TerritoryTrait) -> TerritoryTrait {
-    match trait_ {
-        openapi_gen::TerritoryTrait::VictoryCity => TerritoryTrait::VictoryCity,
-        openapi_gen::TerritoryTrait::Capital => TerritoryTrait::Capital,
-        openapi_gen::TerritoryTrait::Neutral => TerritoryTrait::Neutral,
-        openapi_gen::TerritoryTrait::Impassable => TerritoryTrait::Impassable,
-    }
-}
-
-fn territory_trait_to_openapi(trait_: TerritoryTrait) -> openapi_gen::TerritoryTrait {
-    match trait_ {
-        TerritoryTrait::VictoryCity => openapi_gen::TerritoryTrait::VictoryCity,
-        TerritoryTrait::Capital => openapi_gen::TerritoryTrait::Capital,
-        TerritoryTrait::Neutral => openapi_gen::TerritoryTrait::Neutral,
-        TerritoryTrait::Impassable => openapi_gen::TerritoryTrait::Impassable,
-    }
-}
-
-fn territory_from_openapi(territory: &openapi_gen::Territory) -> Territory {
-    match territory {
-        openapi_gen::Territory::TerritoryLand(land) => Territory::Land {
-            name: land.land.name.clone(),
-            ipc_value: land.land.ipc_value,
-            original_owner: land.land.original_owner.map(PowerId::new),
-            traits: land
-                .land
-                .traits
-                .iter()
-                .cloned()
-                .map(territory_trait_from_openapi)
-                .collect(),
-        },
-        openapi_gen::Territory::TerritorySea(sea) => Territory::sea(&sea.sea.name),
-    }
-}
-
-fn territory_to_openapi(territory: &Territory) -> openapi_gen::Territory {
-    match territory {
-        Territory::Land {
-            name,
-            ipc_value,
-            original_owner,
-            traits,
-        } => openapi_gen::Territory::TerritoryLand(openapi_gen::TerritoryLand {
-            land: openapi_gen::LandTerritory {
-                name: name.clone(),
-                ipc_value: *ipc_value,
-                original_owner: original_owner.map(PowerId::get),
-                traits: traits
-                    .iter()
-                    .copied()
-                    .map(territory_trait_to_openapi)
-                    .collect(),
-            },
-        }),
-        Territory::Sea { name } => {
-            openapi_gen::Territory::TerritorySea(openapi_gen::TerritorySea {
-                sea: openapi_gen::SeaTerritory { name: name.clone() },
-            })
-        }
-    }
-}
-
 fn pairs_from_openapi_edges(
     edges: &[Vec<openapi_gen::TerritoryId>],
     errors: &mut Vec<ValidateError>,
@@ -586,49 +369,27 @@ fn pairs_from_openapi_edges(
     out
 }
 
-fn board_geometry_from_openapi(
-    geometry: openapi_gen::BoardGeometry,
-) -> Result<BoardGeometry, Vec<ValidateError>> {
-    let mut errors = Vec::new();
-    let mut labels = Vec::with_capacity(geometry.labels.len());
-    for (index, pair) in geometry.labels.iter().enumerate() {
-        match <[f64; 2]>::try_from(pair.as_slice()) {
-            Ok(xy) => labels.push(xy),
-            Err(_) => errors.push(ValidateError::GeometryLabelLength {
-                index,
-                len: pair.len(),
-            }),
-        }
-    }
-    if errors.is_empty() {
-        Ok(BoardGeometry {
-            svg: geometry.svg,
-            view_box: geometry.view_box,
-            labels,
+fn validate_geometry_labels(geometry: &openapi_gen::BoardGeometry) -> Vec<ValidateError> {
+    geometry
+        .labels
+        .iter()
+        .enumerate()
+        .filter_map(|(index, pair)| {
+            if pair.len() == 2 {
+                None
+            } else {
+                Some(ValidateError::GeometryLabelLength {
+                    index,
+                    len: pair.len(),
+                })
+            }
         })
-    } else {
-        Err(errors)
-    }
-}
-
-fn board_geometry_to_openapi(geometry: &BoardGeometry) -> openapi_gen::BoardGeometry {
-    openapi_gen::BoardGeometry {
-        svg: geometry.svg.clone(),
-        view_box: geometry.view_box.clone(),
-        labels: geometry.labels.iter().map(|[x, y]| vec![*x, *y]).collect(),
-    }
+        .collect()
 }
 
 pub fn ruleset_from_openapi(file: openapi_gen::RulesetFile) -> Result<Ruleset, Vec<ValidateError>> {
     let mut errors = Vec::new();
     let edges = pairs_from_openapi_edges(&file.edges, &mut errors);
-    let mut units = Vec::with_capacity(file.units.len());
-    for unit in &file.units {
-        match unit_from_openapi(unit) {
-            Ok(unit) => units.push(unit),
-            Err(err) => errors.push(err),
-        }
-    }
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -646,19 +407,20 @@ pub fn ruleset_from_openapi(file: openapi_gen::RulesetFile) -> Result<Ruleset, V
 
     let mut ruleset = Ruleset::from_catalogs(
         file.name,
-        file.alliances.iter().map(alliance_from_openapi).collect(),
-        file.powers.iter().map(power_from_openapi).collect(),
-        units,
-        file.territories
-            .iter()
-            .map(territory_from_openapi)
-            .collect(),
+        file.alliances,
+        file.powers,
+        file.units,
+        file.territories,
         edges,
         setup,
     )?;
 
     if let Some(geometry) = file.geometry {
-        ruleset.geometry = Some(board_geometry_from_openapi(geometry)?);
+        errors.extend(validate_geometry_labels(&geometry));
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        ruleset.geometry = Some(geometry);
         errors.extend(ruleset.geometry_errors());
         if !errors.is_empty() {
             return Err(errors);
@@ -689,18 +451,13 @@ pub fn ruleset_to_openapi(ruleset: &Ruleset) -> openapi_gen::RulesetFile {
     }
     openapi_gen::RulesetFile {
         name: ruleset.name.clone(),
-        alliances: ruleset.alliances.iter().map(alliance_to_openapi).collect(),
-        powers: ruleset.powers.iter().map(power_to_openapi).collect(),
-        units: ruleset.units.iter().map(unit_to_openapi).collect(),
-        territories: ruleset
-            .board
-            .territories
-            .iter()
-            .map(territory_to_openapi)
-            .collect(),
+        alliances: ruleset.alliances.clone(),
+        powers: ruleset.powers.clone(),
+        units: ruleset.units.clone(),
+        territories: ruleset.board.territories.clone(),
         edges,
         setup,
-        geometry: ruleset.geometry.as_ref().map(board_geometry_to_openapi),
+        geometry: ruleset.geometry.clone(),
     }
 }
 
