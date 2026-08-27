@@ -1,21 +1,9 @@
-use crate::dto::stack::UnitMoveIds;
+use crate::api_convert;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitMovement, UnitStack};
 use crate::state::GameState;
 
 use super::error::NextPhaseError;
-
-fn unit_move_ids(ruleset: &Ruleset, unit_move: &crate::stack::UnitMove<'_>) -> UnitMoveIds {
-    UnitMoveIds {
-        path: unit_move
-            .path
-            .iter()
-            .map(|territory| ruleset.territory_id(territory))
-            .collect(),
-        unit: ruleset.unit_id(unit_move.unit),
-        count: unit_move.count,
-    }
-}
 
 /// Validates movement paths (domain, adjacency, movement limit). Does not mutate.
 pub fn validate(
@@ -50,11 +38,12 @@ pub fn validate(
             }
         }
 
-        let hops = u8::try_from(unit_move.path.len() - 1)
-            .map_err(|_| NextPhaseError::PathTooLong(unit_move_ids(ruleset, unit_move)))?;
+        let hops = u8::try_from(unit_move.path.len() - 1).map_err(|_| {
+            NextPhaseError::PathTooLong(api_convert::borrowed_unit_move_to_ids(ruleset, unit_move))
+        })?;
         if hops > unit.stats.movement {
             return Err(NextPhaseError::ExceedsMovement {
-                unit_move: unit_move_ids(ruleset, unit_move),
+                unit_move: api_convert::borrowed_unit_move_to_ids(ruleset, unit_move),
                 movement_limit: unit.stats.movement,
             });
         }

@@ -2,97 +2,61 @@
 //! and demos from catalog ID stack/move DTOs.
 
 use crate::api_convert::{
-    placed_stacks_to_openapi, unit_movement_to_openapi, unit_stacks_to_openapi,
+    phase_action_attacker_press, phase_action_attacker_retreat, phase_action_combat_move,
+    phase_action_mobilization, phase_action_noncombat_move, phase_action_purchase,
+    phase_action_resolve_combat, phase_action_select_aaa_casualties,
+    phase_action_select_attacker_submerge, phase_action_select_defender_casualties,
+    phase_action_select_defender_submerge,
 };
 use crate::dto::stack::{PlacedUnitStacksIds, UnitMovementIds, UnitStacksIds};
 use crate::ids::TerritoryId;
 use crate::openapi_gen;
 
 pub fn purchase(orders: UnitStacksIds) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionPurchase(openapi_gen::PhaseActionPurchase {
-        orders: Box::new(unit_stacks_to_openapi(&orders)),
-    })
+    phase_action_purchase(orders)
 }
 
 pub fn combat_move(movement: UnitMovementIds) -> openapi_gen::PhaseAction {
-    let openapi = unit_movement_to_openapi(&movement);
-    openapi_gen::PhaseAction::PhaseActionCombatMove(openapi_gen::PhaseActionCombatMove {
-        moves: openapi.moves,
-    })
+    phase_action_combat_move(movement)
 }
 
 pub fn noncombat_move(movement: UnitMovementIds) -> openapi_gen::PhaseAction {
-    let openapi = unit_movement_to_openapi(&movement);
-    openapi_gen::PhaseAction::PhaseActionNoncombatMove(openapi_gen::PhaseActionNoncombatMove {
-        moves: openapi.moves,
-    })
+    phase_action_noncombat_move(movement)
 }
 
 pub fn resolve_combat(territory: impl Into<TerritoryId>) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionResolveCombat(openapi_gen::PhaseActionResolveCombat {
-        resolve_combat: territory.into().get(),
-    })
+    phase_action_resolve_combat(territory.into())
 }
 
 pub fn select_aaa_casualties(stacks: UnitStacksIds) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectAaaCasualties(
-        openapi_gen::PhaseActionSelectAaaCasualties {
-            select_aaa_casualties: Box::new(unit_stacks_to_openapi(&stacks)),
-        },
-    )
+    phase_action_select_aaa_casualties(stacks)
 }
 
 pub fn select_attacker_submerge(stacks: UnitStacksIds) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectAttackerSubmerge(
-        openapi_gen::PhaseActionSelectAttackerSubmerge {
-            select_attacker_submerge: Box::new(unit_stacks_to_openapi(&stacks)),
-        },
-    )
+    phase_action_select_attacker_submerge(stacks)
 }
 
 pub fn select_defender_submerge(stacks: UnitStacksIds) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectDefenderSubmerge(
-        openapi_gen::PhaseActionSelectDefenderSubmerge {
-            select_defender_submerge: Box::new(unit_stacks_to_openapi(&stacks)),
-        },
-    )
+    phase_action_select_defender_submerge(stacks)
 }
 
 pub fn select_defender_casualties(stacks: UnitStacksIds) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectDefenderCasualties(
-        openapi_gen::PhaseActionSelectDefenderCasualties {
-            select_defender_casualties: Box::new(unit_stacks_to_openapi(&stacks)),
-        },
-    )
+    phase_action_select_defender_casualties(stacks)
 }
 
 pub fn press(casualties: UnitStacksIds) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(
-        openapi_gen::PhaseActionAttackerCombatDecision {
-            casualties: Box::new(unit_stacks_to_openapi(&casualties)),
-            order: openapi_gen::AttackOrder::AttackOrderPress(openapi_gen::AttackOrderPress {}),
-        },
-    )
+    phase_action_attacker_press(casualties)
 }
 
 pub fn retreat(
     casualties: UnitStacksIds,
     territory: impl Into<TerritoryId>,
 ) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(
-        openapi_gen::PhaseActionAttackerCombatDecision {
-            casualties: Box::new(unit_stacks_to_openapi(&casualties)),
-            order: openapi_gen::AttackOrder::AttackOrderRetreat(openapi_gen::AttackOrderRetreat {
-                territory: territory.into().get(),
-            }),
-        },
-    )
+    phase_action_attacker_retreat(casualties, territory.into())
 }
 
 pub fn mobilization(placements: impl Into<PlacedUnitStacksIds>) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionMobilization(openapi_gen::PhaseActionMobilization {
-        placements: placed_stacks_to_openapi(&placements.into()),
-    })
+    phase_action_mobilization(placements.into())
 }
 
 pub fn empty_combat_move() -> openapi_gen::PhaseAction {

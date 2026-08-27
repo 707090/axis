@@ -14,9 +14,10 @@ pub mod wire;
 pub use attacker_combat_decision::AttackOrder;
 pub use error::NextPhaseError;
 pub use mobilization::MobilizationAction;
-pub use phase::{check_battle_order, BattleKind, PendingBattle, TurnPhase};
+pub use phase::{BattleKind, PendingBattle, TurnPhase, check_battle_order};
 pub use purchase::PurchaseAction;
 
+use crate::api_convert;
 use crate::ids::TerritoryId;
 use crate::openapi_gen;
 use crate::ruleset::Ruleset;
@@ -78,11 +79,11 @@ impl<'a> PhaseAction<'a> {
     ) -> Result<Self, NextPhaseError> {
         Ok(match action {
             openapi_gen::PhaseAction::PhaseActionPurchase(action) => {
-                let orders = wire::unit_stacks_ids(&action.orders)?;
+                let orders = api_convert::unit_stacks_from_openapi(&action.orders);
                 Self::Purchase(PurchaseAction::resolve(ruleset, &orders)?)
             }
             openapi_gen::PhaseAction::PhaseActionCombatMove(action) => {
-                let movement = wire::combat_move_ids(action);
+                let movement = api_convert::combat_move_from_openapi(action);
                 Self::CombatMove(UnitMovement::resolve(ruleset, &movement)?)
             }
             openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => Self::ResolveCombat(
@@ -91,7 +92,7 @@ impl<'a> PhaseAction<'a> {
                     .map_err(resolve_catalog_err)?,
             ),
             openapi_gen::PhaseAction::PhaseActionSelectAaaCasualties(action) => {
-                let stacks = wire::unit_stacks_ids(&action.select_aaa_casualties)?;
+                let stacks = api_convert::unit_stacks_from_openapi(&action.select_aaa_casualties);
                 Self::SelectAaaCasualties(
                     ruleset
                         .resolve_stacks(&stacks)
@@ -99,7 +100,8 @@ impl<'a> PhaseAction<'a> {
                 )
             }
             openapi_gen::PhaseAction::PhaseActionSelectAttackerSubmerge(action) => {
-                let stacks = wire::unit_stacks_ids(&action.select_attacker_submerge)?;
+                let stacks =
+                    api_convert::unit_stacks_from_openapi(&action.select_attacker_submerge);
                 Self::SelectAttackerSubmerge(
                     ruleset
                         .resolve_stacks(&stacks)
@@ -107,7 +109,8 @@ impl<'a> PhaseAction<'a> {
                 )
             }
             openapi_gen::PhaseAction::PhaseActionSelectDefenderSubmerge(action) => {
-                let stacks = wire::unit_stacks_ids(&action.select_defender_submerge)?;
+                let stacks =
+                    api_convert::unit_stacks_from_openapi(&action.select_defender_submerge);
                 Self::SelectDefenderSubmerge(
                     ruleset
                         .resolve_stacks(&stacks)
@@ -115,7 +118,9 @@ impl<'a> PhaseAction<'a> {
                 )
             }
             openapi_gen::PhaseAction::PhaseActionSelectDefenderFirstStrikeCasualties(action) => {
-                let stacks = wire::unit_stacks_ids(&action.select_defender_first_strike_casualties)?;
+                let stacks = api_convert::unit_stacks_from_openapi(
+                    &action.select_defender_first_strike_casualties,
+                );
                 Self::SelectDefenderFirstStrikeCasualties(
                     ruleset
                         .resolve_stacks(&stacks)
@@ -123,7 +128,9 @@ impl<'a> PhaseAction<'a> {
                 )
             }
             openapi_gen::PhaseAction::PhaseActionSelectAttackerFirstStrikeCasualties(action) => {
-                let stacks = wire::unit_stacks_ids(&action.select_attacker_first_strike_casualties)?;
+                let stacks = api_convert::unit_stacks_from_openapi(
+                    &action.select_attacker_first_strike_casualties,
+                );
                 Self::SelectAttackerFirstStrikeCasualties(
                     ruleset
                         .resolve_stacks(&stacks)
@@ -131,7 +138,8 @@ impl<'a> PhaseAction<'a> {
                 )
             }
             openapi_gen::PhaseAction::PhaseActionSelectDefenderCasualties(action) => {
-                let stacks = wire::unit_stacks_ids(&action.select_defender_casualties)?;
+                let stacks =
+                    api_convert::unit_stacks_from_openapi(&action.select_defender_casualties);
                 Self::SelectDefenderCasualties(
                     ruleset
                         .resolve_stacks(&stacks)
@@ -139,7 +147,7 @@ impl<'a> PhaseAction<'a> {
                 )
             }
             openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(action) => {
-                let casualties = wire::unit_stacks_ids(&action.casualties)?;
+                let casualties = api_convert::unit_stacks_from_openapi(&action.casualties);
                 Self::AttackerCombatDecision {
                     casualties: ruleset
                         .resolve_stacks(&casualties)
@@ -148,7 +156,7 @@ impl<'a> PhaseAction<'a> {
                 }
             }
             openapi_gen::PhaseAction::PhaseActionNoncombatMove(action) => {
-                let movement = wire::noncombat_move_ids(action);
+                let movement = api_convert::noncombat_move_from_openapi(action);
                 Self::NoncombatMove(UnitMovement::resolve(ruleset, &movement)?)
             }
             openapi_gen::PhaseAction::PhaseActionMobilization(action) => {

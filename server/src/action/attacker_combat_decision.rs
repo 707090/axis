@@ -1,13 +1,13 @@
+use crate::api_convert::{self, AttackOrderWire};
 use crate::combat::BattleSide;
 use crate::ids::TerritoryId;
-use crate::openapi_gen;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitStack, UnitStacks};
 use crate::state::GameState;
 use crate::territory::{Territory, TerritoryKind, TerritoryTrait};
 
 use super::casualties;
-use super::error::{resolve_catalog_err, NextPhaseError};
+use super::error::{NextPhaseError, resolve_catalog_err};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AttackOrder<'a> {
@@ -18,14 +18,12 @@ pub enum AttackOrder<'a> {
 impl<'a> AttackOrder<'a> {
     pub fn resolve(
         ruleset: &'a Ruleset,
-        order: &openapi_gen::AttackOrder,
+        order: &crate::openapi_gen::AttackOrder,
     ) -> Result<Self, NextPhaseError> {
-        match order {
-            openapi_gen::AttackOrder::AttackOrderPress(_) => Ok(Self::Press),
-            openapi_gen::AttackOrder::AttackOrderRetreat(retreat) => Ok(Self::Retreat(
-                ruleset
-                    .territory(TerritoryId::new(retreat.territory))
-                    .map_err(resolve_catalog_err)?,
+        match api_convert::attack_order_from_openapi(order) {
+            AttackOrderWire::Press => Ok(Self::Press),
+            AttackOrderWire::Retreat(territory) => Ok(Self::Retreat(
+                ruleset.territory(territory).map_err(resolve_catalog_err)?,
             )),
         }
     }
