@@ -132,6 +132,16 @@ impl<'a> UnitStack<'a> {
         }
     }
 
+    // TODO: Having PhaseError in this struct is not preferred. Make a it so that all overflows in the crate use a standard overflow error.
+    pub fn total_cost(&self) -> Result<u16, NextPhaseError> {
+        u16::from(self.unit().stats.cost).checked_mul(self.count()).ok_or(
+            NextPhaseError::CostOverflow {
+                unit: self.unit().clone(),
+                count: self.count(),
+            },
+        )
+    }
+
     pub fn moved(&self) -> bool {
         match self {
             Self::Generic(stack) => stack.moved,

@@ -32,8 +32,7 @@ pub fn validate(
     ruleset: &Ruleset,
     action: &PurchaseAction<'_>,
 ) -> Result<u16, NextPhaseError> {
-    let mut need = 0u16;
-    for stack in action.orders.iter() {
+    let need = action.orders.iter().try_fold(0u16, |acc, stack| {
         if !from_power(state.current_power)(stack) {
             return Err(NextPhaseError::ForeignPlacement);
         }
@@ -42,21 +41,11 @@ pub fn validate(
                 return Err(NextPhaseError::NonEmptyCargo);
             }
         }
-        let unit = stack.unit();
-        let count = stack.count();
-        let total_cost = u16::from(unit.stats.cost).checked_mul(count).ok_or(
-            NextPhaseError::CostOverflow {
-                unit: unit.clone(),
-                count,
-            },
-        )?;
-        need = need
-            .checked_add(total_cost)
-            .ok_or(NextPhaseError::CostOverflow {
-                unit: unit.clone(),
-                count: total_cost,
-            })?;
-    }
+        acc.checked_add(stack.total_cost()?).ok_or(NextPhaseError::CostOverflow {
+            unit: stack.unit().clone(),
+            count: stack.count(),
+        })
+    })?;
 
     let have = state.ipc_of(ruleset, state.current_power);
     if need > have {
