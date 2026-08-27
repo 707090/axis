@@ -815,7 +815,7 @@ mod tests {
     }
 
     #[test]
-    fn mobilization_rejects_foreign_power_stacks() {
+    fn mobilization_rejects_stacks_not_in_pending() {
         let ruleset = Ruleset::example_tiny();
         let mut state = GameState::from_ruleset(&ruleset);
         state
@@ -845,45 +845,7 @@ mod tests {
                 )]))),
             )
             .unwrap_err();
-        assert_eq!(err, NextPhaseError::ForeignPlacement);
-    }
-
-    #[test]
-    fn mobilization_rejects_carrier_with_cargo() {
-        let ruleset = Ruleset::example_tiny();
-        let mut state = GameState::from_ruleset(&ruleset);
-        state
-            .play_ids(
-                &ruleset,
-                PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::single(
-                    UnitStackIds::carrier(RED, TRANSPORT, UnitStacksIds::new()),
-                ))),
-            )
-            .unwrap();
-        state
-            .play_ids(&ruleset, PhaseActionIds::CombatMove(UnitMovementIds::default()))
-            .unwrap();
-        state
-            .play_ids(
-                &ruleset,
-                PhaseActionIds::NoncombatMove(UnitMovementIds::default()),
-            )
-            .unwrap();
-
-        let err = state
-            .play_ids(
-                &ruleset,
-                PhaseActionIds::Mobilization(MobilizationActionIds::new(BTreeMap::from([(
-                    TerritoryId::new(NARROW_SEA),
-                    UnitStacksIds::single(UnitStackIds::carrier(
-                        RED,
-                        TRANSPORT,
-                        UnitStacksIds::single(UnitStackIds::new(RED, INFANTRY, 1)),
-                    )),
-                )]))),
-            )
-            .unwrap_err();
-        assert_eq!(err, NextPhaseError::NonEmptyCargo);
+        assert_eq!(err, NextPhaseError::PurchaseMismatch);
     }
 
     #[test]

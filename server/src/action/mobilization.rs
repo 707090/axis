@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
-use crate::ids::{TerritoryId, UnitId};
+use crate::ids::TerritoryId;
 use crate::ruleset::Ruleset;
-use crate::stack::{from_power, UnitStack, UnitStacks};
+use crate::stack::{UnitStack, UnitStacks};
 use crate::state::GameState;
 use crate::territory::TerritoryKind;
 use crate::unit::UnitDomain;
@@ -39,33 +39,28 @@ impl<'a> MobilizationAction<'a> {
     }
 }
 
-/// Validates placements against pending purchases and ownership/domain rules.
-pub fn validate(
-    state: &GameState<'_>,
-    ruleset: &Ruleset,
-    action: &MobilizationAction<'_>,
-) -> Result<(), NextPhaseError> {
-    let mut pending_totals: BTreeMap<UnitId, u16> = BTreeMap::new();
-    for stack in state.pending_purchases.iter() {
-        *pending_totals
-            .entry(ruleset.unit_id(stack.unit()))
-            .or_insert(0) += stack.count();
-    }
+fn owned_by_current(state: &GameState<'_>, territory_id: TerritoryId) -> bool {
+    state
+        .owner(territory_id)
+        .map(|owner| std::ptr::eq(owner, state.current_power))
+        .unwrap_or(false)
+}
 
-    let mut placed_totals: BTreeMap<UnitId, u16> = BTreeMap::new();
+/// Take every placement stack from a clone of pending purchases, checking
+/// ownership/domain rules for each destination. Fails if any take misses or
+/// purchases remain unplaced.
+fn take_placements<'a>(
+    state: &GameState<'a>,
+    ruleset: &Ruleset,
+    action: &MobilizationAction<'a>,
+) -> Result<Vec<(TerritoryId, UnitStack<'a>)>, NextPhaseError> {
+    let mut remaining = state.pending_purchases.clone();
+    let mut placed = Vec::new();
     for (&territory_id, stacks) in &action.placements {
         let territory = ruleset
             .territory(territory_id)
             .map_err(resolve_catalog_err)?;
         for stack in stacks.iter() {
-            if !from_power(state.current_power)(stack) {
-                return Err(NextPhaseError::ForeignPlacement);
-            }
-            if let UnitStack::Carrier(carrier) = stack {
-                if !carrier.cargo.is_empty() {
-                    return Err(NextPhaseError::NonEmptyCargo);
-                }
-            }
             let unit = stack.unit();
             if !unit.domain.allowed_on(territory.kind()) {
                 return Err(NextPhaseError::DomainMismatch {
@@ -75,35 +70,38 @@ pub fn validate(
             }
             match unit.domain {
                 UnitDomain::Land => {
-                    if !state
-                        .owner(territory_id)
-                        .map(|owner| std::ptr::eq(owner, state.current_power))
-                        .unwrap_or(false)
-                    {
+                    if !owned_by_current(state, territory_id) {
                         return Err(NextPhaseError::UnownedPlacement(territory_id));
                     }
                 }
                 UnitDomain::Air => {
                     if territory.kind() == TerritoryKind::Land
-                        && !state
-                            .owner(territory_id)
-                            .map(|owner| std::ptr::eq(owner, state.current_power))
-                            .unwrap_or(false)
+                        && !owned_by_current(state, territory_id)
                     {
                         return Err(NextPhaseError::UnownedPlacement(territory_id));
                     }
                 }
                 UnitDomain::Sea => {}
             }
-            *placed_totals
-                .entry(ruleset.unit_id(unit))
-                .or_insert(0) += stack.count();
+            let taken = remaining
+                .take(stack)
+                .map_err(|_| NextPhaseError::PurchaseMismatch)?;
+            placed.push((territory_id, taken));
         }
     }
-
-    if placed_totals != pending_totals {
+    if !remaining.is_empty() {
         return Err(NextPhaseError::PurchaseMismatch);
     }
+    Ok(placed)
+}
+
+/// Validates placements against pending purchases and ownership/domain rules.
+pub fn validate<'a>(
+    state: &GameState<'a>,
+    ruleset: &Ruleset,
+    action: &MobilizationAction<'a>,
+) -> Result<(), NextPhaseError> {
+    take_placements(state, ruleset, action)?;
     Ok(())
 }
 
@@ -113,11 +111,9 @@ pub fn apply<'a>(
     ruleset: &Ruleset,
     action: MobilizationAction<'a>,
 ) -> Result<(), NextPhaseError> {
-    validate(state, ruleset, &action)?;
-    for (territory_id, stacks) in action.placements {
-        for stack in stacks {
-            state.add_stack(territory_id, stack);
-        }
+    let placements = take_placements(state, ruleset, &action)?;
+    for (territory_id, stack) in placements {
+        state.add_stack(territory_id, stack);
     }
     state.collect_income(ruleset);
     state.pending_purchases = UnitStacks::new();
