@@ -1,7 +1,8 @@
-use crate::ruleset::Ruleset;
-use crate::state::GameState;
 use crate::action::{NextPhaseError, PhaseAction};
 use crate::dto::turn::PhaseActionIds;
+use crate::openapi_gen;
+use crate::ruleset::Ruleset;
+use crate::state::GameState;
 
 /// Live match bound to a borrowed ruleset: board state plus an append-only action log.
 ///
@@ -9,17 +10,18 @@ use crate::dto::turn::PhaseActionIds;
 /// [`GameState`](crate::state::GameState) and resolved [`PhaseAction`]s must not outlive
 /// that borrow.
 ///
-/// History is **not** updated by [`Session::play`]. Prefer [`Session::play_ids`] for the
-/// typical request flow (resolve, play, append on success). Manual flow:
-/// 1. Decode [`PhaseActionIds`] (wire / client payload).
-/// 2. [`PhaseAction::resolve`] against `session.ruleset` (unknown ids fail here).
+/// History stores OpenAPI wire actions ([`openapi_gen::PhaseAction`]). Prefer
+/// [`Session::play_ids`] for the typical flow (resolve DTO ids, play, append wire form).
+/// Manual flow:
+/// 1. Decode wire [`openapi_gen::PhaseAction`] (or build [`PhaseActionIds`]).
+/// 2. Convert to [`PhaseActionIds`] if needed, then [`PhaseAction::resolve`].
 /// 3. [`Session::play`] the resolved action.
-/// 4. On success, push the original ids onto [`Session::history`].
-#[derive(Clone, Debug, PartialEq)]
+/// 4. On success, push the OpenAPI wire action onto [`Session::history`].
+#[derive(Clone, Debug)]
 pub struct Session<'a> {
     pub ruleset: &'a Ruleset,
     pub state: GameState<'a>,
-    pub history: Vec<PhaseActionIds>,
+    pub history: Vec<openapi_gen::PhaseAction>,
 }
 
 impl<'a> Session<'a> {
@@ -41,11 +43,24 @@ impl<'a> Session<'a> {
         self.state.next_phase(self.ruleset, action)
     }
 
-    /// Resolve wire ids, apply the action, and append to history on success.
+    /// Resolve wire ids, apply the action, and append the OpenAPI form to history on success.
     pub fn play_ids(&mut self, ids: PhaseActionIds) -> Result<(), NextPhaseError> {
+        let wire = openapi_gen::PhaseAction::from(&ids);
+        self.play_recording(ids, wire)
+    }
+
+    /// Resolve ids, apply the action, and append the provided OpenAPI wire action on success.
+    ///
+    /// Prefer this at the HTTP edge so history keeps the client payload rather than a
+    /// DTO→OpenAPI round-trip.
+    pub fn play_recording(
+        &mut self,
+        ids: PhaseActionIds,
+        wire: openapi_gen::PhaseAction,
+    ) -> Result<(), NextPhaseError> {
         let action = PhaseAction::resolve(self.ruleset, &ids)?;
         self.play(action)?;
-        self.history.push(ids);
+        self.history.push(wire);
         Ok(())
     }
 
@@ -68,7 +83,10 @@ impl<'a> Session<'a> {
             let action = PhaseAction::resolve(ruleset, entry)?;
             session.play(action)?;
         }
-        session.history = history;
+        session.history = history
+            .iter()
+            .map(openapi_gen::PhaseAction::from)
+            .collect();
         Ok(session)
     }
 }
@@ -76,12 +94,11 @@ impl<'a> Session<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::{TerritoryId, UnitId};
     use crate::action::TurnPhase;
+    use crate::api_convert::phase_action_to_engine;
     use crate::dto::stack::UnitMovementIds;
-    use crate::dto::turn::{
-        MobilizationActionIds, PhaseActionIds, PurchaseActionIds,
-    };
+    use crate::dto::turn::{MobilizationActionIds, PhaseActionIds, PurchaseActionIds};
+    use crate::ids::{TerritoryId, UnitId};
 
     const RED: u16 = 0;
     const BLUE: u16 = 1;
@@ -106,6 +123,13 @@ mod tests {
 
     fn play_recorded(session: &mut Session<'_>, ids: PhaseActionIds) -> Result<(), NextPhaseError> {
         session.play_ids(ids)
+    }
+
+    fn history_as_ids(history: &[openapi_gen::PhaseAction]) -> Vec<PhaseActionIds> {
+        history
+            .iter()
+            .map(|action| phase_action_to_engine(action).expect("history converts to ids"))
+            .collect()
     }
 
     #[test]
@@ -149,8 +173,8 @@ mod tests {
             play_recorded(&mut live, action).unwrap();
         }
 
-        let rebuilt = Session::replay(&ruleset, live.history.clone()).unwrap();
+        let rebuilt = Session::replay(&ruleset, history_as_ids(&live.history)).unwrap();
         assert_eq!(rebuilt.state, live.state);
-        assert_eq!(rebuilt.history, live.history);
+        assert_eq!(history_as_ids(&rebuilt.history), history_as_ids(&live.history));
     }
 }

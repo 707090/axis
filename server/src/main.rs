@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use axis::{
-    MobilizationActionIds, PhaseAction, PhaseActionIds, PurchaseActionIds, Ruleset, Session,
-    Territory, TerritoryId, UnitMovementIds, UnitId,
+    MobilizationActionIds, PhaseActionIds, PurchaseActionIds, Ruleset, Session, Territory,
+    TerritoryId, UnitMovementIds, UnitId,
 };
 
 fn main() {
@@ -45,14 +45,12 @@ fn main() {
         .map(|(id, _)| id)
         .expect("Russia territory");
 
-    let purchase = PhaseActionIds::Purchase(PurchaseActionIds::new(vec![(
-        UnitId::new(INFANTRY),
-        2,
-    )]));
     session
-        .play(PhaseAction::resolve(&ruleset, &purchase).expect("resolve purchase"))
+        .play_ids(PhaseActionIds::Purchase(PurchaseActionIds::new(vec![(
+            UnitId::new(INFANTRY),
+            2,
+        )])))
         .expect("purchase");
-    session.history.push(purchase);
     println!(
         "After purchase: phase={:?} IPC={} pending={:?} history={}",
         session.state.phase,
@@ -61,27 +59,23 @@ fn main() {
         session.history.len()
     );
 
-    let combat_move = PhaseActionIds::CombatMove(UnitMovementIds::default());
     session
-        .play(PhaseAction::resolve(&ruleset, &combat_move).expect("resolve combat move"))
+        .play_ids(PhaseActionIds::CombatMove(UnitMovementIds::default()))
         .expect("combat move");
-    session.history.push(combat_move);
 
-    let noncombat_move = PhaseActionIds::NoncombatMove(UnitMovementIds::default());
     session
-        .play(PhaseAction::resolve(&ruleset, &noncombat_move).expect("resolve noncombat move"))
+        .play_ids(PhaseActionIds::NoncombatMove(UnitMovementIds::default()))
         .expect("noncombat move");
-    session.history.push(noncombat_move);
 
-    let mobilization = PhaseActionIds::Mobilization(MobilizationActionIds::new(vec![(
-        UnitId::new(INFANTRY),
-        TerritoryId::new(russia.get()),
-        2,
-    )]));
     session
-        .play(PhaseAction::resolve(&ruleset, &mobilization).expect("resolve mobilization"))
+        .play_ids(PhaseActionIds::Mobilization(MobilizationActionIds::new(
+            vec![(
+                UnitId::new(INFANTRY),
+                TerritoryId::new(russia.get()),
+                2,
+            )],
+        )))
         .expect("mobilization");
-    session.history.push(mobilization);
 
     println!(
         "After {} turn: power {} phase={:?} history={}",
@@ -89,14 +83,5 @@ fn main() {
         session.state.current_power.name,
         session.state.phase,
         session.history.len()
-    );
-    println!(
-        "IPC: {}",
-        ruleset
-            .powers
-            .iter()
-            .map(|p| format!("{}={}", p.name, session.state.ipc_of(&ruleset, p)))
-            .collect::<Vec<_>>()
-            .join(", ")
     );
 }

@@ -116,7 +116,7 @@ impl GamesApi for ApiState {
         let Some(session) = games.get_mut(&id) else {
             return PlayActionResponse::NotFound(not_found());
         };
-        if let Err(err) = session.play_ids(action) {
+        if let Err(err) = session.play_recording(action, body) {
             return PlayActionResponse::BadRequest(ErrorBody {
                 error: err.to_string(),
             });
