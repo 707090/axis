@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::Path;
 
-const UINT16_ALIASES: &[&str] = &["TerritoryId", "PowerId", "UnitId"];
+const UINT16_ALIASES: &[&str] = &["TerritoryId", "PowerId", "UnitId", "AllianceId"];
 
 /// Inline / container fields that are `format: uint16` in the OpenAPI spec.
 const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
@@ -16,6 +16,13 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub fuel: i64,", "pub fuel: u16,"),
     ("pub round: i64,", "pub round: u16,"),
     ("pub ipc: Vec<i64>,", "pub ipc: Vec<u16>,"),
+    ("pub starting_ipc: i64,", "pub starting_ipc: u16,"),
+    ("pub ipc_value: i64,", "pub ipc_value: u16,"),
+    ("pub attack: i64,", "pub attack: u16,"),
+    ("pub defense: i64,", "pub defense: u16,"),
+    ("pub movement: i64,", "pub movement: u16,"),
+    ("pub cost: i64,", "pub cost: u16,"),
+    ("pub capacity: i64,", "pub capacity: u16,"),
     (
         "std::collections::BTreeMap<String, i64>",
         "std::collections::BTreeMap<String, u16>",
@@ -46,7 +53,7 @@ pub fn patch_uint16_fallbacks(types_path: &Path) -> PatchOutcome {
     if patched == source {
         panic!(
             "uint16 patch found no i64 aliases to rewrite in {}; \
-             expected TerritoryId/PowerId/UnitId = i64 until openapi-to-rust supports uint16",
+             expected TerritoryId/PowerId/UnitId/AllianceId = i64 until openapi-to-rust supports uint16",
             types_path.display()
         );
     }
@@ -100,19 +107,32 @@ mod tests {
         let input = r#"pub type TerritoryId = i64;
 pub type PowerId = i64;
 pub type UnitId = i64;
+pub type AllianceId = i64;
     pub count: i64,
     pub fuel: i64,
     pub round: i64,
     pub history_len: i64,
     pub rng_seed: i64,
 pub ipc: Vec<i64>,
+    pub starting_ipc: i64,
+    pub ipc_value: i64,
+    pub attack: i64,
+    pub defense: i64,
+    pub movement: i64,
+    pub cost: i64,
+    pub capacity: i64,
     pub additional_properties: std::collections::BTreeMap<String, i64>,
 "#;
         let out = apply_patch(input);
         assert!(out.contains("pub type TerritoryId = u16;"));
+        assert!(out.contains("pub type AllianceId = u16;"));
         assert!(out.contains("pub count: u16,"));
         assert!(out.contains("pub fuel: u16,"));
         assert!(out.contains("pub round: u16,"));
+        assert!(out.contains("pub starting_ipc: u16,"));
+        assert!(out.contains("pub ipc_value: u16,"));
+        assert!(out.contains("pub attack: u16,"));
+        assert!(out.contains("pub capacity: u16,"));
         assert!(out.contains("pub history_len: i64,"));
         assert!(out.contains("pub rng_seed: i64,"));
         assert!(out.contains("pub ipc: Vec<u16>,"));
@@ -125,6 +145,7 @@ pub ipc: Vec<i64>,
         let native = r#"pub type TerritoryId = u16;
 pub type PowerId = u16;
 pub type UnitId = u16;
+pub type AllianceId = u16;
     pub count: u16,
 "#;
         let path = temp_types_path("native");
@@ -144,6 +165,7 @@ pub type UnitId = u16;
         let input = r#"pub type TerritoryId = i64;
 pub type PowerId = i64;
 pub type UnitId = i64;
+pub type AllianceId = i64;
     pub count: i64,
 "#;
         let path = temp_types_path("applied");

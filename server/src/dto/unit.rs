@@ -2,9 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::territory::TerritoryKind;
 
-#[derive(
-    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum UnitDomain {
     Land,
     Air,
@@ -22,7 +20,7 @@ impl UnitDomain {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CombatStats {
     pub attack: u8,
     pub defense: u8,
@@ -41,9 +39,7 @@ impl CombatStats {
     }
 }
 
-#[derive(
-    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum HitConstraint {
     Any,
     Air,
@@ -70,9 +66,7 @@ impl HitConstraint {
     }
 }
 
-#[derive(
-    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum UnitAbility {
     Transport { capacity: u8 },
     Carrier { capacity: u8 },
@@ -84,7 +78,7 @@ pub enum UnitAbility {
     StrategicBomber,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Unit {
     pub name: String,
     pub domain: UnitDomain,

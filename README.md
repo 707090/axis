@@ -29,7 +29,7 @@ npm install
 npm run dev
 ```
 
-`npm run generate:api` (also hooked as `predev` / `prebuild`) regenerates `src/api/generated/` from `../openapi/openapi.yaml` (gitignored).
+`npm run generate:api` (also hooked as `predev` / `prebuild`) bundles `../openapi/openapi.yaml` then regenerates `src/api/generated/` (gitignored).
 
 Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games` are proxied to `http://127.0.0.1:3000`.
 

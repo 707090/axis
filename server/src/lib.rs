@@ -13,8 +13,8 @@ pub use dto::ruleset;
 pub use dto::{board, ids, power, territory, unit};
 
 pub use action::{
-    check_battle_order, AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle,
-    PhaseAction, PurchaseAction, TurnPhase,
+    AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
+    PurchaseAction, TurnPhase, check_battle_order,
 };
 pub use board::Board;
 pub use combat::{ActiveBattle, CombatHits};
@@ -24,11 +24,9 @@ pub use dto::{
 };
 pub use game::Session;
 pub use ids::{AllianceId, PowerId, TerritoryId, UnitId};
+pub use openapi_gen::{RulesetFile, SetupPlacement};
 pub use power::{Alliance, Power};
-pub use ruleset::{
-    BoardGeometry, CatalogKind, Ruleset, RulesetFile, RulesetLoadError, SetupPlacement,
-    ValidateError,
-};
+pub use ruleset::{BoardGeometry, CatalogKind, Ruleset, RulesetLoadError, ValidateError};
 pub use stack::{
     AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, StackError, UnitMove,
     UnitMovement, UnitStack, UnitStacks,

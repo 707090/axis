@@ -1,11 +1,15 @@
-/** Re-export OpenAPI-generated wire types used by the app and board. */
+/** Re-export OpenAPI-generated wire and catalog types used by the app and board. */
 export type {
   ActiveBattle,
   AircraftStack,
+  Alliance,
+  AllianceId,
   AttackOrder,
   BattleKind,
+  BoardGeometry,
   CarrierStack,
   CombatHits,
+  CombatStats,
   ErrorBody as ApiErrorBody,
   GameResponse,
   GameState,
@@ -15,10 +19,19 @@ export type {
   MobilizationAction,
   PendingBattle,
   PhaseAction,
+  Power,
   PowerId,
   PurchaseAction,
+  RulesetFile,
+  SetupPlacement,
+  Territory,
   TerritoryId,
+  TerritoryKind,
+  TerritoryTrait,
   TurnPhase,
+  Unit,
+  UnitAbility,
+  UnitDomain,
   UnitId,
   UnitMove,
   UnitMovement,
@@ -28,6 +41,3 @@ export type {
 
 /** Board code alias for the internally tagged stack union. */
 export type { UnitStack as UnitStackIds } from './generated/types.gen'
-
-/** Catalog-only ID alias (not an HTTP schema). */
-export type AllianceId = number

@@ -7,6 +7,7 @@ use crate::dto::stack::{
     UnitStacksIds,
 };
 use crate::ids::{AllianceId, PowerId, TerritoryId, UnitId};
+use crate::openapi_gen;
 use crate::power::{Alliance, Power};
 use crate::stack::{
     AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, UnitStack, UnitStacks,
@@ -80,6 +81,18 @@ pub enum ValidateError {
     GeometryLabelCount {
         labels: usize,
         territories: usize,
+    },
+    GeometryLabelLength {
+        index: usize,
+        len: usize,
+    },
+    EdgeLength {
+        index: usize,
+        len: usize,
+    },
+    ValueOutOfRange {
+        field: &'static str,
+        value: u16,
     },
 }
 
@@ -155,6 +168,18 @@ impl fmt::Display for ValidateError {
                     "geometry has {labels} label(s) but {territories} territor(ies)"
                 )
             }
+            ValidateError::GeometryLabelLength { index, len } => {
+                write!(
+                    f,
+                    "geometry label {index} must be a pair, got {len} entries"
+                )
+            }
+            ValidateError::EdgeLength { index, len } => {
+                write!(f, "edge {index} must be a pair, got {len} entries")
+            }
+            ValidateError::ValueOutOfRange { field, value } => {
+                write!(f, "catalog field `{field}` value {value} exceeds u8::MAX")
+            }
         }
     }
 }
@@ -207,7 +232,7 @@ impl From<serde_json::Error> for RulesetLoadError {
 }
 
 /// Presentation layout for the board map (ignored by game rules).
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct BoardGeometry {
     /// Sibling SVG filename relative to the ruleset JSON (e.g. `"aa_1942.svg"`).
     pub svg: String,
@@ -215,90 +240,6 @@ pub struct BoardGeometry {
     pub view_box: String,
     /// Label anchors, dense by [`TerritoryId`].
     pub labels: Vec<[f64; 2]>,
-}
-
-/// On-disk / wire shape for a ruleset: catalogs, adjacency edges, and starting stacks.
-///
-/// [`crate::board::Board`] adjacency is rebuilt from `edges` on load; it is not stored separately.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct RulesetFile {
-    pub name: String,
-    pub alliances: Vec<Alliance>,
-    pub powers: Vec<Power>,
-    pub units: Vec<Unit>,
-    pub territories: Vec<Territory>,
-    pub edges: Vec<[u16; 2]>,
-    pub setup: Vec<SetupPlacement>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub geometry: Option<BoardGeometry>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct SetupPlacement {
-    pub territory: TerritoryId,
-    pub stack: UnitStackIds,
-}
-
-impl RulesetFile {
-    pub fn from_ruleset(ruleset: &Ruleset) -> Self {
-        let mut edges = Vec::new();
-        let mut seen = BTreeSet::new();
-        for (a, _) in ruleset.board.iter() {
-            for &b in ruleset.board.neighbors(a) {
-                let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
-                if seen.insert((lo, hi)) {
-                    edges.push([lo.get(), hi.get()]);
-                }
-            }
-        }
-        let mut setup = Vec::new();
-        for (territory, stacks) in &ruleset.setup {
-            for stack in stacks.iter() {
-                setup.push(SetupPlacement {
-                    territory: *territory,
-                    stack: stack.clone(),
-                });
-            }
-        }
-        Self {
-            name: ruleset.name.clone(),
-            alliances: ruleset.alliances.clone(),
-            powers: ruleset.powers.clone(),
-            units: ruleset.units.clone(),
-            territories: ruleset.board.territories.clone(),
-            edges,
-            setup,
-            geometry: ruleset.geometry.clone(),
-        }
-    }
-
-    pub fn into_ruleset(self) -> Result<Ruleset, Vec<ValidateError>> {
-        let mut ruleset = Ruleset::from_catalogs(
-            self.name,
-            self.alliances,
-            self.powers,
-            self.units,
-            self.territories,
-            self.edges
-                .into_iter()
-                .map(|[a, b]| (TerritoryId::new(a), TerritoryId::new(b))),
-            self.setup
-                .into_iter()
-                .map(|placement| (placement.territory, placement.stack)),
-        )?;
-        if let Some(ref geometry) = self.geometry {
-            let territories = ruleset.board.territories.len();
-            let labels = geometry.labels.len();
-            if labels != territories {
-                return Err(vec![ValidateError::GeometryLabelCount {
-                    labels,
-                    territories,
-                }]);
-            }
-        }
-        ruleset.geometry = self.geometry;
-        Ok(ruleset)
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -314,13 +255,13 @@ pub struct Ruleset {
 
 impl Ruleset {
     pub fn from_json(json: &str) -> Result<Self, RulesetLoadError> {
-        let file: RulesetFile = serde_json::from_str(json)?;
-        file.into_ruleset().map_err(RulesetLoadError::Invalid)
+        let file: openapi_gen::RulesetFile = serde_json::from_str(json)?;
+        crate::api_convert::ruleset_from_openapi(file).map_err(RulesetLoadError::Invalid)
     }
 
     pub fn from_json_slice(json: &[u8]) -> Result<Self, RulesetLoadError> {
-        let file: RulesetFile = serde_json::from_slice(json)?;
-        file.into_ruleset().map_err(RulesetLoadError::Invalid)
+        let file: openapi_gen::RulesetFile = serde_json::from_slice(json)?;
+        crate::api_convert::ruleset_from_openapi(file).map_err(RulesetLoadError::Invalid)
     }
 
     pub fn from_json_path(path: impl AsRef<std::path::Path>) -> Result<Self, RulesetLoadError> {
@@ -328,8 +269,8 @@ impl Ruleset {
         Self::from_json(&json)
     }
 
-    pub fn to_file(&self) -> RulesetFile {
-        RulesetFile::from_ruleset(self)
+    pub fn to_file(&self) -> openapi_gen::RulesetFile {
+        crate::api_convert::ruleset_to_openapi(self)
     }
 
     pub fn to_json_pretty(&self) -> Result<String, serde_json::Error> {
@@ -678,7 +619,7 @@ impl Ruleset {
         self.power(id).is_ok()
     }
 
-    fn geometry_errors(&self) -> Vec<ValidateError> {
+    pub(crate) fn geometry_errors(&self) -> Vec<ValidateError> {
         let Some(geometry) = &self.geometry else {
             return Vec::new();
         };
@@ -952,10 +893,12 @@ mod tests {
         assert_eq!(ruleset.board.territories.len(), 161);
         assert_eq!(ruleset.powers[0].name, "Soviet Union");
         assert_eq!(ruleset.powers[0].starting_ipc, 24);
-        assert!(ruleset
-            .board
-            .iter()
-            .any(|(_, t)| t.name() == "Germany" && t.has_trait(TerritoryTrait::Capital)));
+        assert!(
+            ruleset
+                .board
+                .iter()
+                .any(|(_, t)| t.name() == "Germany" && t.has_trait(TerritoryTrait::Capital))
+        );
     }
 
     #[test]
@@ -977,9 +920,11 @@ mod tests {
             Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
-        assert!(errors
-            .iter()
-            .any(|e| matches!(e, ValidateError::NoValues { .. })));
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::NoValues { .. }))
+        );
     }
 
     #[test]
@@ -994,9 +939,11 @@ mod tests {
             Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
-        assert!(errors
-            .iter()
-            .any(|e| matches!(e, ValidateError::UnknownAlliance { .. })));
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::UnknownAlliance { .. }))
+        );
     }
 
     #[test]
@@ -1011,12 +958,16 @@ mod tests {
             Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
-        assert!(errors
-            .iter()
-            .any(|e| matches!(e, ValidateError::SelfAdjacency(_))));
-        assert!(errors
-            .iter()
-            .any(|e| matches!(e, ValidateError::UnknownTerritory(_))));
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::SelfAdjacency(_)))
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::UnknownTerritory(_)))
+        );
     }
 
     #[test]
@@ -1034,9 +985,11 @@ mod tests {
             vec![(SEA, UnitStackIds::new(RED, INFANTRY, 1))],
         )
         .unwrap_err();
-        assert!(errors
-            .iter()
-            .any(|e| matches!(e, ValidateError::DomainMismatch { .. })));
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::DomainMismatch { .. }))
+        );
     }
 
     #[test]
@@ -1051,9 +1004,11 @@ mod tests {
             vec![(HOME, UnitStackIds::new(RED, TRANSPORT, 1))],
         )
         .unwrap_err();
-        assert!(errors
-            .iter()
-            .any(|e| matches!(e, ValidateError::DomainMismatch { .. })));
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::DomainMismatch { .. }))
+        );
     }
 
     #[test]
@@ -1089,9 +1044,11 @@ mod tests {
             Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
-        assert!(errors
-            .iter()
-            .any(|e| matches!(e, ValidateError::DuplicateName { .. })));
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::DuplicateName { .. }))
+        );
     }
 
     #[test]
@@ -1106,9 +1063,11 @@ mod tests {
             Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
-        assert!(errors
-            .iter()
-            .any(|e| matches!(e, ValidateError::DuplicateConnection { .. })));
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::DuplicateConnection { .. }))
+        );
     }
 
     #[test]
@@ -1127,15 +1086,21 @@ mod tests {
             ],
         )
         .unwrap_err();
-        assert!(errors
-            .iter()
-            .any(|e| matches!(e, ValidateError::UnknownPower(_))));
-        assert!(errors
-            .iter()
-            .any(|e| matches!(e, ValidateError::UnknownUnit(_))));
-        assert!(errors
-            .iter()
-            .any(|e| matches!(e, ValidateError::UnknownTerritory(_))));
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::UnknownPower(_)))
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::UnknownUnit(_)))
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::UnknownTerritory(_)))
+        );
     }
 
     #[test]
@@ -1153,9 +1118,11 @@ mod tests {
             ],
         )
         .unwrap_err();
-        assert!(errors
-            .iter()
-            .any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. })));
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. }))
+        );
     }
 
     #[test]

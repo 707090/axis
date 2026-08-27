@@ -106,12 +106,7 @@ fn bundle_openapi(openapi_dir: &Path, root_spec: &Path, out_dir: &Path) -> PathB
             &bundled.to_string_lossy(),
         ])
         .status()
-        .unwrap_or_else(|err| {
-            panic!(
-                "failed to start Redocly CLI ({}): {err}",
-                redocly.display()
-            )
-        });
+        .unwrap_or_else(|err| panic!("failed to start Redocly CLI ({}): {err}", redocly.display()));
 
     if !status.success() {
         panic!(
@@ -130,9 +125,9 @@ fn bundle_openapi(openapi_dir: &Path, root_spec: &Path, out_dir: &Path) -> PathB
 /// `#[path]` attributes.
 fn write_include_shim(out_dir: &Path, gen_dir: &Path) {
     let mut entries: Vec<(String, PathBuf)> = Vec::new();
-    for entry in fs::read_dir(gen_dir).unwrap_or_else(|err| {
-        panic!("failed to read generated dir {}: {err}", gen_dir.display())
-    }) {
+    for entry in fs::read_dir(gen_dir)
+        .unwrap_or_else(|err| panic!("failed to read generated dir {}: {err}", gen_dir.display()))
+    {
         let entry = entry.unwrap();
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -169,9 +164,8 @@ fn write_include_shim(out_dir: &Path, gen_dir: &Path) {
     }
 
     let shim_path = out_dir.join("openapi_gen_shim.rs");
-    fs::write(&shim_path, shim).unwrap_or_else(|err| {
-        panic!("failed to write {}: {err}", shim_path.display())
-    });
+    fs::write(&shim_path, shim)
+        .unwrap_or_else(|err| panic!("failed to write {}: {err}", shim_path.display()));
 }
 
 fn emit_required_deps_hint(gen_dir: &Path) {

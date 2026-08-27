@@ -54,8 +54,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .expect("time")
             .as_nanos();
-        std::env::temp_dir()
-            .join(format!("axis-control-null-patch-{label}-{nanos}.rs"))
+        std::env::temp_dir().join(format!("axis-control-null-patch-{label}-{nanos}.rs"))
     }
 
     #[test]
@@ -64,10 +63,7 @@ mod tests {
         let path = temp_types_path("applied");
         fs::write(&path, input).expect("write");
 
-        assert_eq!(
-            patch_control_nullable_items(&path),
-            PatchOutcome::Applied
-        );
+        assert_eq!(patch_control_nullable_items(&path), PatchOutcome::Applied);
         let after = fs::read_to_string(&path).expect("read");
         assert!(after.contains(CONTROL_FIELD_NULLABLE));
         assert!(!after.contains(CONTROL_FIELD));

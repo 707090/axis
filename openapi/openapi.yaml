@@ -85,6 +85,14 @@ paths:
           $ref: '#/components/responses/NotFound'
 
 components:
+  schemas:
+    # Catalog / ruleset file types are not on HTTP paths yet; listed here so
+    # codegen includes them (prune_models = false) for a future ruleset API.
+    RulesetFile:
+      $ref: './schemas/domain/RulesetFile.yaml'
+    TerritoryKind:
+      $ref: './schemas/domain/TerritoryKind.yaml'
+
   parameters:
     GameId:
       name: id

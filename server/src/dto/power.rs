@@ -1,6 +1,6 @@
 use crate::ids::AllianceId;
 
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Alliance {
     pub name: String,
 }
@@ -11,7 +11,7 @@ impl Alliance {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Power {
     pub name: String,
     pub alliance: AllianceId,
