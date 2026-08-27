@@ -18,9 +18,9 @@ pub use action::{
 pub use board::Board;
 pub use combat::{ActiveBattle, CombatHits};
 pub use dto::{
-    ActiveBattleIds, AircraftStackIds, AttackOrderIds, CarrierStackIds, GameStateIds,
-    GenericStackIds, MobilizationActionIds, PhaseActionIds, PlacedUnitStacksIds, PurchaseActionIds,
-    UnitMoveIds, UnitMovementIds, UnitStackIds, UnitStacksIds,
+    AircraftStackIds, AttackOrderIds, CarrierStackIds, GenericStackIds, MobilizationActionIds,
+    PhaseActionIds, PlacedUnitStacksIds, PurchaseActionIds, UnitMoveIds, UnitMovementIds,
+    UnitStackIds, UnitStacksIds,
 };
 pub use game::Session;
 pub use ids::{AllianceId, PowerId, TerritoryId, UnitId};

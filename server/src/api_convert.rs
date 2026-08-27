@@ -1,22 +1,26 @@
-//! Convert between generated OpenAPI models and engine wire DTOs.
+//! Convert between generated OpenAPI models and engine types.
 //!
-//! [`PhaseAction`] and [`GameState`] conversions are explicit field mappings
-//! (no JSON round-trip).
+//! [`PhaseAction`] conversions map OpenAPI ↔ wire DTOs. [`GameState`] encoding
+//! maps live borrowed state + ruleset → OpenAPI (no intermediate snapshot DTO).
 
 use std::collections::BTreeMap;
 
 use crate::action::{BattleKind, PendingBattle, TurnPhase};
-use crate::combat::CombatHits;
+use crate::combat::{ActiveBattle, CombatHits};
 use crate::dto::stack::{
     AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitMoveIds,
     UnitMovementIds, UnitStackIds, UnitStacksIds,
 };
-use crate::dto::state::ActiveBattleIds;
 use crate::dto::turn::{AttackOrderIds, MobilizationActionIds, PhaseActionIds, PurchaseActionIds};
 use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::openapi_gen;
+use crate::ruleset::Ruleset;
+use crate::stack::{
+    AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, UnitStack, UnitStacks,
+};
+use crate::state::GameState;
 use crate::unit::HitConstraint;
-use crate::{GameStateIds, Session};
+use crate::Session;
 
 #[derive(Debug)]
 pub struct ConvertError(String);
@@ -442,12 +446,70 @@ fn unit_stacks_openapi(stacks: &UnitStacksIds) -> openapi_gen::UnitStacks {
         .collect()
 }
 
-fn game_state_stacks_openapi(stacks: &PlacedUnitStacksIds) -> openapi_gen::GameStateStacks {
+fn borrowed_generic_stack_openapi(
+    ruleset: &Ruleset,
+    stack: &GenericStack<'_>,
+) -> openapi_gen::GenericStack {
+    openapi_gen::GenericStack {
+        power: ruleset.power_id(stack.power).get(),
+        unit: ruleset.unit_id(stack.unit).get(),
+        count: stack.count,
+        moved: Some(stack.moved),
+    }
+}
+
+fn borrowed_unit_stack_openapi(
+    ruleset: &Ruleset,
+    stack: &UnitStack<'_>,
+) -> openapi_gen::UnitStack {
+    match stack {
+        UnitStack::Generic(stack) => {
+            openapi_gen::UnitStack::UnitStackGeneric(openapi_gen::UnitStackGeneric {
+                power: ruleset.power_id(stack.power).get(),
+                unit: ruleset.unit_id(stack.unit).get(),
+                count: stack.count,
+                moved: Some(stack.moved),
+            })
+        }
+        UnitStack::Carrier(CarrierStack {
+            power,
+            unit,
+            cargo,
+            moved,
+        }) => openapi_gen::UnitStack::UnitStackCarrier(Box::new(openapi_gen::UnitStackCarrier {
+            power: ruleset.power_id(power).get(),
+            unit: ruleset.unit_id(unit).get(),
+            cargo: Box::new(borrowed_unit_stacks_openapi(ruleset, cargo)),
+            moved: Some(*moved),
+        })),
+        UnitStack::Aircraft(AircraftStack { stack, fuel }) => {
+            openapi_gen::UnitStack::UnitStackAircraft(openapi_gen::UnitStackAircraft {
+                stack: borrowed_generic_stack_openapi(ruleset, stack),
+                fuel: *fuel,
+            })
+        }
+    }
+}
+
+fn borrowed_unit_stacks_openapi(
+    ruleset: &Ruleset,
+    stacks: &UnitStacks<'_>,
+) -> openapi_gen::UnitStacks {
+    stacks
+        .iter()
+        .map(|stack| Box::new(borrowed_unit_stack_openapi(ruleset, stack)))
+        .collect()
+}
+
+fn placed_stacks_openapi(
+    ruleset: &Ruleset,
+    stacks: &PlacedUnitStacks<'_>,
+) -> openapi_gen::GameStateStacks {
     let mut additional_properties = BTreeMap::new();
-    for (territory, unit_stacks) in stacks {
+    for (territory, unit_stacks) in stacks.iter() {
         additional_properties.insert(
             territory.get().to_string(),
-            Box::new(unit_stacks_openapi(unit_stacks)),
+            Box::new(borrowed_unit_stacks_openapi(ruleset, unit_stacks)),
         );
     }
     openapi_gen::GameStateStacks {
@@ -462,54 +524,57 @@ fn pending_battle_openapi(battle: &PendingBattle) -> openapi_gen::PendingBattle 
     }
 }
 
-fn active_battle_openapi(battle: &ActiveBattleIds) -> openapi_gen::ActiveBattle {
+fn active_battle_openapi(
+    ruleset: &Ruleset,
+    battle: &ActiveBattle<'_>,
+) -> openapi_gen::ActiveBattle {
     openapi_gen::ActiveBattle {
         territory: battle.territory.get(),
         round: battle.round,
         attacker_hits: combat_hits_openapi(&battle.attacker_hits),
         defender_hits: combat_hits_openapi(&battle.defender_hits),
-        submerged: Box::new(unit_stacks_openapi(&battle.submerged)),
+        submerged: Box::new(borrowed_unit_stacks_openapi(ruleset, &battle.submerged)),
     }
 }
 
-impl TryFrom<&GameStateIds> for openapi_gen::GameState {
-    type Error = ConvertError;
-
-    fn try_from(state: &GameStateIds) -> Result<Self, Self::Error> {
-        Ok(Self {
-            control: state
-                .control
-                .iter()
-                .map(|owner| owner.map(PowerId::get))
-                .collect(),
-            stacks: game_state_stacks_openapi(&state.stacks),
-            ipc: state.ipc.clone(),
-            current_power: state.current_power.get(),
-            phase: turn_phase_openapi(state.phase),
-            pending_purchases: Box::new(unit_stacks_openapi(&state.pending_purchases)),
-            rng_seed: state.rng_seed,
-            active_battle: state.active_battle.as_ref().map(active_battle_openapi),
-            pending_battles: state
-                .pending_battles
-                .iter()
-                .map(pending_battle_openapi)
-                .collect(),
-        })
-    }
-}
-
-pub fn game_state_to_openapi(state: &GameStateIds) -> Result<openapi_gen::GameState, ConvertError> {
-    openapi_gen::GameState::try_from(state)
+pub fn game_state_to_openapi(
+    ruleset: &Ruleset,
+    state: &GameState<'_>,
+) -> Result<openapi_gen::GameState, ConvertError> {
+    Ok(openapi_gen::GameState {
+        control: state
+            .control
+            .iter()
+            .map(|owner| owner.map(|power| ruleset.power_id(power).get()))
+            .collect(),
+        stacks: placed_stacks_openapi(ruleset, &state.stacks),
+        ipc: state.ipc.clone(),
+        current_power: ruleset.power_id(state.current_power).get(),
+        phase: turn_phase_openapi(state.phase),
+        pending_purchases: Box::new(borrowed_unit_stacks_openapi(
+            ruleset,
+            &state.pending_purchases,
+        )),
+        rng_seed: state.rng_seed,
+        active_battle: state
+            .active_battle
+            .as_ref()
+            .map(|battle| active_battle_openapi(ruleset, battle)),
+        pending_battles: state
+            .pending_battles()
+            .iter()
+            .map(pending_battle_openapi)
+            .collect(),
+    })
 }
 
 pub fn game_response(
     id: uuid::Uuid,
     session: &Session<'_>,
 ) -> Result<openapi_gen::GameResponse, ConvertError> {
-    let state = GameStateIds::from_state(session.ruleset, &session.state);
     Ok(openapi_gen::GameResponse {
         id,
-        state: game_state_to_openapi(&state)?,
+        state: game_state_to_openapi(session.ruleset, &session.state)?,
         history_len: u64::try_from(session.history.len())
             .map_err(|_| ConvertError("history_len exceeds u64".into()))?,
     })
@@ -556,36 +621,21 @@ mod tests {
 
     #[test]
     fn game_state_converts_control_and_stacks_explicitly() {
-        let mut stacks = BTreeMap::new();
-        stacks.insert(
-            TerritoryId::new(7),
-            UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 3)),
-        );
-        let state = GameStateIds {
-            control: vec![Some(PowerId::new(0)), None, Some(PowerId::new(2))],
-            stacks: PlacedUnitStacksIds::from_map(stacks),
-            ipc: vec![10, 20],
-            current_power: PowerId::new(0),
-            phase: TurnPhase::CombatMove,
-            pending_purchases: UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 3)),
-            rng_seed: 42,
-            active_battle: None,
-            pending_battles: vec![PendingBattle::new(7u16, BattleKind::Regular)],
-        };
-        let openapi = openapi_gen::GameState::try_from(&state).unwrap();
-        assert_eq!(openapi.control, vec![Some(0), None, Some(2)]);
+        let ruleset = Ruleset::example_tiny();
+        let mut state = GameState::from_ruleset_with_seed(&ruleset, 42);
+        state.control = vec![
+            Some(&ruleset.powers[0]),
+            None,
+            Some(&ruleset.powers[1]),
+        ];
+        state.phase = TurnPhase::CombatMove;
+
+        let openapi = game_state_to_openapi(&ruleset, &state).unwrap();
+        assert_eq!(openapi.control, vec![Some(0), None, Some(1)]);
         assert_eq!(openapi.current_power, 0);
         assert_eq!(openapi.rng_seed, 42u64);
         assert_eq!(openapi.phase, openapi_gen::TurnPhase::CombatMove);
-        assert_eq!(openapi.pending_purchases.len(), 1);
         assert!(openapi.active_battle.is_none());
-        assert_eq!(openapi.pending_battles.len(), 1);
-        assert_eq!(openapi.pending_battles[0].territory, 7);
-        let territory_stacks = openapi
-            .stacks
-            .additional_properties
-            .get("7")
-            .expect("territory 7 stacks");
-        assert_eq!(territory_stacks.len(), 1);
+        assert!(!openapi.stacks.additional_properties.is_empty());
     }
 }

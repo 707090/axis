@@ -4,10 +4,9 @@ use axis::api_convert::{
     game_state_to_openapi, phase_action_from_engine, phase_action_to_engine,
 };
 use axis::{
-    AttackOrderIds, MobilizationActionIds, PhaseActionIds, PurchaseActionIds, TerritoryId,
-    UnitMovementIds, UnitStackIds, UnitStacksIds,
+    AttackOrderIds, GameState, MobilizationActionIds, PhaseActionIds, PurchaseActionIds, Ruleset,
+    TerritoryId, TurnPhase, UnitId, UnitMovementIds, UnitStackIds, UnitStacksIds,
 };
-use axis::{GameStateIds, PowerId, TurnPhase, UnitId};
 use std::collections::BTreeMap;
 
 #[test]
@@ -55,22 +54,22 @@ fn combat_and_decision_actions_round_trip_explicitly() {
 
 #[test]
 fn game_state_with_null_control_converts_to_openapi() {
-    let state = GameStateIds {
-        control: vec![Some(PowerId::new(0)), None, Some(PowerId::new(2))],
-        stacks: Default::default(),
-        ipc: vec![10, 20],
-        current_power: PowerId::new(0),
-        phase: TurnPhase::Purchase,
-        pending_purchases: UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 3)),
-        rng_seed: 42,
-        active_battle: None,
-        pending_battles: vec![],
-    };
-    let openapi = game_state_to_openapi(&state).unwrap();
+    let ruleset = Ruleset::example_tiny();
+    let mut state = GameState::from_ruleset_with_seed(&ruleset, 42);
+    state.control = vec![
+        Some(&ruleset.powers[0]),
+        None,
+        Some(&ruleset.powers[1]),
+    ];
+    state.phase = TurnPhase::Purchase;
+    state.pending_purchases = ruleset
+        .resolve_stacks(&UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 3)))
+        .unwrap();
+
+    let openapi = game_state_to_openapi(&ruleset, &state).unwrap();
     assert_eq!(openapi.current_power, 0);
     assert_eq!(openapi.rng_seed, 42u64);
-    assert_eq!(openapi.control, vec![Some(0), None, Some(2)]);
+    assert_eq!(openapi.control, vec![Some(0), None, Some(1)]);
     assert_eq!(openapi.pending_purchases.len(), 1);
     assert!(openapi.active_battle.is_none());
-    assert!(openapi.stacks.additional_properties.is_empty());
 }
