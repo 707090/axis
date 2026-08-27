@@ -28,6 +28,10 @@ pub enum NextPhaseError {
         territory: Territory,
     },
     UnownedPlacement(TerritoryId),
+    /// Placement stacks must belong to the active power.
+    ForeignPlacement,
+    /// Carrier stacks must be mobilized with empty cargo.
+    NonEmptyCargo,
     PurchaseMismatch,
     InsufficientUnits {
         territory: TerritoryId,
@@ -89,6 +93,12 @@ impl fmt::Display for NextPhaseError {
             ),
             Self::UnownedPlacement(id) => {
                 write!(f, "cannot place on unowned or foreign territory `{id}`")
+            }
+            Self::ForeignPlacement => {
+                write!(f, "placement stacks must belong to the active power")
+            }
+            Self::NonEmptyCargo => {
+                write!(f, "carrier stacks must be mobilized with empty cargo")
             }
             Self::PurchaseMismatch => {
                 write!(f, "placements do not match pending purchases")

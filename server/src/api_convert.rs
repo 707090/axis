@@ -59,18 +59,6 @@ fn unit_count_pair(pair: &[u16]) -> Result<(UnitId, u16), ConvertError> {
     }
 }
 
-fn unit_territory_count_triple(
-    triple: &[u16],
-) -> Result<(UnitId, TerritoryId, u16), ConvertError> {
-    match triple {
-        [unit, territory, count] => Ok((unit_id(*unit), territory_id(*territory), *count)),
-        other => Err(ConvertError::new(format!(
-            "UnitTerritoryCountTriple must have length 3, got {}",
-            other.len()
-        ))),
-    }
-}
-
 fn generic_stack_ids(stack: &openapi_gen::GenericStack) -> GenericStackIds {
     GenericStackIds {
         power: power_id(stack.power),
@@ -147,9 +135,12 @@ fn purchase_action_ids(
 fn mobilization_action_ids(
     action: &openapi_gen::PhaseActionMobilization,
 ) -> Result<MobilizationActionIds, ConvertError> {
-    let mut placements = Vec::with_capacity(action.placements.len());
-    for triple in &action.placements {
-        placements.push(unit_territory_count_triple(triple)?);
+    let mut placements = BTreeMap::new();
+    for (key, stacks) in &action.placements.additional_properties {
+        let territory = key.parse::<u16>().map_err(|_| {
+            ConvertError::new(format!("invalid territory id key `{key}` in mobilization placements"))
+        })?;
+        placements.insert(territory_id(territory), unit_stacks_ids(stacks)?);
     }
     Ok(MobilizationActionIds { placements })
 }
@@ -272,12 +263,17 @@ fn purchase_action_openapi(action: &PurchaseActionIds) -> openapi_gen::PhaseActi
 fn mobilization_action_openapi(
     action: &MobilizationActionIds,
 ) -> openapi_gen::PhaseActionMobilization {
+    let mut additional_properties = BTreeMap::new();
+    for (territory, stacks) in &action.placements {
+        additional_properties.insert(
+            territory.get().to_string(),
+            Box::new(unit_stacks_openapi(stacks)),
+        );
+    }
     openapi_gen::PhaseActionMobilization {
-        placements: action
-            .placements
-            .iter()
-            .map(|(unit, territory, count)| vec![unit.get(), territory.get(), *count])
-            .collect(),
+        placements: openapi_gen::MobilizationActionPlacements {
+            additional_properties,
+        },
     }
 }
 

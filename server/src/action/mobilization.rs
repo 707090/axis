@@ -1,22 +1,22 @@
 use std::collections::BTreeMap;
 
-use crate::ids::UnitId;
+use crate::ids::{TerritoryId, UnitId};
 use crate::ruleset::Ruleset;
-use crate::stack::UnitStack;
+use crate::stack::{from_power, UnitStack, UnitStacks};
 use crate::state::GameState;
-use crate::territory::{Territory, TerritoryKind};
-use crate::unit::{Unit, UnitDomain};
+use crate::territory::TerritoryKind;
+use crate::unit::UnitDomain;
 use crate::dto::turn::MobilizationActionIds;
 
 use super::error::{resolve_catalog_err, NextPhaseError};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MobilizationAction<'a> {
-    pub placements: Vec<(&'a Unit, &'a Territory, u16)>,
+    pub placements: BTreeMap<TerritoryId, UnitStacks<'a>>,
 }
 
 impl<'a> MobilizationAction<'a> {
-    pub fn new(placements: Vec<(&'a Unit, &'a Territory, u16)>) -> Self {
+    pub fn new(placements: BTreeMap<TerritoryId, UnitStacks<'a>>) -> Self {
         Self { placements }
     }
 
@@ -24,13 +24,16 @@ impl<'a> MobilizationAction<'a> {
         ruleset: &'a Ruleset,
         ids: &MobilizationActionIds,
     ) -> Result<Self, NextPhaseError> {
-        let mut placements = Vec::with_capacity(ids.placements.len());
-        for &(unit_id, territory_id, count) in &ids.placements {
-            let unit = ruleset.unit(unit_id).map_err(resolve_catalog_err)?;
-            let territory = ruleset
-                .territory(territory_id)
+        let mut placements = BTreeMap::new();
+        for (territory_id, stacks_ids) in &ids.placements {
+            // Ensure the territory id is valid before accepting placements there.
+            let _ = ruleset
+                .territory(*territory_id)
                 .map_err(resolve_catalog_err)?;
-            placements.push((unit, territory, count));
+            let stacks = ruleset
+                .resolve_stacks(stacks_ids)
+                .map_err(resolve_catalog_err)?;
+            placements.insert(*territory_id, stacks);
         }
         Ok(Self { placements })
     }
@@ -48,41 +51,52 @@ pub fn validate(
     }
 
     let mut placed_totals: BTreeMap<UnitId, u16> = BTreeMap::new();
-    for &(unit, territory, count) in &action.placements {
-        if count == 0 {
-            continue;
-        }
-        let unit_id = ruleset.unit_id(unit);
-        let territory_id = ruleset.territory_id(territory);
-        if !unit.domain.allowed_on(territory.kind()) {
-            return Err(NextPhaseError::DomainMismatch {
-                unit: unit.clone(),
-                territory: territory.clone(),
-            });
-        }
-        match unit.domain {
-            UnitDomain::Land => {
-                if !state
-                    .owner(territory_id)
-                    .map(|owner| std::ptr::eq(owner, state.current_power))
-                    .unwrap_or(false)
-                {
-                    return Err(NextPhaseError::UnownedPlacement(territory_id));
+    for (&territory_id, stacks) in &action.placements {
+        let territory = ruleset
+            .territory(territory_id)
+            .map_err(resolve_catalog_err)?;
+        for stack in stacks.iter() {
+            if !from_power(state.current_power)(stack) {
+                return Err(NextPhaseError::ForeignPlacement);
+            }
+            if let UnitStack::Carrier(carrier) = stack {
+                if !carrier.cargo.is_empty() {
+                    return Err(NextPhaseError::NonEmptyCargo);
                 }
             }
-            UnitDomain::Air => {
-                if territory.kind() == TerritoryKind::Land
-                    && !state
+            let unit = stack.unit();
+            if !unit.domain.allowed_on(territory.kind()) {
+                return Err(NextPhaseError::DomainMismatch {
+                    unit: unit.clone(),
+                    territory: territory.clone(),
+                });
+            }
+            match unit.domain {
+                UnitDomain::Land => {
+                    if !state
                         .owner(territory_id)
                         .map(|owner| std::ptr::eq(owner, state.current_power))
                         .unwrap_or(false)
-                {
-                    return Err(NextPhaseError::UnownedPlacement(territory_id));
+                    {
+                        return Err(NextPhaseError::UnownedPlacement(territory_id));
+                    }
                 }
+                UnitDomain::Air => {
+                    if territory.kind() == TerritoryKind::Land
+                        && !state
+                            .owner(territory_id)
+                            .map(|owner| std::ptr::eq(owner, state.current_power))
+                            .unwrap_or(false)
+                    {
+                        return Err(NextPhaseError::UnownedPlacement(territory_id));
+                    }
+                }
+                UnitDomain::Sea => {}
             }
-            UnitDomain::Sea => {}
+            *placed_totals
+                .entry(ruleset.unit_id(unit))
+                .or_insert(0) += stack.count();
         }
-        *placed_totals.entry(unit_id).or_insert(0) += count;
     }
 
     if placed_totals != pending_totals {
@@ -98,14 +112,10 @@ pub fn apply<'a>(
     action: MobilizationAction<'a>,
 ) -> Result<(), NextPhaseError> {
     validate(state, ruleset, &action)?;
-    for &(unit, territory, count) in &action.placements {
-        if count == 0 {
-            continue;
+    for (territory_id, stacks) in action.placements {
+        for stack in stacks {
+            state.add_stack(territory_id, stack);
         }
-        state.add_stack(
-            ruleset.territory_id(territory),
-            UnitStack::new(state.current_power, unit, count),
-        );
     }
     state.collect_income(ruleset);
     state.pending_purchases.clear();

@@ -37,7 +37,11 @@ const DEMO_ACTIONS: DemoAction[] = [
     label: 'Mobilize 2 Infantry in Russia',
     action: {
       kind: 'Mobilization',
-      placements: [[INFANTRY_UNIT_ID, RUSSIA_TERRITORY_ID, 2]],
+      placements: {
+        [String(RUSSIA_TERRITORY_ID)]: [
+          { kind: 'Generic', power: 0, unit: INFANTRY_UNIT_ID, count: 2 },
+        ],
+      },
     },
   },
 ]

@@ -2,8 +2,9 @@ use std::path::PathBuf;
 
 use axis::{
     MobilizationActionIds, PhaseActionIds, PurchaseActionIds, Ruleset, Session, Territory,
-    TerritoryId, UnitMovementIds, UnitId,
+    TerritoryId, UnitMovementIds, UnitId, UnitStackIds, UnitStacksIds,
 };
+use std::collections::BTreeMap;
 
 fn main() {
     let config_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
@@ -69,11 +70,10 @@ fn main() {
 
     session
         .play_ids(PhaseActionIds::Mobilization(MobilizationActionIds::new(
-            vec![(
-                UnitId::new(INFANTRY),
+            BTreeMap::from([(
                 TerritoryId::new(russia.get()),
-                2,
-            )],
+                UnitStacksIds::single(UnitStackIds::new(0u16, UnitId::new(INFANTRY), 2)),
+            )]),
         )))
         .expect("mobilization");
 

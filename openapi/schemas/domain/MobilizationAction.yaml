@@ -2,6 +2,9 @@ type: object
 required: [placements]
 properties:
   placements:
-    type: array
-    items:
-      $ref: './UnitTerritoryCountTriple.yaml'
+    type: object
+    additionalProperties:
+      $ref: './UnitStacks.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'

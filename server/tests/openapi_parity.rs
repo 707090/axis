@@ -8,6 +8,7 @@ use axis::{
     UnitMovementIds, UnitStackIds, UnitStacksIds,
 };
 use axis::{GameStateIds, PowerId, TurnPhase, UnitId};
+use std::collections::BTreeMap;
 
 #[test]
 fn purchase_action_round_trips_explicitly() {
@@ -40,11 +41,10 @@ fn combat_and_decision_actions_round_trip_explicitly() {
             },
         },
         PhaseActionIds::CombatMove(UnitMovementIds::default()),
-        PhaseActionIds::Mobilization(MobilizationActionIds::new(vec![(
-            UnitId::new(0),
+        PhaseActionIds::Mobilization(MobilizationActionIds::new(BTreeMap::from([(
             TerritoryId::new(135),
-            2,
-        )])),
+            UnitStacksIds::single(UnitStackIds::new(0u16, UnitId::new(0), 2)),
+        )]))),
     ];
     for engine in cases {
         let openapi = phase_action_from_engine(&engine);

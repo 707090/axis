@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
     "name": "Axis Server",
-    "description": "Basic interaction with `axis-server`, mirroring the demo turn in `server/src/main.rs`:\n\n1. Create a game\n2. Purchase 2 Infantry\n3. Empty combat move\n4. Empty noncombat move\n5. Mobilize 2 Infantry onto Russia (territory id 135)\n\nStart the server first:\n\n```bash\ncargo run --manifest-path server/Cargo.toml --bin axis-server\n```\n\nSelect the **Axis Server Local** environment (`baseUrl` defaults to `http://127.0.0.1:3000`). Run the **Demo turn (like main.rs)** folder in order — Create Game saves `gameId` for later requests.",
+    "description": "Basic interaction with `axis-server`, mirroring the demo turn in `server/src/main.rs`:\n\n1. Create a game\n2. Purchase 2 Infantry\n3. Empty combat move\n4. Empty noncombat move\n5. Mobilize 2 Infantry onto Russia (territory id 135)\n\nStart the server first:\n\n```bash\ncargo run --manifest-path server/Cargo.toml --bin axis-server\n```\n\nSelect the **Axis Server Local** environment (`baseUrl` defaults to `http://127.0.0.1:3000`). Run the **Demo turn (like main.rs)** folder in order \u2014 Create Game saves `gameId` for later requests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -16,6 +16,10 @@
     },
     {
       "key": "infantryUnitId",
+      "value": "0"
+    },
+    {
+      "key": "sovietPowerId",
       "value": "0"
     },
     {
@@ -172,7 +176,7 @@
                   "  pm.expect(body.state.phase).to.eql('CombatMove');",
                   "  pm.expect(body.state.pending_purchases).to.eql([[Number(pm.collectionVariables.get('infantryUnitId')), 2]]);",
                   "  pm.expect(body.history_len).to.eql(1);",
-                  "  // Soviet Union starts at 24 IPC; 2 infantry cost 6 → 18",
+                  "  // Soviet Union starts at 24 IPC; 2 infantry cost 6 \u2192 18",
                   "  pm.expect(body.state.ipc[0]).to.eql(18);",
                   "});"
                 ]
@@ -192,7 +196,7 @@
               "raw": "{\n  \"kind\": \"Purchase\",\n  \"orders\": [[{{infantryUnitId}}, 2]]\n}\n"
             },
             "url": "{{baseUrl}}/games/{{gameId}}/actions",
-            "description": "`PhaseActionIds::Purchase` — buy 2 Infantry (unit id 0)."
+            "description": "`PhaseActionIds::Purchase` \u2014 buy 2 Infantry (unit id 0)."
           },
           "response": []
         },
@@ -229,7 +233,7 @@
               "raw": "{\n  \"kind\": \"CombatMove\",\n  \"moves\": []\n}\n"
             },
             "url": "{{baseUrl}}/games/{{gameId}}/actions",
-            "description": "Empty combat move (no contested territories → NoncombatMove)."
+            "description": "Empty combat move (no contested territories \u2192 NoncombatMove)."
           },
           "response": []
         },
@@ -302,10 +306,10 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"kind\": \"Mobilization\",\n  \"placements\": [[{{infantryUnitId}}, {{russiaTerritoryId}}, 2]]\n}\n"
+              "raw": "{\n  \"kind\": \"Mobilization\",\n  \"placements\": {\n    \"{{russiaTerritoryId}}\": [\n      {\n        \"kind\": \"Generic\",\n        \"power\": {{sovietPowerId}},\n        \"unit\": {{infantryUnitId}},\n        \"count\": 2\n      }\n    ]\n  }\n}\n"
             },
             "url": "{{baseUrl}}/games/{{gameId}}/actions",
-            "description": "Place the 2 purchased Infantry in Russia (territory id 135 in `config/aa_1942.json`)."
+            "description": "Place the 2 purchased Infantry in Russia as UnitStacks keyed by territory id (135 in `config/aa_1942.json`)."
           },
           "response": []
         }

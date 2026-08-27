@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::ids::{TerritoryId, UnitId};
 use crate::action::TurnPhase;
 use crate::dto::stack::{UnitMovementIds, UnitStacksIds};
@@ -17,11 +19,11 @@ impl PurchaseActionIds {
 /// Wire/history form of a mobilization phase payload.
 #[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct MobilizationActionIds {
-    pub placements: Vec<(UnitId, TerritoryId, u16)>,
+    pub placements: BTreeMap<TerritoryId, UnitStacksIds>,
 }
 
 impl MobilizationActionIds {
-    pub fn new(placements: Vec<(UnitId, TerritoryId, u16)>) -> Self {
+    pub fn new(placements: BTreeMap<TerritoryId, UnitStacksIds>) -> Self {
         Self { placements }
     }
 }
@@ -119,7 +121,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn phase_action_maps_to_turn_phase() {
+    fn phase_action_ids_phase_matches_variant() {
         assert_eq!(
             PhaseActionIds::Purchase(PurchaseActionIds::default()).phase(),
             TurnPhase::Purchase
@@ -137,49 +139,49 @@ mod tests {
         );
         assert_eq!(
             PhaseActionIds::SelectAaaCasualties {
-                stacks: UnitStacksIds::new()
+                stacks: UnitStacksIds::default()
             }
             .phase(),
             TurnPhase::CombatAaaCasualties
         );
         assert_eq!(
             PhaseActionIds::SelectAttackerSubmerge {
-                stacks: UnitStacksIds::new()
+                stacks: UnitStacksIds::default()
             }
             .phase(),
             TurnPhase::CombatAttackerSubmerge
         );
         assert_eq!(
             PhaseActionIds::SelectDefenderSubmerge {
-                stacks: UnitStacksIds::new()
+                stacks: UnitStacksIds::default()
             }
             .phase(),
             TurnPhase::CombatDefenderSubmerge
         );
         assert_eq!(
             PhaseActionIds::SelectDefenderFirstStrikeCasualties {
-                stacks: UnitStacksIds::new()
+                stacks: UnitStacksIds::default()
             }
             .phase(),
             TurnPhase::CombatDefenderFirstStrikeCasualties
         );
         assert_eq!(
             PhaseActionIds::SelectAttackerFirstStrikeCasualties {
-                stacks: UnitStacksIds::new()
+                stacks: UnitStacksIds::default()
             }
             .phase(),
             TurnPhase::CombatAttackerFirstStrikeCasualties
         );
         assert_eq!(
             PhaseActionIds::SelectDefenderCasualties {
-                stacks: UnitStacksIds::new()
+                stacks: UnitStacksIds::default()
             }
             .phase(),
             TurnPhase::CombatDefenderCasualties
         );
         assert_eq!(
             PhaseActionIds::AttackerCombatDecision {
-                casualties: UnitStacksIds::new(),
+                casualties: UnitStacksIds::default(),
                 order: AttackOrderIds::Press,
             }
             .phase(),
@@ -191,7 +193,7 @@ mod tests {
         );
         assert_eq!(
             PhaseActionIds::Mobilization(MobilizationActionIds::default()).phase(),
-            TurnPhase::Mobilization
+            TurnPhase::Mobilization,
         );
     }
 }

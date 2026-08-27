@@ -782,11 +782,10 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::Mobilization(MobilizationActionIds::new(vec![(
-                    UnitId::new(INFANTRY),
+                PhaseActionIds::Mobilization(MobilizationActionIds::new(BTreeMap::from([(
                     TerritoryId::new(EASTLAND),
-                    2,
-                )])),
+                    UnitStacksIds::single(UnitStackIds::new(RED, INFANTRY, 2)),
+                )]))),
             )
             .unwrap();
 
@@ -805,6 +804,77 @@ mod tests {
             })
             .expect("red infantry on eastland");
         assert_eq!(infantry.count(), 5);
+    }
+
+    #[test]
+    fn mobilization_rejects_foreign_power_stacks() {
+        let ruleset = Ruleset::example_tiny();
+        let mut state = GameState::from_ruleset(&ruleset);
+        state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::Purchase(PurchaseActionIds::new(vec![(UnitId::new(INFANTRY), 2)])),
+            )
+            .unwrap();
+        state
+            .play_ids(&ruleset, PhaseActionIds::CombatMove(UnitMovementIds::default()))
+            .unwrap();
+        state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::NoncombatMove(UnitMovementIds::default()),
+            )
+            .unwrap();
+
+        let err = state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::Mobilization(MobilizationActionIds::new(BTreeMap::from([(
+                    TerritoryId::new(EASTLAND),
+                    UnitStacksIds::single(UnitStackIds::new(BLUE, INFANTRY, 2)),
+                )]))),
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::ForeignPlacement);
+    }
+
+    #[test]
+    fn mobilization_rejects_carrier_with_cargo() {
+        let ruleset = Ruleset::example_tiny();
+        let mut state = GameState::from_ruleset(&ruleset);
+        state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::Purchase(PurchaseActionIds::new(vec![(
+                    UnitId::new(TRANSPORT),
+                    1,
+                )])),
+            )
+            .unwrap();
+        state
+            .play_ids(&ruleset, PhaseActionIds::CombatMove(UnitMovementIds::default()))
+            .unwrap();
+        state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::NoncombatMove(UnitMovementIds::default()),
+            )
+            .unwrap();
+
+        let err = state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::Mobilization(MobilizationActionIds::new(BTreeMap::from([(
+                    TerritoryId::new(NARROW_SEA),
+                    UnitStacksIds::single(UnitStackIds::carrier(
+                        RED,
+                        TRANSPORT,
+                        UnitStacksIds::single(UnitStackIds::new(RED, INFANTRY, 1)),
+                    )),
+                )]))),
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::NonEmptyCargo);
     }
 
     fn two_land_ruleset() -> Ruleset {

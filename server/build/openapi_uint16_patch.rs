@@ -21,10 +21,6 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
         "std::collections::BTreeMap<String, u16>",
     ),
     ("pub type UnitCountPair = Vec<i64>;", "pub type UnitCountPair = Vec<u16>;"),
-    (
-        "pub type UnitTerritoryCountTriple = Vec<i64>;",
-        "pub type UnitTerritoryCountTriple = Vec<u16>;",
-    ),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
