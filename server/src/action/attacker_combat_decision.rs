@@ -1,6 +1,6 @@
 use crate::combat::BattleSide;
-use crate::dto::turn::AttackOrderIds;
 use crate::ids::TerritoryId;
+use crate::openapi_gen;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitStack, UnitStacks};
 use crate::state::GameState;
@@ -16,11 +16,16 @@ pub enum AttackOrder<'a> {
 }
 
 impl<'a> AttackOrder<'a> {
-    pub fn resolve(ruleset: &'a Ruleset, ids: &AttackOrderIds) -> Result<Self, NextPhaseError> {
-        match ids {
-            AttackOrderIds::Press => Ok(Self::Press),
-            AttackOrderIds::Retreat { territory } => Ok(Self::Retreat(
-                ruleset.territory(*territory).map_err(resolve_catalog_err)?,
+    pub fn resolve(
+        ruleset: &'a Ruleset,
+        order: &openapi_gen::AttackOrder,
+    ) -> Result<Self, NextPhaseError> {
+        match order {
+            openapi_gen::AttackOrder::AttackOrderPress(_) => Ok(Self::Press),
+            openapi_gen::AttackOrder::AttackOrderRetreat(retreat) => Ok(Self::Retreat(
+                ruleset
+                    .territory(TerritoryId::new(retreat.territory))
+                    .map_err(resolve_catalog_err)?,
             )),
         }
     }

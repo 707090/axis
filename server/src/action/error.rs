@@ -65,6 +65,8 @@ pub enum NextPhaseError {
     BadCasualties,
     InvalidSubmerge,
     InvalidRetreat(TerritoryId),
+    /// Malformed OpenAPI wire payload (e.g. non-numeric mobilization territory key).
+    InvalidWire(String),
 }
 
 impl fmt::Display for NextPhaseError {
@@ -155,6 +157,7 @@ impl fmt::Display for NextPhaseError {
             Self::InvalidRetreat(territory) => {
                 write!(f, "invalid retreat destination `{territory}`")
             }
+            Self::InvalidWire(message) => write!(f, "invalid wire action: {message}"),
         }
     }
 }

@@ -9,6 +9,7 @@ pub mod phase;
 pub mod purchase;
 pub mod resolve_combat;
 pub mod submerge;
+pub mod wire;
 
 pub use attacker_combat_decision::AttackOrder;
 pub use error::NextPhaseError;
@@ -16,7 +17,8 @@ pub use mobilization::MobilizationAction;
 pub use phase::{check_battle_order, BattleKind, PendingBattle, TurnPhase};
 pub use purchase::PurchaseAction;
 
-use crate::dto::turn::PhaseActionIds;
+use crate::ids::TerritoryId;
+use crate::openapi_gen;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitMovement, UnitStacks};
 use crate::territory::Territory;
@@ -64,70 +66,94 @@ impl<'a> PhaseAction<'a> {
         }
     }
 
-    /// Resolve wire/history ids into catalog borrows from `ruleset`.
+    /// Resolve an OpenAPI wire action into catalog borrows from `ruleset`.
     ///
     /// This is the trust boundary for action payloads: unknown ids become
     /// [`NextPhaseError::UnknownPower`] / [`UnknownUnit`](NextPhaseError::UnknownUnit) /
     /// [`UnknownTerritory`](NextPhaseError::UnknownTerritory). After a successful resolve,
     /// engine code may treat the returned refs as belonging to `ruleset`.
-    pub fn resolve(ruleset: &'a Ruleset, ids: &PhaseActionIds) -> Result<Self, NextPhaseError> {
-        Ok(match ids {
-            PhaseActionIds::Purchase(action) => {
-                Self::Purchase(PurchaseAction::resolve(ruleset, action)?)
+    pub fn resolve(
+        ruleset: &'a Ruleset,
+        action: &openapi_gen::PhaseAction,
+    ) -> Result<Self, NextPhaseError> {
+        Ok(match action {
+            openapi_gen::PhaseAction::PhaseActionPurchase(action) => {
+                let orders = wire::unit_stacks_ids(&action.orders)?;
+                Self::Purchase(PurchaseAction::resolve(ruleset, &orders)?)
             }
-            PhaseActionIds::CombatMove(movement) => {
-                Self::CombatMove(UnitMovement::resolve(ruleset, movement)?)
+            openapi_gen::PhaseAction::PhaseActionCombatMove(action) => {
+                let movement = wire::combat_move_ids(action);
+                Self::CombatMove(UnitMovement::resolve(ruleset, &movement)?)
             }
-            PhaseActionIds::ResolveCombat { territory } => {
-                Self::ResolveCombat(ruleset.territory(*territory).map_err(resolve_catalog_err)?)
-            }
-            PhaseActionIds::SelectAaaCasualties { stacks } => Self::SelectAaaCasualties(
+            openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => Self::ResolveCombat(
                 ruleset
-                    .resolve_stacks(stacks)
+                    .territory(TerritoryId::new(action.resolve_combat))
                     .map_err(resolve_catalog_err)?,
             ),
-            PhaseActionIds::SelectAttackerSubmerge { stacks } => Self::SelectAttackerSubmerge(
-                ruleset
-                    .resolve_stacks(stacks)
-                    .map_err(resolve_catalog_err)?,
-            ),
-            PhaseActionIds::SelectDefenderSubmerge { stacks } => Self::SelectDefenderSubmerge(
-                ruleset
-                    .resolve_stacks(stacks)
-                    .map_err(resolve_catalog_err)?,
-            ),
-            PhaseActionIds::SelectDefenderFirstStrikeCasualties { stacks } => {
+            openapi_gen::PhaseAction::PhaseActionSelectAaaCasualties(action) => {
+                let stacks = wire::unit_stacks_ids(&action.select_aaa_casualties)?;
+                Self::SelectAaaCasualties(
+                    ruleset
+                        .resolve_stacks(&stacks)
+                        .map_err(resolve_catalog_err)?,
+                )
+            }
+            openapi_gen::PhaseAction::PhaseActionSelectAttackerSubmerge(action) => {
+                let stacks = wire::unit_stacks_ids(&action.select_attacker_submerge)?;
+                Self::SelectAttackerSubmerge(
+                    ruleset
+                        .resolve_stacks(&stacks)
+                        .map_err(resolve_catalog_err)?,
+                )
+            }
+            openapi_gen::PhaseAction::PhaseActionSelectDefenderSubmerge(action) => {
+                let stacks = wire::unit_stacks_ids(&action.select_defender_submerge)?;
+                Self::SelectDefenderSubmerge(
+                    ruleset
+                        .resolve_stacks(&stacks)
+                        .map_err(resolve_catalog_err)?,
+                )
+            }
+            openapi_gen::PhaseAction::PhaseActionSelectDefenderFirstStrikeCasualties(action) => {
+                let stacks = wire::unit_stacks_ids(&action.select_defender_first_strike_casualties)?;
                 Self::SelectDefenderFirstStrikeCasualties(
                     ruleset
-                        .resolve_stacks(stacks)
+                        .resolve_stacks(&stacks)
                         .map_err(resolve_catalog_err)?,
                 )
             }
-            PhaseActionIds::SelectAttackerFirstStrikeCasualties { stacks } => {
+            openapi_gen::PhaseAction::PhaseActionSelectAttackerFirstStrikeCasualties(action) => {
+                let stacks = wire::unit_stacks_ids(&action.select_attacker_first_strike_casualties)?;
                 Self::SelectAttackerFirstStrikeCasualties(
                     ruleset
-                        .resolve_stacks(stacks)
+                        .resolve_stacks(&stacks)
                         .map_err(resolve_catalog_err)?,
                 )
             }
-            PhaseActionIds::SelectDefenderCasualties { stacks } => Self::SelectDefenderCasualties(
-                ruleset
-                    .resolve_stacks(stacks)
-                    .map_err(resolve_catalog_err)?,
-            ),
-            PhaseActionIds::AttackerCombatDecision { casualties, order } => {
+            openapi_gen::PhaseAction::PhaseActionSelectDefenderCasualties(action) => {
+                let stacks = wire::unit_stacks_ids(&action.select_defender_casualties)?;
+                Self::SelectDefenderCasualties(
+                    ruleset
+                        .resolve_stacks(&stacks)
+                        .map_err(resolve_catalog_err)?,
+                )
+            }
+            openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(action) => {
+                let casualties = wire::unit_stacks_ids(&action.casualties)?;
                 Self::AttackerCombatDecision {
                     casualties: ruleset
-                        .resolve_stacks(casualties)
+                        .resolve_stacks(&casualties)
                         .map_err(resolve_catalog_err)?,
-                    order: AttackOrder::resolve(ruleset, order)?,
+                    order: AttackOrder::resolve(ruleset, &action.order)?,
                 }
             }
-            PhaseActionIds::NoncombatMove(movement) => {
-                Self::NoncombatMove(UnitMovement::resolve(ruleset, movement)?)
+            openapi_gen::PhaseAction::PhaseActionNoncombatMove(action) => {
+                let movement = wire::noncombat_move_ids(action);
+                Self::NoncombatMove(UnitMovement::resolve(ruleset, &movement)?)
             }
-            PhaseActionIds::Mobilization(action) => {
-                Self::Mobilization(MobilizationAction::resolve(ruleset, action)?)
+            openapi_gen::PhaseAction::PhaseActionMobilization(action) => {
+                let placements = wire::placed_stacks_ids(action)?;
+                Self::Mobilization(MobilizationAction::resolve(ruleset, &placements)?)
             }
         })
     }

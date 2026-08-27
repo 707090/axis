@@ -1,18 +1,11 @@
-//! Convert between generated OpenAPI models and engine types.
+//! Convert live engine types to generated OpenAPI models.
 //!
-//! [`PhaseAction`] conversions map OpenAPI ↔ wire DTOs. [`GameState`] encoding
-//! maps live borrowed state + ruleset → OpenAPI (no intermediate snapshot DTO).
+//! Encoding maps borrowed [`GameState`] + ruleset → OpenAPI (no intermediate snapshot DTO).
 
 use std::collections::BTreeMap;
 
 use crate::action::{BattleKind, PendingBattle, TurnPhase};
 use crate::combat::{ActiveBattle, CombatHits};
-use crate::dto::stack::{
-    AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitMoveIds,
-    UnitMovementIds, UnitStackIds, UnitStacksIds,
-};
-use crate::dto::turn::{AttackOrderIds, MobilizationActionIds, PhaseActionIds, PurchaseActionIds};
-use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::openapi_gen;
 use crate::ruleset::Ruleset;
 use crate::stack::{
@@ -38,318 +31,6 @@ impl std::fmt::Display for ConvertError {
 }
 
 impl std::error::Error for ConvertError {}
-
-fn territory_id(value: openapi_gen::TerritoryId) -> TerritoryId {
-    TerritoryId::new(value)
-}
-
-fn unit_id(value: openapi_gen::UnitId) -> UnitId {
-    UnitId::new(value)
-}
-
-fn power_id(value: openapi_gen::PowerId) -> PowerId {
-    PowerId::new(value)
-}
-
-fn generic_stack_ids(stack: &openapi_gen::GenericStack) -> GenericStackIds {
-    GenericStackIds {
-        power: power_id(stack.power),
-        unit: unit_id(stack.unit),
-        count: stack.count,
-        moved: stack.moved.unwrap_or(false),
-    }
-}
-
-fn unit_stack_ids(stack: &openapi_gen::UnitStack) -> Result<UnitStackIds, ConvertError> {
-    Ok(match stack {
-        openapi_gen::UnitStack::UnitStackGeneric(stack) => UnitStackIds::Generic(GenericStackIds {
-            power: power_id(stack.power),
-            unit: unit_id(stack.unit),
-            count: stack.count,
-            moved: stack.moved.unwrap_or(false),
-        }),
-        openapi_gen::UnitStack::UnitStackCarrier(stack) => UnitStackIds::Carrier(CarrierStackIds {
-            power: power_id(stack.power),
-            unit: unit_id(stack.unit),
-            cargo: unit_stacks_ids(&stack.cargo)?,
-            moved: stack.moved.unwrap_or(false),
-        }),
-        openapi_gen::UnitStack::UnitStackAircraft(stack) => {
-            UnitStackIds::Aircraft(AircraftStackIds {
-                stack: generic_stack_ids(&stack.stack),
-                fuel: stack.fuel,
-            })
-        }
-    })
-}
-
-fn unit_stacks_ids(stacks: &openapi_gen::UnitStacks) -> Result<UnitStacksIds, ConvertError> {
-    let mut out = Vec::with_capacity(stacks.len());
-    for stack in stacks {
-        out.push(unit_stack_ids(stack)?);
-    }
-    Ok(UnitStacksIds::from_vec(out))
-}
-
-fn unit_move_ids(mv: &openapi_gen::UnitMove) -> UnitMoveIds {
-    UnitMoveIds {
-        path: mv.path.iter().copied().map(territory_id).collect(),
-        unit: unit_id(mv.unit),
-        count: mv.count,
-    }
-}
-
-fn unit_movement_ids(movement: &openapi_gen::UnitMovement) -> UnitMovementIds {
-    UnitMovementIds {
-        moves: movement.moves.iter().map(unit_move_ids).collect(),
-    }
-}
-
-fn attack_order_ids(order: &openapi_gen::AttackOrder) -> AttackOrderIds {
-    match order {
-        openapi_gen::AttackOrder::AttackOrderPress(_) => AttackOrderIds::Press,
-        openapi_gen::AttackOrder::AttackOrderRetreat(retreat) => AttackOrderIds::Retreat {
-            territory: territory_id(retreat.territory),
-        },
-    }
-}
-
-fn purchase_action_ids(
-    action: &openapi_gen::PhaseActionPurchase,
-) -> Result<PurchaseActionIds, ConvertError> {
-    Ok(PurchaseActionIds {
-        orders: unit_stacks_ids(&action.orders)?,
-    })
-}
-
-fn mobilization_action_ids(
-    action: &openapi_gen::PhaseActionMobilization,
-) -> Result<MobilizationActionIds, ConvertError> {
-    let mut placements = PlacedUnitStacksIds::new();
-    for (key, stacks) in &action.placements.additional_properties {
-        let territory = key.parse::<u16>().map_err(|_| {
-            ConvertError::new(format!(
-                "invalid territory id key `{key}` in mobilization placements"
-            ))
-        })?;
-        placements.insert(territory_id(territory), unit_stacks_ids(stacks)?);
-    }
-    Ok(MobilizationActionIds { placements })
-}
-
-fn combat_move_ids(action: &openapi_gen::PhaseActionCombatMove) -> UnitMovementIds {
-    unit_movement_ids(&openapi_gen::UnitMovement {
-        moves: action.moves.clone(),
-    })
-}
-
-fn noncombat_move_ids(action: &openapi_gen::PhaseActionNoncombatMove) -> UnitMovementIds {
-    unit_movement_ids(&openapi_gen::UnitMovement {
-        moves: action.moves.clone(),
-    })
-}
-
-impl TryFrom<&openapi_gen::PhaseAction> for PhaseActionIds {
-    type Error = ConvertError;
-
-    fn try_from(action: &openapi_gen::PhaseAction) -> Result<Self, Self::Error> {
-        Ok(match action {
-            openapi_gen::PhaseAction::PhaseActionPurchase(action) => {
-                Self::Purchase(purchase_action_ids(action)?)
-            }
-            openapi_gen::PhaseAction::PhaseActionCombatMove(action) => {
-                Self::CombatMove(combat_move_ids(action))
-            }
-            openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => Self::ResolveCombat {
-                territory: territory_id(action.resolve_combat),
-            },
-            openapi_gen::PhaseAction::PhaseActionSelectAaaCasualties(action) => {
-                Self::SelectAaaCasualties {
-                    stacks: unit_stacks_ids(&action.select_aaa_casualties)?,
-                }
-            }
-            openapi_gen::PhaseAction::PhaseActionSelectAttackerSubmerge(action) => {
-                Self::SelectAttackerSubmerge {
-                    stacks: unit_stacks_ids(&action.select_attacker_submerge)?,
-                }
-            }
-            openapi_gen::PhaseAction::PhaseActionSelectDefenderSubmerge(action) => {
-                Self::SelectDefenderSubmerge {
-                    stacks: unit_stacks_ids(&action.select_defender_submerge)?,
-                }
-            }
-            openapi_gen::PhaseAction::PhaseActionSelectDefenderFirstStrikeCasualties(action) => {
-                Self::SelectDefenderFirstStrikeCasualties {
-                    stacks: unit_stacks_ids(&action.select_defender_first_strike_casualties)?,
-                }
-            }
-            openapi_gen::PhaseAction::PhaseActionSelectAttackerFirstStrikeCasualties(action) => {
-                Self::SelectAttackerFirstStrikeCasualties {
-                    stacks: unit_stacks_ids(&action.select_attacker_first_strike_casualties)?,
-                }
-            }
-            openapi_gen::PhaseAction::PhaseActionSelectDefenderCasualties(action) => {
-                Self::SelectDefenderCasualties {
-                    stacks: unit_stacks_ids(&action.select_defender_casualties)?,
-                }
-            }
-            openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(action) => {
-                Self::AttackerCombatDecision {
-                    casualties: unit_stacks_ids(&action.casualties)?,
-                    order: attack_order_ids(&action.order),
-                }
-            }
-            openapi_gen::PhaseAction::PhaseActionNoncombatMove(action) => {
-                Self::NoncombatMove(noncombat_move_ids(action))
-            }
-            openapi_gen::PhaseAction::PhaseActionMobilization(action) => {
-                Self::Mobilization(mobilization_action_ids(action)?)
-            }
-        })
-    }
-}
-
-pub fn phase_action_to_engine(
-    action: &openapi_gen::PhaseAction,
-) -> Result<PhaseActionIds, ConvertError> {
-    PhaseActionIds::try_from(action)
-}
-
-fn unit_move_openapi(mv: &UnitMoveIds) -> openapi_gen::UnitMove {
-    openapi_gen::UnitMove {
-        path: mv.path.iter().map(|t| t.get()).collect(),
-        unit: mv.unit.get(),
-        count: mv.count,
-    }
-}
-
-fn unit_movement_openapi(movement: &UnitMovementIds) -> openapi_gen::UnitMovement {
-    openapi_gen::UnitMovement {
-        moves: movement.moves.iter().map(unit_move_openapi).collect(),
-    }
-}
-
-fn attack_order_openapi(order: &AttackOrderIds) -> openapi_gen::AttackOrder {
-    match order {
-        AttackOrderIds::Press => {
-            openapi_gen::AttackOrder::AttackOrderPress(openapi_gen::AttackOrderPress {})
-        }
-        AttackOrderIds::Retreat { territory } => {
-            openapi_gen::AttackOrder::AttackOrderRetreat(openapi_gen::AttackOrderRetreat {
-                territory: territory.get(),
-            })
-        }
-    }
-}
-
-fn purchase_action_openapi(action: &PurchaseActionIds) -> openapi_gen::PhaseActionPurchase {
-    openapi_gen::PhaseActionPurchase {
-        orders: Box::new(unit_stacks_openapi(&action.orders)),
-    }
-}
-
-fn mobilization_action_openapi(
-    action: &MobilizationActionIds,
-) -> openapi_gen::PhaseActionMobilization {
-    let mut additional_properties = BTreeMap::new();
-    for (territory, stacks) in &action.placements {
-        additional_properties.insert(
-            territory.get().to_string(),
-            Box::new(unit_stacks_openapi(stacks)),
-        );
-    }
-    openapi_gen::PhaseActionMobilization {
-        placements: openapi_gen::MobilizationActionPlacements {
-            additional_properties,
-        },
-    }
-}
-
-impl From<&PhaseActionIds> for openapi_gen::PhaseAction {
-    fn from(action: &PhaseActionIds) -> Self {
-        match action {
-            PhaseActionIds::Purchase(action) => {
-                Self::PhaseActionPurchase(purchase_action_openapi(action))
-            }
-            PhaseActionIds::CombatMove(movement) => {
-                let openapi = unit_movement_openapi(movement);
-                Self::PhaseActionCombatMove(openapi_gen::PhaseActionCombatMove {
-                    moves: openapi.moves,
-                })
-            }
-            PhaseActionIds::ResolveCombat { territory } => {
-                Self::PhaseActionResolveCombat(openapi_gen::PhaseActionResolveCombat {
-                    resolve_combat: territory.get(),
-                })
-            }
-            PhaseActionIds::SelectAaaCasualties { stacks } => {
-                Self::PhaseActionSelectAaaCasualties(openapi_gen::PhaseActionSelectAaaCasualties {
-                    select_aaa_casualties: Box::new(unit_stacks_openapi(stacks)),
-                })
-            }
-            PhaseActionIds::SelectAttackerSubmerge { stacks } => {
-                Self::PhaseActionSelectAttackerSubmerge(
-                    openapi_gen::PhaseActionSelectAttackerSubmerge {
-                        select_attacker_submerge: Box::new(unit_stacks_openapi(stacks)),
-                    },
-                )
-            }
-            PhaseActionIds::SelectDefenderSubmerge { stacks } => {
-                Self::PhaseActionSelectDefenderSubmerge(
-                    openapi_gen::PhaseActionSelectDefenderSubmerge {
-                        select_defender_submerge: Box::new(unit_stacks_openapi(stacks)),
-                    },
-                )
-            }
-            PhaseActionIds::SelectDefenderFirstStrikeCasualties { stacks } => {
-                Self::PhaseActionSelectDefenderFirstStrikeCasualties(
-                    openapi_gen::PhaseActionSelectDefenderFirstStrikeCasualties {
-                        select_defender_first_strike_casualties: Box::new(unit_stacks_openapi(
-                            stacks,
-                        )),
-                    },
-                )
-            }
-            PhaseActionIds::SelectAttackerFirstStrikeCasualties { stacks } => {
-                Self::PhaseActionSelectAttackerFirstStrikeCasualties(
-                    openapi_gen::PhaseActionSelectAttackerFirstStrikeCasualties {
-                        select_attacker_first_strike_casualties: Box::new(unit_stacks_openapi(
-                            stacks,
-                        )),
-                    },
-                )
-            }
-            PhaseActionIds::SelectDefenderCasualties { stacks } => {
-                Self::PhaseActionSelectDefenderCasualties(
-                    openapi_gen::PhaseActionSelectDefenderCasualties {
-                        select_defender_casualties: Box::new(unit_stacks_openapi(stacks)),
-                    },
-                )
-            }
-            PhaseActionIds::AttackerCombatDecision { casualties, order } => {
-                Self::PhaseActionAttackerCombatDecision(
-                    openapi_gen::PhaseActionAttackerCombatDecision {
-                        casualties: Box::new(unit_stacks_openapi(casualties)),
-                        order: attack_order_openapi(order),
-                    },
-                )
-            }
-            PhaseActionIds::NoncombatMove(movement) => {
-                let openapi = unit_movement_openapi(movement);
-                Self::PhaseActionNoncombatMove(openapi_gen::PhaseActionNoncombatMove {
-                    moves: openapi.moves,
-                })
-            }
-            PhaseActionIds::Mobilization(action) => {
-                Self::PhaseActionMobilization(mobilization_action_openapi(action))
-            }
-        }
-    }
-}
-
-pub fn phase_action_from_engine(action: &PhaseActionIds) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::from(action)
-}
 
 fn turn_phase_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
     match phase {
@@ -401,49 +82,6 @@ fn combat_hits_openapi(hits: &CombatHits) -> openapi_gen::CombatHits {
             additional_properties,
         },
     }
-}
-
-fn generic_stack_openapi(stack: &GenericStackIds) -> openapi_gen::GenericStack {
-    openapi_gen::GenericStack {
-        power: stack.power.get(),
-        unit: stack.unit.get(),
-        count: stack.count,
-        moved: Some(stack.moved),
-    }
-}
-
-fn unit_stack_openapi(stack: &UnitStackIds) -> openapi_gen::UnitStack {
-    match stack {
-        UnitStackIds::Generic(stack) => {
-            openapi_gen::UnitStack::UnitStackGeneric(openapi_gen::UnitStackGeneric {
-                power: stack.power.get(),
-                unit: stack.unit.get(),
-                count: stack.count,
-                moved: Some(stack.moved),
-            })
-        }
-        UnitStackIds::Carrier(stack) => {
-            openapi_gen::UnitStack::UnitStackCarrier(Box::new(openapi_gen::UnitStackCarrier {
-                power: stack.power.get(),
-                unit: stack.unit.get(),
-                cargo: Box::new(unit_stacks_openapi(&stack.cargo)),
-                moved: Some(stack.moved),
-            }))
-        }
-        UnitStackIds::Aircraft(stack) => {
-            openapi_gen::UnitStack::UnitStackAircraft(openapi_gen::UnitStackAircraft {
-                stack: generic_stack_openapi(&stack.stack),
-                fuel: stack.fuel,
-            })
-        }
-    }
-}
-
-fn unit_stacks_openapi(stacks: &UnitStacksIds) -> openapi_gen::UnitStacks {
-    stacks
-        .iter()
-        .map(|stack| Box::new(unit_stack_openapi(stack)))
-        .collect()
 }
 
 fn borrowed_generic_stack_openapi(
@@ -576,48 +214,14 @@ pub fn game_response(
         id,
         state: game_state_to_openapi(session.ruleset, &session.state)?,
         history_len: u64::try_from(session.history.len())
-            .map_err(|_| ConvertError("history_len exceeds u64".into()))?,
+            .map_err(|_| ConvertError::new("history_len exceeds u64"))?,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dto::turn::AttackOrderIds;
-
-    #[test]
-    fn purchase_converts_explicitly() {
-        let engine =
-            PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::from_vec(vec![
-                UnitStackIds::new(0u16, 0u16, 2),
-                UnitStackIds::new(0u16, 3u16, 1),
-            ])));
-        let openapi = openapi_gen::PhaseAction::from(&engine);
-        let back = PhaseActionIds::try_from(&openapi).unwrap();
-        assert_eq!(back, engine);
-    }
-
-    #[test]
-    fn retreat_decision_converts_explicitly() {
-        let openapi = openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(
-            openapi_gen::PhaseActionAttackerCombatDecision {
-                casualties: Box::new(Vec::new()),
-                order: openapi_gen::AttackOrder::AttackOrderRetreat(
-                    openapi_gen::AttackOrderRetreat { territory: 4 },
-                ),
-            },
-        );
-        let engine = PhaseActionIds::try_from(&openapi).unwrap();
-        assert_eq!(
-            engine,
-            PhaseActionIds::AttackerCombatDecision {
-                casualties: UnitStacksIds::new(),
-                order: AttackOrderIds::Retreat {
-                    territory: TerritoryId::new(4),
-                },
-            }
-        );
-    }
+    use crate::dto::stack::{UnitStackIds, UnitStacksIds};
 
     #[test]
     fn game_state_converts_control_and_stacks_explicitly() {
@@ -637,5 +241,16 @@ mod tests {
         assert_eq!(openapi.phase, openapi_gen::TurnPhase::CombatMove);
         assert!(openapi.active_battle.is_none());
         assert!(!openapi.stacks.additional_properties.is_empty());
+    }
+
+    #[test]
+    fn pending_purchases_encode() {
+        let ruleset = Ruleset::example_tiny();
+        let mut state = GameState::from_ruleset_with_seed(&ruleset, 1);
+        state.pending_purchases = ruleset
+            .resolve_stacks(&UnitStacksIds::single(UnitStackIds::new(0u16, 0u16, 2)))
+            .unwrap();
+        let openapi = game_state_to_openapi(&ruleset, &state).unwrap();
+        assert_eq!(openapi.pending_purchases.len(), 1);
     }
 }

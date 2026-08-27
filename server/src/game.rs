@@ -1,5 +1,4 @@
 use crate::action::{NextPhaseError, PhaseAction};
-use crate::dto::turn::PhaseActionIds;
 use crate::openapi_gen;
 use crate::ruleset::Ruleset;
 use crate::state::GameState;
@@ -11,10 +10,10 @@ use crate::state::GameState;
 /// that borrow.
 ///
 /// History stores OpenAPI wire actions ([`openapi_gen::PhaseAction`]). Prefer
-/// [`Session::play_ids`] for the typical flow (resolve DTO ids, play, append wire form).
+/// [`Session::play_wire`] for the typical flow (resolve, play, append wire form).
 /// Manual flow:
-/// 1. Decode wire [`openapi_gen::PhaseAction`] (or build [`PhaseActionIds`]).
-/// 2. Convert to [`PhaseActionIds`] if needed, then [`PhaseAction::resolve`].
+/// 1. Decode wire [`openapi_gen::PhaseAction`].
+/// 2. [`PhaseAction::resolve`] against the session ruleset.
 /// 3. [`Session::play`] the resolved action.
 /// 4. On success, push the OpenAPI wire action onto [`Session::history`].
 #[derive(Clone, Debug)]
@@ -43,31 +42,18 @@ impl<'a> Session<'a> {
         self.state.next_phase(self.ruleset, action)
     }
 
-    /// Resolve wire ids, apply the action, and append the OpenAPI form to history on success.
-    pub fn play_ids(&mut self, ids: PhaseActionIds) -> Result<(), NextPhaseError> {
-        let wire = openapi_gen::PhaseAction::from(&ids);
-        self.play_recording(ids, wire)
-    }
-
-    /// Resolve ids, apply the action, and append the provided OpenAPI wire action on success.
-    ///
-    /// Prefer this at the HTTP edge so history keeps the client payload rather than a
-    /// DTO→OpenAPI round-trip.
-    pub fn play_recording(
-        &mut self,
-        ids: PhaseActionIds,
-        wire: openapi_gen::PhaseAction,
-    ) -> Result<(), NextPhaseError> {
-        let action = PhaseAction::resolve(self.ruleset, &ids)?;
+    /// Resolve a wire action, apply it, and append the wire payload to history on success.
+    pub fn play_wire(&mut self, wire: openapi_gen::PhaseAction) -> Result<(), NextPhaseError> {
+        let action = PhaseAction::resolve(self.ruleset, &wire)?;
         self.play(action)?;
         self.history.push(wire);
         Ok(())
     }
 
-    /// Rebuild a session by replaying wire/history ids from a fresh ruleset setup.
+    /// Rebuild a session by replaying OpenAPI wire history from a fresh ruleset setup.
     pub fn replay(
         ruleset: &'a Ruleset,
-        history: impl IntoIterator<Item = PhaseActionIds>,
+        history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
     ) -> Result<Self, NextPhaseError> {
         Self::replay_with_seed(ruleset, 0, history)
     }
@@ -75,15 +61,15 @@ impl<'a> Session<'a> {
     pub fn replay_with_seed(
         ruleset: &'a Ruleset,
         rng_seed: u64,
-        history: impl IntoIterator<Item = PhaseActionIds>,
+        history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
     ) -> Result<Self, NextPhaseError> {
-        let history: Vec<PhaseActionIds> = history.into_iter().collect();
+        let history: Vec<openapi_gen::PhaseAction> = history.into_iter().collect();
         let mut session = Self::with_seed(ruleset, rng_seed);
         for entry in &history {
             let action = PhaseAction::resolve(ruleset, entry)?;
             session.play(action)?;
         }
-        session.history = history.iter().map(openapi_gen::PhaseAction::from).collect();
+        session.history = history;
         Ok(session)
     }
 }
@@ -92,10 +78,11 @@ impl<'a> Session<'a> {
 mod tests {
     use super::*;
     use crate::action::TurnPhase;
-    use crate::api_convert::phase_action_to_engine;
-    use crate::dto::stack::{UnitMovementIds, UnitStackIds, UnitStacksIds};
-    use crate::dto::turn::{MobilizationActionIds, PhaseActionIds, PurchaseActionIds};
+    use crate::dto::stack::{UnitStackIds, UnitStacksIds};
     use crate::ids::TerritoryId;
+    use crate::test_support::{
+        empty_combat_move, empty_noncombat_move, mobilization, purchase,
+    };
     use std::collections::BTreeMap;
 
     const RED: u16 = 0;
@@ -103,29 +90,16 @@ mod tests {
     const INFANTRY: u16 = 0;
     const EASTLAND: u16 = 0;
 
-    fn red_full_turn() -> Vec<PhaseActionIds> {
+    fn red_full_turn() -> Vec<openapi_gen::PhaseAction> {
         vec![
-            PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::single(
-                UnitStackIds::new(RED, INFANTRY, 2),
-            ))),
-            PhaseActionIds::CombatMove(UnitMovementIds::default()),
-            PhaseActionIds::NoncombatMove(UnitMovementIds::default()),
-            PhaseActionIds::Mobilization(MobilizationActionIds::new(BTreeMap::from([(
+            purchase(UnitStacksIds::single(UnitStackIds::new(RED, INFANTRY, 2))),
+            empty_combat_move(),
+            empty_noncombat_move(),
+            mobilization(BTreeMap::from([(
                 TerritoryId::new(EASTLAND),
                 UnitStacksIds::single(UnitStackIds::new(RED, INFANTRY, 2)),
-            )]))),
+            )])),
         ]
-    }
-
-    fn play_recorded(session: &mut Session<'_>, ids: PhaseActionIds) -> Result<(), NextPhaseError> {
-        session.play_ids(ids)
-    }
-
-    fn history_as_ids(history: &[openapi_gen::PhaseAction]) -> Vec<PhaseActionIds> {
-        history
-            .iter()
-            .map(|action| phase_action_to_engine(action).expect("history converts to ids"))
-            .collect()
     }
 
     #[test]
@@ -135,7 +109,7 @@ mod tests {
         assert!(session.history.is_empty());
 
         for action in red_full_turn() {
-            play_recorded(&mut session, action).unwrap();
+            session.play_wire(action).unwrap();
         }
 
         assert_eq!(session.history.len(), 4);
@@ -147,8 +121,7 @@ mod tests {
     fn failed_play_does_not_append() {
         let ruleset = Ruleset::example_tiny();
         let mut session = Session::new(&ruleset);
-        let ids = PhaseActionIds::CombatMove(UnitMovementIds::default());
-        let err = play_recorded(&mut session, ids).unwrap_err();
+        let err = session.play_wire(empty_combat_move()).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {
@@ -171,14 +144,11 @@ mod tests {
         let ruleset = Ruleset::example_tiny();
         let mut live = Session::new(&ruleset);
         for action in red_full_turn() {
-            play_recorded(&mut live, action).unwrap();
+            live.play_wire(action).unwrap();
         }
 
-        let rebuilt = Session::replay(&ruleset, history_as_ids(&live.history)).unwrap();
+        let rebuilt = Session::replay(&ruleset, live.history.clone()).unwrap();
         assert_eq!(rebuilt.state, live.state);
-        assert_eq!(
-            history_as_ids(&rebuilt.history),
-            history_as_ids(&live.history)
-        );
+        assert_eq!(rebuilt.history.len(), live.history.len());
     }
 }

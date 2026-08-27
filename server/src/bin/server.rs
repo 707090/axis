@@ -103,20 +103,11 @@ impl GamesApi for ApiState {
             Err(body) => return PlayActionResponse::NotFound(body),
         };
 
-        let action = match api_convert::phase_action_to_engine(&body) {
-            Ok(action) => action,
-            Err(err) => {
-                return PlayActionResponse::BadRequest(ErrorBody {
-                    error: err.to_string(),
-                });
-            }
-        };
-
         let mut games = self.inner.games.write().await;
         let Some(session) = games.get_mut(&id) else {
             return PlayActionResponse::NotFound(not_found());
         };
-        if let Err(err) = session.play_recording(action, body) {
+        if let Err(err) = session.play_wire(body) {
             return PlayActionResponse::BadRequest(ErrorBody {
                 error: err.to_string(),
             });

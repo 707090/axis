@@ -1,8 +1,10 @@
 use std::path::PathBuf;
 
+use axis::test_support::{
+    empty_combat_move, empty_noncombat_move, mobilization, purchase,
+};
 use axis::{
-    MobilizationActionIds, PhaseActionIds, PurchaseActionIds, Ruleset, Session, Territory,
-    TerritoryId, UnitMovementIds, UnitId, UnitStackIds, UnitStacksIds,
+    Ruleset, Session, Territory, TerritoryId, UnitId, UnitStackIds, UnitStacksIds,
 };
 use std::collections::BTreeMap;
 
@@ -47,9 +49,11 @@ fn main() {
         .expect("Russia territory");
 
     session
-        .play_ids(PhaseActionIds::Purchase(PurchaseActionIds::new(
-            UnitStacksIds::single(UnitStackIds::new(0u16, UnitId::new(INFANTRY), 2)),
-        )))
+        .play_wire(purchase(UnitStacksIds::single(UnitStackIds::new(
+            0u16,
+            UnitId::new(INFANTRY),
+            2,
+        ))))
         .expect("purchase");
     println!(
         "After purchase: phase={:?} IPC={} pending={:?} history={}",
@@ -59,21 +63,17 @@ fn main() {
         session.history.len()
     );
 
-    session
-        .play_ids(PhaseActionIds::CombatMove(UnitMovementIds::default()))
-        .expect("combat move");
+    session.play_wire(empty_combat_move()).expect("combat move");
 
     session
-        .play_ids(PhaseActionIds::NoncombatMove(UnitMovementIds::default()))
+        .play_wire(empty_noncombat_move())
         .expect("noncombat move");
 
     session
-        .play_ids(PhaseActionIds::Mobilization(MobilizationActionIds::new(
-            BTreeMap::from([(
-                TerritoryId::new(russia.get()),
-                UnitStacksIds::single(UnitStackIds::new(0u16, UnitId::new(INFANTRY), 2)),
-            )]),
-        )))
+        .play_wire(mobilization(BTreeMap::from([(
+            TerritoryId::new(russia.get()),
+            UnitStacksIds::single(UnitStackIds::new(0u16, UnitId::new(INFANTRY), 2)),
+        )])))
         .expect("mobilization");
 
     println!(

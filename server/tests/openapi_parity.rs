@@ -1,55 +1,60 @@
-//! OpenAPI ↔ engine wire conversion checks.
+//! OpenAPI wire action resolve and GameState encoding checks.
 
-use axis::api_convert::{
-    game_state_to_openapi, phase_action_from_engine, phase_action_to_engine,
+use axis::api_convert::game_state_to_openapi;
+use axis::openapi_gen;
+use axis::test_support::{
+    combat_move, mobilization, press, purchase, resolve_combat, retreat, select_aaa_casualties,
 };
 use axis::{
-    AttackOrderIds, GameState, MobilizationActionIds, PhaseActionIds, PurchaseActionIds, Ruleset,
-    TerritoryId, TurnPhase, UnitId, UnitMovementIds, UnitStackIds, UnitStacksIds,
+    GameState, PhaseAction, Ruleset, TerritoryId, TurnPhase, UnitId, UnitMovementIds, UnitStackIds,
+    UnitStacksIds,
 };
 use std::collections::BTreeMap;
 
 #[test]
-fn purchase_action_round_trips_explicitly() {
-    let engine = PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::from_vec(vec![
+fn purchase_action_resolves() {
+    let ruleset = Ruleset::example_tiny();
+    let wire = purchase(UnitStacksIds::from_vec(vec![
         UnitStackIds::new(0u16, 0u16, 2),
-        UnitStackIds::new(0u16, 3u16, 1),
-    ])));
-    let openapi = phase_action_from_engine(&engine);
-    let back = phase_action_to_engine(&openapi).unwrap();
-    assert_eq!(back, engine);
+        UnitStackIds::new(0u16, 1u16, 1),
+    ]));
+    let action = PhaseAction::resolve(&ruleset, &wire).unwrap();
+    assert!(matches!(action, PhaseAction::Purchase(_)));
 }
 
 #[test]
-fn combat_and_decision_actions_round_trip_explicitly() {
+fn combat_and_decision_actions_resolve() {
+    let ruleset = Ruleset::example_tiny();
     let cases = [
-        PhaseActionIds::ResolveCombat {
-            territory: TerritoryId::new(12),
-        },
-        PhaseActionIds::SelectAaaCasualties {
-            stacks: UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 2)),
-        },
-        PhaseActionIds::AttackerCombatDecision {
-            casualties: UnitStacksIds::new(),
-            order: AttackOrderIds::Press,
-        },
-        PhaseActionIds::AttackerCombatDecision {
-            casualties: UnitStacksIds::new(),
-            order: AttackOrderIds::Retreat {
-                territory: TerritoryId::new(4),
+        resolve_combat(TerritoryId::new(0)),
+        select_aaa_casualties(UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 2))),
+        press(UnitStacksIds::new()),
+        retreat(UnitStacksIds::new(), TerritoryId::new(1)),
+        combat_move(UnitMovementIds::default()),
+        mobilization(BTreeMap::from([(
+            TerritoryId::new(0),
+            UnitStacksIds::single(UnitStackIds::new(0u16, UnitId::new(0), 2)),
+        )])),
+    ];
+    for wire in cases {
+        PhaseAction::resolve(&ruleset, &wire).expect("wire resolves");
+    }
+}
+
+#[test]
+fn invalid_mobilization_territory_key_is_rejected() {
+    let ruleset = Ruleset::example_tiny();
+    let mut additional_properties = BTreeMap::new();
+    additional_properties.insert("not-a-number".to_string(), Box::new(Vec::new()));
+    let wire = openapi_gen::PhaseAction::PhaseActionMobilization(
+        openapi_gen::PhaseActionMobilization {
+            placements: openapi_gen::MobilizationActionPlacements {
+                additional_properties,
             },
         },
-        PhaseActionIds::CombatMove(UnitMovementIds::default()),
-        PhaseActionIds::Mobilization(MobilizationActionIds::new(BTreeMap::from([(
-            TerritoryId::new(135),
-            UnitStacksIds::single(UnitStackIds::new(0u16, UnitId::new(0), 2)),
-        )]))),
-    ];
-    for engine in cases {
-        let openapi = phase_action_from_engine(&engine);
-        let back = phase_action_to_engine(&openapi).unwrap();
-        assert_eq!(back, engine);
-    }
+    );
+    let err = PhaseAction::resolve(&ruleset, &wire).unwrap_err();
+    assert!(matches!(err, axis::NextPhaseError::InvalidWire(_)));
 }
 
 #[test]

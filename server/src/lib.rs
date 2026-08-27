@@ -7,6 +7,7 @@ pub mod openapi_gen;
 pub mod random;
 pub mod stack;
 pub mod state;
+pub mod test_support;
 
 pub use dto::ruleset;
 pub use dto::{board, ids, power, territory, unit};
@@ -18,9 +19,8 @@ pub use action::{
 pub use board::Board;
 pub use combat::{ActiveBattle, CombatHits};
 pub use dto::{
-    AircraftStackIds, AttackOrderIds, CarrierStackIds, GenericStackIds, MobilizationActionIds,
-    PhaseActionIds, PlacedUnitStacksIds, PurchaseActionIds, UnitMoveIds, UnitMovementIds,
-    UnitStackIds, UnitStacksIds,
+    AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitMoveIds,
+    UnitMovementIds, UnitStackIds, UnitStacksIds,
 };
 pub use game::Session;
 pub use ids::{AllianceId, PowerId, TerritoryId, UnitId};

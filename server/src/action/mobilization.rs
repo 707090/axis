@@ -1,4 +1,4 @@
-use crate::dto::turn::MobilizationActionIds;
+use crate::dto::stack::PlacedUnitStacksIds;
 use crate::ruleset::Ruleset;
 use crate::stack::{PlacedUnitStacks, UnitStacks};
 use crate::state::GameState;
@@ -19,11 +19,11 @@ impl<'a> MobilizationAction<'a> {
 
     pub fn resolve(
         ruleset: &'a Ruleset,
-        ids: &MobilizationActionIds,
+        placements: &PlacedUnitStacksIds,
     ) -> Result<Self, NextPhaseError> {
         Ok(Self {
             placements: ruleset
-                .resolve_placed_stacks(&ids.placements)
+                .resolve_placed_stacks(placements)
                 .map_err(resolve_catalog_err)?,
         })
     }
