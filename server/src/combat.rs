@@ -1,13 +1,11 @@
 use std::collections::BTreeMap;
 
+use crate::action::NextPhaseError;
 use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::power::Power;
 use crate::ruleset::Ruleset;
-use crate::stack::{
-    from_power, not_in_alliance_with, with_ability, UnitStack, UnitStacks,
-};
-use crate::action::NextPhaseError;
-use crate::unit::{HitConstraint, UnitAbility, Unit, UnitDomain};
+use crate::stack::{from_power, not_in_alliance_with, with_ability, UnitStack, UnitStacks};
+use crate::unit::{HitConstraint, Unit, UnitAbility, UnitDomain};
 
 use crate::random::roll_hits;
 
@@ -88,47 +86,54 @@ pub fn eligible_submerge<'a>(
     attacker: &Power,
     side: BattleSide,
 ) -> UnitStacks<'a> {
-    if side.enemy().stacks_for_side(stacks, attacker).any(|s| with_ability(UnitAbility::AntiSubmarine)(s)) {
+    if side
+        .enemy()
+        .stacks_for_side(stacks, attacker)
+        .any(|s| with_ability(UnitAbility::AntiSubmarine)(s))
+    {
         return UnitStacks::new();
     }
-    UnitStacks::from_vec(side.stacks_for_side(stacks, attacker).filter(|s| with_ability(UnitAbility::Submersible)(s)).cloned().collect())
+    UnitStacks::from_vec(
+        side.stacks_for_side(stacks, attacker)
+            .filter(|s| with_ability(UnitAbility::Submersible)(s))
+            .cloned()
+            .collect(),
+    )
 }
 
 /// True when defending AAA can fire: before round-1 combat, AAA present, and attacking air present.
-pub fn aaa_can_fire<'a>(
-    stacks: &[UnitStack<'a>],
-    attacker: &Power,
-    round: u16,
-) -> bool {
-    round == 1 &&
-    stacks
-        .iter()
-        .filter(|s| not_in_alliance_with(attacker)(s))
-        .filter(|s| with_ability(UnitAbility::AntiAircraft)(s)).next().is_some() && 
-    stacks
-        .iter()
-        .filter(|s| from_power(attacker)(s))
-        .filter(|s| s.unit().domain == UnitDomain::Air).next().is_some()
+pub fn aaa_can_fire<'a>(stacks: &[UnitStack<'a>], attacker: &Power, round: u16) -> bool {
+    round == 1
+        && stacks
+            .iter()
+            .filter(|s| not_in_alliance_with(attacker)(s))
+            .filter(|s| with_ability(UnitAbility::AntiAircraft)(s))
+            .next()
+            .is_some()
+        && stacks
+            .iter()
+            .filter(|s| from_power(attacker)(s))
+            .filter(|s| s.unit().domain == UnitDomain::Air)
+            .next()
+            .is_some()
 }
 
 /// AAA opening fire: each gun rolls up to 3 dice, total dice capped by attacking air.
 ///
 /// Hits are recorded as defender hits (against the attacker) and must be assigned to air units.
-pub fn roll_aaa<'a>(
-    stacks: &[UnitStack<'a>],
-    seed: &mut u64,
-    attacker: &Power,
-) -> CombatHits {
+pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: &Power) -> CombatHits {
     let attacking_aircraft: u16 = stacks
         .iter()
         .filter(|s| from_power(attacker)(s))
         .filter(|s| s.unit().domain == UnitDomain::Air)
-        .map(|s| s.count()).sum();
+        .map(|s| s.count())
+        .sum();
     let defending_aaa_units: u16 = stacks
         .iter()
         .filter(|s| not_in_alliance_with(attacker)(s))
         .filter(|s| with_ability(UnitAbility::AntiAircraft)(s))
-        .map(|s| s.count()).sum();
+        .map(|s| s.count())
+        .sum();
     let mut hits = CombatHits::default();
 
     let max_dice = attacking_aircraft.min(defending_aaa_units * 3);
@@ -183,10 +188,7 @@ fn expand_defender_casualties<'a>(
         .collect()
 }
 
-fn expand_attacker_casualties<'a>(
-    ruleset: &Ruleset,
-    casualties: &[UnitStack<'a>],
-) -> Vec<UnitId> {
+fn expand_attacker_casualties<'a>(ruleset: &Ruleset, casualties: &[UnitStack<'a>]) -> Vec<UnitId> {
     casualties
         .iter()
         .flat_map(|stack| {
@@ -221,7 +223,10 @@ pub fn validate_defender_casualties<'a>(
     let mut needed: BTreeMap<(PowerId, UnitId), u16> = BTreeMap::new();
     for stack in casualties {
         *needed
-            .entry((ruleset.power_id(stack.power()), ruleset.unit_id(stack.unit())))
+            .entry((
+                ruleset.power_id(stack.power()),
+                ruleset.unit_id(stack.unit()),
+            ))
             .or_insert(0) += stack.count();
     }
     for ((power_id, unit_id), need) in &needed {

@@ -1,7 +1,7 @@
+use crate::dto::turn::PurchaseActionIds;
 use crate::ruleset::Ruleset;
 use crate::stack::{from_power, UnitStack, UnitStacks};
 use crate::state::GameState;
-use crate::dto::turn::PurchaseActionIds;
 
 use super::error::{resolve_catalog_err, NextPhaseError};
 
@@ -15,10 +15,7 @@ impl<'a> PurchaseAction<'a> {
         Self { orders }
     }
 
-    pub fn resolve(
-        ruleset: &'a Ruleset,
-        ids: &PurchaseActionIds,
-    ) -> Result<Self, NextPhaseError> {
+    pub fn resolve(ruleset: &'a Ruleset, ids: &PurchaseActionIds) -> Result<Self, NextPhaseError> {
         let orders = ruleset
             .resolve_stacks(&ids.orders)
             .map_err(resolve_catalog_err)?;
@@ -41,10 +38,11 @@ pub fn validate(
                 return Err(NextPhaseError::NonEmptyCargo);
             }
         }
-        acc.checked_add(stack.total_cost()?).ok_or(NextPhaseError::CostOverflow {
-            unit: stack.unit().clone(),
-            count: stack.count(),
-        })
+        acc.checked_add(stack.total_cost()?)
+            .ok_or(NextPhaseError::CostOverflow {
+                unit: stack.unit().clone(),
+                count: stack.count(),
+            })
     })?;
 
     let have = state.ipc_of(ruleset, state.current_power);

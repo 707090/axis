@@ -553,7 +553,7 @@ impl<'a> PlacedUnitStacks<'a> {
         &mut self,
         ruleset: &Ruleset,
         territory: &Territory,
-        owner: Option<&Power>,
+        territory_owner: Option<&Power>,
         stack: UnitStack<'a>,
     ) -> Result<(), NextPhaseError> {
         let territory_id = ruleset.territory_id(territory);
@@ -564,17 +564,17 @@ impl<'a> PlacedUnitStacks<'a> {
                 territory: territory.clone(),
             });
         }
-        let owned_by_stack = owner
+        let territory_owned_by_stack = territory_owner
             .map(|power| std::ptr::eq(power, stack.power()))
             .unwrap_or(false);
         match unit.domain {
             UnitDomain::Land => {
-                if !owned_by_stack {
+                if !territory_owned_by_stack {
                     return Err(NextPhaseError::UnownedPlacement(territory_id));
                 }
             }
             UnitDomain::Air => {
-                if territory.kind() == TerritoryKind::Land && !owned_by_stack {
+                if territory.kind() == TerritoryKind::Land && !territory_owned_by_stack {
                     return Err(NextPhaseError::UnownedPlacement(territory_id));
                 }
             }

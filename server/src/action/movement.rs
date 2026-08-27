@@ -1,7 +1,7 @@
+use crate::dto::stack::UnitMoveIds;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitMovement, UnitStack};
 use crate::state::GameState;
-use crate::dto::stack::UnitMoveIds;
 
 use super::error::NextPhaseError;
 
@@ -50,9 +50,8 @@ pub fn validate(
             }
         }
 
-        let hops = u8::try_from(unit_move.path.len() - 1).map_err(|_| {
-            NextPhaseError::PathTooLong(unit_move_ids(ruleset, unit_move))
-        })?;
+        let hops = u8::try_from(unit_move.path.len() - 1)
+            .map_err(|_| NextPhaseError::PathTooLong(unit_move_ids(ruleset, unit_move)))?;
         if hops > unit.stats.movement {
             return Err(NextPhaseError::ExceedsMovement {
                 unit_move: unit_move_ids(ruleset, unit_move),

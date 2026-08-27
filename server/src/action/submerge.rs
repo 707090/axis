@@ -17,11 +17,8 @@ pub fn validate(
         .active_battle
         .as_ref()
         .ok_or(NextPhaseError::NoActiveBattle)?;
-    let mut eligible = eligible_submerge(
-        state.stacks_in(battle.territory),
-        state.current_power,
-        side,
-    );
+    let mut eligible =
+        eligible_submerge(state.stacks_in(battle.territory), state.current_power, side);
     for stack in selection {
         eligible
             .take_unit(stack)

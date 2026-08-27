@@ -83,10 +83,7 @@ impl<'a> Session<'a> {
             let action = PhaseAction::resolve(ruleset, entry)?;
             session.play(action)?;
         }
-        session.history = history
-            .iter()
-            .map(openapi_gen::PhaseAction::from)
-            .collect();
+        session.history = history.iter().map(openapi_gen::PhaseAction::from).collect();
         Ok(session)
     }
 }
@@ -161,7 +158,12 @@ mod tests {
         );
         assert!(session.history.is_empty());
         assert_eq!(session.state.phase, TurnPhase::Purchase);
-        assert_eq!(session.state.ipc_of(&ruleset, &ruleset.powers[RED as usize]), 20);
+        assert_eq!(
+            session
+                .state
+                .ipc_of(&ruleset, &ruleset.powers[RED as usize]),
+            20
+        );
     }
 
     #[test]
@@ -174,6 +176,9 @@ mod tests {
 
         let rebuilt = Session::replay(&ruleset, history_as_ids(&live.history)).unwrap();
         assert_eq!(rebuilt.state, live.state);
-        assert_eq!(history_as_ids(&rebuilt.history), history_as_ids(&live.history));
+        assert_eq!(
+            history_as_ids(&rebuilt.history),
+            history_as_ids(&live.history)
+        );
     }
 }

@@ -1,9 +1,9 @@
 use std::fmt;
 
+use crate::dto::stack::UnitMoveIds;
 use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::territory::Territory;
 use crate::unit::Unit;
-use crate::dto::stack::UnitMoveIds;
 
 use super::phase::BattleKind;
 

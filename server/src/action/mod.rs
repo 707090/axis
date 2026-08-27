@@ -16,10 +16,10 @@ pub use mobilization::MobilizationAction;
 pub use phase::{check_battle_order, BattleKind, PendingBattle, TurnPhase};
 pub use purchase::PurchaseAction;
 
+use crate::dto::turn::PhaseActionIds;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitMovement, UnitStacks};
 use crate::territory::Territory;
-use crate::dto::turn::PhaseActionIds;
 
 use error::resolve_catalog_err;
 
@@ -70,10 +70,7 @@ impl<'a> PhaseAction<'a> {
     /// [`NextPhaseError::UnknownPower`] / [`UnknownUnit`](NextPhaseError::UnknownUnit) /
     /// [`UnknownTerritory`](NextPhaseError::UnknownTerritory). After a successful resolve,
     /// engine code may treat the returned refs as belonging to `ruleset`.
-    pub fn resolve(
-        ruleset: &'a Ruleset,
-        ids: &PhaseActionIds,
-    ) -> Result<Self, NextPhaseError> {
+    pub fn resolve(ruleset: &'a Ruleset, ids: &PhaseActionIds) -> Result<Self, NextPhaseError> {
         Ok(match ids {
             PhaseActionIds::Purchase(action) => {
                 Self::Purchase(PurchaseAction::resolve(ruleset, action)?)
@@ -81,11 +78,9 @@ impl<'a> PhaseAction<'a> {
             PhaseActionIds::CombatMove(movement) => {
                 Self::CombatMove(UnitMovement::resolve(ruleset, movement)?)
             }
-            PhaseActionIds::ResolveCombat { territory } => Self::ResolveCombat(
-                ruleset
-                    .territory(*territory)
-                    .map_err(resolve_catalog_err)?,
-            ),
+            PhaseActionIds::ResolveCombat { territory } => {
+                Self::ResolveCombat(ruleset.territory(*territory).map_err(resolve_catalog_err)?)
+            }
             PhaseActionIds::SelectAaaCasualties { stacks } => Self::SelectAaaCasualties(
                 ruleset
                     .resolve_stacks(stacks)
