@@ -2,14 +2,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::board::Board;
+use crate::dto::stack::{
+    AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitStackIds,
+    UnitStacksIds,
+};
 use crate::ids::{AllianceId, PowerId, TerritoryId, UnitId};
 use crate::power::{Alliance, Power};
-use crate::stack::{AircraftStack, CarrierStack, GenericStack, UnitStack, UnitStacks};
+use crate::stack::{
+    AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, UnitStack, UnitStacks,
+};
 use crate::territory::{Territory, TerritoryKind};
 use crate::unit::{Unit, UnitDomain};
-use crate::dto::stack::{
-    AircraftStackIds, CarrierStackIds, GenericStackIds, UnitStackIds, UnitStacksIds,
-};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CatalogKind {
@@ -570,10 +573,7 @@ impl Ruleset {
     }
 
     /// Resolve an id-based stack into lifetime-resolved catalog references.
-    pub fn resolve_stack<'a>(
-        &'a self,
-        ids: &UnitStackIds,
-    ) -> Result<UnitStack<'a>, ValidateError> {
+    pub fn resolve_stack<'a>(&'a self, ids: &UnitStackIds) -> Result<UnitStack<'a>, ValidateError> {
         Ok(match ids {
             UnitStackIds::Generic(stack) => UnitStack::Generic(GenericStack {
                 power: self.power(stack.power)?,
@@ -641,6 +641,33 @@ impl Ruleset {
     /// Encode lifetime-resolved stacks as catalog IDs.
     pub fn stacks_ids(&self, stacks: &UnitStacks<'_>) -> UnitStacksIds {
         UnitStacksIds::from_vec(stacks.iter().map(|s| self.stack_ids(s)).collect())
+    }
+
+    /// Resolve id-based territory placements into catalog references.
+    pub fn resolve_placed_stacks<'a>(
+        &'a self,
+        ids: &PlacedUnitStacksIds,
+    ) -> Result<PlacedUnitStacks<'a>, ValidateError> {
+        let mut placed = PlacedUnitStacks::new();
+        for (territory_id, stacks_ids) in ids.iter() {
+            // Ensure the territory id is valid before accepting placements there.
+            let _ = self.territory(territory_id)?;
+            let stacks = self.resolve_stacks(stacks_ids)?;
+            for stack in stacks {
+                placed.merge(territory_id, stack);
+            }
+        }
+        Ok(placed)
+    }
+
+    /// Encode lifetime-resolved territory placements as catalog IDs.
+    pub fn placed_stacks_ids(&self, placed: &PlacedUnitStacks<'_>) -> PlacedUnitStacksIds {
+        PlacedUnitStacksIds::from_map(
+            placed
+                .iter()
+                .map(|(territory, stacks)| (territory, self.stacks_ids(stacks)))
+                .collect(),
+        )
     }
 
     fn has_alliance(&self, id: AllianceId) -> bool {
@@ -925,12 +952,10 @@ mod tests {
         assert_eq!(ruleset.board.territories.len(), 161);
         assert_eq!(ruleset.powers[0].name, "Soviet Union");
         assert_eq!(ruleset.powers[0].starting_ipc, 24);
-        assert!(
-            ruleset
-                .board
-                .iter()
-                .any(|(_, t)| t.name() == "Germany" && t.has_trait(TerritoryTrait::Capital))
-        );
+        assert!(ruleset
+            .board
+            .iter()
+            .any(|(_, t)| t.name() == "Germany" && t.has_trait(TerritoryTrait::Capital)));
     }
 
     #[test]
@@ -952,11 +977,9 @@ mod tests {
             Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::NoValues { .. }))
-        );
+        assert!(errors
+            .iter()
+            .any(|e| matches!(e, ValidateError::NoValues { .. })));
     }
 
     #[test]
@@ -971,11 +994,9 @@ mod tests {
             Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::UnknownAlliance { .. }))
-        );
+        assert!(errors
+            .iter()
+            .any(|e| matches!(e, ValidateError::UnknownAlliance { .. })));
     }
 
     #[test]
@@ -990,16 +1011,12 @@ mod tests {
             Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::SelfAdjacency(_)))
-        );
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::UnknownTerritory(_)))
-        );
+        assert!(errors
+            .iter()
+            .any(|e| matches!(e, ValidateError::SelfAdjacency(_))));
+        assert!(errors
+            .iter()
+            .any(|e| matches!(e, ValidateError::UnknownTerritory(_))));
     }
 
     #[test]
@@ -1017,11 +1034,9 @@ mod tests {
             vec![(SEA, UnitStackIds::new(RED, INFANTRY, 1))],
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::DomainMismatch { .. }))
-        );
+        assert!(errors
+            .iter()
+            .any(|e| matches!(e, ValidateError::DomainMismatch { .. })));
     }
 
     #[test]
@@ -1036,11 +1051,9 @@ mod tests {
             vec![(HOME, UnitStackIds::new(RED, TRANSPORT, 1))],
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::DomainMismatch { .. }))
-        );
+        assert!(errors
+            .iter()
+            .any(|e| matches!(e, ValidateError::DomainMismatch { .. })));
     }
 
     #[test]
@@ -1076,11 +1089,9 @@ mod tests {
             Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::DuplicateName { .. }))
-        );
+        assert!(errors
+            .iter()
+            .any(|e| matches!(e, ValidateError::DuplicateName { .. })));
     }
 
     #[test]
@@ -1095,11 +1106,9 @@ mod tests {
             Vec::<(u16, UnitStackIds)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::DuplicateConnection { .. }))
-        );
+        assert!(errors
+            .iter()
+            .any(|e| matches!(e, ValidateError::DuplicateConnection { .. })));
     }
 
     #[test]
@@ -1118,21 +1127,15 @@ mod tests {
             ],
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::UnknownPower(_)))
-        );
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::UnknownUnit(_)))
-        );
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::UnknownTerritory(_)))
-        );
+        assert!(errors
+            .iter()
+            .any(|e| matches!(e, ValidateError::UnknownPower(_))));
+        assert!(errors
+            .iter()
+            .any(|e| matches!(e, ValidateError::UnknownUnit(_))));
+        assert!(errors
+            .iter()
+            .any(|e| matches!(e, ValidateError::UnknownTerritory(_))));
     }
 
     #[test]
@@ -1150,11 +1153,9 @@ mod tests {
             ],
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. }))
-        );
+        assert!(errors
+            .iter()
+            .any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. })));
     }
 
     #[test]
@@ -1167,8 +1168,14 @@ mod tests {
             vec![Territory::sea("Ocean")],
             Vec::<(u16, u16)>::new(),
             vec![
-                (HOME, UnitStackIds::carrier(RED, TRANSPORT, UnitStacksIds::new())),
-                (HOME, UnitStackIds::carrier(RED, TRANSPORT, UnitStacksIds::new())),
+                (
+                    HOME,
+                    UnitStackIds::carrier(RED, TRANSPORT, UnitStacksIds::new()),
+                ),
+                (
+                    HOME,
+                    UnitStackIds::carrier(RED, TRANSPORT, UnitStacksIds::new()),
+                ),
             ],
         )
         .expect("carriers are not mergible");

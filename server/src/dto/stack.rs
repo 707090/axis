@@ -1,10 +1,12 @@
-use std::ops::{Add, Deref, Sub};
+use std::collections::BTreeMap;
+use std::ops::{Add, Deref, DerefMut, Sub};
 
 use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::stack::StackError;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct GenericStackIds {
     pub power: PowerId,
     pub unit: UnitId,
@@ -14,11 +16,7 @@ pub struct GenericStackIds {
 }
 
 impl GenericStackIds {
-    pub fn new(
-        power: impl Into<PowerId>,
-        unit: impl Into<UnitId>,
-        count: u16,
-    ) -> Self {
+    pub fn new(power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16) -> Self {
         Self {
             power: power.into(),
             unit: unit.into(),
@@ -38,11 +36,7 @@ pub struct CarrierStackIds {
 }
 
 impl CarrierStackIds {
-    pub fn new(
-        power: impl Into<PowerId>,
-        unit: impl Into<UnitId>,
-        cargo: UnitStacksIds,
-    ) -> Self {
+    pub fn new(power: impl Into<PowerId>, unit: impl Into<UnitId>, cargo: UnitStacksIds) -> Self {
         Self {
             power: power.into(),
             unit: unit.into(),
@@ -52,20 +46,16 @@ impl CarrierStackIds {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct AircraftStackIds {
     pub stack: GenericStackIds,
     pub fuel: u16,
 }
 
 impl AircraftStackIds {
-    pub fn new(
-        power: impl Into<PowerId>,
-        unit: impl Into<UnitId>,
-        count: u16,
-        fuel: u16,
-    ) -> Self {
+    pub fn new(power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16, fuel: u16) -> Self {
         Self {
             stack: GenericStackIds::new(power, unit, count),
             fuel,
@@ -85,11 +75,7 @@ pub enum UnitStackIds {
 }
 
 impl UnitStackIds {
-    pub fn new(
-        power: impl Into<PowerId>,
-        unit: impl Into<UnitId>,
-        count: u16,
-    ) -> Self {
+    pub fn new(power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16) -> Self {
         Self::Generic(GenericStackIds::new(power, unit, count))
     }
 
@@ -161,8 +147,7 @@ impl UnitStackIds {
             && self.unit() == other.unit()
             && match (self, other) {
                 (Self::Aircraft(a), Self::Aircraft(b)) => a.fuel == b.fuel,
-                (Self::Generic(_), Self::Generic(_))
-                | (Self::Carrier(_), Self::Carrier(_)) => true,
+                (Self::Generic(_), Self::Generic(_)) | (Self::Carrier(_), Self::Carrier(_)) => true,
                 _ => false,
             }
     }
@@ -335,13 +320,19 @@ impl UnitStacksIds {
             return Ok(requested.clone());
         }
 
-        if !self.inner.iter().any(|existing| existing.same_identity(requested)) {
+        if !self
+            .inner
+            .iter()
+            .any(|existing| existing.same_identity(requested))
+        {
             return Err(StackError::Incompatible);
         }
 
-        let Some(index) = self.inner.iter().position(|existing| {
-            existing.same_identity(requested) && existing.count() >= need
-        }) else {
+        let Some(index) = self
+            .inner
+            .iter()
+            .position(|existing| existing.same_identity(requested) && existing.count() >= need)
+        else {
             let have = self
                 .inner
                 .iter()
@@ -400,6 +391,82 @@ impl<'a> IntoIterator for &'a UnitStacksIds {
 impl From<Vec<UnitStackIds>> for UnitStacksIds {
     fn from(stacks: Vec<UnitStackIds>) -> Self {
         Self::from_vec(stacks)
+    }
+}
+
+/// Units grouped by territory they occupy or will be placed on (catalog IDs).
+///
+/// Empty [`UnitStacksIds`] are dropped on insertion.
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct PlacedUnitStacksIds {
+    inner: BTreeMap<TerritoryId, UnitStacksIds>,
+}
+
+impl PlacedUnitStacksIds {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn from_map(stacks: BTreeMap<TerritoryId, UnitStacksIds>) -> Self {
+        Self {
+            inner: stacks
+                .into_iter()
+                .filter(|(_, stacks)| !stacks.is_empty())
+                .collect(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.inner.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.inner.len()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (TerritoryId, &UnitStacksIds)> {
+        self.inner
+            .iter()
+            .map(|(territory, stacks)| (*territory, stacks))
+    }
+}
+
+impl Deref for PlacedUnitStacksIds {
+    type Target = BTreeMap<TerritoryId, UnitStacksIds>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl DerefMut for PlacedUnitStacksIds {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.inner
+    }
+}
+
+impl IntoIterator for PlacedUnitStacksIds {
+    type Item = (TerritoryId, UnitStacksIds);
+    type IntoIter = std::collections::btree_map::IntoIter<TerritoryId, UnitStacksIds>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.inner.into_iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a PlacedUnitStacksIds {
+    type Item = (&'a TerritoryId, &'a UnitStacksIds);
+    type IntoIter = std::collections::btree_map::Iter<'a, TerritoryId, UnitStacksIds>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.inner.iter()
+    }
+}
+
+impl From<BTreeMap<TerritoryId, UnitStacksIds>> for PlacedUnitStacksIds {
+    fn from(stacks: BTreeMap<TerritoryId, UnitStacksIds>) -> Self {
+        Self::from_map(stacks)
     }
 }
 

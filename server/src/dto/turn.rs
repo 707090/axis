@@ -1,8 +1,6 @@
-use std::collections::BTreeMap;
-
-use crate::ids::TerritoryId;
 use crate::action::TurnPhase;
-use crate::dto::stack::{UnitMovementIds, UnitStacksIds};
+use crate::dto::stack::{PlacedUnitStacksIds, UnitMovementIds, UnitStacksIds};
+use crate::ids::TerritoryId;
 
 /// Wire/history form of a purchase phase payload.
 #[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -19,18 +17,21 @@ impl PurchaseActionIds {
 /// Wire/history form of a mobilization phase payload.
 #[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct MobilizationActionIds {
-    pub placements: BTreeMap<TerritoryId, UnitStacksIds>,
+    pub placements: PlacedUnitStacksIds,
 }
 
 impl MobilizationActionIds {
-    pub fn new(placements: BTreeMap<TerritoryId, UnitStacksIds>) -> Self {
-        Self { placements }
+    pub fn new(placements: impl Into<PlacedUnitStacksIds>) -> Self {
+        Self {
+            placements: placements.into(),
+        }
     }
 }
 
 /// Wire/history form of an attacker combat decision order.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize,
+)]
 #[serde(tag = "kind")]
 pub enum AttackOrderIds {
     #[serde(rename = "Press")]

@@ -1,12 +1,14 @@
+use std::collections::BTreeMap;
 use std::fmt;
-use std::ops::{Add, Deref, Sub};
+use std::ops::{Add, Deref, DerefMut, Sub};
 
+use crate::action::error::{resolve_catalog_err, NextPhaseError};
+use crate::dto::stack::{UnitMoveIds, UnitMovementIds};
+use crate::ids::TerritoryId;
 use crate::power::Power;
 use crate::ruleset::Ruleset;
-use crate::territory::Territory;
-use crate::action::error::{resolve_catalog_err, NextPhaseError};
-use crate::unit::{Unit, UnitAbility};
-use crate::dto::stack::{UnitMoveIds, UnitMovementIds};
+use crate::territory::{Territory, TerritoryKind};
+use crate::unit::{Unit, UnitAbility, UnitDomain};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StackError {
@@ -23,7 +25,10 @@ impl fmt::Display for StackError {
         match self {
             Self::Incompatible => write!(f, "incompatible unit stacks"),
             Self::NonStackable => {
-                write!(f, "carrier stacks are unique and cannot be merged or resized")
+                write!(
+                    f,
+                    "carrier stacks are unique and cannot be merged or resized"
+                )
             }
             Self::Insufficient { have, need } => {
                 write!(f, "insufficient units in stack: need {need}, have {have}")
@@ -134,12 +139,12 @@ impl<'a> UnitStack<'a> {
 
     // TODO: Having PhaseError in this struct is not preferred. Make a it so that all overflows in the crate use a standard overflow error.
     pub fn total_cost(&self) -> Result<u16, NextPhaseError> {
-        u16::from(self.unit().stats.cost).checked_mul(self.count()).ok_or(
-            NextPhaseError::CostOverflow {
+        u16::from(self.unit().stats.cost)
+            .checked_mul(self.count())
+            .ok_or(NextPhaseError::CostOverflow {
                 unit: self.unit().clone(),
                 count: self.count(),
-            },
-        )
+            })
     }
 
     pub fn moved(&self) -> bool {
@@ -184,8 +189,7 @@ impl<'a> UnitStack<'a> {
             && std::ptr::eq(self.unit(), other.unit())
             && match (self, other) {
                 (Self::Aircraft(a), Self::Aircraft(b)) => a.fuel == b.fuel,
-                (Self::Generic(_), Self::Generic(_))
-                | (Self::Carrier(_), Self::Carrier(_)) => true,
+                (Self::Generic(_), Self::Generic(_)) | (Self::Carrier(_), Self::Carrier(_)) => true,
                 _ => false,
             }
     }
@@ -497,6 +501,128 @@ impl<'a> From<Vec<UnitStack<'a>>> for UnitStacks<'a> {
     }
 }
 
+/// Units grouped by the territory they occupy or will be placed on.
+///
+/// Empty [`UnitStacks`] are dropped on insertion.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PlacedUnitStacks<'a> {
+    inner: BTreeMap<TerritoryId, UnitStacks<'a>>,
+}
+
+impl<'a> PlacedUnitStacks<'a> {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn from_map(stacks: BTreeMap<TerritoryId, UnitStacks<'a>>) -> Self {
+        Self {
+            inner: stacks
+                .into_iter()
+                .filter(|(_, stacks)| !stacks.is_empty())
+                .collect(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.inner.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.inner.len()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (TerritoryId, &UnitStacks<'a>)> {
+        self.inner
+            .iter()
+            .map(|(territory, stacks)| (*territory, stacks))
+    }
+
+    /// Merge `stack` into `territory` with no placement-rule checks.
+    pub fn merge(&mut self, territory: TerritoryId, stack: UnitStack<'a>) {
+        self.inner.entry(territory).or_default().merge(stack);
+        if self.inner.get(&territory).is_some_and(UnitStacks::is_empty) {
+            self.inner.remove(&territory);
+        }
+    }
+
+    /// Place `stack` on `territory` after domain and ownership checks.
+    ///
+    /// `owner` is the current controller of `territory`. Land units (and air
+    /// units on land) may only be placed when that controller is the stack's power.
+    pub fn place(
+        &mut self,
+        ruleset: &Ruleset,
+        territory: &Territory,
+        owner: Option<&Power>,
+        stack: UnitStack<'a>,
+    ) -> Result<(), NextPhaseError> {
+        let territory_id = ruleset.territory_id(territory);
+        let unit = stack.unit();
+        if !unit.domain.allowed_on(territory.kind()) {
+            return Err(NextPhaseError::DomainMismatch {
+                unit: unit.clone(),
+                territory: territory.clone(),
+            });
+        }
+        let owned_by_stack = owner
+            .map(|power| std::ptr::eq(power, stack.power()))
+            .unwrap_or(false);
+        match unit.domain {
+            UnitDomain::Land => {
+                if !owned_by_stack {
+                    return Err(NextPhaseError::UnownedPlacement(territory_id));
+                }
+            }
+            UnitDomain::Air => {
+                if territory.kind() == TerritoryKind::Land && !owned_by_stack {
+                    return Err(NextPhaseError::UnownedPlacement(territory_id));
+                }
+            }
+            UnitDomain::Sea => {}
+        }
+        self.merge(territory_id, stack);
+        Ok(())
+    }
+}
+
+impl<'a> Deref for PlacedUnitStacks<'a> {
+    type Target = BTreeMap<TerritoryId, UnitStacks<'a>>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl<'a> DerefMut for PlacedUnitStacks<'a> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.inner
+    }
+}
+
+impl<'a> IntoIterator for PlacedUnitStacks<'a> {
+    type Item = (TerritoryId, UnitStacks<'a>);
+    type IntoIter = std::collections::btree_map::IntoIter<TerritoryId, UnitStacks<'a>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.inner.into_iter()
+    }
+}
+
+impl<'a, 'b> IntoIterator for &'b PlacedUnitStacks<'a> {
+    type Item = (&'b TerritoryId, &'b UnitStacks<'a>);
+    type IntoIter = std::collections::btree_map::Iter<'b, TerritoryId, UnitStacks<'a>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.inner.iter()
+    }
+}
+
+impl<'a> From<BTreeMap<TerritoryId, UnitStacks<'a>>> for PlacedUnitStacks<'a> {
+    fn from(stacks: BTreeMap<TerritoryId, UnitStacks<'a>>) -> Self {
+        Self::from_map(stacks)
+    }
+}
+
 /// Resolved unit move: path and unit type borrow the ruleset catalogs.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnitMove<'a> {
@@ -507,11 +633,7 @@ pub struct UnitMove<'a> {
 }
 
 impl<'a> UnitMove<'a> {
-    pub fn new(
-        path: impl IntoIterator<Item = &'a Territory>,
-        unit: &'a Unit,
-        count: u16,
-    ) -> Self {
+    pub fn new(path: impl IntoIterator<Item = &'a Territory>, unit: &'a Unit, count: u16) -> Self {
         Self {
             path: path.into_iter().collect(),
             unit,
@@ -519,13 +641,8 @@ impl<'a> UnitMove<'a> {
         }
     }
 
-    pub fn resolve(
-        ruleset: &'a Ruleset,
-        ids: &UnitMoveIds,
-    ) -> Result<Self, NextPhaseError> {
-        let unit = ruleset
-            .unit(ids.unit)
-            .map_err(resolve_catalog_err)?;
+    pub fn resolve(ruleset: &'a Ruleset, ids: &UnitMoveIds) -> Result<Self, NextPhaseError> {
+        let unit = ruleset.unit(ids.unit).map_err(resolve_catalog_err)?;
         let mut path = Vec::with_capacity(ids.path.len());
         for &territory_id in &ids.path {
             path.push(
@@ -552,14 +669,56 @@ impl<'a> UnitMovement<'a> {
         Self { moves }
     }
 
-    pub fn resolve(
-        ruleset: &'a Ruleset,
-        ids: &UnitMovementIds,
-    ) -> Result<Self, NextPhaseError> {
+    pub fn resolve(ruleset: &'a Ruleset, ids: &UnitMovementIds) -> Result<Self, NextPhaseError> {
         let mut moves = Vec::with_capacity(ids.moves.len());
         for unit_move in &ids.moves {
             moves.push(UnitMove::resolve(ruleset, unit_move)?);
         }
         Ok(Self { moves })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ids::TerritoryId;
+
+    #[test]
+    fn place_rejects_land_unit_on_sea() {
+        let ruleset = Ruleset::example_tiny();
+        let mut placed = PlacedUnitStacks::new();
+        let sea = ruleset.territory(TerritoryId::new(2)).unwrap();
+        let red = &ruleset.powers[0];
+        let infantry = UnitStack::new(red, &ruleset.units[0], 1);
+        let err = placed.place(&ruleset, sea, None, infantry).unwrap_err();
+        assert!(matches!(err, NextPhaseError::DomainMismatch { .. }));
+    }
+
+    #[test]
+    fn place_rejects_unowned_land() {
+        let ruleset = Ruleset::example_tiny();
+        let mut placed = PlacedUnitStacks::new();
+        let eastland = ruleset.territory(TerritoryId::new(0)).unwrap();
+        let red = &ruleset.powers[0];
+        let blue = &ruleset.powers[1];
+        let infantry = UnitStack::new(red, &ruleset.units[0], 1);
+        let err = placed
+            .place(&ruleset, eastland, Some(blue), infantry)
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::UnownedPlacement(TerritoryId::new(0)));
+    }
+
+    #[test]
+    fn place_merges_onto_owned_land() {
+        let ruleset = Ruleset::example_tiny();
+        let mut placed = PlacedUnitStacks::new();
+        let eastland = ruleset.territory(TerritoryId::new(0)).unwrap();
+        let red = &ruleset.powers[0];
+        let infantry = UnitStack::new(red, &ruleset.units[0], 2);
+        placed
+            .place(&ruleset, eastland, Some(red), infantry)
+            .unwrap();
+        assert_eq!(placed.len(), 1);
+        assert_eq!(placed[&TerritoryId::new(0)][0].count(), 2);
     }
 }

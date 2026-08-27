@@ -1,11 +1,9 @@
-use std::collections::BTreeMap;
-
 use crate::action::{PendingBattle, TurnPhase};
 use crate::combat::{ActiveBattle, CombatHits};
+use crate::dto::stack::{PlacedUnitStacksIds, UnitStacksIds};
 use crate::ids::{PowerId, TerritoryId};
 use crate::ruleset::Ruleset;
 use crate::state::GameState;
-use crate::dto::stack::UnitStacksIds;
 
 /// Wire form of an active battle (catalog IDs only).
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -33,7 +31,7 @@ impl ActiveBattleIds {
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GameStateIds {
     pub control: Vec<Option<PowerId>>,
-    pub stacks: BTreeMap<TerritoryId, UnitStacksIds>,
+    pub stacks: PlacedUnitStacksIds,
     pub ipc: Vec<u16>,
     pub current_power: PowerId,
     pub phase: TurnPhase,
@@ -50,11 +48,7 @@ impl GameStateIds {
             .iter()
             .map(|owner| owner.map(|power| ruleset.power_id(power)))
             .collect();
-        let stacks = state
-            .stacks
-            .iter()
-            .map(|(territory, stacks)| (*territory, ruleset.stacks_ids(stacks)))
-            .collect();
+        let stacks = ruleset.placed_stacks_ids(&state.stacks);
         Self {
             control,
             stacks,

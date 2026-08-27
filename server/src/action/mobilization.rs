@@ -1,49 +1,32 @@
-use std::collections::BTreeMap;
-
-use crate::ids::TerritoryId;
-use crate::ruleset::Ruleset;
-use crate::stack::{UnitStack, UnitStacks};
-use crate::state::GameState;
-use crate::territory::TerritoryKind;
-use crate::unit::UnitDomain;
 use crate::dto::turn::MobilizationActionIds;
+use crate::ruleset::Ruleset;
+use crate::stack::{PlacedUnitStacks, UnitStacks};
+use crate::state::GameState;
 
 use super::error::{resolve_catalog_err, NextPhaseError};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MobilizationAction<'a> {
-    pub placements: BTreeMap<TerritoryId, UnitStacks<'a>>,
+    pub placements: PlacedUnitStacks<'a>,
 }
 
 impl<'a> MobilizationAction<'a> {
-    pub fn new(placements: BTreeMap<TerritoryId, UnitStacks<'a>>) -> Self {
-        Self { placements }
+    pub fn new(placements: impl Into<PlacedUnitStacks<'a>>) -> Self {
+        Self {
+            placements: placements.into(),
+        }
     }
 
     pub fn resolve(
         ruleset: &'a Ruleset,
         ids: &MobilizationActionIds,
     ) -> Result<Self, NextPhaseError> {
-        let mut placements = BTreeMap::new();
-        for (territory_id, stacks_ids) in &ids.placements {
-            // Ensure the territory id is valid before accepting placements there.
-            let _ = ruleset
-                .territory(*territory_id)
-                .map_err(resolve_catalog_err)?;
-            let stacks = ruleset
-                .resolve_stacks(stacks_ids)
-                .map_err(resolve_catalog_err)?;
-            placements.insert(*territory_id, stacks);
-        }
-        Ok(Self { placements })
+        Ok(Self {
+            placements: ruleset
+                .resolve_placed_stacks(&ids.placements)
+                .map_err(resolve_catalog_err)?,
+        })
     }
-}
-
-fn owned_by_current(state: &GameState<'_>, territory_id: TerritoryId) -> bool {
-    state
-        .owner(territory_id)
-        .map(|owner| std::ptr::eq(owner, state.current_power))
-        .unwrap_or(false)
 }
 
 /// Take every placement stack from a clone of pending purchases, checking
@@ -53,40 +36,19 @@ fn take_placements<'a>(
     state: &GameState<'a>,
     ruleset: &Ruleset,
     action: &MobilizationAction<'a>,
-) -> Result<Vec<(TerritoryId, UnitStack<'a>)>, NextPhaseError> {
+) -> Result<PlacedUnitStacks<'a>, NextPhaseError> {
     let mut remaining = state.pending_purchases.clone();
-    let mut placed = Vec::new();
-    for (&territory_id, stacks) in &action.placements {
+    let mut placed = PlacedUnitStacks::new();
+    for (territory_id, stacks) in action.placements.iter() {
         let territory = ruleset
             .territory(territory_id)
             .map_err(resolve_catalog_err)?;
+        let owner = state.owner(territory_id);
         for stack in stacks.iter() {
-            let unit = stack.unit();
-            if !unit.domain.allowed_on(territory.kind()) {
-                return Err(NextPhaseError::DomainMismatch {
-                    unit: unit.clone(),
-                    territory: territory.clone(),
-                });
-            }
-            match unit.domain {
-                UnitDomain::Land => {
-                    if !owned_by_current(state, territory_id) {
-                        return Err(NextPhaseError::UnownedPlacement(territory_id));
-                    }
-                }
-                UnitDomain::Air => {
-                    if territory.kind() == TerritoryKind::Land
-                        && !owned_by_current(state, territory_id)
-                    {
-                        return Err(NextPhaseError::UnownedPlacement(territory_id));
-                    }
-                }
-                UnitDomain::Sea => {}
-            }
             let taken = remaining
                 .take(stack)
                 .map_err(|_| NextPhaseError::PurchaseMismatch)?;
-            placed.push((territory_id, taken));
+            placed.place(ruleset, territory, owner, taken)?;
         }
     }
     if !remaining.is_empty() {
@@ -112,8 +74,10 @@ pub fn apply<'a>(
     action: MobilizationAction<'a>,
 ) -> Result<(), NextPhaseError> {
     let placements = take_placements(state, ruleset, &action)?;
-    for (territory_id, stack) in placements {
-        state.add_stack(territory_id, stack);
+    for (territory_id, stacks) in placements {
+        for stack in stacks {
+            state.add_stack(territory_id, stack);
+        }
     }
     state.collect_income(ruleset);
     state.pending_purchases = UnitStacks::new();

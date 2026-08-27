@@ -8,13 +8,11 @@ use std::collections::BTreeMap;
 use crate::action::{BattleKind, PendingBattle, TurnPhase};
 use crate::combat::CombatHits;
 use crate::dto::stack::{
-    AircraftStackIds, CarrierStackIds, GenericStackIds, UnitMoveIds, UnitMovementIds, UnitStackIds,
-    UnitStacksIds,
+    AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitMoveIds,
+    UnitMovementIds, UnitStackIds, UnitStacksIds,
 };
 use crate::dto::state::ActiveBattleIds;
-use crate::dto::turn::{
-    AttackOrderIds, MobilizationActionIds, PhaseActionIds, PurchaseActionIds,
-};
+use crate::dto::turn::{AttackOrderIds, MobilizationActionIds, PhaseActionIds, PurchaseActionIds};
 use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::openapi_gen;
 use crate::unit::HitConstraint;
@@ -123,10 +121,12 @@ fn purchase_action_ids(
 fn mobilization_action_ids(
     action: &openapi_gen::PhaseActionMobilization,
 ) -> Result<MobilizationActionIds, ConvertError> {
-    let mut placements = BTreeMap::new();
+    let mut placements = PlacedUnitStacksIds::new();
     for (key, stacks) in &action.placements.additional_properties {
         let territory = key.parse::<u16>().map_err(|_| {
-            ConvertError::new(format!("invalid territory id key `{key}` in mobilization placements"))
+            ConvertError::new(format!(
+                "invalid territory id key `{key}` in mobilization placements"
+            ))
         })?;
         placements.insert(territory_id(territory), unit_stacks_ids(stacks)?);
     }
@@ -381,9 +381,9 @@ fn hit_constraint_key(constraint: HitConstraint) -> String {
         HitConstraint::Any => openapi_gen::HitConstraint::Any.as_str().to_string(),
         HitConstraint::Air => openapi_gen::HitConstraint::Air.as_str().to_string(),
         HitConstraint::Sea => openapi_gen::HitConstraint::Sea.as_str().to_string(),
-        HitConstraint::NonSubmersible => {
-            openapi_gen::HitConstraint::NonSubmersible.as_str().to_string()
-        }
+        HitConstraint::NonSubmersible => openapi_gen::HitConstraint::NonSubmersible
+            .as_str()
+            .to_string(),
     }
 }
 
@@ -410,28 +410,28 @@ fn generic_stack_openapi(stack: &GenericStackIds) -> openapi_gen::GenericStack {
 
 fn unit_stack_openapi(stack: &UnitStackIds) -> openapi_gen::UnitStack {
     match stack {
-        UnitStackIds::Generic(stack) => openapi_gen::UnitStack::UnitStackGeneric(
-            openapi_gen::UnitStackGeneric {
+        UnitStackIds::Generic(stack) => {
+            openapi_gen::UnitStack::UnitStackGeneric(openapi_gen::UnitStackGeneric {
                 power: stack.power.get(),
                 unit: stack.unit.get(),
                 count: stack.count,
                 moved: Some(stack.moved),
-            },
-        ),
-        UnitStackIds::Carrier(stack) => openapi_gen::UnitStack::UnitStackCarrier(Box::new(
-            openapi_gen::UnitStackCarrier {
+            })
+        }
+        UnitStackIds::Carrier(stack) => {
+            openapi_gen::UnitStack::UnitStackCarrier(Box::new(openapi_gen::UnitStackCarrier {
                 power: stack.power.get(),
                 unit: stack.unit.get(),
                 cargo: Box::new(unit_stacks_openapi(&stack.cargo)),
                 moved: Some(stack.moved),
-            },
-        )),
-        UnitStackIds::Aircraft(stack) => openapi_gen::UnitStack::UnitStackAircraft(
-            openapi_gen::UnitStackAircraft {
+            }))
+        }
+        UnitStackIds::Aircraft(stack) => {
+            openapi_gen::UnitStack::UnitStackAircraft(openapi_gen::UnitStackAircraft {
                 stack: generic_stack_openapi(&stack.stack),
                 fuel: stack.fuel,
-            },
-        ),
+            })
+        }
     }
 }
 
@@ -442,9 +442,7 @@ fn unit_stacks_openapi(stacks: &UnitStacksIds) -> openapi_gen::UnitStacks {
         .collect()
 }
 
-fn game_state_stacks_openapi(
-    stacks: &BTreeMap<TerritoryId, UnitStacksIds>,
-) -> openapi_gen::GameStateStacks {
+fn game_state_stacks_openapi(stacks: &PlacedUnitStacksIds) -> openapi_gen::GameStateStacks {
     let mut additional_properties = BTreeMap::new();
     for (territory, unit_stacks) in stacks {
         additional_properties.insert(
@@ -500,9 +498,7 @@ impl TryFrom<&GameStateIds> for openapi_gen::GameState {
     }
 }
 
-pub fn game_state_to_openapi(
-    state: &GameStateIds,
-) -> Result<openapi_gen::GameState, ConvertError> {
+pub fn game_state_to_openapi(state: &GameStateIds) -> Result<openapi_gen::GameState, ConvertError> {
     openapi_gen::GameState::try_from(state)
 }
 
@@ -514,9 +510,8 @@ pub fn game_response(
     Ok(openapi_gen::GameResponse {
         id,
         state: game_state_to_openapi(&state)?,
-        history_len: u64::try_from(session.history.len()).map_err(|_| {
-            ConvertError("history_len exceeds u64".into())
-        })?,
+        history_len: u64::try_from(session.history.len())
+            .map_err(|_| ConvertError("history_len exceeds u64".into()))?,
     })
 }
 
@@ -527,12 +522,11 @@ mod tests {
 
     #[test]
     fn purchase_converts_explicitly() {
-        let engine = PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::from_vec(
-            vec![
+        let engine =
+            PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::from_vec(vec![
                 UnitStackIds::new(0u16, 0u16, 2),
                 UnitStackIds::new(0u16, 3u16, 1),
-            ],
-        )));
+            ])));
         let openapi = openapi_gen::PhaseAction::from(&engine);
         let back = PhaseActionIds::try_from(&openapi).unwrap();
         assert_eq!(back, engine);
@@ -569,7 +563,7 @@ mod tests {
         );
         let state = GameStateIds {
             control: vec![Some(PowerId::new(0)), None, Some(PowerId::new(2))],
-            stacks,
+            stacks: PlacedUnitStacksIds::from_map(stacks),
             ipc: vec![10, 20],
             current_power: PowerId::new(0),
             phase: TurnPhase::CombatMove,

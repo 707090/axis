@@ -18,12 +18,10 @@ pub use ruleset::{
     ValidateError,
 };
 pub use stack::{
-    AircraftStackIds, CarrierStackIds, GenericStackIds, UnitMoveIds, UnitMovementIds, UnitStackIds,
-    UnitStacksIds,
+    AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitMoveIds,
+    UnitMovementIds, UnitStackIds, UnitStacksIds,
 };
 pub use state::{ActiveBattleIds, GameStateIds};
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
-pub use turn::{
-    AttackOrderIds, MobilizationActionIds, PhaseActionIds, PurchaseActionIds,
-};
-pub use unit::{CombatStats, HitConstraint, UnitAbility, UnitDomain, Unit};
+pub use turn::{AttackOrderIds, MobilizationActionIds, PhaseActionIds, PurchaseActionIds};
+pub use unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitDomain};
