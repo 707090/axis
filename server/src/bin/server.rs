@@ -6,12 +6,15 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use axum::extract::{Path, State};
-use axum::http::{HeaderValue, Method, StatusCode};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
-use axis::{GameStateIds, PhaseActionIds, Ruleset, Session};
+use async_trait::async_trait;
+use axum::http::{HeaderValue, Method};
+use axis::api_convert;
+use axis::openapi_gen::server::{
+    games_api_router, CreateGameResponse, DeleteGameResponse, GamesApi, GetGameResponse,
+    ListGamesServerResponse, PlayActionResponse,
+};
+use axis::openapi_gen::{ErrorBody, GameSummary, PhaseAction};
+use axis::{Ruleset, Session};
 use tokio::sync::RwLock;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
@@ -23,103 +26,107 @@ struct AppState {
     games: RwLock<HashMap<Uuid, Session<'static>>>,
 }
 
-#[derive(serde::Serialize)]
-struct GameSummary {
-    id: Uuid,
+#[derive(Clone)]
+struct ApiState {
+    inner: Arc<AppState>,
 }
 
-#[derive(serde::Serialize)]
-struct GameResponse {
-    id: Uuid,
-    state: GameStateIds,
-    history_len: usize,
+fn not_found() -> ErrorBody {
+    ErrorBody {
+        error: "game not found".into(),
+    }
 }
 
-#[derive(serde::Serialize)]
-struct ErrorBody {
-    error: String,
+fn parse_game_id(id: &str) -> Result<Uuid, ErrorBody> {
+    Uuid::parse_str(id).map_err(|_| ErrorBody {
+        error: "invalid game id".into(),
+    })
 }
 
-enum ApiError {
-    NotFound,
-    BadRequest(String),
-}
+#[async_trait]
+impl GamesApi for ApiState {
+    async fn list_games(&self) -> ListGamesServerResponse {
+        let games = self.inner.games.read().await;
+        ListGamesServerResponse::Ok(
+            games
+                .keys()
+                .copied()
+                .map(|id| GameSummary { id })
+                .collect(),
+        )
+    }
 
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        match self {
-            ApiError::NotFound => (
-                StatusCode::NOT_FOUND,
-                Json(ErrorBody {
-                    error: "game not found".into(),
-                }),
-            )
-                .into_response(),
-            ApiError::BadRequest(error) => {
-                (StatusCode::BAD_REQUEST, Json(ErrorBody { error })).into_response()
+    async fn create_game(&self) -> CreateGameResponse {
+        let id = Uuid::new_v4();
+        let session = Session::new(self.inner.ruleset);
+        let body = api_convert::game_response(id, &session)
+            .unwrap_or_else(|err| panic!("failed to encode created game: {err}"));
+        self.inner.games.write().await.insert(id, session);
+        CreateGameResponse::Ok(body)
+    }
+
+    async fn get_game(&self, id: String) -> GetGameResponse {
+        let id = match parse_game_id(&id) {
+            Ok(id) => id,
+            Err(body) => return GetGameResponse::NotFound(body),
+        };
+        let games = self.inner.games.read().await;
+        let Some(session) = games.get(&id) else {
+            return GetGameResponse::NotFound(not_found());
+        };
+        match api_convert::game_response(id, session) {
+            Ok(body) => GetGameResponse::Ok(body),
+            Err(err) => {
+                tracing::error!(error = %err, %id, "failed to encode game");
+                GetGameResponse::NotFound(ErrorBody {
+                    error: "failed to encode game state".into(),
+                })
             }
         }
     }
-}
 
-fn game_response(id: Uuid, session: &Session<'_>) -> GameResponse {
-    GameResponse {
-        id,
-        state: GameStateIds::from_state(session.ruleset, &session.state),
-        history_len: session.history.len(),
+    async fn delete_game(&self, id: String) -> DeleteGameResponse {
+        let id = match parse_game_id(&id) {
+            Ok(id) => id,
+            Err(body) => return DeleteGameResponse::NotFound(body),
+        };
+        if self.inner.games.write().await.remove(&id).is_some() {
+            DeleteGameResponse::NoContent
+        } else {
+            DeleteGameResponse::NotFound(not_found())
+        }
     }
-}
 
-async fn list_games(State(app): State<Arc<AppState>>) -> Json<Vec<GameSummary>> {
-    let games = app.games.read().await;
-    Json(
-        games
-            .keys()
-            .copied()
-            .map(|id| GameSummary { id })
-            .collect(),
-    )
-}
+    async fn play_action(&self, id: String, body: PhaseAction) -> PlayActionResponse {
+        let id = match parse_game_id(&id) {
+            Ok(id) => id,
+            Err(body) => return PlayActionResponse::NotFound(body),
+        };
+        let action = match api_convert::phase_action_to_engine(&body) {
+            Ok(action) => action,
+            Err(err) => {
+                return PlayActionResponse::BadRequest(ErrorBody {
+                    error: err.to_string(),
+                });
+            }
+        };
 
-async fn create_game(State(app): State<Arc<AppState>>) -> Json<GameResponse> {
-    let id = Uuid::new_v4();
-    let session = Session::new(app.ruleset);
-    let body = game_response(id, &session);
-    app.games.write().await.insert(id, session);
-    Json(body)
-}
-
-async fn get_game(
-    State(app): State<Arc<AppState>>,
-    Path(id): Path<Uuid>,
-) -> Result<Json<GameResponse>, ApiError> {
-    let games = app.games.read().await;
-    let session = games.get(&id).ok_or(ApiError::NotFound)?;
-    Ok(Json(game_response(id, session)))
-}
-
-async fn delete_game(
-    State(app): State<Arc<AppState>>,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, ApiError> {
-    if app.games.write().await.remove(&id).is_some() {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(ApiError::NotFound)
+        let mut games = self.inner.games.write().await;
+        let Some(session) = games.get_mut(&id) else {
+            return PlayActionResponse::NotFound(not_found());
+        };
+        if let Err(err) = session.play_ids(action) {
+            return PlayActionResponse::BadRequest(ErrorBody {
+                error: err.to_string(),
+            });
+        }
+        match api_convert::game_response(id, session) {
+            Ok(body) => PlayActionResponse::Ok(body),
+            Err(err) => PlayActionResponse::BadRequest(ErrorBody {
+                error: err.to_string(),
+            }),
+        }
     }
-}
-
-async fn play_action(
-    State(app): State<Arc<AppState>>,
-    Path(id): Path<Uuid>,
-    Json(action): Json<PhaseActionIds>,
-) -> Result<Json<GameResponse>, ApiError> {
-    let mut games = app.games.write().await;
-    let session = games.get_mut(&id).ok_or(ApiError::NotFound)?;
-    session
-        .play_ids(action)
-        .map_err(|err| ApiError::BadRequest(err.to_string()))?;
-    Ok(Json(game_response(id, session)))
 }
 
 fn load_ruleset() -> Ruleset {
@@ -158,10 +165,12 @@ async fn main() {
         "loaded ruleset"
     );
 
-    let app_state = Arc::new(AppState {
-        ruleset,
-        games: RwLock::new(HashMap::new()),
-    });
+    let app_state = ApiState {
+        inner: Arc::new(AppState {
+            ruleset,
+            games: RwLock::new(HashMap::new()),
+        }),
+    };
 
     let cors = CorsLayer::new()
         .allow_origin([
@@ -171,16 +180,9 @@ async fn main() {
         .allow_methods([Method::GET, Method::POST, Method::DELETE])
         .allow_headers([axum::http::header::CONTENT_TYPE]);
 
-    let app = Router::new()
-        .route("/games", get(list_games).post(create_game))
-        .route(
-            "/games/{id}",
-            get(get_game).delete(delete_game),
-        )
-        .route("/games/{id}/actions", post(play_action))
+    let app = games_api_router(app_state)
         .layer(TraceLayer::new_for_http())
-        .layer(cors)
-        .with_state(app_state);
+        .layer(cors);
 
     let addr = listen_addr();
     tracing::info!(%addr, "listening");

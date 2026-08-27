@@ -1,6 +1,23 @@
-import type { ApiErrorBody, GameResponse, GameSummary, PhaseActionIds } from './types'
+import { client } from './generated/client.gen'
+import {
+  createGame as createGameSdk,
+  deleteGame as deleteGameSdk,
+  getGame as getGameSdk,
+  listGames as listGamesSdk,
+  playAction as playActionSdk,
+} from './generated/sdk.gen'
+import type {
+  ApiErrorBody,
+  GameResponse,
+  GameSummary,
+  PhaseAction,
+} from './types'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
+
+client.setConfig({
+  baseUrl: API_BASE,
+})
 
 export class ApiError extends Error {
   status: number
@@ -12,52 +29,66 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-      ...init?.headers,
+function errorMessage(error: unknown, status: number): string {
+  if (error && typeof error === 'object' && 'error' in error) {
+    return String((error as ApiErrorBody).error)
+  }
+  return `HTTP ${status}`
+}
+
+async function unwrap<T>(result: {
+  data?: T
+  error?: unknown
+  response: Response
+}): Promise<T> {
+  if (result.error !== undefined || !result.response.ok) {
+    throw new ApiError(
+      result.response.status,
+      errorMessage(result.error, result.response.status),
+    )
+  }
+  return result.data as T
+}
+
+async function unwrapGame(result: {
+  data?: GameResponse
+  error?: unknown
+  response: Response
+}): Promise<GameResponse> {
+  const game = await unwrap(result)
+  return {
+    ...game,
+    state: {
+      ...game.state,
+      active_battle: game.state.active_battle ?? null,
     },
-  })
-
-  if (response.status === 204) {
-    return undefined as T
   }
-
-  const text = await response.text()
-  const body = text ? (JSON.parse(text) as unknown) : null
-
-  if (!response.ok) {
-    const message =
-      body && typeof body === 'object' && body !== null && 'error' in body
-        ? String((body as ApiErrorBody).error)
-        : `HTTP ${response.status}`
-    throw new ApiError(response.status, message)
-  }
-
-  return body as T
 }
 
-export function listGames(): Promise<GameSummary[]> {
-  return request<GameSummary[]>('/games')
+export async function listGames(): Promise<GameSummary[]> {
+  return unwrap(await listGamesSdk())
 }
 
-export function createGame(): Promise<GameResponse> {
-  return request<GameResponse>('/games', { method: 'POST' })
+export async function createGame(): Promise<GameResponse> {
+  return unwrapGame(await createGameSdk())
 }
 
-export function getGame(id: string): Promise<GameResponse> {
-  return request<GameResponse>(`/games/${id}`)
+export async function getGame(id: string): Promise<GameResponse> {
+  return unwrapGame(await getGameSdk({ path: { id } }))
 }
 
-export function deleteGame(id: string): Promise<void> {
-  return request<void>(`/games/${id}`, { method: 'DELETE' })
+export async function deleteGame(id: string): Promise<void> {
+  await unwrap(await deleteGameSdk({ path: { id } }))
 }
 
-export function playAction(id: string, action: PhaseActionIds): Promise<GameResponse> {
-  return request<GameResponse>(`/games/${id}/actions`, {
-    method: 'POST',
-    body: JSON.stringify(action),
-  })
+export async function playAction(
+  id: string,
+  action: PhaseAction,
+): Promise<GameResponse> {
+  return unwrapGame(
+    await playActionSdk({
+      path: { id },
+      body: action,
+    }),
+  )
 }

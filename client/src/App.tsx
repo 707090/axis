@@ -7,7 +7,7 @@ import {
   listGames,
   playAction,
 } from './api/games'
-import type { GameResponse, GameSummary, PhaseActionIds } from './api/types'
+import type { GameResponse, GameSummary, PhaseAction } from './api/types'
 import { Board } from './board/Board'
 import { unitName } from './board/catalog'
 import './App.css'
@@ -17,7 +17,7 @@ const RUSSIA_TERRITORY_ID = 135
 
 type DemoAction = {
   label: string
-  action: PhaseActionIds
+  action: PhaseAction
 }
 
 const DEMO_ACTIONS: DemoAction[] = [
@@ -124,7 +124,7 @@ function App() {
     })
   }
 
-  async function onAction(action: PhaseActionIds) {
+  async function onAction(action: PhaseAction) {
     if (!selectedId) return
     await withBusy(async () => {
       const next = await playAction(selectedId, action)

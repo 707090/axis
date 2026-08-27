@@ -1,7 +1,9 @@
 pub mod action;
+pub mod api_convert;
 pub mod combat;
 pub mod dto;
 pub mod game;
+pub mod openapi_gen;
 pub mod stack;
 pub mod state;
 pub mod random;

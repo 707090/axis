@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { GameStateIds, TerritoryId, UnitStacksIds } from '../api/types'
+import type { GameState, TerritoryId, UnitStacks } from '../api/types'
 import {
   controlFill,
   describeTerritory,
@@ -11,16 +11,16 @@ import boardSvg from '../data/aa_1942.svg?raw'
 import './Board.css'
 
 type BoardProps = {
-  state: GameStateIds | null
+  state: GameState | null
 }
 
 /** Strip XML prolog so browsers parse the SVG cleanly via innerHTML. */
 const svgMarkup = boardSvg.replace(/^\s*<\?xml[^>]*>\s*/i, '')
 
 function stacksFor(
-  state: GameStateIds | null,
+  state: GameState | null,
   id: TerritoryId,
-): UnitStacksIds {
+): UnitStacks {
   if (!state) return []
   return state.stacks[String(id)] ?? []
 }

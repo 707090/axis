@@ -4,8 +4,9 @@ Rust game engine and HTTP server plus a React web client.
 
 ## Layout
 
-- `server/` — Rust crate (`axis` lib, `axis` CLI, `axis-server`)
-- `client/` — React + Vite + TypeScript SPA
+- `openapi/` — OpenAPI 3.1 source of truth (`openapi.yaml`) and Rust codegen config
+- `server/` — Rust crate (`axis` lib, `axis` CLI, `axis-server`); OpenAPI types/router generated in `build.rs`
+- `client/` — React + Vite + TypeScript SPA; OpenAPI types/client generated on `predev`/`prebuild`
 - `postman/` — API collection for `axis-server`
 
 ## Run the server
@@ -16,15 +17,19 @@ cargo run --manifest-path server/Cargo.toml --bin axis-server
 
 Listens on `0.0.0.0:3000` by default (`AXIS_PORT`, `AXIS_RULESET` optional).
 
+OpenAPI Rust models and Axum scaffolding are regenerated automatically during `cargo build` from `openapi/openapi.yaml` (not committed).
+
 ## Run the client
 
-Requires **Node.js 18+** (Vite 5).
+Requires **Node.js 18.18+** (Vite 5). OpenAPI TypeScript codegen uses `@hey-api/openapi-ts@0.73` (pinned for Node 18 compatibility).
 
 ```bash
 cd client
 npm install
 npm run dev
 ```
+
+`npm run generate:api` (also hooked as `predev` / `prebuild`) regenerates `src/api/generated/` from `../openapi/openapi.yaml` (gitignored).
 
 Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games` are proxied to `http://127.0.0.1:3000`.
 
