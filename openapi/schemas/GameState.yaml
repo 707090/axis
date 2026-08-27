@@ -13,8 +13,9 @@ properties:
   control:
     type: array
     items:
-      type: [integer, 'null']
-      format: uint16
+      oneOf:
+        - type: 'null'
+        - $ref: './PowerId.yaml'
   stacks:
     type: object
     additionalProperties:

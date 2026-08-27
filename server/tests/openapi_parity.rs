@@ -71,6 +71,8 @@ fn game_state_with_null_control_converts_to_openapi() {
     let openapi = game_state_to_openapi(&state).unwrap();
     assert_eq!(openapi.current_power, 0);
     assert_eq!(openapi.rng_seed, 42);
-    assert_eq!(openapi.control.len(), 3);
+    assert_eq!(openapi.control, vec![Some(0), None, Some(2)]);
+    assert_eq!(openapi.pending_purchases, vec![vec![1, 3]]);
     assert!(openapi.active_battle.is_none());
+    assert!(openapi.stacks.additional_properties.is_empty());
 }
