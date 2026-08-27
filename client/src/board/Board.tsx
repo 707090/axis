@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { GameStateIds, TerritoryId, UnitStacksIds } from '../api/types'
 import {
   controlFill,
@@ -14,6 +14,9 @@ type BoardProps = {
   state: GameStateIds | null
 }
 
+/** Strip XML prolog so browsers parse the SVG cleanly via innerHTML. */
+const svgMarkup = boardSvg.replace(/^\s*<\?xml[^>]*>\s*/i, '')
+
 function stacksFor(
   state: GameStateIds | null,
   id: TerritoryId,
@@ -22,33 +25,22 @@ function stacksFor(
   return state.stacks[String(id)] ?? []
 }
 
+function territoryIdFromEventTarget(target: EventTarget | null): TerritoryId | null {
+  let node: Element | null = target instanceof Element ? target : null
+  while (node) {
+    const raw = node.getAttribute('data-territory-id')
+    if (raw !== null) {
+      const id = Number(raw)
+      return Number.isFinite(id) ? id : null
+    }
+    node = node.parentElement
+  }
+  return null
+}
+
 export function Board({ state }: BoardProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [selectedId, setSelectedId] = useState<TerritoryId | null>(null)
-
-  const svgHtml = useMemo(() => boardSvg, [])
-
-  useEffect(() => {
-    const host = hostRef.current
-    if (!host) return
-    const svg = host.querySelector('svg')
-    if (!svg) return
-
-    const onClick = (event: MouseEvent) => {
-      const target = event.target
-      if (!(target instanceof Element)) return
-      const path = target.closest('[data-territory-id]')
-      if (!path) return
-      const raw = path.getAttribute('data-territory-id')
-      if (raw === null) return
-      const id = Number(raw)
-      if (!Number.isFinite(id)) return
-      setSelectedId(id)
-    }
-
-    svg.addEventListener('click', onClick)
-    return () => svg.removeEventListener('click', onClick)
-  }, [svgHtml])
 
   useEffect(() => {
     const host = hostRef.current
@@ -62,7 +54,13 @@ export function Board({ state }: BoardProps) {
       path.classList.toggle('selected', selectedId === id)
       path.setAttribute('data-kind', info.kind.toLowerCase())
     })
-  }, [state, selectedId, svgHtml])
+  }, [state, selectedId])
+
+  function onMapClick(event: React.MouseEvent<HTMLDivElement>) {
+    const id = territoryIdFromEventTarget(event.target)
+    if (id === null) return
+    setSelectedId(id)
+  }
 
   const selected = selectedId === null ? null : describeTerritory(selectedId)
   const selectedStacks =
@@ -73,11 +71,13 @@ export function Board({ state }: BoardProps) {
   return (
     <div className="board">
       <div className="board-map-wrap">
-        <div
-          className="board-map"
-          ref={hostRef}
-          dangerouslySetInnerHTML={{ __html: svgHtml }}
-        />
+        <div className="board-map" onClick={onMapClick}>
+          <div
+            ref={hostRef}
+            className="board-map-svg"
+            dangerouslySetInnerHTML={{ __html: svgMarkup }}
+          />
+        </div>
       </div>
       <aside className="board-detail">
         <h3>Territory</h3>

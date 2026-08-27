@@ -16,25 +16,30 @@
   min-width: 40rem;
 }
 
-.board-map svg {
+.board-map-svg svg {
   display: block;
   width: 100%;
   height: auto;
 }
 
-.board-map path.territory {
+.board-map-svg svg > rect {
+  pointer-events: none;
+}
+
+.board-map-svg path.territory {
   stroke: #2a3324;
   stroke-width: 1.25;
   cursor: pointer;
+  pointer-events: visiblePainted;
   transition: stroke-width 120ms ease, filter 120ms ease;
 }
 
-.board-map path.territory:hover {
+.board-map-svg path.territory:hover {
   stroke-width: 2.5;
   filter: brightness(1.08);
 }
 
-.board-map path.territory.selected {
+.board-map-svg path.territory.selected {
   stroke: #111;
   stroke-width: 3;
   filter: brightness(1.12);
