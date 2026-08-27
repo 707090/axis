@@ -98,7 +98,7 @@ mod tests {
     use crate::api_convert::phase_action_to_engine;
     use crate::dto::stack::{UnitMovementIds, UnitStackIds, UnitStacksIds};
     use crate::dto::turn::{MobilizationActionIds, PhaseActionIds, PurchaseActionIds};
-    use crate::ids::{TerritoryId, UnitId};
+    use crate::ids::TerritoryId;
     use std::collections::BTreeMap;
 
     const RED: u16 = 0;
@@ -108,10 +108,9 @@ mod tests {
 
     fn red_full_turn() -> Vec<PhaseActionIds> {
         vec![
-            PhaseActionIds::Purchase(PurchaseActionIds::new(vec![(
-                UnitId::new(INFANTRY),
-                2,
-            )])),
+            PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::single(
+                UnitStackIds::new(RED, INFANTRY, 2),
+            ))),
             PhaseActionIds::CombatMove(UnitMovementIds::default()),
             PhaseActionIds::NoncombatMove(UnitMovementIds::default()),
             PhaseActionIds::Mobilization(MobilizationActionIds::new(BTreeMap::from([(

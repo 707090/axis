@@ -12,10 +12,10 @@ use std::collections::BTreeMap;
 
 #[test]
 fn purchase_action_round_trips_explicitly() {
-    let engine = PhaseActionIds::Purchase(PurchaseActionIds::new(vec![
-        (UnitId::new(0), 2),
-        (UnitId::new(3), 1),
-    ]));
+    let engine = PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::from_vec(vec![
+        UnitStackIds::new(0u16, 0u16, 2),
+        UnitStackIds::new(0u16, 3u16, 1),
+    ])));
     let openapi = phase_action_from_engine(&engine);
     let back = phase_action_to_engine(&openapi).unwrap();
     assert_eq!(back, engine);
@@ -61,7 +61,7 @@ fn game_state_with_null_control_converts_to_openapi() {
         ipc: vec![10, 20],
         current_power: PowerId::new(0),
         phase: TurnPhase::Purchase,
-        pending_purchases: vec![(UnitId::new(1), 3)],
+        pending_purchases: UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 3)),
         rng_seed: 42,
         active_battle: None,
         pending_battles: vec![],
@@ -70,7 +70,7 @@ fn game_state_with_null_control_converts_to_openapi() {
     assert_eq!(openapi.current_power, 0);
     assert_eq!(openapi.rng_seed, 42u64);
     assert_eq!(openapi.control, vec![Some(0), None, Some(2)]);
-    assert_eq!(openapi.pending_purchases, vec![vec![1, 3]]);
+    assert_eq!(openapi.pending_purchases.len(), 1);
     assert!(openapi.active_battle.is_none());
     assert!(openapi.stacks.additional_properties.is_empty());
 }

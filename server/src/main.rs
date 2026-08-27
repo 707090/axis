@@ -47,10 +47,9 @@ fn main() {
         .expect("Russia territory");
 
     session
-        .play_ids(PhaseActionIds::Purchase(PurchaseActionIds::new(vec![(
-            UnitId::new(INFANTRY),
-            2,
-        )])))
+        .play_ids(PhaseActionIds::Purchase(PurchaseActionIds::new(
+            UnitStacksIds::single(UnitStackIds::new(0u16, UnitId::new(INFANTRY), 2)),
+        )))
         .expect("purchase");
     println!(
         "After purchase: phase={:?} IPC={} pending={:?} history={}",

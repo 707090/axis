@@ -20,7 +20,6 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
         "std::collections::BTreeMap<String, i64>",
         "std::collections::BTreeMap<String, u16>",
     ),
-    ("pub type UnitCountPair = Vec<i64>;", "pub type UnitCountPair = Vec<u16>;"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,7 +100,6 @@ mod tests {
         let input = r#"pub type TerritoryId = i64;
 pub type PowerId = i64;
 pub type UnitId = i64;
-pub type UnitCountPair = Vec<i64>;
     pub count: i64,
     pub fuel: i64,
     pub round: i64,
@@ -112,7 +110,6 @@ pub ipc: Vec<i64>,
 "#;
         let out = apply_patch(input);
         assert!(out.contains("pub type TerritoryId = u16;"));
-        assert!(out.contains("pub type UnitCountPair = Vec<u16>;"));
         assert!(out.contains("pub count: u16,"));
         assert!(out.contains("pub fuel: u16,"));
         assert!(out.contains("pub round: u16,"));

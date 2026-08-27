@@ -23,7 +23,10 @@ type DemoAction = {
 const DEMO_ACTIONS: DemoAction[] = [
   {
     label: 'Purchase 2 Infantry',
-    action: { kind: 'Purchase', orders: [[INFANTRY_UNIT_ID, 2]] },
+    action: {
+      kind: 'Purchase',
+      orders: [{ kind: 'Generic', power: 0, unit: INFANTRY_UNIT_ID, count: 2 }],
+    },
   },
   {
     label: 'Combat Move (empty)',
@@ -215,7 +218,17 @@ function App() {
                 {game.state.pending_purchases.length === 0
                   ? '—'
                   : game.state.pending_purchases
-                      .map(([unit, count]) => `${unitName(unit)}×${count}`)
+                      .map((stack) => {
+                        const unit =
+                          stack.kind === 'Aircraft' ? stack.stack.unit : stack.unit
+                        const count =
+                          stack.kind === 'Carrier'
+                            ? 1
+                            : stack.kind === 'Aircraft'
+                              ? stack.stack.count
+                              : stack.count
+                        return `${unitName(unit)}×${count}`
+                      })
                       .join(', ')}
               </dd>
             </div>

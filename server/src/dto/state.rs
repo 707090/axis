@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::action::{PendingBattle, TurnPhase};
 use crate::combat::{ActiveBattle, CombatHits};
-use crate::ids::{PowerId, TerritoryId, UnitId};
+use crate::ids::{PowerId, TerritoryId};
 use crate::ruleset::Ruleset;
 use crate::state::GameState;
 use crate::dto::stack::UnitStacksIds;
@@ -37,7 +37,7 @@ pub struct GameStateIds {
     pub ipc: Vec<u16>,
     pub current_power: PowerId,
     pub phase: TurnPhase,
-    pub pending_purchases: Vec<(UnitId, u16)>,
+    pub pending_purchases: UnitStacksIds,
     pub rng_seed: u64,
     pub active_battle: Option<ActiveBattleIds>,
     pub pending_battles: Vec<PendingBattle>,
@@ -55,18 +55,13 @@ impl GameStateIds {
             .iter()
             .map(|(territory, stacks)| (*territory, ruleset.stacks_ids(stacks)))
             .collect();
-        let pending_purchases = state
-            .pending_purchases
-            .iter()
-            .map(|(unit, count)| (ruleset.unit_id(unit), *count))
-            .collect();
         Self {
             control,
             stacks,
             ipc: state.ipc.clone(),
             current_power: ruleset.power_id(state.current_power),
             phase: state.phase,
-            pending_purchases,
+            pending_purchases: ruleset.stacks_ids(&state.pending_purchases),
             rng_seed: state.rng_seed,
             active_battle: state
                 .active_battle

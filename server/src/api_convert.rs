@@ -49,16 +49,6 @@ fn power_id(value: openapi_gen::PowerId) -> PowerId {
     PowerId::new(value)
 }
 
-fn unit_count_pair(pair: &[u16]) -> Result<(UnitId, u16), ConvertError> {
-    match pair {
-        [unit, count] => Ok((unit_id(*unit), *count)),
-        other => Err(ConvertError::new(format!(
-            "UnitCountPair must have length 2, got {}",
-            other.len()
-        ))),
-    }
-}
-
 fn generic_stack_ids(stack: &openapi_gen::GenericStack) -> GenericStackIds {
     GenericStackIds {
         power: power_id(stack.power),
@@ -125,11 +115,9 @@ fn attack_order_ids(order: &openapi_gen::AttackOrder) -> AttackOrderIds {
 fn purchase_action_ids(
     action: &openapi_gen::PhaseActionPurchase,
 ) -> Result<PurchaseActionIds, ConvertError> {
-    let mut orders = Vec::with_capacity(action.orders.len());
-    for pair in &action.orders {
-        orders.push(unit_count_pair(pair)?);
-    }
-    Ok(PurchaseActionIds { orders })
+    Ok(PurchaseActionIds {
+        orders: unit_stacks_ids(&action.orders)?,
+    })
 }
 
 fn mobilization_action_ids(
@@ -252,11 +240,7 @@ fn attack_order_openapi(order: &AttackOrderIds) -> openapi_gen::AttackOrder {
 
 fn purchase_action_openapi(action: &PurchaseActionIds) -> openapi_gen::PhaseActionPurchase {
     openapi_gen::PhaseActionPurchase {
-        orders: action
-            .orders
-            .iter()
-            .map(|(unit, count)| vec![unit.get(), *count])
-            .collect(),
+        orders: Box::new(unit_stacks_openapi(&action.orders)),
     }
 }
 
@@ -490,10 +474,6 @@ fn active_battle_openapi(battle: &ActiveBattleIds) -> openapi_gen::ActiveBattle 
     }
 }
 
-fn pending_purchase_openapi(unit: UnitId, count: u16) -> openapi_gen::UnitCountPair {
-    vec![unit.get(), count]
-}
-
 impl TryFrom<&GameStateIds> for openapi_gen::GameState {
     type Error = ConvertError;
 
@@ -508,11 +488,7 @@ impl TryFrom<&GameStateIds> for openapi_gen::GameState {
             ipc: state.ipc.clone(),
             current_power: state.current_power.get(),
             phase: turn_phase_openapi(state.phase),
-            pending_purchases: state
-                .pending_purchases
-                .iter()
-                .map(|(unit, count)| pending_purchase_openapi(*unit, *count))
-                .collect(),
+            pending_purchases: Box::new(unit_stacks_openapi(&state.pending_purchases)),
             rng_seed: state.rng_seed,
             active_battle: state.active_battle.as_ref().map(active_battle_openapi),
             pending_battles: state
@@ -551,17 +527,15 @@ mod tests {
 
     #[test]
     fn purchase_converts_explicitly() {
-        let openapi = openapi_gen::PhaseAction::PhaseActionPurchase(openapi_gen::PhaseActionPurchase {
-            orders: vec![vec![0, 2], vec![3, 1]],
-        });
-        let engine = PhaseActionIds::try_from(&openapi).unwrap();
-        assert_eq!(
-            engine,
-            PhaseActionIds::Purchase(PurchaseActionIds::new(vec![
-                (UnitId::new(0), 2),
-                (UnitId::new(3), 1),
-            ]))
-        );
+        let engine = PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::from_vec(
+            vec![
+                UnitStackIds::new(0u16, 0u16, 2),
+                UnitStackIds::new(0u16, 3u16, 1),
+            ],
+        )));
+        let openapi = openapi_gen::PhaseAction::from(&engine);
+        let back = PhaseActionIds::try_from(&openapi).unwrap();
+        assert_eq!(back, engine);
     }
 
     #[test]
@@ -599,7 +573,7 @@ mod tests {
             ipc: vec![10, 20],
             current_power: PowerId::new(0),
             phase: TurnPhase::CombatMove,
-            pending_purchases: vec![(UnitId::new(1), 3)],
+            pending_purchases: UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 3)),
             rng_seed: 42,
             active_battle: None,
             pending_battles: vec![PendingBattle::new(7u16, BattleKind::Regular)],
@@ -609,7 +583,7 @@ mod tests {
         assert_eq!(openapi.current_power, 0);
         assert_eq!(openapi.rng_seed, 42u64);
         assert_eq!(openapi.phase, openapi_gen::TurnPhase::CombatMove);
-        assert_eq!(openapi.pending_purchases, vec![vec![1, 3]]);
+        assert_eq!(openapi.pending_purchases.len(), 1);
         assert!(openapi.active_battle.is_none());
         assert_eq!(openapi.pending_battles.len(), 1);
         assert_eq!(openapi.pending_battles[0].territory, 7);

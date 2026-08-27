@@ -174,7 +174,13 @@
                   "const body = pm.response.json();",
                   "pm.test('after purchase', function () {",
                   "  pm.expect(body.state.phase).to.eql('CombatMove');",
-                  "  pm.expect(body.state.pending_purchases).to.eql([[Number(pm.collectionVariables.get('infantryUnitId')), 2]]);",
+                  "  pm.expect(body.state.pending_purchases).to.eql([{",
+                  "    kind: 'Generic',",
+                  "    power: Number(pm.collectionVariables.get('sovietPowerId')),",
+                  "    unit: Number(pm.collectionVariables.get('infantryUnitId')),",
+                  "    count: 2,",
+                  "    moved: false,",
+                  "  }]);",
                   "  pm.expect(body.history_len).to.eql(1);",
                   "  // Soviet Union starts at 24 IPC; 2 infantry cost 6 \u2192 18",
                   "  pm.expect(body.state.ipc[0]).to.eql(18);",
@@ -193,10 +199,10 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"kind\": \"Purchase\",\n  \"orders\": [[{{infantryUnitId}}, 2]]\n}\n"
+              "raw": "{\n  \"kind\": \"Purchase\",\n  \"orders\": [\n    {\n      \"kind\": \"Generic\",\n      \"power\": {{sovietPowerId}},\n      \"unit\": {{infantryUnitId}},\n      \"count\": 2\n    }\n  ]\n}\n"
             },
             "url": "{{baseUrl}}/games/{{gameId}}/actions",
-            "description": "`PhaseActionIds::Purchase` \u2014 buy 2 Infantry (unit id 0)."
+            "description": "`PhaseActionIds::Purchase` \u2014 buy 2 Infantry as a Generic stack for the active power."
           },
           "response": []
         },

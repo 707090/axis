@@ -46,8 +46,10 @@ pub fn validate(
     action: &MobilizationAction<'_>,
 ) -> Result<(), NextPhaseError> {
     let mut pending_totals: BTreeMap<UnitId, u16> = BTreeMap::new();
-    for &(unit, count) in &state.pending_purchases {
-        *pending_totals.entry(ruleset.unit_id(unit)).or_insert(0) += count;
+    for stack in state.pending_purchases.iter() {
+        *pending_totals
+            .entry(ruleset.unit_id(stack.unit()))
+            .or_insert(0) += stack.count();
     }
 
     let mut placed_totals: BTreeMap<UnitId, u16> = BTreeMap::new();
@@ -118,6 +120,6 @@ pub fn apply<'a>(
         }
     }
     state.collect_income(ruleset);
-    state.pending_purchases.clear();
+    state.pending_purchases = UnitStacks::new();
     Ok(())
 }

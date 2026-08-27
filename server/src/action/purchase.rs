@@ -1,17 +1,17 @@
 use crate::ruleset::Ruleset;
+use crate::stack::{from_power, UnitStack, UnitStacks};
 use crate::state::GameState;
-use crate::unit::Unit;
 use crate::dto::turn::PurchaseActionIds;
 
 use super::error::{resolve_catalog_err, NextPhaseError};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PurchaseAction<'a> {
-    pub orders: Vec<(&'a Unit, u16)>,
+    pub orders: UnitStacks<'a>,
 }
 
 impl<'a> PurchaseAction<'a> {
-    pub fn new(orders: Vec<(&'a Unit, u16)>) -> Self {
+    pub fn new(orders: UnitStacks<'a>) -> Self {
         Self { orders }
     }
 
@@ -19,26 +19,31 @@ impl<'a> PurchaseAction<'a> {
         ruleset: &'a Ruleset,
         ids: &PurchaseActionIds,
     ) -> Result<Self, NextPhaseError> {
-        let mut orders = Vec::with_capacity(ids.orders.len());
-        for &(unit_id, count) in &ids.orders {
-            let unit = ruleset.unit(unit_id).map_err(resolve_catalog_err)?;
-            orders.push((unit, count));
-        }
+        let orders = ruleset
+            .resolve_stacks(&ids.orders)
+            .map_err(resolve_catalog_err)?;
         Ok(Self { orders })
     }
 }
 
-/// Checks cost / IPC only; does not mutate. Returns total IPC cost.
+/// Checks cost / IPC and purchase stack rules; does not mutate. Returns total IPC cost.
 pub fn validate(
     state: &GameState<'_>,
     ruleset: &Ruleset,
     action: &PurchaseAction<'_>,
 ) -> Result<u16, NextPhaseError> {
     let mut need = 0u16;
-    for &(unit, count) in &action.orders {
-        if count == 0 {
-            continue;
+    for stack in action.orders.iter() {
+        if !from_power(state.current_power)(stack) {
+            return Err(NextPhaseError::ForeignPlacement);
         }
+        if let UnitStack::Carrier(carrier) = stack {
+            if !carrier.cargo.is_empty() {
+                return Err(NextPhaseError::NonEmptyCargo);
+            }
+        }
+        let unit = stack.unit();
+        let count = stack.count();
         let total_cost = u16::from(unit.stats.cost).checked_mul(count).ok_or(
             NextPhaseError::CostOverflow {
                 unit: unit.clone(),
@@ -73,10 +78,6 @@ pub fn apply<'a>(
     {
         *wallet -= need;
     }
-    state.pending_purchases = action
-        .orders
-        .into_iter()
-        .filter(|(_, count)| *count > 0)
-        .collect();
+    state.pending_purchases = action.orders;
     Ok(())
 }

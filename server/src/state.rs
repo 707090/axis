@@ -40,7 +40,7 @@ pub struct GameState<'a> {
     pub ipc: Vec<u16>,
     pub current_power: &'a Power,
     pub phase: TurnPhase,
-    pub pending_purchases: Vec<(&'a crate::unit::Unit, u16)>,
+    pub pending_purchases: UnitStacks<'a>,
     pub rng_seed: u64,
     pub active_battle: Option<ActiveBattle<'a>>,
 }
@@ -81,7 +81,7 @@ impl<'a> GameState<'a> {
             ipc,
             current_power: &ruleset.powers[0],
             phase: TurnPhase::Purchase,
-            pending_purchases: Vec::new(),
+            pending_purchases: UnitStacks::new(),
             rng_seed,
             active_battle: None,
         }
@@ -747,14 +747,20 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::Purchase(PurchaseActionIds::new(vec![(UnitId::new(INFANTRY), 2)])),
+                PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::single(
+                    UnitStackIds::new(RED, INFANTRY, 2),
+                ))),
             )
             .unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(state.ipc_of(&ruleset, &ruleset.powers[RED as usize]), 14);
         assert_eq!(
             state.pending_purchases,
-            vec![(&ruleset.units[INFANTRY as usize], 2)]
+            UnitStacks::single(UnitStack::new(
+                &ruleset.powers[RED as usize],
+                &ruleset.units[INFANTRY as usize],
+                2,
+            ))
         );
     }
 
@@ -766,7 +772,9 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::Purchase(PurchaseActionIds::new(vec![(UnitId::new(INFANTRY), 2)])),
+                PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::single(
+                    UnitStackIds::new(RED, INFANTRY, 2),
+                ))),
             )
             .unwrap();
         state
@@ -813,7 +821,9 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::Purchase(PurchaseActionIds::new(vec![(UnitId::new(INFANTRY), 2)])),
+                PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::single(
+                    UnitStackIds::new(RED, INFANTRY, 2),
+                ))),
             )
             .unwrap();
         state
@@ -845,10 +855,9 @@ mod tests {
         state
             .play_ids(
                 &ruleset,
-                PhaseActionIds::Purchase(PurchaseActionIds::new(vec![(
-                    UnitId::new(TRANSPORT),
-                    1,
-                )])),
+                PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::single(
+                    UnitStackIds::carrier(RED, TRANSPORT, UnitStacksIds::new()),
+                ))),
             )
             .unwrap();
         state
@@ -872,6 +881,40 @@ mod tests {
                         UnitStacksIds::single(UnitStackIds::new(RED, INFANTRY, 1)),
                     )),
                 )]))),
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::NonEmptyCargo);
+    }
+
+    #[test]
+    fn purchase_rejects_foreign_power_stacks() {
+        let ruleset = Ruleset::example_tiny();
+        let mut state = GameState::from_ruleset(&ruleset);
+        let err = state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::single(
+                    UnitStackIds::new(BLUE, INFANTRY, 2),
+                ))),
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::ForeignPlacement);
+    }
+
+    #[test]
+    fn purchase_rejects_carrier_with_cargo() {
+        let ruleset = Ruleset::example_tiny();
+        let mut state = GameState::from_ruleset(&ruleset);
+        let err = state
+            .play_ids(
+                &ruleset,
+                PhaseActionIds::Purchase(PurchaseActionIds::new(UnitStacksIds::single(
+                    UnitStackIds::carrier(
+                        RED,
+                        TRANSPORT,
+                        UnitStacksIds::single(UnitStackIds::new(RED, INFANTRY, 1)),
+                    ),
+                ))),
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::NonEmptyCargo);

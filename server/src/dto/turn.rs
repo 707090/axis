@@ -1,17 +1,17 @@
 use std::collections::BTreeMap;
 
-use crate::ids::{TerritoryId, UnitId};
+use crate::ids::TerritoryId;
 use crate::action::TurnPhase;
 use crate::dto::stack::{UnitMovementIds, UnitStacksIds};
 
 /// Wire/history form of a purchase phase payload.
 #[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PurchaseActionIds {
-    pub orders: Vec<(UnitId, u16)>,
+    pub orders: UnitStacksIds,
 }
 
 impl PurchaseActionIds {
-    pub fn new(orders: Vec<(UnitId, u16)>) -> Self {
+    pub fn new(orders: UnitStacksIds) -> Self {
         Self { orders }
     }
 }
