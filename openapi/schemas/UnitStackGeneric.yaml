@@ -1,0 +1,9 @@
+allOf:
+  - $ref: './GenericStack.yaml'
+  - type: object
+    required: [kind]
+    additionalProperties: false
+    properties:
+      kind:
+        type: string
+        enum: [Generic]

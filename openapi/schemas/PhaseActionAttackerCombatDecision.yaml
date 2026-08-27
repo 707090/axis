@@ -1,0 +1,9 @@
+allOf:
+  - $ref: './AttackerCombatDecision.yaml'
+  - type: object
+    required: [kind]
+    additionalProperties: false
+    properties:
+      kind:
+        type: string
+        enum: [AttackerCombatDecision]

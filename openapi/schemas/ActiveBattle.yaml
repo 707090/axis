@@ -1,0 +1,19 @@
+type: object
+required:
+  - territory
+  - round
+  - attacker_hits
+  - defender_hits
+  - submerged
+properties:
+  territory:
+    $ref: './TerritoryId.yaml'
+  round:
+    type: integer
+    format: uint16
+  attacker_hits:
+    $ref: './CombatHits.yaml'
+  defender_hits:
+    $ref: './CombatHits.yaml'
+  submerged:
+    $ref: './UnitStacks.yaml'

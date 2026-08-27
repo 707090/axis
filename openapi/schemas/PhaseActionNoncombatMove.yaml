@@ -1,0 +1,9 @@
+allOf:
+  - $ref: './UnitMovement.yaml'
+  - type: object
+    required: [kind]
+    additionalProperties: false
+    properties:
+      kind:
+        type: string
+        enum: [NoncombatMove]

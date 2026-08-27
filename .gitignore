@@ -3,3 +3,5 @@
 client/node_modules
 client/dist
 client/src/api/generated/
+openapi/node_modules
+

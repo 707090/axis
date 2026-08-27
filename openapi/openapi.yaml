@@ -110,514 +110,90 @@ components:
 
   schemas:
     ErrorBody:
-      type: object
-      required: [error]
-      properties:
-        error:
-          type: string
-
+      $ref: './schemas/ErrorBody.yaml'
     GameSummary:
-      type: object
-      required: [id]
-      properties:
-        id:
-          type: string
-          format: uuid
-
+      $ref: './schemas/GameSummary.yaml'
     GameResponse:
-      type: object
-      required: [id, state, history_len]
-      properties:
-        id:
-          type: string
-          format: uuid
-        state:
-          $ref: '#/components/schemas/GameState'
-        history_len:
-          type: integer
-          minimum: 0
-
+      $ref: './schemas/GameResponse.yaml'
     PowerId:
-      type: integer
-      format: uint16
-
+      $ref: './schemas/PowerId.yaml'
     TerritoryId:
-      type: integer
-      format: uint16
-
+      $ref: './schemas/TerritoryId.yaml'
     UnitId:
-      type: integer
-      format: uint16
-
+      $ref: './schemas/UnitId.yaml'
     TurnPhase:
-      type: string
-      enum:
-        - Purchase
-        - CombatMove
-        - CombatSelectBattle
-        - CombatAaaCasualties
-        - CombatAttackerSubmerge
-        - CombatDefenderSubmerge
-        - CombatDefenderFirstStrikeCasualties
-        - CombatAttackerFirstStrikeCasualties
-        - CombatDefenderCasualties
-        - CombatAttackerDecision
-        - NoncombatMove
-        - Mobilization
-
+      $ref: './schemas/TurnPhase.yaml'
     BattleKind:
-      type: string
-      enum:
-        - Amphibious
-        - StrategicBombing
-        - Regular
-
+      $ref: './schemas/BattleKind.yaml'
     HitConstraint:
-      type: string
-      enum:
-        - Any
-        - Air
-        - Sea
-        - NonSubmersible
-
+      $ref: './schemas/HitConstraint.yaml'
     PendingBattle:
-      type: object
-      required: [territory, kind]
-      properties:
-        territory:
-          $ref: '#/components/schemas/TerritoryId'
-        kind:
-          $ref: '#/components/schemas/BattleKind'
-
+      $ref: './schemas/PendingBattle.yaml'
     CombatHits:
-      type: object
-      required: [by_constraint]
-      properties:
-        by_constraint:
-          type: object
-          additionalProperties:
-            type: integer
-            format: uint16
-          propertyNames:
-            $ref: '#/components/schemas/HitConstraint'
-
+      $ref: './schemas/CombatHits.yaml'
     UnitCountPair:
-      type: array
-      minItems: 2
-      maxItems: 2
-      items:
-        type: integer
-        format: uint16
-
+      $ref: './schemas/UnitCountPair.yaml'
     UnitTerritoryCountTriple:
-      type: array
-      minItems: 3
-      maxItems: 3
-      items:
-        type: integer
-        format: uint16
-
+      $ref: './schemas/UnitTerritoryCountTriple.yaml'
     GenericStack:
-      type: object
-      required: [power, unit, count]
-      properties:
-        power:
-          $ref: '#/components/schemas/PowerId'
-        unit:
-          $ref: '#/components/schemas/UnitId'
-        count:
-          type: integer
-          format: uint16
-        moved:
-          type: boolean
-          default: false
-
+      $ref: './schemas/GenericStack.yaml'
     CarrierStack:
-      type: object
-      required: [power, unit, cargo]
-      properties:
-        power:
-          $ref: '#/components/schemas/PowerId'
-        unit:
-          $ref: '#/components/schemas/UnitId'
-        cargo:
-          $ref: '#/components/schemas/UnitStacks'
-        moved:
-          type: boolean
-          default: false
-
+      $ref: './schemas/CarrierStack.yaml'
     AircraftStack:
-      type: object
-      required: [stack, fuel]
-      properties:
-        stack:
-          $ref: '#/components/schemas/GenericStack'
-        fuel:
-          type: integer
-          format: uint16
-
+      $ref: './schemas/AircraftStack.yaml'
     UnitStack:
-      oneOf:
-        - $ref: '#/components/schemas/UnitStackGeneric'
-        - $ref: '#/components/schemas/UnitStackCarrier'
-        - $ref: '#/components/schemas/UnitStackAircraft'
-      discriminator:
-        propertyName: kind
-        mapping:
-          Generic: '#/components/schemas/UnitStackGeneric'
-          Carrier: '#/components/schemas/UnitStackCarrier'
-          Aircraft: '#/components/schemas/UnitStackAircraft'
-
+      $ref: './schemas/UnitStack.yaml'
     UnitStackGeneric:
-      allOf:
-        - $ref: '#/components/schemas/GenericStack'
-        - type: object
-          required: [kind]
-          additionalProperties: false
-          properties:
-            kind:
-              type: string
-              enum: [Generic]
-
+      $ref: './schemas/UnitStackGeneric.yaml'
     UnitStackCarrier:
-      allOf:
-        - $ref: '#/components/schemas/CarrierStack'
-        - type: object
-          required: [kind]
-          additionalProperties: false
-          properties:
-            kind:
-              type: string
-              enum: [Carrier]
-
+      $ref: './schemas/UnitStackCarrier.yaml'
     UnitStackAircraft:
-      allOf:
-        - $ref: '#/components/schemas/AircraftStack'
-        - type: object
-          required: [kind]
-          additionalProperties: false
-          properties:
-            kind:
-              type: string
-              enum: [Aircraft]
-
+      $ref: './schemas/UnitStackAircraft.yaml'
     UnitStacks:
-      type: array
-      items:
-        $ref: '#/components/schemas/UnitStack'
-
+      $ref: './schemas/UnitStacks.yaml'
     UnitMove:
-      type: object
-      required: [path, unit, count]
-      properties:
-        path:
-          type: array
-          items:
-            $ref: '#/components/schemas/TerritoryId'
-        unit:
-          $ref: '#/components/schemas/UnitId'
-        count:
-          type: integer
-          format: uint16
-
+      $ref: './schemas/UnitMove.yaml'
     UnitMovement:
-      type: object
-      required: [moves]
-      properties:
-        moves:
-          type: array
-          items:
-            $ref: '#/components/schemas/UnitMove'
-
+      $ref: './schemas/UnitMovement.yaml'
     PurchaseAction:
-      type: object
-      required: [orders]
-      properties:
-        orders:
-          type: array
-          items:
-            $ref: '#/components/schemas/UnitCountPair'
-
+      $ref: './schemas/PurchaseAction.yaml'
     MobilizationAction:
-      type: object
-      required: [placements]
-      properties:
-        placements:
-          type: array
-          items:
-            $ref: '#/components/schemas/UnitTerritoryCountTriple'
-
+      $ref: './schemas/MobilizationAction.yaml'
     AttackOrder:
-      oneOf:
-        - $ref: '#/components/schemas/AttackOrderPress'
-        - $ref: '#/components/schemas/AttackOrderRetreat'
-      discriminator:
-        propertyName: kind
-        mapping:
-          Press: '#/components/schemas/AttackOrderPress'
-          Retreat: '#/components/schemas/AttackOrderRetreat'
-
+      $ref: './schemas/AttackOrder.yaml'
     AttackOrderPress:
-      type: object
-      required: [kind]
-      additionalProperties: false
-      properties:
-        kind:
-          type: string
-          enum: [Press]
-
+      $ref: './schemas/AttackOrderPress.yaml'
     AttackOrderRetreat:
-      type: object
-      required: [kind, territory]
-      additionalProperties: false
-      properties:
-        kind:
-          type: string
-          enum: [Retreat]
-        territory:
-          $ref: '#/components/schemas/TerritoryId'
-
+      $ref: './schemas/AttackOrderRetreat.yaml'
     AttackerCombatDecision:
-      type: object
-      required: [casualties, order]
-      properties:
-        casualties:
-          $ref: '#/components/schemas/UnitStacks'
-        order:
-          $ref: '#/components/schemas/AttackOrder'
-
+      $ref: './schemas/AttackerCombatDecision.yaml'
     PhaseAction:
-      oneOf:
-        - $ref: '#/components/schemas/PhaseActionPurchase'
-        - $ref: '#/components/schemas/PhaseActionCombatMove'
-        - $ref: '#/components/schemas/PhaseActionResolveCombat'
-        - $ref: '#/components/schemas/PhaseActionSelectAaaCasualties'
-        - $ref: '#/components/schemas/PhaseActionSelectAttackerSubmerge'
-        - $ref: '#/components/schemas/PhaseActionSelectDefenderSubmerge'
-        - $ref: '#/components/schemas/PhaseActionSelectDefenderFirstStrikeCasualties'
-        - $ref: '#/components/schemas/PhaseActionSelectAttackerFirstStrikeCasualties'
-        - $ref: '#/components/schemas/PhaseActionSelectDefenderCasualties'
-        - $ref: '#/components/schemas/PhaseActionAttackerCombatDecision'
-        - $ref: '#/components/schemas/PhaseActionNoncombatMove'
-        - $ref: '#/components/schemas/PhaseActionMobilization'
-      discriminator:
-        propertyName: kind
-        mapping:
-          Purchase: '#/components/schemas/PhaseActionPurchase'
-          CombatMove: '#/components/schemas/PhaseActionCombatMove'
-          ResolveCombat: '#/components/schemas/PhaseActionResolveCombat'
-          SelectAaaCasualties: '#/components/schemas/PhaseActionSelectAaaCasualties'
-          SelectAttackerSubmerge: '#/components/schemas/PhaseActionSelectAttackerSubmerge'
-          SelectDefenderSubmerge: '#/components/schemas/PhaseActionSelectDefenderSubmerge'
-          SelectDefenderFirstStrikeCasualties: '#/components/schemas/PhaseActionSelectDefenderFirstStrikeCasualties'
-          SelectAttackerFirstStrikeCasualties: '#/components/schemas/PhaseActionSelectAttackerFirstStrikeCasualties'
-          SelectDefenderCasualties: '#/components/schemas/PhaseActionSelectDefenderCasualties'
-          AttackerCombatDecision: '#/components/schemas/PhaseActionAttackerCombatDecision'
-          NoncombatMove: '#/components/schemas/PhaseActionNoncombatMove'
-          Mobilization: '#/components/schemas/PhaseActionMobilization'
-      description: >
-        Internally tagged union keyed by `kind` (e.g. {"kind":"Purchase","orders":[...]}).
-
+      $ref: './schemas/PhaseAction.yaml'
     PhaseActionPurchase:
-      allOf:
-        - $ref: '#/components/schemas/PurchaseAction'
-        - type: object
-          required: [kind]
-          additionalProperties: false
-          properties:
-            kind:
-              type: string
-              enum: [Purchase]
-
+      $ref: './schemas/PhaseActionPurchase.yaml'
     PhaseActionCombatMove:
-      allOf:
-        - $ref: '#/components/schemas/UnitMovement'
-        - type: object
-          required: [kind]
-          additionalProperties: false
-          properties:
-            kind:
-              type: string
-              enum: [CombatMove]
-
+      $ref: './schemas/PhaseActionCombatMove.yaml'
     PhaseActionResolveCombat:
-      type: object
-      required: [kind, ResolveCombat]
-      additionalProperties: false
-      properties:
-        kind:
-          type: string
-          enum: [ResolveCombat]
-        ResolveCombat:
-          $ref: '#/components/schemas/TerritoryId'
-
+      $ref: './schemas/PhaseActionResolveCombat.yaml'
     PhaseActionSelectAaaCasualties:
-      type: object
-      required: [kind, SelectAaaCasualties]
-      additionalProperties: false
-      properties:
-        kind:
-          type: string
-          enum: [SelectAaaCasualties]
-        SelectAaaCasualties:
-          $ref: '#/components/schemas/UnitStacks'
-
+      $ref: './schemas/PhaseActionSelectAaaCasualties.yaml'
     PhaseActionSelectAttackerSubmerge:
-      type: object
-      required: [kind, SelectAttackerSubmerge]
-      additionalProperties: false
-      properties:
-        kind:
-          type: string
-          enum: [SelectAttackerSubmerge]
-        SelectAttackerSubmerge:
-          $ref: '#/components/schemas/UnitStacks'
-
+      $ref: './schemas/PhaseActionSelectAttackerSubmerge.yaml'
     PhaseActionSelectDefenderSubmerge:
-      type: object
-      required: [kind, SelectDefenderSubmerge]
-      additionalProperties: false
-      properties:
-        kind:
-          type: string
-          enum: [SelectDefenderSubmerge]
-        SelectDefenderSubmerge:
-          $ref: '#/components/schemas/UnitStacks'
-
+      $ref: './schemas/PhaseActionSelectDefenderSubmerge.yaml'
     PhaseActionSelectDefenderFirstStrikeCasualties:
-      type: object
-      required: [kind, SelectDefenderFirstStrikeCasualties]
-      additionalProperties: false
-      properties:
-        kind:
-          type: string
-          enum: [SelectDefenderFirstStrikeCasualties]
-        SelectDefenderFirstStrikeCasualties:
-          $ref: '#/components/schemas/UnitStacks'
-
+      $ref: './schemas/PhaseActionSelectDefenderFirstStrikeCasualties.yaml'
     PhaseActionSelectAttackerFirstStrikeCasualties:
-      type: object
-      required: [kind, SelectAttackerFirstStrikeCasualties]
-      additionalProperties: false
-      properties:
-        kind:
-          type: string
-          enum: [SelectAttackerFirstStrikeCasualties]
-        SelectAttackerFirstStrikeCasualties:
-          $ref: '#/components/schemas/UnitStacks'
-
+      $ref: './schemas/PhaseActionSelectAttackerFirstStrikeCasualties.yaml'
     PhaseActionSelectDefenderCasualties:
-      type: object
-      required: [kind, SelectDefenderCasualties]
-      additionalProperties: false
-      properties:
-        kind:
-          type: string
-          enum: [SelectDefenderCasualties]
-        SelectDefenderCasualties:
-          $ref: '#/components/schemas/UnitStacks'
-
+      $ref: './schemas/PhaseActionSelectDefenderCasualties.yaml'
     PhaseActionAttackerCombatDecision:
-      allOf:
-        - $ref: '#/components/schemas/AttackerCombatDecision'
-        - type: object
-          required: [kind]
-          additionalProperties: false
-          properties:
-            kind:
-              type: string
-              enum: [AttackerCombatDecision]
-
+      $ref: './schemas/PhaseActionAttackerCombatDecision.yaml'
     PhaseActionNoncombatMove:
-      allOf:
-        - $ref: '#/components/schemas/UnitMovement'
-        - type: object
-          required: [kind]
-          additionalProperties: false
-          properties:
-            kind:
-              type: string
-              enum: [NoncombatMove]
-
+      $ref: './schemas/PhaseActionNoncombatMove.yaml'
     PhaseActionMobilization:
-      allOf:
-        - $ref: '#/components/schemas/MobilizationAction'
-        - type: object
-          required: [kind]
-          additionalProperties: false
-          properties:
-            kind:
-              type: string
-              enum: [Mobilization]
-
+      $ref: './schemas/PhaseActionMobilization.yaml'
     ActiveBattle:
-      type: object
-      required:
-        - territory
-        - round
-        - attacker_hits
-        - defender_hits
-        - submerged
-      properties:
-        territory:
-          $ref: '#/components/schemas/TerritoryId'
-        round:
-          type: integer
-          format: uint16
-        attacker_hits:
-          $ref: '#/components/schemas/CombatHits'
-        defender_hits:
-          $ref: '#/components/schemas/CombatHits'
-        submerged:
-          $ref: '#/components/schemas/UnitStacks'
-
+      $ref: './schemas/ActiveBattle.yaml'
     GameState:
-      type: object
-      required:
-        - control
-        - stacks
-        - ipc
-        - current_power
-        - phase
-        - pending_purchases
-        - rng_seed
-        - active_battle
-        - pending_battles
-      properties:
-        control:
-          type: array
-          items:
-            type: [integer, 'null']
-            format: uint16
-        stacks:
-          type: object
-          additionalProperties:
-            $ref: '#/components/schemas/UnitStacks'
-          propertyNames:
-            type: string
-            pattern: '^[0-9]+$'
-        ipc:
-          type: array
-          items:
-            type: integer
-            format: uint16
-        current_power:
-          $ref: '#/components/schemas/PowerId'
-        phase:
-          $ref: '#/components/schemas/TurnPhase'
-        pending_purchases:
-          type: array
-          items:
-            $ref: '#/components/schemas/UnitCountPair'
-        rng_seed:
-          type: integer
-          minimum: 0
-          format: int64
-        active_battle:
-          oneOf:
-            - type: 'null'
-            - $ref: '#/components/schemas/ActiveBattle'
-        pending_battles:
-          type: array
-          items:
-            $ref: '#/components/schemas/PendingBattle'
+      $ref: './schemas/GameState.yaml'

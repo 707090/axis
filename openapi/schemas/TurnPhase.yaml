@@ -1,0 +1,14 @@
+type: string
+enum:
+  - Purchase
+  - CombatMove
+  - CombatSelectBattle
+  - CombatAaaCasualties
+  - CombatAttackerSubmerge
+  - CombatDefenderSubmerge
+  - CombatDefenderFirstStrikeCasualties
+  - CombatAttackerFirstStrikeCasualties
+  - CombatDefenderCasualties
+  - CombatAttackerDecision
+  - NoncombatMove
+  - Mobilization

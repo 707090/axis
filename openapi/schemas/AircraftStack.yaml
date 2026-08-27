@@ -1,0 +1,8 @@
+type: object
+required: [stack, fuel]
+properties:
+  stack:
+    $ref: './GenericStack.yaml'
+  fuel:
+    type: integer
+    format: uint16

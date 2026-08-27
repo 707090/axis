@@ -1,0 +1,7 @@
+type: object
+required: [orders]
+properties:
+  orders:
+    type: array
+    items:
+      $ref: './UnitCountPair.yaml'

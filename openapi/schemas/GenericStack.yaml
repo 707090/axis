@@ -1,0 +1,13 @@
+type: object
+required: [power, unit, count]
+properties:
+  power:
+    $ref: './PowerId.yaml'
+  unit:
+    $ref: './UnitId.yaml'
+  count:
+    type: integer
+    format: uint16
+  moved:
+    type: boolean
+    default: false

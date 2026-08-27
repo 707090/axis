@@ -1,0 +1,7 @@
+type: object
+required: [moves]
+properties:
+  moves:
+    type: array
+    items:
+      $ref: './UnitMove.yaml'

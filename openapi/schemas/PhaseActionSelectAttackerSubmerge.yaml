@@ -1,0 +1,9 @@
+type: object
+required: [kind, SelectAttackerSubmerge]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [SelectAttackerSubmerge]
+  SelectAttackerSubmerge:
+    $ref: './UnitStacks.yaml'

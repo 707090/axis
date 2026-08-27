@@ -1,0 +1,9 @@
+type: object
+required: [kind, ResolveCombat]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [ResolveCombat]
+  ResolveCombat:
+    $ref: './TerritoryId.yaml'

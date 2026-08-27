@@ -1,0 +1,11 @@
+type: object
+required: [id, state, history_len]
+properties:
+  id:
+    type: string
+    format: uuid
+  state:
+    $ref: './GameState.yaml'
+  history_len:
+    type: integer
+    minimum: 0

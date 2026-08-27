@@ -1,0 +1,12 @@
+type: object
+required: [power, unit, cargo]
+properties:
+  power:
+    $ref: './PowerId.yaml'
+  unit:
+    $ref: './UnitId.yaml'
+  cargo:
+    $ref: './UnitStacks.yaml'
+  moved:
+    type: boolean
+    default: false

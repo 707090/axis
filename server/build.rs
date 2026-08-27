@@ -1,8 +1,12 @@
 //! Generate OpenAPI Rust types and Axum server scaffolding into OUT_DIR.
+//!
+//! Multi-file sources under `../openapi/` are bundled with Redocly CLI first;
+//! `openapi-to-rust` only sees the flattened document.
 
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use openapi_to_rust::cli::load_spec;
 use openapi_to_rust::config::ConfigFile;
@@ -20,12 +24,20 @@ fn main() {
         .expect("server crate is nested under repo root")
         .join("openapi");
     let config_path = openapi_dir.join("openapi-to-rust.toml");
-    let spec_path = openapi_dir.join("openapi.yaml");
+    let root_spec_path = openapi_dir.join("openapi.yaml");
 
+    // Directory paths are scanned recursively (see Cargo book: rerun-if-changed).
+    // Do not watch `openapi/` itself — that includes `node_modules/`.
     println!("cargo:rerun-if-changed={}", config_path.display());
-    println!("cargo:rerun-if-changed={}", spec_path.display());
+    println!("cargo:rerun-if-changed={}", root_spec_path.display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        openapi_dir.join("schemas").display()
+    );
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=build/openapi_uint16_patch.rs");
+
+    let bundled_path = bundle_openapi(&openapi_dir, &root_spec_path, &out_dir);
 
     let mut config = ConfigFile::load(&config_path)
         .unwrap_or_else(|err| panic!("failed to load {}: {err}", config_path.display()))
@@ -33,13 +45,13 @@ fn main() {
 
     let gen_dir = out_dir.join("openapi_gen");
     config.output_dir = gen_dir.clone();
-    config.spec_path = spec_path.clone();
+    config.spec_path = bundled_path.clone();
     config.enable_async_client = false;
     config.enable_sse_client = false;
 
-    let source = load_spec(&spec_path.to_string_lossy())
-        .unwrap_or_else(|err| panic!("failed to read {}: {err}", spec_path.display()));
-    let spec_value = parse_spec(&source, &spec_path.to_string_lossy())
+    let source = load_spec(&bundled_path.to_string_lossy())
+        .unwrap_or_else(|err| panic!("failed to read {}: {err}", bundled_path.display()));
+    let spec_value = parse_spec(&source, &bundled_path.to_string_lossy())
         .unwrap_or_else(|err| panic!("failed to parse OpenAPI spec: {err}"));
 
     let mut analyzer = SchemaAnalyzer::new(spec_value)
@@ -48,7 +60,8 @@ fn main() {
         .analyze()
         .unwrap_or_else(|err| panic!("OpenAPI analysis failed: {err}"));
 
-    let generator = CodeGenerator::new(config).with_source_provenance(spec_path.display().to_string());
+    let generator =
+        CodeGenerator::new(config).with_source_provenance(root_spec_path.display().to_string());
     let result = generator
         .generate_all(&mut analysis)
         .unwrap_or_else(|err| panic!("OpenAPI code generation failed: {err}"));
@@ -61,6 +74,49 @@ fn main() {
 
     write_include_shim(&out_dir, &gen_dir);
     emit_required_deps_hint(&gen_dir);
+}
+
+/// Bundle multi-file OpenAPI sources into a single YAML file under OUT_DIR.
+fn bundle_openapi(openapi_dir: &Path, root_spec: &Path, out_dir: &Path) -> PathBuf {
+    let bundled = out_dir.join("openapi.bundled.yaml");
+    let redocly = openapi_dir.join("node_modules/.bin/redocly");
+    if !redocly.is_file() {
+        panic!(
+            "Redocly CLI not found at {}. Run `npm install` in {} first.",
+            redocly.display(),
+            openapi_dir.display()
+        );
+    }
+
+    let status = Command::new(&redocly)
+        .current_dir(openapi_dir)
+        .args([
+            "bundle",
+            root_spec
+                .file_name()
+                .and_then(|s| s.to_str())
+                .expect("openapi root filename"),
+            "--output",
+            &bundled.to_string_lossy(),
+        ])
+        .status()
+        .unwrap_or_else(|err| {
+            panic!(
+                "failed to start Redocly CLI ({}): {err}",
+                redocly.display()
+            )
+        });
+
+    if !status.success() {
+        panic!(
+            "Redocly bundle failed with status {status} (cwd {})",
+            openapi_dir.display()
+        );
+    }
+    if !bundled.is_file() {
+        panic!("Redocly bundle did not write {}", bundled.display());
+    }
+    bundled
 }
 
 /// `include!` of a multi-file `mod.rs` does not resolve sibling modules from

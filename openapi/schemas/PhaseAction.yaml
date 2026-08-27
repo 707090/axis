@@ -1,0 +1,30 @@
+oneOf:
+  - $ref: './PhaseActionPurchase.yaml'
+  - $ref: './PhaseActionCombatMove.yaml'
+  - $ref: './PhaseActionResolveCombat.yaml'
+  - $ref: './PhaseActionSelectAaaCasualties.yaml'
+  - $ref: './PhaseActionSelectAttackerSubmerge.yaml'
+  - $ref: './PhaseActionSelectDefenderSubmerge.yaml'
+  - $ref: './PhaseActionSelectDefenderFirstStrikeCasualties.yaml'
+  - $ref: './PhaseActionSelectAttackerFirstStrikeCasualties.yaml'
+  - $ref: './PhaseActionSelectDefenderCasualties.yaml'
+  - $ref: './PhaseActionAttackerCombatDecision.yaml'
+  - $ref: './PhaseActionNoncombatMove.yaml'
+  - $ref: './PhaseActionMobilization.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Purchase: './PhaseActionPurchase.yaml'
+    CombatMove: './PhaseActionCombatMove.yaml'
+    ResolveCombat: './PhaseActionResolveCombat.yaml'
+    SelectAaaCasualties: './PhaseActionSelectAaaCasualties.yaml'
+    SelectAttackerSubmerge: './PhaseActionSelectAttackerSubmerge.yaml'
+    SelectDefenderSubmerge: './PhaseActionSelectDefenderSubmerge.yaml'
+    SelectDefenderFirstStrikeCasualties: './PhaseActionSelectDefenderFirstStrikeCasualties.yaml'
+    SelectAttackerFirstStrikeCasualties: './PhaseActionSelectAttackerFirstStrikeCasualties.yaml'
+    SelectDefenderCasualties: './PhaseActionSelectDefenderCasualties.yaml'
+    AttackerCombatDecision: './PhaseActionAttackerCombatDecision.yaml'
+    NoncombatMove: './PhaseActionNoncombatMove.yaml'
+    Mobilization: './PhaseActionMobilization.yaml'
+description: >
+  Internally tagged union keyed by `kind` (e.g. {"kind":"Purchase","orders":[...]}).

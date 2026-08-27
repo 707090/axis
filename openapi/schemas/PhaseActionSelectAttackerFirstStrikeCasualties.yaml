@@ -1,0 +1,9 @@
+type: object
+required: [kind, SelectAttackerFirstStrikeCasualties]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [SelectAttackerFirstStrikeCasualties]
+  SelectAttackerFirstStrikeCasualties:
+    $ref: './UnitStacks.yaml'

@@ -1,0 +1,8 @@
+oneOf:
+  - $ref: './AttackOrderPress.yaml'
+  - $ref: './AttackOrderRetreat.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Press: './AttackOrderPress.yaml'
+    Retreat: './AttackOrderRetreat.yaml'

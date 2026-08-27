@@ -1,0 +1,10 @@
+oneOf:
+  - $ref: './UnitStackGeneric.yaml'
+  - $ref: './UnitStackCarrier.yaml'
+  - $ref: './UnitStackAircraft.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Generic: './UnitStackGeneric.yaml'
+    Carrier: './UnitStackCarrier.yaml'
+    Aircraft: './UnitStackAircraft.yaml'

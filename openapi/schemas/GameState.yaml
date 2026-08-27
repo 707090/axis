@@ -1,0 +1,49 @@
+type: object
+required:
+  - control
+  - stacks
+  - ipc
+  - current_power
+  - phase
+  - pending_purchases
+  - rng_seed
+  - active_battle
+  - pending_battles
+properties:
+  control:
+    type: array
+    items:
+      type: [integer, 'null']
+      format: uint16
+  stacks:
+    type: object
+    additionalProperties:
+      $ref: './UnitStacks.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  ipc:
+    type: array
+    items:
+      type: integer
+      format: uint16
+  current_power:
+    $ref: './PowerId.yaml'
+  phase:
+    $ref: './TurnPhase.yaml'
+  pending_purchases:
+    type: array
+    items:
+      $ref: './UnitCountPair.yaml'
+  rng_seed:
+    type: integer
+    minimum: 0
+    format: int64
+  active_battle:
+    oneOf:
+      - type: 'null'
+      - $ref: './ActiveBattle.yaml'
+  pending_battles:
+    type: array
+    items:
+      $ref: './PendingBattle.yaml'
