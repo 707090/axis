@@ -22,7 +22,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/GameSummary'
+                  $ref: './schemas/GameSummary.yaml'
     post:
       tags: [Games]
       operationId: createGame
@@ -33,7 +33,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GameResponse'
+                $ref: './schemas/GameResponse.yaml'
   /games/{id}:
     parameters:
       - $ref: '#/components/parameters/GameId'
@@ -47,7 +47,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GameResponse'
+                $ref: './schemas/GameResponse.yaml'
         '404':
           $ref: '#/components/responses/NotFound'
     delete:
@@ -71,14 +71,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PhaseAction'
+              $ref: './schemas/PhaseAction.yaml'
       responses:
         '200':
           description: Updated game
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GameResponse'
+                $ref: './schemas/GameResponse.yaml'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -100,100 +100,10 @@ components:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorBody'
+            $ref: './schemas/ErrorBody.yaml'
     BadRequest:
       description: Invalid action
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorBody'
-
-  schemas:
-    ErrorBody:
-      $ref: './schemas/ErrorBody.yaml'
-    GameSummary:
-      $ref: './schemas/GameSummary.yaml'
-    GameResponse:
-      $ref: './schemas/GameResponse.yaml'
-    PowerId:
-      $ref: './schemas/PowerId.yaml'
-    TerritoryId:
-      $ref: './schemas/TerritoryId.yaml'
-    UnitId:
-      $ref: './schemas/UnitId.yaml'
-    TurnPhase:
-      $ref: './schemas/TurnPhase.yaml'
-    BattleKind:
-      $ref: './schemas/BattleKind.yaml'
-    HitConstraint:
-      $ref: './schemas/HitConstraint.yaml'
-    PendingBattle:
-      $ref: './schemas/PendingBattle.yaml'
-    CombatHits:
-      $ref: './schemas/CombatHits.yaml'
-    UnitCountPair:
-      $ref: './schemas/UnitCountPair.yaml'
-    UnitTerritoryCountTriple:
-      $ref: './schemas/UnitTerritoryCountTriple.yaml'
-    GenericStack:
-      $ref: './schemas/GenericStack.yaml'
-    CarrierStack:
-      $ref: './schemas/CarrierStack.yaml'
-    AircraftStack:
-      $ref: './schemas/AircraftStack.yaml'
-    UnitStack:
-      $ref: './schemas/UnitStack.yaml'
-    UnitStackGeneric:
-      $ref: './schemas/UnitStackGeneric.yaml'
-    UnitStackCarrier:
-      $ref: './schemas/UnitStackCarrier.yaml'
-    UnitStackAircraft:
-      $ref: './schemas/UnitStackAircraft.yaml'
-    UnitStacks:
-      $ref: './schemas/UnitStacks.yaml'
-    UnitMove:
-      $ref: './schemas/UnitMove.yaml'
-    UnitMovement:
-      $ref: './schemas/UnitMovement.yaml'
-    PurchaseAction:
-      $ref: './schemas/PurchaseAction.yaml'
-    MobilizationAction:
-      $ref: './schemas/MobilizationAction.yaml'
-    AttackOrder:
-      $ref: './schemas/AttackOrder.yaml'
-    AttackOrderPress:
-      $ref: './schemas/AttackOrderPress.yaml'
-    AttackOrderRetreat:
-      $ref: './schemas/AttackOrderRetreat.yaml'
-    AttackerCombatDecision:
-      $ref: './schemas/AttackerCombatDecision.yaml'
-    PhaseAction:
-      $ref: './schemas/PhaseAction.yaml'
-    PhaseActionPurchase:
-      $ref: './schemas/PhaseActionPurchase.yaml'
-    PhaseActionCombatMove:
-      $ref: './schemas/PhaseActionCombatMove.yaml'
-    PhaseActionResolveCombat:
-      $ref: './schemas/PhaseActionResolveCombat.yaml'
-    PhaseActionSelectAaaCasualties:
-      $ref: './schemas/PhaseActionSelectAaaCasualties.yaml'
-    PhaseActionSelectAttackerSubmerge:
-      $ref: './schemas/PhaseActionSelectAttackerSubmerge.yaml'
-    PhaseActionSelectDefenderSubmerge:
-      $ref: './schemas/PhaseActionSelectDefenderSubmerge.yaml'
-    PhaseActionSelectDefenderFirstStrikeCasualties:
-      $ref: './schemas/PhaseActionSelectDefenderFirstStrikeCasualties.yaml'
-    PhaseActionSelectAttackerFirstStrikeCasualties:
-      $ref: './schemas/PhaseActionSelectAttackerFirstStrikeCasualties.yaml'
-    PhaseActionSelectDefenderCasualties:
-      $ref: './schemas/PhaseActionSelectDefenderCasualties.yaml'
-    PhaseActionAttackerCombatDecision:
-      $ref: './schemas/PhaseActionAttackerCombatDecision.yaml'
-    PhaseActionNoncombatMove:
-      $ref: './schemas/PhaseActionNoncombatMove.yaml'
-    PhaseActionMobilization:
-      $ref: './schemas/PhaseActionMobilization.yaml'
-    ActiveBattle:
-      $ref: './schemas/ActiveBattle.yaml'
-    GameState:
-      $ref: './schemas/GameState.yaml'
+            $ref: './schemas/ErrorBody.yaml'
