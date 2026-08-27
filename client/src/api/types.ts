@@ -34,7 +34,7 @@ export type {
   UnitDomain,
   UnitId,
   UnitMove,
-  UnitMovement,
+  UnitMoves,
   UnitStack,
   UnitStacks,
 } from './generated/types.gen'

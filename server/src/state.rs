@@ -11,8 +11,7 @@ use crate::openapi_gen;
 use crate::power::Power;
 use crate::ruleset::Ruleset;
 use crate::stack::{
-    PlacedUnitStacks, StackError, UnitMovement, UnitStack, UnitStacks, with_ability,
-    without_ability,
+    PlacedUnitStacks, StackError, UnitMoves, UnitStack, UnitStacks, with_ability, without_ability,
 };
 use crate::territory::Territory;
 use crate::unit::UnitAbility;
@@ -212,7 +211,7 @@ impl<'a> GameState<'a> {
     fn attempt_combat_move(
         &mut self,
         ruleset: &Ruleset,
-        movement: UnitMovement<'a>,
+        movement: UnitMoves<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
         combat_move::apply(self, ruleset, &movement)?;
         if self.pending_battles().is_empty() {
@@ -225,7 +224,7 @@ impl<'a> GameState<'a> {
     fn attempt_noncombat_move(
         &mut self,
         ruleset: &Ruleset,
-        movement: UnitMovement<'a>,
+        movement: UnitMoves<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
         noncombat_move::apply(self, ruleset, &movement)?;
         Ok(TurnPhase::Mobilization)
@@ -649,7 +648,7 @@ mod tests {
     use super::*;
     use crate::action::{BattleKind, NextPhaseError, PendingBattle, TurnPhase, check_battle_order};
     use crate::combat::ActiveBattle;
-    use crate::dto::stack::{UnitMoveIds, UnitMovementIds, UnitStackIds, UnitStacksIds};
+    use crate::dto::stack::{UnitMoveIds, UnitMovesIds, UnitStackIds, UnitStacksIds};
     use crate::ids::{PowerId, TerritoryId, UnitId};
     use crate::power::{Alliance, Power};
     use crate::ruleset::Ruleset;
@@ -892,10 +891,9 @@ mod tests {
         state
             .play_wire(
                 &ruleset,
-                &combat_move(UnitMovementIds::new(vec![UnitMoveIds::new(
+                &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_B],
-                    INFANTRY,
-                    2,
+                    UnitStackIds::new(RED, INFANTRY, 2),
                 )])),
             )
             .unwrap();
@@ -920,10 +918,9 @@ mod tests {
         state
             .play_wire(
                 &ruleset,
-                &combat_move(UnitMovementIds::new(vec![UnitMoveIds::new(
+                &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_B],
-                    INFANTRY,
-                    2,
+                    UnitStackIds::new(RED, INFANTRY, 2),
                 )])),
             )
             .unwrap();
@@ -931,10 +928,9 @@ mod tests {
         let err = state
             .play_wire(
                 &ruleset,
-                &noncombat_move(UnitMovementIds::new(vec![UnitMoveIds::new(
+                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_B, HOME_A],
-                    INFANTRY,
-                    1,
+                    UnitStackIds::new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap_err();
@@ -955,10 +951,9 @@ mod tests {
         state
             .play_wire(
                 &ruleset,
-                &combat_move(UnitMovementIds::new(vec![UnitMoveIds::new(
+                &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_B],
-                    INFANTRY,
-                    2,
+                    UnitStackIds::new(RED, INFANTRY, 2),
                 )])),
             )
             .unwrap();
@@ -966,10 +961,9 @@ mod tests {
         state
             .play_wire(
                 &ruleset,
-                &noncombat_move(UnitMovementIds::new(vec![UnitMoveIds::new(
+                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_B],
-                    INFANTRY,
-                    1,
+                    UnitStackIds::new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap();
@@ -1006,10 +1000,9 @@ mod tests {
         state
             .play_wire(
                 &ruleset,
-                &noncombat_move(UnitMovementIds::new(vec![UnitMoveIds::new(
+                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_B],
-                    INFANTRY,
-                    1,
+                    UnitStackIds::new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap();
@@ -1029,10 +1022,9 @@ mod tests {
         let err = state
             .play_wire(
                 &ruleset,
-                &noncombat_move(UnitMovementIds::new(vec![UnitMoveIds::new(
+                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_B],
-                    INFANTRY,
-                    1,
+                    UnitStackIds::new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap_err();
@@ -1070,10 +1062,9 @@ mod tests {
         let err = state
             .play_wire(
                 &ruleset,
-                &noncombat_move(UnitMovementIds::new(vec![UnitMoveIds::new(
+                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_A],
-                    INFANTRY,
-                    1,
+                    UnitStackIds::new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap_err();
@@ -1108,17 +1099,19 @@ mod tests {
         let err = state
             .play_wire(
                 &ruleset,
-                &combat_move(UnitMovementIds::new(vec![UnitMoveIds::new(
+                &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [0u16, 1u16, 2u16],
-                    INFANTRY,
-                    1,
+                    UnitStackIds::new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::ExceedsMovement {
-                unit_move: UnitMoveIds::new([0u16, 1u16, 2u16], INFANTRY, 1),
+                unit_move: UnitMoveIds::new(
+                    [0u16, 1u16, 2u16],
+                    UnitStackIds::new(RED, INFANTRY, 1),
+                ),
                 movement_limit: 1,
             }
         );

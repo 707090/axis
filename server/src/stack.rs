@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::{Add, Deref, DerefMut, Sub};
 
 use crate::action::error::{NextPhaseError, resolve_catalog_err};
-use crate::dto::stack::{UnitMoveIds, UnitMovementIds};
+use crate::dto::stack::{UnitMoveIds, UnitMovesIds};
 use crate::ids::TerritoryId;
 use crate::power::Power;
 use crate::ruleset::Ruleset;
@@ -623,26 +623,26 @@ impl<'a> From<BTreeMap<TerritoryId, UnitStacks<'a>>> for PlacedUnitStacks<'a> {
     }
 }
 
-/// Resolved unit move: path and unit type borrow the ruleset catalogs.
+/// Resolved unit move: path and stack borrow the ruleset catalogs.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnitMove<'a> {
     /// Full route including origin and destination: `[start, …, end]`.
     pub path: Vec<&'a Territory>,
-    pub unit: &'a Unit,
-    pub count: u16,
+    pub stack: UnitStack<'a>,
 }
 
 impl<'a> UnitMove<'a> {
-    pub fn new(path: impl IntoIterator<Item = &'a Territory>, unit: &'a Unit, count: u16) -> Self {
+    pub fn new(path: impl IntoIterator<Item = &'a Territory>, stack: UnitStack<'a>) -> Self {
         Self {
             path: path.into_iter().collect(),
-            unit,
-            count,
+            stack,
         }
     }
 
     pub fn resolve(ruleset: &'a Ruleset, ids: &UnitMoveIds) -> Result<Self, NextPhaseError> {
-        let unit = ruleset.unit(ids.unit).map_err(resolve_catalog_err)?;
+        let stack = ruleset
+            .resolve_stack(&ids.stack)
+            .map_err(resolve_catalog_err)?;
         let mut path = Vec::with_capacity(ids.path.len());
         for &territory_id in &ids.path {
             path.push(
@@ -651,25 +651,21 @@ impl<'a> UnitMove<'a> {
                     .map_err(resolve_catalog_err)?,
             );
         }
-        Ok(Self {
-            path,
-            unit,
-            count: ids.count,
-        })
+        Ok(Self { path, stack })
     }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct UnitMovement<'a> {
+pub struct UnitMoves<'a> {
     pub moves: Vec<UnitMove<'a>>,
 }
 
-impl<'a> UnitMovement<'a> {
+impl<'a> UnitMoves<'a> {
     pub fn new(moves: Vec<UnitMove<'a>>) -> Self {
         Self { moves }
     }
 
-    pub fn resolve(ruleset: &'a Ruleset, ids: &UnitMovementIds) -> Result<Self, NextPhaseError> {
+    pub fn resolve(ruleset: &'a Ruleset, ids: &UnitMovesIds) -> Result<Self, NextPhaseError> {
         let mut moves = Vec::with_capacity(ids.moves.len());
         for unit_move in &ids.moves {
             moves.push(UnitMove::resolve(ruleset, unit_move)?);

@@ -371,31 +371,28 @@ impl From<BTreeMap<TerritoryId, UnitStacksIds>> for PlacedUnitStacksIds {
 pub struct UnitMoveIds {
     /// Full route including origin and destination: `[start, …, end]`.
     pub path: Vec<TerritoryId>,
-    pub unit: UnitId,
-    pub count: u16,
+    pub stack: UnitStackIds,
 }
 
 impl UnitMoveIds {
     pub fn new(
         path: impl IntoIterator<Item = impl Into<TerritoryId>>,
-        unit: impl Into<UnitId>,
-        count: u16,
+        stack: UnitStackIds,
     ) -> Self {
         Self {
             path: path.into_iter().map(Into::into).collect(),
-            unit: unit.into(),
-            count,
+            stack,
         }
     }
 }
 
 /// Wire/history form of a movement phase payload.
 #[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct UnitMovementIds {
+pub struct UnitMovesIds {
     pub moves: Vec<UnitMoveIds>,
 }
 
-impl UnitMovementIds {
+impl UnitMovesIds {
     pub fn new(moves: Vec<UnitMoveIds>) -> Self {
         Self { moves }
     }

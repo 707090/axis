@@ -1,6 +1,6 @@
 use crate::api_convert;
 use crate::ruleset::Ruleset;
-use crate::stack::{UnitMovement, UnitStack};
+use crate::stack::UnitMoves;
 use crate::state::GameState;
 
 use super::error::NextPhaseError;
@@ -9,17 +9,17 @@ use super::error::NextPhaseError;
 pub fn validate(
     _state: &GameState<'_>,
     ruleset: &Ruleset,
-    movement: &UnitMovement<'_>,
+    movement: &UnitMoves<'_>,
 ) -> Result<(), NextPhaseError> {
     for unit_move in &movement.moves {
-        if unit_move.count == 0 {
+        if unit_move.stack.count() == 0 {
             continue;
         }
         if unit_move.path.len() < 2 {
             return Err(NextPhaseError::InvalidPath);
         }
 
-        let unit = unit_move.unit;
+        let unit = unit_move.stack.unit();
 
         for territory in &unit_move.path {
             if !unit.domain.allowed_on(territory.kind()) {
@@ -55,14 +55,18 @@ pub fn validate(
 ///
 /// Takes unmoved stacks (`moved: false`) and places them at the destination with
 /// `moved: true`.
+///
+/// TODO: Movement apply is generic-only (`take_generic_stack`). Carrier cargo and
+/// aircraft fuel stacks are rejected with `NonGenericStack`. Extend take/merge so
+/// all stack kinds can move with correct splittable identity.
 pub fn apply<'a>(
     state: &mut GameState<'a>,
     ruleset: &Ruleset,
-    movement: &UnitMovement<'a>,
+    movement: &UnitMoves<'a>,
 ) -> Result<(), NextPhaseError> {
     validate(state, ruleset, movement)?;
     for unit_move in &movement.moves {
-        if unit_move.count == 0 {
+        if unit_move.stack.count() == 0 {
             continue;
         }
         let origin = ruleset.territory_id(unit_move.path[0]);
@@ -73,9 +77,8 @@ pub fn apply<'a>(
                 .copied()
                 .ok_or(NextPhaseError::InvalidPath)?,
         );
-        let unmoved = UnitStack::new(state.current_power, unit_move.unit, unit_move.count);
-        state.take_generic_stack(ruleset, origin, &unmoved)?;
-        state.add_stack(destination, unmoved.with_moved(true));
+        state.take_generic_stack(ruleset, origin, &unit_move.stack)?;
+        state.add_stack(destination, unit_move.stack.clone().with_moved(true));
     }
     Ok(())
 }

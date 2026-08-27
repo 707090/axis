@@ -20,7 +20,7 @@ pub use board::Board;
 pub use combat::{ActiveBattle, CombatHits};
 pub use dto::{
     AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitMoveIds,
-    UnitMovementIds, UnitStackIds, UnitStacksIds,
+    UnitMovesIds, UnitStackIds, UnitStacksIds,
 };
 pub use game::Session;
 pub use ids::{AllianceId, PowerId, TerritoryId, UnitId};
@@ -28,8 +28,8 @@ pub use openapi_gen::{RulesetFile, SetupPlacement};
 pub use power::{Alliance, Power};
 pub use ruleset::{BoardGeometry, CatalogKind, Ruleset, RulesetLoadError, ValidateError};
 pub use stack::{
-    AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, StackError, UnitMove,
-    UnitMovement, UnitStack, UnitStacks,
+    AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, StackError, UnitMove, UnitMoves,
+    UnitStack, UnitStacks,
 };
 pub use state::GameState;
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};

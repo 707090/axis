@@ -1,12 +1,9 @@
 type: object
-required: [path, unit, count]
+required: [path, stack]
 properties:
   path:
     type: array
     items:
       $ref: './TerritoryId.yaml'
-  unit:
-    $ref: './UnitId.yaml'
-  count:
-    type: integer
-    format: uint16
+  stack:
+    $ref: './UnitStack.yaml'

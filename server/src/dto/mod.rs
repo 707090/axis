@@ -14,7 +14,7 @@ pub use power::{Alliance, Power};
 pub use ruleset::{BoardGeometry, CatalogKind, Ruleset, RulesetLoadError, ValidateError};
 pub use stack::{
     AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitMoveIds,
-    UnitMovementIds, UnitStackIds, UnitStacksIds,
+    UnitMovesIds, UnitStackIds, UnitStacksIds,
 };
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
 pub use unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitDomain};

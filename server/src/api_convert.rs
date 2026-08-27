@@ -10,7 +10,7 @@ use crate::action::{BattleKind, PendingBattle, TurnPhase};
 use crate::combat::{ActiveBattle, CombatHits};
 use crate::dto::stack::{
     AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitMoveIds,
-    UnitMovementIds, UnitStackIds, UnitStacksIds,
+    UnitMovesIds, UnitStackIds, UnitStacksIds,
 };
 use crate::ids::{AllianceId, PowerId, TerritoryId, UnitId};
 use crate::openapi_gen;
@@ -273,41 +273,37 @@ pub fn unit_stacks_to_openapi(stacks: &UnitStacksIds) -> openapi_gen::UnitStacks
 pub fn unit_move_from_openapi(mv: &openapi_gen::UnitMove) -> UnitMoveIds {
     UnitMoveIds {
         path: mv.path.iter().copied().map(TerritoryId::new).collect(),
-        unit: UnitId::new(mv.unit),
-        count: mv.count,
+        stack: unit_stack_from_openapi(&mv.stack),
     }
 }
 
 pub fn unit_move_to_openapi(mv: &UnitMoveIds) -> openapi_gen::UnitMove {
     openapi_gen::UnitMove {
         path: mv.path.iter().map(|t| t.get()).collect(),
-        unit: mv.unit.get(),
-        count: mv.count,
+        stack: Box::new(unit_stack_to_openapi(&mv.stack)),
     }
 }
 
-pub fn unit_movement_from_openapi(movement: &openapi_gen::UnitMovement) -> UnitMovementIds {
-    UnitMovementIds {
-        moves: movement.moves.iter().map(unit_move_from_openapi).collect(),
+pub fn unit_moves_from_openapi(moves: &openapi_gen::UnitMoves) -> UnitMovesIds {
+    UnitMovesIds {
+        moves: moves.moves.iter().map(unit_move_from_openapi).collect(),
     }
 }
 
-pub fn unit_movement_to_openapi(movement: &UnitMovementIds) -> openapi_gen::UnitMovement {
-    openapi_gen::UnitMovement {
-        moves: movement.moves.iter().map(unit_move_to_openapi).collect(),
+pub fn unit_moves_to_openapi(moves: &UnitMovesIds) -> openapi_gen::UnitMoves {
+    openapi_gen::UnitMoves {
+        moves: moves.moves.iter().map(unit_move_to_openapi).collect(),
     }
 }
 
-pub fn combat_move_from_openapi(action: &openapi_gen::PhaseActionCombatMove) -> UnitMovementIds {
-    UnitMovementIds {
+pub fn combat_move_from_openapi(action: &openapi_gen::PhaseActionCombatMove) -> UnitMovesIds {
+    UnitMovesIds {
         moves: action.moves.iter().map(unit_move_from_openapi).collect(),
     }
 }
 
-pub fn noncombat_move_from_openapi(
-    action: &openapi_gen::PhaseActionNoncombatMove,
-) -> UnitMovementIds {
-    UnitMovementIds {
+pub fn noncombat_move_from_openapi(action: &openapi_gen::PhaseActionNoncombatMove) -> UnitMovesIds {
+    UnitMovesIds {
         moves: action.moves.iter().map(unit_move_from_openapi).collect(),
     }
 }
@@ -319,8 +315,7 @@ pub fn borrowed_unit_move_to_ids(ruleset: &Ruleset, unit_move: &UnitMove<'_>) ->
             .iter()
             .map(|territory| ruleset.territory_id(territory))
             .collect(),
-        unit: ruleset.unit_id(unit_move.unit),
-        count: unit_move.count,
+        stack: ruleset.stack_ids(&unit_move.stack),
     }
 }
 
@@ -715,15 +710,15 @@ pub fn phase_action_purchase(orders: UnitStacksIds) -> openapi_gen::PhaseAction 
     })
 }
 
-pub fn phase_action_combat_move(movement: UnitMovementIds) -> openapi_gen::PhaseAction {
-    let openapi = unit_movement_to_openapi(&movement);
+pub fn phase_action_combat_move(moves: UnitMovesIds) -> openapi_gen::PhaseAction {
+    let openapi = unit_moves_to_openapi(&moves);
     openapi_gen::PhaseAction::PhaseActionCombatMove(openapi_gen::PhaseActionCombatMove {
         moves: openapi.moves,
     })
 }
 
-pub fn phase_action_noncombat_move(movement: UnitMovementIds) -> openapi_gen::PhaseAction {
-    let openapi = unit_movement_to_openapi(&movement);
+pub fn phase_action_noncombat_move(moves: UnitMovesIds) -> openapi_gen::PhaseAction {
+    let openapi = unit_moves_to_openapi(&moves);
     openapi_gen::PhaseAction::PhaseActionNoncombatMove(openapi_gen::PhaseActionNoncombatMove {
         moves: openapi.moves,
     })

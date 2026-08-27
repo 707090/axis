@@ -124,7 +124,7 @@ impl fmt::Display for NextPhaseError {
             } => write!(
                 f,
                 "unit `{0}` path has {1} hops but movement limit is {movement_limit}",
-                unit_move.unit,
+                unit_move.stack.unit(),
                 unit_move.path.len() - 1
             ),
             Self::NonGenericStack => {
@@ -140,7 +140,7 @@ impl fmt::Display for NextPhaseError {
             Self::PathTooLong(unit_move) => write!(
                 f,
                 "movement path of length {1} is too long for unit `{0}`",
-                unit_move.unit,
+                unit_move.stack.unit(),
                 unit_move.path.len() - 1
             ),
             Self::NotContested(territory) => {

@@ -21,7 +21,7 @@ use crate::api_convert;
 use crate::ids::TerritoryId;
 use crate::openapi_gen;
 use crate::ruleset::Ruleset;
-use crate::stack::{UnitMovement, UnitStacks};
+use crate::stack::{UnitMoves, UnitStacks};
 use crate::territory::Territory;
 
 use error::resolve_catalog_err;
@@ -29,7 +29,7 @@ use error::resolve_catalog_err;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PhaseAction<'a> {
     Purchase(PurchaseAction<'a>),
-    CombatMove(UnitMovement<'a>),
+    CombatMove(UnitMoves<'a>),
     ResolveCombat(&'a Territory),
     SelectAaaCasualties(UnitStacks<'a>),
     SelectAttackerSubmerge(UnitStacks<'a>),
@@ -41,7 +41,7 @@ pub enum PhaseAction<'a> {
         casualties: UnitStacks<'a>,
         order: AttackOrder<'a>,
     },
-    NoncombatMove(UnitMovement<'a>),
+    NoncombatMove(UnitMoves<'a>),
     Mobilization(MobilizationAction<'a>),
 }
 
@@ -84,7 +84,7 @@ impl<'a> PhaseAction<'a> {
             }
             openapi_gen::PhaseAction::PhaseActionCombatMove(action) => {
                 let movement = api_convert::combat_move_from_openapi(action);
-                Self::CombatMove(UnitMovement::resolve(ruleset, &movement)?)
+                Self::CombatMove(UnitMoves::resolve(ruleset, &movement)?)
             }
             openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => Self::ResolveCombat(
                 ruleset
@@ -157,7 +157,7 @@ impl<'a> PhaseAction<'a> {
             }
             openapi_gen::PhaseAction::PhaseActionNoncombatMove(action) => {
                 let movement = api_convert::noncombat_move_from_openapi(action);
-                Self::NoncombatMove(UnitMovement::resolve(ruleset, &movement)?)
+                Self::NoncombatMove(UnitMoves::resolve(ruleset, &movement)?)
             }
             openapi_gen::PhaseAction::PhaseActionMobilization(action) => {
                 let placements = wire::placed_stacks_ids(action)?;
