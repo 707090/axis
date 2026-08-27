@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::ops::{Add, Deref, DerefMut, Sub};
+use std::ops::{Add, Deref, DerefMut};
 
 use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::stack::StackError;
@@ -94,14 +94,6 @@ impl UnitStackIds {
         fuel: u16,
     ) -> Self {
         Self::Aircraft(AircraftStackIds::new(power, unit, count, fuel))
-    }
-
-    pub fn with_moved(self, moved: bool) -> Self {
-        match self {
-            Self::Generic(stack) => Self::Generic(GenericStackIds { moved, ..stack }),
-            Self::Carrier(stack) => Self::Carrier(CarrierStackIds { moved, ..stack }),
-            Self::Aircraft(stack) => Self::Aircraft(stack),
-        }
     }
 
     pub fn power(&self) -> PowerId {
@@ -199,25 +191,10 @@ impl Add<u16> for &UnitStackIds {
     }
 }
 
-impl Sub<u16> for &UnitStackIds {
-    type Output = Result<UnitStackIds, StackError>;
-
-    fn sub(self, rhs: u16) -> Self::Output {
-        if matches!(self, UnitStackIds::Carrier(_)) {
-            return Err(StackError::NonStackable);
-        }
-        let have = self.count();
-        if have < rhs {
-            return Err(StackError::Insufficient { have, need: rhs });
-        }
-        self.with_count(have - rhs)
-    }
-}
-
 /// Co-located unit stacks (territory, submerged zone, carrier cargo, …).
 ///
 /// Every stored [`UnitStackIds`] has a non-zero [`UnitStackIds::count`]. Zero-count stacks are
-/// rejected on insertion and removed when an update would zero them out.
+/// rejected on insertion.
 #[derive(Clone, Debug, Eq, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(transparent)]
 pub struct UnitStacksIds {
@@ -266,91 +243,10 @@ impl UnitStacksIds {
         self.inner.iter()
     }
 
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut UnitStackIds> {
-        self.inner.iter_mut()
-    }
-
     pub fn push(&mut self, stack: UnitStackIds) {
         if Self::is_nonzero(&stack) {
             self.inner.push(stack);
         }
-    }
-
-    pub fn remove(&mut self, index: usize) -> UnitStackIds {
-        self.inner.remove(index)
-    }
-
-    pub fn replace(&mut self, index: usize, stack: UnitStackIds) {
-        if Self::is_nonzero(&stack) {
-            self.inner[index] = stack;
-        } else {
-            self.remove(index);
-        }
-    }
-
-    pub fn merge(&mut self, incoming: UnitStackIds) {
-        if !Self::is_nonzero(&incoming) {
-            return;
-        }
-        for existing in self.inner.iter_mut() {
-            match &*existing + &incoming {
-                Ok(merged) => {
-                    debug_assert!(Self::is_nonzero(&merged));
-                    *existing = merged;
-                    return;
-                }
-                Err(StackError::Incompatible | StackError::NonStackable) => {}
-                Err(StackError::Insufficient { .. }) => unreachable!(
-                    "You cannot have an insufficient stack when merging. Those errors are only for subtracting."
-                ),
-            }
-        }
-        self.inner.push(incoming);
-    }
-
-    /// Remove units matching `requested` (same kind, power, and unit) and return them.
-    ///
-    /// Finds a single stored stack with equal or greater count, subtracts the requested
-    /// quantity (or removes the stack entirely when counts match), and returns the taken
-    /// stack. Returns [`StackError::Incompatible`] when no matching identity exists, or
-    /// [`StackError::Insufficient`] when a match exists but none has enough units.
-    pub fn take(&mut self, requested: &UnitStackIds) -> Result<UnitStackIds, StackError> {
-        let need = requested.count();
-        if need == 0 {
-            return Ok(requested.clone());
-        }
-
-        if !self
-            .inner
-            .iter()
-            .any(|existing| existing.same_identity(requested))
-        {
-            return Err(StackError::Incompatible);
-        }
-
-        let Some(index) = self
-            .inner
-            .iter()
-            .position(|existing| existing.same_identity(requested) && existing.count() >= need)
-        else {
-            let have = self
-                .inner
-                .iter()
-                .filter(|existing| existing.same_identity(requested))
-                .map(UnitStackIds::count)
-                .max()
-                .unwrap_or(0);
-            return Err(StackError::Insufficient { have, need });
-        };
-
-        if self.inner[index].count() == need {
-            return Ok(self.inner.remove(index));
-        }
-
-        let taken = self.inner[index].with_count(need)?;
-        let remaining = (&self.inner[index] - need)?;
-        self.replace(index, remaining);
-        Ok(taken)
     }
 }
 
@@ -542,34 +438,11 @@ mod tests {
     }
 
     #[test]
-    fn sub_rejects_carrier_stacks() {
-        let stack = UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new());
-        assert_eq!(&stack - 1u16, Err(StackError::NonStackable));
-    }
-
-    #[test]
     fn add_u16_increases_count() {
         let stack = UnitStackIds::new(0u16, 1u16, 2);
         let next = (&stack + 3u16).expect("no overflow");
         assert_eq!(next.count(), 5);
         assert_eq!(stack.count(), 2);
-    }
-
-    #[test]
-    fn sub_u16_reduces_count() {
-        let stack = UnitStackIds::new(0u16, 1u16, 5);
-        let next = (&stack - 2u16).expect("enough units");
-        assert_eq!(next.count(), 3);
-        assert_eq!(stack.count(), 5);
-    }
-
-    #[test]
-    fn sub_u16_rejects_insufficient() {
-        let stack = UnitStackIds::new(0u16, 1u16, 2);
-        assert_eq!(
-            &stack - 3u16,
-            Err(StackError::Insufficient { have: 2, need: 3 })
-        );
     }
 
     #[test]
@@ -582,51 +455,9 @@ mod tests {
     }
 
     #[test]
-    fn merge_keeps_moved_and_unmoved_generic_stacks_separate() {
-        let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 2));
-        stacks.merge(UnitStackIds::new(0u16, 1u16, 3).with_moved(true));
-        assert_eq!(stacks.len(), 2);
-        assert_eq!(stacks[0].count(), 2);
-        assert_eq!(stacks[1].count(), 3);
-    }
-
-    #[test]
-    fn merge_keeps_aircraft_with_different_fuel_separate() {
-        let mut stacks = UnitStacksIds::single(UnitStackIds::aircraft(0u16, 1u16, 1, 3));
-        stacks.merge(UnitStackIds::aircraft(0u16, 1u16, 2, 4));
-        assert_eq!(stacks.len(), 2);
-        stacks.merge(UnitStackIds::aircraft(0u16, 1u16, 1, 3));
-        assert_eq!(stacks.len(), 2);
-        assert_eq!(stacks[0].count(), 2);
-        assert_eq!(stacks[1].count(), 2);
-    }
-
-    #[test]
-    fn merge_keeps_carriers_separate() {
-        let mut stacks =
-            UnitStacksIds::single(UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new()));
-        stacks.merge(UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new()));
-        assert_eq!(stacks.len(), 2);
-        assert!(stacks.iter().all(|s| matches!(s, UnitStackIds::Carrier(_))));
-    }
-
-    #[test]
-    fn merge_does_not_merge_generic_into_carrier() {
-        let mut stacks =
-            UnitStacksIds::single(UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new()));
-        stacks.merge(UnitStackIds::new(0u16, 1u16, 2));
-        assert_eq!(stacks.len(), 2);
-        assert!(matches!(stacks[0], UnitStackIds::Carrier(_)));
-        assert!(matches!(stacks[1], UnitStackIds::Generic(_)));
-        assert_eq!(stacks[1].count(), 2);
-    }
-
-    #[test]
-    fn rejects_zero_count_on_push_and_merge() {
+    fn rejects_zero_count_on_push() {
         let mut stacks = UnitStacksIds::new();
         stacks.push(UnitStackIds::new(0u16, 1u16, 0));
-        assert!(stacks.is_empty());
-        stacks.merge(UnitStackIds::new(0u16, 1u16, 0));
         assert!(stacks.is_empty());
     }
 
@@ -638,87 +469,5 @@ mod tests {
         ]);
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count(), 2);
-    }
-
-    #[test]
-    fn replace_removes_zero_count_stack() {
-        let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 3));
-        stacks.replace(0, UnitStackIds::new(0u16, 1u16, 0));
-        assert!(stacks.is_empty());
-    }
-
-    #[test]
-    fn replace_updates_nonzero_stack() {
-        let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 5));
-        stacks.replace(0, UnitStackIds::new(0u16, 1u16, 2));
-        assert_eq!(stacks.len(), 1);
-        assert_eq!(stacks[0].count(), 2);
-    }
-
-    #[test]
-    fn take_removes_partial_matching_stack() {
-        let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 5));
-        let taken = stacks
-            .take(&UnitStackIds::new(0u16, 1u16, 2))
-            .expect("enough units");
-        assert_eq!(taken.count(), 2);
-        assert_eq!(stacks.len(), 1);
-        assert_eq!(stacks[0].count(), 3);
-    }
-
-    #[test]
-    fn take_removes_entire_matching_stack() {
-        let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 3));
-        let taken = stacks
-            .take(&UnitStackIds::new(0u16, 1u16, 3))
-            .expect("exact match");
-        assert_eq!(taken.count(), 3);
-        assert!(stacks.is_empty());
-    }
-
-    #[test]
-    fn take_removes_carrier_entirely() {
-        let carrier = UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new());
-        let mut stacks = UnitStacksIds::single(carrier.clone());
-        let taken = stacks.take(&carrier).expect("carrier present");
-        assert!(matches!(taken, UnitStackIds::Carrier(_)));
-        assert!(stacks.is_empty());
-    }
-
-    #[test]
-    fn take_rejects_incompatible_identity() {
-        let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 3));
-        assert_eq!(
-            stacks.take(&UnitStackIds::new(0u16, 2u16, 1)),
-            Err(StackError::Incompatible)
-        );
-        assert_eq!(stacks.len(), 1);
-        assert_eq!(stacks[0].count(), 3);
-    }
-
-    #[test]
-    fn take_rejects_insufficient_quantity() {
-        let mut stacks = UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 2));
-        assert_eq!(
-            stacks.take(&UnitStackIds::new(0u16, 1u16, 5)),
-            Err(StackError::Insufficient { have: 2, need: 5 })
-        );
-        assert_eq!(stacks.len(), 1);
-        assert_eq!(stacks[0].count(), 2);
-    }
-
-    #[test]
-    fn take_uses_stack_with_sufficient_quantity() {
-        let mut stacks = UnitStacksIds::from_vec(vec![
-            UnitStackIds::new(0u16, 1u16, 1),
-            UnitStackIds::new(0u16, 1u16, 4),
-        ]);
-        let taken = stacks
-            .take(&UnitStackIds::new(0u16, 1u16, 3))
-            .expect("second stack has enough");
-        assert_eq!(taken.count(), 3);
-        assert_eq!(stacks.len(), 2);
-        assert_eq!(stacks[0].count(), 1);
-        assert_eq!(stacks[1].count(), 1);
     }
 }
