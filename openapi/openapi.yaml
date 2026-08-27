@@ -22,7 +22,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: './schemas/GameSummary.yaml'
+                  $ref: './schemas/api/GameSummary.yaml'
     post:
       tags: [Games]
       operationId: createGame
@@ -33,7 +33,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: './schemas/GameResponse.yaml'
+                $ref: './schemas/api/GameResponse.yaml'
   /games/{id}:
     parameters:
       - $ref: '#/components/parameters/GameId'
@@ -47,7 +47,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: './schemas/GameResponse.yaml'
+                $ref: './schemas/api/GameResponse.yaml'
         '404':
           $ref: '#/components/responses/NotFound'
     delete:
@@ -71,14 +71,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: './schemas/PhaseAction.yaml'
+              $ref: './schemas/domain/PhaseAction.yaml'
       responses:
         '200':
           description: Updated game
           content:
             application/json:
               schema:
-                $ref: './schemas/GameResponse.yaml'
+                $ref: './schemas/api/GameResponse.yaml'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -100,10 +100,10 @@ components:
       content:
         application/json:
           schema:
-            $ref: './schemas/ErrorBody.yaml'
+            $ref: './schemas/api/ErrorBody.yaml'
     BadRequest:
       description: Invalid action
       content:
         application/json:
           schema:
-            $ref: './schemas/ErrorBody.yaml'
+            $ref: './schemas/api/ErrorBody.yaml'
