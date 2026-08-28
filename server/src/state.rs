@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use crate::action::{
-    AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
-    PurchaseAction, TurnPhase, attacker_combat_decision, casualties, combat_move, mobilization,
-    noncombat_move, purchase, resolve_combat, submerge,
+    AttackOrder, BattleKind, MobilizationAction, MovementError, NextPhaseError, PendingBattle,
+    PhaseAction, PurchaseAction, TurnPhase, attacker_combat_decision, casualties, mobilization,
+    movement, purchase, resolve_combat, submerge,
 };
 use crate::combat::{ActiveBattle, BattleSide, eligible_submerge};
 use crate::ids::TerritoryId;
@@ -29,7 +29,9 @@ fn stack_err(
             need,
             have,
         },
-        StackError::Incompatible | StackError::NonStackable => NextPhaseError::NonGenericStack,
+        StackError::Incompatible | StackError::NonStackable => {
+            NextPhaseError::MovementError(MovementError::NonGenericStack)
+        }
     }
 }
 
@@ -213,7 +215,7 @@ impl<'a> GameState<'a> {
         ruleset: &Ruleset,
         movement: UnitMoves<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        combat_move::apply(self, ruleset, &movement)?;
+        movement::apply_combat_move(self, ruleset, &movement)?;
         if self.pending_battles().is_empty() {
             Ok(TurnPhase::NoncombatMove)
         } else {
@@ -226,7 +228,7 @@ impl<'a> GameState<'a> {
         ruleset: &Ruleset,
         movement: UnitMoves<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        noncombat_move::apply(self, ruleset, &movement)?;
+        movement::apply_noncombat_move(self, ruleset, &movement)?;
         Ok(TurnPhase::Mobilization)
     }
 
@@ -568,14 +570,14 @@ impl<'a> GameState<'a> {
                 if !matches!(taken, UnitStack::Generic(_)) {
                     // Restore and report — take should only match generics when requested is generic.
                     stacks.merge(taken);
-                    return Err(NextPhaseError::NonGenericStack);
+                    return Err(MovementError::NonGenericStack.into());
                 }
                 if stacks.is_empty() {
                     self.stacks.remove(&territory);
                 }
                 Ok(())
             }
-            Err(StackError::NonStackable) => Err(NextPhaseError::NonGenericStack),
+            Err(StackError::NonStackable) => Err(MovementError::NonGenericStack.into()),
             Err(StackError::Incompatible) => {
                 let has_non_generic = stacks.iter().any(|existing| {
                     !matches!(existing, UnitStack::Generic(_))
@@ -583,7 +585,7 @@ impl<'a> GameState<'a> {
                         && std::ptr::eq(existing.unit(), unit)
                 });
                 if has_non_generic {
-                    return Err(NextPhaseError::NonGenericStack);
+                    return Err(MovementError::NonGenericStack.into());
                 }
                 let has_already_moved = !stack.moved()
                     && stacks.iter().any(|existing| {
@@ -593,10 +595,11 @@ impl<'a> GameState<'a> {
                             && existing.moved()
                     });
                 if has_already_moved {
-                    return Err(NextPhaseError::AlreadyMoved {
+                    return Err(MovementError::AlreadyMoved {
                         territory,
                         unit: unit_id,
-                    });
+                    }
+                    .into());
                 }
                 Err(NextPhaseError::InsufficientUnits {
                     territory,
@@ -646,7 +649,9 @@ impl<'a> GameState<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::{BattleKind, NextPhaseError, PendingBattle, TurnPhase, check_battle_order};
+    use crate::action::{
+        BattleKind, MovementError, NextPhaseError, PendingBattle, TurnPhase, check_battle_order,
+    };
     use crate::combat::ActiveBattle;
     use crate::dto::stack::{UnitMoveIds, UnitMovesIds, UnitStackIds, UnitStacksIds};
     use crate::ids::{PowerId, TerritoryId, UnitId};
@@ -938,10 +943,10 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::AlreadyMoved {
+            NextPhaseError::MovementError(MovementError::AlreadyMoved {
                 territory: TerritoryId::new(HOME_B),
                 unit: UnitId::new(INFANTRY),
-            }
+            })
         );
     }
 
@@ -1032,10 +1037,10 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::AlreadyMoved {
+            NextPhaseError::MovementError(MovementError::AlreadyMoved {
                 territory: home_a,
                 unit: UnitId::new(INFANTRY),
-            }
+            })
         );
 
         // Restore a moved/unmoved split and finish the turn to merge-up.
@@ -1070,7 +1075,10 @@ mod tests {
                 )])),
             )
             .unwrap_err();
-        assert!(matches!(err, NextPhaseError::NotAdjacent { .. }));
+        assert!(matches!(
+            err,
+            NextPhaseError::MovementError(MovementError::NotAdjacent { .. })
+        ));
     }
 
     #[test]
@@ -1109,14 +1117,297 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::ExceedsMovement {
+            NextPhaseError::MovementError(MovementError::ExceedsMovement {
                 unit_move: UnitMoveIds::new(
                     [0u16, 1u16, 2u16],
                     UnitStackIds::new(RED, INFANTRY, 1),
                 ),
                 movement_limit: 1,
-            }
+            })
         );
+    }
+
+    #[test]
+    fn rejects_move_through_enemy_territory() {
+        let ruleset = Ruleset::from_catalogs(
+            "enemy-on-path",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![Unit::new(
+                "Infantry",
+                UnitDomain::Land,
+                CombatStats::new(1, 2, 2, 3),
+                HitConstraint::Any,
+                [],
+            )],
+            vec![
+                Territory::land("Home A", 2, RED),
+                Territory::land("Home B", 2, BLUE),
+                Territory::land("Home C", 2, RED),
+            ],
+            vec![(0u16, 1u16), (1u16, 2u16)],
+            vec![(0u16, UnitStackIds::new(RED, INFANTRY, 1))],
+        )
+        .expect("enemy-on-path ruleset");
+        let mut state = GameState::from_ruleset(&ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                &ruleset,
+                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                    [0u16, 1u16, 2u16],
+                    UnitStackIds::new(RED, INFANTRY, 1),
+                )])),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::NotAllyControlled(TerritoryId::new(1)))
+        );
+    }
+
+    #[test]
+    fn allows_move_through_co_allied_territory() {
+        let ruleset = Ruleset::from_catalogs(
+            "co-allied-path",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Green", AXIS, 20)],
+            vec![Unit::new(
+                "Infantry",
+                UnitDomain::Land,
+                CombatStats::new(1, 2, 2, 3),
+                HitConstraint::Any,
+                [],
+            )],
+            vec![
+                Territory::land("Red Home", 2, RED),
+                Territory::land("Green Home", 2, 1u16),
+                Territory::land("Red Far", 2, RED),
+            ],
+            vec![(0u16, 1u16), (1u16, 2u16)],
+            vec![(0u16, UnitStackIds::new(RED, INFANTRY, 1))],
+        )
+        .expect("co-allied-path ruleset");
+        let mut state = GameState::from_ruleset(&ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+
+        state
+            .play_wire(
+                &ruleset,
+                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                    [0u16, 1u16, 2u16],
+                    UnitStackIds::new(RED, INFANTRY, 1),
+                )])),
+            )
+            .unwrap();
+
+        assert!(state.stacks_in(TerritoryId::new(0)).is_empty());
+        assert_eq!(state.stacks_in(TerritoryId::new(2))[0].count(), 1);
+    }
+
+    #[test]
+    fn rejects_noncombat_into_enemy_territory() {
+        let ruleset = Ruleset::from_catalogs(
+            "enemy-destination",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![Unit::new(
+                "Infantry",
+                UnitDomain::Land,
+                CombatStats::new(1, 2, 1, 3),
+                HitConstraint::Any,
+                [],
+            )],
+            vec![
+                Territory::land("Home A", 2, RED),
+                Territory::land("Home B", 2, BLUE),
+            ],
+            vec![(HOME_A, HOME_B)],
+            vec![(HOME_A, UnitStackIds::new(RED, INFANTRY, 1))],
+        )
+        .expect("enemy-destination ruleset");
+        let mut state = GameState::from_ruleset(&ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                &ruleset,
+                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                    [HOME_A, HOME_B],
+                    UnitStackIds::new(RED, INFANTRY, 1),
+                )])),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::NotAllyControlled(TerritoryId::new(
+                HOME_B
+            )))
+        );
+    }
+
+    #[test]
+    fn rejects_noncombat_through_sea_zone_with_hostile_surface_warships() {
+        const TRANSPORT_UNIT: u16 = 0;
+        const DESTROYER_UNIT: u16 = 1;
+        let ruleset = Ruleset::from_catalogs(
+            "blocked-sea-path",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![
+                Unit::new(
+                    "Transport",
+                    UnitDomain::Sea,
+                    CombatStats::new(0, 0, 2, 7),
+                    HitConstraint::Any,
+                    [],
+                ),
+                Unit::new(
+                    "Destroyer",
+                    UnitDomain::Sea,
+                    CombatStats::new(2, 2, 2, 8),
+                    HitConstraint::Any,
+                    [],
+                ),
+            ],
+            vec![
+                Territory::sea("Sea A"),
+                Territory::sea("Sea B"),
+                Territory::sea("Sea C"),
+            ],
+            vec![(0u16, 1u16), (1u16, 2u16)],
+            vec![
+                (0u16, UnitStackIds::new(RED, TRANSPORT_UNIT, 1)),
+                (1u16, UnitStackIds::new(BLUE, DESTROYER_UNIT, 1)),
+            ],
+        )
+        .expect("blocked-sea-path ruleset");
+        let mut state = GameState::from_ruleset(&ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                &ruleset,
+                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                    [0u16, 1u16, 2u16],
+                    UnitStackIds::new(RED, TRANSPORT_UNIT, 1),
+                )])),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::HostileSurfaceWarships(TerritoryId::new(
+                1
+            )))
+        );
+    }
+
+    #[test]
+    fn allows_combat_move_into_sea_zone_with_hostile_surface_warships() {
+        const TRANSPORT_UNIT: u16 = 0;
+        const DESTROYER_UNIT: u16 = 1;
+        let ruleset = Ruleset::from_catalogs(
+            "combat-into-contested-sea",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![
+                Unit::new(
+                    "Transport",
+                    UnitDomain::Sea,
+                    CombatStats::new(0, 0, 2, 7),
+                    HitConstraint::Any,
+                    [],
+                ),
+                Unit::new(
+                    "Destroyer",
+                    UnitDomain::Sea,
+                    CombatStats::new(2, 2, 2, 8),
+                    HitConstraint::Any,
+                    [],
+                ),
+            ],
+            vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![(0u16, 1u16)],
+            vec![
+                (0u16, UnitStackIds::new(RED, TRANSPORT_UNIT, 1)),
+                (1u16, UnitStackIds::new(BLUE, DESTROYER_UNIT, 1)),
+            ],
+        )
+        .expect("combat-into-contested-sea ruleset");
+        let mut state = GameState::from_ruleset(&ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                &ruleset,
+                &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                    [0u16, 1u16],
+                    UnitStackIds::new(RED, TRANSPORT_UNIT, 1),
+                )])),
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+        assert_eq!(
+            state.pending_battles(),
+            vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
+        );
+    }
+
+    #[test]
+    fn allows_submarine_combat_escape_from_contested_sea_zone() {
+        const SUBMARINE_UNIT: u16 = 0;
+        const DESTROYER_UNIT: u16 = 1;
+        let ruleset = Ruleset::from_catalogs(
+            "sub-escape",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![
+                Unit::new(
+                    "Submarine",
+                    UnitDomain::Sea,
+                    CombatStats::new(2, 1, 2, 6),
+                    HitConstraint::Any,
+                    [ability_named(UnitAbilityName::Submersible)],
+                ),
+                Unit::new(
+                    "Destroyer",
+                    UnitDomain::Sea,
+                    CombatStats::new(2, 2, 2, 8),
+                    HitConstraint::Any,
+                    [],
+                ),
+            ],
+            vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![(0u16, 1u16)],
+            vec![
+                (0u16, UnitStackIds::new(RED, SUBMARINE_UNIT, 1)),
+                (0u16, UnitStackIds::new(BLUE, DESTROYER_UNIT, 1)),
+            ],
+        )
+        .expect("sub-escape ruleset");
+        let mut state = GameState::from_ruleset(&ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                &ruleset,
+                &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                    [0u16, 1u16],
+                    UnitStackIds::new(RED, SUBMARINE_UNIT, 1),
+                )])),
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::NoncombatMove);
+        assert!(
+            state
+                .stacks_in(TerritoryId::new(0))
+                .iter()
+                .all(|s| ruleset.power_id(s.power()) != PowerId::new(RED))
+        );
+        assert_eq!(state.stacks_in(TerritoryId::new(1))[0].count(), 1);
     }
 
     #[test]

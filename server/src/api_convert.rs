@@ -15,7 +15,7 @@ use crate::dto::stack::{
 use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::openapi_gen;
 use crate::ruleset::{Ruleset, ValidateError};
-use crate::stack::{PlacedUnitStacks, UnitMove, UnitStacks};
+use crate::stack::{MAX_UNIT_MOVE_PATH_LEN, PlacedUnitStacks, UnitMove, UnitStacks};
 use crate::state::GameState;
 use crate::unit::HitConstraint;
 
@@ -254,11 +254,20 @@ pub fn unit_stacks_to_openapi(stacks: &UnitStacksIds) -> openapi_gen::UnitStacks
         .collect()
 }
 
-pub fn unit_move_from_openapi(mv: &openapi_gen::UnitMove) -> UnitMoveIds {
-    UnitMoveIds {
-        path: mv.path.iter().copied().map(TerritoryId::new).collect(),
-        stack: unit_stack_from_openapi(&mv.stack),
+pub fn unit_move_from_openapi(mv: &openapi_gen::UnitMove) -> Result<UnitMoveIds, ConvertError> {
+    let path: Vec<_> = mv.path.iter().copied().map(TerritoryId::new).collect();
+    if path.len() < 2 {
+        return Err(ConvertError::new(
+            "movement path must include origin and destination",
+        ));
     }
+    if path.len() > MAX_UNIT_MOVE_PATH_LEN {
+        return Err(ConvertError::new("movement path is too long"));
+    }
+    Ok(UnitMoveIds {
+        path,
+        stack: unit_stack_from_openapi(&mv.stack),
+    })
 }
 
 pub fn unit_move_to_openapi(mv: &UnitMoveIds) -> openapi_gen::UnitMove {
@@ -268,10 +277,16 @@ pub fn unit_move_to_openapi(mv: &UnitMoveIds) -> openapi_gen::UnitMove {
     }
 }
 
-pub fn unit_moves_from_openapi(moves: &openapi_gen::UnitMoves) -> UnitMovesIds {
-    UnitMovesIds {
-        moves: moves.moves.iter().map(unit_move_from_openapi).collect(),
-    }
+pub fn unit_moves_from_openapi(
+    moves: &openapi_gen::UnitMoves,
+) -> Result<UnitMovesIds, ConvertError> {
+    Ok(UnitMovesIds {
+        moves: moves
+            .moves
+            .iter()
+            .map(unit_move_from_openapi)
+            .collect::<Result<_, _>>()?,
+    })
 }
 
 pub fn unit_moves_to_openapi(moves: &UnitMovesIds) -> openapi_gen::UnitMoves {
@@ -280,22 +295,34 @@ pub fn unit_moves_to_openapi(moves: &UnitMovesIds) -> openapi_gen::UnitMoves {
     }
 }
 
-pub fn combat_move_from_openapi(action: &openapi_gen::PhaseActionCombatMove) -> UnitMovesIds {
-    UnitMovesIds {
-        moves: action.moves.iter().map(unit_move_from_openapi).collect(),
-    }
+pub fn combat_move_from_openapi(
+    action: &openapi_gen::PhaseActionCombatMove,
+) -> Result<UnitMovesIds, ConvertError> {
+    Ok(UnitMovesIds {
+        moves: action
+            .moves
+            .iter()
+            .map(unit_move_from_openapi)
+            .collect::<Result<_, _>>()?,
+    })
 }
 
-pub fn noncombat_move_from_openapi(action: &openapi_gen::PhaseActionNoncombatMove) -> UnitMovesIds {
-    UnitMovesIds {
-        moves: action.moves.iter().map(unit_move_from_openapi).collect(),
-    }
+pub fn noncombat_move_from_openapi(
+    action: &openapi_gen::PhaseActionNoncombatMove,
+) -> Result<UnitMovesIds, ConvertError> {
+    Ok(UnitMovesIds {
+        moves: action
+            .moves
+            .iter()
+            .map(unit_move_from_openapi)
+            .collect::<Result<_, _>>()?,
+    })
 }
 
 pub fn borrowed_unit_move_to_ids(ruleset: &Ruleset, unit_move: &UnitMove<'_>) -> UnitMoveIds {
     UnitMoveIds {
         path: unit_move
-            .path
+            .path()
             .iter()
             .map(|territory| ruleset.territory_id(territory))
             .collect(),
@@ -578,5 +605,22 @@ mod tests {
             .unwrap();
         let openapi = game_state_to_openapi(&ruleset, &state).unwrap();
         assert_eq!(openapi.pending_purchases.len(), 1);
+    }
+
+    #[test]
+    fn unit_move_from_openapi_rejects_overlong_path() {
+        let mv = openapi_gen::UnitMove {
+            path: vec![0; MAX_UNIT_MOVE_PATH_LEN + 1],
+            stack: Box::new(openapi_gen::UnitStack::UnitStackGeneric(
+                openapi_gen::UnitStackGeneric {
+                    power: 0,
+                    unit: 0,
+                    count: 1,
+                    moved: None,
+                },
+            )),
+        };
+        let err = unit_move_from_openapi(&mv).unwrap_err();
+        assert!(err.to_string().contains("too long"));
     }
 }

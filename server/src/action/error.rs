@@ -8,6 +8,79 @@ use crate::unit::Unit;
 use super::phase::BattleKind;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum MovementError {
+    DomainMismatch {
+        unit: Unit,
+        territory: Territory,
+    },
+    InvalidPath,
+    NotAdjacent {
+        from: TerritoryId,
+        to: TerritoryId,
+    },
+    NotAllyControlled(TerritoryId),
+    HostileSurfaceWarships(TerritoryId),
+    InvalidCombatDestination(TerritoryId),
+    ExceedsMovement {
+        unit_move: UnitMoveIds,
+        movement_limit: u16,
+    },
+    NonGenericStack,
+    AlreadyMoved {
+        territory: TerritoryId,
+        unit: UnitId,
+    },
+}
+
+impl fmt::Display for MovementError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DomainMismatch { unit, territory } => write!(
+                f,
+                "unit `{0}` cannot occupy territory `{1}` due to domain mismatch",
+                unit.name,
+                territory.name()
+            ),
+            Self::InvalidPath => write!(f, "invalid movement path"),
+            Self::NotAdjacent { from, to } => {
+                write!(f, "territories `{from}` and `{to}` are not adjacent")
+            }
+            Self::NotAllyControlled(territory) => {
+                write!(f, "territory `{territory}` is not controlled by an ally")
+            }
+            Self::HostileSurfaceWarships(territory) => write!(
+                f,
+                "territory `{territory}` contains hostile surface warships"
+            ),
+            Self::InvalidCombatDestination(territory) => write!(
+                f,
+                "territory `{territory}` is not a valid combat move destination"
+            ),
+            Self::ExceedsMovement {
+                unit_move,
+                movement_limit,
+            } => write!(
+                f,
+                "unit `{0}` path has {1} hops but movement limit is {movement_limit}",
+                unit_move.stack.unit(),
+                unit_move.path.len() - 1
+            ),
+            Self::NonGenericStack => {
+                write!(f, "only generic stacks can move in this phase")
+            }
+            Self::AlreadyMoved { territory, unit } => {
+                write!(
+                    f,
+                    "unit `{unit}` in `{territory}` has already moved this turn"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for MovementError {}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum NextPhaseError {
     WrongPhase {
         expected: super::phase::TurnPhase,
@@ -39,22 +112,8 @@ pub enum NextPhaseError {
         need: u16,
         have: u16,
     },
-    InvalidPath,
-    NotAdjacent {
-        from: TerritoryId,
-        to: TerritoryId,
-    },
-    ExceedsMovement {
-        unit_move: UnitMoveIds,
-        movement_limit: u16,
-    },
-    NonGenericStack,
-    AlreadyMoved {
-        territory: TerritoryId,
-        unit: UnitId,
-    },
+    MovementError(MovementError),
     UnitCountOverflow,
-    PathTooLong(UnitMoveIds),
     NotContested(TerritoryId),
     AmphibiousMustResolveFirst {
         territory: TerritoryId,
@@ -67,6 +126,12 @@ pub enum NextPhaseError {
     InvalidRetreat(TerritoryId),
     /// Malformed OpenAPI wire payload (e.g. non-numeric mobilization territory key).
     InvalidWire(String),
+}
+
+impl From<MovementError> for NextPhaseError {
+    fn from(err: MovementError) -> Self {
+        Self::MovementError(err)
+    }
 }
 
 impl fmt::Display for NextPhaseError {
@@ -114,35 +179,8 @@ impl fmt::Display for NextPhaseError {
                 f,
                 "insufficient `{unit}` in `{territory}`: need {need}, have {have}"
             ),
-            Self::InvalidPath => write!(f, "invalid movement path"),
-            Self::NotAdjacent { from, to } => {
-                write!(f, "territories `{from}` and `{to}` are not adjacent")
-            }
-            Self::ExceedsMovement {
-                unit_move,
-                movement_limit,
-            } => write!(
-                f,
-                "unit `{0}` path has {1} hops but movement limit is {movement_limit}",
-                unit_move.stack.unit(),
-                unit_move.path.len() - 1
-            ),
-            Self::NonGenericStack => {
-                write!(f, "only generic stacks can move in this phase")
-            }
-            Self::AlreadyMoved { territory, unit } => {
-                write!(
-                    f,
-                    "unit `{unit}` in `{territory}` has already moved this turn"
-                )
-            }
+            Self::MovementError(err) => err.fmt(f),
             Self::UnitCountOverflow => write!(f, "unit stack count overflow"),
-            Self::PathTooLong(unit_move) => write!(
-                f,
-                "movement path of length {1} is too long for unit `{0}`",
-                unit_move.stack.unit(),
-                unit_move.path.len() - 1
-            ),
             Self::NotContested(territory) => {
                 write!(f, "territory `{territory}` is not a pending battle")
             }

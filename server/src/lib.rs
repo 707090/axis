@@ -13,8 +13,8 @@ pub use dto::ruleset;
 pub use dto::{board, ids, power, territory, unit};
 
 pub use action::{
-    AttackOrder, BattleKind, MobilizationAction, NextPhaseError, PendingBattle, PhaseAction,
-    PurchaseAction, TurnPhase, check_battle_order,
+    AttackOrder, BattleKind, MobilizationAction, MovementError, NextPhaseError, PendingBattle,
+    PhaseAction, PurchaseAction, TurnPhase, check_battle_order,
 };
 pub use board::Board;
 pub use combat::{ActiveBattle, CombatHits};

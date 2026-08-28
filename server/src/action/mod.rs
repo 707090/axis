@@ -1,17 +1,15 @@
 pub mod attacker_combat_decision;
 pub mod casualties;
-pub mod combat_move;
 pub mod error;
 pub mod mobilization;
 pub mod movement;
-pub mod noncombat_move;
 pub mod phase;
 pub mod purchase;
 pub mod resolve_combat;
 pub mod submerge;
 
 pub use attacker_combat_decision::AttackOrder;
-pub use error::NextPhaseError;
+pub use error::{MovementError, NextPhaseError};
 pub use mobilization::MobilizationAction;
 pub use phase::{BattleKind, PendingBattle, TurnPhase, check_battle_order};
 pub use purchase::PurchaseAction;
@@ -82,7 +80,8 @@ impl<'a> PhaseAction<'a> {
                 Self::Purchase(PurchaseAction::resolve(ruleset, &orders)?)
             }
             openapi_gen::PhaseAction::PhaseActionCombatMove(action) => {
-                let movement = api_convert::combat_move_from_openapi(action);
+                let movement = api_convert::combat_move_from_openapi(action)
+                    .map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
                 Self::CombatMove(UnitMoves::resolve(ruleset, &movement)?)
             }
             openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => Self::ResolveCombat(
@@ -155,7 +154,8 @@ impl<'a> PhaseAction<'a> {
                 }
             }
             openapi_gen::PhaseAction::PhaseActionNoncombatMove(action) => {
-                let movement = api_convert::noncombat_move_from_openapi(action);
+                let movement = api_convert::noncombat_move_from_openapi(action)
+                    .map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
                 Self::NoncombatMove(UnitMoves::resolve(ruleset, &movement)?)
             }
             openapi_gen::PhaseAction::PhaseActionMobilization(action) => {

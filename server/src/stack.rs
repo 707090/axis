@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::{Add, Deref, DerefMut, Sub};
 
-use crate::action::error::{NextPhaseError, resolve_catalog_err};
+use crate::action::error::{MovementError, NextPhaseError, resolve_catalog_err};
 use crate::dto::stack::{UnitMoveIds, UnitMovesIds};
 use crate::ids::TerritoryId;
 use crate::power::Power;
@@ -625,23 +625,59 @@ impl<'a> From<BTreeMap<TerritoryId, UnitStacks<'a>>> for PlacedUnitStacks<'a> {
     }
 }
 
+/// Maximum territories in a path (origin + destination + intermediate hops).
+///
+/// Ensures hop count `path.len() - 1` fits in [`u16`].
+pub(crate) const MAX_UNIT_MOVE_PATH_LEN: usize = u16::MAX as usize + 1;
+
 /// Resolved unit move: path and stack borrow the ruleset catalogs.
+///
+/// The path always includes origin and destination, has at least two territories, and at most
+/// [`MAX_UNIT_MOVE_PATH_LEN`] so [`UnitMove::hops`] fits in [`u16`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnitMove<'a> {
     /// Full route including origin and destination: `[start, …, end]`.
-    pub path: Vec<&'a Territory>,
+    path: Vec<&'a Territory>,
     pub stack: UnitStack<'a>,
 }
 
 impl<'a> UnitMove<'a> {
-    pub fn new(path: impl IntoIterator<Item = &'a Territory>, stack: UnitStack<'a>) -> Self {
-        Self {
-            path: path.into_iter().collect(),
-            stack,
+    fn validate_path_len(len: usize) -> Result<(), MovementError> {
+        if (2..=MAX_UNIT_MOVE_PATH_LEN).contains(&len) {
+            Ok(())
+        } else {
+            Err(MovementError::InvalidPath)
         }
     }
 
+    fn new(path: Vec<&'a Territory>, stack: UnitStack<'a>) -> Result<Self, MovementError> {
+        Self::validate_path_len(path.len())?;
+        Ok(Self { path, stack })
+    }
+
+    pub fn path(&self) -> &[&'a Territory] {
+        &self.path
+    }
+
+    /// Edge count along the path: `path.len() - 1`.
+    pub fn hops(&self) -> u16 {
+        (self.path.len() - 1) as u16
+    }
+
+    pub fn origin(&self) -> &'a Territory {
+        self.path
+            .first()
+            .expect("UnitMove path has at least two territories")
+    }
+
+    pub fn destination(&self) -> &'a Territory {
+        self.path
+            .last()
+            .expect("UnitMove path has at least two territories")
+    }
+
     pub fn resolve(ruleset: &'a Ruleset, ids: &UnitMoveIds) -> Result<Self, NextPhaseError> {
+        Self::validate_path_len(ids.path.len())?;
         let stack = ruleset
             .resolve_stack(&ids.stack)
             .map_err(resolve_catalog_err)?;
@@ -653,7 +689,7 @@ impl<'a> UnitMove<'a> {
                     .map_err(resolve_catalog_err)?,
             );
         }
-        Ok(Self { path, stack })
+        Self::new(path, stack).map_err(Into::into)
     }
 }
 
@@ -679,6 +715,8 @@ impl<'a> UnitMoves<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::action::error::MovementError;
+    use crate::dto::stack::UnitStackIds;
     use crate::ids::TerritoryId;
 
     #[test]
@@ -718,5 +756,28 @@ mod tests {
             .unwrap();
         assert_eq!(placed.len(), 1);
         assert_eq!(placed[&TerritoryId::new(0)][0].count(), 2);
+    }
+
+    #[test]
+    fn resolve_rejects_short_path() {
+        let ruleset = Ruleset::example_tiny();
+        let ids = UnitMoveIds::new([TerritoryId::new(0)], UnitStackIds::new(0u16, 0u16, 1));
+        let err = UnitMove::resolve(&ruleset, &ids).unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::InvalidPath)
+        );
+    }
+
+    #[test]
+    fn resolve_rejects_overlong_path() {
+        let ruleset = Ruleset::example_tiny();
+        let path = vec![TerritoryId::new(0); MAX_UNIT_MOVE_PATH_LEN + 1];
+        let ids = UnitMoveIds::new(path, UnitStackIds::new(0u16, 0u16, 1));
+        let err = UnitMove::resolve(&ruleset, &ids).unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::InvalidPath)
+        );
     }
 }

@@ -367,6 +367,9 @@ impl From<BTreeMap<TerritoryId, UnitStacksIds>> for PlacedUnitStacksIds {
 }
 
 /// Wire/history form of a single unit move (catalog IDs only).
+///
+/// The path includes origin and destination and must have at least two territories before
+/// [`UnitMove::resolve`](crate::stack::UnitMove::resolve).
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct UnitMoveIds {
     /// Full route including origin and destination: `[start, …, end]`.

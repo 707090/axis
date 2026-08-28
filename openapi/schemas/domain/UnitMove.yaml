@@ -3,6 +3,8 @@ required: [path, stack]
 properties:
   path:
     type: array
+    minItems: 2
+    maxItems: 65536
     items:
       $ref: './TerritoryId.yaml'
   stack:
