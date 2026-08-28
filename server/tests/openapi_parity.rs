@@ -5,7 +5,7 @@ use axis::openapi_gen;
 use axis::test_support::{
     combat_move, mobilization, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty,
 };
-use axis::{GameState, PhaseAction, Ruleset, TerritoryId, TurnPhase, UnitId, UnitMovesIds};
+use axis::{GameState, PhaseAction, Ruleset, TerritoryId, TurnPhase, UnitId};
 use std::collections::BTreeMap;
 
 #[test]
@@ -24,7 +24,7 @@ fn combat_and_decision_actions_resolve() {
         select_aaa_casualty(0u16, 1u16, 2),
         press(Vec::new()),
         retreat(Vec::new(), TerritoryId::new(1)),
-        combat_move(UnitMovesIds::default()),
+        combat_move(Vec::new()),
         mobilization(BTreeMap::from([(
             TerritoryId::new(0),
             unit_stacks_single(wire_stack_new(0u16, UnitId::new(0), 2)),

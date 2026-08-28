@@ -652,10 +652,10 @@ mod tests {
     use crate::action::{
         BattleKind, MovementError, NextPhaseError, PendingBattle, TurnPhase, check_battle_order,
     };
+    use crate::api_convert::wire_move_new;
     use crate::api_convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::catalog::{PowerId, TerritoryId, UnitId};
     use crate::combat::ActiveBattle;
-    use crate::dto::stack::{UnitMoveIds, UnitMovesIds};
     use crate::power::{Alliance, Power};
     use crate::ruleset::Ruleset;
     use crate::stack::{UnitStack, UnitStacks};
@@ -888,10 +888,10 @@ mod tests {
         state
             .play_wire(
                 &ruleset,
-                &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &combat_move(vec![wire_move_new(
                     [HOME_A, HOME_B],
                     wire_stack_new(RED, INFANTRY, 2),
-                )])),
+                )]),
             )
             .unwrap();
 
@@ -915,20 +915,20 @@ mod tests {
         state
             .play_wire(
                 &ruleset,
-                &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &combat_move(vec![wire_move_new(
                     [HOME_A, HOME_B],
                     wire_stack_new(RED, INFANTRY, 2),
-                )])),
+                )]),
             )
             .unwrap();
 
         let err = state
             .play_wire(
                 &ruleset,
-                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &noncombat_move(vec![wire_move_new(
                     [HOME_B, HOME_A],
                     wire_stack_new(RED, INFANTRY, 1),
-                )])),
+                )]),
             )
             .unwrap_err();
         assert_eq!(
@@ -948,20 +948,20 @@ mod tests {
         state
             .play_wire(
                 &ruleset,
-                &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &combat_move(vec![wire_move_new(
                     [HOME_A, HOME_B],
                     wire_stack_new(RED, INFANTRY, 2),
-                )])),
+                )]),
             )
             .unwrap();
 
         state
             .play_wire(
                 &ruleset,
-                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &noncombat_move(vec![wire_move_new(
                     [HOME_A, HOME_B],
                     wire_stack_new(RED, INFANTRY, 1),
-                )])),
+                )]),
             )
             .unwrap();
 
@@ -997,10 +997,10 @@ mod tests {
         state
             .play_wire(
                 &ruleset,
-                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &noncombat_move(vec![wire_move_new(
                     [HOME_A, HOME_B],
                     wire_stack_new(RED, INFANTRY, 1),
-                )])),
+                )]),
             )
             .unwrap();
         assert_eq!(state.phase, TurnPhase::Mobilization);
@@ -1019,10 +1019,10 @@ mod tests {
         let err = state
             .play_wire(
                 &ruleset,
-                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &noncombat_move(vec![wire_move_new(
                     [HOME_A, HOME_B],
                     wire_stack_new(RED, INFANTRY, 1),
-                )])),
+                )]),
             )
             .unwrap_err();
         assert_eq!(
@@ -1059,10 +1059,10 @@ mod tests {
         let err = state
             .play_wire(
                 &ruleset,
-                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &noncombat_move(vec![wire_move_new(
                     [HOME_A, HOME_A],
                     wire_stack_new(RED, INFANTRY, 1),
-                )])),
+                )]),
             )
             .unwrap_err();
         assert!(matches!(
@@ -1099,10 +1099,10 @@ mod tests {
         let err = state
             .play_wire(
                 &ruleset,
-                &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &combat_move(vec![wire_move_new(
                     [0u16, 1u16, 2u16],
                     wire_stack_new(RED, INFANTRY, 1),
-                )])),
+                )]),
             )
             .unwrap_err();
         let NextPhaseError::MovementError(MovementError::ExceedsMovement {
@@ -1112,14 +1112,7 @@ mod tests {
         else {
             panic!("expected exceeds movement");
         };
-        assert_eq!(
-            unit_move.path,
-            vec![
-                TerritoryId::new(0),
-                TerritoryId::new(1),
-                TerritoryId::new(2)
-            ]
-        );
+        assert_eq!(unit_move.path, vec![0u16, 1u16, 2u16]);
         assert_eq!(movement_limit, 1);
         assert_eq!(crate::api_convert::wire_stack_count(&unit_move.stack), 1);
     }
@@ -1152,10 +1145,10 @@ mod tests {
         let err = state
             .play_wire(
                 &ruleset,
-                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &noncombat_move(vec![wire_move_new(
                     [0u16, 1u16, 2u16],
                     wire_stack_new(RED, INFANTRY, 1),
-                )])),
+                )]),
             )
             .unwrap_err();
         assert_eq!(
@@ -1192,10 +1185,10 @@ mod tests {
         state
             .play_wire(
                 &ruleset,
-                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &noncombat_move(vec![wire_move_new(
                     [0u16, 1u16, 2u16],
                     wire_stack_new(RED, INFANTRY, 1),
-                )])),
+                )]),
             )
             .unwrap();
 
@@ -1230,10 +1223,10 @@ mod tests {
         let err = state
             .play_wire(
                 &ruleset,
-                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &noncombat_move(vec![wire_move_new(
                     [HOME_A, HOME_B],
                     wire_stack_new(RED, INFANTRY, 1),
-                )])),
+                )]),
             )
             .unwrap_err();
         assert_eq!(
@@ -1286,10 +1279,10 @@ mod tests {
         let err = state
             .play_wire(
                 &ruleset,
-                &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &noncombat_move(vec![wire_move_new(
                     [0u16, 1u16, 2u16],
                     wire_stack_new(RED, TRANSPORT_UNIT, 1),
-                )])),
+                )]),
             )
             .unwrap_err();
         assert_eq!(
@@ -1338,10 +1331,10 @@ mod tests {
         state
             .play_wire(
                 &ruleset,
-                &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &combat_move(vec![wire_move_new(
                     [0u16, 1u16],
                     wire_stack_new(RED, TRANSPORT_UNIT, 1),
-                )])),
+                )]),
             )
             .unwrap();
 
@@ -1390,10 +1383,10 @@ mod tests {
         state
             .play_wire(
                 &ruleset,
-                &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
+                &combat_move(vec![wire_move_new(
                     [0u16, 1u16],
                     wire_stack_new(RED, SUBMARINE_UNIT, 1),
-                )])),
+                )]),
             )
             .unwrap();
 

@@ -44,7 +44,7 @@ pub fn check_movement_limit(
     let movement_limit = unit_move.stack.unit().stats.movement;
     if hops > movement_limit {
         return Err(MovementError::ExceedsMovement {
-            unit_move: api_convert::borrowed_unit_move_to_ids(ruleset, unit_move),
+            unit_move: api_convert::move_to_wire(ruleset, unit_move),
             movement_limit,
         });
     }

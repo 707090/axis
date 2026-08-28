@@ -79,9 +79,9 @@ impl<'a> PhaseAction<'a> {
                 Self::Purchase(PurchaseAction::resolve(ruleset, &action.orders)?)
             }
             openapi_gen::PhaseAction::PhaseActionCombatMove(action) => {
-                let movement = api_convert::combat_move_from_openapi(action)
+                api_convert::validate_wire_moves(&action.moves)
                     .map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
-                Self::CombatMove(UnitMoves::resolve(ruleset, &movement)?)
+                Self::CombatMove(UnitMoves::resolve(ruleset, &action.moves)?)
             }
             openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => Self::ResolveCombat(
                 ruleset
@@ -139,9 +139,9 @@ impl<'a> PhaseAction<'a> {
                 }
             }
             openapi_gen::PhaseAction::PhaseActionNoncombatMove(action) => {
-                let movement = api_convert::noncombat_move_from_openapi(action)
+                api_convert::validate_wire_moves(&action.moves)
                     .map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
-                Self::NoncombatMove(UnitMoves::resolve(ruleset, &movement)?)
+                Self::NoncombatMove(UnitMoves::resolve(ruleset, &action.moves)?)
             }
             openapi_gen::PhaseAction::PhaseActionMobilization(action) => {
                 let placements = api_convert::parse_mobilization_placements(&action.placements)

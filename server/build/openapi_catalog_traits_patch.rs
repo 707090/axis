@@ -35,6 +35,7 @@ const EQ_STRUCTS: &[&str] = &[
     "UnitStackGeneric",
     "UnitStackCarrier",
     "UnitStackAircraft",
+    "UnitMove",
 ];
 
 const PARTIAL_EQ_ONLY_STRUCTS: &[&str] = &["BoardGeometry"];

@@ -2,7 +2,7 @@ use std::fmt;
 
 use crate::api_convert::wire_stack_unit;
 use crate::catalog::{PowerId, TerritoryId, UnitId};
-use crate::dto::stack::UnitMoveIds;
+use crate::openapi_gen;
 use crate::territory::Territory;
 use crate::unit::Unit;
 
@@ -23,7 +23,7 @@ pub enum MovementError {
     HostileSurfaceWarships(TerritoryId),
     InvalidCombatDestination(TerritoryId),
     ExceedsMovement {
-        unit_move: UnitMoveIds,
+        unit_move: openapi_gen::UnitMove,
         movement_limit: u16,
     },
     NonGenericStack,

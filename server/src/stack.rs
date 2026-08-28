@@ -4,7 +4,7 @@ use std::ops::{Add, Deref, DerefMut, Sub};
 
 use crate::action::error::{MovementError, NextPhaseError, resolve_catalog_err};
 use crate::catalog::TerritoryId;
-use crate::dto::stack::{UnitMoveIds, UnitMovesIds};
+use crate::openapi_gen;
 use crate::power::Power;
 use crate::ruleset::Ruleset;
 use crate::territory::{Territory, TerritoryKind};
@@ -676,16 +676,19 @@ impl<'a> UnitMove<'a> {
             .expect("UnitMove path has at least two territories")
     }
 
-    pub fn resolve(ruleset: &'a Ruleset, ids: &UnitMoveIds) -> Result<Self, NextPhaseError> {
-        Self::validate_path_len(ids.path.len())?;
+    pub fn resolve(
+        ruleset: &'a Ruleset,
+        mv: &openapi_gen::UnitMove,
+    ) -> Result<Self, NextPhaseError> {
+        Self::validate_path_len(mv.path.len())?;
         let stack = ruleset
-            .resolve_stack(&ids.stack)
+            .resolve_stack(mv.stack.as_ref())
             .map_err(resolve_catalog_err)?;
-        let mut path = Vec::with_capacity(ids.path.len());
-        for &territory_id in &ids.path {
+        let mut path = Vec::with_capacity(mv.path.len());
+        for &territory_id in &mv.path {
             path.push(
                 ruleset
-                    .territory(territory_id)
+                    .territory(TerritoryId::new(territory_id))
                     .map_err(resolve_catalog_err)?,
             );
         }
@@ -703,12 +706,15 @@ impl<'a> UnitMoves<'a> {
         Self { moves }
     }
 
-    pub fn resolve(ruleset: &'a Ruleset, ids: &UnitMovesIds) -> Result<Self, NextPhaseError> {
-        let mut moves = Vec::with_capacity(ids.moves.len());
-        for unit_move in &ids.moves {
-            moves.push(UnitMove::resolve(ruleset, unit_move)?);
+    pub fn resolve(
+        ruleset: &'a Ruleset,
+        moves: &[openapi_gen::UnitMove],
+    ) -> Result<Self, NextPhaseError> {
+        let mut out = Vec::with_capacity(moves.len());
+        for unit_move in moves {
+            out.push(UnitMove::resolve(ruleset, unit_move)?);
         }
-        Ok(Self { moves })
+        Ok(Self { moves: out })
     }
 }
 
@@ -716,7 +722,7 @@ impl<'a> UnitMoves<'a> {
 mod tests {
     use super::*;
     use crate::action::error::MovementError;
-    use crate::api_convert::wire_stack_new;
+    use crate::api_convert::{wire_move_new, wire_stack_new};
     use crate::catalog::TerritoryId;
 
     #[test]
@@ -761,8 +767,8 @@ mod tests {
     #[test]
     fn resolve_rejects_short_path() {
         let ruleset = Ruleset::example_tiny();
-        let ids = UnitMoveIds::new([TerritoryId::new(0)], wire_stack_new(0u16, 0u16, 1));
-        let err = UnitMove::resolve(&ruleset, &ids).unwrap_err();
+        let mv = wire_move_new([TerritoryId::new(0)], wire_stack_new(0u16, 0u16, 1));
+        let err = UnitMove::resolve(&ruleset, &mv).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::InvalidPath)
@@ -773,8 +779,8 @@ mod tests {
     fn resolve_rejects_overlong_path() {
         let ruleset = Ruleset::example_tiny();
         let path = vec![TerritoryId::new(0); MAX_UNIT_MOVE_PATH_LEN + 1];
-        let ids = UnitMoveIds::new(path, wire_stack_new(0u16, 0u16, 1));
-        let err = UnitMove::resolve(&ruleset, &ids).unwrap_err();
+        let mv = wire_move_new(path, wire_stack_new(0u16, 0u16, 1));
+        let err = UnitMove::resolve(&ruleset, &mv).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::InvalidPath)

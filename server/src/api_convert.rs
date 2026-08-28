@@ -9,7 +9,6 @@ use crate::Session;
 use crate::action::{BattleKind, PendingBattle, TurnPhase};
 use crate::catalog::{PowerId, TerritoryId, UnitId};
 use crate::combat::{ActiveBattle, CombatHits};
-use crate::dto::stack::{UnitMoveIds, UnitMovesIds};
 use crate::openapi_gen;
 use crate::ruleset::{Ruleset, ValidateError};
 use crate::stack::{MAX_UNIT_MOVE_PATH_LEN, PlacedUnitStacks, StackError, UnitMove, UnitStacks};
@@ -343,79 +342,43 @@ pub fn unit_stacks_single(stack: openapi_gen::UnitStack) -> openapi_gen::UnitSta
     unit_stacks_from_wire([stack])
 }
 
-pub fn unit_move_from_openapi(mv: &openapi_gen::UnitMove) -> Result<UnitMoveIds, ConvertError> {
-    let path: Vec<_> = mv.path.iter().copied().map(TerritoryId::new).collect();
-    if path.len() < 2 {
+pub fn wire_move_new(
+    path: impl IntoIterator<Item = impl Into<TerritoryId>>,
+    stack: openapi_gen::UnitStack,
+) -> openapi_gen::UnitMove {
+    openapi_gen::UnitMove {
+        path: path.into_iter().map(|t| t.into().get()).collect(),
+        stack: Box::new(stack),
+    }
+}
+
+pub fn validate_wire_move(mv: &openapi_gen::UnitMove) -> Result<(), ConvertError> {
+    if mv.path.len() < 2 {
         return Err(ConvertError::new(
             "movement path must include origin and destination",
         ));
     }
-    if path.len() > MAX_UNIT_MOVE_PATH_LEN {
+    if mv.path.len() > MAX_UNIT_MOVE_PATH_LEN {
         return Err(ConvertError::new("movement path is too long"));
     }
-    Ok(UnitMoveIds {
-        path,
-        stack: mv.stack.as_ref().clone(),
-    })
+    Ok(())
 }
 
-pub fn unit_move_to_openapi(mv: &UnitMoveIds) -> openapi_gen::UnitMove {
+pub fn validate_wire_moves(moves: &[openapi_gen::UnitMove]) -> Result<(), ConvertError> {
+    for unit_move in moves {
+        validate_wire_move(unit_move)?;
+    }
+    Ok(())
+}
+
+pub fn move_to_wire(ruleset: &Ruleset, unit_move: &UnitMove<'_>) -> openapi_gen::UnitMove {
     openapi_gen::UnitMove {
-        path: mv.path.iter().map(|t| t.get()).collect(),
-        stack: Box::new(mv.stack.clone()),
-    }
-}
-
-pub fn unit_moves_from_openapi(
-    moves: &openapi_gen::UnitMoves,
-) -> Result<UnitMovesIds, ConvertError> {
-    Ok(UnitMovesIds {
-        moves: moves
-            .moves
-            .iter()
-            .map(unit_move_from_openapi)
-            .collect::<Result<_, _>>()?,
-    })
-}
-
-pub fn unit_moves_to_openapi(moves: &UnitMovesIds) -> openapi_gen::UnitMoves {
-    openapi_gen::UnitMoves {
-        moves: moves.moves.iter().map(unit_move_to_openapi).collect(),
-    }
-}
-
-pub fn combat_move_from_openapi(
-    action: &openapi_gen::PhaseActionCombatMove,
-) -> Result<UnitMovesIds, ConvertError> {
-    Ok(UnitMovesIds {
-        moves: action
-            .moves
-            .iter()
-            .map(unit_move_from_openapi)
-            .collect::<Result<_, _>>()?,
-    })
-}
-
-pub fn noncombat_move_from_openapi(
-    action: &openapi_gen::PhaseActionNoncombatMove,
-) -> Result<UnitMovesIds, ConvertError> {
-    Ok(UnitMovesIds {
-        moves: action
-            .moves
-            .iter()
-            .map(unit_move_from_openapi)
-            .collect::<Result<_, _>>()?,
-    })
-}
-
-pub fn borrowed_unit_move_to_ids(ruleset: &Ruleset, unit_move: &UnitMove<'_>) -> UnitMoveIds {
-    UnitMoveIds {
         path: unit_move
             .path()
             .iter()
-            .map(|territory| ruleset.territory_id(territory))
+            .map(|territory| ruleset.territory_id(territory).get())
             .collect(),
-        stack: ruleset.stack_to_wire(&unit_move.stack),
+        stack: Box::new(ruleset.stack_to_wire(&unit_move.stack)),
     }
 }
 
@@ -581,17 +544,13 @@ pub fn phase_action_purchase(orders: openapi_gen::UnitStacks) -> openapi_gen::Ph
     })
 }
 
-pub fn phase_action_combat_move(moves: UnitMovesIds) -> openapi_gen::PhaseAction {
-    let openapi = unit_moves_to_openapi(&moves);
-    openapi_gen::PhaseAction::PhaseActionCombatMove(openapi_gen::PhaseActionCombatMove {
-        moves: openapi.moves,
-    })
+pub fn phase_action_combat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionCombatMove(openapi_gen::PhaseActionCombatMove { moves })
 }
 
-pub fn phase_action_noncombat_move(moves: UnitMovesIds) -> openapi_gen::PhaseAction {
-    let openapi = unit_moves_to_openapi(&moves);
+pub fn phase_action_noncombat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionNoncombatMove(openapi_gen::PhaseActionNoncombatMove {
-        moves: openapi.moves,
+        moves,
     })
 }
 
@@ -707,7 +666,7 @@ mod tests {
     }
 
     #[test]
-    fn unit_move_from_openapi_rejects_overlong_path() {
+    fn validate_wire_move_rejects_overlong_path() {
         let mv = openapi_gen::UnitMove {
             path: vec![0; MAX_UNIT_MOVE_PATH_LEN + 1],
             stack: Box::new(openapi_gen::UnitStack::UnitStackGeneric(
@@ -719,7 +678,7 @@ mod tests {
                 },
             )),
         };
-        let err = unit_move_from_openapi(&mv).unwrap_err();
+        let err = validate_wire_move(&mv).unwrap_err();
         assert!(err.to_string().contains("too long"));
     }
 

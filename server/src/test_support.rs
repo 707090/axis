@@ -12,7 +12,6 @@ use crate::api_convert::{
     wire_stack_new,
 };
 use crate::catalog::TerritoryId;
-use crate::dto::stack::UnitMovesIds;
 use crate::openapi_gen;
 
 pub use crate::api_convert::{
@@ -33,11 +32,11 @@ pub fn purchase_stack(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAc
     purchase(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
-pub fn combat_move(moves: UnitMovesIds) -> openapi_gen::PhaseAction {
+pub fn combat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
     phase_action_combat_move(moves)
 }
 
-pub fn noncombat_move(moves: UnitMovesIds) -> openapi_gen::PhaseAction {
+pub fn noncombat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
     phase_action_noncombat_move(moves)
 }
 
@@ -103,11 +102,11 @@ pub fn mobilization(
 }
 
 pub fn empty_combat_move() -> openapi_gen::PhaseAction {
-    combat_move(UnitMovesIds::default())
+    combat_move(Vec::new())
 }
 
 pub fn empty_noncombat_move() -> openapi_gen::PhaseAction {
-    noncombat_move(UnitMovesIds::default())
+    noncombat_move(Vec::new())
 }
 
 pub fn empty_mobilization() -> openapi_gen::PhaseAction {

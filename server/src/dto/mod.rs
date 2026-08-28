@@ -1,9 +1,8 @@
-//! Ruleset catalogs and ID stacks.
+//! Ruleset catalogs and wire-format helpers.
 
 pub mod board;
 pub mod catalog;
 pub mod ruleset;
-pub mod stack;
 
 pub mod power {
     pub use crate::openapi_gen::{Alliance, Power};
@@ -29,7 +28,6 @@ pub use board::Board;
 pub use catalog::{AllianceId, PowerId, TerritoryId, UnitId};
 pub use power::{Alliance, Power};
 pub use ruleset::{CatalogKind, Ruleset, RulesetLoadError, ValidateError};
-pub use stack::{UnitMoveIds, UnitMovesIds};
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
 pub use unit::{
     CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityName, UnitDomain, ability_carrier,
