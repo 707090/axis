@@ -63,44 +63,46 @@
       ]
     }
   ],
-  "territories": [
-    {
-      "Land": {
-        "name": "Eastland",
-        "ipc_value": 3,
-        "original_owner": 0,
-        "traits": [
-          "VictoryCity",
-          "Capital"
-        ]
+  "board": {
+    "territories": [
+      {
+        "Land": {
+          "name": "Eastland",
+          "ipc_value": 3,
+          "original_owner": 0,
+          "traits": [
+            "VictoryCity",
+            "Capital"
+          ]
+        }
+      },
+      {
+        "Land": {
+          "name": "Westland",
+          "ipc_value": 2,
+          "original_owner": 1,
+          "traits": [
+            "Capital"
+          ]
+        }
+      },
+      {
+        "Sea": {
+          "name": "Narrow Sea"
+        }
       }
-    },
-    {
-      "Land": {
-        "name": "Westland",
-        "ipc_value": 2,
-        "original_owner": 1,
-        "traits": [
-          "Capital"
-        ]
-      }
-    },
-    {
-      "Sea": {
-        "name": "Narrow Sea"
-      }
-    }
-  ],
-  "edges": [
-    [
-      0,
-      2
     ],
-    [
-      1,
-      2
+    "edges": [
+      [
+        0,
+        2
+      ],
+      [
+        1,
+        2
+      ]
     ]
-  ],
+  },
   "setup": [
     {
       "territory": 0,

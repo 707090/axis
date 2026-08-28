@@ -466,7 +466,7 @@ fn validate_geometry_labels(geometry: &openapi_gen::BoardGeometry) -> Vec<Valida
 
 pub fn ruleset_from_openapi(file: openapi_gen::RulesetFile) -> Result<Ruleset, Vec<ValidateError>> {
     let mut errors = Vec::new();
-    let edges = pairs_from_openapi_edges(&file.edges, &mut errors);
+    let edges = pairs_from_openapi_edges(&file.board.edges, &mut errors);
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -487,7 +487,7 @@ pub fn ruleset_from_openapi(file: openapi_gen::RulesetFile) -> Result<Ruleset, V
         file.alliances,
         file.powers,
         file.units,
-        file.territories,
+        file.board.territories,
         edges,
         setup,
     )?;
@@ -531,8 +531,10 @@ pub fn ruleset_to_openapi(ruleset: &Ruleset) -> openapi_gen::RulesetFile {
         alliances: ruleset.alliances.clone(),
         powers: ruleset.powers.clone(),
         units: ruleset.units.clone(),
-        territories: ruleset.board.territories.clone(),
-        edges,
+        board: openapi_gen::Board {
+            territories: ruleset.board.territories.clone(),
+            edges,
+        },
         setup,
         geometry: ruleset.geometry.clone(),
     }

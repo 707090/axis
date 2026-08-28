@@ -27,7 +27,7 @@ export function unitName(id: UnitId): string {
 }
 
 export function getTerritory(id: TerritoryId): Territory | undefined {
-  return ruleset.territories[id]
+  return ruleset.board.territories[id]
 }
 
 export function describeTerritory(id: TerritoryId): {

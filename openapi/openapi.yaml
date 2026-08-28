@@ -90,6 +90,8 @@ components:
     # codegen includes them (prune_models = false) for a future ruleset API.
     RulesetFile:
       $ref: './schemas/domain/RulesetFile.yaml'
+    Board:
+      $ref: './schemas/domain/Board.yaml'
     TerritoryKind:
       $ref: './schemas/domain/TerritoryKind.yaml'
 

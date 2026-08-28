@@ -77,7 +77,7 @@ fn tiny_ruleset_json_deserializes_as_openapi_file() {
     assert_eq!(file.alliances.len(), 2);
     assert_eq!(file.powers.len(), 2);
     assert_eq!(file.units.len(), 3);
-    assert_eq!(file.territories.len(), 3);
+    assert_eq!(file.board.territories.len(), 3);
     assert_eq!(file.setup.len(), 4);
 }
 
@@ -89,6 +89,6 @@ fn aa_1942_ruleset_json_deserializes_as_openapi_file() {
     assert_eq!(file.name, "Axis & Allies 1942 Second Edition");
     assert_eq!(file.powers.len(), 5);
     assert_eq!(file.units.len(), 12);
-    assert_eq!(file.territories.len(), 161);
+    assert_eq!(file.board.territories.len(), 161);
     assert!(file.geometry.is_some());
 }

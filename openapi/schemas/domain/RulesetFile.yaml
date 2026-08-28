@@ -4,8 +4,7 @@ required:
   - alliances
   - powers
   - units
-  - territories
-  - edges
+  - board
   - setup
 properties:
   name:
@@ -22,18 +21,8 @@ properties:
     type: array
     items:
       $ref: './Unit.yaml'
-  territories:
-    type: array
-    items:
-      $ref: './Territory.yaml'
-  edges:
-    type: array
-    items:
-      type: array
-      minItems: 2
-      maxItems: 2
-      items:
-        $ref: './TerritoryId.yaml'
+  board:
+    $ref: './Board.yaml'
   setup:
     type: array
     items:
@@ -41,5 +30,4 @@ properties:
   geometry:
     $ref: './BoardGeometry.yaml'
 description: >
-  On-disk / wire shape for a ruleset: catalogs, adjacency edges, and starting stacks.
-  Board adjacency is rebuilt from `edges` on load.
+  On-disk / wire shape for a ruleset: catalogs, board topology, and starting stacks.
