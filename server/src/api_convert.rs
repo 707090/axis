@@ -6,14 +6,20 @@
 use std::collections::BTreeMap;
 
 use crate::Session;
-use crate::action::{BattleKind, PendingBattle, TurnPhase};
+use crate::action::error::{NextPhaseError, resolve_catalog_err};
+use crate::action::{
+    AttackOrder, BattleKind, MobilizationAction, PendingBattle, PhaseAction, PurchaseAction,
+    TurnPhase,
+};
 use crate::catalog::Catalogs;
 use crate::catalog::{PowerId, TerritoryId, UnitId};
 use crate::combat::{ActiveBattle, CombatHits};
 use crate::loaded::LoadedRuleset;
 use crate::openapi_gen;
-use crate::ruleset::ValidateError;
-use crate::stack::{MAX_UNIT_MOVE_PATH_LEN, PlacedUnitStacks, StackError, UnitMove, UnitStacks};
+use crate::ruleset::{Ruleset, ValidateError};
+use crate::stack::{
+    MAX_UNIT_MOVE_PATH_LEN, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStacks,
+};
 use crate::state::GameState;
 use crate::unit::HitConstraint;
 
@@ -390,7 +396,7 @@ pub enum AttackOrderWire {
     Retreat(TerritoryId),
 }
 
-pub fn attack_order_from_openapi(order: &openapi_gen::AttackOrder) -> AttackOrderWire {
+pub fn attack_order_wire_from_openapi(order: &openapi_gen::AttackOrder) -> AttackOrderWire {
     match order {
         openapi_gen::AttackOrder::AttackOrderPress(_) => AttackOrderWire::Press,
         openapi_gen::AttackOrder::AttackOrderRetreat(retreat) => {
@@ -428,6 +434,163 @@ pub fn mobilization_placements_to_openapi(
     openapi_gen::MobilizationActionPlacements {
         additional_properties,
     }
+}
+
+/// Resolve a wire unit move into catalog borrows from `catalogs`.
+pub fn unit_move_from_openapi<'a>(
+    catalogs: &'a Catalogs,
+    mv: &openapi_gen::UnitMove,
+) -> Result<UnitMove<'a>, NextPhaseError> {
+    let stack = catalogs
+        .resolve_stack(mv.stack.as_ref())
+        .map_err(resolve_catalog_err)?;
+    let mut path = Vec::with_capacity(mv.path.len());
+    for &territory_id in &mv.path {
+        path.push(
+            catalogs
+                .territory(TerritoryId::new(territory_id))
+                .map_err(resolve_catalog_err)?,
+        );
+    }
+    UnitMove::new(path, stack).map_err(Into::into)
+}
+
+/// Resolve wire unit moves into catalog borrows from `catalogs`.
+pub fn unit_moves_from_openapi<'a>(
+    catalogs: &'a Catalogs,
+    moves: &[openapi_gen::UnitMove],
+) -> Result<UnitMoves<'a>, NextPhaseError> {
+    let mut out = Vec::with_capacity(moves.len());
+    for unit_move in moves {
+        out.push(unit_move_from_openapi(catalogs, unit_move)?);
+    }
+    Ok(UnitMoves::new(out))
+}
+
+/// Resolve wire purchase orders into catalog borrows from `catalogs`.
+pub fn purchase_action_from_openapi<'a>(
+    catalogs: &'a Catalogs,
+    orders: &openapi_gen::UnitStacks,
+) -> Result<PurchaseAction<'a>, NextPhaseError> {
+    Ok(PurchaseAction::new(
+        catalogs
+            .resolve_stacks(orders)
+            .map_err(resolve_catalog_err)?,
+    ))
+}
+
+/// Resolve wire mobilization placements into catalog borrows from `catalogs`.
+pub fn mobilization_action_from_openapi<'a>(
+    catalogs: &'a Catalogs,
+    placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+) -> Result<MobilizationAction<'a>, NextPhaseError> {
+    Ok(MobilizationAction::new(
+        catalogs
+            .resolve_placed_stacks(placements)
+            .map_err(resolve_catalog_err)?,
+    ))
+}
+
+/// Resolve a wire attack order into catalog borrows from `catalogs`.
+pub fn attack_order_from_openapi<'a>(
+    catalogs: &'a Catalogs,
+    order: &openapi_gen::AttackOrder,
+) -> Result<AttackOrder<'a>, NextPhaseError> {
+    match attack_order_wire_from_openapi(order) {
+        AttackOrderWire::Press => Ok(AttackOrder::Press),
+        AttackOrderWire::Retreat(territory) => Ok(AttackOrder::Retreat(
+            catalogs.territory(territory).map_err(resolve_catalog_err)?,
+        )),
+    }
+}
+
+/// Resolve an OpenAPI wire action into catalog borrows from `catalogs`.
+///
+/// This is the trust boundary for action payloads: unknown ids become
+/// [`NextPhaseError::UnknownPower`] / [`UnknownUnit`](NextPhaseError::UnknownUnit) /
+/// [`UnknownTerritory`](NextPhaseError::UnknownTerritory). After a successful resolve,
+/// engine code may treat the returned refs as belonging to `catalogs`.
+pub fn phase_action_from_openapi<'a>(
+    catalogs: &'a Catalogs,
+    _ruleset: &'a Ruleset,
+    action: &openapi_gen::PhaseAction,
+) -> Result<PhaseAction<'a>, NextPhaseError> {
+    let _ = _ruleset;
+    Ok(match action {
+        openapi_gen::PhaseAction::PhaseActionPurchase(action) => {
+            PhaseAction::Purchase(purchase_action_from_openapi(catalogs, &action.orders)?)
+        }
+        openapi_gen::PhaseAction::PhaseActionCombatMove(action) => {
+            validate_wire_moves(&action.moves)
+                .map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
+            PhaseAction::CombatMove(unit_moves_from_openapi(catalogs, &action.moves)?)
+        }
+        openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => PhaseAction::ResolveCombat(
+            catalogs
+                .territory(TerritoryId::new(action.resolve_combat))
+                .map_err(resolve_catalog_err)?,
+        ),
+        openapi_gen::PhaseAction::PhaseActionSelectAaaCasualties(action) => {
+            PhaseAction::SelectAaaCasualties(
+                catalogs
+                    .resolve_stacks(&action.select_aaa_casualties)
+                    .map_err(resolve_catalog_err)?,
+            )
+        }
+        openapi_gen::PhaseAction::PhaseActionSelectAttackerSubmerge(action) => {
+            PhaseAction::SelectAttackerSubmerge(
+                catalogs
+                    .resolve_stacks(&action.select_attacker_submerge)
+                    .map_err(resolve_catalog_err)?,
+            )
+        }
+        openapi_gen::PhaseAction::PhaseActionSelectDefenderSubmerge(action) => {
+            PhaseAction::SelectDefenderSubmerge(
+                catalogs
+                    .resolve_stacks(&action.select_defender_submerge)
+                    .map_err(resolve_catalog_err)?,
+            )
+        }
+        openapi_gen::PhaseAction::PhaseActionSelectDefenderFirstStrikeCasualties(action) => {
+            PhaseAction::SelectDefenderFirstStrikeCasualties(
+                catalogs
+                    .resolve_stacks(&action.select_defender_first_strike_casualties)
+                    .map_err(resolve_catalog_err)?,
+            )
+        }
+        openapi_gen::PhaseAction::PhaseActionSelectAttackerFirstStrikeCasualties(action) => {
+            PhaseAction::SelectAttackerFirstStrikeCasualties(
+                catalogs
+                    .resolve_stacks(&action.select_attacker_first_strike_casualties)
+                    .map_err(resolve_catalog_err)?,
+            )
+        }
+        openapi_gen::PhaseAction::PhaseActionSelectDefenderCasualties(action) => {
+            PhaseAction::SelectDefenderCasualties(
+                catalogs
+                    .resolve_stacks(&action.select_defender_casualties)
+                    .map_err(resolve_catalog_err)?,
+            )
+        }
+        openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(action) => {
+            PhaseAction::AttackerCombatDecision {
+                casualties: catalogs
+                    .resolve_stacks(&action.casualties)
+                    .map_err(resolve_catalog_err)?,
+                order: attack_order_from_openapi(catalogs, &action.order)?,
+            }
+        }
+        openapi_gen::PhaseAction::PhaseActionNoncombatMove(action) => {
+            validate_wire_moves(&action.moves)
+                .map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
+            PhaseAction::NoncombatMove(unit_moves_from_openapi(catalogs, &action.moves)?)
+        }
+        openapi_gen::PhaseAction::PhaseActionMobilization(action) => {
+            let placements = parse_mobilization_placements(&action.placements)
+                .map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
+            PhaseAction::Mobilization(mobilization_action_from_openapi(catalogs, &placements)?)
+        }
+    })
 }
 
 pub fn ruleset_from_openapi(

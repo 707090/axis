@@ -1,8 +1,4 @@
-use std::collections::BTreeMap;
-
 use crate::catalog::Catalogs;
-use crate::catalog::TerritoryId;
-use crate::openapi_gen;
 use crate::ruleset::Ruleset;
 use crate::stack::{PlacedUnitStacks, UnitStacks};
 use crate::state::GameState;
@@ -19,17 +15,6 @@ impl<'a> MobilizationAction<'a> {
         Self {
             placements: placements.into(),
         }
-    }
-
-    pub fn resolve(
-        catalogs: &'a Catalogs,
-        placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
-    ) -> Result<Self, NextPhaseError> {
-        Ok(Self {
-            placements: catalogs
-                .resolve_placed_stacks(placements)
-                .map_err(resolve_catalog_err)?,
-        })
     }
 }
 

@@ -2,6 +2,7 @@ use super::catalog::Catalogs;
 use super::ruleset::Ruleset;
 use super::state::GameState;
 use crate::action::{NextPhaseError, PhaseAction};
+use crate::api_convert;
 use crate::openapi_gen;
 
 /// Live match bound to borrowed catalogs and ruleset: board state plus an append-only action log.
@@ -14,7 +15,7 @@ use crate::openapi_gen;
 /// [`Session::play_wire`] for the typical flow (resolve, play, append wire form).
 /// Manual flow:
 /// 1. Decode wire [`openapi_gen::PhaseAction`].
-/// 2. [`PhaseAction::resolve`] against the session catalogs and ruleset.
+/// 2. [`api_convert::phase_action_from_openapi`] against the session catalogs and ruleset.
 /// 3. [`Session::play`] the resolved action.
 /// 4. On success, push the OpenAPI wire action onto [`Session::history`].
 #[derive(Clone, Debug)]
@@ -47,7 +48,7 @@ impl<'a> Session<'a> {
 
     /// Resolve a wire action, apply it, and append the wire payload to history on success.
     pub fn play_wire(&mut self, wire: openapi_gen::PhaseAction) -> Result<(), NextPhaseError> {
-        let action = PhaseAction::resolve(self.catalogs, self.ruleset, &wire)?;
+        let action = api_convert::phase_action_from_openapi(self.catalogs, self.ruleset, &wire)?;
         self.play(action)?;
         self.history.push(wire);
         Ok(())
@@ -71,7 +72,7 @@ impl<'a> Session<'a> {
         let history: Vec<openapi_gen::PhaseAction> = history.into_iter().collect();
         let mut session = Self::with_seed(catalogs, ruleset, rng_seed);
         for entry in &history {
-            let action = PhaseAction::resolve(catalogs, ruleset, entry)?;
+            let action = api_convert::phase_action_from_openapi(catalogs, ruleset, entry)?;
             session.play(action)?;
         }
         session.history = history;

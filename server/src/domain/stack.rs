@@ -2,10 +2,9 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::{Add, Deref, DerefMut, Sub};
 
-use crate::action::error::{MovementError, NextPhaseError, resolve_catalog_err};
+use crate::action::error::{MovementError, NextPhaseError};
 use crate::catalog::TerritoryId;
-use crate::catalog::{Catalogs, PowerDef, TerritoryDef, UnitDef};
-use crate::openapi_gen;
+use crate::catalog::{PowerDef, TerritoryDef, UnitDef};
 use crate::territory::TerritoryKind;
 use crate::unit::{UnitAbilityName, UnitDomain};
 
@@ -648,7 +647,10 @@ impl<'a> UnitMove<'a> {
         }
     }
 
-    fn new(path: Vec<TerritoryDef<'a>>, stack: UnitStack<'a>) -> Result<Self, MovementError> {
+    pub(crate) fn new(
+        path: Vec<TerritoryDef<'a>>,
+        stack: UnitStack<'a>,
+    ) -> Result<Self, MovementError> {
         Self::validate_path_len(path.len())?;
         Ok(Self { path, stack })
     }
@@ -675,25 +677,6 @@ impl<'a> UnitMove<'a> {
             .copied()
             .expect("UnitMove path has at least two territories")
     }
-
-    pub fn resolve(
-        catalogs: &'a Catalogs,
-        mv: &openapi_gen::UnitMove,
-    ) -> Result<Self, NextPhaseError> {
-        Self::validate_path_len(mv.path.len())?;
-        let stack = catalogs
-            .resolve_stack(mv.stack.as_ref())
-            .map_err(resolve_catalog_err)?;
-        let mut path = Vec::with_capacity(mv.path.len());
-        for &territory_id in &mv.path {
-            path.push(
-                catalogs
-                    .territory(TerritoryId::new(territory_id))
-                    .map_err(resolve_catalog_err)?,
-            );
-        }
-        Self::new(path, stack).map_err(Into::into)
-    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -705,24 +688,13 @@ impl<'a> UnitMoves<'a> {
     pub fn new(moves: Vec<UnitMove<'a>>) -> Self {
         Self { moves }
     }
-
-    pub fn resolve(
-        catalogs: &'a Catalogs,
-        moves: &[openapi_gen::UnitMove],
-    ) -> Result<Self, NextPhaseError> {
-        let mut out = Vec::with_capacity(moves.len());
-        for unit_move in moves {
-            out.push(UnitMove::resolve(catalogs, unit_move)?);
-        }
-        Ok(Self { moves: out })
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::action::error::MovementError;
-    use crate::api_convert::{wire_move_new, wire_stack_new};
+    use crate::api_convert::{self, wire_move_new, wire_stack_new};
     use crate::catalog::TerritoryId;
     use crate::loaded::LoadedRuleset;
 
@@ -777,7 +749,7 @@ mod tests {
     fn resolve_rejects_short_path() {
         let loaded = LoadedRuleset::example_tiny();
         let mv = wire_move_new([TerritoryId::new(0)], wire_stack_new(0u16, 0u16, 1));
-        let err = UnitMove::resolve(&loaded.catalogs, &mv).unwrap_err();
+        let err = api_convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::InvalidPath)
@@ -789,7 +761,7 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let path = vec![TerritoryId::new(0); MAX_UNIT_MOVE_PATH_LEN + 1];
         let mv = wire_move_new(path, wire_stack_new(0u16, 0u16, 1));
-        let err = UnitMove::resolve(&loaded.catalogs, &mv).unwrap_err();
+        let err = api_convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::InvalidPath)

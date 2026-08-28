@@ -2,9 +2,10 @@ use std::collections::BTreeMap;
 
 use crate::action::{
     AttackOrder, BattleKind, MobilizationAction, MovementError, NextPhaseError, PendingBattle,
-    PhaseAction, PurchaseAction, TurnPhase, attacker_combat_decision, casualties, mobilization,
-    movement, purchase, resolve_combat, submerge,
+    PhaseAction, PurchaseAction, TurnPhase, attacker_combat_decision, casualties,
+    check_battle_order, mobilization, movement, purchase, resolve_combat, submerge,
 };
+use crate::api_convert;
 use crate::catalog::{Catalogs, PowerDef, UnitDef};
 use crate::catalog::{PowerId, TerritoryId};
 use crate::combat::{ActiveBattle, BattleSide, eligible_submerge};
@@ -197,7 +198,7 @@ impl<'a> GameState<'a> {
         self.next_phase(
             catalogs,
             ruleset,
-            PhaseAction::resolve(catalogs, ruleset, wire)?,
+            api_convert::phase_action_from_openapi(catalogs, ruleset, wire)?,
         )
     }
 

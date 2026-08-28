@@ -1,6 +1,5 @@
-use crate::api_convert::{self, AttackOrderWire};
+use crate::catalog::TerritoryDef;
 use crate::catalog::TerritoryId;
-use crate::catalog::{Catalogs, TerritoryDef};
 use crate::combat::BattleSide;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitStack, UnitStacks};
@@ -8,26 +7,12 @@ use crate::state::GameState;
 use crate::territory::{TerritoryKind, TerritoryTrait};
 
 use super::casualties;
-use super::error::{NextPhaseError, resolve_catalog_err};
+use super::error::NextPhaseError;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AttackOrder<'a> {
     Press,
     Retreat(TerritoryDef<'a>),
-}
-
-impl<'a> AttackOrder<'a> {
-    pub fn resolve(
-        catalogs: &'a Catalogs,
-        order: &crate::openapi_gen::AttackOrder,
-    ) -> Result<Self, NextPhaseError> {
-        match api_convert::attack_order_from_openapi(order) {
-            AttackOrderWire::Press => Ok(Self::Press),
-            AttackOrderWire::Retreat(territory) => Ok(Self::Retreat(
-                catalogs.territory(territory).map_err(resolve_catalog_err)?,
-            )),
-        }
-    }
 }
 
 /// Validate attacker casualties against defender hits, and retreat destination if retreating.

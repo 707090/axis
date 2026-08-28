@@ -1,9 +1,7 @@
-use crate::catalog::Catalogs;
-use crate::openapi_gen;
 use crate::stack::{UnitStack, UnitStacks, from_power};
 use crate::state::GameState;
 
-use super::error::{NextPhaseError, resolve_catalog_err};
+use super::error::NextPhaseError;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PurchaseAction<'a> {
@@ -13,16 +11,6 @@ pub struct PurchaseAction<'a> {
 impl<'a> PurchaseAction<'a> {
     pub fn new(orders: UnitStacks<'a>) -> Self {
         Self { orders }
-    }
-
-    pub fn resolve(
-        catalogs: &'a Catalogs,
-        orders: &openapi_gen::UnitStacks,
-    ) -> Result<Self, NextPhaseError> {
-        let orders = catalogs
-            .resolve_stacks(orders)
-            .map_err(resolve_catalog_err)?;
-        Ok(Self { orders })
     }
 }
 

@@ -1,6 +1,8 @@
 //! OpenAPI wire action resolve and GameState encoding checks.
 
-use axis::api_convert::{game_state_to_openapi, unit_stacks_single, wire_stack_new};
+use axis::api_convert::{
+    game_state_to_openapi, phase_action_from_openapi, unit_stacks_single, wire_stack_new,
+};
 use axis::catalog::PowerId;
 use axis::loaded::LoadedRuleset;
 use axis::openapi_gen;
@@ -14,7 +16,7 @@ use std::collections::BTreeMap;
 fn purchase_action_resolves() {
     let loaded = LoadedRuleset::example_tiny();
     let wire = purchase_stacks([wire_stack_new(0u16, 0u16, 2), wire_stack_new(0u16, 1u16, 1)]);
-    let action = PhaseAction::resolve(&loaded.catalogs, &loaded.ruleset, &wire).unwrap();
+    let action = phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset, &wire).unwrap();
     assert!(matches!(action, PhaseAction::Purchase(_)));
 }
 
@@ -33,7 +35,7 @@ fn combat_and_decision_actions_resolve() {
         )])),
     ];
     for wire in cases {
-        PhaseAction::resolve(&loaded.catalogs, &loaded.ruleset, &wire).expect("wire resolves");
+        phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset, &wire).expect("wire resolves");
     }
 }
 
@@ -48,7 +50,7 @@ fn invalid_mobilization_territory_key_is_rejected() {
                 additional_properties,
             },
         });
-    let err = PhaseAction::resolve(&loaded.catalogs, &loaded.ruleset, &wire).unwrap_err();
+    let err = phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset, &wire).unwrap_err();
     assert!(matches!(err, axis::NextPhaseError::InvalidWire(_)));
 }
 
