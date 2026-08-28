@@ -1,69 +1,68 @@
 {
-  "name": "tiny",
-  "alliances": [
-    {
-      "name": "Axis"
-    },
-    {
-      "name": "Allies"
-    }
-  ],
-  "powers": [
-    {
-      "name": "Red Empire",
-      "alliance": 0,
-      "starting_ipc": 20
-    },
-    {
-      "name": "Blue Republic",
-      "alliance": 1,
-      "starting_ipc": 18
-    }
-  ],
-  "units": [
-    {
-      "name": "Infantry",
-      "domain": "Land",
-      "stats": {
-        "attack": 1,
-        "defense": 2,
-        "movement": 1,
-        "cost": 3
+  "catalogs": {
+    "alliances": [
+      {
+        "name": "Axis"
       },
-      "hit_constraint": "Any",
-      "abilities": []
-    },
-    {
-      "name": "Fighter",
-      "domain": "Air",
-      "stats": {
-        "attack": 3,
-        "defense": 4,
-        "movement": 4,
-        "cost": 10
+      {
+        "name": "Allies"
+      }
+    ],
+    "powers": [
+      {
+        "name": "Red Empire",
+        "alliance": 0,
+        "starting_ipc": 20
       },
-      "hit_constraint": "NonSubmersible",
-      "abilities": []
-    },
-    {
-      "name": "Transport",
-      "domain": "Sea",
-      "stats": {
-        "attack": 0,
-        "defense": 0,
-        "movement": 2,
-        "cost": 7
+      {
+        "name": "Blue Republic",
+        "alliance": 1,
+        "starting_ipc": 18
+      }
+    ],
+    "units": [
+      {
+        "name": "Infantry",
+        "domain": "Land",
+        "stats": {
+          "attack": 1,
+          "defense": 2,
+          "movement": 1,
+          "cost": 3
+        },
+        "hit_constraint": "Any",
+        "abilities": []
       },
-      "hit_constraint": "Any",
-      "abilities": [
-        {
-          "ability": "Transport",
-          "capacity": 2
-        }
-      ]
-    }
-  ],
-  "board": {
+      {
+        "name": "Fighter",
+        "domain": "Air",
+        "stats": {
+          "attack": 3,
+          "defense": 4,
+          "movement": 4,
+          "cost": 10
+        },
+        "hit_constraint": "NonSubmersible",
+        "abilities": []
+      },
+      {
+        "name": "Transport",
+        "domain": "Sea",
+        "stats": {
+          "attack": 0,
+          "defense": 0,
+          "movement": 2,
+          "cost": 7
+        },
+        "hit_constraint": "Any",
+        "abilities": [
+          {
+            "ability": "Transport",
+            "capacity": 2
+          }
+        ]
+      }
+    ],
     "territories": [
       {
         "Land": {
@@ -91,54 +90,59 @@
           "name": "Narrow Sea"
         }
       }
-    ],
-    "edges": [
-      [
-        0,
-        2
-      ],
-      [
-        1,
-        2
-      ]
     ]
   },
-  "setup": [
-    {
-      "territory": 0,
-      "stack": {
-        "kind": "Generic",
-        "power": 0,
-        "unit": 0,
-        "count": 3
-      }
+  "ruleset": {
+    "name": "tiny",
+    "board": {
+      "edges": [
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          2
+        ]
+      ]
     },
-    {
-      "territory": 0,
-      "stack": {
-        "kind": "Generic",
-        "power": 0,
-        "unit": 1,
-        "count": 1
+    "setup": [
+      {
+        "territory": 0,
+        "stack": {
+          "kind": "Generic",
+          "power": 0,
+          "unit": 0,
+          "count": 3
+        }
+      },
+      {
+        "territory": 0,
+        "stack": {
+          "kind": "Generic",
+          "power": 0,
+          "unit": 1,
+          "count": 1
+        }
+      },
+      {
+        "territory": 1,
+        "stack": {
+          "kind": "Generic",
+          "power": 1,
+          "unit": 0,
+          "count": 2
+        }
+      },
+      {
+        "territory": 2,
+        "stack": {
+          "kind": "Generic",
+          "power": 1,
+          "unit": 2,
+          "count": 1
+        }
       }
-    },
-    {
-      "territory": 1,
-      "stack": {
-        "kind": "Generic",
-        "power": 1,
-        "unit": 0,
-        "count": 2
-      }
-    },
-    {
-      "territory": 2,
-      "stack": {
-        "kind": "Generic",
-        "power": 1,
-        "unit": 2,
-        "count": 1
-      }
-    }
-  ]
+    ]
+  }
 }

@@ -19,15 +19,15 @@ export const UNOWNED_LAND = '#e6dfd0'
 
 export function powerName(id: PowerId | null | undefined): string {
   if (id === null || id === undefined) return '—'
-  return ruleset.powers[id]?.name ?? `Power ${id}`
+  return ruleset.catalogs.powers[id]?.name ?? `Power ${id}`
 }
 
 export function unitName(id: UnitId): string {
-  return ruleset.units[id]?.name ?? `Unit ${id}`
+  return ruleset.catalogs.units[id]?.name ?? `Unit ${id}`
 }
 
 export function getTerritory(id: TerritoryId): Territory | undefined {
-  return ruleset.board.territories[id]
+  return ruleset.catalogs.territories[id]
 }
 
 export function describeTerritory(id: TerritoryId): {

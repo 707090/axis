@@ -1,33 +1,12 @@
 type: object
 required:
-  - name
-  - alliances
-  - powers
-  - units
-  - board
-  - setup
+  - catalogs
+  - ruleset
 properties:
-  name:
-    type: string
-  alliances:
-    type: array
-    items:
-      $ref: './Alliance.yaml'
-  powers:
-    type: array
-    items:
-      $ref: './Power.yaml'
-  units:
-    type: array
-    items:
-      $ref: './Unit.yaml'
-  board:
-    $ref: './Board.yaml'
-  setup:
-    type: array
-    items:
-      $ref: './SetupPlacement.yaml'
-  geometry:
-    $ref: './BoardGeometry.yaml'
+  catalogs:
+    $ref: './Catalogs.yaml'
+  ruleset:
+    $ref: './Ruleset.yaml'
 description: >
-  On-disk / wire shape for a ruleset: catalogs, board topology, and starting stacks.
+  On-disk / wire shape for a loaded ruleset: static catalogs plus scenario
+  rules (topology, setup, geometry).

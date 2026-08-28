@@ -88,12 +88,12 @@ fn tiny_ruleset_json_deserializes_as_openapi_file() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/tiny.json");
     let json = std::fs::read_to_string(&path).unwrap();
     let file: openapi_gen::RulesetFile = serde_json::from_str(&json).unwrap();
-    assert_eq!(file.name, "tiny");
-    assert_eq!(file.alliances.len(), 2);
-    assert_eq!(file.powers.len(), 2);
-    assert_eq!(file.units.len(), 3);
-    assert_eq!(file.board.territories.len(), 3);
-    assert_eq!(file.setup.len(), 4);
+    assert_eq!(file.ruleset.name, "tiny");
+    assert_eq!(file.catalogs.alliances.len(), 2);
+    assert_eq!(file.catalogs.powers.len(), 2);
+    assert_eq!(file.catalogs.units.len(), 3);
+    assert_eq!(file.catalogs.territories.len(), 3);
+    assert_eq!(file.ruleset.setup.len(), 4);
 }
 
 #[test]
@@ -101,9 +101,9 @@ fn aa_1942_ruleset_json_deserializes_as_openapi_file() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
     let json = std::fs::read_to_string(&path).unwrap();
     let file: openapi_gen::RulesetFile = serde_json::from_str(&json).unwrap();
-    assert_eq!(file.name, "Axis & Allies 1942 Second Edition");
-    assert_eq!(file.powers.len(), 5);
-    assert_eq!(file.units.len(), 12);
-    assert_eq!(file.board.territories.len(), 161);
-    assert!(file.geometry.is_some());
+    assert_eq!(file.ruleset.name, "Axis & Allies 1942 Second Edition");
+    assert_eq!(file.catalogs.powers.len(), 5);
+    assert_eq!(file.catalogs.units.len(), 12);
+    assert_eq!(file.catalogs.territories.len(), 161);
+    assert!(file.ruleset.geometry.is_some());
 }

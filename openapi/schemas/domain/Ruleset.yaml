@@ -1,0 +1,19 @@
+type: object
+required:
+  - name
+  - board
+  - setup
+properties:
+  name:
+    type: string
+  board:
+    $ref: './BoardTopology.yaml'
+  setup:
+    type: array
+    items:
+      $ref: './SetupPlacement.yaml'
+  geometry:
+    $ref: './BoardGeometry.yaml'
+description: >
+  Scenario rules: display name, board topology, starting stacks, and optional
+  map geometry.

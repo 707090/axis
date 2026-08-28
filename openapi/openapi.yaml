@@ -88,10 +88,14 @@ components:
   schemas:
     # Catalog / ruleset file types are not on HTTP paths yet; listed here so
     # codegen includes them (prune_models = false) for a future ruleset API.
+    Catalogs:
+      $ref: './schemas/domain/Catalogs.yaml'
+    Ruleset:
+      $ref: './schemas/domain/Ruleset.yaml'
     RulesetFile:
       $ref: './schemas/domain/RulesetFile.yaml'
-    Board:
-      $ref: './schemas/domain/Board.yaml'
+    BoardTopology:
+      $ref: './schemas/domain/BoardTopology.yaml'
     TerritoryKind:
       $ref: './schemas/domain/TerritoryKind.yaml'
 

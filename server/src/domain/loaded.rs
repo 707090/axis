@@ -107,16 +107,18 @@ impl LoadedRuleset {
             }
         }
         openapi_gen::RulesetFile {
-            name: self.ruleset.name.clone(),
-            alliances: self.catalogs.alliances.clone(),
-            powers: self.catalogs.powers.clone(),
-            units: self.catalogs.units.clone(),
-            board: openapi_gen::Board {
+            catalogs: openapi_gen::Catalogs {
+                alliances: self.catalogs.alliances.clone(),
+                powers: self.catalogs.powers.clone(),
+                units: self.catalogs.units.clone(),
                 territories: self.catalogs.territories.clone(),
-                edges,
             },
-            setup,
-            geometry: self.ruleset.geometry.clone(),
+            ruleset: openapi_gen::Ruleset {
+                name: self.ruleset.name.clone(),
+                board: openapi_gen::BoardTopology { edges },
+                setup,
+                geometry: self.ruleset.geometry.clone(),
+            },
         }
     }
 
@@ -275,12 +277,13 @@ impl LoadedRuleset {
 
     fn from_file(file: openapi_gen::RulesetFile) -> Result<Self, Vec<ValidateError>> {
         let mut errors = Vec::new();
-        let edges = pairs_from_openapi_edges(&file.board.edges, &mut errors);
+        let edges = pairs_from_openapi_edges(&file.ruleset.board.edges, &mut errors);
         if !errors.is_empty() {
             return Err(errors);
         }
 
         let setup: Vec<(TerritoryId, openapi_gen::UnitStack)> = file
+            .ruleset
             .setup
             .iter()
             .map(|placement| {
@@ -292,16 +295,16 @@ impl LoadedRuleset {
             .collect();
 
         let loaded = Self::from_parts(
-            file.name,
-            file.alliances,
-            file.powers,
-            file.units,
-            file.board.territories,
+            file.ruleset.name,
+            file.catalogs.alliances,
+            file.catalogs.powers,
+            file.catalogs.units,
+            file.catalogs.territories,
             edges,
             setup,
         )?;
 
-        if let Some(geometry) = file.geometry {
+        if let Some(geometry) = file.ruleset.geometry {
             errors.extend(validate_geometry_labels(&geometry));
             if !errors.is_empty() {
                 return Err(errors);

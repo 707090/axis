@@ -1,0 +1,15 @@
+type: object
+required:
+  - edges
+properties:
+  edges:
+    type: array
+    items:
+      type: array
+      minItems: 2
+      maxItems: 2
+      items:
+        $ref: './TerritoryId.yaml'
+description: >
+  Adjacency-only board topology. Territory catalog data lives in
+  [`Catalogs`](./Catalogs.yaml). Adjacency is rebuilt from `edges` on load.

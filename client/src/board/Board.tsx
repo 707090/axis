@@ -126,7 +126,7 @@ export function Board({ state }: BoardProps) {
         <div className="board-legend">
           <h4>Powers</h4>
           <ul>
-            {ruleset.powers.map((power, id) => (
+            {ruleset.catalogs.powers.map((power, id) => (
               <li key={power.name}>
                 <span
                   className="swatch"

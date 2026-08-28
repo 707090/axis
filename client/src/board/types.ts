@@ -3,9 +3,12 @@ import type { Territory, TerritoryKind } from '../api/types'
 export type {
   Alliance,
   BoardGeometry,
+  BoardTopology,
+  Catalogs,
   CombatStats,
   HitConstraint,
   Power,
+  Ruleset,
   RulesetFile,
   SetupPlacement,
   Territory,
