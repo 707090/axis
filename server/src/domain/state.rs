@@ -6,7 +6,7 @@ use crate::action::{
     check_battle_order, mobilization, movement, purchase, resolve_combat, submerge,
 };
 use crate::api_convert;
-use crate::catalog::{Catalogs, PowerDef, UnitDef};
+use crate::catalog::{Catalogs, PowerDef, TerritoryDef, UnitDef};
 use crate::catalog::{PowerId, TerritoryId};
 use crate::combat::{ActiveBattle, BattleSide, eligible_submerge};
 use crate::openapi_gen;
@@ -32,7 +32,7 @@ fn stack_err(territory: TerritoryId, unit: UnitDef<'_>, err: StackError) -> Next
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GameState<'a> {
-    pub control: Vec<Option<PowerDef<'a>>>,
+    pub control: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
     pub stacks: PlacedUnitStacks<'a>,
     pub ipc: Vec<u16>,
     pub current_power: PowerDef<'a>,
@@ -52,10 +52,12 @@ impl<'a> GameState<'a> {
         ruleset: &'a Ruleset,
         rng_seed: u64,
     ) -> Self {
-        let control = catalogs
-            .iter_territories()
-            .map(|territory| territory.original_owner)
-            .collect();
+        let mut control = BTreeMap::new();
+        for territory in catalogs.iter_territories() {
+            if let Some(owner) = territory.original_owner {
+                control.insert(territory, owner);
+            }
+        }
         let ipc: Vec<u16> = catalogs
             .iter_powers()
             .map(|power| power.starting_ipc)
@@ -85,7 +87,7 @@ impl<'a> GameState<'a> {
     }
 
     pub fn owner(&self, territory: TerritoryId) -> Option<PowerDef<'a>> {
-        self.control.get(territory.as_usize()).copied().flatten()
+        self.control.get(&territory).copied()
     }
 
     pub fn stacks_in(&self, territory: TerritoryId) -> &[UnitStack<'a>] {
@@ -177,7 +179,7 @@ impl<'a> GameState<'a> {
         };
 
         if leaving_mobilization {
-            self.collect_income(catalogs);
+            self.collect_income();
             self.merge_up_moved(self.current_power);
             self.current_power = catalogs.next_power_after(self.current_power);
         }
@@ -634,14 +636,10 @@ impl<'a> GameState<'a> {
         }
     }
 
-    pub(crate) fn collect_income(&mut self, catalogs: &Catalogs) {
+    pub(crate) fn collect_income(&mut self) {
         let mut income = 0u16;
-        for territory in catalogs.iter_territories() {
-            if self
-                .owner(territory.id)
-                .map(|owner| owner.id == self.current_power.id)
-                .unwrap_or(false)
-            {
+        for (territory, owner) in &self.control {
+            if owner.id == self.current_power.id {
                 income += territory.ipc_value;
             }
         }
@@ -1021,11 +1019,11 @@ mod tests {
         let red = catalogs.power_at(PowerId::new(RED));
         let infantry = catalogs.unit_at(UnitId::new(INFANTRY));
         let home_a = TerritoryId::new(HOME_A);
+        let home_a_territory = catalogs.territory_at(home_a);
 
         // Simulate: 2 attacked and retreated (moved), 1 never left (unmoved).
-        state.stacks.insert_by_id(
-            catalogs,
-            home_a,
+        state.stacks.insert(
+            home_a_territory,
             UnitStacks::from_vec(vec![
                 UnitStack::new(red, infantry, 1),
                 UnitStack::new(red, infantry, 2).with_moved(true),
@@ -1077,9 +1075,8 @@ mod tests {
         );
 
         // Restore a moved/unmoved split and finish the turn to merge-up.
-        state.stacks.insert_by_id(
-            catalogs,
-            home_a,
+        state.stacks.insert(
+            home_a_territory,
             UnitStacks::from_vec(vec![
                 UnitStack::new(red, infantry, 1),
                 UnitStack::new(red, infantry, 2).with_moved(true),

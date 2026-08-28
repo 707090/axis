@@ -539,15 +539,6 @@ impl<'a> PlacedUnitStacks<'a> {
             .map(|(territory, stacks)| (*territory, stacks))
     }
 
-    pub fn insert_by_id(
-        &mut self,
-        catalogs: &'a Catalogs,
-        id: crate::catalog::TerritoryId,
-        stacks: UnitStacks<'a>,
-    ) {
-        self.inner.insert(catalogs.territory_at(id), stacks);
-    }
-
     pub fn or_default_stacks(&mut self, territory: TerritoryDef<'a>) -> &mut UnitStacks<'a> {
         self.inner.entry(territory).or_default()
     }

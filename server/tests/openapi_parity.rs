@@ -59,11 +59,15 @@ fn game_state_with_null_control_converts_to_openapi() {
     let loaded = LoadedRuleset::example_tiny();
     let catalogs = &loaded.catalogs;
     let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 42);
-    state.control = vec![
-        Some(catalogs.power_at(PowerId::from_index(0))),
-        None,
-        Some(catalogs.power_at(PowerId::from_index(1))),
-    ];
+    state.control = BTreeMap::new();
+    state.control.insert(
+        catalogs.territory_at(TerritoryId::new(0)),
+        catalogs.power_at(PowerId::from_index(0)),
+    );
+    state.control.insert(
+        catalogs.territory_at(TerritoryId::new(2)),
+        catalogs.power_at(PowerId::from_index(1)),
+    );
     state.phase = TurnPhase::Purchase;
     state.pending_purchases = catalogs
         .resolve_stacks(&unit_stacks_single(wire_stack_new(0u16, 1u16, 3)))
@@ -72,7 +76,9 @@ fn game_state_with_null_control_converts_to_openapi() {
     let openapi = game_state_to_openapi(catalogs, &state).unwrap();
     assert_eq!(openapi.current_power, 0);
     assert_eq!(openapi.rng_seed, 42u64);
-    assert_eq!(openapi.control, vec![Some(0), None, Some(1)]);
+    assert_eq!(openapi.control.additional_properties.get("0"), Some(&0));
+    assert!(!openapi.control.additional_properties.contains_key("1"));
+    assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
     assert_eq!(openapi.pending_purchases.len(), 1);
     assert!(openapi.active_battle.is_none());
 }

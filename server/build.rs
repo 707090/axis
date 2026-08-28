@@ -15,8 +15,6 @@ use openapi_to_rust::{CodeGenerator, SchemaAnalyzer};
 
 #[path = "build/openapi_catalog_traits_patch.rs"]
 mod openapi_catalog_traits_patch;
-#[path = "build/openapi_control_null_patch.rs"]
-mod openapi_control_null_patch;
 #[path = "build/openapi_uint16_patch.rs"]
 mod openapi_uint16_patch;
 
@@ -40,7 +38,6 @@ fn main() {
     );
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=build/openapi_catalog_traits_patch.rs");
-    println!("cargo:rerun-if-changed=build/openapi_control_null_patch.rs");
     println!("cargo:rerun-if-changed=build/openapi_uint16_patch.rs");
 
     let bundled_path = bundle_openapi(&openapi_dir, &root_spec_path, &out_dir);
@@ -78,8 +75,6 @@ fn main() {
     let types_rs = gen_dir.join("types.rs");
     // REMOVE when openapi-to-rust maps format: uint16 → u16 natively.
     let _ = openapi_uint16_patch::patch_uint16_fallbacks(&types_rs);
-    // REMOVE when openapi-to-rust maps nullable array items → Option.
-    let _ = openapi_control_null_patch::patch_control_nullable_items(&types_rs);
     openapi_catalog_traits_patch::patch_catalog_traits(&types_rs);
 
     write_include_shim(&out_dir, &gen_dir);

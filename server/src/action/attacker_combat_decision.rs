@@ -97,9 +97,9 @@ pub fn retreat_attackers<'a>(
 }
 
 /// Flip land control to the current power; steal capital IPC when applicable.
-pub fn capture_territory(
-    state: &mut GameState<'_>,
-    territory: TerritoryDef<'_>,
+pub fn capture_territory<'a>(
+    state: &mut GameState<'a>,
+    territory: TerritoryDef<'a>,
 ) -> Result<(), NextPhaseError> {
     if territory.kind != TerritoryKind::Land {
         return Ok(());
@@ -115,8 +115,6 @@ pub fn capture_territory(
             }
         }
     }
-    if let Some(slot) = state.control.get_mut(territory.id.as_usize()) {
-        *slot = Some(state.current_power);
-    }
+    state.control.insert(territory, state.current_power);
     Ok(())
 }

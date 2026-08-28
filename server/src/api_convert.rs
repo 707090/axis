@@ -11,7 +11,7 @@ use crate::action::{
     AttackOrder, BattleKind, MobilizationAction, PendingBattle, PhaseAction, PurchaseAction,
     TurnPhase,
 };
-use crate::catalog::Catalogs;
+use crate::catalog::{Catalogs, PowerDef, TerritoryDef};
 use crate::catalog::{PowerId, TerritoryId, UnitId};
 use crate::combat::{ActiveBattle, CombatHits};
 use crate::loaded::LoadedRuleset;
@@ -95,6 +95,18 @@ fn borrowed_unit_stacks_to_openapi(
     catalogs.stacks_ids(stacks)
 }
 
+fn control_to_openapi(
+    control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
+) -> openapi_gen::GameStateControl {
+    let mut additional_properties = BTreeMap::new();
+    for (territory, power) in control {
+        additional_properties.insert(territory.id.get().to_string(), power.id.get());
+    }
+    openapi_gen::GameStateControl {
+        additional_properties,
+    }
+}
+
 fn placed_stacks_to_game_state(
     catalogs: &Catalogs,
     stacks: &PlacedUnitStacks<'_>,
@@ -136,11 +148,7 @@ pub fn game_state_to_openapi(
     state: &GameState<'_>,
 ) -> Result<openapi_gen::GameState, ConvertError> {
     Ok(openapi_gen::GameState {
-        control: state
-            .control
-            .iter()
-            .map(|owner| owner.map(|power| power.id.get()))
-            .collect(),
+        control: control_to_openapi(&state.control),
         stacks: placed_stacks_to_game_state(catalogs, &state.stacks),
         ipc: state.ipc.clone(),
         current_power: state.current_power.id.get(),
@@ -698,15 +706,21 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
         let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 42);
-        state.control = vec![
-            Some(catalogs.power_at(PowerId::from_index(0))),
-            None,
-            Some(catalogs.power_at(PowerId::from_index(1))),
-        ];
+        state.control = BTreeMap::new();
+        state.control.insert(
+            catalogs.territory_at(TerritoryId::new(0)),
+            catalogs.power_at(PowerId::from_index(0)),
+        );
+        state.control.insert(
+            catalogs.territory_at(TerritoryId::new(2)),
+            catalogs.power_at(PowerId::from_index(1)),
+        );
         state.phase = TurnPhase::CombatMove;
 
         let openapi = game_state_to_openapi(catalogs, &state).unwrap();
-        assert_eq!(openapi.control, vec![Some(0), None, Some(1)]);
+        assert_eq!(openapi.control.additional_properties.get("0"), Some(&0));
+        assert!(!openapi.control.additional_properties.contains_key("1"));
+        assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
         assert_eq!(openapi.current_power, 0);
         assert_eq!(openapi.rng_seed, 42u64);
         assert_eq!(openapi.phase, openapi_gen::TurnPhase::CombatMove);

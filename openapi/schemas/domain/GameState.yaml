@@ -11,11 +11,12 @@ required:
   - pending_battles
 properties:
   control:
-    type: array
-    items:
-      oneOf:
-        - type: 'null'
-        - $ref: './PowerId.yaml'
+    type: object
+    additionalProperties:
+      $ref: './PowerId.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
   stacks:
     type: object
     additionalProperties:
