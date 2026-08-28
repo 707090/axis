@@ -78,9 +78,12 @@ impl<'a> Session<'a> {
 mod tests {
     use super::*;
     use crate::action::TurnPhase;
+    use crate::api_convert::unit_stacks_single;
     use crate::catalog::TerritoryId;
-    use crate::dto::stack::{UnitStackIds, UnitStacksIds};
-    use crate::test_support::{empty_combat_move, empty_noncombat_move, mobilization, purchase};
+    use crate::dto::stack::UnitStackIds;
+    use crate::test_support::{
+        empty_combat_move, empty_noncombat_move, mobilization, purchase_stack,
+    };
     use std::collections::BTreeMap;
 
     const RED: u16 = 0;
@@ -90,12 +93,12 @@ mod tests {
 
     fn red_full_turn() -> Vec<openapi_gen::PhaseAction> {
         vec![
-            purchase(UnitStacksIds::single(UnitStackIds::new(RED, INFANTRY, 2))),
+            purchase_stack(UnitStackIds::new(RED, INFANTRY, 2)),
             empty_combat_move(),
             empty_noncombat_move(),
             mobilization(BTreeMap::from([(
                 TerritoryId::new(EASTLAND),
-                UnitStacksIds::single(UnitStackIds::new(RED, INFANTRY, 2)),
+                unit_stacks_single(UnitStackIds::new(RED, INFANTRY, 2)),
             )])),
         ]
     }

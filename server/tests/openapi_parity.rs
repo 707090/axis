@@ -1,23 +1,22 @@
 //! OpenAPI wire action resolve and GameState encoding checks.
 
-use axis::api_convert::game_state_to_openapi;
+use axis::api_convert::{game_state_to_openapi, unit_stacks_single};
 use axis::openapi_gen;
 use axis::test_support::{
-    combat_move, mobilization, press, purchase, resolve_combat, retreat, select_aaa_casualties,
+    combat_move, mobilization, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty,
 };
 use axis::{
     GameState, PhaseAction, Ruleset, TerritoryId, TurnPhase, UnitId, UnitMovesIds, UnitStackIds,
-    UnitStacksIds,
 };
 use std::collections::BTreeMap;
 
 #[test]
 fn purchase_action_resolves() {
     let ruleset = Ruleset::example_tiny();
-    let wire = purchase(UnitStacksIds::from_vec(vec![
+    let wire = purchase_stacks([
         UnitStackIds::new(0u16, 0u16, 2),
         UnitStackIds::new(0u16, 1u16, 1),
-    ]));
+    ]);
     let action = PhaseAction::resolve(&ruleset, &wire).unwrap();
     assert!(matches!(action, PhaseAction::Purchase(_)));
 }
@@ -27,13 +26,13 @@ fn combat_and_decision_actions_resolve() {
     let ruleset = Ruleset::example_tiny();
     let cases = [
         resolve_combat(TerritoryId::new(0)),
-        select_aaa_casualties(UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 2))),
-        press(UnitStacksIds::new()),
-        retreat(UnitStacksIds::new(), TerritoryId::new(1)),
+        select_aaa_casualty(UnitStackIds::new(0u16, 1u16, 2)),
+        press(Vec::new()),
+        retreat(Vec::new(), TerritoryId::new(1)),
         combat_move(UnitMovesIds::default()),
         mobilization(BTreeMap::from([(
             TerritoryId::new(0),
-            UnitStacksIds::single(UnitStackIds::new(0u16, UnitId::new(0), 2)),
+            unit_stacks_single(UnitStackIds::new(0u16, UnitId::new(0), 2)),
         )])),
     ];
     for wire in cases {
@@ -63,7 +62,7 @@ fn game_state_with_null_control_converts_to_openapi() {
     state.control = vec![Some(&ruleset.powers[0]), None, Some(&ruleset.powers[1])];
     state.phase = TurnPhase::Purchase;
     state.pending_purchases = ruleset
-        .resolve_stacks(&UnitStacksIds::single(UnitStackIds::new(0u16, 1u16, 3)))
+        .resolve_stacks(&unit_stacks_single(UnitStackIds::new(0u16, 1u16, 3)))
         .unwrap();
 
     let openapi = game_state_to_openapi(&ruleset, &state).unwrap();

@@ -1,4 +1,4 @@
-use crate::dto::stack::UnitStacksIds;
+use crate::openapi_gen;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitStack, UnitStacks, from_power};
 use crate::state::GameState;
@@ -15,7 +15,10 @@ impl<'a> PurchaseAction<'a> {
         Self { orders }
     }
 
-    pub fn resolve(ruleset: &'a Ruleset, orders: &UnitStacksIds) -> Result<Self, NextPhaseError> {
+    pub fn resolve(
+        ruleset: &'a Ruleset,
+        orders: &openapi_gen::UnitStacks,
+    ) -> Result<Self, NextPhaseError> {
         let orders = ruleset
             .resolve_stacks(orders)
             .map_err(resolve_catalog_err)?;

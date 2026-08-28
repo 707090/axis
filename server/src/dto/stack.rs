@@ -1,7 +1,7 @@
-use std::collections::BTreeMap;
-use std::ops::{Add, Deref, DerefMut};
+use std::ops::Add;
 
 use crate::catalog::{PowerId, TerritoryId, UnitId};
+use crate::openapi_gen;
 use crate::stack::StackError;
 
 #[derive(
@@ -30,13 +30,17 @@ impl GenericStackIds {
 pub struct CarrierStackIds {
     pub power: PowerId,
     pub unit: UnitId,
-    pub cargo: UnitStacksIds,
+    pub cargo: openapi_gen::UnitStacks,
     #[serde(default)]
     pub moved: bool,
 }
 
 impl CarrierStackIds {
-    pub fn new(power: impl Into<PowerId>, unit: impl Into<UnitId>, cargo: UnitStacksIds) -> Self {
+    pub fn new(
+        power: impl Into<PowerId>,
+        unit: impl Into<UnitId>,
+        cargo: openapi_gen::UnitStacks,
+    ) -> Self {
         Self {
             power: power.into(),
             unit: unit.into(),
@@ -82,7 +86,7 @@ impl UnitStackIds {
     pub fn carrier(
         power: impl Into<PowerId>,
         unit: impl Into<UnitId>,
-        cargo: UnitStacksIds,
+        cargo: openapi_gen::UnitStacks,
     ) -> Self {
         Self::Carrier(CarrierStackIds::new(power, unit, cargo))
     }
@@ -191,181 +195,6 @@ impl Add<u16> for &UnitStackIds {
     }
 }
 
-/// Co-located unit stacks (territory, submerged zone, carrier cargo, …).
-///
-/// Every stored [`UnitStackIds`] has a non-zero [`UnitStackIds::count`]. Zero-count stacks are
-/// rejected on insertion.
-#[derive(Clone, Debug, Eq, PartialEq, Default, serde::Serialize, serde::Deserialize)]
-#[serde(transparent)]
-pub struct UnitStacksIds {
-    inner: Vec<UnitStackIds>,
-}
-
-impl UnitStacksIds {
-    fn is_nonzero(stack: &UnitStackIds) -> bool {
-        stack.count() > 0
-    }
-
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn from_vec(stacks: Vec<UnitStackIds>) -> Self {
-        Self {
-            inner: stacks
-                .into_iter()
-                .filter(|stack| Self::is_nonzero(stack))
-                .collect(),
-        }
-    }
-
-    pub fn single(stack: UnitStackIds) -> Self {
-        if Self::is_nonzero(&stack) {
-            Self::from_vec(vec![stack])
-        } else {
-            Self::new()
-        }
-    }
-
-    pub fn as_slice(&self) -> &[UnitStackIds] {
-        &self.inner
-    }
-
-    pub fn len(&self) -> usize {
-        self.inner.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.inner.is_empty()
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = &UnitStackIds> {
-        self.inner.iter()
-    }
-
-    pub fn push(&mut self, stack: UnitStackIds) {
-        if Self::is_nonzero(&stack) {
-            self.inner.push(stack);
-        }
-    }
-}
-
-impl Deref for UnitStacksIds {
-    type Target = [UnitStackIds];
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-impl std::ops::Index<usize> for UnitStacksIds {
-    type Output = UnitStackIds;
-
-    fn index(&self, index: usize) -> &Self::Output {
-        &self.inner[index]
-    }
-}
-
-impl IntoIterator for UnitStacksIds {
-    type Item = UnitStackIds;
-    type IntoIter = std::vec::IntoIter<UnitStackIds>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.inner.into_iter()
-    }
-}
-
-impl<'a> IntoIterator for &'a UnitStacksIds {
-    type Item = &'a UnitStackIds;
-    type IntoIter = std::slice::Iter<'a, UnitStackIds>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.inner.iter()
-    }
-}
-
-impl From<Vec<UnitStackIds>> for UnitStacksIds {
-    fn from(stacks: Vec<UnitStackIds>) -> Self {
-        Self::from_vec(stacks)
-    }
-}
-
-/// Units grouped by territory they occupy or will be placed on (catalog IDs).
-///
-/// Empty [`UnitStacksIds`] are dropped on insertion.
-#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(transparent)]
-pub struct PlacedUnitStacksIds {
-    inner: BTreeMap<TerritoryId, UnitStacksIds>,
-}
-
-impl PlacedUnitStacksIds {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn from_map(stacks: BTreeMap<TerritoryId, UnitStacksIds>) -> Self {
-        Self {
-            inner: stacks
-                .into_iter()
-                .filter(|(_, stacks)| !stacks.is_empty())
-                .collect(),
-        }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.inner.is_empty()
-    }
-
-    pub fn len(&self) -> usize {
-        self.inner.len()
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = (TerritoryId, &UnitStacksIds)> {
-        self.inner
-            .iter()
-            .map(|(territory, stacks)| (*territory, stacks))
-    }
-}
-
-impl Deref for PlacedUnitStacksIds {
-    type Target = BTreeMap<TerritoryId, UnitStacksIds>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-impl DerefMut for PlacedUnitStacksIds {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.inner
-    }
-}
-
-impl IntoIterator for PlacedUnitStacksIds {
-    type Item = (TerritoryId, UnitStacksIds);
-    type IntoIter = std::collections::btree_map::IntoIter<TerritoryId, UnitStacksIds>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.inner.into_iter()
-    }
-}
-
-impl<'a> IntoIterator for &'a PlacedUnitStacksIds {
-    type Item = (&'a TerritoryId, &'a UnitStacksIds);
-    type IntoIter = std::collections::btree_map::Iter<'a, TerritoryId, UnitStacksIds>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.inner.iter()
-    }
-}
-
-impl From<BTreeMap<TerritoryId, UnitStacksIds>> for PlacedUnitStacksIds {
-    fn from(stacks: BTreeMap<TerritoryId, UnitStacksIds>) -> Self {
-        Self::from_map(stacks)
-    }
-}
-
 /// Wire/history form of a single unit move (catalog IDs only).
 ///
 /// The path includes origin and destination and must have at least two territories before
@@ -425,15 +254,15 @@ mod tests {
 
     #[test]
     fn add_rejects_carrier_stacks() {
-        let a = UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new());
-        let b = UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new());
+        let a = UnitStackIds::carrier(0u16, 1u16, Vec::new());
+        let b = UnitStackIds::carrier(0u16, 1u16, Vec::new());
         assert_eq!(&a + &b, Err(StackError::NonStackable));
         assert_eq!(&a + 1u16, Err(StackError::NonStackable));
     }
 
     #[test]
     fn carrier_count_is_always_one() {
-        let stack = UnitStackIds::carrier(0u16, 1u16, UnitStacksIds::new());
+        let stack = UnitStackIds::carrier(0u16, 1u16, Vec::new());
         assert_eq!(stack.count(), 1);
     }
 
@@ -455,19 +284,15 @@ mod tests {
     }
 
     #[test]
-    fn rejects_zero_count_on_push() {
-        let mut stacks = UnitStacksIds::new();
-        stacks.push(UnitStackIds::new(0u16, 1u16, 0));
-        assert!(stacks.is_empty());
-    }
-
-    #[test]
-    fn from_vec_filters_zero_count_stacks() {
-        let stacks = UnitStacksIds::from_vec(vec![
+    fn from_stack_ids_filters_zero_count_stacks() {
+        let stacks = crate::api_convert::unit_stacks_from_stack_ids([
             UnitStackIds::new(0u16, 1u16, 2),
             UnitStackIds::new(0u16, 1u16, 0),
         ]);
         assert_eq!(stacks.len(), 1);
-        assert_eq!(stacks[0].count(), 2);
+        assert_eq!(
+            crate::api_convert::unit_stack_from_openapi(&stacks[0]).count(),
+            2
+        );
     }
 }

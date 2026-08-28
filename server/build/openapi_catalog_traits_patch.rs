@@ -17,7 +17,7 @@ const COPY_ORD_HASH_ENUMS: &[&str] = &[
     "TerritoryKind",
 ];
 
-const EQ_UNTAGGED_ENUMS: &[&str] = &["Territory", "UnitAbility"];
+const EQ_UNTAGGED_ENUMS: &[&str] = &["Territory", "UnitAbility", "UnitStack"];
 
 const EQ_STRUCTS: &[&str] = &[
     "Unit",
@@ -30,6 +30,11 @@ const EQ_STRUCTS: &[&str] = &[
     "TerritorySea",
     "UnitAbilityTransport",
     "UnitAbilityCarrier",
+    "GenericStack",
+    "CarrierStack",
+    "UnitStackGeneric",
+    "UnitStackCarrier",
+    "UnitStackAircraft",
 ];
 
 const PARTIAL_EQ_ONLY_STRUCTS: &[&str] = &["BoardGeometry"];

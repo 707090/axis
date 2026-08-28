@@ -1,4 +1,7 @@
-use crate::dto::stack::PlacedUnitStacksIds;
+use std::collections::BTreeMap;
+
+use crate::catalog::TerritoryId;
+use crate::openapi_gen;
 use crate::ruleset::Ruleset;
 use crate::stack::{PlacedUnitStacks, UnitStacks};
 use crate::state::GameState;
@@ -19,7 +22,7 @@ impl<'a> MobilizationAction<'a> {
 
     pub fn resolve(
         ruleset: &'a Ruleset,
-        placements: &PlacedUnitStacksIds,
+        placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
     ) -> Result<Self, NextPhaseError> {
         Ok(Self {
             placements: ruleset

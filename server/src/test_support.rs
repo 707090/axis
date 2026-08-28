@@ -1,19 +1,29 @@
 //! Helpers for building OpenAPI [`PhaseAction`](crate::openapi_gen::PhaseAction) values in tests
 //! and demos from catalog ID stack/move DTOs.
 
+use std::collections::BTreeMap;
+
 use crate::api_convert::{
     phase_action_attacker_press, phase_action_attacker_retreat, phase_action_combat_move,
     phase_action_mobilization, phase_action_noncombat_move, phase_action_purchase,
     phase_action_resolve_combat, phase_action_select_aaa_casualties,
     phase_action_select_attacker_submerge, phase_action_select_defender_casualties,
-    phase_action_select_defender_submerge,
+    phase_action_select_defender_submerge, unit_stacks_from_stack_ids, unit_stacks_single,
 };
 use crate::catalog::TerritoryId;
-use crate::dto::stack::{PlacedUnitStacksIds, UnitMovesIds, UnitStacksIds};
+use crate::dto::stack::{UnitMovesIds, UnitStackIds};
 use crate::openapi_gen;
 
-pub fn purchase(orders: UnitStacksIds) -> openapi_gen::PhaseAction {
+pub fn purchase(orders: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
     phase_action_purchase(orders)
+}
+
+pub fn purchase_stacks(stacks: impl IntoIterator<Item = UnitStackIds>) -> openapi_gen::PhaseAction {
+    purchase(unit_stacks_from_stack_ids(stacks))
+}
+
+pub fn purchase_stack(stack: UnitStackIds) -> openapi_gen::PhaseAction {
+    purchase(unit_stacks_single(stack))
 }
 
 pub fn combat_move(moves: UnitMovesIds) -> openapi_gen::PhaseAction {
@@ -28,35 +38,53 @@ pub fn resolve_combat(territory: impl Into<TerritoryId>) -> openapi_gen::PhaseAc
     phase_action_resolve_combat(territory.into())
 }
 
-pub fn select_aaa_casualties(stacks: UnitStacksIds) -> openapi_gen::PhaseAction {
+pub fn select_aaa_casualties(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
     phase_action_select_aaa_casualties(stacks)
 }
 
-pub fn select_attacker_submerge(stacks: UnitStacksIds) -> openapi_gen::PhaseAction {
+pub fn select_aaa_casualty(stack: UnitStackIds) -> openapi_gen::PhaseAction {
+    select_aaa_casualties(unit_stacks_single(stack))
+}
+
+pub fn select_attacker_submerge(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
     phase_action_select_attacker_submerge(stacks)
 }
 
-pub fn select_defender_submerge(stacks: UnitStacksIds) -> openapi_gen::PhaseAction {
+pub fn select_attacker_submerge_stack(stack: UnitStackIds) -> openapi_gen::PhaseAction {
+    select_attacker_submerge(unit_stacks_single(stack))
+}
+
+pub fn select_defender_submerge(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
     phase_action_select_defender_submerge(stacks)
 }
 
-pub fn select_defender_casualties(stacks: UnitStacksIds) -> openapi_gen::PhaseAction {
+pub fn select_defender_submerge_stack(stack: UnitStackIds) -> openapi_gen::PhaseAction {
+    select_defender_submerge(unit_stacks_single(stack))
+}
+
+pub fn select_defender_casualties(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
     phase_action_select_defender_casualties(stacks)
 }
 
-pub fn press(casualties: UnitStacksIds) -> openapi_gen::PhaseAction {
+pub fn select_defender_casualty(stack: UnitStackIds) -> openapi_gen::PhaseAction {
+    select_defender_casualties(unit_stacks_single(stack))
+}
+
+pub fn press(casualties: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
     phase_action_attacker_press(casualties)
 }
 
 pub fn retreat(
-    casualties: UnitStacksIds,
+    casualties: openapi_gen::UnitStacks,
     territory: impl Into<TerritoryId>,
 ) -> openapi_gen::PhaseAction {
     phase_action_attacker_retreat(casualties, territory.into())
 }
 
-pub fn mobilization(placements: impl Into<PlacedUnitStacksIds>) -> openapi_gen::PhaseAction {
-    phase_action_mobilization(placements.into())
+pub fn mobilization(
+    placements: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+) -> openapi_gen::PhaseAction {
+    phase_action_mobilization(placements)
 }
 
 pub fn empty_combat_move() -> openapi_gen::PhaseAction {
@@ -68,5 +96,5 @@ pub fn empty_noncombat_move() -> openapi_gen::PhaseAction {
 }
 
 pub fn empty_mobilization() -> openapi_gen::PhaseAction {
-    mobilization(PlacedUnitStacksIds::new())
+    mobilization(BTreeMap::new())
 }

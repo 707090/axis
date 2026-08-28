@@ -3,10 +3,7 @@ use std::fmt;
 
 use crate::board::Board;
 use crate::catalog::{AllianceId, PowerId, TerritoryId, UnitId};
-use crate::dto::stack::{
-    AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitStackIds,
-    UnitStacksIds,
-};
+use crate::dto::stack::{AircraftStackIds, CarrierStackIds, GenericStackIds, UnitStackIds};
 use crate::openapi_gen;
 use crate::power::{Alliance, Power};
 use crate::stack::{
@@ -241,7 +238,7 @@ pub struct Ruleset {
     pub powers: Vec<Power>,
     pub units: Vec<Unit>,
     pub board: Board,
-    pub setup: BTreeMap<TerritoryId, UnitStacksIds>,
+    pub setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
     pub geometry: Option<BoardGeometry>,
 }
 
@@ -332,9 +329,14 @@ impl Ruleset {
         );
         errors.extend(edge_errors(territories.len(), &edges));
 
-        let mut setup: BTreeMap<TerritoryId, UnitStacksIds> = BTreeMap::new();
+        let mut setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks> = BTreeMap::new();
         for (territory, stack) in stacks {
-            setup.entry(territory.into()).or_default().push(stack);
+            if stack.count() > 0 {
+                setup
+                    .entry(territory.into())
+                    .or_default()
+                    .push(Box::new(crate::api_convert::unit_stack_to_openapi(&stack)));
+            }
         }
 
         let ruleset = Self {
@@ -535,13 +537,16 @@ impl Ruleset {
     /// Resolve id-based stacks into lifetime-resolved catalog references.
     pub fn resolve_stacks<'a>(
         &'a self,
-        ids: &UnitStacksIds,
+        stacks: &openapi_gen::UnitStacks,
     ) -> Result<UnitStacks<'a>, ValidateError> {
-        let mut stacks = UnitStacks::new();
-        for stack_ids in ids.iter() {
-            stacks.push(self.resolve_stack(stack_ids)?);
+        let mut out = UnitStacks::new();
+        for stack in stacks.iter() {
+            let ids = crate::api_convert::unit_stack_from_openapi(stack);
+            if ids.count() > 0 {
+                out.push(self.resolve_stack(&ids)?);
+            }
         }
-        Ok(stacks)
+        Ok(out)
     }
 
     /// Encode a lifetime-resolved stack as catalog IDs.
@@ -572,31 +577,42 @@ impl Ruleset {
     }
 
     /// Encode lifetime-resolved stacks as catalog IDs.
-    pub fn stacks_ids(&self, stacks: &UnitStacks<'_>) -> UnitStacksIds {
-        UnitStacksIds::from_vec(stacks.iter().map(|s| self.stack_ids(s)).collect())
+    pub fn stacks_ids(&self, stacks: &UnitStacks<'_>) -> openapi_gen::UnitStacks {
+        stacks
+            .iter()
+            .filter(|stack| stack.count() > 0)
+            .map(|stack| {
+                Box::new(crate::api_convert::unit_stack_to_openapi(
+                    &self.stack_ids(stack),
+                ))
+            })
+            .collect()
     }
 
-    /// Resolve id-based territory placements into catalog references.
+    /// Resolve wire-format territory placements into catalog references.
     pub fn resolve_placed_stacks<'a>(
         &'a self,
-        ids: &PlacedUnitStacksIds,
+        placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
     ) -> Result<PlacedUnitStacks<'a>, ValidateError> {
         let mut placed = PlacedUnitStacks::new();
-        for (territory_id, stacks_ids) in ids.iter() {
+        for (territory_id, stacks) in placements {
             // Ensure the territory id is valid before accepting placements there.
-            let _ = self.territory(territory_id)?;
-            let stacks = self.resolve_stacks(stacks_ids)?;
+            let _ = self.territory(*territory_id)?;
+            let stacks = self.resolve_stacks(stacks)?;
             for stack in stacks {
-                placed.merge(territory_id, stack);
+                placed.merge(*territory_id, stack);
             }
         }
         Ok(placed)
     }
 
-    /// Encode lifetime-resolved territory placements as catalog IDs.
-    pub fn placed_stacks_ids(&self, placed: &PlacedUnitStacks<'_>) -> PlacedUnitStacksIds {
-        PlacedUnitStacksIds::from_map(
-            placed
+    /// Encode lifetime-resolved territory placements as wire-format stacks.
+    pub fn placed_stacks_ids(
+        &self,
+        placed: &PlacedUnitStacks<'_>,
+    ) -> openapi_gen::MobilizationActionPlacements {
+        crate::api_convert::mobilization_placements_to_openapi(
+            &placed
                 .iter()
                 .map(|(territory, stacks)| (territory, self.stacks_ids(stacks)))
                 .collect(),
@@ -652,8 +668,9 @@ impl Ruleset {
         }
 
         for (territory_id, stacks) in &self.setup {
-            collect_mergible_setup_errors(*territory_id, stacks.as_slice(), &mut errors);
-            for stack in stacks {
+            collect_mergible_setup_errors(*territory_id, stacks, &mut errors);
+            for stack in stacks.iter() {
+                let stack = crate::api_convert::unit_stack_from_openapi(stack);
                 if stack.count() == 0 {
                     errors.push(ValidateError::ZeroStackCount {
                         territory: *territory_id,
@@ -753,15 +770,19 @@ impl Ruleset {
 /// Reject pairs of stacks that [`UnitStackIds`] addition would merge.
 fn collect_mergible_setup_errors(
     territory: TerritoryId,
-    stacks: &[UnitStackIds],
+    stacks: &openapi_gen::UnitStacks,
     errors: &mut Vec<ValidateError>,
 ) {
-    for (i, stack) in stacks.iter().enumerate() {
+    let ids: Vec<UnitStackIds> = stacks
+        .iter()
+        .map(|stack| crate::api_convert::unit_stack_from_openapi(stack))
+        .collect();
+    for (i, stack) in ids.iter().enumerate() {
         if let UnitStackIds::Carrier(carrier) = stack {
-            collect_mergible_setup_errors(territory, carrier.cargo.as_slice(), errors);
+            collect_mergible_setup_errors(territory, &carrier.cargo, errors);
         }
-        for other in &stacks[i + 1..] {
-            if std::ops::Add::add(stack, other).is_ok() {
+        for other in &ids[i + 1..] {
+            if (stack + other).is_ok() {
                 errors.push(ValidateError::MergibleSetupStacks {
                     territory,
                     a: stack.clone(),
@@ -1125,14 +1146,8 @@ mod tests {
             vec![Territory::sea("Ocean")],
             Vec::<(u16, u16)>::new(),
             vec![
-                (
-                    HOME,
-                    UnitStackIds::carrier(RED, TRANSPORT, UnitStacksIds::new()),
-                ),
-                (
-                    HOME,
-                    UnitStackIds::carrier(RED, TRANSPORT, UnitStacksIds::new()),
-                ),
+                (HOME, UnitStackIds::carrier(RED, TRANSPORT, Vec::new())),
+                (HOME, UnitStackIds::carrier(RED, TRANSPORT, Vec::new())),
             ],
         )
         .expect("carriers are not mergible");

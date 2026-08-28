@@ -30,8 +30,7 @@ pub use catalog::{AllianceId, PowerId, TerritoryId, UnitId};
 pub use power::{Alliance, Power};
 pub use ruleset::{CatalogKind, Ruleset, RulesetLoadError, ValidateError};
 pub use stack::{
-    AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitMoveIds,
-    UnitMovesIds, UnitStackIds, UnitStacksIds,
+    AircraftStackIds, CarrierStackIds, GenericStackIds, UnitMoveIds, UnitMovesIds, UnitStackIds,
 };
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
 pub use unit::{
