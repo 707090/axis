@@ -652,18 +652,19 @@ mod tests {
     use crate::action::{
         BattleKind, MovementError, NextPhaseError, PendingBattle, TurnPhase, check_battle_order,
     };
-    use crate::api_convert::unit_stacks_single;
+    use crate::api_convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::catalog::{PowerId, TerritoryId, UnitId};
     use crate::combat::ActiveBattle;
-    use crate::dto::stack::{UnitMoveIds, UnitMovesIds, UnitStackIds};
+    use crate::dto::stack::{UnitMoveIds, UnitMovesIds};
     use crate::power::{Alliance, Power};
     use crate::ruleset::Ruleset;
     use crate::stack::{UnitStack, UnitStacks};
     use crate::territory::{Territory, TerritoryTrait};
     use crate::test_support::{
         combat_move, empty_combat_move, empty_mobilization, empty_noncombat_move, mobilization,
-        noncombat_move, press, purchase_stack, resolve_combat, retreat, select_aaa_casualty,
-        select_attacker_submerge_stack, select_defender_casualties, select_defender_submerge_stack,
+        noncombat_move, press, purchase, purchase_stack, resolve_combat, retreat,
+        select_aaa_casualty, select_attacker_submerge_stack, select_defender_casualties,
+        select_defender_submerge_stack,
     };
     use crate::unit::{
         CombatStats, HitConstraint, Unit, UnitAbilityName, UnitDomain, ability_named,
@@ -752,10 +753,7 @@ mod tests {
         let ruleset = Ruleset::example_tiny();
         let mut state = GameState::from_ruleset(&ruleset);
         state
-            .play_wire(
-                &ruleset,
-                &purchase_stack(UnitStackIds::new(RED, INFANTRY, 2)),
-            )
+            .play_wire(&ruleset, &purchase_stack(RED, INFANTRY, 2))
             .unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(state.ipc_of(&ruleset, &ruleset.powers[RED as usize]), 14);
@@ -775,10 +773,7 @@ mod tests {
         let mut state = GameState::from_ruleset(&ruleset);
 
         state
-            .play_wire(
-                &ruleset,
-                &purchase_stack(UnitStackIds::new(RED, INFANTRY, 2)),
-            )
+            .play_wire(&ruleset, &purchase_stack(RED, INFANTRY, 2))
             .unwrap();
         state.play_wire(&ruleset, &empty_combat_move()).unwrap();
         assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -788,7 +783,7 @@ mod tests {
                 &ruleset,
                 &mobilization(BTreeMap::from([(
                     TerritoryId::new(EASTLAND),
-                    unit_stacks_single(UnitStackIds::new(RED, INFANTRY, 2)),
+                    unit_stacks_single(wire_stack_new(RED, INFANTRY, 2)),
                 )])),
             )
             .unwrap();
@@ -818,10 +813,7 @@ mod tests {
         let ruleset = Ruleset::example_tiny();
         let mut state = GameState::from_ruleset(&ruleset);
         state
-            .play_wire(
-                &ruleset,
-                &purchase_stack(UnitStackIds::new(RED, INFANTRY, 2)),
-            )
+            .play_wire(&ruleset, &purchase_stack(RED, INFANTRY, 2))
             .unwrap();
         state.play_wire(&ruleset, &empty_combat_move()).unwrap();
         state.play_wire(&ruleset, &empty_noncombat_move()).unwrap();
@@ -831,7 +823,7 @@ mod tests {
                 &ruleset,
                 &mobilization(BTreeMap::from([(
                     TerritoryId::new(EASTLAND),
-                    unit_stacks_single(UnitStackIds::new(BLUE, INFANTRY, 2)),
+                    unit_stacks_single(wire_stack_new(BLUE, INFANTRY, 2)),
                 )])),
             )
             .unwrap_err();
@@ -843,10 +835,7 @@ mod tests {
         let ruleset = Ruleset::example_tiny();
         let mut state = GameState::from_ruleset(&ruleset);
         let err = state
-            .play_wire(
-                &ruleset,
-                &purchase_stack(UnitStackIds::new(BLUE, INFANTRY, 2)),
-            )
+            .play_wire(&ruleset, &purchase_stack(BLUE, INFANTRY, 2))
             .unwrap_err();
         assert_eq!(err, NextPhaseError::ForeignPlacement);
     }
@@ -858,11 +847,11 @@ mod tests {
         let err = state
             .play_wire(
                 &ruleset,
-                &purchase_stack(UnitStackIds::carrier(
+                &purchase(unit_stacks_single(wire_stack_carrier(
                     RED,
                     TRANSPORT,
-                    unit_stacks_single(UnitStackIds::new(RED, INFANTRY, 1)),
-                )),
+                    unit_stacks_single(wire_stack_new(RED, INFANTRY, 1)),
+                ))),
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::NonEmptyCargo);
@@ -885,7 +874,7 @@ mod tests {
                 Territory::land("Home B", 2, RED),
             ],
             vec![(HOME_A, HOME_B)],
-            vec![(HOME_A, UnitStackIds::new(RED, INFANTRY, 3))],
+            vec![(HOME_A, wire_stack_new(RED, INFANTRY, 3))],
         )
         .expect("two-land ruleset")
     }
@@ -901,7 +890,7 @@ mod tests {
                 &ruleset,
                 &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_B],
-                    UnitStackIds::new(RED, INFANTRY, 2),
+                    wire_stack_new(RED, INFANTRY, 2),
                 )])),
             )
             .unwrap();
@@ -928,7 +917,7 @@ mod tests {
                 &ruleset,
                 &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_B],
-                    UnitStackIds::new(RED, INFANTRY, 2),
+                    wire_stack_new(RED, INFANTRY, 2),
                 )])),
             )
             .unwrap();
@@ -938,7 +927,7 @@ mod tests {
                 &ruleset,
                 &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_B, HOME_A],
-                    UnitStackIds::new(RED, INFANTRY, 1),
+                    wire_stack_new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap_err();
@@ -961,7 +950,7 @@ mod tests {
                 &ruleset,
                 &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_B],
-                    UnitStackIds::new(RED, INFANTRY, 2),
+                    wire_stack_new(RED, INFANTRY, 2),
                 )])),
             )
             .unwrap();
@@ -971,7 +960,7 @@ mod tests {
                 &ruleset,
                 &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_B],
-                    UnitStackIds::new(RED, INFANTRY, 1),
+                    wire_stack_new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap();
@@ -1010,7 +999,7 @@ mod tests {
                 &ruleset,
                 &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_B],
-                    UnitStackIds::new(RED, INFANTRY, 1),
+                    wire_stack_new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap();
@@ -1032,7 +1021,7 @@ mod tests {
                 &ruleset,
                 &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_B],
-                    UnitStackIds::new(RED, INFANTRY, 1),
+                    wire_stack_new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap_err();
@@ -1072,7 +1061,7 @@ mod tests {
                 &ruleset,
                 &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_A],
-                    UnitStackIds::new(RED, INFANTRY, 1),
+                    wire_stack_new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap_err();
@@ -1101,7 +1090,7 @@ mod tests {
                 Territory::land("C", 1, RED),
             ],
             vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![(0u16, UnitStackIds::new(RED, INFANTRY, 1))],
+            vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
         )
         .expect("long path");
         let mut state = GameState::from_ruleset(&ruleset);
@@ -1112,20 +1101,27 @@ mod tests {
                 &ruleset,
                 &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [0u16, 1u16, 2u16],
-                    UnitStackIds::new(RED, INFANTRY, 1),
+                    wire_stack_new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap_err();
+        let NextPhaseError::MovementError(MovementError::ExceedsMovement {
+            unit_move,
+            movement_limit,
+        }) = err
+        else {
+            panic!("expected exceeds movement");
+        };
         assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::ExceedsMovement {
-                unit_move: UnitMoveIds::new(
-                    [0u16, 1u16, 2u16],
-                    UnitStackIds::new(RED, INFANTRY, 1),
-                ),
-                movement_limit: 1,
-            })
+            unit_move.path,
+            vec![
+                TerritoryId::new(0),
+                TerritoryId::new(1),
+                TerritoryId::new(2)
+            ]
         );
+        assert_eq!(movement_limit, 1);
+        assert_eq!(crate::api_convert::wire_stack_count(&unit_move.stack), 1);
     }
 
     #[test]
@@ -1147,7 +1143,7 @@ mod tests {
                 Territory::land("Home C", 2, RED),
             ],
             vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![(0u16, UnitStackIds::new(RED, INFANTRY, 1))],
+            vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
         )
         .expect("enemy-on-path ruleset");
         let mut state = GameState::from_ruleset(&ruleset);
@@ -1158,7 +1154,7 @@ mod tests {
                 &ruleset,
                 &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [0u16, 1u16, 2u16],
-                    UnitStackIds::new(RED, INFANTRY, 1),
+                    wire_stack_new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap_err();
@@ -1187,7 +1183,7 @@ mod tests {
                 Territory::land("Red Far", 2, RED),
             ],
             vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![(0u16, UnitStackIds::new(RED, INFANTRY, 1))],
+            vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
         )
         .expect("co-allied-path ruleset");
         let mut state = GameState::from_ruleset(&ruleset);
@@ -1198,7 +1194,7 @@ mod tests {
                 &ruleset,
                 &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [0u16, 1u16, 2u16],
-                    UnitStackIds::new(RED, INFANTRY, 1),
+                    wire_stack_new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap();
@@ -1225,7 +1221,7 @@ mod tests {
                 Territory::land("Home B", 2, BLUE),
             ],
             vec![(HOME_A, HOME_B)],
-            vec![(HOME_A, UnitStackIds::new(RED, INFANTRY, 1))],
+            vec![(HOME_A, wire_stack_new(RED, INFANTRY, 1))],
         )
         .expect("enemy-destination ruleset");
         let mut state = GameState::from_ruleset(&ruleset);
@@ -1236,7 +1232,7 @@ mod tests {
                 &ruleset,
                 &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [HOME_A, HOME_B],
-                    UnitStackIds::new(RED, INFANTRY, 1),
+                    wire_stack_new(RED, INFANTRY, 1),
                 )])),
             )
             .unwrap_err();
@@ -1279,8 +1275,8 @@ mod tests {
             ],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![
-                (0u16, UnitStackIds::new(RED, TRANSPORT_UNIT, 1)),
-                (1u16, UnitStackIds::new(BLUE, DESTROYER_UNIT, 1)),
+                (0u16, wire_stack_new(RED, TRANSPORT_UNIT, 1)),
+                (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
             ],
         )
         .expect("blocked-sea-path ruleset");
@@ -1292,7 +1288,7 @@ mod tests {
                 &ruleset,
                 &noncombat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [0u16, 1u16, 2u16],
-                    UnitStackIds::new(RED, TRANSPORT_UNIT, 1),
+                    wire_stack_new(RED, TRANSPORT_UNIT, 1),
                 )])),
             )
             .unwrap_err();
@@ -1331,8 +1327,8 @@ mod tests {
             vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
             vec![(0u16, 1u16)],
             vec![
-                (0u16, UnitStackIds::new(RED, TRANSPORT_UNIT, 1)),
-                (1u16, UnitStackIds::new(BLUE, DESTROYER_UNIT, 1)),
+                (0u16, wire_stack_new(RED, TRANSPORT_UNIT, 1)),
+                (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
             ],
         )
         .expect("combat-into-contested-sea ruleset");
@@ -1344,7 +1340,7 @@ mod tests {
                 &ruleset,
                 &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [0u16, 1u16],
-                    UnitStackIds::new(RED, TRANSPORT_UNIT, 1),
+                    wire_stack_new(RED, TRANSPORT_UNIT, 1),
                 )])),
             )
             .unwrap();
@@ -1383,8 +1379,8 @@ mod tests {
             vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
             vec![(0u16, 1u16)],
             vec![
-                (0u16, UnitStackIds::new(RED, SUBMARINE_UNIT, 1)),
-                (0u16, UnitStackIds::new(BLUE, DESTROYER_UNIT, 1)),
+                (0u16, wire_stack_new(RED, SUBMARINE_UNIT, 1)),
+                (0u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
             ],
         )
         .expect("sub-escape ruleset");
@@ -1396,7 +1392,7 @@ mod tests {
                 &ruleset,
                 &combat_move(UnitMovesIds::new(vec![UnitMoveIds::new(
                     [0u16, 1u16],
-                    UnitStackIds::new(RED, SUBMARINE_UNIT, 1),
+                    wire_stack_new(RED, SUBMARINE_UNIT, 1),
                 )])),
             )
             .unwrap();
@@ -1427,8 +1423,8 @@ mod tests {
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
             vec![
-                (0u16, UnitStackIds::new(RED, INFANTRY, 2)),
-                (0u16, UnitStackIds::carrier(RED, INFANTRY, Vec::new())),
+                (0u16, wire_stack_new(RED, INFANTRY, 2)),
+                (0u16, wire_stack_carrier(RED, INFANTRY, Vec::new())),
             ],
         )
         .expect("carrier cargo stacks are distinct from generic stacks");
@@ -1454,8 +1450,8 @@ mod tests {
             vec![Territory::sea("Ocean")],
             Vec::<(u16, u16)>::new(),
             vec![
-                (0u16, UnitStackIds::carrier(RED, INFANTRY, Vec::new())),
-                (0u16, UnitStackIds::carrier(RED, INFANTRY, Vec::new())),
+                (0u16, wire_stack_carrier(RED, INFANTRY, Vec::new())),
+                (0u16, wire_stack_carrier(RED, INFANTRY, Vec::new())),
             ],
         )
         .expect("each carrier keeps its own cargo slot");
@@ -1487,8 +1483,8 @@ mod tests {
             vec![Territory::sea("Sea Zone"), Territory::land("Shore", 1, RED)],
             vec![(SEA, SHORE)],
             vec![
-                (SEA, UnitStackIds::new(RED, SUB, 2)),
-                (SEA, UnitStackIds::new(BLUE, SUB, 1)),
+                (SEA, wire_stack_new(RED, SUB, 2)),
+                (SEA, wire_stack_new(BLUE, SUB, 1)),
             ],
         )
         .expect("sea battle with subs");
@@ -1501,10 +1497,7 @@ mod tests {
         assert_eq!(state.phase, TurnPhase::CombatAttackerSubmerge);
 
         state
-            .play_wire(
-                &ruleset,
-                &select_attacker_submerge_stack(UnitStackIds::new(RED, SUB, 2)),
-            )
+            .play_wire(&ruleset, &select_attacker_submerge_stack(RED, SUB, 2))
             .unwrap();
         assert!(
             state
@@ -1525,10 +1518,7 @@ mod tests {
         );
 
         state
-            .play_wire(
-                &ruleset,
-                &select_defender_submerge_stack(UnitStackIds::new(BLUE, SUB, 1)),
-            )
+            .play_wire(&ruleset, &select_defender_submerge_stack(BLUE, SUB, 1))
             .unwrap();
 
         assert!(state.active_battle.is_none());
@@ -1566,8 +1556,8 @@ mod tests {
             ],
             vec![(HOME_A, HOME_B)],
             vec![
-                (HOME_A, UnitStackIds::new(RED, INFANTRY, 2)),
-                (HOME_A, UnitStackIds::new(BLUE, INFANTRY, 1)),
+                (HOME_A, wire_stack_new(RED, INFANTRY, 2)),
+                (HOME_A, wire_stack_new(BLUE, INFANTRY, 1)),
             ],
         )
         .expect("contested land ruleset")
@@ -1657,10 +1647,10 @@ mod tests {
             vec![Territory::land("Field", 2, BLUE)],
             Vec::<(u16, u16)>::new(),
             vec![
-                (LAND, UnitStackIds::new(RED, FIGHTER, 2)),
-                (LAND, UnitStackIds::new(RED, INFANTRY, 1)),
-                (LAND, UnitStackIds::new(BLUE, AAA, 1)),
-                (LAND, UnitStackIds::new(BLUE, INFANTRY, 1)),
+                (LAND, wire_stack_new(RED, FIGHTER, 2)),
+                (LAND, wire_stack_new(RED, INFANTRY, 1)),
+                (LAND, wire_stack_new(BLUE, AAA, 1)),
+                (LAND, wire_stack_new(BLUE, INFANTRY, 1)),
             ],
         )
         .expect("aaa ruleset");
@@ -1679,18 +1669,12 @@ mod tests {
         );
 
         let err = state
-            .play_wire(
-                &ruleset,
-                &select_aaa_casualty(UnitStackIds::new(RED, INFANTRY, 1)),
-            )
+            .play_wire(&ruleset, &select_aaa_casualty(RED, INFANTRY, 1))
             .unwrap_err();
         assert_eq!(err, NextPhaseError::BadCasualties);
 
         state
-            .play_wire(
-                &ruleset,
-                &select_aaa_casualty(UnitStackIds::new(RED, FIGHTER, 1)),
-            )
+            .play_wire(&ruleset, &select_aaa_casualty(RED, FIGHTER, 1))
             .unwrap();
 
         let fighters: u16 = state
@@ -1732,8 +1716,8 @@ mod tests {
             vec![Territory::land("Field", 2, BLUE)],
             Vec::<(u16, u16)>::new(),
             vec![
-                (LAND, UnitStackIds::new(RED, FIGHTER, 3)),
-                (LAND, UnitStackIds::new(BLUE, AAA, 1)),
+                (LAND, wire_stack_new(RED, FIGHTER, 3)),
+                (LAND, wire_stack_new(BLUE, AAA, 1)),
             ],
         )
         .expect("aaa round2 ruleset");
@@ -1748,10 +1732,7 @@ mod tests {
         if state.phase == TurnPhase::CombatAaaCasualties {
             let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
             state
-                .play_wire(
-                    &ruleset,
-                    &select_aaa_casualty(UnitStackIds::new(RED, FIGHTER, hits)),
-                )
+                .play_wire(&ruleset, &select_aaa_casualty(RED, FIGHTER, hits))
                 .unwrap();
         }
         // Advance through empty first-strike / general until decision, then press.
@@ -1763,7 +1744,7 @@ mod tests {
                         .play_wire(
                             &ruleset,
                             &select_defender_casualties(if hits > 0 {
-                                unit_stacks_single(UnitStackIds::new(BLUE, AAA, hits))
+                                unit_stacks_single(wire_stack_new(BLUE, AAA, hits))
                             } else {
                                 Vec::new()
                             }),
@@ -1776,7 +1757,7 @@ mod tests {
                         .play_wire(
                             &ruleset,
                             &press(if hits > 0 {
-                                unit_stacks_single(UnitStackIds::new(RED, FIGHTER, hits))
+                                unit_stacks_single(wire_stack_new(RED, FIGHTER, hits))
                             } else {
                                 Vec::new()
                             }),
@@ -1862,8 +1843,8 @@ mod tests {
             ],
             vec![(HOME_A, HOME_B)],
             vec![
-                (HOME_A, UnitStackIds::new(RED, INFANTRY, 1)),
-                (HOME_A, UnitStackIds::new(BLUE, INFANTRY, 1)),
+                (HOME_A, wire_stack_new(RED, INFANTRY, 1)),
+                (HOME_A, wire_stack_new(BLUE, INFANTRY, 1)),
             ],
         )
         .expect("cap ruleset");
@@ -1882,7 +1863,7 @@ mod tests {
                 TurnPhase::CombatDefenderCasualties => {
                     let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                     let casualties = if hits > 0 {
-                        unit_stacks_single(UnitStackIds::new(BLUE, INFANTRY, hits))
+                        unit_stacks_single(wire_stack_new(BLUE, INFANTRY, hits))
                     } else {
                         Vec::new()
                     };
@@ -1893,7 +1874,7 @@ mod tests {
                 TurnPhase::CombatAttackerDecision => {
                     let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                     let casualties = if hits > 0 {
-                        unit_stacks_single(UnitStackIds::new(RED, INFANTRY, hits))
+                        unit_stacks_single(wire_stack_new(RED, INFANTRY, hits))
                     } else {
                         Vec::new()
                     };
@@ -1946,7 +1927,7 @@ mod tests {
             state
                 .play_wire(
                     &ruleset,
-                    &select_defender_casualties(unit_stacks_single(UnitStackIds::new(
+                    &select_defender_casualties(unit_stacks_single(wire_stack_new(
                         BLUE, INFANTRY, hits,
                     ))),
                 )
@@ -1969,7 +1950,7 @@ mod tests {
                 &ruleset,
                 &retreat(
                     if def_hits > 0 {
-                        unit_stacks_single(UnitStackIds::new(RED, INFANTRY, def_hits))
+                        unit_stacks_single(wire_stack_new(RED, INFANTRY, def_hits))
                     } else {
                         Vec::new()
                     },
@@ -2004,7 +1985,7 @@ mod tests {
                         state
                             .play_wire(
                                 &ruleset,
-                                &select_defender_casualties(unit_stacks_single(UnitStackIds::new(
+                                &select_defender_casualties(unit_stacks_single(wire_stack_new(
                                     BLUE, INFANTRY, hits,
                                 ))),
                             )
@@ -2016,7 +1997,7 @@ mod tests {
                             .play_wire(
                                 &ruleset,
                                 &press(if hits > 0 {
-                                    unit_stacks_single(UnitStackIds::new(RED, INFANTRY, hits))
+                                    unit_stacks_single(wire_stack_new(RED, INFANTRY, hits))
                                 } else {
                                     Vec::new()
                                 }),

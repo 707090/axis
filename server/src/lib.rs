@@ -16,12 +16,14 @@ pub use action::{
     AttackOrder, BattleKind, MobilizationAction, MovementError, NextPhaseError, PendingBattle,
     PhaseAction, PurchaseAction, TurnPhase, check_battle_order,
 };
+pub use api_convert::{
+    unit_stacks_from_wire, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier,
+    wire_stack_new,
+};
 pub use board::Board;
 pub use catalog::{AllianceId, PowerId, TerritoryId, UnitId};
 pub use combat::{ActiveBattle, CombatHits};
-pub use dto::{
-    AircraftStackIds, CarrierStackIds, GenericStackIds, UnitMoveIds, UnitMovesIds, UnitStackIds,
-};
+pub use dto::{UnitMoveIds, UnitMovesIds};
 pub use game::Session;
 pub use openapi_gen::{BoardGeometry, MobilizationActionPlacements, RulesetFile, SetupPlacement};
 pub use power::{Alliance, Power};

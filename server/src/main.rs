@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use axis::api_convert::unit_stacks_single;
 use axis::test_support::{empty_combat_move, empty_noncombat_move, mobilization, purchase_stack};
-use axis::{Ruleset, Session, TerritoryId, UnitId, UnitStackIds};
+use axis::{Ruleset, Session, TerritoryId};
 use std::collections::BTreeMap;
 
 fn main() {
@@ -46,11 +46,7 @@ fn main() {
         .expect("Russia territory");
 
     session
-        .play_wire(purchase_stack(UnitStackIds::new(
-            0u16,
-            UnitId::new(INFANTRY),
-            2,
-        )))
+        .play_wire(purchase_stack(0u16, INFANTRY, 2))
         .expect("purchase");
     println!(
         "After purchase: phase={:?} IPC={} pending={:?} history={}",
@@ -69,7 +65,7 @@ fn main() {
     session
         .play_wire(mobilization(BTreeMap::from([(
             TerritoryId::new(russia.get()),
-            unit_stacks_single(UnitStackIds::new(0u16, UnitId::new(INFANTRY), 2)),
+            unit_stacks_single(axis::wire_stack_new(0u16, INFANTRY, 2)),
         )])))
         .expect("mobilization");
 

@@ -1,5 +1,6 @@
 use std::fmt;
 
+use crate::api_convert::wire_stack_unit;
 use crate::catalog::{PowerId, TerritoryId, UnitId};
 use crate::dto::stack::UnitMoveIds;
 use crate::territory::Territory;
@@ -62,7 +63,7 @@ impl fmt::Display for MovementError {
             } => write!(
                 f,
                 "unit `{0}` path has {1} hops but movement limit is {movement_limit}",
-                unit_move.stack.unit(),
+                wire_stack_unit(&unit_move.stack),
                 unit_move.path.len() - 1
             ),
             Self::NonGenericStack => {

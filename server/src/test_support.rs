@@ -1,5 +1,5 @@
 //! Helpers for building OpenAPI [`PhaseAction`](crate::openapi_gen::PhaseAction) values in tests
-//! and demos from catalog ID stack/move DTOs.
+//! and demos from wire stack/move models.
 
 use std::collections::BTreeMap;
 
@@ -8,22 +8,29 @@ use crate::api_convert::{
     phase_action_mobilization, phase_action_noncombat_move, phase_action_purchase,
     phase_action_resolve_combat, phase_action_select_aaa_casualties,
     phase_action_select_attacker_submerge, phase_action_select_defender_casualties,
-    phase_action_select_defender_submerge, unit_stacks_from_stack_ids, unit_stacks_single,
+    phase_action_select_defender_submerge, unit_stacks_from_wire, unit_stacks_single,
+    wire_stack_new,
 };
 use crate::catalog::TerritoryId;
-use crate::dto::stack::{UnitMovesIds, UnitStackIds};
+use crate::dto::stack::UnitMovesIds;
 use crate::openapi_gen;
+
+pub use crate::api_convert::{
+    wire_stack_aircraft, wire_stack_carrier, wire_stack_new as wire_stack,
+};
 
 pub fn purchase(orders: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
     phase_action_purchase(orders)
 }
 
-pub fn purchase_stacks(stacks: impl IntoIterator<Item = UnitStackIds>) -> openapi_gen::PhaseAction {
-    purchase(unit_stacks_from_stack_ids(stacks))
+pub fn purchase_stacks(
+    stacks: impl IntoIterator<Item = openapi_gen::UnitStack>,
+) -> openapi_gen::PhaseAction {
+    purchase(unit_stacks_from_wire(stacks))
 }
 
-pub fn purchase_stack(stack: UnitStackIds) -> openapi_gen::PhaseAction {
-    purchase(unit_stacks_single(stack))
+pub fn purchase_stack(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+    purchase(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
 pub fn combat_move(moves: UnitMovesIds) -> openapi_gen::PhaseAction {
@@ -42,32 +49,40 @@ pub fn select_aaa_casualties(stacks: openapi_gen::UnitStacks) -> openapi_gen::Ph
     phase_action_select_aaa_casualties(stacks)
 }
 
-pub fn select_aaa_casualty(stack: UnitStackIds) -> openapi_gen::PhaseAction {
-    select_aaa_casualties(unit_stacks_single(stack))
+pub fn select_aaa_casualty(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+    select_aaa_casualties(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
 pub fn select_attacker_submerge(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
     phase_action_select_attacker_submerge(stacks)
 }
 
-pub fn select_attacker_submerge_stack(stack: UnitStackIds) -> openapi_gen::PhaseAction {
-    select_attacker_submerge(unit_stacks_single(stack))
+pub fn select_attacker_submerge_stack(
+    power: u16,
+    unit: u16,
+    count: u16,
+) -> openapi_gen::PhaseAction {
+    select_attacker_submerge(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
 pub fn select_defender_submerge(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
     phase_action_select_defender_submerge(stacks)
 }
 
-pub fn select_defender_submerge_stack(stack: UnitStackIds) -> openapi_gen::PhaseAction {
-    select_defender_submerge(unit_stacks_single(stack))
+pub fn select_defender_submerge_stack(
+    power: u16,
+    unit: u16,
+    count: u16,
+) -> openapi_gen::PhaseAction {
+    select_defender_submerge(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
 pub fn select_defender_casualties(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
     phase_action_select_defender_casualties(stacks)
 }
 
-pub fn select_defender_casualty(stack: UnitStackIds) -> openapi_gen::PhaseAction {
-    select_defender_casualties(unit_stacks_single(stack))
+pub fn select_defender_casualty(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+    select_defender_casualties(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
 pub fn press(casualties: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {

@@ -29,9 +29,7 @@ pub use board::Board;
 pub use catalog::{AllianceId, PowerId, TerritoryId, UnitId};
 pub use power::{Alliance, Power};
 pub use ruleset::{CatalogKind, Ruleset, RulesetLoadError, ValidateError};
-pub use stack::{
-    AircraftStackIds, CarrierStackIds, GenericStackIds, UnitMoveIds, UnitMovesIds, UnitStackIds,
-};
+pub use stack::{UnitMoveIds, UnitMovesIds};
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
 pub use unit::{
     CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityName, UnitDomain, ability_carrier,

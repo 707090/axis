@@ -716,8 +716,8 @@ impl<'a> UnitMoves<'a> {
 mod tests {
     use super::*;
     use crate::action::error::MovementError;
+    use crate::api_convert::wire_stack_new;
     use crate::catalog::TerritoryId;
-    use crate::dto::stack::UnitStackIds;
 
     #[test]
     fn place_rejects_land_unit_on_sea() {
@@ -761,7 +761,7 @@ mod tests {
     #[test]
     fn resolve_rejects_short_path() {
         let ruleset = Ruleset::example_tiny();
-        let ids = UnitMoveIds::new([TerritoryId::new(0)], UnitStackIds::new(0u16, 0u16, 1));
+        let ids = UnitMoveIds::new([TerritoryId::new(0)], wire_stack_new(0u16, 0u16, 1));
         let err = UnitMove::resolve(&ruleset, &ids).unwrap_err();
         assert_eq!(
             err,
@@ -773,7 +773,7 @@ mod tests {
     fn resolve_rejects_overlong_path() {
         let ruleset = Ruleset::example_tiny();
         let path = vec![TerritoryId::new(0); MAX_UNIT_MOVE_PATH_LEN + 1];
-        let ids = UnitMoveIds::new(path, UnitStackIds::new(0u16, 0u16, 1));
+        let ids = UnitMoveIds::new(path, wire_stack_new(0u16, 0u16, 1));
         let err = UnitMove::resolve(&ruleset, &ids).unwrap_err();
         assert_eq!(
             err,

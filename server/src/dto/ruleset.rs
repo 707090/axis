@@ -3,7 +3,6 @@ use std::fmt;
 
 use crate::board::Board;
 use crate::catalog::{AllianceId, PowerId, TerritoryId, UnitId};
-use crate::dto::stack::{AircraftStackIds, CarrierStackIds, GenericStackIds, UnitStackIds};
 use crate::openapi_gen;
 use crate::power::{Alliance, Power};
 use crate::stack::{
@@ -66,13 +65,13 @@ pub enum ValidateError {
     },
     ZeroStackCount {
         territory: TerritoryId,
-        stack: UnitStackIds,
+        stack: openapi_gen::UnitStack,
     },
     /// Two setup stacks in the same territory (or carrier cargo) would merge at runtime.
     MergibleSetupStacks {
         territory: TerritoryId,
-        a: UnitStackIds,
-        b: UnitStackIds,
+        a: openapi_gen::UnitStack,
+        b: openapi_gen::UnitStack,
     },
     /// `geometry.labels` length must match the territory catalog.
     GeometryLabelCount {
@@ -141,19 +140,19 @@ impl fmt::Display for ValidateError {
                 write!(
                     f,
                     "stack of `{}` for `{}` in `{territory}` has count 0",
-                    stack.unit(),
-                    stack.power(),
+                    crate::api_convert::wire_stack_unit(stack),
+                    crate::api_convert::wire_stack_power(stack),
                 )
             }
             ValidateError::MergibleSetupStacks { territory, a, b } => {
                 write!(
                     f,
                     "mergible setup stacks in `{territory}`: `{}`×{} and `{}`×{} for power `{}` (combine into one placement)",
-                    a.unit(),
-                    a.count(),
-                    b.unit(),
-                    b.count(),
-                    a.power(),
+                    crate::api_convert::wire_stack_unit(a),
+                    crate::api_convert::wire_stack_count(a),
+                    crate::api_convert::wire_stack_unit(b),
+                    crate::api_convert::wire_stack_count(b),
+                    crate::api_convert::wire_stack_power(a),
                 )
             }
             ValidateError::GeometryLabelCount {
@@ -279,7 +278,7 @@ impl Ruleset {
         E: IntoIterator<Item = (A, B)>,
         A: Into<TerritoryId>,
         B: Into<TerritoryId>,
-        P: IntoIterator<Item = (T, UnitStackIds)>,
+        P: IntoIterator<Item = (T, openapi_gen::UnitStack)>,
         T: Into<TerritoryId>,
     {
         let mut errors = Vec::new();
@@ -331,11 +330,11 @@ impl Ruleset {
 
         let mut setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks> = BTreeMap::new();
         for (territory, stack) in stacks {
-            if stack.count() > 0 {
+            if crate::api_convert::wire_stack_count(&stack) > 0 {
                 setup
                     .entry(territory.into())
                     .or_default()
-                    .push(Box::new(crate::api_convert::unit_stack_to_openapi(&stack)));
+                    .push(Box::new(stack));
             }
         }
 
@@ -507,85 +506,91 @@ impl Ruleset {
         &self.powers[next]
     }
 
-    /// Resolve an id-based stack into lifetime-resolved catalog references.
-    pub fn resolve_stack<'a>(&'a self, ids: &UnitStackIds) -> Result<UnitStack<'a>, ValidateError> {
-        Ok(match ids {
-            UnitStackIds::Generic(stack) => UnitStack::Generic(GenericStack {
-                power: self.power(stack.power)?,
-                unit: self.unit(stack.unit)?,
+    /// Resolve a wire stack into lifetime-resolved catalog references.
+    pub fn resolve_stack<'a>(
+        &'a self,
+        stack: &openapi_gen::UnitStack,
+    ) -> Result<UnitStack<'a>, ValidateError> {
+        Ok(match stack {
+            openapi_gen::UnitStack::UnitStackGeneric(stack) => UnitStack::Generic(GenericStack {
+                power: self.power(PowerId::new(stack.power))?,
+                unit: self.unit(UnitId::new(stack.unit))?,
                 count: stack.count,
-                moved: stack.moved,
+                moved: stack.moved.unwrap_or(false),
             }),
-            UnitStackIds::Carrier(stack) => UnitStack::Carrier(CarrierStack {
-                power: self.power(stack.power)?,
-                unit: self.unit(stack.unit)?,
-                cargo: self.resolve_stacks(&stack.cargo)?,
-                moved: stack.moved,
+            openapi_gen::UnitStack::UnitStackCarrier(stack) => UnitStack::Carrier(CarrierStack {
+                power: self.power(PowerId::new(stack.power))?,
+                unit: self.unit(UnitId::new(stack.unit))?,
+                cargo: self.resolve_stacks(stack.cargo.as_ref())?,
+                moved: stack.moved.unwrap_or(false),
             }),
-            UnitStackIds::Aircraft(stack) => UnitStack::Aircraft(AircraftStack {
-                stack: GenericStack {
-                    power: self.power(stack.stack.power)?,
-                    unit: self.unit(stack.stack.unit)?,
-                    count: stack.stack.count,
-                    moved: stack.stack.moved,
-                },
-                fuel: stack.fuel,
-            }),
+            openapi_gen::UnitStack::UnitStackAircraft(stack) => {
+                UnitStack::Aircraft(AircraftStack {
+                    stack: GenericStack {
+                        power: self.power(PowerId::new(stack.stack.power))?,
+                        unit: self.unit(UnitId::new(stack.stack.unit))?,
+                        count: stack.stack.count,
+                        moved: stack.stack.moved.unwrap_or(false),
+                    },
+                    fuel: stack.fuel,
+                })
+            }
         })
     }
 
-    /// Resolve id-based stacks into lifetime-resolved catalog references.
+    /// Resolve wire stacks into lifetime-resolved catalog references.
     pub fn resolve_stacks<'a>(
         &'a self,
         stacks: &openapi_gen::UnitStacks,
     ) -> Result<UnitStacks<'a>, ValidateError> {
         let mut out = UnitStacks::new();
         for stack in stacks.iter() {
-            let ids = crate::api_convert::unit_stack_from_openapi(stack);
-            if ids.count() > 0 {
-                out.push(self.resolve_stack(&ids)?);
+            if crate::api_convert::wire_stack_count(stack) > 0 {
+                out.push(self.resolve_stack(stack)?);
             }
         }
         Ok(out)
     }
 
-    /// Encode a lifetime-resolved stack as catalog IDs.
-    pub fn stack_ids(&self, stack: &UnitStack<'_>) -> UnitStackIds {
+    /// Encode a lifetime-resolved stack as a wire model.
+    pub fn stack_to_wire(&self, stack: &UnitStack<'_>) -> openapi_gen::UnitStack {
         match stack {
-            UnitStack::Generic(s) => UnitStackIds::Generic(GenericStackIds {
-                power: self.power_id(s.power),
-                unit: self.unit_id(s.unit),
-                count: s.count,
-                moved: s.moved,
-            }),
-            UnitStack::Carrier(s) => UnitStackIds::Carrier(CarrierStackIds {
-                power: self.power_id(s.power),
-                unit: self.unit_id(s.unit),
-                cargo: self.stacks_ids(&s.cargo),
-                moved: s.moved,
-            }),
-            UnitStack::Aircraft(s) => UnitStackIds::Aircraft(AircraftStackIds {
-                stack: GenericStackIds {
-                    power: self.power_id(s.stack.power),
-                    unit: self.unit_id(s.stack.unit),
-                    count: s.stack.count,
-                    moved: s.stack.moved,
-                },
-                fuel: s.fuel,
-            }),
+            UnitStack::Generic(s) => {
+                openapi_gen::UnitStack::UnitStackGeneric(openapi_gen::UnitStackGeneric {
+                    power: self.power_id(s.power).get(),
+                    unit: self.unit_id(s.unit).get(),
+                    count: s.count,
+                    moved: Some(s.moved),
+                })
+            }
+            UnitStack::Carrier(s) => {
+                openapi_gen::UnitStack::UnitStackCarrier(Box::new(openapi_gen::UnitStackCarrier {
+                    power: self.power_id(s.power).get(),
+                    unit: self.unit_id(s.unit).get(),
+                    cargo: Box::new(self.stacks_ids(&s.cargo)),
+                    moved: Some(s.moved),
+                }))
+            }
+            UnitStack::Aircraft(s) => {
+                openapi_gen::UnitStack::UnitStackAircraft(openapi_gen::UnitStackAircraft {
+                    stack: openapi_gen::GenericStack {
+                        power: self.power_id(s.stack.power).get(),
+                        unit: self.unit_id(s.stack.unit).get(),
+                        count: s.stack.count,
+                        moved: Some(s.stack.moved),
+                    },
+                    fuel: s.fuel,
+                })
+            }
         }
     }
 
-    /// Encode lifetime-resolved stacks as catalog IDs.
+    /// Encode lifetime-resolved stacks as wire models.
     pub fn stacks_ids(&self, stacks: &UnitStacks<'_>) -> openapi_gen::UnitStacks {
         stacks
             .iter()
             .filter(|stack| stack.count() > 0)
-            .map(|stack| {
-                Box::new(crate::api_convert::unit_stack_to_openapi(
-                    &self.stack_ids(stack),
-                ))
-            })
+            .map(|stack| Box::new(self.stack_to_wire(stack)))
             .collect()
     }
 
@@ -670,18 +675,19 @@ impl Ruleset {
         for (territory_id, stacks) in &self.setup {
             collect_mergible_setup_errors(*territory_id, stacks, &mut errors);
             for stack in stacks.iter() {
-                let stack = crate::api_convert::unit_stack_from_openapi(stack);
-                if stack.count() == 0 {
+                if crate::api_convert::wire_stack_count(stack) == 0 {
                     errors.push(ValidateError::ZeroStackCount {
                         territory: *territory_id,
-                        stack: stack.clone(),
+                        stack: stack.as_ref().clone(),
                     });
                 }
-                if !self.has_power(stack.power()) {
-                    errors.push(ValidateError::UnknownPower(stack.power()));
+                let power = crate::api_convert::wire_stack_power(stack);
+                if !self.has_power(power) {
+                    errors.push(ValidateError::UnknownPower(power));
                 }
-                let Ok(unit) = self.unit(stack.unit()) else {
-                    errors.push(ValidateError::UnknownUnit(stack.unit()));
+                let unit_id = crate::api_convert::wire_stack_unit(stack);
+                let Ok(unit) = self.unit(unit_id) else {
+                    errors.push(ValidateError::UnknownUnit(unit_id));
                     continue;
                 };
                 let Ok(territory) = self.territory(*territory_id) else {
@@ -690,7 +696,7 @@ impl Ruleset {
                 };
                 if !unit.domain.allowed_on(territory.kind()) {
                     errors.push(ValidateError::DomainMismatch {
-                        unit: stack.unit(),
+                        unit: unit_id,
                         domain: unit.domain,
                         territory: *territory_id,
                         kind: territory.kind(),
@@ -757,36 +763,44 @@ impl Ruleset {
             ],
             vec![(EASTLAND, NARROW_SEA), (WESTLAND, NARROW_SEA)],
             vec![
-                (EASTLAND, UnitStackIds::new(RED, INFANTRY, 3)),
-                (EASTLAND, UnitStackIds::new(RED, FIGHTER, 1)),
-                (WESTLAND, UnitStackIds::new(BLUE, INFANTRY, 2)),
-                (NARROW_SEA, UnitStackIds::new(BLUE, TRANSPORT, 1)),
+                (
+                    EASTLAND,
+                    crate::api_convert::wire_stack_new(RED, INFANTRY, 3),
+                ),
+                (
+                    EASTLAND,
+                    crate::api_convert::wire_stack_new(RED, FIGHTER, 1),
+                ),
+                (
+                    WESTLAND,
+                    crate::api_convert::wire_stack_new(BLUE, INFANTRY, 2),
+                ),
+                (
+                    NARROW_SEA,
+                    crate::api_convert::wire_stack_new(BLUE, TRANSPORT, 1),
+                ),
             ],
         )
         .expect("example ruleset must be valid")
     }
 }
 
-/// Reject pairs of stacks that [`UnitStackIds`] addition would merge.
+/// Reject pairs of wire stacks that would merge at runtime.
 fn collect_mergible_setup_errors(
     territory: TerritoryId,
     stacks: &openapi_gen::UnitStacks,
     errors: &mut Vec<ValidateError>,
 ) {
-    let ids: Vec<UnitStackIds> = stacks
-        .iter()
-        .map(|stack| crate::api_convert::unit_stack_from_openapi(stack))
-        .collect();
-    for (i, stack) in ids.iter().enumerate() {
-        if let UnitStackIds::Carrier(carrier) = stack {
-            collect_mergible_setup_errors(territory, &carrier.cargo, errors);
+    for (i, stack) in stacks.iter().enumerate() {
+        if let Some(cargo) = crate::api_convert::wire_stack_cargo(stack) {
+            collect_mergible_setup_errors(territory, cargo, errors);
         }
-        for other in &ids[i + 1..] {
-            if (stack + other).is_ok() {
+        for other in &stacks[i + 1..] {
+            if crate::api_convert::wire_stack_try_add(stack, other).is_ok() {
                 errors.push(ValidateError::MergibleSetupStacks {
                     territory,
-                    a: stack.clone(),
-                    b: other.clone(),
+                    a: stack.as_ref().clone(),
+                    b: other.as_ref().clone(),
                 });
             }
         }
@@ -928,7 +942,7 @@ mod tests {
             vec![],
             vec![],
             Vec::<(u16, u16)>::new(),
-            Vec::<(u16, UnitStackIds)>::new(),
+            Vec::<(u16, openapi_gen::UnitStack)>::new(),
         )
         .unwrap_err();
         assert!(
@@ -947,7 +961,7 @@ mod tests {
             vec![infantry()],
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
-            Vec::<(u16, UnitStackIds)>::new(),
+            Vec::<(u16, openapi_gen::UnitStack)>::new(),
         )
         .unwrap_err();
         assert!(
@@ -966,7 +980,7 @@ mod tests {
             vec![infantry()],
             vec![Territory::land("Home", 1, RED)],
             vec![(HOME, HOME), (HOME, 9u16)],
-            Vec::<(u16, UnitStackIds)>::new(),
+            Vec::<(u16, openapi_gen::UnitStack)>::new(),
         )
         .unwrap_err();
         assert!(
@@ -993,7 +1007,7 @@ mod tests {
                 Territory::sea("Sea Zone 1"),
             ],
             Vec::<(u16, u16)>::new(),
-            vec![(SEA, UnitStackIds::new(RED, INFANTRY, 1))],
+            vec![(SEA, crate::api_convert::wire_stack_new(RED, INFANTRY, 1))],
         )
         .unwrap_err();
         assert!(
@@ -1012,7 +1026,7 @@ mod tests {
             vec![transport()],
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
-            vec![(HOME, UnitStackIds::new(RED, TRANSPORT, 1))],
+            vec![(HOME, crate::api_convert::wire_stack_new(RED, TRANSPORT, 1))],
         )
         .unwrap_err();
         assert!(
@@ -1035,8 +1049,8 @@ mod tests {
             ],
             vec![(HOME, SEA)],
             vec![
-                (HOME, UnitStackIds::new(RED, FIGHTER, 1)),
-                (SEA, UnitStackIds::new(RED, FIGHTER, 1)),
+                (HOME, crate::api_convert::wire_stack_new(RED, FIGHTER, 1)),
+                (SEA, crate::api_convert::wire_stack_new(RED, FIGHTER, 1)),
             ],
         )
         .expect("air units may start on land or sea");
@@ -1052,7 +1066,7 @@ mod tests {
             vec![infantry()],
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
-            Vec::<(u16, UnitStackIds)>::new(),
+            Vec::<(u16, openapi_gen::UnitStack)>::new(),
         )
         .unwrap_err();
         assert!(
@@ -1071,7 +1085,7 @@ mod tests {
             vec![infantry()],
             vec![Territory::land("A", 1, RED), Territory::land("B", 1, RED)],
             vec![(0u16, 1u16), (1u16, 0u16)],
-            Vec::<(u16, UnitStackIds)>::new(),
+            Vec::<(u16, openapi_gen::UnitStack)>::new(),
         )
         .unwrap_err();
         assert!(
@@ -1091,9 +1105,9 @@ mod tests {
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
             vec![
-                (HOME, UnitStackIds::new(9u16, INFANTRY, 1)),
-                (HOME, UnitStackIds::new(RED, 9u16, 1)),
-                (9u16, UnitStackIds::new(RED, INFANTRY, 1)),
+                (HOME, crate::api_convert::wire_stack_new(9u16, INFANTRY, 1)),
+                (HOME, crate::api_convert::wire_stack_new(RED, 9u16, 1)),
+                (9u16, crate::api_convert::wire_stack_new(RED, INFANTRY, 1)),
             ],
         )
         .unwrap_err();
@@ -1124,8 +1138,8 @@ mod tests {
             vec![Territory::land("Home", 1, RED)],
             Vec::<(u16, u16)>::new(),
             vec![
-                (HOME, UnitStackIds::new(RED, INFANTRY, 2)),
-                (HOME, UnitStackIds::new(RED, INFANTRY, 3)),
+                (HOME, crate::api_convert::wire_stack_new(RED, INFANTRY, 2)),
+                (HOME, crate::api_convert::wire_stack_new(RED, INFANTRY, 3)),
             ],
         )
         .unwrap_err();
@@ -1146,8 +1160,14 @@ mod tests {
             vec![Territory::sea("Ocean")],
             Vec::<(u16, u16)>::new(),
             vec![
-                (HOME, UnitStackIds::carrier(RED, TRANSPORT, Vec::new())),
-                (HOME, UnitStackIds::carrier(RED, TRANSPORT, Vec::new())),
+                (
+                    HOME,
+                    crate::api_convert::wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+                ),
+                (
+                    HOME,
+                    crate::api_convert::wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+                ),
             ],
         )
         .expect("carriers are not mergible");

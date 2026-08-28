@@ -9,12 +9,10 @@ use crate::Session;
 use crate::action::{BattleKind, PendingBattle, TurnPhase};
 use crate::catalog::{PowerId, TerritoryId, UnitId};
 use crate::combat::{ActiveBattle, CombatHits};
-use crate::dto::stack::{
-    AircraftStackIds, CarrierStackIds, GenericStackIds, UnitMoveIds, UnitMovesIds, UnitStackIds,
-};
+use crate::dto::stack::{UnitMoveIds, UnitMovesIds};
 use crate::openapi_gen;
 use crate::ruleset::{Ruleset, ValidateError};
-use crate::stack::{MAX_UNIT_MOVE_PATH_LEN, PlacedUnitStacks, UnitMove, UnitStacks};
+use crate::stack::{MAX_UNIT_MOVE_PATH_LEN, PlacedUnitStacks, StackError, UnitMove, UnitStacks};
 use crate::state::GameState;
 use crate::unit::HitConstraint;
 
@@ -169,88 +167,180 @@ pub fn game_response(
     })
 }
 
-fn generic_stack_from_openapi(stack: &openapi_gen::GenericStack) -> GenericStackIds {
-    GenericStackIds {
-        power: PowerId::new(stack.power),
-        unit: UnitId::new(stack.unit),
-        count: stack.count,
-        moved: stack.moved.unwrap_or(false),
-    }
-}
-
-fn generic_stack_to_openapi(stack: &GenericStackIds) -> openapi_gen::GenericStack {
-    openapi_gen::GenericStack {
-        power: stack.power.get(),
-        unit: stack.unit.get(),
-        count: stack.count,
-        moved: Some(stack.moved),
-    }
-}
-
-pub fn unit_stack_from_openapi(stack: &openapi_gen::UnitStack) -> UnitStackIds {
+pub fn wire_stack_power(stack: &openapi_gen::UnitStack) -> PowerId {
     match stack {
-        openapi_gen::UnitStack::UnitStackGeneric(stack) => UnitStackIds::Generic(GenericStackIds {
-            power: PowerId::new(stack.power),
-            unit: UnitId::new(stack.unit),
-            count: stack.count,
-            moved: stack.moved.unwrap_or(false),
-        }),
-        openapi_gen::UnitStack::UnitStackCarrier(stack) => UnitStackIds::Carrier(CarrierStackIds {
-            power: PowerId::new(stack.power),
-            unit: UnitId::new(stack.unit),
-            cargo: stack.cargo.as_ref().clone(),
-            moved: stack.moved.unwrap_or(false),
-        }),
-        openapi_gen::UnitStack::UnitStackAircraft(stack) => {
-            UnitStackIds::Aircraft(AircraftStackIds {
-                stack: generic_stack_from_openapi(&stack.stack),
-                fuel: stack.fuel,
-            })
+        openapi_gen::UnitStack::UnitStackGeneric(stack) => PowerId::new(stack.power),
+        openapi_gen::UnitStack::UnitStackCarrier(stack) => PowerId::new(stack.power),
+        openapi_gen::UnitStack::UnitStackAircraft(stack) => PowerId::new(stack.stack.power),
+    }
+}
+
+pub fn wire_stack_unit(stack: &openapi_gen::UnitStack) -> UnitId {
+    match stack {
+        openapi_gen::UnitStack::UnitStackGeneric(stack) => UnitId::new(stack.unit),
+        openapi_gen::UnitStack::UnitStackCarrier(stack) => UnitId::new(stack.unit),
+        openapi_gen::UnitStack::UnitStackAircraft(stack) => UnitId::new(stack.stack.unit),
+    }
+}
+
+/// Carriers are always a single unit; other stacks use their stored count.
+pub fn wire_stack_count(stack: &openapi_gen::UnitStack) -> u16 {
+    match stack {
+        openapi_gen::UnitStack::UnitStackGeneric(stack) => stack.count,
+        openapi_gen::UnitStack::UnitStackCarrier(_) => 1,
+        openapi_gen::UnitStack::UnitStackAircraft(stack) => stack.stack.count,
+    }
+}
+
+pub fn wire_stack_moved(stack: &openapi_gen::UnitStack) -> bool {
+    match stack {
+        openapi_gen::UnitStack::UnitStackGeneric(stack) => stack.moved.unwrap_or(false),
+        openapi_gen::UnitStack::UnitStackCarrier(stack) => stack.moved.unwrap_or(false),
+        openapi_gen::UnitStack::UnitStackAircraft(_) => false,
+    }
+}
+
+pub fn wire_stack_cargo(stack: &openapi_gen::UnitStack) -> Option<&openapi_gen::UnitStacks> {
+    match stack {
+        openapi_gen::UnitStack::UnitStackCarrier(stack) => Some(stack.cargo.as_ref()),
+        _ => None,
+    }
+}
+
+pub fn wire_stack_new(
+    power: impl Into<PowerId>,
+    unit: impl Into<UnitId>,
+    count: u16,
+) -> openapi_gen::UnitStack {
+    openapi_gen::UnitStack::UnitStackGeneric(openapi_gen::UnitStackGeneric {
+        power: power.into().get(),
+        unit: unit.into().get(),
+        count,
+        moved: None,
+    })
+}
+
+pub fn wire_stack_carrier(
+    power: impl Into<PowerId>,
+    unit: impl Into<UnitId>,
+    cargo: openapi_gen::UnitStacks,
+) -> openapi_gen::UnitStack {
+    openapi_gen::UnitStack::UnitStackCarrier(Box::new(openapi_gen::UnitStackCarrier {
+        power: power.into().get(),
+        unit: unit.into().get(),
+        cargo: Box::new(cargo),
+        moved: None,
+    }))
+}
+
+pub fn wire_stack_aircraft(
+    power: impl Into<PowerId>,
+    unit: impl Into<UnitId>,
+    count: u16,
+    fuel: u16,
+) -> openapi_gen::UnitStack {
+    let power = power.into().get();
+    let unit = unit.into().get();
+    openapi_gen::UnitStack::UnitStackAircraft(openapi_gen::UnitStackAircraft {
+        stack: openapi_gen::GenericStack {
+            power,
+            unit,
+            count,
+            moved: None,
+        },
+        fuel,
+    })
+}
+
+fn wire_stack_same_unit_identity(a: &openapi_gen::UnitStack, b: &openapi_gen::UnitStack) -> bool {
+    std::mem::discriminant(a) == std::mem::discriminant(b)
+        && wire_stack_power(a) == wire_stack_power(b)
+        && wire_stack_unit(a) == wire_stack_unit(b)
+        && match (a, b) {
+            (
+                openapi_gen::UnitStack::UnitStackAircraft(a),
+                openapi_gen::UnitStack::UnitStackAircraft(b),
+            ) => a.fuel == b.fuel,
+            (
+                openapi_gen::UnitStack::UnitStackGeneric(_),
+                openapi_gen::UnitStack::UnitStackGeneric(_),
+            )
+            | (
+                openapi_gen::UnitStack::UnitStackCarrier(_),
+                openapi_gen::UnitStack::UnitStackCarrier(_),
+            ) => true,
+            _ => false,
         }
-    }
 }
 
-pub fn unit_stack_to_openapi(stack: &UnitStackIds) -> openapi_gen::UnitStack {
+fn wire_stack_same_identity(a: &openapi_gen::UnitStack, b: &openapi_gen::UnitStack) -> bool {
+    wire_stack_same_unit_identity(a, b) && wire_stack_moved(a) == wire_stack_moved(b)
+}
+
+fn wire_stack_with_count(
+    stack: &openapi_gen::UnitStack,
+    count: u16,
+) -> Result<openapi_gen::UnitStack, StackError> {
     match stack {
-        UnitStackIds::Generic(stack) => {
+        openapi_gen::UnitStack::UnitStackGeneric(stack) => Ok(
             openapi_gen::UnitStack::UnitStackGeneric(openapi_gen::UnitStackGeneric {
-                power: stack.power.get(),
-                unit: stack.unit.get(),
-                count: stack.count,
-                moved: Some(stack.moved),
-            })
-        }
-        UnitStackIds::Carrier(stack) => {
-            openapi_gen::UnitStack::UnitStackCarrier(Box::new(openapi_gen::UnitStackCarrier {
-                power: stack.power.get(),
-                unit: stack.unit.get(),
-                cargo: Box::new(stack.cargo.clone()),
-                moved: Some(stack.moved),
-            }))
-        }
-        UnitStackIds::Aircraft(stack) => {
+                count,
+                ..stack.clone()
+            }),
+        ),
+        openapi_gen::UnitStack::UnitStackAircraft(stack) => Ok(
             openapi_gen::UnitStack::UnitStackAircraft(openapi_gen::UnitStackAircraft {
-                stack: generic_stack_to_openapi(&stack.stack),
+                stack: openapi_gen::GenericStack {
+                    count,
+                    ..stack.stack.clone()
+                },
                 fuel: stack.fuel,
-            })
-        }
+            }),
+        ),
+        openapi_gen::UnitStack::UnitStackCarrier(_) => Err(StackError::NonStackable),
     }
 }
 
-/// Build wire-format stacks from catalog ID stacks (tests and demos).
-pub fn unit_stacks_from_stack_ids(
-    stacks: impl IntoIterator<Item = UnitStackIds>,
+/// Merge two wire stacks when they share merge identity (setup validation).
+pub fn wire_stack_try_add(
+    a: &openapi_gen::UnitStack,
+    b: &openapi_gen::UnitStack,
+) -> Result<openapi_gen::UnitStack, StackError> {
+    if matches!(a, openapi_gen::UnitStack::UnitStackCarrier(_))
+        || matches!(b, openapi_gen::UnitStack::UnitStackCarrier(_))
+    {
+        return Err(StackError::NonStackable);
+    }
+    if !wire_stack_same_identity(a, b) {
+        return Err(StackError::Incompatible);
+    }
+    wire_stack_try_add_count(a, wire_stack_count(b))
+}
+
+pub fn wire_stack_try_add_count(
+    stack: &openapi_gen::UnitStack,
+    count: u16,
+) -> Result<openapi_gen::UnitStack, StackError> {
+    if matches!(stack, openapi_gen::UnitStack::UnitStackCarrier(_)) {
+        return Err(StackError::NonStackable);
+    }
+    wire_stack_with_count(stack, wire_stack_count(stack).saturating_add(count))
+}
+
+/// Build wire-format stacks, dropping zero-count entries.
+pub fn unit_stacks_from_wire(
+    stacks: impl IntoIterator<Item = openapi_gen::UnitStack>,
 ) -> openapi_gen::UnitStacks {
     stacks
         .into_iter()
-        .filter(|stack| stack.count() > 0)
-        .map(|stack| Box::new(unit_stack_to_openapi(&stack)))
+        .filter(|stack| wire_stack_count(stack) > 0)
+        .map(|stack| Box::new(stack))
         .collect()
 }
 
 /// Single non-zero stack as wire-format stacks.
-pub fn unit_stacks_single(stack: UnitStackIds) -> openapi_gen::UnitStacks {
-    unit_stacks_from_stack_ids([stack])
+pub fn unit_stacks_single(stack: openapi_gen::UnitStack) -> openapi_gen::UnitStacks {
+    unit_stacks_from_wire([stack])
 }
 
 pub fn unit_move_from_openapi(mv: &openapi_gen::UnitMove) -> Result<UnitMoveIds, ConvertError> {
@@ -265,14 +355,14 @@ pub fn unit_move_from_openapi(mv: &openapi_gen::UnitMove) -> Result<UnitMoveIds,
     }
     Ok(UnitMoveIds {
         path,
-        stack: unit_stack_from_openapi(&mv.stack),
+        stack: mv.stack.as_ref().clone(),
     })
 }
 
 pub fn unit_move_to_openapi(mv: &UnitMoveIds) -> openapi_gen::UnitMove {
     openapi_gen::UnitMove {
         path: mv.path.iter().map(|t| t.get()).collect(),
-        stack: Box::new(unit_stack_to_openapi(&mv.stack)),
+        stack: Box::new(mv.stack.clone()),
     }
 }
 
@@ -325,7 +415,7 @@ pub fn borrowed_unit_move_to_ids(ruleset: &Ruleset, unit_move: &UnitMove<'_>) ->
             .iter()
             .map(|territory| ruleset.territory_id(territory))
             .collect(),
-        stack: ruleset.stack_ids(&unit_move.stack),
+        stack: ruleset.stack_to_wire(&unit_move.stack),
     }
 }
 
@@ -418,13 +508,13 @@ pub fn ruleset_from_openapi(file: openapi_gen::RulesetFile) -> Result<Ruleset, V
         return Err(errors);
     }
 
-    let setup: Vec<(TerritoryId, UnitStackIds)> = file
+    let setup: Vec<(TerritoryId, openapi_gen::UnitStack)> = file
         .setup
         .iter()
         .map(|placement| {
             (
                 TerritoryId::new(placement.territory),
-                unit_stack_from_openapi(&placement.stack),
+                placement.stack.as_ref().clone(),
             )
         })
         .collect();
@@ -587,7 +677,7 @@ pub fn phase_action_mobilization(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dto::stack::UnitStackIds;
+    use crate::stack::StackError;
 
     #[test]
     fn game_state_converts_control_and_stacks_explicitly() {
@@ -610,7 +700,7 @@ mod tests {
         let ruleset = Ruleset::example_tiny();
         let mut state = GameState::from_ruleset_with_seed(&ruleset, 1);
         state.pending_purchases = ruleset
-            .resolve_stacks(&unit_stacks_single(UnitStackIds::new(0u16, 0u16, 2)))
+            .resolve_stacks(&unit_stacks_single(wire_stack_new(0u16, 0u16, 2)))
             .unwrap();
         let openapi = game_state_to_openapi(&ruleset, &state).unwrap();
         assert_eq!(openapi.pending_purchases.len(), 1);
@@ -631,5 +721,60 @@ mod tests {
         };
         let err = unit_move_from_openapi(&mv).unwrap_err();
         assert!(err.to_string().contains("too long"));
+    }
+
+    #[test]
+    fn wire_stack_add_merges_compatible_generic_stacks() {
+        let a = wire_stack_new(0u16, 1u16, 2);
+        let b = wire_stack_new(0u16, 1u16, 3);
+        let merged = wire_stack_try_add(&a, &b).expect("compatible");
+        assert_eq!(wire_stack_count(&merged), 5);
+        assert_eq!(wire_stack_count(&a), 2);
+        assert_eq!(wire_stack_count(&b), 3);
+        assert!(matches!(
+            merged,
+            openapi_gen::UnitStack::UnitStackGeneric(_)
+        ));
+    }
+
+    #[test]
+    fn wire_stack_add_rejects_incompatible_stacks() {
+        let a = wire_stack_new(0u16, 1u16, 2);
+        let b = wire_stack_aircraft(0u16, 1u16, 1, 3);
+        assert_eq!(wire_stack_try_add(&a, &b), Err(StackError::Incompatible));
+    }
+
+    #[test]
+    fn wire_stack_add_rejects_carrier_stacks() {
+        let a = wire_stack_carrier(0u16, 1u16, Vec::new());
+        let b = wire_stack_carrier(0u16, 1u16, Vec::new());
+        assert_eq!(wire_stack_try_add(&a, &b), Err(StackError::NonStackable));
+        assert_eq!(
+            wire_stack_try_add_count(&a, 1u16),
+            Err(StackError::NonStackable)
+        );
+    }
+
+    #[test]
+    fn wire_stack_carrier_count_is_always_one() {
+        let stack = wire_stack_carrier(0u16, 1u16, Vec::new());
+        assert_eq!(wire_stack_count(&stack), 1);
+    }
+
+    #[test]
+    fn wire_stack_add_count_saturates_instead_of_overflowing() {
+        let stack = wire_stack_new(0u16, 1u16, u16::MAX);
+        assert_eq!(
+            wire_stack_try_add_count(&stack, 1u16).expect("saturating add"),
+            wire_stack_new(0u16, 1u16, u16::MAX)
+        );
+    }
+
+    #[test]
+    fn unit_stacks_from_wire_filters_zero_count_stacks() {
+        let stacks =
+            unit_stacks_from_wire([wire_stack_new(0u16, 1u16, 2), wire_stack_new(0u16, 1u16, 0)]);
+        assert_eq!(stacks.len(), 1);
+        assert_eq!(wire_stack_count(&stacks[0]), 2);
     }
 }
