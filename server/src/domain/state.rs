@@ -241,7 +241,7 @@ impl<'a> GameState<'a> {
         if casualties::roll_aaa(self)? {
             Ok(TurnPhase::CombatAaaCasualties)
         } else {
-            self.after_aaa(ruleset)
+            self.begin_combat_round(ruleset)
         }
     }
 
@@ -253,8 +253,8 @@ impl<'a> GameState<'a> {
     ) -> Result<TurnPhase, NextPhaseError> {
         submerge::apply(self, ruleset, selection, side)?;
         match side {
-            BattleSide::Attacker => self.after_attacker_submerge(ruleset),
-            BattleSide::Defender => self.after_defender_submerge(ruleset),
+            BattleSide::Attacker => self.determine_defender_submersibles(ruleset),
+            BattleSide::Defender => self.execute_first_strike(ruleset),
         }
     }
 
@@ -264,7 +264,7 @@ impl<'a> GameState<'a> {
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
         casualties::apply_attacker(self, ruleset, casualties)?;
-        self.after_aaa(ruleset)
+        self.begin_combat_round(ruleset)
     }
 
     fn attempt_defender_first_strike_casualties(
@@ -273,7 +273,7 @@ impl<'a> GameState<'a> {
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
         casualties::apply_defender(self, ruleset, casualties)?;
-        self.after_defender_first_strike_casualties_selected(ruleset)
+        self.enter_attacker_first_strike_casualties(ruleset)
     }
 
     fn attempt_attacker_first_strike_casualties(
@@ -282,7 +282,7 @@ impl<'a> GameState<'a> {
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
         casualties::apply_attacker(self, ruleset, casualties)?;
-        self.after_attacker_first_strike_casualties_selected(ruleset)
+        self.execute_general_combat(ruleset)
     }
 
     fn attempt_defender_casualties(
@@ -322,7 +322,7 @@ impl<'a> GameState<'a> {
         match order {
             AttackOrder::Press => {
                 attacker_combat_decision::begin_next_round(self)?;
-                self.enter_start_of_round(ruleset)
+                self.determine_attacker_submersibles(ruleset)
             }
             AttackOrder::Retreat(destination) => {
                 self.end_battle(ruleset, Some(ruleset.territory_id(destination)))
@@ -339,7 +339,10 @@ impl<'a> GameState<'a> {
         Ok(TurnPhase::Purchase)
     }
 
-    fn enter_start_of_round(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+    fn determine_attacker_submersibles(
+        &mut self,
+        ruleset: &Ruleset,
+    ) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .as_ref()
@@ -352,11 +355,14 @@ impl<'a> GameState<'a> {
         if !eligible.is_empty() {
             Ok(TurnPhase::CombatAttackerSubmerge)
         } else {
-            self.after_attacker_submerge(ruleset)
+            self.determine_defender_submersibles(ruleset)
         }
     }
 
-    fn after_attacker_submerge(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+    fn determine_defender_submersibles(
+        &mut self,
+        ruleset: &Ruleset,
+    ) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .as_ref()
@@ -369,11 +375,11 @@ impl<'a> GameState<'a> {
         if !eligible.is_empty() {
             Ok(TurnPhase::CombatDefenderSubmerge)
         } else {
-            self.after_defender_submerge(ruleset)
+            self.execute_first_strike(ruleset)
         }
     }
 
-    fn after_defender_submerge(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+    fn execute_first_strike(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
         casualties::roll_and_store_hits(self, with_ability(UnitAbilityName::FirstStrike))?;
         let battle = self
             .active_battle
@@ -382,11 +388,11 @@ impl<'a> GameState<'a> {
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderFirstStrikeCasualties)
         } else {
-            self.after_defender_first_strike_casualties_selected(ruleset)
+            self.enter_attacker_first_strike_casualties(ruleset)
         }
     }
 
-    fn after_aaa(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+    fn begin_combat_round(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .as_ref()
@@ -402,10 +408,10 @@ impl<'a> GameState<'a> {
         if !attackers_left || !defenders_left {
             return self.end_battle(ruleset, None);
         }
-        self.enter_start_of_round(ruleset)
+        self.determine_attacker_submersibles(ruleset)
     }
 
-    fn after_defender_first_strike_casualties_selected(
+    fn enter_attacker_first_strike_casualties(
         &mut self,
         ruleset: &Ruleset,
     ) -> Result<TurnPhase, NextPhaseError> {
@@ -416,14 +422,11 @@ impl<'a> GameState<'a> {
         if !battle.defender_hits.is_empty() {
             Ok(TurnPhase::CombatAttackerFirstStrikeCasualties)
         } else {
-            self.after_attacker_first_strike_casualties_selected(ruleset)
+            self.execute_general_combat(ruleset)
         }
     }
 
-    fn after_attacker_first_strike_casualties_selected(
-        &mut self,
-        ruleset: &Ruleset,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn execute_general_combat(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .as_ref()
