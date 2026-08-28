@@ -1,5 +1,5 @@
-use crate::ids::TerritoryId;
-use crate::territory::Territory;
+use super::catalog::TerritoryId;
+use crate::openapi_gen::Territory;
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Board {

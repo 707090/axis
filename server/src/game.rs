@@ -78,8 +78,8 @@ impl<'a> Session<'a> {
 mod tests {
     use super::*;
     use crate::action::TurnPhase;
+    use crate::catalog::TerritoryId;
     use crate::dto::stack::{UnitStackIds, UnitStacksIds};
-    use crate::ids::TerritoryId;
     use crate::test_support::{empty_combat_move, empty_noncombat_move, mobilization, purchase};
     use std::collections::BTreeMap;
 

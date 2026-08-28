@@ -1,6 +1,6 @@
 use crate::api_convert::{self, AttackOrderWire};
+use crate::catalog::TerritoryId;
 use crate::combat::BattleSide;
-use crate::ids::TerritoryId;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitStack, UnitStacks};
 use crate::state::GameState;

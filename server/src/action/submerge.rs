@@ -1,5 +1,5 @@
+use crate::catalog::TerritoryId;
 use crate::combat::{BattleSide, eligible_submerge};
-use crate::ids::TerritoryId;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitStack, UnitStacks};
 use crate::state::GameState;

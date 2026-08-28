@@ -15,7 +15,7 @@ pub use phase::{BattleKind, PendingBattle, TurnPhase, check_battle_order};
 pub use purchase::PurchaseAction;
 
 use crate::api_convert;
-use crate::ids::TerritoryId;
+use crate::catalog::TerritoryId;
 use crate::openapi_gen;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitMoves, UnitStacks};

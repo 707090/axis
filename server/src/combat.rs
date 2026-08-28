@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::action::NextPhaseError;
-use crate::ids::{PowerId, TerritoryId, UnitId};
+use crate::catalog::{PowerId, TerritoryId, UnitId};
 use crate::power::Power;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitStack, UnitStacks, from_power, not_in_alliance_with, with_ability};

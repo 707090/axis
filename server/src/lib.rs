@@ -10,20 +10,20 @@ pub mod state;
 pub mod test_support;
 
 pub use dto::ruleset;
-pub use dto::{board, ids, power, territory, unit};
+pub use dto::{board, catalog, power, territory, unit};
 
 pub use action::{
     AttackOrder, BattleKind, MobilizationAction, MovementError, NextPhaseError, PendingBattle,
     PhaseAction, PurchaseAction, TurnPhase, check_battle_order,
 };
 pub use board::Board;
+pub use catalog::{AllianceId, PowerId, TerritoryId, UnitId};
 pub use combat::{ActiveBattle, CombatHits};
 pub use dto::{
     AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitMoveIds,
     UnitMovesIds, UnitStackIds, UnitStacksIds,
 };
 pub use game::Session;
-pub use ids::{AllianceId, PowerId, TerritoryId, UnitId};
 pub use openapi_gen::{BoardGeometry, RulesetFile, SetupPlacement};
 pub use power::{Alliance, Power};
 pub use ruleset::{CatalogKind, Ruleset, RulesetLoadError, ValidateError};

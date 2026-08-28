@@ -2,11 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::board::Board;
+use crate::catalog::{AllianceId, PowerId, TerritoryId, UnitId};
 use crate::dto::stack::{
     AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitStackIds,
     UnitStacksIds,
 };
-use crate::ids::{AllianceId, PowerId, TerritoryId, UnitId};
 use crate::openapi_gen;
 use crate::power::{Alliance, Power};
 use crate::stack::{

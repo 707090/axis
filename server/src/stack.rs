@@ -3,8 +3,8 @@ use std::fmt;
 use std::ops::{Add, Deref, DerefMut, Sub};
 
 use crate::action::error::{MovementError, NextPhaseError, resolve_catalog_err};
+use crate::catalog::TerritoryId;
 use crate::dto::stack::{UnitMoveIds, UnitMovesIds};
-use crate::ids::TerritoryId;
 use crate::power::Power;
 use crate::ruleset::Ruleset;
 use crate::territory::{Territory, TerritoryKind};
@@ -716,8 +716,8 @@ impl<'a> UnitMoves<'a> {
 mod tests {
     use super::*;
     use crate::action::error::MovementError;
+    use crate::catalog::TerritoryId;
     use crate::dto::stack::UnitStackIds;
-    use crate::ids::TerritoryId;
 
     #[test]
     fn place_rejects_land_unit_on_sea() {

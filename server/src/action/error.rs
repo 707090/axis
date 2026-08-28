@@ -1,7 +1,7 @@
 use std::fmt;
 
+use crate::catalog::{PowerId, TerritoryId, UnitId};
 use crate::dto::stack::UnitMoveIds;
-use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::territory::Territory;
 use crate::unit::Unit;
 

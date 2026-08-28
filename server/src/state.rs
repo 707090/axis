@@ -5,8 +5,8 @@ use crate::action::{
     PhaseAction, PurchaseAction, TurnPhase, attacker_combat_decision, casualties, mobilization,
     movement, purchase, resolve_combat, submerge,
 };
+use crate::catalog::TerritoryId;
 use crate::combat::{ActiveBattle, BattleSide, eligible_submerge};
-use crate::ids::TerritoryId;
 use crate::openapi_gen;
 use crate::power::Power;
 use crate::ruleset::Ruleset;
@@ -652,9 +652,9 @@ mod tests {
     use crate::action::{
         BattleKind, MovementError, NextPhaseError, PendingBattle, TurnPhase, check_battle_order,
     };
+    use crate::catalog::{PowerId, TerritoryId, UnitId};
     use crate::combat::ActiveBattle;
     use crate::dto::stack::{UnitMoveIds, UnitMovesIds, UnitStackIds, UnitStacksIds};
-    use crate::ids::{PowerId, TerritoryId, UnitId};
     use crate::power::{Alliance, Power};
     use crate::ruleset::Ruleset;
     use crate::stack::{UnitStack, UnitStacks};

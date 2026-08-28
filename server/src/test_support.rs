@@ -8,8 +8,8 @@ use crate::api_convert::{
     phase_action_select_attacker_submerge, phase_action_select_defender_casualties,
     phase_action_select_defender_submerge,
 };
+use crate::catalog::TerritoryId;
 use crate::dto::stack::{PlacedUnitStacksIds, UnitMovesIds, UnitStacksIds};
-use crate::ids::TerritoryId;
 use crate::openapi_gen;
 
 pub fn purchase(orders: UnitStacksIds) -> openapi_gen::PhaseAction {

@@ -1,7 +1,7 @@
 use super::error::MovementError;
 use crate::api_convert;
+use crate::catalog::TerritoryId;
 use crate::combat::BattleSide;
-use crate::ids::TerritoryId;
 use crate::power::Power;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitMove, UnitMoves};

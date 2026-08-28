@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::ops::{Add, Deref, DerefMut};
 
-use crate::ids::{PowerId, TerritoryId, UnitId};
+use crate::catalog::{PowerId, TerritoryId, UnitId};
 use crate::stack::StackError;
 
 #[derive(

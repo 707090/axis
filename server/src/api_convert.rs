@@ -7,12 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::Session;
 use crate::action::{BattleKind, PendingBattle, TurnPhase};
+use crate::catalog::{PowerId, TerritoryId, UnitId};
 use crate::combat::{ActiveBattle, CombatHits};
 use crate::dto::stack::{
     AircraftStackIds, CarrierStackIds, GenericStackIds, PlacedUnitStacksIds, UnitMoveIds,
     UnitMovesIds, UnitStackIds, UnitStacksIds,
 };
-use crate::ids::{PowerId, TerritoryId, UnitId};
 use crate::openapi_gen;
 use crate::ruleset::{Ruleset, ValidateError};
 use crate::stack::{MAX_UNIT_MOVE_PATH_LEN, PlacedUnitStacks, UnitMove, UnitStacks};
