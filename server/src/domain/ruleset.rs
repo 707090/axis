@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use super::board::Board;
+use super::board::BoardTopology;
 use super::catalog::Catalogs;
 use crate::catalog::{PowerId, TerritoryId, UnitId};
 use crate::openapi_gen;
@@ -185,7 +185,7 @@ pub use crate::openapi_gen::BoardGeometry;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ruleset {
     pub name: String,
-    pub board: Board,
+    pub board: BoardTopology,
     pub setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
     pub geometry: Option<BoardGeometry>,
 }

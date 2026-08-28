@@ -7,7 +7,7 @@ pub mod session;
 pub mod stack;
 pub mod state;
 
-pub use board::Board;
+pub use board::BoardTopology;
 pub use catalog::{
     AllianceDef, AllianceId, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef,
     UnitId,

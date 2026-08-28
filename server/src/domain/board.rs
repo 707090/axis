@@ -5,12 +5,12 @@ use super::ruleset::ValidateError;
 
 /// Adjacency-only board topology. Territory catalog data lives in [`Catalogs`](super::catalog::Catalogs).
 #[derive(Clone, Debug, PartialEq, Default)]
-pub struct Board {
+pub struct BoardTopology {
     adjacency: Vec<Vec<TerritoryId>>,
     // TODO: canal / strait movement restrictions as their own field (Suez, Panama, Gibraltar, etc.).
 }
 
-impl Board {
+impl BoardTopology {
     pub fn new<E, A, B>(territory_count: usize, edges: E) -> Self
     where
         E: IntoIterator<Item = (A, B)>,

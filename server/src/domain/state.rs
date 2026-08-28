@@ -149,7 +149,9 @@ impl<'a> GameState<'a> {
 
         self.phase = match action {
             PhaseAction::Purchase(action) => self.attempt_purchase(action)?,
-            PhaseAction::CombatMove(movement) => self.attempt_combat_move(ruleset, movement)?,
+            PhaseAction::CombatMove(movement) => {
+                self.attempt_combat_move(&ruleset.board, movement)?
+            }
             PhaseAction::ResolveCombat(territory) => self.attempt_resolve_combat(territory)?,
             PhaseAction::SelectAaaCasualties(casualties) => {
                 self.attempt_aaa_casualties(&casualties)?
@@ -170,10 +172,10 @@ impl<'a> GameState<'a> {
                 self.attempt_defender_casualties(&casualties)?
             }
             PhaseAction::AttackerCombatDecision { casualties, order } => {
-                self.attempt_attacker_combat_decision(ruleset, &casualties, order)?
+                self.attempt_attacker_combat_decision(&ruleset.board, &casualties, order)?
             }
             PhaseAction::NoncombatMove(movement) => {
-                self.attempt_noncombat_move(ruleset, movement)?
+                self.attempt_noncombat_move(&ruleset.board, movement)?
             }
             PhaseAction::Mobilization(action) => self.attempt_mobilization(action)?,
         };
@@ -210,10 +212,10 @@ impl<'a> GameState<'a> {
 
     fn attempt_combat_move(
         &mut self,
-        ruleset: &Ruleset,
+        board: &crate::board::BoardTopology,
         movement: UnitMoves<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        movement::apply_combat_move(self, ruleset, &movement)?;
+        movement::apply_combat_move(self, board, &movement)?;
         if self.pending_battles().is_empty() {
             Ok(TurnPhase::NoncombatMove)
         } else {
@@ -223,10 +225,10 @@ impl<'a> GameState<'a> {
 
     fn attempt_noncombat_move(
         &mut self,
-        ruleset: &Ruleset,
+        board: &crate::board::BoardTopology,
         movement: UnitMoves<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        movement::apply_noncombat_move(self, ruleset, &movement)?;
+        movement::apply_noncombat_move(self, board, &movement)?;
         Ok(TurnPhase::Mobilization)
     }
 
@@ -288,11 +290,11 @@ impl<'a> GameState<'a> {
 
     fn attempt_attacker_combat_decision(
         &mut self,
-        ruleset: &Ruleset,
+        board: &crate::board::BoardTopology,
         casualties: &[UnitStack<'a>],
         order: AttackOrder<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        attacker_combat_decision::apply(self, ruleset, casualties, order)?;
+        attacker_combat_decision::apply(self, board, casualties, order)?;
 
         let battle = self
             .active_battle

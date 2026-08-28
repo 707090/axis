@@ -1,7 +1,7 @@
+use crate::board::BoardTopology;
 use crate::catalog::TerritoryDef;
 use crate::catalog::TerritoryId;
 use crate::combat::BattleSide;
-use crate::ruleset::Ruleset;
 use crate::stack::{UnitStack, UnitStacks};
 use crate::state::GameState;
 use crate::territory::{TerritoryKind, TerritoryTrait};
@@ -18,7 +18,7 @@ pub enum AttackOrder<'a> {
 /// Validate attacker casualties against defender hits, and retreat destination if retreating.
 pub fn validate(
     state: &GameState<'_>,
-    ruleset: &Ruleset,
+    board: &BoardTopology,
     casualties: &[UnitStack<'_>],
     order: AttackOrder<'_>,
 ) -> Result<(), NextPhaseError> {
@@ -31,7 +31,7 @@ pub fn validate(
 
     if let AttackOrder::Retreat(destination) = order {
         let territory = battle.territory.id;
-        validate_retreat(state, ruleset, territory, destination)?;
+        validate_retreat(state, board, territory, destination)?;
     }
     Ok(())
 }
@@ -39,11 +39,11 @@ pub fn validate(
 // TODO: Actually validating the destination for retreat requires knowing the paths of the units that attacked. Retreat is only possible to one of the territories in which one of the land or sea stacks attack from.
 fn validate_retreat(
     state: &GameState<'_>,
-    ruleset: &Ruleset,
+    board: &BoardTopology,
     territory: TerritoryId,
     destination: TerritoryDef<'_>,
 ) -> Result<(), NextPhaseError> {
-    if !ruleset.board.neighbors(territory).contains(&destination.id) {
+    if !board.neighbors(territory).contains(&destination.id) {
         return Err(NextPhaseError::InvalidRetreat(destination.id));
     }
 
@@ -58,11 +58,11 @@ fn validate_retreat(
 /// Validate and apply attacker casualties for the decision step.
 pub fn apply<'a>(
     state: &mut GameState<'a>,
-    ruleset: &Ruleset,
+    board: &BoardTopology,
     casualties: &[UnitStack<'a>],
     order: AttackOrder<'_>,
 ) -> Result<(), NextPhaseError> {
-    validate(state, ruleset, casualties, order)?;
+    validate(state, board, casualties, order)?;
     casualties::remove_casualties(state, casualties, true)
 }
 

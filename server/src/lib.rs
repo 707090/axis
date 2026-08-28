@@ -18,7 +18,7 @@ pub use api_convert::{
     unit_stacks_from_wire, unit_stacks_single, validate_wire_move, validate_wire_moves,
     wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new,
 };
-pub use board::Board;
+pub use board::BoardTopology;
 pub use catalog::{
     AllianceDef, AllianceId, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef,
     UnitId,

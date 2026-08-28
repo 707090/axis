@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use super::board::Board;
+use super::board::BoardTopology;
 use super::catalog::Catalogs;
 use super::ruleset::{Ruleset, ValidateError};
 use crate::catalog::TerritoryId;
@@ -160,7 +160,7 @@ impl LoadedRuleset {
             .map(|(a, b)| (a.into(), b.into()))
             .collect();
         let mut errors = Vec::new();
-        errors.extend(Board::validate_edges(territories.len(), &edges));
+        errors.extend(BoardTopology::validate_edges(territories.len(), &edges));
 
         let catalogs = match Catalogs::from_parts(alliances, powers, units, territories) {
             Ok(catalogs) => catalogs,
@@ -182,7 +182,7 @@ impl LoadedRuleset {
 
         let ruleset = Ruleset {
             name: name.into(),
-            board: Board::new(catalogs.territories.len(), edges),
+            board: BoardTopology::new(catalogs.territories.len(), edges),
             setup,
             geometry: None,
         };

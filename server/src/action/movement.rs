@@ -1,7 +1,7 @@
 use super::error::MovementError;
+use crate::board::BoardTopology;
 use crate::catalog::{PowerDef, TerritoryDef, UnitDef};
 use crate::combat::BattleSide;
-use crate::ruleset::Ruleset;
 use crate::stack::{UnitMove, UnitMoves};
 use crate::state::GameState;
 use crate::territory::TerritoryKind;
@@ -21,13 +21,13 @@ pub fn check_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), Movemen
 }
 
 pub fn check_path_adjacency(
-    ruleset: &Ruleset,
+    board: &BoardTopology,
     unit_move: &UnitMove<'_>,
 ) -> Result<(), MovementError> {
     for window in unit_move.path().windows(2) {
         let from = window[0].id;
         let to = window[1].id;
-        if !ruleset.board.neighbors(from).contains(&to) {
+        if !board.neighbors(from).contains(&to) {
             return Err(MovementError::NotAdjacent { from, to });
         }
     }
@@ -179,12 +179,12 @@ pub fn check_combat_destination(
 /// Validates movement paths (domain, adjacency, movement limit). Does not mutate.
 pub fn validate(
     _state: &GameState<'_>,
-    ruleset: &Ruleset,
+    board: &BoardTopology,
     movement: &UnitMoves<'_>,
 ) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         check_unit_domain_on_path(unit_move)?;
-        check_path_adjacency(ruleset, unit_move)?;
+        check_path_adjacency(board, unit_move)?;
         check_movement_limit(unit_move)?;
     }
     Ok(())
@@ -212,11 +212,11 @@ pub fn apply_relocation<'a>(
 /// Validate combat-move paths (shared checks plus passability and destination rules).
 pub fn validate_combat_move(
     state: &GameState<'_>,
-    ruleset: &Ruleset,
+    board: &BoardTopology,
     movement: &UnitMoves<'_>,
 ) -> Result<(), super::error::NextPhaseError> {
     // TODO: AAA guns are not allowed to move in combat move, only noncombat.
-    validate(state, ruleset, movement)?;
+    validate(state, board, movement)?;
     for unit_move in &movement.moves {
         check_path_passable(state, unit_move, true)?;
         check_combat_destination(state, unit_move)?;
@@ -226,20 +226,20 @@ pub fn validate_combat_move(
 
 pub fn apply_combat_move<'a>(
     state: &mut GameState<'a>,
-    ruleset: &Ruleset,
+    board: &BoardTopology,
     movement: &UnitMoves<'a>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate_combat_move(state, ruleset, movement)?;
+    validate_combat_move(state, board, movement)?;
     apply_relocation(state, movement)
 }
 
 /// Validate noncombat-move paths (shared checks plus full-path passability).
 pub fn validate_noncombat_move(
     state: &GameState<'_>,
-    ruleset: &Ruleset,
+    board: &BoardTopology,
     movement: &UnitMoves<'_>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate(state, ruleset, movement)?;
+    validate(state, board, movement)?;
     for unit_move in &movement.moves {
         check_path_passable(state, unit_move, false)?;
     }
@@ -248,9 +248,9 @@ pub fn validate_noncombat_move(
 
 pub fn apply_noncombat_move<'a>(
     state: &mut GameState<'a>,
-    ruleset: &Ruleset,
+    board: &BoardTopology,
     movement: &UnitMoves<'a>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate_noncombat_move(state, ruleset, movement)?;
+    validate_noncombat_move(state, board, movement)?;
     apply_relocation(state, movement)
 }
