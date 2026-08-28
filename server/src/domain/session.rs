@@ -1,7 +1,7 @@
+use super::ruleset::Ruleset;
+use super::state::GameState;
 use crate::action::{NextPhaseError, PhaseAction};
 use crate::openapi_gen;
-use crate::ruleset::Ruleset;
-use crate::state::GameState;
 
 /// Live match bound to a borrowed ruleset: board state plus an append-only action log.
 ///

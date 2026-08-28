@@ -1,16 +1,13 @@
 pub mod action;
 pub mod api_convert;
-pub mod combat;
+pub mod domain;
 pub mod dto;
-pub mod game;
 pub mod openapi_gen;
 pub mod random;
-pub mod stack;
-pub mod state;
 pub mod test_support;
 
-pub use dto::ruleset;
-pub use dto::{board, catalog, power, territory, unit};
+pub use domain::{board, catalog, combat, ruleset, session, stack, state};
+pub use dto::{power, territory, unit};
 
 pub use action::{
     AttackOrder, BattleKind, MobilizationAction, MovementError, NextPhaseError, PendingBattle,
@@ -23,10 +20,10 @@ pub use api_convert::{
 pub use board::Board;
 pub use catalog::{AllianceId, PowerId, TerritoryId, UnitId};
 pub use combat::{ActiveBattle, CombatHits};
-pub use game::Session;
 pub use openapi_gen::{BoardGeometry, MobilizationActionPlacements, RulesetFile, SetupPlacement};
 pub use power::{Alliance, Power};
 pub use ruleset::{CatalogKind, Ruleset, RulesetLoadError, ValidateError};
+pub use session::Session;
 pub use stack::{
     AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, StackError, UnitMove, UnitMoves,
     UnitStack, UnitStacks,

@@ -1,8 +1,6 @@
-//! Ruleset catalogs and wire-format helpers.
+//! OpenAPI wire catalog types and convenience impls.
 
-pub mod board;
 pub mod catalog;
-pub mod ruleset;
 
 pub mod power {
     pub use crate::openapi_gen::{Alliance, Power};
@@ -24,12 +22,7 @@ pub mod unit {
     };
 }
 
-pub use board::Board;
-pub use catalog::{AllianceId, PowerId, TerritoryId, UnitId};
+pub use catalog::{ability_carrier, ability_named, ability_transport, unit_has_ability};
 pub use power::{Alliance, Power};
-pub use ruleset::{CatalogKind, Ruleset, RulesetLoadError, ValidateError};
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
-pub use unit::{
-    CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityName, UnitDomain, ability_carrier,
-    ability_named, ability_transport, unit_has_ability,
-};
+pub use unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityName, UnitDomain};
