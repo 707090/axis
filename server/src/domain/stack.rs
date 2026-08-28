@@ -3,8 +3,7 @@ use std::fmt;
 use std::ops::{Add, Deref, DerefMut, Sub};
 
 use crate::action::error::{MovementError, NextPhaseError};
-use crate::catalog::TerritoryId;
-use crate::catalog::{PowerDef, TerritoryDef, UnitDef};
+use crate::catalog::{Catalogs, PowerDef, TerritoryDef, UnitDef};
 use crate::territory::TerritoryKind;
 use crate::unit::{UnitAbilityName, UnitDomain};
 
@@ -503,10 +502,13 @@ impl<'a> From<Vec<UnitStack<'a>>> for UnitStacks<'a> {
 
 /// Units grouped by the territory they occupy or will be placed on.
 ///
+/// Keys are [`TerritoryDef`]; [`TerritoryDef`] implements [`Borrow`]`<`[`TerritoryId`]`>`,
+/// so the deref'd [`BTreeMap`] supports `get` / `get_mut` / `remove` with `&TerritoryId`.
+///
 /// Empty [`UnitStacks`] are dropped on insertion.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PlacedUnitStacks<'a> {
-    inner: BTreeMap<TerritoryId, UnitStacks<'a>>,
+    inner: BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>,
 }
 
 impl<'a> PlacedUnitStacks<'a> {
@@ -514,7 +516,7 @@ impl<'a> PlacedUnitStacks<'a> {
         Self::default()
     }
 
-    pub fn from_map(stacks: BTreeMap<TerritoryId, UnitStacks<'a>>) -> Self {
+    pub fn from_map(stacks: BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>) -> Self {
         Self {
             inner: stacks
                 .into_iter()
@@ -531,17 +533,34 @@ impl<'a> PlacedUnitStacks<'a> {
         self.inner.len()
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (TerritoryId, &UnitStacks<'a>)> {
+    pub fn iter(&self) -> impl Iterator<Item = (TerritoryDef<'a>, &UnitStacks<'a>)> {
         self.inner
             .iter()
             .map(|(territory, stacks)| (*territory, stacks))
     }
 
+    pub fn insert_by_id(
+        &mut self,
+        catalogs: &'a Catalogs,
+        id: crate::catalog::TerritoryId,
+        stacks: UnitStacks<'a>,
+    ) {
+        self.inner.insert(catalogs.territory_at(id), stacks);
+    }
+
+    pub fn or_default_stacks(&mut self, territory: TerritoryDef<'a>) -> &mut UnitStacks<'a> {
+        self.inner.entry(territory).or_default()
+    }
+
     /// Merge `stack` into `territory` with no placement-rule checks.
-    pub fn merge(&mut self, territory: TerritoryId, stack: UnitStack<'a>) {
+    pub fn merge(&mut self, territory: TerritoryDef<'a>, stack: UnitStack<'a>) {
         self.inner.entry(territory).or_default().merge(stack);
-        if self.inner.get(&territory).is_some_and(UnitStacks::is_empty) {
-            self.inner.remove(&territory);
+        if self
+            .inner
+            .get(&territory.id)
+            .is_some_and(UnitStacks::is_empty)
+        {
+            self.inner.remove(&territory.id);
         }
     }
 
@@ -551,7 +570,7 @@ impl<'a> PlacedUnitStacks<'a> {
     /// units on land) may only be placed when that controller is the stack's power.
     pub fn place(
         &mut self,
-        territory: crate::catalog::TerritoryDef<'a>,
+        territory: TerritoryDef<'a>,
         territory_owner: Option<PowerDef<'a>>,
         stack: UnitStack<'a>,
     ) -> Result<(), NextPhaseError> {
@@ -564,7 +583,7 @@ impl<'a> PlacedUnitStacks<'a> {
             });
         }
         let territory_owned_by_stack = territory_owner
-            .map(|power| power.id == stack.power().id)
+            .map(|power| power == stack.power())
             .unwrap_or(false);
         match unit.domain {
             UnitDomain::Land => {
@@ -579,13 +598,13 @@ impl<'a> PlacedUnitStacks<'a> {
             }
             UnitDomain::Sea => {}
         }
-        self.merge(territory_id, stack);
+        self.merge(territory, stack);
         Ok(())
     }
 }
 
 impl<'a> Deref for PlacedUnitStacks<'a> {
-    type Target = BTreeMap<TerritoryId, UnitStacks<'a>>;
+    type Target = BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>;
 
     fn deref(&self) -> &Self::Target {
         &self.inner
@@ -599,8 +618,8 @@ impl<'a> DerefMut for PlacedUnitStacks<'a> {
 }
 
 impl<'a> IntoIterator for PlacedUnitStacks<'a> {
-    type Item = (TerritoryId, UnitStacks<'a>);
-    type IntoIter = std::collections::btree_map::IntoIter<TerritoryId, UnitStacks<'a>>;
+    type Item = (TerritoryDef<'a>, UnitStacks<'a>);
+    type IntoIter = std::collections::btree_map::IntoIter<TerritoryDef<'a>, UnitStacks<'a>>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.inner.into_iter()
@@ -608,16 +627,16 @@ impl<'a> IntoIterator for PlacedUnitStacks<'a> {
 }
 
 impl<'a, 'b> IntoIterator for &'b PlacedUnitStacks<'a> {
-    type Item = (&'b TerritoryId, &'b UnitStacks<'a>);
-    type IntoIter = std::collections::btree_map::Iter<'b, TerritoryId, UnitStacks<'a>>;
+    type Item = (&'b TerritoryDef<'a>, &'b UnitStacks<'a>);
+    type IntoIter = std::collections::btree_map::Iter<'b, TerritoryDef<'a>, UnitStacks<'a>>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.inner.iter()
     }
 }
 
-impl<'a> From<BTreeMap<TerritoryId, UnitStacks<'a>>> for PlacedUnitStacks<'a> {
-    fn from(stacks: BTreeMap<TerritoryId, UnitStacks<'a>>) -> Self {
+impl<'a> From<BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>> for PlacedUnitStacks<'a> {
+    fn from(stacks: BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>) -> Self {
         Self::from_map(stacks)
     }
 }
@@ -742,7 +761,7 @@ mod tests {
         );
         placed.place(eastland, Some(red), infantry).unwrap();
         assert_eq!(placed.len(), 1);
-        assert_eq!(placed[&TerritoryId::new(0)][0].count(), 2);
+        assert_eq!(placed.get(&TerritoryId::new(0)).unwrap()[0].count(), 2);
     }
 
     #[test]

@@ -1,5 +1,8 @@
+use std::borrow::Borrow;
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::hash::{Hash, Hasher};
 
 use crate::openapi_gen;
 use crate::power::{Alliance, Power};
@@ -71,13 +74,45 @@ int_id!(PowerId);
 int_id!(UnitId);
 int_id!(TerritoryId);
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub struct AllianceDef<'a> {
     pub id: AllianceId,
     pub name: &'a str,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+impl<'a> PartialEq for AllianceDef<'a> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl<'a> Eq for AllianceDef<'a> {}
+
+impl<'a> PartialOrd for AllianceDef<'a> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<'a> Ord for AllianceDef<'a> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.id.cmp(&other.id)
+    }
+}
+
+impl<'a> Hash for AllianceDef<'a> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.id.hash(state);
+    }
+}
+
+impl<'a> Borrow<AllianceId> for AllianceDef<'a> {
+    fn borrow(&self) -> &AllianceId {
+        &self.id
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct PowerDef<'a> {
     pub id: PowerId,
     pub name: &'a str,
@@ -85,7 +120,39 @@ pub struct PowerDef<'a> {
     pub starting_ipc: u16,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+impl<'a> PartialEq for PowerDef<'a> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl<'a> Eq for PowerDef<'a> {}
+
+impl<'a> PartialOrd for PowerDef<'a> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<'a> Ord for PowerDef<'a> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.id.cmp(&other.id)
+    }
+}
+
+impl<'a> Hash for PowerDef<'a> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.id.hash(state);
+    }
+}
+
+impl<'a> Borrow<PowerId> for PowerDef<'a> {
+    fn borrow(&self) -> &PowerId {
+        &self.id
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct UnitDef<'a> {
     pub id: UnitId,
     pub name: &'a str,
@@ -120,7 +187,39 @@ impl<'a> UnitDef<'a> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+impl<'a> PartialEq for UnitDef<'a> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl<'a> Eq for UnitDef<'a> {}
+
+impl<'a> PartialOrd for UnitDef<'a> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<'a> Ord for UnitDef<'a> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.id.cmp(&other.id)
+    }
+}
+
+impl<'a> Hash for UnitDef<'a> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.id.hash(state);
+    }
+}
+
+impl<'a> Borrow<UnitId> for UnitDef<'a> {
+    fn borrow(&self) -> &UnitId {
+        &self.id
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct TerritoryDef<'a> {
     pub id: TerritoryId,
     pub name: &'a str,
@@ -164,6 +263,38 @@ impl<'a> TerritoryDef<'a> {
                 wire: territory,
             },
         }
+    }
+}
+
+impl<'a> PartialEq for TerritoryDef<'a> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl<'a> Eq for TerritoryDef<'a> {}
+
+impl<'a> PartialOrd for TerritoryDef<'a> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<'a> Ord for TerritoryDef<'a> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.id.cmp(&other.id)
+    }
+}
+
+impl<'a> Hash for TerritoryDef<'a> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.id.hash(state);
+    }
+}
+
+impl<'a> Borrow<TerritoryId> for TerritoryDef<'a> {
+    fn borrow(&self) -> &TerritoryId {
+        &self.id
     }
 }
 
@@ -436,10 +567,10 @@ impl Catalogs {
     ) -> Result<PlacedUnitStacks<'a>, ValidateError> {
         let mut placed = PlacedUnitStacks::new();
         for (territory_id, stacks) in placements {
-            let _ = self.territory(*territory_id)?;
+            let territory = self.territory_at(*territory_id);
             let stacks = self.resolve_stacks(stacks)?;
             for stack in stacks {
-                placed.merge(*territory_id, stack);
+                placed.merge(territory, stack);
             }
         }
         Ok(placed)
@@ -453,7 +584,7 @@ impl Catalogs {
         crate::api_convert::mobilization_placements_to_openapi(
             &placed
                 .iter()
-                .map(|(territory, stacks)| (territory, self.stacks_ids(stacks)))
+                .map(|(territory, stacks)| (territory.id, self.stacks_ids(stacks)))
                 .collect(),
         )
     }

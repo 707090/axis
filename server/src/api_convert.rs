@@ -102,7 +102,7 @@ fn placed_stacks_to_game_state(
     let mut additional_properties = BTreeMap::new();
     for (territory, unit_stacks) in stacks.iter() {
         additional_properties.insert(
-            territory.get().to_string(),
+            territory.id.get().to_string(),
             Box::new(borrowed_unit_stacks_to_openapi(catalogs, unit_stacks)),
         );
     }

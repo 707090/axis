@@ -82,7 +82,7 @@ pub fn begin_next_round(state: &mut GameState<'_>) -> Result<(), NextPhaseError>
 pub fn retreat_attackers<'a>(
     state: &mut GameState<'a>,
     territory: TerritoryId,
-    destination: TerritoryId,
+    destination: TerritoryDef<'a>,
 ) -> Result<(), NextPhaseError> {
     let mut to_move = UnitStacks::new();
     for stack in state.stacks_in_side(territory, BattleSide::Attacker, state.current_power) {

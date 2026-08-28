@@ -205,9 +205,11 @@ pub fn apply_relocation<'a>(
 ) -> Result<(), super::error::NextPhaseError> {
     for unit_move in &movement.moves {
         let origin = unit_move.origin().id;
-        let destination = unit_move.destination().id;
         state.take_generic_stack(origin, &unit_move.stack)?;
-        state.add_stack(destination, unit_move.stack.clone().with_moved(true));
+        state.add_stack(
+            unit_move.destination(),
+            unit_move.stack.clone().with_moved(true),
+        );
     }
     Ok(())
 }

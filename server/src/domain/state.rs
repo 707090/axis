@@ -62,12 +62,13 @@ impl<'a> GameState<'a> {
             .collect();
 
         let mut stacks = PlacedUnitStacks::new();
-        for (territory, territory_stacks) in &ruleset.setup {
+        for (territory_id, territory_stacks) in &ruleset.setup {
+            let territory = catalogs.territory_at(*territory_id);
             let resolved = catalogs
                 .resolve_stacks(territory_stacks)
                 .expect("validated setup");
             for stack in resolved {
-                stacks.merge(*territory, stack);
+                stacks.merge(territory, stack);
             }
         }
 
@@ -110,11 +111,11 @@ impl<'a> GameState<'a> {
     /// Contested territories for the current power, derived from live stacks.
     pub fn pending_battles(&self) -> Vec<PendingBattle> {
         let mut battles = Vec::new();
-        for &territory in self.stacks.keys() {
-            if !self.is_contested(territory) {
+        for (territory, _) in self.stacks.iter() {
+            if !self.is_contested(territory.id) {
                 continue;
             }
-            battles.push(PendingBattle::new(territory, BattleKind::Regular));
+            battles.push(PendingBattle::new(territory.id, BattleKind::Regular));
         }
         battles
     }
@@ -339,7 +340,7 @@ impl<'a> GameState<'a> {
                 attacker_combat_decision::begin_next_round(self)?;
                 self.enter_start_of_round(catalogs, ruleset)
             }
-            AttackOrder::Retreat(destination) => self.end_battle(Some(destination.id)),
+            AttackOrder::Retreat(destination) => self.end_battle(Some(destination)),
         }
     }
 
@@ -499,12 +500,16 @@ impl<'a> GameState<'a> {
         }
     }
 
-    fn end_battle(&mut self, retreat_to: Option<TerritoryId>) -> Result<TurnPhase, NextPhaseError> {
+    fn end_battle(
+        &mut self,
+        retreat_to: Option<crate::catalog::TerritoryDef<'a>>,
+    ) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .take()
             .ok_or(NextPhaseError::NoActiveBattle)?;
-        let territory_id = battle.territory.id;
+        let territory = battle.territory;
+        let territory_id = territory.id;
         let submerged = battle.submerged;
 
         if let Some(destination) = retreat_to {
@@ -523,7 +528,7 @@ impl<'a> GameState<'a> {
             }
         }
 
-        submerge::restore_submerged(self, territory_id, submerged)?;
+        submerge::restore_submerged(self, territory, submerged)?;
 
         if self.pending_battles().is_empty() {
             Ok(TurnPhase::NoncombatMove)
@@ -583,7 +588,11 @@ impl<'a> GameState<'a> {
         Ok(())
     }
 
-    pub(crate) fn add_stack(&mut self, destination: TerritoryId, stack: UnitStack<'a>) {
+    pub(crate) fn add_stack(
+        &mut self,
+        destination: crate::catalog::TerritoryDef<'a>,
+        stack: UnitStack<'a>,
+    ) {
         self.stacks.merge(destination, stack);
     }
 
@@ -1054,7 +1063,8 @@ mod tests {
         let home_a = TerritoryId::new(HOME_A);
 
         // Simulate: 2 attacked and retreated (moved), 1 never left (unmoved).
-        state.stacks.insert(
+        state.stacks.insert_by_id(
+            catalogs,
             home_a,
             UnitStacks::from_vec(vec![
                 UnitStack::new(red, infantry, 1),
@@ -1107,7 +1117,8 @@ mod tests {
         );
 
         // Restore a moved/unmoved split and finish the turn to merge-up.
-        state.stacks.insert(
+        state.stacks.insert_by_id(
+            catalogs,
             home_a,
             UnitStacks::from_vec(vec![
                 UnitStack::new(red, infantry, 1),

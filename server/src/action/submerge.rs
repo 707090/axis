@@ -1,4 +1,4 @@
-use crate::catalog::TerritoryId;
+use crate::catalog::{TerritoryDef, TerritoryId};
 use crate::combat::{BattleSide, eligible_submerge};
 use crate::stack::{UnitStack, UnitStacks};
 use crate::state::GameState;
@@ -76,10 +76,10 @@ fn move_stack_to_submerged<'a>(
 /// Return submerged stacks to the battle territory (e.g. when the battle ends).
 pub fn restore_submerged<'a>(
     state: &mut GameState<'a>,
-    territory: TerritoryId,
+    territory: TerritoryDef<'a>,
     submerged: UnitStacks<'a>,
 ) -> Result<(), NextPhaseError> {
-    let stacks = state.stacks.entry(territory).or_default();
+    let stacks = state.stacks.or_default_stacks(territory);
     for stack in submerged {
         stacks.merge(stack);
     }

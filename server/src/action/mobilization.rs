@@ -3,7 +3,7 @@ use crate::ruleset::Ruleset;
 use crate::stack::{PlacedUnitStacks, UnitStacks};
 use crate::state::GameState;
 
-use super::error::{NextPhaseError, resolve_catalog_err};
+use super::error::NextPhaseError;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MobilizationAction<'a> {
@@ -23,16 +23,12 @@ impl<'a> MobilizationAction<'a> {
 /// purchases remain unplaced.
 fn take_placements<'a>(
     state: &GameState<'a>,
-    catalogs: &'a Catalogs,
     action: &MobilizationAction<'a>,
 ) -> Result<PlacedUnitStacks<'a>, NextPhaseError> {
     let mut remaining = state.pending_purchases.clone();
     let mut placed = PlacedUnitStacks::new();
-    for (territory_id, stacks) in action.placements.iter() {
-        let territory = catalogs
-            .territory(territory_id)
-            .map_err(resolve_catalog_err)?;
-        let owner = state.owner(territory_id);
+    for (territory, stacks) in action.placements.iter() {
+        let owner = state.owner(territory.id);
         for stack in stacks.iter() {
             let taken = remaining
                 .take(stack)
@@ -49,10 +45,10 @@ fn take_placements<'a>(
 /// Validates placements against pending purchases and ownership/domain rules.
 pub fn validate<'a>(
     state: &GameState<'a>,
-    catalogs: &Catalogs,
+    _catalogs: &Catalogs,
     action: &MobilizationAction<'a>,
 ) -> Result<(), NextPhaseError> {
-    take_placements(state, catalogs, action)?;
+    take_placements(state, action)?;
     Ok(())
 }
 
@@ -63,10 +59,10 @@ pub fn apply<'a>(
     _ruleset: &Ruleset,
     action: MobilizationAction<'a>,
 ) -> Result<(), NextPhaseError> {
-    let placements = take_placements(state, catalogs, &action)?;
-    for (territory_id, stacks) in placements {
+    let placements = take_placements(state, &action)?;
+    for (territory, stacks) in placements {
         for stack in stacks {
-            state.add_stack(territory_id, stack);
+            state.add_stack(territory, stack);
         }
     }
     state.collect_income(catalogs);
