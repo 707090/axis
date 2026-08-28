@@ -147,42 +147,37 @@ impl<'a> GameState<'a> {
 
         self.phase = match action {
             PhaseAction::Purchase(action) => self.attempt_purchase(action)?,
-            PhaseAction::CombatMove(movement) => {
-                self.attempt_combat_move(catalogs, ruleset, movement)?
-            }
-            PhaseAction::ResolveCombat(territory) => {
-                self.attempt_resolve_combat(catalogs, ruleset, territory)?
-            }
+            PhaseAction::CombatMove(movement) => self.attempt_combat_move(ruleset, movement)?,
+            PhaseAction::ResolveCombat(territory) => self.attempt_resolve_combat(territory)?,
             PhaseAction::SelectAaaCasualties(casualties) => {
-                self.attempt_aaa_casualties(catalogs, ruleset, &casualties)?
+                self.attempt_aaa_casualties(&casualties)?
             }
             PhaseAction::SelectAttackerSubmerge(selection) => {
-                self.attempt_submerge(catalogs, ruleset, &selection, BattleSide::Attacker)?
+                self.attempt_submerge(&selection, BattleSide::Attacker)?
             }
             PhaseAction::SelectDefenderSubmerge(selection) => {
-                self.attempt_submerge(catalogs, ruleset, &selection, BattleSide::Defender)?
+                self.attempt_submerge(&selection, BattleSide::Defender)?
             }
             PhaseAction::SelectDefenderFirstStrikeCasualties(casualties) => {
-                self.attempt_defender_first_strike_casualties(catalogs, ruleset, &casualties)?
+                self.attempt_defender_first_strike_casualties(&casualties)?
             }
             PhaseAction::SelectAttackerFirstStrikeCasualties(casualties) => {
-                self.attempt_attacker_first_strike_casualties(catalogs, ruleset, &casualties)?
+                self.attempt_attacker_first_strike_casualties(&casualties)?
             }
             PhaseAction::SelectDefenderCasualties(casualties) => {
                 self.attempt_defender_casualties(&casualties)?
             }
             PhaseAction::AttackerCombatDecision { casualties, order } => {
-                self.attempt_attacker_combat_decision(catalogs, ruleset, &casualties, order)?
+                self.attempt_attacker_combat_decision(ruleset, &casualties, order)?
             }
             PhaseAction::NoncombatMove(movement) => {
-                self.attempt_noncombat_move(catalogs, ruleset, movement)?
+                self.attempt_noncombat_move(ruleset, movement)?
             }
-            PhaseAction::Mobilization(action) => {
-                self.attempt_mobilization(catalogs, ruleset, action)?
-            }
+            PhaseAction::Mobilization(action) => self.attempt_mobilization(action)?,
         };
 
         if leaving_mobilization {
+            self.collect_income(catalogs);
             self.merge_up_moved(self.current_power);
             self.current_power = catalogs.next_power_after(self.current_power);
         }
@@ -213,11 +208,10 @@ impl<'a> GameState<'a> {
 
     fn attempt_combat_move(
         &mut self,
-        catalogs: &Catalogs,
         ruleset: &Ruleset,
         movement: UnitMoves<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        movement::apply_combat_move(self, catalogs, ruleset, &movement)?;
+        movement::apply_combat_move(self, ruleset, &movement)?;
         if self.pending_battles().is_empty() {
             Ok(TurnPhase::NoncombatMove)
         } else {
@@ -227,70 +221,59 @@ impl<'a> GameState<'a> {
 
     fn attempt_noncombat_move(
         &mut self,
-        catalogs: &Catalogs,
         ruleset: &Ruleset,
         movement: UnitMoves<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        movement::apply_noncombat_move(self, catalogs, ruleset, &movement)?;
+        movement::apply_noncombat_move(self, ruleset, &movement)?;
         Ok(TurnPhase::Mobilization)
     }
 
     fn attempt_resolve_combat(
         &mut self,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
         territory: crate::catalog::TerritoryDef<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
         resolve_combat::apply(self, territory)?;
         if casualties::roll_aaa(self)? {
             Ok(TurnPhase::CombatAaaCasualties)
         } else {
-            self.after_aaa(catalogs, ruleset)
+            self.after_aaa()
         }
     }
 
     fn attempt_submerge(
         &mut self,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
         selection: &[UnitStack<'a>],
         side: BattleSide,
     ) -> Result<TurnPhase, NextPhaseError> {
         submerge::apply(self, selection, side)?;
         match side {
-            BattleSide::Attacker => self.after_attacker_submerge(catalogs, ruleset),
-            BattleSide::Defender => self.after_defender_submerge(catalogs, ruleset),
+            BattleSide::Attacker => self.after_attacker_submerge(),
+            BattleSide::Defender => self.after_defender_submerge(),
         }
     }
 
     fn attempt_aaa_casualties(
         &mut self,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
         casualties::apply_attacker(self, casualties)?;
-        self.after_aaa(catalogs, ruleset)
+        self.after_aaa()
     }
 
     fn attempt_defender_first_strike_casualties(
         &mut self,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
         casualties::apply_defender(self, casualties)?;
-        self.after_defender_first_strike_casualties_selected(catalogs, ruleset)
+        self.after_defender_first_strike_casualties_selected()
     }
 
     fn attempt_attacker_first_strike_casualties(
         &mut self,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
         casualties::apply_attacker(self, casualties)?;
-        self.after_attacker_first_strike_casualties_selected(catalogs, ruleset)
+        self.after_attacker_first_strike_casualties_selected()
     }
 
     fn attempt_defender_casualties(
@@ -303,7 +286,6 @@ impl<'a> GameState<'a> {
 
     fn attempt_attacker_combat_decision(
         &mut self,
-        catalogs: &Catalogs,
         ruleset: &Ruleset,
         casualties: &[UnitStack<'a>],
         order: AttackOrder<'a>,
@@ -338,7 +320,7 @@ impl<'a> GameState<'a> {
         match order {
             AttackOrder::Press => {
                 attacker_combat_decision::begin_next_round(self)?;
-                self.enter_start_of_round(catalogs, ruleset)
+                self.enter_start_of_round()
             }
             AttackOrder::Retreat(destination) => self.end_battle(Some(destination)),
         }
@@ -346,19 +328,13 @@ impl<'a> GameState<'a> {
 
     fn attempt_mobilization(
         &mut self,
-        catalogs: &'a Catalogs,
-        ruleset: &Ruleset,
         action: MobilizationAction<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        mobilization::apply(self, catalogs, ruleset, action)?;
+        mobilization::apply(self, action)?;
         Ok(TurnPhase::Purchase)
     }
 
-    fn enter_start_of_round(
-        &mut self,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn enter_start_of_round(&mut self) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .as_ref()
@@ -371,15 +347,11 @@ impl<'a> GameState<'a> {
         if !eligible.is_empty() {
             Ok(TurnPhase::CombatAttackerSubmerge)
         } else {
-            self.after_attacker_submerge(catalogs, ruleset)
+            self.after_attacker_submerge()
         }
     }
 
-    fn after_attacker_submerge(
-        &mut self,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn after_attacker_submerge(&mut self) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .as_ref()
@@ -392,15 +364,11 @@ impl<'a> GameState<'a> {
         if !eligible.is_empty() {
             Ok(TurnPhase::CombatDefenderSubmerge)
         } else {
-            self.after_defender_submerge(catalogs, ruleset)
+            self.after_defender_submerge()
         }
     }
 
-    fn after_defender_submerge(
-        &mut self,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn after_defender_submerge(&mut self) -> Result<TurnPhase, NextPhaseError> {
         casualties::roll_and_store_hits(self, with_ability(UnitAbilityName::FirstStrike))?;
         let battle = self
             .active_battle
@@ -409,15 +377,11 @@ impl<'a> GameState<'a> {
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderFirstStrikeCasualties)
         } else {
-            self.after_defender_first_strike_casualties_selected(catalogs, ruleset)
+            self.after_defender_first_strike_casualties_selected()
         }
     }
 
-    fn after_aaa(
-        &mut self,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn after_aaa(&mut self) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .as_ref()
@@ -441,13 +405,11 @@ impl<'a> GameState<'a> {
         if !attackers_left || !defenders_left {
             return self.end_battle(None);
         }
-        self.enter_start_of_round(catalogs, ruleset)
+        self.enter_start_of_round()
     }
 
     fn after_defender_first_strike_casualties_selected(
         &mut self,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
@@ -456,14 +418,12 @@ impl<'a> GameState<'a> {
         if !battle.defender_hits.is_empty() {
             Ok(TurnPhase::CombatAttackerFirstStrikeCasualties)
         } else {
-            self.after_attacker_first_strike_casualties_selected(catalogs, ruleset)
+            self.after_attacker_first_strike_casualties_selected()
         }
     }
 
     fn after_attacker_first_strike_casualties_selected(
         &mut self,
-        catalogs: &Catalogs,
-        ruleset: &Ruleset,
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
@@ -1198,15 +1158,16 @@ mod tests {
             )
             .unwrap_err();
         let NextPhaseError::MovementError(MovementError::ExceedsMovement {
-            unit_move,
+            unit,
+            hops,
             movement_limit,
         }) = err
         else {
             panic!("expected exceeds movement");
         };
-        assert_eq!(unit_move.path, vec![0u16, 1u16, 2u16]);
+        assert_eq!(unit, UnitId::new(INFANTRY));
+        assert_eq!(hops, 2);
         assert_eq!(movement_limit, 1);
-        assert_eq!(crate::api_convert::wire_stack_count(&unit_move.stack), 1);
     }
 
     #[test]

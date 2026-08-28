@@ -1,8 +1,6 @@
 use std::fmt;
 
-use crate::api_convert::wire_stack_unit;
 use crate::catalog::{PowerId, TerritoryId, UnitId};
-use crate::openapi_gen;
 use crate::territory::Territory;
 use crate::unit::Unit;
 
@@ -23,7 +21,8 @@ pub enum MovementError {
     HostileSurfaceWarships(TerritoryId),
     InvalidCombatDestination(TerritoryId),
     ExceedsMovement {
-        unit_move: openapi_gen::UnitMove,
+        unit: UnitId,
+        hops: u16,
         movement_limit: u16,
     },
     NonGenericStack,
@@ -58,13 +57,12 @@ impl fmt::Display for MovementError {
                 "territory `{territory}` is not a valid combat move destination"
             ),
             Self::ExceedsMovement {
-                unit_move,
+                unit,
+                hops,
                 movement_limit,
             } => write!(
                 f,
-                "unit `{0}` path has {1} hops but movement limit is {movement_limit}",
-                wire_stack_unit(&unit_move.stack),
-                unit_move.path.len() - 1
+                "unit `{unit}` path has {hops} hops but movement limit is {movement_limit}"
             ),
             Self::NonGenericStack => {
                 write!(f, "only generic stacks can move in this phase")

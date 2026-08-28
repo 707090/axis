@@ -379,17 +379,6 @@ pub fn validate_wire_moves(moves: &[openapi_gen::UnitMove]) -> Result<(), Conver
     Ok(())
 }
 
-pub fn move_to_wire(catalogs: &Catalogs, unit_move: &UnitMove<'_>) -> openapi_gen::UnitMove {
-    openapi_gen::UnitMove {
-        path: unit_move
-            .path()
-            .iter()
-            .map(|territory| territory.id.get())
-            .collect(),
-        stack: Box::new(catalogs.stack_to_wire(&unit_move.stack)),
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AttackOrderWire {
     Press,

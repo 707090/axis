@@ -14,7 +14,7 @@ pub use action::{
     PhaseAction, PurchaseAction, TurnPhase, check_battle_order,
 };
 pub use api_convert::{
-    move_to_wire, phase_action_from_openapi, unit_move_from_openapi, unit_moves_from_openapi,
+    phase_action_from_openapi, unit_move_from_openapi, unit_moves_from_openapi,
     unit_stacks_from_wire, unit_stacks_single, validate_wire_move, validate_wire_moves,
     wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new,
 };

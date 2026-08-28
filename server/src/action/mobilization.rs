@@ -1,5 +1,3 @@
-use crate::catalog::Catalogs;
-use crate::ruleset::Ruleset;
 use crate::stack::{PlacedUnitStacks, UnitStacks};
 use crate::state::GameState;
 
@@ -42,21 +40,9 @@ fn take_placements<'a>(
     Ok(placed)
 }
 
-/// Validates placements against pending purchases and ownership/domain rules.
-pub fn validate<'a>(
-    state: &GameState<'a>,
-    _catalogs: &Catalogs,
-    action: &MobilizationAction<'a>,
-) -> Result<(), NextPhaseError> {
-    take_placements(state, action)?;
-    Ok(())
-}
-
-/// Validate and place units, collect income, clear pending purchases.
+/// Validate and place units, clear pending purchases.
 pub fn apply<'a>(
     state: &mut GameState<'a>,
-    catalogs: &'a Catalogs,
-    _ruleset: &Ruleset,
     action: MobilizationAction<'a>,
 ) -> Result<(), NextPhaseError> {
     let placements = take_placements(state, &action)?;
@@ -65,7 +51,6 @@ pub fn apply<'a>(
             state.add_stack(territory, stack);
         }
     }
-    state.collect_income(catalogs);
     state.pending_purchases = UnitStacks::new();
     Ok(())
 }

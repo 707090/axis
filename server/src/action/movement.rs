@@ -1,7 +1,5 @@
 use super::error::MovementError;
-use crate::api_convert;
-use crate::catalog::TerritoryId;
-use crate::catalog::{Catalogs, PowerDef, TerritoryDef, UnitDef};
+use crate::catalog::{PowerDef, TerritoryDef, UnitDef};
 use crate::combat::BattleSide;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitMove, UnitMoves};
@@ -36,15 +34,13 @@ pub fn check_path_adjacency(
     Ok(())
 }
 
-pub fn check_movement_limit(
-    catalogs: &Catalogs,
-    unit_move: &UnitMove<'_>,
-) -> Result<(), MovementError> {
+pub fn check_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let hops = unit_move.hops();
     let movement_limit = unit_move.stack.unit().stats.movement;
     if hops > movement_limit {
         return Err(MovementError::ExceedsMovement {
-            unit_move: api_convert::move_to_wire(catalogs, unit_move),
+            unit: unit_move.stack.unit().id,
+            hops,
             movement_limit,
         });
     }
@@ -58,7 +54,7 @@ fn is_surface_warship(unit: UnitDef<'_>) -> bool {
 
 fn has_hostile_surface_warships(
     state: &GameState<'_>,
-    territory_id: TerritoryId,
+    territory_id: crate::catalog::TerritoryId,
     power: PowerDef<'_>,
 ) -> bool {
     state
@@ -68,7 +64,7 @@ fn has_hostile_surface_warships(
 
 fn has_hostile_stacks(
     state: &GameState<'_>,
-    territory_id: TerritoryId,
+    territory_id: crate::catalog::TerritoryId,
     power: PowerDef<'_>,
 ) -> bool {
     state
@@ -183,14 +179,13 @@ pub fn check_combat_destination(
 /// Validates movement paths (domain, adjacency, movement limit). Does not mutate.
 pub fn validate(
     _state: &GameState<'_>,
-    catalogs: &Catalogs,
     ruleset: &Ruleset,
     movement: &UnitMoves<'_>,
 ) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         check_unit_domain_on_path(unit_move)?;
         check_path_adjacency(ruleset, unit_move)?;
-        check_movement_limit(catalogs, unit_move)?;
+        check_movement_limit(unit_move)?;
     }
     Ok(())
 }
@@ -214,30 +209,14 @@ pub fn apply_relocation<'a>(
     Ok(())
 }
 
-/// Validate paths and relocate stacks from origin to destination.
-///
-/// TODO: Movement apply is generic-only (`take_generic_stack`). Carrier cargo and
-/// aircraft fuel stacks are rejected with `NonGenericStack`. Extend take/merge so
-/// all stack kinds can move with correct splittable identity.
-pub fn apply<'a>(
-    state: &mut GameState<'a>,
-    catalogs: &Catalogs,
-    ruleset: &Ruleset,
-    movement: &UnitMoves<'a>,
-) -> Result<(), super::error::NextPhaseError> {
-    validate(state, catalogs, ruleset, movement)?;
-    apply_relocation(state, movement)
-}
-
 /// Validate combat-move paths (shared checks plus passability and destination rules).
 pub fn validate_combat_move(
     state: &GameState<'_>,
-    catalogs: &Catalogs,
     ruleset: &Ruleset,
     movement: &UnitMoves<'_>,
 ) -> Result<(), super::error::NextPhaseError> {
     // TODO: AAA guns are not allowed to move in combat move, only noncombat.
-    validate(state, catalogs, ruleset, movement)?;
+    validate(state, ruleset, movement)?;
     for unit_move in &movement.moves {
         check_path_passable(state, unit_move, true)?;
         check_combat_destination(state, unit_move)?;
@@ -247,22 +226,20 @@ pub fn validate_combat_move(
 
 pub fn apply_combat_move<'a>(
     state: &mut GameState<'a>,
-    catalogs: &Catalogs,
     ruleset: &Ruleset,
     movement: &UnitMoves<'a>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate_combat_move(state, catalogs, ruleset, movement)?;
+    validate_combat_move(state, ruleset, movement)?;
     apply_relocation(state, movement)
 }
 
 /// Validate noncombat-move paths (shared checks plus full-path passability).
 pub fn validate_noncombat_move(
     state: &GameState<'_>,
-    catalogs: &Catalogs,
     ruleset: &Ruleset,
     movement: &UnitMoves<'_>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate(state, catalogs, ruleset, movement)?;
+    validate(state, ruleset, movement)?;
     for unit_move in &movement.moves {
         check_path_passable(state, unit_move, false)?;
     }
@@ -271,10 +248,9 @@ pub fn validate_noncombat_move(
 
 pub fn apply_noncombat_move<'a>(
     state: &mut GameState<'a>,
-    catalogs: &Catalogs,
     ruleset: &Ruleset,
     movement: &UnitMoves<'a>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate_noncombat_move(state, catalogs, ruleset, movement)?;
+    validate_noncombat_move(state, ruleset, movement)?;
     apply_relocation(state, movement)
 }
