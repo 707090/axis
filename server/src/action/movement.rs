@@ -1,21 +1,21 @@
 use super::error::MovementError;
 use crate::api_convert;
 use crate::catalog::TerritoryId;
+use crate::catalog::{Catalogs, PowerDef, TerritoryDef, UnitDef};
 use crate::combat::BattleSide;
-use crate::power::Power;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitMove, UnitMoves};
 use crate::state::GameState;
-use crate::territory::{Territory, TerritoryKind};
-use crate::unit::{Unit, UnitAbilityName, UnitDomain, unit_has_ability};
+use crate::territory::TerritoryKind;
+use crate::unit::{UnitAbilityName, UnitDomain};
 
 pub fn check_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let unit = unit_move.stack.unit();
     for territory in unit_move.path() {
-        if !unit.domain.allowed_on(territory.kind()) {
+        if !unit.domain.allowed_on(territory.kind) {
             return Err(MovementError::DomainMismatch {
-                unit: unit.clone(),
-                territory: (*territory).clone(),
+                unit: unit.wire().clone(),
+                territory: territory.wire().clone(),
             });
         }
     }
@@ -27,8 +27,8 @@ pub fn check_path_adjacency(
     unit_move: &UnitMove<'_>,
 ) -> Result<(), MovementError> {
     for window in unit_move.path().windows(2) {
-        let from = ruleset.territory_id(window[0]);
-        let to = ruleset.territory_id(window[1]);
+        let from = window[0].id;
+        let to = window[1].id;
         if !ruleset.board.neighbors(from).contains(&to) {
             return Err(MovementError::NotAdjacent { from, to });
         }
@@ -37,14 +37,14 @@ pub fn check_path_adjacency(
 }
 
 pub fn check_movement_limit(
-    ruleset: &Ruleset,
+    catalogs: &Catalogs,
     unit_move: &UnitMove<'_>,
 ) -> Result<(), MovementError> {
     let hops = unit_move.hops();
     let movement_limit = unit_move.stack.unit().stats.movement;
     if hops > movement_limit {
         return Err(MovementError::ExceedsMovement {
-            unit_move: api_convert::move_to_wire(ruleset, unit_move),
+            unit_move: api_convert::move_to_wire(catalogs, unit_move),
             movement_limit,
         });
     }
@@ -52,21 +52,25 @@ pub fn check_movement_limit(
 }
 
 // TODO: This is currently counting transports as surface warships when they do not count.
-fn is_surface_warship(unit: &Unit) -> bool {
-    unit.domain == UnitDomain::Sea && !unit_has_ability(unit, UnitAbilityName::Submersible)
+fn is_surface_warship(unit: UnitDef<'_>) -> bool {
+    unit.domain == UnitDomain::Sea && !unit.has_ability(UnitAbilityName::Submersible)
 }
 
 fn has_hostile_surface_warships(
     state: &GameState<'_>,
     territory_id: TerritoryId,
-    power: &Power,
+    power: PowerDef<'_>,
 ) -> bool {
     state
         .stacks_in_side(territory_id, BattleSide::Defender, power)
         .any(|stack| is_surface_warship(stack.unit()))
 }
 
-fn has_hostile_stacks(state: &GameState<'_>, territory_id: TerritoryId, power: &Power) -> bool {
+fn has_hostile_stacks(
+    state: &GameState<'_>,
+    territory_id: TerritoryId,
+    power: PowerDef<'_>,
+) -> bool {
     state
         .stacks_in_side(territory_id, BattleSide::Defender, power)
         .next()
@@ -77,11 +81,11 @@ fn has_hostile_stacks(state: &GameState<'_>, territory_id: TerritoryId, power: &
 // TODO: Modify this function or add a new helper to facilitate tank blitz rules.
 pub fn is_territory_passable(
     state: &GameState<'_>,
-    territory_id: TerritoryId,
-    territory: &Territory,
-    power: &Power,
-    unit: &Unit,
+    territory: TerritoryDef<'_>,
+    power: PowerDef<'_>,
+    unit: UnitDef<'_>,
 ) -> Result<(), MovementError> {
+    let territory_id = territory.id;
     match unit.domain {
         UnitDomain::Land => match state.owner(territory_id) {
             Some(owner) if owner.alliance == power.alliance => Ok(()),
@@ -115,7 +119,6 @@ pub fn is_territory_passable(
 /// for combat moves.
 pub fn check_path_passable(
     state: &GameState<'_>,
-    ruleset: &Ruleset,
     unit_move: &UnitMove<'_>,
     omit_last: bool,
 ) -> Result<(), MovementError> {
@@ -129,34 +132,32 @@ pub fn check_path_passable(
         path.len()
     };
     for territory in &path[start..end] {
-        let territory_id = ruleset.territory_id(territory);
-        is_territory_passable(state, territory_id, territory, power, unit)?;
+        is_territory_passable(state, *territory, power, unit)?;
     }
     Ok(())
 }
 
 // TODO: Submarines are not the only sea units allowed to escape to a neutral territory if there are enemies present at its starting territory.
-fn is_submarine_escape(state: &GameState<'_>, ruleset: &Ruleset, unit_move: &UnitMove<'_>) -> bool {
+fn is_submarine_escape(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
     let unit = unit_move.stack.unit();
-    if !unit_has_ability(unit, UnitAbilityName::Submersible) {
+    if !unit.has_ability(UnitAbilityName::Submersible) {
         return false;
     }
-    let origin_id = ruleset.territory_id(unit_move.origin());
+    let origin_id = unit_move.origin().id;
     has_hostile_stacks(state, origin_id, unit_move.stack.power())
 }
 
 /// Validate the destination territory for a combat move.
 pub fn check_combat_destination(
     state: &GameState<'_>,
-    ruleset: &Ruleset,
     unit_move: &UnitMove<'_>,
 ) -> Result<(), MovementError> {
     let dest = unit_move.destination();
-    let dest_id = ruleset.territory_id(dest);
+    let dest_id = dest.id;
     let power = unit_move.stack.power();
     let unit = unit_move.stack.unit();
 
-    if is_territory_passable(state, dest_id, dest, power, unit).is_ok() {
+    if is_territory_passable(state, dest, power, unit).is_ok() {
         return Ok(());
     }
 
@@ -164,7 +165,7 @@ pub fn check_combat_destination(
         return Ok(());
     }
 
-    if dest.kind() == TerritoryKind::Land {
+    if dest.kind == TerritoryKind::Land {
         match state.owner(dest_id) {
             Some(owner) if owner.alliance != power.alliance => return Ok(()),
             None => return Ok(()),
@@ -172,7 +173,7 @@ pub fn check_combat_destination(
         }
     }
 
-    if is_submarine_escape(state, ruleset, unit_move) {
+    if is_submarine_escape(state, unit_move) {
         return Ok(());
     }
 
@@ -182,13 +183,14 @@ pub fn check_combat_destination(
 /// Validates movement paths (domain, adjacency, movement limit). Does not mutate.
 pub fn validate(
     _state: &GameState<'_>,
+    catalogs: &Catalogs,
     ruleset: &Ruleset,
     movement: &UnitMoves<'_>,
 ) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         check_unit_domain_on_path(unit_move)?;
         check_path_adjacency(ruleset, unit_move)?;
-        check_movement_limit(ruleset, unit_move)?;
+        check_movement_limit(catalogs, unit_move)?;
     }
     Ok(())
 }
@@ -199,13 +201,12 @@ pub fn validate(
 /// `moved: true`.
 pub fn apply_relocation<'a>(
     state: &mut GameState<'a>,
-    ruleset: &Ruleset,
     movement: &UnitMoves<'a>,
 ) -> Result<(), super::error::NextPhaseError> {
     for unit_move in &movement.moves {
-        let origin = ruleset.territory_id(unit_move.origin());
-        let destination = ruleset.territory_id(unit_move.destination());
-        state.take_generic_stack(ruleset, origin, &unit_move.stack)?;
+        let origin = unit_move.origin().id;
+        let destination = unit_move.destination().id;
+        state.take_generic_stack(origin, &unit_move.stack)?;
         state.add_stack(destination, unit_move.stack.clone().with_moved(true));
     }
     Ok(())
@@ -218,55 +219,60 @@ pub fn apply_relocation<'a>(
 /// all stack kinds can move with correct splittable identity.
 pub fn apply<'a>(
     state: &mut GameState<'a>,
+    catalogs: &Catalogs,
     ruleset: &Ruleset,
     movement: &UnitMoves<'a>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate(state, ruleset, movement)?;
-    apply_relocation(state, ruleset, movement)
+    validate(state, catalogs, ruleset, movement)?;
+    apply_relocation(state, movement)
 }
 
 /// Validate combat-move paths (shared checks plus passability and destination rules).
 pub fn validate_combat_move(
     state: &GameState<'_>,
+    catalogs: &Catalogs,
     ruleset: &Ruleset,
     movement: &UnitMoves<'_>,
 ) -> Result<(), super::error::NextPhaseError> {
     // TODO: AAA guns are not allowed to move in combat move, only noncombat.
-    validate(state, ruleset, movement)?;
+    validate(state, catalogs, ruleset, movement)?;
     for unit_move in &movement.moves {
-        check_path_passable(state, ruleset, unit_move, true)?;
-        check_combat_destination(state, ruleset, unit_move)?;
+        check_path_passable(state, unit_move, true)?;
+        check_combat_destination(state, unit_move)?;
     }
     Ok(())
 }
 
 pub fn apply_combat_move<'a>(
     state: &mut GameState<'a>,
+    catalogs: &Catalogs,
     ruleset: &Ruleset,
     movement: &UnitMoves<'a>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate_combat_move(state, ruleset, movement)?;
-    apply_relocation(state, ruleset, movement)
+    validate_combat_move(state, catalogs, ruleset, movement)?;
+    apply_relocation(state, movement)
 }
 
 /// Validate noncombat-move paths (shared checks plus full-path passability).
 pub fn validate_noncombat_move(
     state: &GameState<'_>,
+    catalogs: &Catalogs,
     ruleset: &Ruleset,
     movement: &UnitMoves<'_>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate(state, ruleset, movement)?;
+    validate(state, catalogs, ruleset, movement)?;
     for unit_move in &movement.moves {
-        check_path_passable(state, ruleset, unit_move, false)?;
+        check_path_passable(state, unit_move, false)?;
     }
     Ok(())
 }
 
 pub fn apply_noncombat_move<'a>(
     state: &mut GameState<'a>,
+    catalogs: &Catalogs,
     ruleset: &Ruleset,
     movement: &UnitMoves<'a>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate_noncombat_move(state, ruleset, movement)?;
-    apply_relocation(state, ruleset, movement)
+    validate_noncombat_move(state, catalogs, ruleset, movement)?;
+    apply_relocation(state, movement)
 }

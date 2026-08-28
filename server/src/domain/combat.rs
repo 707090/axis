@@ -1,11 +1,10 @@
 use std::collections::BTreeMap;
 
 use crate::action::NextPhaseError;
-use crate::catalog::{PowerId, TerritoryId, UnitId};
-use crate::power::Power;
-use crate::ruleset::Ruleset;
+use crate::catalog::{Catalogs, PowerDef, TerritoryDef, UnitDef};
+use crate::catalog::{PowerId, UnitId};
 use crate::stack::{UnitStack, UnitStacks, from_power, not_in_alliance_with, with_ability};
-use crate::unit::{HitConstraint, Unit, UnitAbilityName, UnitDomain};
+use crate::unit::{HitConstraint, UnitAbilityName, UnitDomain};
 
 use crate::random::roll_hits;
 
@@ -30,7 +29,7 @@ impl CombatHits {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ActiveBattle<'a> {
-    pub territory: TerritoryId,
+    pub territory: TerritoryDef<'a>,
     pub round: u16,
     pub attacker_hits: CombatHits,
     pub defender_hits: CombatHits,
@@ -39,7 +38,7 @@ pub struct ActiveBattle<'a> {
 }
 
 impl<'a> ActiveBattle<'a> {
-    pub fn new(territory: TerritoryId) -> Self {
+    pub fn new(territory: TerritoryDef<'a>) -> Self {
         Self {
             territory,
             round: 1,
@@ -64,7 +63,7 @@ impl BattleSide {
         }
     }
 
-    pub fn includes(self, stack: &UnitStack<'_>, attacker: &Power) -> bool {
+    pub fn includes(self, stack: &UnitStack<'_>, attacker: PowerDef<'_>) -> bool {
         match self {
             BattleSide::Attacker => from_power(attacker)(stack),
             BattleSide::Defender => not_in_alliance_with(attacker)(stack),
@@ -74,7 +73,7 @@ impl BattleSide {
     pub fn stacks_for_side<'a, 'b>(
         self,
         stacks: &'a [UnitStack<'b>],
-        attacker: &'a Power,
+        attacker: PowerDef<'a>,
     ) -> impl Iterator<Item = &'a UnitStack<'b>> + 'a {
         stacks.iter().filter(move |s| self.includes(s, attacker))
     }
@@ -83,7 +82,7 @@ impl BattleSide {
 /// Eligible submersible stacks for `side` (empty when the enemy has ASW).
 pub fn eligible_submerge<'a>(
     stacks: &[UnitStack<'a>],
-    attacker: &Power,
+    attacker: PowerDef<'a>,
     side: BattleSide,
 ) -> UnitStacks<'a> {
     if side
@@ -102,7 +101,7 @@ pub fn eligible_submerge<'a>(
 }
 
 /// True when defending AAA can fire: before round-1 combat, AAA present, and attacking air present.
-pub fn aaa_can_fire<'a>(stacks: &[UnitStack<'a>], attacker: &Power, round: u16) -> bool {
+pub fn aaa_can_fire<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, round: u16) -> bool {
     round == 1
         && stacks
             .iter()
@@ -121,7 +120,11 @@ pub fn aaa_can_fire<'a>(stacks: &[UnitStack<'a>], attacker: &Power, round: u16) 
 /// AAA opening fire: each gun rolls up to 3 dice, total dice capped by attacking air.
 ///
 /// Hits are recorded as defender hits (against the attacker) and must be assigned to air units.
-pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: &Power) -> CombatHits {
+pub fn roll_aaa<'a>(
+    stacks: &[UnitStack<'a>],
+    seed: &mut u64,
+    attacker: PowerDef<'a>,
+) -> CombatHits {
     let attacking_aircraft: u16 = stacks
         .iter()
         .filter(|s| from_power(attacker)(s))
@@ -151,7 +154,7 @@ fn add_hits(hits: &mut CombatHits, constraint: HitConstraint, count: u16) {
 pub fn roll_side<'a>(
     stacks: &[UnitStack<'a>],
     seed: &mut u64,
-    attacker: &Power,
+    attacker: PowerDef<'a>,
     side: BattleSide,
     firer_side_has_asw: bool,
 ) -> CombatHits {
@@ -174,48 +177,40 @@ pub fn roll_side<'a>(
     hits
 }
 
-fn expand_defender_casualties<'a>(
-    ruleset: &Ruleset,
-    casualties: &[UnitStack<'a>],
-) -> Vec<(PowerId, UnitId)> {
+fn expand_defender_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<(PowerId, UnitId)> {
     casualties
         .iter()
         .flat_map(|stack| {
-            let power = ruleset.power_id(stack.power());
-            let unit = ruleset.unit_id(stack.unit());
-            std::iter::repeat_n((power, unit), stack.count() as usize)
+            std::iter::repeat_n((stack.power().id, stack.unit().id), stack.count() as usize)
         })
         .collect()
 }
 
-fn expand_attacker_casualties<'a>(ruleset: &Ruleset, casualties: &[UnitStack<'a>]) -> Vec<UnitId> {
+fn expand_attacker_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<UnitId> {
     casualties
         .iter()
-        .flat_map(|stack| {
-            let unit = ruleset.unit_id(stack.unit());
-            std::iter::repeat_n(unit, stack.count() as usize)
-        })
+        .flat_map(|stack| std::iter::repeat_n(stack.unit().id, stack.count() as usize))
         .collect()
 }
 
-fn count_by_key<'a>(stacks: &[UnitStack<'a>], power: &Power, unit: &Unit) -> u16 {
+fn count_by_key<'a>(stacks: &[UnitStack<'a>], power: PowerDef<'a>, unit: UnitDef<'a>) -> u16 {
     stacks
         .iter()
         .filter(|s| from_power(power)(s))
-        .filter(|s| std::ptr::eq(s.unit(), unit))
+        .filter(|s| s.unit().id == unit.id)
         .map(|s| s.count())
         .sum()
 }
 
 /// Validate and confirm defender casualties can be assigned to attacker hits.
 pub fn validate_defender_casualties<'a>(
-    ruleset: &Ruleset,
+    catalogs: &Catalogs,
     stacks: &[UnitStack<'a>],
-    attacker: &Power,
+    attacker: PowerDef<'a>,
     hits: &CombatHits,
     casualties: &[UnitStack<'a>],
 ) -> Result<(), NextPhaseError> {
-    let slots = expand_defender_casualties(ruleset, casualties);
+    let slots = expand_defender_casualties(casualties);
     if slots.len() as u16 != hits.total() {
         return Err(NextPhaseError::BadCasualties);
     }
@@ -223,20 +218,17 @@ pub fn validate_defender_casualties<'a>(
     let mut needed: BTreeMap<(PowerId, UnitId), u16> = BTreeMap::new();
     for stack in casualties {
         *needed
-            .entry((
-                ruleset.power_id(stack.power()),
-                ruleset.unit_id(stack.unit()),
-            ))
+            .entry((stack.power().id, stack.unit().id))
             .or_insert(0) += stack.count();
     }
     for ((power_id, unit_id), need) in &needed {
-        let power = ruleset.power_at(*power_id);
-        let unit = ruleset.unit_at(*unit_id);
+        let power = catalogs.power_at(*power_id);
+        let unit = catalogs.unit_at(*unit_id);
         let have = count_by_key(stacks, power, unit);
         if *need > have {
             return Err(NextPhaseError::BadCasualties);
         }
-        if std::ptr::eq(power, attacker) {
+        if power.id == attacker.id {
             return Err(NextPhaseError::BadCasualties);
         }
         if power.alliance == attacker.alliance {
@@ -244,17 +236,17 @@ pub fn validate_defender_casualties<'a>(
         }
     }
 
-    assign_hits_to_defender_slots(ruleset, hits, &slots)
+    assign_hits_to_defender_slots(catalogs, hits, &slots)
 }
 
 pub fn validate_attacker_casualties<'a>(
-    ruleset: &Ruleset,
+    catalogs: &Catalogs,
     stacks: &[UnitStack<'a>],
-    attacker: &Power,
+    attacker: PowerDef<'a>,
     hits: &CombatHits,
     casualties: &[UnitStack<'a>],
 ) -> Result<(), NextPhaseError> {
-    let slots = expand_attacker_casualties(ruleset, casualties);
+    let slots = expand_attacker_casualties(casualties);
     if slots.len() as u16 != hits.total() {
         return Err(NextPhaseError::BadCasualties);
     }
@@ -265,17 +257,17 @@ pub fn validate_attacker_casualties<'a>(
 
     let mut needed: BTreeMap<UnitId, u16> = BTreeMap::new();
     for stack in casualties {
-        *needed.entry(ruleset.unit_id(stack.unit())).or_insert(0) += stack.count();
+        *needed.entry(stack.unit().id).or_insert(0) += stack.count();
     }
     for (unit_id, need) in &needed {
-        let unit = ruleset.unit_at(*unit_id);
+        let unit = catalogs.unit_at(*unit_id);
         let have = count_by_key(stacks, attacker, unit);
         if *need > have {
             return Err(NextPhaseError::BadCasualties);
         }
     }
 
-    assign_hits_to_attacker_slots(ruleset, hits, &slots)
+    assign_hits_to_attacker_slots(catalogs, hits, &slots)
 }
 
 fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
@@ -287,7 +279,7 @@ fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
 }
 
 fn assign_hits_to_defender_slots(
-    ruleset: &Ruleset,
+    catalogs: &Catalogs,
     hits: &CombatHits,
     slots: &[(PowerId, UnitId)],
 ) -> Result<(), NextPhaseError> {
@@ -303,7 +295,7 @@ fn assign_hits_to_defender_slots(
     for constraint in remaining_hits {
         let idx = remaining_slots
             .iter()
-            .position(|&(_, target_id)| constraint.can_hit(ruleset.unit_at(target_id)));
+            .position(|&(_, target_id)| constraint.can_hit(catalogs.unit_at(target_id)));
         match idx {
             Some(i) => {
                 remaining_slots.swap_remove(i);
@@ -315,7 +307,7 @@ fn assign_hits_to_defender_slots(
 }
 
 fn assign_hits_to_attacker_slots(
-    ruleset: &Ruleset,
+    catalogs: &Catalogs,
     hits: &CombatHits,
     slots: &[UnitId],
 ) -> Result<(), NextPhaseError> {
@@ -331,7 +323,7 @@ fn assign_hits_to_attacker_slots(
     for constraint in remaining_hits {
         let idx = remaining_slots
             .iter()
-            .position(|&target_id| constraint.can_hit(ruleset.unit_at(target_id)));
+            .position(|&target_id| constraint.can_hit(catalogs.unit_at(target_id)));
         match idx {
             Some(i) => {
                 remaining_slots.swap_remove(i);

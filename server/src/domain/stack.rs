@@ -4,11 +4,10 @@ use std::ops::{Add, Deref, DerefMut, Sub};
 
 use crate::action::error::{MovementError, NextPhaseError, resolve_catalog_err};
 use crate::catalog::TerritoryId;
+use crate::catalog::{Catalogs, PowerDef, TerritoryDef, UnitDef};
 use crate::openapi_gen;
-use crate::power::Power;
-use crate::ruleset::Ruleset;
-use crate::territory::{Territory, TerritoryKind};
-use crate::unit::{Unit, UnitAbilityName, UnitDomain, unit_has_ability};
+use crate::territory::TerritoryKind;
+use crate::unit::{UnitAbilityName, UnitDomain};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StackError {
@@ -41,15 +40,15 @@ impl std::error::Error for StackError {}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GenericStack<'a> {
-    pub power: &'a Power,
-    pub unit: &'a Unit,
+    pub power: PowerDef<'a>,
+    pub unit: UnitDef<'a>,
     pub count: u16,
     /// Spent combat or noncombat movement this turn. Part of merge identity.
     pub moved: bool,
 }
 
 impl<'a> GenericStack<'a> {
-    pub fn new(power: &'a Power, unit: &'a Unit, count: u16) -> Self {
+    pub fn new(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16) -> Self {
         Self {
             power,
             unit,
@@ -61,14 +60,14 @@ impl<'a> GenericStack<'a> {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CarrierStack<'a> {
-    pub power: &'a Power,
-    pub unit: &'a Unit,
+    pub power: PowerDef<'a>,
+    pub unit: UnitDef<'a>,
     pub cargo: UnitStacks<'a>,
     pub moved: bool,
 }
 
 impl<'a> CarrierStack<'a> {
-    pub fn new(power: &'a Power, unit: &'a Unit, cargo: UnitStacks<'a>) -> Self {
+    pub fn new(power: PowerDef<'a>, unit: UnitDef<'a>, cargo: UnitStacks<'a>) -> Self {
         Self {
             power,
             unit,
@@ -85,7 +84,7 @@ pub struct AircraftStack<'a> {
 }
 
 impl<'a> AircraftStack<'a> {
-    pub fn new(power: &'a Power, unit: &'a Unit, count: u16, fuel: u16) -> Self {
+    pub fn new(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, fuel: u16) -> Self {
         Self {
             stack: GenericStack::new(power, unit, count),
             fuel,
@@ -101,19 +100,19 @@ pub enum UnitStack<'a> {
 }
 
 impl<'a> UnitStack<'a> {
-    pub fn new(power: &'a Power, unit: &'a Unit, count: u16) -> Self {
+    pub fn new(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16) -> Self {
         Self::Generic(GenericStack::new(power, unit, count))
     }
 
-    pub fn carrier(power: &'a Power, unit: &'a Unit, cargo: UnitStacks<'a>) -> Self {
+    pub fn carrier(power: PowerDef<'a>, unit: UnitDef<'a>, cargo: UnitStacks<'a>) -> Self {
         Self::Carrier(CarrierStack::new(power, unit, cargo))
     }
 
-    pub fn aircraft(power: &'a Power, unit: &'a Unit, count: u16, fuel: u16) -> Self {
+    pub fn aircraft(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, fuel: u16) -> Self {
         Self::Aircraft(AircraftStack::new(power, unit, count, fuel))
     }
 
-    pub fn power(&self) -> &'a Power {
+    pub fn power(&self) -> PowerDef<'a> {
         match self {
             Self::Generic(stack) => stack.power,
             Self::Carrier(stack) => stack.power,
@@ -121,7 +120,7 @@ impl<'a> UnitStack<'a> {
         }
     }
 
-    pub fn unit(&self) -> &'a Unit {
+    pub fn unit(&self) -> UnitDef<'a> {
         match self {
             Self::Generic(stack) => stack.unit,
             Self::Carrier(stack) => stack.unit,
@@ -144,7 +143,7 @@ impl<'a> UnitStack<'a> {
             .cost
             .checked_mul(self.count())
             .ok_or(NextPhaseError::CostOverflow {
-                unit: self.unit().clone(),
+                unit: self.unit().wire().clone(),
                 count: self.count(),
             })
     }
@@ -187,8 +186,8 @@ impl<'a> UnitStack<'a> {
     /// Combat removal identity: kind, power, unit, and aircraft fuel — not `moved`.
     pub(crate) fn same_unit_identity(&self, other: &Self) -> bool {
         std::mem::discriminant(self) == std::mem::discriminant(other)
-            && std::ptr::eq(self.power(), other.power())
-            && std::ptr::eq(self.unit(), other.unit())
+            && self.power().id == other.power().id
+            && self.unit().id == other.unit().id
             && match (self, other) {
                 (Self::Aircraft(a), Self::Aircraft(b)) => a.fuel == b.fuel,
                 (Self::Generic(_), Self::Generic(_)) | (Self::Carrier(_), Self::Carrier(_)) => true,
@@ -410,9 +409,9 @@ impl<'a> UnitStacks<'a> {
     }
 
     /// Clear `moved` on stacks belonging to `power`, then merge compatible stacks.
-    pub fn merge_up_for(&mut self, power: &Power) {
+    pub fn merge_up_for(&mut self, power: PowerDef<'a>) {
         for stack in &mut self.inner {
-            if std::ptr::eq(stack.power(), power) {
+            if stack.power().id == power.id {
                 stack.clear_moved();
             } else if let UnitStack::Carrier(carrier) = stack {
                 carrier.cargo.merge_up_for(power);
@@ -435,31 +434,31 @@ impl<'a> UnitStacks<'a> {
 
 /// Predicate: stack unit has the given ability.
 pub fn with_ability(ability: UnitAbilityName) -> impl Fn(&UnitStack<'_>) -> bool {
-    move |stack| unit_has_ability(stack.unit(), ability)
+    move |stack| stack.unit().has_ability(ability)
 }
 
 /// Predicate: stack unit lacks the given ability.
 pub fn without_ability(ability: UnitAbilityName) -> impl Fn(&UnitStack<'_>) -> bool {
-    move |stack| !unit_has_ability(stack.unit(), ability)
+    move |stack| !stack.unit().has_ability(ability)
 }
 
 /// Predicate: stack belongs to the given power.
-pub fn from_power<'p>(power: &'p Power) -> impl Fn(&UnitStack<'_>) -> bool + 'p {
-    move |stack| std::ptr::eq(stack.power(), power)
+pub fn from_power(power: PowerDef<'_>) -> impl Fn(&UnitStack<'_>) -> bool {
+    move |stack| stack.power().id == power.id
 }
 
 /// Predicate: stack does not belong to the given power.
-pub fn not_from_power<'p>(power: &'p Power) -> impl Fn(&UnitStack<'_>) -> bool + 'p {
-    move |stack| !std::ptr::eq(stack.power(), power)
+pub fn not_from_power(power: PowerDef<'_>) -> impl Fn(&UnitStack<'_>) -> bool {
+    move |stack| stack.power().id != power.id
 }
 
 /// Predicate: stack's power shares an alliance with the given power.
-pub fn in_alliance_with<'p>(power: &'p Power) -> impl Fn(&UnitStack<'_>) -> bool + 'p {
+pub fn in_alliance_with(power: PowerDef<'_>) -> impl Fn(&UnitStack<'_>) -> bool {
     move |stack| stack.power().alliance == power.alliance
 }
 
 /// Predicate: stack's power is hostile to the given power.
-pub fn not_in_alliance_with<'p>(power: &'p Power) -> impl Fn(&UnitStack<'_>) -> bool + 'p {
+pub fn not_in_alliance_with(power: PowerDef<'_>) -> impl Fn(&UnitStack<'_>) -> bool {
     move |stack| stack.power().alliance != power.alliance
 }
 
@@ -553,21 +552,20 @@ impl<'a> PlacedUnitStacks<'a> {
     /// units on land) may only be placed when that controller is the stack's power.
     pub fn place(
         &mut self,
-        ruleset: &Ruleset,
-        territory: &Territory,
-        territory_owner: Option<&Power>,
+        territory: crate::catalog::TerritoryDef<'a>,
+        territory_owner: Option<PowerDef<'a>>,
         stack: UnitStack<'a>,
     ) -> Result<(), NextPhaseError> {
-        let territory_id = ruleset.territory_id(territory);
+        let territory_id = territory.id;
         let unit = stack.unit();
-        if !unit.domain.allowed_on(territory.kind()) {
+        if !unit.domain.allowed_on(territory.kind) {
             return Err(NextPhaseError::DomainMismatch {
-                unit: unit.clone(),
-                territory: territory.clone(),
+                unit: unit.wire().clone(),
+                territory: territory.wire().clone(),
             });
         }
         let territory_owned_by_stack = territory_owner
-            .map(|power| std::ptr::eq(power, stack.power()))
+            .map(|power| power.id == stack.power().id)
             .unwrap_or(false);
         match unit.domain {
             UnitDomain::Land => {
@@ -576,7 +574,7 @@ impl<'a> PlacedUnitStacks<'a> {
                 }
             }
             UnitDomain::Air => {
-                if territory.kind() == TerritoryKind::Land && !territory_owned_by_stack {
+                if territory.kind == TerritoryKind::Land && !territory_owned_by_stack {
                     return Err(NextPhaseError::UnownedPlacement(territory_id));
                 }
             }
@@ -637,7 +635,7 @@ pub(crate) const MAX_UNIT_MOVE_PATH_LEN: usize = u16::MAX as usize + 1;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnitMove<'a> {
     /// Full route including origin and destination: `[start, …, end]`.
-    path: Vec<&'a Territory>,
+    path: Vec<TerritoryDef<'a>>,
     pub stack: UnitStack<'a>,
 }
 
@@ -650,12 +648,12 @@ impl<'a> UnitMove<'a> {
         }
     }
 
-    fn new(path: Vec<&'a Territory>, stack: UnitStack<'a>) -> Result<Self, MovementError> {
+    fn new(path: Vec<TerritoryDef<'a>>, stack: UnitStack<'a>) -> Result<Self, MovementError> {
         Self::validate_path_len(path.len())?;
         Ok(Self { path, stack })
     }
 
-    pub fn path(&self) -> &[&'a Territory] {
+    pub fn path(&self) -> &[TerritoryDef<'a>] {
         &self.path
     }
 
@@ -664,30 +662,32 @@ impl<'a> UnitMove<'a> {
         (self.path.len() - 1) as u16
     }
 
-    pub fn origin(&self) -> &'a Territory {
+    pub fn origin(&self) -> TerritoryDef<'a> {
         self.path
             .first()
+            .copied()
             .expect("UnitMove path has at least two territories")
     }
 
-    pub fn destination(&self) -> &'a Territory {
+    pub fn destination(&self) -> TerritoryDef<'a> {
         self.path
             .last()
+            .copied()
             .expect("UnitMove path has at least two territories")
     }
 
     pub fn resolve(
-        ruleset: &'a Ruleset,
+        catalogs: &'a Catalogs,
         mv: &openapi_gen::UnitMove,
     ) -> Result<Self, NextPhaseError> {
         Self::validate_path_len(mv.path.len())?;
-        let stack = ruleset
+        let stack = catalogs
             .resolve_stack(mv.stack.as_ref())
             .map_err(resolve_catalog_err)?;
         let mut path = Vec::with_capacity(mv.path.len());
         for &territory_id in &mv.path {
             path.push(
-                ruleset
+                catalogs
                     .territory(TerritoryId::new(territory_id))
                     .map_err(resolve_catalog_err)?,
             );
@@ -707,12 +707,12 @@ impl<'a> UnitMoves<'a> {
     }
 
     pub fn resolve(
-        ruleset: &'a Ruleset,
+        catalogs: &'a Catalogs,
         moves: &[openapi_gen::UnitMove],
     ) -> Result<Self, NextPhaseError> {
         let mut out = Vec::with_capacity(moves.len());
         for unit_move in moves {
-            out.push(UnitMove::resolve(ruleset, unit_move)?);
+            out.push(UnitMove::resolve(catalogs, unit_move)?);
         }
         Ok(Self { moves: out })
     }
@@ -724,51 +724,60 @@ mod tests {
     use crate::action::error::MovementError;
     use crate::api_convert::{wire_move_new, wire_stack_new};
     use crate::catalog::TerritoryId;
+    use crate::loaded::LoadedRuleset;
 
     #[test]
     fn place_rejects_land_unit_on_sea() {
-        let ruleset = Ruleset::example_tiny();
+        let loaded = LoadedRuleset::example_tiny();
         let mut placed = PlacedUnitStacks::new();
-        let sea = ruleset.territory(TerritoryId::new(2)).unwrap();
-        let red = &ruleset.powers[0];
-        let infantry = UnitStack::new(red, &ruleset.units[0], 1);
-        let err = placed.place(&ruleset, sea, None, infantry).unwrap_err();
+        let sea = loaded.catalogs.territory(TerritoryId::new(2)).unwrap();
+        let red = loaded.catalogs.power_at(crate::catalog::PowerId::new(0));
+        let infantry = UnitStack::new(
+            red,
+            loaded.catalogs.unit_at(crate::catalog::UnitId::new(0)),
+            1,
+        );
+        let err = placed.place(sea, None, infantry).unwrap_err();
         assert!(matches!(err, NextPhaseError::DomainMismatch { .. }));
     }
 
     #[test]
     fn place_rejects_unowned_land() {
-        let ruleset = Ruleset::example_tiny();
+        let loaded = LoadedRuleset::example_tiny();
         let mut placed = PlacedUnitStacks::new();
-        let eastland = ruleset.territory(TerritoryId::new(0)).unwrap();
-        let red = &ruleset.powers[0];
-        let blue = &ruleset.powers[1];
-        let infantry = UnitStack::new(red, &ruleset.units[0], 1);
-        let err = placed
-            .place(&ruleset, eastland, Some(blue), infantry)
-            .unwrap_err();
+        let eastland = loaded.catalogs.territory(TerritoryId::new(0)).unwrap();
+        let red = loaded.catalogs.power_at(crate::catalog::PowerId::new(0));
+        let blue = loaded.catalogs.power_at(crate::catalog::PowerId::new(1));
+        let infantry = UnitStack::new(
+            red,
+            loaded.catalogs.unit_at(crate::catalog::UnitId::new(0)),
+            1,
+        );
+        let err = placed.place(eastland, Some(blue), infantry).unwrap_err();
         assert_eq!(err, NextPhaseError::UnownedPlacement(TerritoryId::new(0)));
     }
 
     #[test]
     fn place_merges_onto_owned_land() {
-        let ruleset = Ruleset::example_tiny();
+        let loaded = LoadedRuleset::example_tiny();
         let mut placed = PlacedUnitStacks::new();
-        let eastland = ruleset.territory(TerritoryId::new(0)).unwrap();
-        let red = &ruleset.powers[0];
-        let infantry = UnitStack::new(red, &ruleset.units[0], 2);
-        placed
-            .place(&ruleset, eastland, Some(red), infantry)
-            .unwrap();
+        let eastland = loaded.catalogs.territory(TerritoryId::new(0)).unwrap();
+        let red = loaded.catalogs.power_at(crate::catalog::PowerId::new(0));
+        let infantry = UnitStack::new(
+            red,
+            loaded.catalogs.unit_at(crate::catalog::UnitId::new(0)),
+            2,
+        );
+        placed.place(eastland, Some(red), infantry).unwrap();
         assert_eq!(placed.len(), 1);
         assert_eq!(placed[&TerritoryId::new(0)][0].count(), 2);
     }
 
     #[test]
     fn resolve_rejects_short_path() {
-        let ruleset = Ruleset::example_tiny();
+        let loaded = LoadedRuleset::example_tiny();
         let mv = wire_move_new([TerritoryId::new(0)], wire_stack_new(0u16, 0u16, 1));
-        let err = UnitMove::resolve(&ruleset, &mv).unwrap_err();
+        let err = UnitMove::resolve(&loaded.catalogs, &mv).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::InvalidPath)
@@ -777,10 +786,10 @@ mod tests {
 
     #[test]
     fn resolve_rejects_overlong_path() {
-        let ruleset = Ruleset::example_tiny();
+        let loaded = LoadedRuleset::example_tiny();
         let path = vec![TerritoryId::new(0); MAX_UNIT_MOVE_PATH_LEN + 1];
         let mv = wire_move_new(path, wire_stack_new(0u16, 0u16, 1));
-        let err = UnitMove::resolve(&ruleset, &mv).unwrap_err();
+        let err = UnitMove::resolve(&loaded.catalogs, &mv).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::InvalidPath)

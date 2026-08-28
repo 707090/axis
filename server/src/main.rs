@@ -1,26 +1,29 @@
 use std::path::PathBuf;
 
 use axis::api_convert::unit_stacks_single;
+use axis::loaded::LoadedRuleset;
 use axis::test_support::{empty_combat_move, empty_noncombat_move, mobilization, purchase_stack};
-use axis::{Ruleset, Session, TerritoryId};
+use axis::{Session, TerritoryId};
 use std::collections::BTreeMap;
 
 fn main() {
     let config_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
-    let ruleset = Ruleset::from_json_path(&config_path).unwrap_or_else(|err| {
+    let loaded = LoadedRuleset::from_json_path(&config_path).unwrap_or_else(|err| {
         panic!("failed to load {}: {err}", config_path.display());
     });
+    let catalogs = &loaded.catalogs;
+    let ruleset = &loaded.ruleset;
 
     println!(
         "Loaded ruleset `{}` with {} territories, {} powers, {} unit types",
         ruleset.name,
-        ruleset.board.territories.len(),
-        ruleset.powers.len(),
-        ruleset.units.len()
+        catalogs.territories.len(),
+        catalogs.powers.len(),
+        catalogs.units.len()
     );
     println!(
         "Powers: {}",
-        ruleset
+        catalogs
             .powers
             .iter()
             .map(|p| p.name.as_str())
@@ -28,21 +31,20 @@ fn main() {
             .join(", ")
     );
 
-    let mut session = Session::new(&ruleset);
+    let mut session = Session::new(catalogs, ruleset);
     println!(
         "Start: power {} phase={:?} IPC={}",
         session.state.current_power.name,
         session.state.phase,
-        session.state.ipc_of(&ruleset, session.state.current_power)
+        session.state.ipc_of(session.state.current_power)
     );
 
     // Demo turn uses unit/territory ids from the loaded catalog (Infantry=0, Russia capital).
     const INFANTRY: u16 = 0;
-    let russia = ruleset
-        .board
-        .iter()
-        .find(|(_, t)| t.name() == "Russia")
-        .map(|(id, _)| id)
+    let russia = catalogs
+        .iter_territories()
+        .find(|t| t.name == "Russia")
+        .map(|t| t.id)
         .expect("Russia territory");
 
     session
@@ -51,7 +53,7 @@ fn main() {
     println!(
         "After purchase: phase={:?} IPC={} pending={:?} history={}",
         session.state.phase,
-        session.state.ipc_of(&ruleset, session.state.current_power),
+        session.state.ipc_of(session.state.current_power),
         session.state.pending_purchases,
         session.history.len()
     );
@@ -71,7 +73,7 @@ fn main() {
 
     println!(
         "After {} turn: power {} phase={:?} history={}",
-        ruleset.powers[0].name,
+        catalogs.powers[0].name,
         session.state.current_power.name,
         session.state.phase,
         session.history.len()

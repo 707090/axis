@@ -1,4 +1,14 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+
+use crate::openapi_gen;
+use crate::power::{Alliance, Power};
+use crate::ruleset::{CatalogKind, ValidateError};
+use crate::stack::{
+    AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, UnitStack, UnitStacks,
+};
+use crate::territory::{Territory, TerritoryKind, TerritoryTrait};
+use crate::unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityName, UnitDomain};
 
 macro_rules! int_id {
     ($name:ident) => {
@@ -60,3 +70,442 @@ int_id!(AllianceId);
 int_id!(PowerId);
 int_id!(UnitId);
 int_id!(TerritoryId);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AllianceDef<'a> {
+    pub id: AllianceId,
+    pub name: &'a str,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PowerDef<'a> {
+    pub id: PowerId,
+    pub name: &'a str,
+    pub alliance: AllianceId,
+    pub starting_ipc: u16,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct UnitDef<'a> {
+    pub id: UnitId,
+    pub name: &'a str,
+    pub domain: UnitDomain,
+    pub stats: CombatStats,
+    pub hit_constraint: HitConstraint,
+    pub abilities: &'a [UnitAbility],
+    wire: &'a Unit,
+}
+
+impl<'a> UnitDef<'a> {
+    pub fn wire(self) -> &'a Unit {
+        self.wire
+    }
+
+    pub fn has_ability(self, ability: UnitAbilityName) -> bool {
+        self.abilities
+            .iter()
+            .any(|entry| matches!(entry, UnitAbility::UnitAbilityName(name) if *name == ability))
+    }
+
+    fn from_wire(id: UnitId, wire: &'a Unit) -> Self {
+        Self {
+            id,
+            name: &wire.name,
+            domain: wire.domain,
+            stats: wire.stats,
+            hit_constraint: wire.hit_constraint,
+            abilities: &wire.abilities,
+            wire,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TerritoryDef<'a> {
+    pub id: TerritoryId,
+    pub name: &'a str,
+    pub kind: TerritoryKind,
+    pub original_owner: Option<PowerDef<'a>>,
+    pub ipc_value: u16,
+    pub traits: &'a [TerritoryTrait],
+    wire: &'a Territory,
+}
+
+impl<'a> TerritoryDef<'a> {
+    pub fn wire(self) -> &'a Territory {
+        self.wire
+    }
+
+    pub fn has_trait(self, trait_: TerritoryTrait) -> bool {
+        self.traits.contains(&trait_)
+    }
+
+    fn from_wire(catalogs: &'a Catalogs, id: TerritoryId, territory: &'a Territory) -> Self {
+        match territory {
+            Territory::TerritoryLand(land) => Self {
+                id,
+                name: &land.land.name,
+                kind: TerritoryKind::Land,
+                original_owner: land
+                    .land
+                    .original_owner
+                    .map(|power| catalogs.power_at(PowerId::new(power))),
+                ipc_value: land.land.ipc_value,
+                traits: &land.land.traits,
+                wire: territory,
+            },
+            Territory::TerritorySea(sea) => Self {
+                id,
+                name: &sea.sea.name,
+                kind: TerritoryKind::Sea,
+                original_owner: None,
+                ipc_value: 0,
+                traits: &[],
+                wire: territory,
+            },
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Catalogs {
+    pub alliances: Vec<Alliance>,
+    pub powers: Vec<Power>,
+    pub units: Vec<Unit>,
+    pub territories: Vec<Territory>,
+}
+
+impl Catalogs {
+    pub fn from_parts(
+        alliances: Vec<Alliance>,
+        powers: Vec<Power>,
+        units: Vec<Unit>,
+        territories: Vec<Territory>,
+    ) -> Result<Self, Vec<ValidateError>> {
+        let catalogs = Self {
+            alliances,
+            powers,
+            units,
+            territories,
+        };
+        catalogs.validate()?;
+        Ok(catalogs)
+    }
+
+    pub fn validate(&self) -> Result<(), Vec<ValidateError>> {
+        let mut errors = Vec::new();
+        if self.alliances.is_empty() {
+            errors.push(ValidateError::NoValues {
+                kind: CatalogKind::Alliance,
+            });
+        }
+        if self.powers.is_empty() {
+            errors.push(ValidateError::NoValues {
+                kind: CatalogKind::Power,
+            });
+        }
+        if self.units.is_empty() {
+            errors.push(ValidateError::NoValues {
+                kind: CatalogKind::Unit,
+            });
+        }
+        if self.territories.is_empty() {
+            errors.push(ValidateError::NoValues {
+                kind: CatalogKind::Territory,
+            });
+        }
+        check_unique_names(
+            CatalogKind::Alliance,
+            self.alliances.iter().map(|alliance| alliance.name.as_str()),
+            &mut errors,
+        );
+        check_unique_names(
+            CatalogKind::Power,
+            self.powers.iter().map(|power| power.name.as_str()),
+            &mut errors,
+        );
+        check_unique_names(
+            CatalogKind::Unit,
+            self.units.iter().map(|unit| unit.name.as_str()),
+            &mut errors,
+        );
+        check_unique_names(
+            CatalogKind::Territory,
+            self.territories.iter().map(Territory::name),
+            &mut errors,
+        );
+        errors.extend(self.reference_errors());
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
+
+    pub fn iter_alliances(&self) -> impl Iterator<Item = AllianceDef<'_>> {
+        self.alliances
+            .iter()
+            .enumerate()
+            .map(|(index, alliance)| AllianceDef {
+                id: AllianceId::from_index(index),
+                name: &alliance.name,
+            })
+    }
+
+    pub fn iter_powers(&self) -> impl Iterator<Item = PowerDef<'_>> {
+        self.powers
+            .iter()
+            .enumerate()
+            .map(|(index, _)| self.power_at(PowerId::from_index(index)))
+    }
+
+    pub fn iter_units(&self) -> impl Iterator<Item = UnitDef<'_>> {
+        self.units
+            .iter()
+            .enumerate()
+            .map(|(index, _)| self.unit_at(UnitId::from_index(index)))
+    }
+
+    pub fn iter_territories(&self) -> impl Iterator<Item = TerritoryDef<'_>> {
+        self.territories
+            .iter()
+            .enumerate()
+            .map(|(index, _)| self.territory_at(TerritoryId::from_index(index)))
+    }
+
+    pub fn alliance(&self, id: AllianceId) -> Result<AllianceDef<'_>, ValidateError> {
+        let alliance = self
+            .alliances
+            .get(id.as_usize())
+            .ok_or(ValidateError::UnknownAllianceId(id))?;
+        Ok(AllianceDef {
+            id,
+            name: &alliance.name,
+        })
+    }
+
+    pub fn power(&self, id: PowerId) -> Result<PowerDef<'_>, ValidateError> {
+        let power = self
+            .powers
+            .get(id.as_usize())
+            .ok_or(ValidateError::UnknownPower(id))?;
+        Ok(PowerDef {
+            id,
+            name: &power.name,
+            alliance: AllianceId::new(power.alliance),
+            starting_ipc: power.starting_ipc,
+        })
+    }
+
+    pub fn unit(&self, id: UnitId) -> Result<UnitDef<'_>, ValidateError> {
+        let unit = self
+            .units
+            .get(id.as_usize())
+            .ok_or(ValidateError::UnknownUnit(id))?;
+        Ok(UnitDef::from_wire(id, unit))
+    }
+
+    pub fn territory(&self, id: TerritoryId) -> Result<TerritoryDef<'_>, ValidateError> {
+        let territory = self
+            .territories
+            .get(id.as_usize())
+            .ok_or(ValidateError::UnknownTerritory(id))?;
+        Ok(TerritoryDef::from_wire(self, id, territory))
+    }
+
+    /// Infallible catalog access for ids already known to belong to this catalog
+    /// (engine-originated or previously resolved). Panics on a bad id.
+    pub fn alliance_at(&self, id: AllianceId) -> AllianceDef<'_> {
+        self.alliance(id)
+            .unwrap_or_else(|_| panic!("unknown alliance `{id}` after validation"))
+    }
+
+    pub fn power_at(&self, id: PowerId) -> PowerDef<'_> {
+        self.power(id)
+            .unwrap_or_else(|_| panic!("unknown power `{id}` after validation"))
+    }
+
+    pub fn unit_at(&self, id: UnitId) -> UnitDef<'_> {
+        self.unit(id)
+            .unwrap_or_else(|_| panic!("unknown unit `{id}` after validation"))
+    }
+
+    pub fn territory_at(&self, id: TerritoryId) -> TerritoryDef<'_> {
+        self.territory(id)
+            .unwrap_or_else(|_| panic!("unknown territory `{id}` after validation"))
+    }
+
+    /// The next power in catalog order after `power`, wrapping to the first.
+    pub fn next_power_after(&self, power: PowerDef<'_>) -> PowerDef<'_> {
+        let next = (power.id.as_usize() + 1) % self.powers.len();
+        self.power_at(PowerId::from_index(next))
+    }
+
+    /// Resolve a wire stack into lifetime-resolved catalog references.
+    pub fn resolve_stack<'a>(
+        &'a self,
+        stack: &openapi_gen::UnitStack,
+    ) -> Result<UnitStack<'a>, ValidateError> {
+        Ok(match stack {
+            openapi_gen::UnitStack::UnitStackGeneric(stack) => UnitStack::Generic(GenericStack {
+                power: self.power(PowerId::new(stack.power))?,
+                unit: self.unit(UnitId::new(stack.unit))?,
+                count: stack.count,
+                moved: stack.moved.unwrap_or(false),
+            }),
+            openapi_gen::UnitStack::UnitStackCarrier(stack) => UnitStack::Carrier(CarrierStack {
+                power: self.power(PowerId::new(stack.power))?,
+                unit: self.unit(UnitId::new(stack.unit))?,
+                cargo: self.resolve_stacks(stack.cargo.as_ref())?,
+                moved: stack.moved.unwrap_or(false),
+            }),
+            openapi_gen::UnitStack::UnitStackAircraft(stack) => {
+                UnitStack::Aircraft(AircraftStack {
+                    stack: GenericStack {
+                        power: self.power(PowerId::new(stack.stack.power))?,
+                        unit: self.unit(UnitId::new(stack.stack.unit))?,
+                        count: stack.stack.count,
+                        moved: stack.stack.moved.unwrap_or(false),
+                    },
+                    fuel: stack.fuel,
+                })
+            }
+        })
+    }
+
+    /// Resolve wire stacks into lifetime-resolved catalog references.
+    pub fn resolve_stacks<'a>(
+        &'a self,
+        stacks: &openapi_gen::UnitStacks,
+    ) -> Result<UnitStacks<'a>, ValidateError> {
+        let mut out = UnitStacks::new();
+        for stack in stacks.iter() {
+            if crate::api_convert::wire_stack_count(stack) > 0 {
+                out.push(self.resolve_stack(stack)?);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Encode a lifetime-resolved stack as a wire model.
+    pub fn stack_to_wire(&self, stack: &UnitStack<'_>) -> openapi_gen::UnitStack {
+        match stack {
+            UnitStack::Generic(s) => {
+                openapi_gen::UnitStack::UnitStackGeneric(openapi_gen::UnitStackGeneric {
+                    power: s.power.id.get(),
+                    unit: s.unit.id.get(),
+                    count: s.count,
+                    moved: Some(s.moved),
+                })
+            }
+            UnitStack::Carrier(s) => {
+                openapi_gen::UnitStack::UnitStackCarrier(Box::new(openapi_gen::UnitStackCarrier {
+                    power: s.power.id.get(),
+                    unit: s.unit.id.get(),
+                    cargo: Box::new(self.stacks_ids(&s.cargo)),
+                    moved: Some(s.moved),
+                }))
+            }
+            UnitStack::Aircraft(s) => {
+                openapi_gen::UnitStack::UnitStackAircraft(openapi_gen::UnitStackAircraft {
+                    stack: openapi_gen::GenericStack {
+                        power: s.stack.power.id.get(),
+                        unit: s.stack.unit.id.get(),
+                        count: s.stack.count,
+                        moved: Some(s.stack.moved),
+                    },
+                    fuel: s.fuel,
+                })
+            }
+        }
+    }
+
+    /// Encode lifetime-resolved stacks as wire models.
+    pub fn stacks_ids(&self, stacks: &UnitStacks<'_>) -> openapi_gen::UnitStacks {
+        stacks
+            .iter()
+            .filter(|stack| stack.count() > 0)
+            .map(|stack| Box::new(self.stack_to_wire(stack)))
+            .collect()
+    }
+
+    /// Resolve wire-format territory placements into catalog references.
+    pub fn resolve_placed_stacks<'a>(
+        &'a self,
+        placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+    ) -> Result<PlacedUnitStacks<'a>, ValidateError> {
+        let mut placed = PlacedUnitStacks::new();
+        for (territory_id, stacks) in placements {
+            let _ = self.territory(*territory_id)?;
+            let stacks = self.resolve_stacks(stacks)?;
+            for stack in stacks {
+                placed.merge(*territory_id, stack);
+            }
+        }
+        Ok(placed)
+    }
+
+    /// Encode lifetime-resolved territory placements as wire-format stacks.
+    pub fn placed_stacks_ids(
+        &self,
+        placed: &PlacedUnitStacks<'_>,
+    ) -> openapi_gen::MobilizationActionPlacements {
+        crate::api_convert::mobilization_placements_to_openapi(
+            &placed
+                .iter()
+                .map(|(territory, stacks)| (territory, self.stacks_ids(stacks)))
+                .collect(),
+        )
+    }
+
+    fn has_alliance(&self, id: AllianceId) -> bool {
+        self.alliance(id).is_ok()
+    }
+
+    fn has_power(&self, id: PowerId) -> bool {
+        self.power(id).is_ok()
+    }
+
+    fn reference_errors(&self) -> Vec<ValidateError> {
+        let mut errors = Vec::new();
+
+        for power in self.iter_powers() {
+            if !self.has_alliance(power.alliance) {
+                errors.push(ValidateError::UnknownAlliance {
+                    power: power.id,
+                    alliance: power.alliance,
+                });
+            }
+        }
+
+        for (index, territory) in self.territories.iter().enumerate() {
+            let territory_id = TerritoryId::from_index(index);
+            if let Some(owner) = territory.original_owner() {
+                if !self.has_power(owner) {
+                    errors.push(ValidateError::UnknownOriginalOwner {
+                        territory: territory_id,
+                        power: owner,
+                    });
+                }
+            }
+        }
+
+        errors
+    }
+}
+
+fn check_unique_names<'a>(
+    kind: CatalogKind,
+    names: impl Iterator<Item = &'a str>,
+    errors: &mut Vec<ValidateError>,
+) {
+    let mut seen = BTreeSet::new();
+    for name in names {
+        if !seen.insert(name) {
+            errors.push(ValidateError::DuplicateName {
+                kind: kind.clone(),
+                name: name.to_string(),
+            });
+        }
+    }
+}

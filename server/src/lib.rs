@@ -6,7 +6,7 @@ pub mod openapi_gen;
 pub mod random;
 pub mod test_support;
 
-pub use domain::{board, catalog, combat, ruleset, session, stack, state};
+pub use domain::{board, catalog, combat, loaded, ruleset, session, stack, state};
 pub use dto::{power, territory, unit};
 
 pub use action::{
@@ -18,11 +18,15 @@ pub use api_convert::{
     validate_wire_moves, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new,
 };
 pub use board::Board;
-pub use catalog::{AllianceId, PowerId, TerritoryId, UnitId};
+pub use catalog::{
+    AllianceDef, AllianceId, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef,
+    UnitId,
+};
 pub use combat::{ActiveBattle, CombatHits};
+pub use loaded::{LoadedRuleset, RulesetLoadError};
 pub use openapi_gen::{BoardGeometry, MobilizationActionPlacements, RulesetFile, SetupPlacement};
 pub use power::{Alliance, Power};
-pub use ruleset::{CatalogKind, Ruleset, RulesetLoadError, ValidateError};
+pub use ruleset::{CatalogKind, Ruleset, ValidateError};
 pub use session::Session;
 pub use stack::{
     AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, StackError, UnitMove, UnitMoves,

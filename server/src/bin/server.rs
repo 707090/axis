@@ -7,13 +7,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use axis::Session;
 use axis::api_convert;
+use axis::loaded::LoadedRuleset;
 use axis::openapi_gen::server::{
     CreateGameResponse, DeleteGameResponse, GamesApi, GetGameResponse, ListGamesServerResponse,
     PlayActionResponse, games_api_router,
 };
 use axis::openapi_gen::{ErrorBody, GameSummary, PhaseAction};
-use axis::{Ruleset, Session};
 use axum::http::{HeaderValue, Method};
 use tokio::sync::RwLock;
 use tower_http::cors::CorsLayer;
@@ -22,7 +23,7 @@ use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
 
 struct AppState {
-    ruleset: &'static Ruleset,
+    loaded: &'static LoadedRuleset,
     games: RwLock<HashMap<Uuid, Session<'static>>>,
 }
 
@@ -52,7 +53,7 @@ impl GamesApi for ApiState {
 
     async fn create_game(&self) -> CreateGameResponse {
         let id = Uuid::new_v4();
-        let session = Session::new(self.inner.ruleset);
+        let session = Session::new(&self.inner.loaded.catalogs, &self.inner.loaded.ruleset);
         let body = api_convert::game_response(id, &session)
             .unwrap_or_else(|err| panic!("failed to encode created game: {err}"));
         self.inner.games.write().await.insert(id, session);
@@ -115,11 +116,11 @@ impl GamesApi for ApiState {
     }
 }
 
-fn load_ruleset() -> Ruleset {
+fn load_ruleset() -> LoadedRuleset {
     let path = env::var_os("AXIS_RULESET")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json"));
-    Ruleset::from_json_path(&path).unwrap_or_else(|err| {
+    LoadedRuleset::from_json_path(&path).unwrap_or_else(|err| {
         panic!("failed to load ruleset {}: {err}", path.display());
     })
 }
@@ -141,17 +142,17 @@ async fn main() {
         )
         .init();
 
-    let ruleset: &'static Ruleset = Box::leak(Box::new(load_ruleset()));
+    let loaded: &'static LoadedRuleset = Box::leak(Box::new(load_ruleset()));
     tracing::info!(
-        name = %ruleset.name,
-        territories = ruleset.board.territories.len(),
-        powers = ruleset.powers.len(),
+        name = %loaded.ruleset.name,
+        territories = loaded.catalogs.territories.len(),
+        powers = loaded.catalogs.powers.len(),
         "loaded ruleset"
     );
 
     let app_state = ApiState {
         inner: Arc::new(AppState {
-            ruleset,
+            loaded,
             games: RwLock::new(HashMap::new()),
         }),
     };

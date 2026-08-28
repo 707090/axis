@@ -1,4 +1,5 @@
 use crate::catalog::PowerId;
+use crate::catalog::UnitDef;
 use crate::openapi_gen::{
     Alliance, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory, Territory,
     TerritoryKind, TerritoryLand, TerritorySea, TerritoryTrait, Unit, UnitAbility,
@@ -116,14 +117,12 @@ impl CombatStats {
 }
 
 impl HitConstraint {
-    pub fn can_hit(self, target: &Unit) -> bool {
+    pub fn can_hit(self, target: UnitDef<'_>) -> bool {
         match self {
             HitConstraint::Any => true,
             HitConstraint::Air => target.domain == UnitDomain::Air,
             HitConstraint::Sea => target.domain == UnitDomain::Sea,
-            HitConstraint::NonSubmersible => {
-                !unit_has_ability(target, UnitAbilityName::Submersible)
-            }
+            HitConstraint::NonSubmersible => !target.has_ability(UnitAbilityName::Submersible),
         }
     }
 

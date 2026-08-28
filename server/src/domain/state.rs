@@ -5,27 +5,21 @@ use crate::action::{
     PhaseAction, PurchaseAction, TurnPhase, attacker_combat_decision, casualties, mobilization,
     movement, purchase, resolve_combat, submerge,
 };
-use crate::catalog::TerritoryId;
+use crate::catalog::{Catalogs, PowerDef, UnitDef};
+use crate::catalog::{PowerId, TerritoryId};
 use crate::combat::{ActiveBattle, BattleSide, eligible_submerge};
 use crate::openapi_gen;
-use crate::power::Power;
 use crate::ruleset::Ruleset;
 use crate::stack::{
     PlacedUnitStacks, StackError, UnitMoves, UnitStack, UnitStacks, with_ability, without_ability,
 };
-use crate::territory::Territory;
 use crate::unit::UnitAbilityName;
 
-fn stack_err(
-    ruleset: &Ruleset,
-    territory: TerritoryId,
-    unit: &crate::unit::Unit,
-    err: StackError,
-) -> NextPhaseError {
+fn stack_err(territory: TerritoryId, unit: UnitDef<'_>, err: StackError) -> NextPhaseError {
     match err {
         StackError::Insufficient { have, need } => NextPhaseError::InsufficientUnits {
             territory,
-            unit: ruleset.unit_id(unit),
+            unit: unit.id,
             need,
             have,
         },
@@ -37,10 +31,10 @@ fn stack_err(
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GameState<'a> {
-    pub control: Vec<Option<&'a Power>>,
+    pub control: Vec<Option<PowerDef<'a>>>,
     pub stacks: PlacedUnitStacks<'a>,
     pub ipc: Vec<u16>,
-    pub current_power: &'a Power,
+    pub current_power: PowerDef<'a>,
     pub phase: TurnPhase,
     pub pending_purchases: UnitStacks<'a>,
     pub rng_seed: u64,
@@ -48,40 +42,39 @@ pub struct GameState<'a> {
 }
 
 impl<'a> GameState<'a> {
-    pub fn from_ruleset(ruleset: &'a Ruleset) -> Self {
-        Self::from_ruleset_with_seed(ruleset, 0)
+    pub fn from_loaded(catalogs: &'a Catalogs, ruleset: &'a Ruleset) -> Self {
+        Self::from_loaded_with_seed(catalogs, ruleset, 0)
     }
 
-    pub fn from_ruleset_with_seed(ruleset: &'a Ruleset, rng_seed: u64) -> Self {
-        let control = ruleset
-            .board
-            .territories
-            .iter()
-            .map(|territory| {
-                territory
-                    .original_owner()
-                    .map(|id| ruleset.power(id).expect("validated setup"))
-            })
+    pub fn from_loaded_with_seed(
+        catalogs: &'a Catalogs,
+        ruleset: &'a Ruleset,
+        rng_seed: u64,
+    ) -> Self {
+        let control = catalogs
+            .iter_territories()
+            .map(|territory| territory.original_owner)
             .collect();
-        let ipc: Vec<u16> = ruleset
-            .powers
-            .iter()
+        let ipc: Vec<u16> = catalogs
+            .iter_powers()
             .map(|power| power.starting_ipc)
             .collect();
 
-        let mut stacks: BTreeMap<TerritoryId, UnitStacks<'a>> = BTreeMap::new();
+        let mut stacks = PlacedUnitStacks::new();
         for (territory, territory_stacks) in &ruleset.setup {
-            let resolved = ruleset
+            let resolved = catalogs
                 .resolve_stacks(territory_stacks)
                 .expect("validated setup");
-            stacks.insert(*territory, resolved);
+            for stack in resolved {
+                stacks.merge(*territory, stack);
+            }
         }
 
         Self {
             control,
-            stacks: PlacedUnitStacks::from_map(stacks),
+            stacks,
             ipc,
-            current_power: &ruleset.powers[0],
+            current_power: catalogs.power_at(PowerId::from_index(0)),
             phase: TurnPhase::Purchase,
             pending_purchases: UnitStacks::new(),
             rng_seed,
@@ -89,7 +82,7 @@ impl<'a> GameState<'a> {
         }
     }
 
-    pub fn owner(&self, territory: TerritoryId) -> Option<&'a Power> {
+    pub fn owner(&self, territory: TerritoryId) -> Option<PowerDef<'a>> {
         self.control.get(territory.as_usize()).copied().flatten()
     }
 
@@ -104,16 +97,13 @@ impl<'a> GameState<'a> {
         &'b self,
         territory: TerritoryId,
         side: BattleSide,
-        current_power: &'b Power,
+        current_power: PowerDef<'b>,
     ) -> impl Iterator<Item = &'b UnitStack<'a>> + 'b {
         side.stacks_for_side(self.stacks_in(territory), current_power)
     }
 
-    pub fn ipc_of(&self, ruleset: &Ruleset, power: &Power) -> u16 {
-        self.ipc
-            .get(ruleset.power_id(power).as_usize())
-            .copied()
-            .unwrap_or(0u16)
+    pub fn ipc_of(&self, power: PowerDef<'a>) -> u16 {
+        self.ipc.get(power.id.as_usize()).copied().unwrap_or(0u16)
     }
 
     /// Contested territories for the current power, derived from live stacks.
@@ -140,6 +130,7 @@ impl<'a> GameState<'a> {
 
     pub fn next_phase(
         &mut self,
+        catalogs: &'a Catalogs,
         ruleset: &'a Ruleset,
         action: PhaseAction<'a>,
     ) -> Result<(), NextPhaseError> {
@@ -153,69 +144,78 @@ impl<'a> GameState<'a> {
         let leaving_mobilization = self.phase == TurnPhase::Mobilization;
 
         self.phase = match action {
-            PhaseAction::Purchase(action) => self.attempt_purchase(ruleset, action)?,
-            PhaseAction::CombatMove(movement) => self.attempt_combat_move(ruleset, movement)?,
+            PhaseAction::Purchase(action) => self.attempt_purchase(action)?,
+            PhaseAction::CombatMove(movement) => {
+                self.attempt_combat_move(catalogs, ruleset, movement)?
+            }
             PhaseAction::ResolveCombat(territory) => {
-                self.attempt_resolve_combat(ruleset, territory)?
+                self.attempt_resolve_combat(catalogs, ruleset, territory)?
             }
             PhaseAction::SelectAaaCasualties(casualties) => {
-                self.attempt_aaa_casualties(ruleset, &casualties)?
+                self.attempt_aaa_casualties(catalogs, ruleset, &casualties)?
             }
             PhaseAction::SelectAttackerSubmerge(selection) => {
-                self.attempt_submerge(ruleset, &selection, BattleSide::Attacker)?
+                self.attempt_submerge(catalogs, ruleset, &selection, BattleSide::Attacker)?
             }
             PhaseAction::SelectDefenderSubmerge(selection) => {
-                self.attempt_submerge(ruleset, &selection, BattleSide::Defender)?
+                self.attempt_submerge(catalogs, ruleset, &selection, BattleSide::Defender)?
             }
             PhaseAction::SelectDefenderFirstStrikeCasualties(casualties) => {
-                self.attempt_defender_first_strike_casualties(ruleset, &casualties)?
+                self.attempt_defender_first_strike_casualties(catalogs, ruleset, &casualties)?
             }
             PhaseAction::SelectAttackerFirstStrikeCasualties(casualties) => {
-                self.attempt_attacker_first_strike_casualties(ruleset, &casualties)?
+                self.attempt_attacker_first_strike_casualties(catalogs, ruleset, &casualties)?
             }
             PhaseAction::SelectDefenderCasualties(casualties) => {
-                self.attempt_defender_casualties(ruleset, &casualties)?
+                self.attempt_defender_casualties(catalogs, &casualties)?
             }
             PhaseAction::AttackerCombatDecision { casualties, order } => {
-                self.attempt_attacker_combat_decision(ruleset, &casualties, order)?
+                self.attempt_attacker_combat_decision(catalogs, ruleset, &casualties, order)?
             }
             PhaseAction::NoncombatMove(movement) => {
-                self.attempt_noncombat_move(ruleset, movement)?
+                self.attempt_noncombat_move(catalogs, ruleset, movement)?
             }
-            PhaseAction::Mobilization(action) => self.attempt_mobilization(ruleset, action)?,
+            PhaseAction::Mobilization(action) => {
+                self.attempt_mobilization(catalogs, ruleset, action)?
+            }
         };
 
         if leaving_mobilization {
             self.merge_up_moved(self.current_power);
-            self.current_power = ruleset.next_power_after(self.current_power);
+            self.current_power = catalogs.next_power_after(self.current_power);
         }
         Ok(())
     }
 
-    /// Resolve an OpenAPI wire action against `ruleset` and apply via [`GameState::next_phase`].
+    /// Resolve an OpenAPI wire action and apply via [`GameState::next_phase`].
     pub fn play_wire(
         &mut self,
+        catalogs: &'a Catalogs,
         ruleset: &'a Ruleset,
         wire: &openapi_gen::PhaseAction,
     ) -> Result<(), NextPhaseError> {
-        self.next_phase(ruleset, PhaseAction::resolve(ruleset, wire)?)
+        self.next_phase(
+            catalogs,
+            ruleset,
+            PhaseAction::resolve(catalogs, ruleset, wire)?,
+        )
     }
 
     fn attempt_purchase(
         &mut self,
-        ruleset: &Ruleset,
         action: PurchaseAction<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        purchase::apply(self, ruleset, action)?;
+        purchase::apply(self, action)?;
         Ok(TurnPhase::CombatMove)
     }
 
     fn attempt_combat_move(
         &mut self,
+        catalogs: &Catalogs,
         ruleset: &Ruleset,
         movement: UnitMoves<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        movement::apply_combat_move(self, ruleset, &movement)?;
+        movement::apply_combat_move(self, catalogs, ruleset, &movement)?;
         if self.pending_battles().is_empty() {
             Ok(TurnPhase::NoncombatMove)
         } else {
@@ -225,155 +225,181 @@ impl<'a> GameState<'a> {
 
     fn attempt_noncombat_move(
         &mut self,
+        catalogs: &Catalogs,
         ruleset: &Ruleset,
         movement: UnitMoves<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        movement::apply_noncombat_move(self, ruleset, &movement)?;
+        movement::apply_noncombat_move(self, catalogs, ruleset, &movement)?;
         Ok(TurnPhase::Mobilization)
     }
 
     fn attempt_resolve_combat(
         &mut self,
+        catalogs: &Catalogs,
         ruleset: &Ruleset,
-        territory: &Territory,
+        territory: crate::catalog::TerritoryDef<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        resolve_combat::apply(self, ruleset, territory)?;
+        resolve_combat::apply(self, territory)?;
         if casualties::roll_aaa(self)? {
             Ok(TurnPhase::CombatAaaCasualties)
         } else {
-            self.after_aaa(ruleset)
+            self.after_aaa(catalogs, ruleset)
         }
     }
 
     fn attempt_submerge(
         &mut self,
+        catalogs: &Catalogs,
         ruleset: &Ruleset,
         selection: &[UnitStack<'a>],
         side: BattleSide,
     ) -> Result<TurnPhase, NextPhaseError> {
-        submerge::apply(self, ruleset, selection, side)?;
+        submerge::apply(self, selection, side)?;
         match side {
-            BattleSide::Attacker => self.after_attacker_submerge(ruleset),
-            BattleSide::Defender => self.after_defender_submerge(ruleset),
+            BattleSide::Attacker => self.after_attacker_submerge(catalogs, ruleset),
+            BattleSide::Defender => self.after_defender_submerge(catalogs, ruleset),
         }
     }
 
     fn attempt_aaa_casualties(
         &mut self,
+        catalogs: &Catalogs,
         ruleset: &Ruleset,
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
-        casualties::apply_attacker(self, ruleset, casualties)?;
-        self.after_aaa(ruleset)
+        casualties::apply_attacker(self, catalogs, casualties)?;
+        self.after_aaa(catalogs, ruleset)
     }
 
     fn attempt_defender_first_strike_casualties(
         &mut self,
+        catalogs: &Catalogs,
         ruleset: &Ruleset,
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
-        casualties::apply_defender(self, ruleset, casualties)?;
-        self.after_defender_first_strike_casualties_selected(ruleset)
+        casualties::apply_defender(self, catalogs, casualties)?;
+        self.after_defender_first_strike_casualties_selected(catalogs, ruleset)
     }
 
     fn attempt_attacker_first_strike_casualties(
         &mut self,
+        catalogs: &Catalogs,
         ruleset: &Ruleset,
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
-        casualties::apply_attacker(self, ruleset, casualties)?;
-        self.after_attacker_first_strike_casualties_selected(ruleset)
+        casualties::apply_attacker(self, catalogs, casualties)?;
+        self.after_attacker_first_strike_casualties_selected(catalogs, ruleset)
     }
 
     fn attempt_defender_casualties(
         &mut self,
-        ruleset: &Ruleset,
+        catalogs: &Catalogs,
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
-        casualties::apply_defender(self, ruleset, casualties)?;
+        casualties::apply_defender(self, catalogs, casualties)?;
         Ok(TurnPhase::CombatAttackerDecision)
     }
 
     fn attempt_attacker_combat_decision(
         &mut self,
+        catalogs: &Catalogs,
         ruleset: &Ruleset,
         casualties: &[UnitStack<'a>],
         order: AttackOrder<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        attacker_combat_decision::apply(self, ruleset, casualties, order)?;
+        attacker_combat_decision::apply(self, catalogs, ruleset, casualties, order)?;
 
         let battle = self
             .active_battle
             .as_ref()
             .ok_or(NextPhaseError::NoActiveBattle)?;
         let attackers_left = self
-            .stacks_in_side(battle.territory, BattleSide::Attacker, self.current_power)
+            .stacks_in_side(
+                battle.territory.id,
+                BattleSide::Attacker,
+                self.current_power,
+            )
             .next()
             .is_some();
         let defenders_left = self
-            .stacks_in_side(battle.territory, BattleSide::Defender, self.current_power)
+            .stacks_in_side(
+                battle.territory.id,
+                BattleSide::Defender,
+                self.current_power,
+            )
             .next()
             .is_some();
 
         if !attackers_left || !defenders_left {
-            return self.end_battle(ruleset, None);
+            return self.end_battle(None);
         }
 
         match order {
             AttackOrder::Press => {
                 attacker_combat_decision::begin_next_round(self)?;
-                self.enter_start_of_round(ruleset)
+                self.enter_start_of_round(catalogs, ruleset)
             }
-            AttackOrder::Retreat(destination) => {
-                self.end_battle(ruleset, Some(ruleset.territory_id(destination)))
-            }
+            AttackOrder::Retreat(destination) => self.end_battle(Some(destination.id)),
         }
     }
 
     fn attempt_mobilization(
         &mut self,
+        catalogs: &'a Catalogs,
         ruleset: &Ruleset,
         action: MobilizationAction<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        mobilization::apply(self, ruleset, action)?;
+        mobilization::apply(self, catalogs, ruleset, action)?;
         Ok(TurnPhase::Purchase)
     }
 
-    fn enter_start_of_round(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+    fn enter_start_of_round(
+        &mut self,
+        catalogs: &Catalogs,
+        ruleset: &Ruleset,
+    ) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .as_ref()
             .ok_or(NextPhaseError::NoActiveBattle)?;
         let eligible = eligible_submerge(
-            self.stacks_in(battle.territory),
+            self.stacks_in(battle.territory.id),
             self.current_power,
             BattleSide::Attacker,
         );
         if !eligible.is_empty() {
             Ok(TurnPhase::CombatAttackerSubmerge)
         } else {
-            self.after_attacker_submerge(ruleset)
+            self.after_attacker_submerge(catalogs, ruleset)
         }
     }
 
-    fn after_attacker_submerge(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+    fn after_attacker_submerge(
+        &mut self,
+        catalogs: &Catalogs,
+        ruleset: &Ruleset,
+    ) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .as_ref()
             .ok_or(NextPhaseError::NoActiveBattle)?;
         let eligible = eligible_submerge(
-            self.stacks_in(battle.territory),
+            self.stacks_in(battle.territory.id),
             self.current_power,
             BattleSide::Defender,
         );
         if !eligible.is_empty() {
             Ok(TurnPhase::CombatDefenderSubmerge)
         } else {
-            self.after_defender_submerge(ruleset)
+            self.after_defender_submerge(catalogs, ruleset)
         }
     }
 
-    fn after_defender_submerge(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+    fn after_defender_submerge(
+        &mut self,
+        catalogs: &Catalogs,
+        ruleset: &Ruleset,
+    ) -> Result<TurnPhase, NextPhaseError> {
         casualties::roll_and_store_hits(self, with_ability(UnitAbilityName::FirstStrike))?;
         let battle = self
             .active_battle
@@ -382,31 +408,44 @@ impl<'a> GameState<'a> {
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderFirstStrikeCasualties)
         } else {
-            self.after_defender_first_strike_casualties_selected(ruleset)
+            self.after_defender_first_strike_casualties_selected(catalogs, ruleset)
         }
     }
 
-    fn after_aaa(&mut self, ruleset: &Ruleset) -> Result<TurnPhase, NextPhaseError> {
+    fn after_aaa(
+        &mut self,
+        catalogs: &Catalogs,
+        ruleset: &Ruleset,
+    ) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .as_ref()
             .ok_or(NextPhaseError::NoActiveBattle)?;
         let attackers_left = self
-            .stacks_in_side(battle.territory, BattleSide::Attacker, self.current_power)
+            .stacks_in_side(
+                battle.territory.id,
+                BattleSide::Attacker,
+                self.current_power,
+            )
             .next()
             .is_some();
         let defenders_left = self
-            .stacks_in_side(battle.territory, BattleSide::Defender, self.current_power)
+            .stacks_in_side(
+                battle.territory.id,
+                BattleSide::Defender,
+                self.current_power,
+            )
             .next()
             .is_some();
         if !attackers_left || !defenders_left {
-            return self.end_battle(ruleset, None);
+            return self.end_battle(None);
         }
-        self.enter_start_of_round(ruleset)
+        self.enter_start_of_round(catalogs, ruleset)
     }
 
     fn after_defender_first_strike_casualties_selected(
         &mut self,
+        catalogs: &Catalogs,
         ruleset: &Ruleset,
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
@@ -416,12 +455,13 @@ impl<'a> GameState<'a> {
         if !battle.defender_hits.is_empty() {
             Ok(TurnPhase::CombatAttackerFirstStrikeCasualties)
         } else {
-            self.after_attacker_first_strike_casualties_selected(ruleset)
+            self.after_attacker_first_strike_casualties_selected(catalogs, ruleset)
         }
     }
 
     fn after_attacker_first_strike_casualties_selected(
         &mut self,
+        catalogs: &Catalogs,
         ruleset: &Ruleset,
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
@@ -429,15 +469,23 @@ impl<'a> GameState<'a> {
             .as_ref()
             .ok_or(NextPhaseError::NoActiveBattle)?;
         let attackers_left = self
-            .stacks_in_side(battle.territory, BattleSide::Attacker, self.current_power)
+            .stacks_in_side(
+                battle.territory.id,
+                BattleSide::Attacker,
+                self.current_power,
+            )
             .next()
             .is_some();
         let defenders_left = self
-            .stacks_in_side(battle.territory, BattleSide::Defender, self.current_power)
+            .stacks_in_side(
+                battle.territory.id,
+                BattleSide::Defender,
+                self.current_power,
+            )
             .next()
             .is_some();
         if !attackers_left || !defenders_left {
-            return self.end_battle(ruleset, None);
+            return self.end_battle(None);
         }
         casualties::roll_and_store_hits(self, without_ability(UnitAbilityName::FirstStrike))?;
         let battle = self
@@ -451,36 +499,31 @@ impl<'a> GameState<'a> {
         }
     }
 
-    fn end_battle(
-        &mut self,
-        ruleset: &Ruleset,
-        retreat_to: Option<TerritoryId>,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn end_battle(&mut self, retreat_to: Option<TerritoryId>) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .take()
             .ok_or(NextPhaseError::NoActiveBattle)?;
-        let territory = battle.territory;
+        let territory_id = battle.territory.id;
         let submerged = battle.submerged;
 
         if let Some(destination) = retreat_to {
-            // Only surface (still in-territory) attackers retreat; submerged stay parked.
-            attacker_combat_decision::retreat_attackers(self, ruleset, territory, destination)?;
+            attacker_combat_decision::retreat_attackers(self, territory_id, destination)?;
         } else {
             let attackers_left = self
-                .stacks_in_side(territory, BattleSide::Attacker, self.current_power)
+                .stacks_in_side(territory_id, BattleSide::Attacker, self.current_power)
                 .next()
                 .is_some();
             let defenders_left = self
-                .stacks_in_side(territory, BattleSide::Defender, self.current_power)
+                .stacks_in_side(territory_id, BattleSide::Defender, self.current_power)
                 .next()
                 .is_some();
             if attackers_left && !defenders_left {
-                attacker_combat_decision::capture_territory(self, ruleset, territory)?;
+                attacker_combat_decision::capture_territory(self, battle.territory)?;
             }
         }
 
-        submerge::restore_submerged(self, territory, submerged)?;
+        submerge::restore_submerged(self, territory_id, submerged)?;
 
         if self.pending_battles().is_empty() {
             Ok(TurnPhase::NoncombatMove)
@@ -491,14 +534,13 @@ impl<'a> GameState<'a> {
 
     pub(crate) fn remove_matching(
         &mut self,
-        ruleset: &Ruleset,
         territory: TerritoryId,
         stack: &UnitStack<'a>,
     ) -> Result<(), NextPhaseError> {
         let power = stack.power();
         let unit = stack.unit();
         let count = stack.count();
-        let unit_id = ruleset.unit_id(unit);
+        let unit_id = unit.id;
         let Some(stacks) = self.stacks.get_mut(&territory) else {
             return Err(NextPhaseError::InsufficientUnits {
                 territory,
@@ -511,7 +553,7 @@ impl<'a> GameState<'a> {
         let mut i = 0;
         while i < stacks.len() && remaining > 0 {
             let existing = &stacks[i];
-            if !std::ptr::eq(existing.power(), power) || !std::ptr::eq(existing.unit(), unit) {
+            if existing.power().id != power.id || existing.unit().id != unit.id {
                 i += 1;
                 continue;
             }
@@ -522,8 +564,7 @@ impl<'a> GameState<'a> {
             } else {
                 stacks.replace(
                     i,
-                    (&stacks[i] - remaining)
-                        .map_err(|err| stack_err(ruleset, territory, unit, err))?,
+                    (&stacks[i] - remaining).map_err(|err| stack_err(territory, unit, err))?,
                 );
                 remaining = 0;
             }
@@ -548,14 +589,13 @@ impl<'a> GameState<'a> {
 
     pub(crate) fn take_generic_stack(
         &mut self,
-        ruleset: &Ruleset,
         territory: TerritoryId,
         stack: &UnitStack<'a>,
     ) -> Result<(), NextPhaseError> {
         let power = stack.power();
         let unit = stack.unit();
         let count = stack.count();
-        let unit_id = ruleset.unit_id(unit);
+        let unit_id = unit.id;
         let Some(stacks) = self.stacks.get_mut(&territory) else {
             return Err(NextPhaseError::InsufficientUnits {
                 territory,
@@ -568,7 +608,6 @@ impl<'a> GameState<'a> {
         match stacks.take(stack) {
             Ok(taken) => {
                 if !matches!(taken, UnitStack::Generic(_)) {
-                    // Restore and report — take should only match generics when requested is generic.
                     stacks.merge(taken);
                     return Err(MovementError::NonGenericStack.into());
                 }
@@ -581,8 +620,8 @@ impl<'a> GameState<'a> {
             Err(StackError::Incompatible) => {
                 let has_non_generic = stacks.iter().any(|existing| {
                     !matches!(existing, UnitStack::Generic(_))
-                        && std::ptr::eq(existing.power(), power)
-                        && std::ptr::eq(existing.unit(), unit)
+                        && existing.power().id == power.id
+                        && existing.unit().id == unit.id
                 });
                 if has_non_generic {
                     return Err(MovementError::NonGenericStack.into());
@@ -590,8 +629,8 @@ impl<'a> GameState<'a> {
                 let has_already_moved = !stack.moved()
                     && stacks.iter().any(|existing| {
                         matches!(existing, UnitStack::Generic(_))
-                            && std::ptr::eq(existing.power(), power)
-                            && std::ptr::eq(existing.unit(), unit)
+                            && existing.power().id == power.id
+                            && existing.unit().id == unit.id
                             && existing.moved()
                     });
                 if has_already_moved {
@@ -620,27 +659,24 @@ impl<'a> GameState<'a> {
     }
 
     /// Clear spent-movement flags for `power` and merge stacks that only differed by `moved`.
-    pub(crate) fn merge_up_moved(&mut self, power: &Power) {
+    pub(crate) fn merge_up_moved(&mut self, power: PowerDef<'a>) {
         for stacks in self.stacks.values_mut() {
             stacks.merge_up_for(power);
         }
     }
 
-    pub(crate) fn collect_income(&mut self, ruleset: &Ruleset) {
+    pub(crate) fn collect_income(&mut self, catalogs: &Catalogs) {
         let mut income = 0u16;
-        for (territory_id, territory) in ruleset.board.iter() {
+        for territory in catalogs.iter_territories() {
             if self
-                .owner(territory_id)
-                .map(|owner| std::ptr::eq(owner, self.current_power))
+                .owner(territory.id)
+                .map(|owner| owner.id == self.current_power.id)
                 .unwrap_or(false)
             {
-                income += territory.ipc_value();
+                income += territory.ipc_value;
             }
         }
-        if let Some(wallet) = self
-            .ipc
-            .get_mut(ruleset.power_id(self.current_power).as_usize())
-        {
+        if let Some(wallet) = self.ipc.get_mut(self.current_power.id.as_usize()) {
             *wallet = wallet.saturating_add(income);
         }
     }
@@ -654,8 +690,10 @@ mod tests {
     };
     use crate::api_convert::wire_move_new;
     use crate::api_convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
+    use crate::catalog::Catalogs;
     use crate::catalog::{PowerId, TerritoryId, UnitId};
     use crate::combat::ActiveBattle;
+    use crate::loaded::LoadedRuleset;
     use crate::power::{Alliance, Power};
     use crate::ruleset::Ruleset;
     use crate::stack::{UnitStack, UnitStacks};
@@ -685,15 +723,17 @@ mod tests {
 
     #[test]
     fn from_example_tiny() {
-        let ruleset = Ruleset::example_tiny();
-        let state = GameState::from_ruleset(&ruleset);
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let state = GameState::from_loaded(catalogs, ruleset);
 
         assert_eq!(
-            ruleset.power_id(state.owner(TerritoryId::new(EASTLAND)).unwrap()),
+            state.owner(TerritoryId::new(EASTLAND)).unwrap().id,
             PowerId::new(RED)
         );
         assert_eq!(
-            ruleset.power_id(state.owner(TerritoryId::new(WESTLAND)).unwrap()),
+            state.owner(TerritoryId::new(WESTLAND)).unwrap().id,
             PowerId::new(BLUE)
         );
         assert_eq!(state.owner(TerritoryId::new(NARROW_SEA)), None);
@@ -701,44 +741,45 @@ mod tests {
         let east = state.stacks_in(TerritoryId::new(EASTLAND));
         assert_eq!(east.len(), 2);
         assert!(east.iter().any(|s| {
-            ruleset.power_id(s.power()) == PowerId::new(RED)
-                && ruleset.unit_id(s.unit()) == UnitId::new(INFANTRY)
+            s.power().id == PowerId::new(RED)
+                && s.unit().id == UnitId::new(INFANTRY)
                 && s.count() == 3
         }));
         assert!(east.iter().any(|s| {
-            ruleset.power_id(s.power()) == PowerId::new(RED)
-                && ruleset.unit_id(s.unit()) == UnitId::new(FIGHTER)
+            s.power().id == PowerId::new(RED)
+                && s.unit().id == UnitId::new(FIGHTER)
                 && s.count() == 1
         }));
 
         let west = state.stacks_in(TerritoryId::new(WESTLAND));
         assert_eq!(west.len(), 1);
-        assert_eq!(ruleset.power_id(west[0].power()), PowerId::new(BLUE));
-        assert_eq!(ruleset.unit_id(west[0].unit()), UnitId::new(INFANTRY));
+        assert_eq!(west[0].power().id, PowerId::new(BLUE));
+        assert_eq!(west[0].unit().id, UnitId::new(INFANTRY));
         assert_eq!(west[0].count(), 2);
         assert!(matches!(west[0], UnitStack::Generic(_)));
 
         let sea = state.stacks_in(TerritoryId::new(NARROW_SEA));
         assert_eq!(sea.len(), 1);
-        assert_eq!(ruleset.power_id(sea[0].power()), PowerId::new(BLUE));
-        assert_eq!(ruleset.unit_id(sea[0].unit()), UnitId::new(TRANSPORT));
+        assert_eq!(sea[0].power().id, PowerId::new(BLUE));
+        assert_eq!(sea[0].unit().id, UnitId::new(TRANSPORT));
         assert_eq!(sea[0].count(), 1);
 
-        assert_eq!(state.ipc_of(&ruleset, &ruleset.powers[RED as usize]), 20);
-        assert_eq!(state.ipc_of(&ruleset, &ruleset.powers[BLUE as usize]), 18);
-        assert!(std::ptr::eq(
-            state.current_power,
-            &ruleset.powers[RED as usize]
-        ));
+        assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(RED))), 20);
+        assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(BLUE))), 18);
+        assert_eq!(state.current_power.id, PowerId::new(RED));
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert!(state.pending_purchases.is_empty());
     }
 
     #[test]
     fn wrong_phase_action_is_rejected() {
-        let ruleset = Ruleset::example_tiny();
-        let mut state = GameState::from_ruleset(&ruleset);
-        let err = state.play_wire(&ruleset, &empty_combat_move()).unwrap_err();
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let err = state
+            .play_wire(catalogs, ruleset, &empty_combat_move())
+            .unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {
@@ -750,18 +791,20 @@ mod tests {
 
     #[test]
     fn purchase_spends_ipc_and_sets_pending() {
-        let ruleset = Ruleset::example_tiny();
-        let mut state = GameState::from_ruleset(&ruleset);
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state
-            .play_wire(&ruleset, &purchase_stack(RED, INFANTRY, 2))
+            .play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 2))
             .unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
-        assert_eq!(state.ipc_of(&ruleset, &ruleset.powers[RED as usize]), 14);
+        assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(RED))), 14);
         assert_eq!(
             state.pending_purchases,
             UnitStacks::single(UnitStack::new(
-                &ruleset.powers[RED as usize],
-                &ruleset.units[INFANTRY as usize],
+                catalogs.power_at(PowerId::new(RED)),
+                catalogs.unit_at(UnitId::new(INFANTRY)),
                 2,
             ))
         );
@@ -769,18 +812,25 @@ mod tests {
 
     #[test]
     fn full_turn_purchase_skip_moves_mobilize() {
-        let ruleset = Ruleset::example_tiny();
-        let mut state = GameState::from_ruleset(&ruleset);
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
 
         state
-            .play_wire(&ruleset, &purchase_stack(RED, INFANTRY, 2))
+            .play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 2))
             .unwrap();
-        state.play_wire(&ruleset, &empty_combat_move()).unwrap();
+        state
+            .play_wire(catalogs, ruleset, &empty_combat_move())
+            .unwrap();
         assert_eq!(state.phase, TurnPhase::NoncombatMove);
-        state.play_wire(&ruleset, &empty_noncombat_move()).unwrap();
+        state
+            .play_wire(catalogs, ruleset, &empty_noncombat_move())
+            .unwrap();
         state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &mobilization(BTreeMap::from([(
                     TerritoryId::new(EASTLAND),
                     unit_stacks_single(wire_stack_new(RED, INFANTRY, 2)),
@@ -789,38 +839,41 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.phase, TurnPhase::Purchase);
-        assert!(std::ptr::eq(
-            state.current_power,
-            &ruleset.powers[BLUE as usize]
-        ));
+        assert_eq!(state.current_power.id, PowerId::new(BLUE));
         assert!(state.pending_purchases.is_empty());
         // 20 - 6 + 3 Eastland income
-        assert_eq!(state.ipc_of(&ruleset, &ruleset.powers[RED as usize]), 17);
+        assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(RED))), 17);
 
         let east = state.stacks_in(TerritoryId::new(EASTLAND));
         let infantry = east
             .iter()
-            .find(|s| {
-                ruleset.power_id(s.power()) == PowerId::new(RED)
-                    && ruleset.unit_id(s.unit()) == UnitId::new(INFANTRY)
-            })
+            .find(|s| s.power().id == PowerId::new(RED) && s.unit().id == UnitId::new(INFANTRY))
             .expect("red infantry on eastland");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
         assert_eq!(infantry.count(), 5);
     }
 
     #[test]
     fn mobilization_rejects_stacks_not_in_pending() {
-        let ruleset = Ruleset::example_tiny();
-        let mut state = GameState::from_ruleset(&ruleset);
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state
-            .play_wire(&ruleset, &purchase_stack(RED, INFANTRY, 2))
+            .play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 2))
             .unwrap();
-        state.play_wire(&ruleset, &empty_combat_move()).unwrap();
-        state.play_wire(&ruleset, &empty_noncombat_move()).unwrap();
+        state
+            .play_wire(catalogs, ruleset, &empty_combat_move())
+            .unwrap();
+        state
+            .play_wire(catalogs, ruleset, &empty_noncombat_move())
+            .unwrap();
 
         let err = state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &mobilization(BTreeMap::from([(
                     TerritoryId::new(EASTLAND),
                     unit_stacks_single(wire_stack_new(BLUE, INFANTRY, 2)),
@@ -832,21 +885,26 @@ mod tests {
 
     #[test]
     fn purchase_rejects_foreign_power_stacks() {
-        let ruleset = Ruleset::example_tiny();
-        let mut state = GameState::from_ruleset(&ruleset);
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         let err = state
-            .play_wire(&ruleset, &purchase_stack(BLUE, INFANTRY, 2))
+            .play_wire(catalogs, ruleset, &purchase_stack(BLUE, INFANTRY, 2))
             .unwrap_err();
         assert_eq!(err, NextPhaseError::ForeignPlacement);
     }
 
     #[test]
     fn purchase_rejects_carrier_with_cargo() {
-        let ruleset = Ruleset::example_tiny();
-        let mut state = GameState::from_ruleset(&ruleset);
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         let err = state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &purchase(unit_stacks_single(wire_stack_carrier(
                     RED,
                     TRANSPORT,
@@ -857,8 +915,8 @@ mod tests {
         assert_eq!(err, NextPhaseError::NonEmptyCargo);
     }
 
-    fn two_land_ruleset() -> Ruleset {
-        Ruleset::from_catalogs(
+    fn two_land_loaded() -> LoadedRuleset {
+        LoadedRuleset::from_parts(
             "two-land",
             vec![Alliance::new("Axis")],
             vec![Power::new("Red", AXIS, 20)],
@@ -881,13 +939,16 @@ mod tests {
 
     #[test]
     fn combat_move_along_path_relocates_units() {
-        let ruleset = two_land_ruleset();
-        let mut state = GameState::from_ruleset(&ruleset);
+        let loaded = two_land_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &combat_move(vec![wire_move_new(
                     [HOME_A, HOME_B],
                     wire_stack_new(RED, INFANTRY, 2),
@@ -904,17 +965,20 @@ mod tests {
         assert_eq!(b.len(), 1);
         assert_eq!(b[0].count(), 2);
         assert!(b[0].moved());
-        assert_eq!(ruleset.power_id(b[0].power()), PowerId::new(RED));
+        assert_eq!(b[0].power().id, PowerId::new(RED));
     }
 
     #[test]
     fn noncombat_rejects_already_moved_stacks() {
-        let ruleset = two_land_ruleset();
-        let mut state = GameState::from_ruleset(&ruleset);
+        let loaded = two_land_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
         state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &combat_move(vec![wire_move_new(
                     [HOME_A, HOME_B],
                     wire_stack_new(RED, INFANTRY, 2),
@@ -924,7 +988,8 @@ mod tests {
 
         let err = state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &noncombat_move(vec![wire_move_new(
                     [HOME_B, HOME_A],
                     wire_stack_new(RED, INFANTRY, 1),
@@ -942,12 +1007,15 @@ mod tests {
 
     #[test]
     fn noncombat_allows_unmoved_half_after_partial_combat_move() {
-        let ruleset = two_land_ruleset();
-        let mut state = GameState::from_ruleset(&ruleset);
+        let loaded = two_land_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
         state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &combat_move(vec![wire_move_new(
                     [HOME_A, HOME_B],
                     wire_stack_new(RED, INFANTRY, 2),
@@ -957,7 +1025,8 @@ mod tests {
 
         state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &noncombat_move(vec![wire_move_new(
                     [HOME_A, HOME_B],
                     wire_stack_new(RED, INFANTRY, 1),
@@ -976,10 +1045,12 @@ mod tests {
 
     #[test]
     fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
-        let ruleset = two_land_ruleset();
-        let mut state = GameState::from_ruleset(&ruleset);
-        let red = &ruleset.powers[RED as usize];
-        let infantry = &ruleset.units[INFANTRY as usize];
+        let loaded = two_land_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let red = catalogs.power_at(PowerId::new(RED));
+        let infantry = catalogs.unit_at(UnitId::new(INFANTRY));
         let home_a = TerritoryId::new(HOME_A);
 
         // Simulate: 2 attacked and retreated (moved), 1 never left (unmoved).
@@ -996,7 +1067,8 @@ mod tests {
         // Unmoved half can still leave.
         state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &noncombat_move(vec![wire_move_new(
                     [HOME_A, HOME_B],
                     wire_stack_new(RED, INFANTRY, 1),
@@ -1018,7 +1090,8 @@ mod tests {
         state.phase = TurnPhase::NoncombatMove;
         let err = state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &noncombat_move(vec![wire_move_new(
                     [HOME_A, HOME_B],
                     wire_stack_new(RED, INFANTRY, 1),
@@ -1042,7 +1115,9 @@ mod tests {
             ]),
         );
         state.phase = TurnPhase::Mobilization;
-        state.play_wire(&ruleset, &empty_mobilization()).unwrap();
+        state
+            .play_wire(catalogs, ruleset, &empty_mobilization())
+            .unwrap();
 
         let stacks = state.stacks_in(home_a);
         assert_eq!(stacks.len(), 1);
@@ -1052,13 +1127,16 @@ mod tests {
 
     #[test]
     fn rejects_non_adjacent_path() {
-        let ruleset = two_land_ruleset();
-        let mut state = GameState::from_ruleset(&ruleset);
+        let loaded = two_land_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &noncombat_move(vec![wire_move_new(
                     [HOME_A, HOME_A],
                     wire_stack_new(RED, INFANTRY, 1),
@@ -1073,7 +1151,7 @@ mod tests {
 
     #[test]
     fn rejects_path_exceeding_movement() {
-        let ruleset = Ruleset::from_catalogs(
+        let loaded = LoadedRuleset::from_parts(
             "long",
             vec![Alliance::new("Axis")],
             vec![Power::new("Red", AXIS, 20)],
@@ -1093,12 +1171,15 @@ mod tests {
             vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
         )
         .expect("long path");
-        let mut state = GameState::from_ruleset(&ruleset);
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &combat_move(vec![wire_move_new(
                     [0u16, 1u16, 2u16],
                     wire_stack_new(RED, INFANTRY, 1),
@@ -1119,7 +1200,7 @@ mod tests {
 
     #[test]
     fn rejects_move_through_enemy_territory() {
-        let ruleset = Ruleset::from_catalogs(
+        let loaded = LoadedRuleset::from_parts(
             "enemy-on-path",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
@@ -1139,12 +1220,15 @@ mod tests {
             vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
         )
         .expect("enemy-on-path ruleset");
-        let mut state = GameState::from_ruleset(&ruleset);
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &noncombat_move(vec![wire_move_new(
                     [0u16, 1u16, 2u16],
                     wire_stack_new(RED, INFANTRY, 1),
@@ -1159,7 +1243,7 @@ mod tests {
 
     #[test]
     fn allows_move_through_co_allied_territory() {
-        let ruleset = Ruleset::from_catalogs(
+        let loaded = LoadedRuleset::from_parts(
             "co-allied-path",
             vec![Alliance::new("Axis")],
             vec![Power::new("Red", AXIS, 20), Power::new("Green", AXIS, 20)],
@@ -1179,12 +1263,15 @@ mod tests {
             vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
         )
         .expect("co-allied-path ruleset");
-        let mut state = GameState::from_ruleset(&ruleset);
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &noncombat_move(vec![wire_move_new(
                     [0u16, 1u16, 2u16],
                     wire_stack_new(RED, INFANTRY, 1),
@@ -1198,7 +1285,7 @@ mod tests {
 
     #[test]
     fn rejects_noncombat_into_enemy_territory() {
-        let ruleset = Ruleset::from_catalogs(
+        let loaded = LoadedRuleset::from_parts(
             "enemy-destination",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
@@ -1217,12 +1304,15 @@ mod tests {
             vec![(HOME_A, wire_stack_new(RED, INFANTRY, 1))],
         )
         .expect("enemy-destination ruleset");
-        let mut state = GameState::from_ruleset(&ruleset);
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &noncombat_move(vec![wire_move_new(
                     [HOME_A, HOME_B],
                     wire_stack_new(RED, INFANTRY, 1),
@@ -1241,7 +1331,7 @@ mod tests {
     fn rejects_noncombat_through_sea_zone_with_hostile_surface_warships() {
         const TRANSPORT_UNIT: u16 = 0;
         const DESTROYER_UNIT: u16 = 1;
-        let ruleset = Ruleset::from_catalogs(
+        let loaded = LoadedRuleset::from_parts(
             "blocked-sea-path",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
@@ -1273,12 +1363,15 @@ mod tests {
             ],
         )
         .expect("blocked-sea-path ruleset");
-        let mut state = GameState::from_ruleset(&ruleset);
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &noncombat_move(vec![wire_move_new(
                     [0u16, 1u16, 2u16],
                     wire_stack_new(RED, TRANSPORT_UNIT, 1),
@@ -1297,7 +1390,7 @@ mod tests {
     fn allows_combat_move_into_sea_zone_with_hostile_surface_warships() {
         const TRANSPORT_UNIT: u16 = 0;
         const DESTROYER_UNIT: u16 = 1;
-        let ruleset = Ruleset::from_catalogs(
+        let loaded = LoadedRuleset::from_parts(
             "combat-into-contested-sea",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
@@ -1325,12 +1418,15 @@ mod tests {
             ],
         )
         .expect("combat-into-contested-sea ruleset");
-        let mut state = GameState::from_ruleset(&ruleset);
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &combat_move(vec![wire_move_new(
                     [0u16, 1u16],
                     wire_stack_new(RED, TRANSPORT_UNIT, 1),
@@ -1349,7 +1445,7 @@ mod tests {
     fn allows_submarine_combat_escape_from_contested_sea_zone() {
         const SUBMARINE_UNIT: u16 = 0;
         const DESTROYER_UNIT: u16 = 1;
-        let ruleset = Ruleset::from_catalogs(
+        let loaded = LoadedRuleset::from_parts(
             "sub-escape",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
@@ -1377,12 +1473,15 @@ mod tests {
             ],
         )
         .expect("sub-escape ruleset");
-        let mut state = GameState::from_ruleset(&ruleset);
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &combat_move(vec![wire_move_new(
                     [0u16, 1u16],
                     wire_stack_new(RED, SUBMARINE_UNIT, 1),
@@ -1395,14 +1494,14 @@ mod tests {
             state
                 .stacks_in(TerritoryId::new(0))
                 .iter()
-                .all(|s| ruleset.power_id(s.power()) != PowerId::new(RED))
+                .all(|s| s.power().id != PowerId::new(RED))
         );
         assert_eq!(state.stacks_in(TerritoryId::new(1))[0].count(), 1);
     }
 
     #[test]
     fn keeps_generic_and_carrier_stacks_distinct() {
-        let ruleset = Ruleset::from_catalogs(
+        let loaded = LoadedRuleset::from_parts(
             "special",
             vec![Alliance::new("Axis")],
             vec![Power::new("Red", AXIS, 10)],
@@ -1421,15 +1520,17 @@ mod tests {
             ],
         )
         .expect("carrier cargo stacks are distinct from generic stacks");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
 
-        let state = GameState::from_ruleset(&ruleset);
+        let state = GameState::from_loaded(catalogs, ruleset);
         let stacks = state.stacks_in(TerritoryId::new(0));
         assert_eq!(stacks.len(), 2);
     }
 
     #[test]
     fn keeps_duplicate_carrier_stacks_distinct() {
-        let ruleset = Ruleset::from_catalogs(
+        let loaded = LoadedRuleset::from_parts(
             "carriers",
             vec![Alliance::new("Axis")],
             vec![Power::new("Red", AXIS, 10)],
@@ -1448,8 +1549,10 @@ mod tests {
             ],
         )
         .expect("each carrier keeps its own cargo slot");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
 
-        let state = GameState::from_ruleset(&ruleset);
+        let state = GameState::from_loaded(catalogs, ruleset);
         let stacks = state.stacks_in(TerritoryId::new(0));
         assert_eq!(stacks.len(), 2);
         assert!(stacks.iter().all(|s| matches!(s, UnitStack::Carrier(_))));
@@ -1462,7 +1565,7 @@ mod tests {
         const SEA: u16 = 0;
         const SHORE: u16 = 1;
 
-        let ruleset = Ruleset::from_catalogs(
+        let loaded = LoadedRuleset::from_parts(
             "submerge",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
@@ -1481,22 +1584,28 @@ mod tests {
             ],
         )
         .expect("sea battle with subs");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
 
-        let mut state = GameState::from_ruleset_with_seed(&ruleset, 0);
+        let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
         state.phase = TurnPhase::CombatSelectBattle;
         state
-            .play_wire(&ruleset, &resolve_combat(TerritoryId::new(SEA)))
+            .play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(SEA)))
             .unwrap();
         assert_eq!(state.phase, TurnPhase::CombatAttackerSubmerge);
 
         state
-            .play_wire(&ruleset, &select_attacker_submerge_stack(RED, SUB, 2))
+            .play_wire(
+                catalogs,
+                ruleset,
+                &select_attacker_submerge_stack(RED, SUB, 2),
+            )
             .unwrap();
         assert!(
             state
                 .stacks_in(TerritoryId::new(SEA))
                 .iter()
-                .all(|s| ruleset.power_id(s.power()) != PowerId::new(RED))
+                .all(|s| s.power().id != PowerId::new(RED))
         );
         assert_eq!(
             state
@@ -1511,28 +1620,32 @@ mod tests {
         );
 
         state
-            .play_wire(&ruleset, &select_defender_submerge_stack(BLUE, SUB, 1))
+            .play_wire(
+                catalogs,
+                ruleset,
+                &select_defender_submerge_stack(BLUE, SUB, 1),
+            )
             .unwrap();
 
         assert!(state.active_battle.is_none());
         let red_total: u16 = state
             .stacks_in(TerritoryId::new(SEA))
             .iter()
-            .filter(|s| ruleset.power_id(s.power()) == PowerId::new(RED))
+            .filter(|s| s.power().id == PowerId::new(RED))
             .map(|s| s.count())
             .sum();
         let blue_total: u16 = state
             .stacks_in(TerritoryId::new(SEA))
             .iter()
-            .filter(|s| ruleset.power_id(s.power()) == PowerId::new(BLUE))
+            .filter(|s| s.power().id == PowerId::new(BLUE))
             .map(|s| s.count())
             .sum();
         assert_eq!(red_total, 2);
         assert_eq!(blue_total, 1);
     }
 
-    fn contested_land_ruleset() -> Ruleset {
-        Ruleset::from_catalogs(
+    fn contested_land_loaded() -> LoadedRuleset {
+        LoadedRuleset::from_parts(
             "contested",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
@@ -1558,21 +1671,29 @@ mod tests {
 
     #[test]
     fn empty_combat_move_skips_to_noncombat_when_uncontested() {
-        let ruleset = Ruleset::example_tiny();
-        let mut state = GameState::from_ruleset(&ruleset);
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&ruleset, &empty_combat_move()).unwrap();
+        state
+            .play_wire(catalogs, ruleset, &empty_combat_move())
+            .unwrap();
         assert_eq!(state.phase, TurnPhase::NoncombatMove);
         assert!(state.pending_battles().is_empty());
     }
 
     #[test]
     fn combat_move_enters_select_battle_when_contested() {
-        let ruleset = contested_land_ruleset();
-        let mut state = GameState::from_ruleset(&ruleset);
+        let loaded = contested_land_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
 
-        state.play_wire(&ruleset, &empty_combat_move()).unwrap();
+        state
+            .play_wire(catalogs, ruleset, &empty_combat_move())
+            .unwrap();
 
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
         assert_eq!(
@@ -1583,12 +1704,14 @@ mod tests {
 
     #[test]
     fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
-        let ruleset = contested_land_ruleset();
-        let mut state = GameState::from_ruleset_with_seed(&ruleset, 1);
+        let loaded = contested_land_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 1);
         state.phase = TurnPhase::CombatSelectBattle;
 
         state
-            .play_wire(&ruleset, &resolve_combat(TerritoryId::new(HOME_A)))
+            .play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A)))
             .unwrap();
 
         // Infantry has no FirstStrike; with seed 1 general combat may or may not score hits.
@@ -1598,7 +1721,7 @@ mod tests {
         );
         assert!(state.active_battle.is_some());
         assert_eq!(
-            state.active_battle.as_ref().unwrap().territory,
+            state.active_battle.as_ref().unwrap().territory.id,
             TerritoryId::new(HOME_A)
         );
     }
@@ -1610,7 +1733,7 @@ mod tests {
         const INFANTRY: u16 = 2;
         const LAND: u16 = 0;
 
-        let ruleset = Ruleset::from_catalogs(
+        let loaded = LoadedRuleset::from_parts(
             "aaa",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
@@ -1647,12 +1770,14 @@ mod tests {
             ],
         )
         .expect("aaa ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
 
         // AAA hits on 1. Seed 0: two dice (1 gun × up to 3, capped by 2 air) → rolls 1, 6 → 1 hit.
-        let mut state = GameState::from_ruleset_with_seed(&ruleset, 0);
+        let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
         state.phase = TurnPhase::CombatSelectBattle;
         state
-            .play_wire(&ruleset, &resolve_combat(TerritoryId::new(LAND)))
+            .play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(LAND)))
             .unwrap();
 
         assert_eq!(state.phase, TurnPhase::CombatAaaCasualties);
@@ -1662,18 +1787,18 @@ mod tests {
         );
 
         let err = state
-            .play_wire(&ruleset, &select_aaa_casualty(RED, INFANTRY, 1))
+            .play_wire(catalogs, ruleset, &select_aaa_casualty(RED, INFANTRY, 1))
             .unwrap_err();
         assert_eq!(err, NextPhaseError::BadCasualties);
 
         state
-            .play_wire(&ruleset, &select_aaa_casualty(RED, FIGHTER, 1))
+            .play_wire(catalogs, ruleset, &select_aaa_casualty(RED, FIGHTER, 1))
             .unwrap();
 
         let fighters: u16 = state
             .stacks_in(TerritoryId::new(LAND))
             .iter()
-            .filter(|s| ruleset.unit_id(s.unit()) == UnitId::new(FIGHTER))
+            .filter(|s| s.unit().id == UnitId::new(FIGHTER))
             .map(|s| s.count())
             .sum();
         assert_eq!(fighters, 1);
@@ -1686,7 +1811,7 @@ mod tests {
         const FIGHTER: u16 = 1;
         const LAND: u16 = 0;
 
-        let ruleset = Ruleset::from_catalogs(
+        let loaded = LoadedRuleset::from_parts(
             "aaa-round2",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
@@ -1714,18 +1839,20 @@ mod tests {
             ],
         )
         .expect("aaa round2 ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
 
-        let mut state = GameState::from_ruleset_with_seed(&ruleset, 0);
+        let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
         state.phase = TurnPhase::CombatSelectBattle;
         state
-            .play_wire(&ruleset, &resolve_combat(TerritoryId::new(LAND)))
+            .play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(LAND)))
             .unwrap();
 
         // Round 1: AAA may or may not hit (defense 1). Clear into general decision then press.
         if state.phase == TurnPhase::CombatAaaCasualties {
             let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
             state
-                .play_wire(&ruleset, &select_aaa_casualty(RED, FIGHTER, hits))
+                .play_wire(catalogs, ruleset, &select_aaa_casualty(RED, FIGHTER, hits))
                 .unwrap();
         }
         // Advance through empty first-strike / general until decision, then press.
@@ -1735,7 +1862,8 @@ mod tests {
                     let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                     state
                         .play_wire(
-                            &ruleset,
+                            catalogs,
+                            ruleset,
                             &select_defender_casualties(if hits > 0 {
                                 unit_stacks_single(wire_stack_new(BLUE, AAA, hits))
                             } else {
@@ -1748,7 +1876,8 @@ mod tests {
                     let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                     state
                         .play_wire(
-                            &ruleset,
+                            catalogs,
+                            ruleset,
                             &press(if hits > 0 {
                                 unit_stacks_single(wire_stack_new(RED, FIGHTER, hits))
                             } else {
@@ -1773,25 +1902,31 @@ mod tests {
 
     #[test]
     fn resolve_combat_rejects_non_pending_territory() {
-        let ruleset = contested_land_ruleset();
-        let mut state = GameState::from_ruleset(&ruleset);
+        let loaded = contested_land_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
 
         let err = state
-            .play_wire(&ruleset, &resolve_combat(TerritoryId::new(HOME_B)))
+            .play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_B)))
             .unwrap_err();
         assert_eq!(err, NextPhaseError::NotContested(TerritoryId::new(HOME_B)));
     }
 
     #[test]
     fn resolve_combat_rejects_wrong_phase_while_in_battle() {
-        let ruleset = contested_land_ruleset();
-        let mut state = GameState::from_ruleset(&ruleset);
+        let loaded = contested_land_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatAttackerDecision;
-        state.active_battle = Some(ActiveBattle::new(TerritoryId::new(HOME_A)));
+        state.active_battle = Some(ActiveBattle::new(
+            catalogs.territory_at(TerritoryId::new(HOME_A)),
+        ));
 
         let err = state
-            .play_wire(&ruleset, &resolve_combat(TerritoryId::new(HOME_A)))
+            .play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A)))
             .unwrap_err();
         assert_eq!(
             err,
@@ -1819,7 +1954,7 @@ mod tests {
 
     #[test]
     fn attacker_win_captures_territory_and_capital_wallet() {
-        let ruleset = Ruleset::from_catalogs(
+        let loaded = LoadedRuleset::from_parts(
             "cap",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 15)],
@@ -1841,12 +1976,14 @@ mod tests {
             ],
         )
         .expect("cap ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
 
         // Seed chosen so attacker always hits and defender never does in general (attack 6).
-        let mut state = GameState::from_ruleset_with_seed(&ruleset, 0);
+        let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
         state.phase = TurnPhase::CombatSelectBattle;
         state
-            .play_wire(&ruleset, &resolve_combat(TerritoryId::new(HOME_A)))
+            .play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A)))
             .unwrap();
 
         // Force a decisive general round by clearing to attacker decision with known hits.
@@ -1861,7 +1998,7 @@ mod tests {
                         Vec::new()
                     };
                     state
-                        .play_wire(&ruleset, &select_defender_casualties(casualties))
+                        .play_wire(catalogs, ruleset, &select_defender_casualties(casualties))
                         .unwrap();
                 }
                 TurnPhase::CombatAttackerDecision => {
@@ -1871,7 +2008,9 @@ mod tests {
                     } else {
                         Vec::new()
                     };
-                    state.play_wire(&ruleset, &press(casualties)).unwrap();
+                    state
+                        .play_wire(catalogs, ruleset, &press(casualties))
+                        .unwrap();
                     if state.phase == TurnPhase::NoncombatMove
                         || state.phase == TurnPhase::CombatSelectBattle
                     {
@@ -1898,20 +2037,22 @@ mod tests {
         }
 
         assert_eq!(
-            ruleset.power_id(state.owner(TerritoryId::new(HOME_A)).unwrap()),
+            state.owner(TerritoryId::new(HOME_A)).unwrap().id,
             PowerId::new(RED)
         );
-        assert_eq!(state.ipc_of(&ruleset, &ruleset.powers[BLUE as usize]), 0);
-        assert!(state.ipc_of(&ruleset, &ruleset.powers[RED as usize]) >= 35); // 20 + 15 stolen
+        assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(BLUE))), 0);
+        assert!(state.ipc_of(catalogs.power_at(PowerId::new(RED))) >= 35); // 20 + 15 stolen
     }
 
     #[test]
     fn retreat_moves_attackers_to_adjacent_territory() {
-        let ruleset = contested_land_ruleset();
-        let mut state = GameState::from_ruleset_with_seed(&ruleset, 99);
+        let loaded = contested_land_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 99);
         state.phase = TurnPhase::CombatSelectBattle;
         state
-            .play_wire(&ruleset, &resolve_combat(TerritoryId::new(HOME_A)))
+            .play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A)))
             .unwrap();
 
         // Skip to attacker decision with empty hits if needed.
@@ -1919,7 +2060,8 @@ mod tests {
             let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
             state
                 .play_wire(
-                    &ruleset,
+                    catalogs,
+                    ruleset,
                     &select_defender_casualties(unit_stacks_single(wire_stack_new(
                         BLUE, INFANTRY, hits,
                     ))),
@@ -1932,7 +2074,7 @@ mod tests {
         let blue_left: u16 = state
             .stacks_in(TerritoryId::new(HOME_A))
             .iter()
-            .filter(|s| ruleset.power_id(s.power()) == PowerId::new(BLUE))
+            .filter(|s| s.power().id == PowerId::new(BLUE))
             .map(|s| s.count())
             .sum();
         if blue_left == 0 {
@@ -1940,7 +2082,8 @@ mod tests {
         }
         state
             .play_wire(
-                &ruleset,
+                catalogs,
+                ruleset,
                 &retreat(
                     if def_hits > 0 {
                         unit_stacks_single(wire_stack_new(RED, INFANTRY, def_hits))
@@ -1957,7 +2100,7 @@ mod tests {
         let red_in_b: u16 = state
             .stacks_in(TerritoryId::new(HOME_B))
             .iter()
-            .filter(|s| ruleset.power_id(s.power()) == PowerId::new(RED))
+            .filter(|s| s.power().id == PowerId::new(RED))
             .map(|s| s.count())
             .sum();
         assert!(red_in_b > 0);
@@ -1965,11 +2108,15 @@ mod tests {
 
     #[test]
     fn seeded_combat_path_is_deterministic() {
-        fn run_combat(ruleset: &Ruleset, seed: u64) -> GameState<'_> {
-            let mut state = GameState::from_ruleset_with_seed(ruleset, seed);
+        fn run_combat<'a>(
+            catalogs: &'a Catalogs,
+            ruleset: &'a Ruleset,
+            seed: u64,
+        ) -> GameState<'a> {
+            let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, seed);
             state.phase = TurnPhase::CombatSelectBattle;
             state
-                .play_wire(&ruleset, &resolve_combat(TerritoryId::new(HOME_A)))
+                .play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A)))
                 .unwrap();
             while state.active_battle.is_some() {
                 match state.phase {
@@ -1977,7 +2124,8 @@ mod tests {
                         let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                         state
                             .play_wire(
-                                &ruleset,
+                                catalogs,
+                                ruleset,
                                 &select_defender_casualties(unit_stacks_single(wire_stack_new(
                                     BLUE, INFANTRY, hits,
                                 ))),
@@ -1988,7 +2136,8 @@ mod tests {
                         let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                         state
                             .play_wire(
-                                &ruleset,
+                                catalogs,
+                                ruleset,
                                 &press(if hits > 0 {
                                     unit_stacks_single(wire_stack_new(RED, INFANTRY, hits))
                                 } else {
@@ -2003,9 +2152,11 @@ mod tests {
             state
         }
 
-        let ruleset = contested_land_ruleset();
-        let a = run_combat(&ruleset, 42);
-        let b = run_combat(&ruleset, 42);
+        let loaded = contested_land_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let a = run_combat(catalogs, ruleset, 42);
+        let b = run_combat(catalogs, ruleset, 42);
         assert_eq!(a.stacks, b.stacks);
         assert_eq!(a.control, b.control);
         assert_eq!(a.rng_seed, b.rng_seed);

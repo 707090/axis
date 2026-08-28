@@ -1,7 +1,6 @@
+use crate::catalog::TerritoryDef;
 use crate::combat::ActiveBattle;
-use crate::ruleset::Ruleset;
 use crate::state::GameState;
-use crate::territory::Territory;
 
 use super::error::NextPhaseError;
 use super::phase::{PendingBattle, check_battle_order};
@@ -10,10 +9,9 @@ use super::phase::{PendingBattle, check_battle_order};
 /// Returns the chosen pending battle on success.
 pub fn validate(
     state: &GameState<'_>,
-    ruleset: &Ruleset,
-    territory: &Territory,
+    territory: TerritoryDef<'_>,
 ) -> Result<PendingBattle, NextPhaseError> {
-    let territory_id = ruleset.territory_id(territory);
+    let territory_id = territory.id;
     let pending = state.pending_battles();
     let chosen = pending
         .iter()
@@ -25,12 +23,11 @@ pub fn validate(
 }
 
 /// Validate and start an active battle in the chosen territory.
-pub fn apply(
-    state: &mut GameState<'_>,
-    ruleset: &Ruleset,
-    territory: &Territory,
+pub fn apply<'a>(
+    state: &mut GameState<'a>,
+    territory: TerritoryDef<'a>,
 ) -> Result<(), NextPhaseError> {
-    let chosen = validate(state, ruleset, territory)?;
-    state.active_battle = Some(ActiveBattle::new(chosen.territory));
+    validate(state, territory)?;
+    state.active_battle = Some(ActiveBattle::new(territory));
     Ok(())
 }

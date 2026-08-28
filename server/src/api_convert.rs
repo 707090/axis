@@ -3,14 +3,16 @@
 //! Encoding maps borrowed [`GameState`] + ruleset → OpenAPI (no intermediate snapshot DTO).
 //! Catalog and ID-stack conversions are free functions (`*_from_openapi` / `*_to_openapi`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::Session;
 use crate::action::{BattleKind, PendingBattle, TurnPhase};
+use crate::catalog::Catalogs;
 use crate::catalog::{PowerId, TerritoryId, UnitId};
 use crate::combat::{ActiveBattle, CombatHits};
+use crate::loaded::LoadedRuleset;
 use crate::openapi_gen;
-use crate::ruleset::{Ruleset, ValidateError};
+use crate::ruleset::ValidateError;
 use crate::stack::{MAX_UNIT_MOVE_PATH_LEN, PlacedUnitStacks, StackError, UnitMove, UnitStacks};
 use crate::state::GameState;
 use crate::unit::HitConstraint;
@@ -81,21 +83,21 @@ fn combat_hits_to_openapi(hits: &CombatHits) -> openapi_gen::CombatHits {
 }
 
 fn borrowed_unit_stacks_to_openapi(
-    ruleset: &Ruleset,
+    catalogs: &Catalogs,
     stacks: &UnitStacks<'_>,
 ) -> openapi_gen::UnitStacks {
-    ruleset.stacks_ids(stacks)
+    catalogs.stacks_ids(stacks)
 }
 
 fn placed_stacks_to_game_state(
-    ruleset: &Ruleset,
+    catalogs: &Catalogs,
     stacks: &PlacedUnitStacks<'_>,
 ) -> openapi_gen::GameStateStacks {
     let mut additional_properties = BTreeMap::new();
     for (territory, unit_stacks) in stacks.iter() {
         additional_properties.insert(
             territory.get().to_string(),
-            Box::new(borrowed_unit_stacks_to_openapi(ruleset, unit_stacks)),
+            Box::new(borrowed_unit_stacks_to_openapi(catalogs, unit_stacks)),
         );
     }
     openapi_gen::GameStateStacks {
@@ -111,41 +113,41 @@ fn pending_battle_to_openapi(battle: &PendingBattle) -> openapi_gen::PendingBatt
 }
 
 fn active_battle_to_openapi(
-    ruleset: &Ruleset,
+    catalogs: &Catalogs,
     battle: &ActiveBattle<'_>,
 ) -> openapi_gen::ActiveBattle {
     openapi_gen::ActiveBattle {
-        territory: battle.territory.get(),
+        territory: battle.territory.id.get(),
         round: battle.round,
         attacker_hits: combat_hits_to_openapi(&battle.attacker_hits),
         defender_hits: combat_hits_to_openapi(&battle.defender_hits),
-        submerged: Box::new(borrowed_unit_stacks_to_openapi(ruleset, &battle.submerged)),
+        submerged: Box::new(borrowed_unit_stacks_to_openapi(catalogs, &battle.submerged)),
     }
 }
 
 pub fn game_state_to_openapi(
-    ruleset: &Ruleset,
+    catalogs: &Catalogs,
     state: &GameState<'_>,
 ) -> Result<openapi_gen::GameState, ConvertError> {
     Ok(openapi_gen::GameState {
         control: state
             .control
             .iter()
-            .map(|owner| owner.map(|power| ruleset.power_id(power).get()))
+            .map(|owner| owner.map(|power| power.id.get()))
             .collect(),
-        stacks: placed_stacks_to_game_state(ruleset, &state.stacks),
+        stacks: placed_stacks_to_game_state(catalogs, &state.stacks),
         ipc: state.ipc.clone(),
-        current_power: ruleset.power_id(state.current_power).get(),
+        current_power: state.current_power.id.get(),
         phase: turn_phase_to_openapi(state.phase),
         pending_purchases: Box::new(borrowed_unit_stacks_to_openapi(
-            ruleset,
+            catalogs,
             &state.pending_purchases,
         )),
         rng_seed: state.rng_seed,
         active_battle: state
             .active_battle
             .as_ref()
-            .map(|battle| active_battle_to_openapi(ruleset, battle)),
+            .map(|battle| active_battle_to_openapi(catalogs, battle)),
         pending_battles: state
             .pending_battles()
             .iter()
@@ -160,7 +162,7 @@ pub fn game_response(
 ) -> Result<openapi_gen::GameResponse, ConvertError> {
     Ok(openapi_gen::GameResponse {
         id,
-        state: game_state_to_openapi(session.ruleset, &session.state)?,
+        state: game_state_to_openapi(session.catalogs, &session.state)?,
         history_len: u64::try_from(session.history.len())
             .map_err(|_| ConvertError::new("history_len exceeds u64"))?,
     })
@@ -371,14 +373,14 @@ pub fn validate_wire_moves(moves: &[openapi_gen::UnitMove]) -> Result<(), Conver
     Ok(())
 }
 
-pub fn move_to_wire(ruleset: &Ruleset, unit_move: &UnitMove<'_>) -> openapi_gen::UnitMove {
+pub fn move_to_wire(catalogs: &Catalogs, unit_move: &UnitMove<'_>) -> openapi_gen::UnitMove {
     openapi_gen::UnitMove {
         path: unit_move
             .path()
             .iter()
-            .map(|territory| ruleset.territory_id(territory).get())
+            .map(|territory| territory.id.get())
             .collect(),
-        stack: Box::new(ruleset.stack_to_wire(&unit_move.stack)),
+        stack: Box::new(catalogs.stack_to_wire(&unit_move.stack)),
     }
 }
 
@@ -428,116 +430,14 @@ pub fn mobilization_placements_to_openapi(
     }
 }
 
-fn pairs_from_openapi_edges(
-    edges: &[Vec<openapi_gen::TerritoryId>],
-    errors: &mut Vec<ValidateError>,
-) -> Vec<(TerritoryId, TerritoryId)> {
-    let mut out = Vec::new();
-    for (index, pair) in edges.iter().enumerate() {
-        if pair.len() != 2 {
-            errors.push(ValidateError::EdgeLength {
-                index,
-                len: pair.len(),
-            });
-            continue;
-        }
-        out.push((TerritoryId::new(pair[0]), TerritoryId::new(pair[1])));
-    }
-    out
+pub fn ruleset_from_openapi(
+    file: openapi_gen::RulesetFile,
+) -> Result<LoadedRuleset, Vec<ValidateError>> {
+    LoadedRuleset::from_openapi(file)
 }
 
-fn validate_geometry_labels(geometry: &openapi_gen::BoardGeometry) -> Vec<ValidateError> {
-    geometry
-        .labels
-        .iter()
-        .enumerate()
-        .filter_map(|(index, pair)| {
-            if pair.len() == 2 {
-                None
-            } else {
-                Some(ValidateError::GeometryLabelLength {
-                    index,
-                    len: pair.len(),
-                })
-            }
-        })
-        .collect()
-}
-
-pub fn ruleset_from_openapi(file: openapi_gen::RulesetFile) -> Result<Ruleset, Vec<ValidateError>> {
-    let mut errors = Vec::new();
-    let edges = pairs_from_openapi_edges(&file.board.edges, &mut errors);
-    if !errors.is_empty() {
-        return Err(errors);
-    }
-
-    let setup: Vec<(TerritoryId, openapi_gen::UnitStack)> = file
-        .setup
-        .iter()
-        .map(|placement| {
-            (
-                TerritoryId::new(placement.territory),
-                placement.stack.as_ref().clone(),
-            )
-        })
-        .collect();
-
-    let mut ruleset = Ruleset::from_catalogs(
-        file.name,
-        file.alliances,
-        file.powers,
-        file.units,
-        file.board.territories,
-        edges,
-        setup,
-    )?;
-
-    if let Some(geometry) = file.geometry {
-        errors.extend(validate_geometry_labels(&geometry));
-        if !errors.is_empty() {
-            return Err(errors);
-        }
-        ruleset.geometry = Some(geometry);
-        errors.extend(ruleset.geometry_errors());
-        if !errors.is_empty() {
-            return Err(errors);
-        }
-    }
-    Ok(ruleset)
-}
-
-pub fn ruleset_to_openapi(ruleset: &Ruleset) -> openapi_gen::RulesetFile {
-    let mut edges = Vec::new();
-    let mut seen = BTreeSet::new();
-    for (a, _) in ruleset.board.iter() {
-        for &b in ruleset.board.neighbors(a) {
-            let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
-            if seen.insert((lo, hi)) {
-                edges.push(vec![lo.get(), hi.get()]);
-            }
-        }
-    }
-    let mut setup = Vec::new();
-    for (territory, stacks) in &ruleset.setup {
-        for stack in stacks {
-            setup.push(openapi_gen::SetupPlacement {
-                territory: territory.get(),
-                stack: stack.clone(),
-            });
-        }
-    }
-    openapi_gen::RulesetFile {
-        name: ruleset.name.clone(),
-        alliances: ruleset.alliances.clone(),
-        powers: ruleset.powers.clone(),
-        units: ruleset.units.clone(),
-        board: openapi_gen::Board {
-            territories: ruleset.board.territories.clone(),
-            edges,
-        },
-        setup,
-        geometry: ruleset.geometry.clone(),
-    }
+pub fn ruleset_to_openapi(loaded: &LoadedRuleset) -> openapi_gen::RulesetFile {
+    loaded.to_file()
 }
 
 pub fn phase_action_purchase(orders: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
@@ -638,16 +538,22 @@ pub fn phase_action_mobilization(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::loaded::LoadedRuleset;
     use crate::stack::StackError;
 
     #[test]
     fn game_state_converts_control_and_stacks_explicitly() {
-        let ruleset = Ruleset::example_tiny();
-        let mut state = GameState::from_ruleset_with_seed(&ruleset, 42);
-        state.control = vec![Some(&ruleset.powers[0]), None, Some(&ruleset.powers[1])];
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 42);
+        state.control = vec![
+            Some(catalogs.power_at(PowerId::from_index(0))),
+            None,
+            Some(catalogs.power_at(PowerId::from_index(1))),
+        ];
         state.phase = TurnPhase::CombatMove;
 
-        let openapi = game_state_to_openapi(&ruleset, &state).unwrap();
+        let openapi = game_state_to_openapi(catalogs, &state).unwrap();
         assert_eq!(openapi.control, vec![Some(0), None, Some(1)]);
         assert_eq!(openapi.current_power, 0);
         assert_eq!(openapi.rng_seed, 42u64);
@@ -658,12 +564,13 @@ mod tests {
 
     #[test]
     fn pending_purchases_encode() {
-        let ruleset = Ruleset::example_tiny();
-        let mut state = GameState::from_ruleset_with_seed(&ruleset, 1);
-        state.pending_purchases = ruleset
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 1);
+        state.pending_purchases = catalogs
             .resolve_stacks(&unit_stacks_single(wire_stack_new(0u16, 0u16, 2)))
             .unwrap();
-        let openapi = game_state_to_openapi(&ruleset, &state).unwrap();
+        let openapi = game_state_to_openapi(catalogs, &state).unwrap();
         assert_eq!(openapi.pending_purchases.len(), 1);
     }
 

@@ -1,10 +1,11 @@
 use crate::api_convert::{self, AttackOrderWire};
 use crate::catalog::TerritoryId;
+use crate::catalog::{Catalogs, TerritoryDef};
 use crate::combat::BattleSide;
 use crate::ruleset::Ruleset;
 use crate::stack::{UnitStack, UnitStacks};
 use crate::state::GameState;
-use crate::territory::{Territory, TerritoryKind, TerritoryTrait};
+use crate::territory::{TerritoryKind, TerritoryTrait};
 
 use super::casualties;
 use super::error::{NextPhaseError, resolve_catalog_err};
@@ -12,18 +13,18 @@ use super::error::{NextPhaseError, resolve_catalog_err};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AttackOrder<'a> {
     Press,
-    Retreat(&'a Territory),
+    Retreat(TerritoryDef<'a>),
 }
 
 impl<'a> AttackOrder<'a> {
     pub fn resolve(
-        ruleset: &'a Ruleset,
+        catalogs: &'a Catalogs,
         order: &crate::openapi_gen::AttackOrder,
     ) -> Result<Self, NextPhaseError> {
         match api_convert::attack_order_from_openapi(order) {
             AttackOrderWire::Press => Ok(Self::Press),
             AttackOrderWire::Retreat(territory) => Ok(Self::Retreat(
-                ruleset.territory(territory).map_err(resolve_catalog_err)?,
+                catalogs.territory(territory).map_err(resolve_catalog_err)?,
             )),
         }
     }
@@ -32,6 +33,7 @@ impl<'a> AttackOrder<'a> {
 /// Validate attacker casualties against defender hits, and retreat destination if retreating.
 pub fn validate(
     state: &GameState<'_>,
+    catalogs: &Catalogs,
     ruleset: &Ruleset,
     casualties: &[UnitStack<'_>],
     order: AttackOrder<'_>,
@@ -41,12 +43,11 @@ pub fn validate(
         .as_ref()
         .ok_or(NextPhaseError::NoActiveBattle)?;
     let hits = battle.defender_hits.clone();
-    casualties::validate_attacker(state, ruleset, &hits, casualties)?;
+    casualties::validate_attacker(state, catalogs, &hits, casualties)?;
 
     if let AttackOrder::Retreat(destination) = order {
-        let territory = battle.territory;
-        let dest_id = ruleset.territory_id(destination);
-        validate_retreat(state, ruleset, territory, dest_id)?;
+        let territory = battle.territory.id;
+        validate_retreat(state, ruleset, territory, destination)?;
     }
     Ok(())
 }
@@ -56,16 +57,15 @@ fn validate_retreat(
     state: &GameState<'_>,
     ruleset: &Ruleset,
     territory: TerritoryId,
-    destination: TerritoryId,
+    destination: TerritoryDef<'_>,
 ) -> Result<(), NextPhaseError> {
-    let dest = ruleset.territory_at(destination);
-    if !ruleset.board.neighbors(territory).contains(&destination) {
-        return Err(NextPhaseError::InvalidRetreat(destination));
+    if !ruleset.board.neighbors(territory).contains(&destination.id) {
+        return Err(NextPhaseError::InvalidRetreat(destination.id));
     }
 
     for stack in state.stacks_in_side(territory, BattleSide::Attacker, state.current_power) {
-        if !stack.unit().domain.allowed_on(dest.kind()) {
-            return Err(NextPhaseError::InvalidRetreat(destination));
+        if !stack.unit().domain.allowed_on(destination.kind) {
+            return Err(NextPhaseError::InvalidRetreat(destination.id));
         }
     }
     Ok(())
@@ -74,12 +74,13 @@ fn validate_retreat(
 /// Validate and apply attacker casualties for the decision step.
 pub fn apply<'a>(
     state: &mut GameState<'a>,
+    catalogs: &Catalogs,
     ruleset: &Ruleset,
     casualties: &[UnitStack<'a>],
     order: AttackOrder<'_>,
 ) -> Result<(), NextPhaseError> {
-    validate(state, ruleset, casualties, order)?;
-    casualties::remove_casualties(state, ruleset, casualties, true)
+    validate(state, catalogs, ruleset, casualties, order)?;
+    casualties::remove_casualties(state, casualties, true)
 }
 
 /// Bump the battle round and clear hit buckets before the next combat round.
@@ -97,18 +98,16 @@ pub fn begin_next_round(state: &mut GameState<'_>) -> Result<(), NextPhaseError>
 /// Move surface attackers from the battle territory to an adjacent retreat destination.
 pub fn retreat_attackers<'a>(
     state: &mut GameState<'a>,
-    ruleset: &Ruleset,
     territory: TerritoryId,
     destination: TerritoryId,
 ) -> Result<(), NextPhaseError> {
-    // Destination validity is checked in validate.
     let mut to_move = UnitStacks::new();
     for stack in state.stacks_in_side(territory, BattleSide::Attacker, state.current_power) {
         to_move.push(stack.clone());
     }
 
     for stack in to_move {
-        state.remove_matching(ruleset, territory, &stack)?;
+        state.remove_matching(territory, &stack)?;
         state.add_stack(destination, stack);
     }
     Ok(())
@@ -117,29 +116,23 @@ pub fn retreat_attackers<'a>(
 /// Flip land control to the current power; steal capital IPC when applicable.
 pub fn capture_territory(
     state: &mut GameState<'_>,
-    ruleset: &Ruleset,
-    territory: TerritoryId,
+    territory: TerritoryDef<'_>,
 ) -> Result<(), NextPhaseError> {
-    let terr = ruleset.territory_at(territory);
-    if terr.kind() != TerritoryKind::Land {
+    if territory.kind != TerritoryKind::Land {
         return Ok(());
     }
-    if terr.has_trait(TerritoryTrait::Capital) {
-        if let Some(capital_power) = terr.original_owner() {
-            let capital = ruleset.power_at(capital_power);
-            let stolen = state.ipc_of(ruleset, capital);
-            if let Some(wallet) = state.ipc.get_mut(ruleset.power_id(capital).as_usize()) {
+    if territory.has_trait(TerritoryTrait::Capital) {
+        if let Some(capital) = territory.original_owner {
+            let stolen = state.ipc_of(capital);
+            if let Some(wallet) = state.ipc.get_mut(capital.id.as_usize()) {
                 *wallet = 0;
             }
-            if let Some(wallet) = state
-                .ipc
-                .get_mut(ruleset.power_id(state.current_power).as_usize())
-            {
+            if let Some(wallet) = state.ipc.get_mut(state.current_power.id.as_usize()) {
                 *wallet = wallet.saturating_add(stolen);
             }
         }
     }
-    if let Some(slot) = state.control.get_mut(territory.as_usize()) {
+    if let Some(slot) = state.control.get_mut(territory.id.as_usize()) {
         *slot = Some(state.current_power);
     }
     Ok(())

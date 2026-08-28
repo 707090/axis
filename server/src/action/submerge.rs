@@ -1,6 +1,5 @@
 use crate::catalog::TerritoryId;
 use crate::combat::{BattleSide, eligible_submerge};
-use crate::ruleset::Ruleset;
 use crate::stack::{UnitStack, UnitStacks};
 use crate::state::GameState;
 
@@ -9,7 +8,6 @@ use super::error::NextPhaseError;
 /// Validates that every stack in `selection` can be taken from the eligible submerge set.
 pub fn validate(
     state: &GameState<'_>,
-    _ruleset: &Ruleset,
     selection: &[UnitStack<'_>],
     side: BattleSide,
 ) -> Result<(), NextPhaseError> {
@@ -17,8 +15,11 @@ pub fn validate(
         .active_battle
         .as_ref()
         .ok_or(NextPhaseError::NoActiveBattle)?;
-    let mut eligible =
-        eligible_submerge(state.stacks_in(battle.territory), state.current_power, side);
+    let mut eligible = eligible_submerge(
+        state.stacks_in(battle.territory.id),
+        state.current_power,
+        side,
+    );
     for stack in selection {
         eligible
             .take_unit(stack)
@@ -30,18 +31,18 @@ pub fn validate(
 /// Validate and move selected stacks into the battle's submerged pool.
 pub fn apply<'a>(
     state: &mut GameState<'a>,
-    ruleset: &Ruleset,
     selection: &[UnitStack<'a>],
     side: BattleSide,
 ) -> Result<(), NextPhaseError> {
-    validate(state, ruleset, selection, side)?;
+    validate(state, selection, side)?;
     let territory = state
         .active_battle
         .as_ref()
         .ok_or(NextPhaseError::NoActiveBattle)?
-        .territory;
+        .territory
+        .id;
     for stack in selection {
-        move_stack_to_submerged(state, ruleset, territory, stack.clone())?;
+        move_stack_to_submerged(state, territory, stack.clone())?;
     }
     Ok(())
 }
@@ -51,7 +52,6 @@ pub fn apply<'a>(
 /// Uses unit identity (ignores `moved`) so the parked stack keeps its real movement flag.
 fn move_stack_to_submerged<'a>(
     state: &mut GameState<'a>,
-    _ruleset: &Ruleset,
     territory: TerritoryId,
     stack: UnitStack<'a>,
 ) -> Result<(), NextPhaseError> {
