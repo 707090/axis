@@ -1,4 +1,3 @@
-use crate::catalog::Catalogs;
 use crate::combat::{
     BattleSide, CombatHits, aaa_can_fire, roll_aaa as combat_roll_aaa, roll_side,
     validate_attacker_casualties, validate_defender_casualties,
@@ -12,7 +11,6 @@ use super::error::NextPhaseError;
 /// Validate attacker-side casualties against the given hits (AAA, attacker first-strike, decision).
 pub fn validate_attacker(
     state: &GameState<'_>,
-    catalogs: &Catalogs,
     hits: &CombatHits,
     casualties: &[UnitStack<'_>],
 ) -> Result<(), NextPhaseError> {
@@ -21,7 +19,6 @@ pub fn validate_attacker(
         .as_ref()
         .ok_or(NextPhaseError::NoActiveBattle)?;
     validate_attacker_casualties(
-        catalogs,
         state.stacks_in(battle.territory.id),
         state.current_power,
         hits,
@@ -32,7 +29,6 @@ pub fn validate_attacker(
 /// Validate defender-side casualties against the given hits (defender first-strike, general).
 pub fn validate_defender(
     state: &GameState<'_>,
-    catalogs: &Catalogs,
     hits: &CombatHits,
     casualties: &[UnitStack<'_>],
 ) -> Result<(), NextPhaseError> {
@@ -41,7 +37,6 @@ pub fn validate_defender(
         .as_ref()
         .ok_or(NextPhaseError::NoActiveBattle)?;
     validate_defender_casualties(
-        catalogs,
         state.stacks_in(battle.territory.id),
         state.current_power,
         hits,
@@ -76,7 +71,6 @@ pub(crate) fn remove_casualties<'a>(
 /// Validate and remove attacker casualties; clear defender hit bucket.
 pub fn apply_attacker<'a>(
     state: &mut GameState<'a>,
-    catalogs: &Catalogs,
     casualties: &[UnitStack<'a>],
 ) -> Result<(), NextPhaseError> {
     let hits = state
@@ -85,14 +79,13 @@ pub fn apply_attacker<'a>(
         .ok_or(NextPhaseError::NoActiveBattle)?
         .defender_hits
         .clone();
-    validate_attacker(state, catalogs, &hits, casualties)?;
+    validate_attacker(state, &hits, casualties)?;
     remove_casualties(state, casualties, true)
 }
 
 /// Validate and remove defender casualties; clear attacker hit bucket.
 pub fn apply_defender<'a>(
     state: &mut GameState<'a>,
-    catalogs: &Catalogs,
     casualties: &[UnitStack<'a>],
 ) -> Result<(), NextPhaseError> {
     let hits = state
@@ -101,7 +94,7 @@ pub fn apply_defender<'a>(
         .ok_or(NextPhaseError::NoActiveBattle)?
         .attacker_hits
         .clone();
-    validate_defender(state, catalogs, &hits, casualties)?;
+    validate_defender(state, &hits, casualties)?;
     remove_casualties(state, casualties, false)
 }
 

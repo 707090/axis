@@ -1,8 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::action::NextPhaseError;
-use crate::catalog::{Catalogs, PowerDef, TerritoryDef, UnitDef};
-use crate::catalog::{PowerId, UnitId};
+use crate::catalog::{PowerDef, TerritoryDef, UnitDef};
 use crate::stack::{UnitStack, UnitStacks, from_power, not_in_alliance_with, with_ability};
 use crate::unit::{HitConstraint, UnitAbilityName, UnitDomain};
 
@@ -177,34 +176,30 @@ pub fn roll_side<'a>(
     hits
 }
 
-fn expand_defender_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<(PowerId, UnitId)> {
+fn expand_defender_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<UnitDef<'a>> {
     casualties
         .iter()
-        .flat_map(|stack| {
-            std::iter::repeat_n((stack.power().id, stack.unit().id), stack.count() as usize)
-        })
+        .flat_map(|stack| std::iter::repeat_n(stack.unit(), stack.count() as usize))
         .collect()
 }
 
-fn expand_attacker_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<UnitId> {
+fn expand_attacker_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<UnitDef<'a>> {
     casualties
         .iter()
-        .flat_map(|stack| std::iter::repeat_n(stack.unit().id, stack.count() as usize))
+        .flat_map(|stack| std::iter::repeat_n(stack.unit(), stack.count() as usize))
         .collect()
 }
 
-fn count_by_key<'a>(stacks: &[UnitStack<'a>], power: PowerDef<'a>, unit: UnitDef<'a>) -> u16 {
-    stacks
-        .iter()
-        .filter(|s| from_power(power)(s))
-        .filter(|s| s.unit().id == unit.id)
-        .map(|s| s.count())
-        .sum()
+fn eligible_casualties<'a>(
+    stacks: &[UnitStack<'a>],
+    attacker: PowerDef<'a>,
+    side: BattleSide,
+) -> UnitStacks<'a> {
+    UnitStacks::from_vec(side.stacks_for_side(stacks, attacker).cloned().collect())
 }
 
 /// Validate and confirm defender casualties can be assigned to attacker hits.
 pub fn validate_defender_casualties<'a>(
-    catalogs: &Catalogs,
     stacks: &[UnitStack<'a>],
     attacker: PowerDef<'a>,
     hits: &CombatHits,
@@ -215,32 +210,20 @@ pub fn validate_defender_casualties<'a>(
         return Err(NextPhaseError::BadCasualties);
     }
 
-    let mut needed: BTreeMap<(PowerId, UnitId), u16> = BTreeMap::new();
+    let mut eligible = eligible_casualties(stacks, attacker, BattleSide::Defender);
     for stack in casualties {
-        *needed
-            .entry((stack.power().id, stack.unit().id))
-            .or_insert(0) += stack.count();
-    }
-    for ((power_id, unit_id), need) in &needed {
-        let power = catalogs.power_at(*power_id);
-        let unit = catalogs.unit_at(*unit_id);
-        let have = count_by_key(stacks, power, unit);
-        if *need > have {
+        if from_power(attacker)(stack) || stack.power().alliance == attacker.alliance {
             return Err(NextPhaseError::BadCasualties);
         }
-        if power.id == attacker.id {
-            return Err(NextPhaseError::BadCasualties);
-        }
-        if power.alliance == attacker.alliance {
-            return Err(NextPhaseError::BadCasualties);
-        }
+        eligible
+            .take_unit(stack)
+            .map_err(|_| NextPhaseError::BadCasualties)?;
     }
 
-    assign_hits_to_defender_slots(catalogs, hits, &slots)
+    assign_hits_to_defender_slots(hits, &slots)
 }
 
 pub fn validate_attacker_casualties<'a>(
-    catalogs: &Catalogs,
     stacks: &[UnitStack<'a>],
     attacker: PowerDef<'a>,
     hits: &CombatHits,
@@ -251,23 +234,14 @@ pub fn validate_attacker_casualties<'a>(
         return Err(NextPhaseError::BadCasualties);
     }
 
-    if casualties.iter().any(|s| !from_power(attacker)(s)) {
-        return Err(NextPhaseError::BadCasualties);
-    }
-
-    let mut needed: BTreeMap<UnitId, u16> = BTreeMap::new();
+    let mut eligible = eligible_casualties(stacks, attacker, BattleSide::Attacker);
     for stack in casualties {
-        *needed.entry(stack.unit().id).or_insert(0) += stack.count();
-    }
-    for (unit_id, need) in &needed {
-        let unit = catalogs.unit_at(*unit_id);
-        let have = count_by_key(stacks, attacker, unit);
-        if *need > have {
-            return Err(NextPhaseError::BadCasualties);
-        }
+        eligible
+            .take_unit(stack)
+            .map_err(|_| NextPhaseError::BadCasualties)?;
     }
 
-    assign_hits_to_attacker_slots(catalogs, hits, &slots)
+    assign_hits_to_attacker_slots(hits, &slots)
 }
 
 fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
@@ -279,9 +253,8 @@ fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
 }
 
 fn assign_hits_to_defender_slots(
-    catalogs: &Catalogs,
     hits: &CombatHits,
-    slots: &[(PowerId, UnitId)],
+    slots: &[UnitDef<'_>],
 ) -> Result<(), NextPhaseError> {
     let mut remaining_hits: Vec<HitConstraint> = Vec::new();
     for (&constraint, &count) in &hits.by_constraint {
@@ -291,11 +264,11 @@ fn assign_hits_to_defender_slots(
     }
     remaining_hits.sort_by_key(|&c| constraint_assign_priority(c));
 
-    let mut remaining_slots: Vec<(PowerId, UnitId)> = slots.to_vec();
+    let mut remaining_slots: Vec<UnitDef<'_>> = slots.to_vec();
     for constraint in remaining_hits {
         let idx = remaining_slots
             .iter()
-            .position(|&(_, target_id)| constraint.can_hit(catalogs.unit_at(target_id)));
+            .position(|&unit| constraint.can_hit(unit));
         match idx {
             Some(i) => {
                 remaining_slots.swap_remove(i);
@@ -307,9 +280,8 @@ fn assign_hits_to_defender_slots(
 }
 
 fn assign_hits_to_attacker_slots(
-    catalogs: &Catalogs,
     hits: &CombatHits,
-    slots: &[UnitId],
+    slots: &[UnitDef<'_>],
 ) -> Result<(), NextPhaseError> {
     let mut remaining_hits: Vec<HitConstraint> = Vec::new();
     for (&constraint, &count) in &hits.by_constraint {
@@ -319,11 +291,11 @@ fn assign_hits_to_attacker_slots(
     }
     remaining_hits.sort_by_key(|&c| constraint_assign_priority(c));
 
-    let mut remaining_slots: Vec<UnitId> = slots.to_vec();
+    let mut remaining_slots: Vec<UnitDef<'_>> = slots.to_vec();
     for constraint in remaining_hits {
         let idx = remaining_slots
             .iter()
-            .position(|&target_id| constraint.can_hit(catalogs.unit_at(target_id)));
+            .position(|&unit| constraint.can_hit(unit));
         match idx {
             Some(i) => {
                 remaining_slots.swap_remove(i);

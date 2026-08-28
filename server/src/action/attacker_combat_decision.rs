@@ -33,7 +33,6 @@ impl<'a> AttackOrder<'a> {
 /// Validate attacker casualties against defender hits, and retreat destination if retreating.
 pub fn validate(
     state: &GameState<'_>,
-    catalogs: &Catalogs,
     ruleset: &Ruleset,
     casualties: &[UnitStack<'_>],
     order: AttackOrder<'_>,
@@ -43,7 +42,7 @@ pub fn validate(
         .as_ref()
         .ok_or(NextPhaseError::NoActiveBattle)?;
     let hits = battle.defender_hits.clone();
-    casualties::validate_attacker(state, catalogs, &hits, casualties)?;
+    casualties::validate_attacker(state, &hits, casualties)?;
 
     if let AttackOrder::Retreat(destination) = order {
         let territory = battle.territory.id;
@@ -74,12 +73,11 @@ fn validate_retreat(
 /// Validate and apply attacker casualties for the decision step.
 pub fn apply<'a>(
     state: &mut GameState<'a>,
-    catalogs: &Catalogs,
     ruleset: &Ruleset,
     casualties: &[UnitStack<'a>],
     order: AttackOrder<'_>,
 ) -> Result<(), NextPhaseError> {
-    validate(state, catalogs, ruleset, casualties, order)?;
+    validate(state, ruleset, casualties, order)?;
     casualties::remove_casualties(state, casualties, true)
 }
 

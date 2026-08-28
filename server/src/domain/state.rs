@@ -167,7 +167,7 @@ impl<'a> GameState<'a> {
                 self.attempt_attacker_first_strike_casualties(catalogs, ruleset, &casualties)?
             }
             PhaseAction::SelectDefenderCasualties(casualties) => {
-                self.attempt_defender_casualties(catalogs, &casualties)?
+                self.attempt_defender_casualties(&casualties)?
             }
             PhaseAction::AttackerCombatDecision { casualties, order } => {
                 self.attempt_attacker_combat_decision(catalogs, ruleset, &casualties, order)?
@@ -267,7 +267,7 @@ impl<'a> GameState<'a> {
         ruleset: &Ruleset,
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
-        casualties::apply_attacker(self, catalogs, casualties)?;
+        casualties::apply_attacker(self, casualties)?;
         self.after_aaa(catalogs, ruleset)
     }
 
@@ -277,7 +277,7 @@ impl<'a> GameState<'a> {
         ruleset: &Ruleset,
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
-        casualties::apply_defender(self, catalogs, casualties)?;
+        casualties::apply_defender(self, casualties)?;
         self.after_defender_first_strike_casualties_selected(catalogs, ruleset)
     }
 
@@ -287,16 +287,15 @@ impl<'a> GameState<'a> {
         ruleset: &Ruleset,
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
-        casualties::apply_attacker(self, catalogs, casualties)?;
+        casualties::apply_attacker(self, casualties)?;
         self.after_attacker_first_strike_casualties_selected(catalogs, ruleset)
     }
 
     fn attempt_defender_casualties(
         &mut self,
-        catalogs: &Catalogs,
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
-        casualties::apply_defender(self, catalogs, casualties)?;
+        casualties::apply_defender(self, casualties)?;
         Ok(TurnPhase::CombatAttackerDecision)
     }
 
@@ -307,7 +306,7 @@ impl<'a> GameState<'a> {
         casualties: &[UnitStack<'a>],
         order: AttackOrder<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        attacker_combat_decision::apply(self, catalogs, ruleset, casualties, order)?;
+        attacker_combat_decision::apply(self, ruleset, casualties, order)?;
 
         let battle = self
             .active_battle
