@@ -1,0 +1,11 @@
+type: object
+required: [kind, territory, cargo]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [Load]
+  territory:
+    $ref: './TerritoryId.yaml'
+  cargo:
+    $ref: './UnitStack.yaml'

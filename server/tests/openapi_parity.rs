@@ -81,7 +81,7 @@ fn game_state_with_null_control_converts_to_openapi() {
         ..Purchases::new()
     };
 
-    let openapi = game_state_to_openapi(catalogs, &state).unwrap();
+    let openapi = game_state_to_openapi(catalogs, &loaded.ruleset.board, &state).unwrap();
     assert_eq!(openapi.current_power, 0);
     assert_eq!(openapi.rng_seed, 42u64);
     assert_eq!(openapi.control.additional_properties.get("0"), Some(&0));

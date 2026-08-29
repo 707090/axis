@@ -1,0 +1,10 @@
+oneOf:
+  - $ref: './MoveActionTravel.yaml'
+  - $ref: './MoveActionLoad.yaml'
+  - $ref: './MoveActionUnload.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Travel: './MoveActionTravel.yaml'
+    Load: './MoveActionLoad.yaml'
+    Unload: './MoveActionUnload.yaml'

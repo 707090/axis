@@ -38,6 +38,8 @@ impl std::error::Error for StackError {}
 /// Marker abilities (`FirstStrike`, etc.) stay on [`UnitDef::abilities`] only.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AbilityState<'a> {
+    /// Present when the unit has the Cargo catalog ability. An empty hold is
+    /// `Some` with no stacks, not `None`.
     pub cargo: Option<UnitStacks<'a>>,
     pub fuel: Option<u16>,
 }
@@ -619,14 +621,24 @@ impl<'a> From<BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>> for PlacedUnitStacks<'
 pub(crate) const MAX_UNIT_MOVE_PATH_LEN: usize = u16::MAX as usize + 1;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum MoveAction<'a> {
+    Travel(TerritoryDef<'a>),
+    Load {
+        territory: TerritoryDef<'a>,
+        cargo: UnitStack<'a>,
+    },
+    Unload(TerritoryDef<'a>),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnitMove<'a> {
-    path: Vec<TerritoryDef<'a>>,
+    path: Vec<MoveAction<'a>>,
     pub stack: UnitStack<'a>,
 }
 
 impl<'a> UnitMove<'a> {
     fn validate_path_len(len: usize) -> Result<(), MovementError> {
-        if (2..=MAX_UNIT_MOVE_PATH_LEN).contains(&len) {
+        if (1..=MAX_UNIT_MOVE_PATH_LEN).contains(&len) {
             Ok(())
         } else {
             Err(MovementError::InvalidPath)
@@ -634,33 +646,52 @@ impl<'a> UnitMove<'a> {
     }
 
     pub(crate) fn new(
-        path: Vec<TerritoryDef<'a>>,
+        path: Vec<MoveAction<'a>>,
         stack: UnitStack<'a>,
     ) -> Result<Self, MovementError> {
         Self::validate_path_len(path.len())?;
         Ok(Self { path, stack })
     }
 
-    pub fn path(&self) -> &[TerritoryDef<'a>] {
+    pub fn path(&self) -> &[MoveAction<'a>] {
         &self.path
     }
 
+    pub fn travel_steps(&self) -> impl DoubleEndedIterator<Item = TerritoryDef<'a>> + '_ {
+        self.path.iter().filter_map(|step| match step {
+            MoveAction::Travel(territory) => Some(*territory),
+            _ => None,
+        })
+    }
+
     pub fn hops(&self) -> u16 {
-        (self.path.len() - 1) as u16
+        let count = self.travel_steps().count();
+        if count <= 1 {
+            count as u16
+        } else {
+            (count - 1) as u16
+        }
     }
 
-    pub fn origin(&self) -> TerritoryDef<'a> {
-        self.path
-            .first()
-            .copied()
-            .expect("UnitMove path has at least two territories")
+    /// First `Travel` territory when the path opens with travel; otherwise resolved at apply time.
+    pub fn origin(&self) -> Option<TerritoryDef<'a>> {
+        match self.path.first()? {
+            MoveAction::Travel(territory) => Some(*territory),
+            _ => None,
+        }
     }
 
-    pub fn destination(&self) -> TerritoryDef<'a> {
+    pub fn destination(&self) -> Option<TerritoryDef<'a>> {
+        self.path.iter().rev().find_map(|step| match step {
+            MoveAction::Travel(territory) => Some(*territory),
+            _ => None,
+        })
+    }
+
+    pub fn traveled(&self) -> bool {
         self.path
-            .last()
-            .copied()
-            .expect("UnitMove path has at least two territories")
+            .iter()
+            .any(|step| matches!(step, MoveAction::Travel(_)))
     }
 }
 
@@ -680,7 +711,7 @@ mod tests {
     use super::super::catalog::{PowerId, TerritoryId, UnitId};
     use super::*;
     use crate::action::error::MovementError;
-    use crate::api_convert::{self, wire_move_new, wire_stack_new};
+    use crate::api_convert::{self, wire_move_new, wire_move_with_actions, wire_stack_new};
     use crate::domain::loaded::LoadedRuleset;
 
     #[test]
@@ -751,9 +782,9 @@ mod tests {
     }
 
     #[test]
-    fn resolve_rejects_short_path() {
+    fn resolve_rejects_empty_path() {
         let loaded = LoadedRuleset::example_tiny();
-        let mv = wire_move_new([TerritoryId::new(0)], wire_stack_new(0u16, 0u16, 1));
+        let mv = wire_move_with_actions([], wire_stack_new(0u16, 0u16, 1));
         let err = api_convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
         assert_eq!(
             err,

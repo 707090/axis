@@ -3,9 +3,9 @@ required: [path, stack]
 properties:
   path:
     type: array
-    minItems: 2
+    minItems: 1
     maxItems: 65536
     items:
-      $ref: './TerritoryId.yaml'
+      $ref: './MoveAction.yaml'
   stack:
     $ref: './UnitStack.yaml'

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
+use super::cargo::cargo_profile;
 use super::ruleset::{CatalogKind, ValidateError};
 use super::stack::{AbilityState, PlacedUnitStacks, UnitStack, UnitStacks};
 use crate::dto::{
@@ -632,11 +633,13 @@ impl Catalogs {
             count: stack.count,
             moved: Some(stack.moved),
             abilities: Box::new(openapi_gen::AbilityState {
-                cargo: stack
-                    .abilities
-                    .cargo
-                    .as_ref()
-                    .map(|cargo| Box::new(self.stacks_ids(cargo))),
+                cargo: if let Some(cargo) = &stack.abilities.cargo {
+                    Some(Box::new(self.stacks_ids(cargo)))
+                } else if cargo_profile(stack.unit.abilities).is_some() {
+                    Some(Box::new(openapi_gen::UnitStacks::new()))
+                } else {
+                    None
+                },
                 fuel: stack.abilities.fuel.map(i64::from),
             }),
         }

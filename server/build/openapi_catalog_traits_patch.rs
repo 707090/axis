@@ -18,6 +18,9 @@ const COPY_ORD_HASH_ENUMS: &[&str] = &[
     "StructureCap",
     "TerritoryTrait",
     "TerritoryKind",
+    "MoveActionTravelKind",
+    "MoveActionLoadKind",
+    "MoveActionUnloadKind",
 ];
 
 const EQ_UNTAGGED_ENUMS: &[&str] = &[
@@ -25,6 +28,7 @@ const EQ_UNTAGGED_ENUMS: &[&str] = &[
     "UnitAbility",
     "CargoUnitFilter",
     "StructureAbility",
+    "MoveAction",
 ];
 
 const EQ_STRUCTS: &[&str] = &[
@@ -49,8 +53,10 @@ const EQ_STRUCTS: &[&str] = &[
     "AbilityState",
     "UnitStack",
     "UnitMove",
+    "MoveActionTravel",
+    "MoveActionLoad",
+    "MoveActionUnload",
 ];
-
 const PARTIAL_EQ_ONLY_STRUCTS: &[&str] = &["BoardGeometry"];
 
 const COPY_EQ_STRUCTS: &[&str] = &["CombatStats"];

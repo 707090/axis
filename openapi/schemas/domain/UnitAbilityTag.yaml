@@ -6,3 +6,4 @@ enum:
   - AntiAircraft
   - StrategicBomber
   - LastCasualty
+  - MoveLoading

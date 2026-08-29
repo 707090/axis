@@ -103,7 +103,9 @@ fn try_stow_on_carrier<'a>(stacks: &mut UnitStacks<'a>, aircraft: &UnitStack<'a>
         if !cargo_accepts_unit(profile, aircraft.unit.id) {
             continue;
         }
-        let cargo = carrier.abilities.cargo.get_or_insert_with(UnitStacks::new);
+        let Some(cargo) = carrier.abilities.cargo.as_mut() else {
+            continue;
+        };
         if !cargo_has_capacity_for_unit(profile, cargo, aircraft.unit.id, aircraft.count) {
             continue;
         }

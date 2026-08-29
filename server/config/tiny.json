@@ -57,6 +57,7 @@
         "hit_constraint": "Any",
         "abilities": [
           "LastCasualty",
+          "MoveLoading",
           {
             "ability": "Cargo",
             "layouts": [

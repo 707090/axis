@@ -11,6 +11,7 @@ use crate::action::{
     PurchaseAction, TurnPhase,
 };
 use crate::domain::Session;
+use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{
     Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitId,
 };
@@ -18,7 +19,8 @@ use crate::domain::combat::{ActiveBattle, CombatHits};
 use crate::domain::loaded::LoadedRuleset;
 use crate::domain::ruleset::{Ruleset, ValidateError};
 use crate::domain::stack::{
-    MAX_UNIT_MOVE_PATH_LEN, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStacks,
+    MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves,
+    UnitStacks,
 };
 use crate::domain::state::GameState;
 use crate::dto::HitConstraint;
@@ -155,6 +157,7 @@ fn active_battle_to_openapi(
 
 pub fn game_state_to_openapi(
     catalogs: &Catalogs,
+    board: &BoardTopology,
     state: &GameState<'_>,
 ) -> Result<openapi_gen::GameState, ConvertError> {
     Ok(openapi_gen::GameState {
@@ -175,7 +178,7 @@ pub fn game_state_to_openapi(
             .as_ref()
             .map(|battle| active_battle_to_openapi(catalogs, battle)),
         pending_battles: state
-            .pending_battles()
+            .pending_battles(board)
             .iter()
             .map(pending_battle_to_openapi)
             .collect(),
@@ -188,7 +191,7 @@ pub fn game_response(
 ) -> Result<openapi_gen::GameResponse, ConvertError> {
     Ok(openapi_gen::GameResponse {
         id,
-        state: game_state_to_openapi(session.catalogs, &session.state)?,
+        state: game_state_to_openapi(session.catalogs, &session.ruleset.board, &session.state)?,
         history_len: u64::try_from(session.history.len())
             .map_err(|_| ConvertError::new("history_len exceeds u64"))?,
     })
@@ -343,20 +346,57 @@ pub fn unit_stacks_single(stack: openapi_gen::UnitStack) -> openapi_gen::UnitSta
     unit_stacks_from_wire([stack])
 }
 
+pub fn wire_travel(territory: impl Into<TerritoryId>) -> openapi_gen::MoveAction {
+    openapi_gen::MoveAction::MoveActionTravel(openapi_gen::MoveActionTravel {
+        territory: territory.into().get(),
+    })
+}
+
+pub fn wire_load(
+    territory: impl Into<TerritoryId>,
+    cargo: openapi_gen::UnitStack,
+) -> openapi_gen::MoveAction {
+    openapi_gen::MoveAction::MoveActionLoad(openapi_gen::MoveActionLoad {
+        territory: territory.into().get(),
+        cargo: Box::new(cargo),
+    })
+}
+
+pub fn wire_unload(territory: impl Into<TerritoryId>) -> openapi_gen::MoveAction {
+    openapi_gen::MoveAction::MoveActionUnload(openapi_gen::MoveActionUnload {
+        territory: territory.into().get(),
+    })
+}
+
+pub fn wire_travel_path(
+    territories: impl IntoIterator<Item = impl Into<TerritoryId>>,
+    stack: openapi_gen::UnitStack,
+) -> openapi_gen::UnitMove {
+    wire_move_with_actions(territories.into_iter().map(wire_travel), stack)
+}
+
+/// Build a move from territory ids as consecutive [`Travel`](openapi_gen::MoveAction) steps.
 pub fn wire_move_new(
     path: impl IntoIterator<Item = impl Into<TerritoryId>>,
     stack: openapi_gen::UnitStack,
 ) -> openapi_gen::UnitMove {
+    wire_travel_path(path, stack)
+}
+
+pub fn wire_move_with_actions(
+    path: impl IntoIterator<Item = openapi_gen::MoveAction>,
+    stack: openapi_gen::UnitStack,
+) -> openapi_gen::UnitMove {
     openapi_gen::UnitMove {
-        path: path.into_iter().map(|t| t.into().get()).collect(),
+        path: path.into_iter().collect(),
         stack: Box::new(stack),
     }
 }
 
 pub fn validate_wire_move(mv: &openapi_gen::UnitMove) -> Result<(), ConvertError> {
-    if mv.path.len() < 2 {
+    if mv.path.is_empty() {
         return Err(ConvertError::new(
-            "movement path must include origin and destination",
+            "movement path must include at least one action",
         ));
     }
     if mv.path.len() > MAX_UNIT_MOVE_PATH_LEN {
@@ -489,14 +529,36 @@ pub fn unit_move_from_openapi<'a>(
         .resolve_stack(mv.stack.as_ref())
         .map_err(resolve_catalog_err)?;
     let mut path = Vec::with_capacity(mv.path.len());
-    for &territory_id in &mv.path {
-        path.push(
-            catalogs
-                .territory(TerritoryId::new(territory_id))
-                .map_err(resolve_catalog_err)?,
-        );
+    for step in &mv.path {
+        path.push(move_action_from_openapi(catalogs, step)?);
     }
     UnitMove::new(path, stack).map_err(Into::into)
+}
+
+fn move_action_from_openapi<'a>(
+    catalogs: &'a Catalogs,
+    step: &openapi_gen::MoveAction,
+) -> Result<MoveAction<'a>, NextPhaseError> {
+    Ok(match step {
+        openapi_gen::MoveAction::MoveActionTravel(travel) => MoveAction::Travel(
+            catalogs
+                .territory(TerritoryId::new(travel.territory))
+                .map_err(resolve_catalog_err)?,
+        ),
+        openapi_gen::MoveAction::MoveActionLoad(load) => MoveAction::Load {
+            territory: catalogs
+                .territory(TerritoryId::new(load.territory))
+                .map_err(resolve_catalog_err)?,
+            cargo: catalogs
+                .resolve_stack(load.cargo.as_ref())
+                .map_err(resolve_catalog_err)?,
+        },
+        openapi_gen::MoveAction::MoveActionUnload(unload) => MoveAction::Unload(
+            catalogs
+                .territory(TerritoryId::new(unload.territory))
+                .map_err(resolve_catalog_err)?,
+        ),
+    })
 }
 
 /// Resolve wire unit moves into catalog borrows from `catalogs`.
@@ -856,7 +918,7 @@ mod tests {
         );
         state.phase = TurnPhase::CombatMove;
 
-        let openapi = game_state_to_openapi(catalogs, &state).unwrap();
+        let openapi = game_state_to_openapi(catalogs, &loaded.ruleset.board, &state).unwrap();
         assert_eq!(openapi.control.additional_properties.get("0"), Some(&0));
         assert!(!openapi.control.additional_properties.contains_key("1"));
         assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
@@ -878,14 +940,17 @@ mod tests {
                 .unwrap(),
             ..Purchases::new()
         };
-        let openapi = game_state_to_openapi(catalogs, &state).unwrap();
+        let openapi = game_state_to_openapi(catalogs, &loaded.ruleset.board, &state).unwrap();
         assert_eq!(openapi.pending_purchases.units.len(), 1);
     }
 
     #[test]
     fn validate_wire_move_rejects_overlong_path() {
+        let path = (0..=MAX_UNIT_MOVE_PATH_LEN)
+            .map(|id| wire_travel(TerritoryId::new(id as u16)))
+            .collect();
         let mv = openapi_gen::UnitMove {
-            path: vec![0; MAX_UNIT_MOVE_PATH_LEN + 1],
+            path,
             stack: Box::new(wire_stack_new(0u16, 0u16, 1)),
         };
         let err = validate_wire_move(&mv).unwrap_err();

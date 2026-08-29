@@ -252,6 +252,7 @@ impl LoadedRuleset {
                     HitConstraint::Any,
                     [
                         UnitAbility::named(UnitAbilityTag::LastCasualty),
+                        UnitAbility::named(UnitAbilityTag::MoveLoading),
                         UnitAbility::cargo([CargoLayout {
                             slots: vec![
                                 CargoSlot {

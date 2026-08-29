@@ -1,21 +1,41 @@
 use super::air_landing::{check_air_combat_landing_reachable, check_air_noncombat_destination};
 use super::combat_move::CombatMoveOrders;
 use super::error::MovementError;
+use super::load;
 use super::passability::is_territory_passable;
+use super::phase::TurnPhase;
 use crate::domain::airspace::can_enter_structure_airspace;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Catalogs, PowerDef, PowerId, TerritoryId, UnitId};
+use crate::domain::catalog::{Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
 use crate::domain::combat::BattleSide;
-use crate::domain::stack::{UnitMove, UnitMoves};
+use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
 use crate::domain::structure::has_bombing_target;
 use crate::dto::{TerritoryKind, UnitAbilityTag};
 
 use std::collections::BTreeMap;
 
+pub fn resolve_origin<'a>(
+    state: &GameState<'a>,
+    unit_move: &UnitMove<'a>,
+) -> Result<TerritoryDef<'a>, MovementError> {
+    if let Some(origin) = unit_move.origin() {
+        return Ok(origin);
+    }
+    for (territory, stacks) in state.stacks.iter() {
+        if stacks
+            .iter()
+            .any(|existing| existing.same_identity(&unit_move.stack))
+        {
+            return Ok(territory);
+        }
+    }
+    Err(MovementError::InvalidPath)
+}
+
 pub fn check_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let unit = unit_move.stack.unit;
-    for territory in unit_move.path() {
+    for territory in unit_move.travel_steps() {
         if !unit.domain.allowed_on(territory.kind) {
             return Err(MovementError::DomainMismatch {
                 unit: unit.wire().clone(),
@@ -28,14 +48,21 @@ pub fn check_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), Movemen
 
 pub fn check_path_adjacency(
     board: &BoardTopology,
+    state: &GameState<'_>,
     unit_move: &UnitMove<'_>,
 ) -> Result<(), MovementError> {
-    for window in unit_move.path().windows(2) {
-        let from = window[0].id;
-        let to = window[1].id;
-        if !board.neighbors(from).contains(&to) {
-            return Err(MovementError::NotAdjacent { from, to });
+    let mut current = resolve_origin(state, unit_move)?;
+    for step in unit_move.path() {
+        let MoveAction::Travel(dest) = step else {
+            continue;
+        };
+        if dest.id != current.id && !board.neighbors(current.id).contains(&dest.id) {
+            return Err(MovementError::NotAdjacent {
+                from: current.id,
+                to: dest.id,
+            });
         }
+        current = *dest;
     }
     Ok(())
 }
@@ -85,12 +112,9 @@ fn has_hostile_stacks(
         .is_some()
 }
 
-/// Validate passability along a move path.
+/// Validate passability along travel steps.
 ///
-/// When `omit_last` is false, every territory on the path is checked (noncombat move).
-/// When `omit_last` is true, only intermediate territories are checked—the origin is
-/// skipped because the unit already occupies it, and the destination is validated separately
-/// for combat moves.
+/// When `omit_last` is true, the final travel destination is skipped (combat move).
 pub fn check_path_passable(
     state: &GameState<'_>,
     unit_move: &UnitMove<'_>,
@@ -98,14 +122,19 @@ pub fn check_path_passable(
 ) -> Result<(), MovementError> {
     let power = unit_move.stack.power;
     let unit = unit_move.stack.unit;
-    let path = unit_move.path();
-    let start = if omit_last { 1 } else { 0 };
-    let end = if omit_last {
-        path.len() - 1
-    } else {
-        path.len()
-    };
-    for territory in &path[start..end] {
+    let travels: Vec<_> = unit_move.travel_steps().collect();
+    if travels.is_empty() {
+        return Ok(());
+    }
+    let origin = resolve_origin(state, unit_move).ok();
+    let last_idx = travels.len() - 1;
+    for (idx, territory) in travels.iter().enumerate() {
+        if omit_last && idx == last_idx {
+            break;
+        }
+        if idx == 0 && origin.is_some_and(|origin| origin.id == territory.id) {
+            continue;
+        }
         is_territory_passable(state, *territory, power, unit)?;
     }
     Ok(())
@@ -117,7 +146,9 @@ fn is_submarine_escape(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool 
     if !unit.has_ability(UnitAbilityTag::Submersible) {
         return false;
     }
-    let origin_id = unit_move.origin().id;
+    let Ok(origin_id) = resolve_origin(state, unit_move).map(|t| t.id) else {
+        return false;
+    };
     has_hostile_stacks(state, origin_id, unit_move.stack.power)
 }
 
@@ -126,7 +157,9 @@ pub fn check_combat_destination(
     state: &GameState<'_>,
     unit_move: &UnitMove<'_>,
 ) -> Result<(), MovementError> {
-    let dest = unit_move.destination();
+    let Some(dest) = unit_move.destination() else {
+        return Ok(());
+    };
     let dest_id = dest.id;
     let power = unit_move.stack.power;
     let unit = unit_move.stack.unit;
@@ -154,48 +187,88 @@ pub fn check_combat_destination(
     Err(MovementError::InvalidCombatDestination(dest_id))
 }
 
-/// Validates movement paths (domain, adjacency, movement limit). Does not mutate.
-pub fn validate(
-    _state: &GameState<'_>,
+fn validate_unit_move_path<'a>(
+    state: &GameState<'a>,
     board: &BoardTopology,
-    movement: &UnitMoves<'_>,
-) -> Result<(), MovementError> {
-    for unit_move in &movement.moves {
-        check_unit_domain_on_path(unit_move)?;
-        check_path_adjacency(board, unit_move)?;
-        if unit_move.stack.spends_fuel() {
-            check_air_fuel(
-                unit_move.stack.unit.id,
-                unit_move.stack.abilities.fuel,
-                unit_move.hops(),
-            )?;
-        } else {
-            check_movement_limit(unit_move)?;
-        }
+    unit_move: &UnitMove<'a>,
+    phase: TurnPhase,
+) -> Result<(), super::error::NextPhaseError> {
+    load::validate_combat_transport_path(state, unit_move.path(), phase)?;
+    check_unit_domain_on_path(unit_move)?;
+    check_path_adjacency(board, state, unit_move)?;
+    if unit_move.stack.spends_fuel() {
+        check_air_fuel(
+            unit_move.stack.unit.id,
+            unit_move.stack.abilities.fuel,
+            unit_move.hops(),
+        )?;
+    } else {
+        check_movement_limit(unit_move)?;
     }
     Ok(())
 }
 
-/// Relocate stacks from origin to destination without validating.
-///
-/// Stacks with fuel spend by hops and leave `moved` false; other stacks set `moved: true`.
-pub fn apply_relocation<'a>(
+fn apply_unit_move<'a>(
     state: &mut GameState<'a>,
-    movement: &UnitMoves<'a>,
+    board: &BoardTopology,
+    unit_move: &UnitMove<'a>,
+    phase: TurnPhase,
+) -> Result<(), super::error::NextPhaseError> {
+    let origin = resolve_origin(state, unit_move)?;
+    let mut current = origin;
+    let mut moving = unit_move.stack.clone();
+    state.take_stack_for_move(origin.id, &unit_move.stack)?;
+
+    for step in unit_move.path() {
+        match step {
+            MoveAction::Travel(dest) => {
+                current = *dest;
+            }
+            MoveAction::Load { territory, cargo } => {
+                load::validate_load_step(state, board, current, &moving, *territory, cargo, phase)?;
+                load::apply_load_step(state, &mut moving, *territory, cargo)?;
+            }
+            MoveAction::Unload(territory) => {
+                load::validate_unload_step(state, board, current, &moving, *territory, phase)?;
+                load::apply_unload_step(state, &mut moving, *territory)?;
+            }
+        }
+    }
+
+    let placed = if moving.spends_fuel() {
+        moving
+            .spend_fuel(unit_move.hops())
+            .map_err(super::error::NextPhaseError::from)?
+    } else if unit_move.traveled() {
+        moving.with_moved(true)
+    } else {
+        moving
+    };
+    state.add_stack(current, placed);
+    Ok(())
+}
+
+/// Validates movement paths (domain, adjacency, movement limit). Does not mutate.
+pub fn validate(
+    state: &GameState<'_>,
+    board: &BoardTopology,
+    movement: &UnitMoves<'_>,
+    phase: TurnPhase,
 ) -> Result<(), super::error::NextPhaseError> {
     for unit_move in &movement.moves {
-        let origin = unit_move.origin().id;
-        state.take_stack_for_move(origin, &unit_move.stack)?;
-        let placed = if unit_move.stack.spends_fuel() {
-            unit_move
-                .stack
-                .clone()
-                .spend_fuel(unit_move.hops())
-                .map_err(super::error::NextPhaseError::from)?
-        } else {
-            unit_move.stack.clone().with_moved(true)
-        };
-        state.add_stack(unit_move.destination(), placed);
+        validate_unit_move_path(state, board, unit_move, phase)?;
+    }
+    Ok(())
+}
+
+pub fn apply_relocation<'a>(
+    state: &mut GameState<'a>,
+    board: &BoardTopology,
+    movement: &UnitMoves<'a>,
+    phase: TurnPhase,
+) -> Result<(), super::error::NextPhaseError> {
+    for unit_move in &movement.moves {
+        apply_unit_move(state, board, unit_move, phase)?;
     }
     Ok(())
 }
@@ -208,7 +281,9 @@ pub fn validate_combat_move(
     movement: &UnitMoves<'_>,
 ) -> Result<(), super::error::NextPhaseError> {
     // TODO: AAA guns are not allowed to move in combat move, only noncombat.
-    validate(state, board, movement)?;
+    for unit_move in &movement.moves {
+        validate_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
+    }
     for unit_move in &movement.moves {
         check_path_passable(state, unit_move, true)?;
         check_combat_destination(state, unit_move)?;
@@ -226,7 +301,7 @@ pub fn apply_combat_move<'a>(
     movement: &UnitMoves<'a>,
 ) -> Result<(), super::error::NextPhaseError> {
     validate_combat_move(state, catalogs, board, movement)?;
-    apply_relocation(state, movement)
+    apply_relocation(state, board, movement, TurnPhase::CombatMove)
 }
 
 /// Validate noncombat-move paths (shared checks plus full-path passability).
@@ -235,7 +310,9 @@ pub fn validate_noncombat_move(
     board: &BoardTopology,
     movement: &UnitMoves<'_>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate(state, board, movement)?;
+    for unit_move in &movement.moves {
+        validate_unit_move_path(state, board, unit_move, TurnPhase::NoncombatMove)?;
+    }
     for unit_move in &movement.moves {
         check_path_passable(state, unit_move, false)?;
         if unit_move.stack.spends_fuel() {
@@ -251,7 +328,7 @@ pub fn apply_noncombat_move<'a>(
     movement: &UnitMoves<'a>,
 ) -> Result<(), super::error::NextPhaseError> {
     validate_noncombat_move(state, board, movement)?;
-    apply_relocation(state, movement)
+    apply_relocation(state, board, movement, TurnPhase::NoncombatMove)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -262,13 +339,16 @@ struct StackDemandKey {
     fuel: Option<u16>,
 }
 
-fn stack_demand_key(unit_move: &UnitMove<'_>) -> StackDemandKey {
-    StackDemandKey {
-        origin: unit_move.origin().id,
+fn stack_demand_key(
+    state: &GameState<'_>,
+    unit_move: &UnitMove<'_>,
+) -> Result<StackDemandKey, MovementError> {
+    Ok(StackDemandKey {
+        origin: resolve_origin(state, unit_move)?.id,
         power: unit_move.stack.power.id,
         unit: unit_move.stack.unit.id,
         fuel: unit_move.stack.abilities.fuel,
-    }
+    })
 }
 
 fn available_stack_count(state: &GameState<'_>, key: &StackDemandKey) -> u16 {
@@ -296,7 +376,7 @@ fn validate_cross_list_supply(
         .iter()
         .chain(orders.strategic_bombing.moves.iter())
     {
-        let key = stack_demand_key(unit_move);
+        let key = stack_demand_key(state, unit_move)?;
         *demand.entry(key).or_insert(0) = demand
             .get(&key)
             .copied()
@@ -321,7 +401,9 @@ fn check_sbr_destination(
     state: &GameState<'_>,
     unit_move: &UnitMove<'_>,
 ) -> Result<(), MovementError> {
-    let dest = unit_move.destination();
+    let Some(dest) = unit_move.destination() else {
+        return Err(MovementError::InvalidPath);
+    };
     let dest_id = dest.id;
     let power = unit_move.stack.power;
     let unit = unit_move.stack.unit;
@@ -357,7 +439,10 @@ fn validate_sbr_bomber_per_destination(orders: &CombatMoveOrders<'_>) -> Result<
             .unit
             .has_ability(UnitAbilityTag::StrategicBomber)
         {
-            let dest = unit_move.destination().id;
+            let Some(dest) = unit_move.destination() else {
+                return Err(MovementError::InvalidPath);
+            };
+            let dest = dest.id;
             *bombers_by_dest.entry(dest).or_insert(0) = bombers_by_dest
                 .get(&dest)
                 .copied()
@@ -366,7 +451,10 @@ fn validate_sbr_bomber_per_destination(orders: &CombatMoveOrders<'_>) -> Result<
         }
     }
     for unit_move in &orders.strategic_bombing.moves {
-        let dest = unit_move.destination().id;
+        let Some(dest) = unit_move.destination() else {
+            return Err(MovementError::InvalidPath);
+        };
+        let dest = dest.id;
         if bombers_by_dest.get(&dest).copied().unwrap_or(0) == 0 {
             return Err(MovementError::NotBombingTarget(dest));
         }
@@ -380,7 +468,9 @@ fn validate_strategic_bombing_moves(
     board: &BoardTopology,
     movement: &UnitMoves<'_>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate(state, board, movement)?;
+    for unit_move in &movement.moves {
+        validate_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
+    }
     for unit_move in &movement.moves {
         check_path_passable(state, unit_move, true)?;
         check_sbr_destination(state, unit_move)?;
@@ -393,17 +483,21 @@ fn validate_strategic_bombing_moves(
 
 fn apply_sbr_relocation<'a>(
     state: &mut GameState<'a>,
+    _board: &BoardTopology,
     movement: &UnitMoves<'a>,
 ) -> Result<(), super::error::NextPhaseError> {
     for unit_move in &movement.moves {
-        let origin = unit_move.origin().id;
-        state.take_stack_for_move(origin, &unit_move.stack)?;
+        let origin = resolve_origin(state, unit_move)?;
+        state.take_stack_for_move(origin.id, &unit_move.stack)?;
         let placed = unit_move
             .stack
             .clone()
             .spend_fuel(unit_move.hops())
             .map_err(super::error::NextPhaseError::from)?;
-        state.add_stack_to_airspace(unit_move.destination(), placed);
+        let Some(dest) = unit_move.destination() else {
+            return Err(MovementError::InvalidPath.into());
+        };
+        state.add_stack_to_airspace(dest, placed);
     }
     Ok(())
 }
@@ -428,6 +522,6 @@ pub fn apply_combat_move_orders<'a>(
     orders: &CombatMoveOrders<'a>,
 ) -> Result<(), super::error::NextPhaseError> {
     validate_combat_move_orders(state, catalogs, board, orders)?;
-    apply_relocation(state, &orders.assault)?;
-    apply_sbr_relocation(state, &orders.strategic_bombing)
+    apply_relocation(state, board, &orders.assault, TurnPhase::CombatMove)?;
+    apply_sbr_relocation(state, board, &orders.strategic_bombing)
 }

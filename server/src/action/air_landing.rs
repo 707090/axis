@@ -127,7 +127,9 @@ pub fn check_air_combat_landing_reachable(
         .expect("air combat landing check requires fuel");
     let hops = unit_move.hops();
     let remaining = fuel - hops;
-    let dest = unit_move.destination();
+    let Some(dest) = unit_move.destination() else {
+        return Err(MovementError::InvalidPath);
+    };
     let power = unit_move.stack.power;
     let unit = unit_move.stack.unit;
     let count = unit_move.stack.count;
@@ -149,7 +151,9 @@ pub fn check_air_noncombat_destination(
     state: &GameState<'_>,
     unit_move: &UnitMove<'_>,
 ) -> Result<(), MovementError> {
-    let dest = unit_move.destination();
+    let Some(dest) = unit_move.destination() else {
+        return Err(MovementError::InvalidPath);
+    };
     let power = unit_move.stack.power;
     let unit = unit_move.stack.unit;
     let count = unit_move.stack.count;

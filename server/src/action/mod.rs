@@ -4,6 +4,7 @@ pub mod attacker_combat_decision;
 pub mod casualties;
 pub mod combat_move;
 pub mod error;
+pub mod load;
 pub mod mobilization;
 pub mod movement;
 pub mod passability;
@@ -15,7 +16,7 @@ pub mod submerge;
 
 pub use attacker_combat_decision::AttackOrder;
 pub use combat_move::CombatMoveOrders;
-pub use error::{MovementError, NextPhaseError};
+pub use error::{LoadError, MovementError, NextPhaseError};
 pub use mobilization::MobilizationAction;
 pub use phase::{BattleKind, PendingBattle, TurnPhase, check_battle_order};
 pub use purchase::PurchaseAction;

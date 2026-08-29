@@ -11,12 +11,12 @@ use super::structure::{PlacedStructures, StructurePlacement};
 use crate::action::{
     AttackOrder, BattleKind, CombatMoveOrders, MobilizationAction, MovementError, NextPhaseError,
     PendingBattle, PhaseAction, PurchaseAction, TurnPhase, air_carrier, air_landing,
-    attacker_combat_decision, casualties, mobilization, movement, purchase, resolve_combat,
+    attacker_combat_decision, casualties, load, mobilization, movement, purchase, resolve_combat,
     strategic_bombing, submerge,
 };
 use crate::api_convert;
 use crate::domain::purchases::Purchases;
-use crate::dto::UnitAbilityTag;
+use crate::dto::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::openapi_gen;
 
 fn stack_err(territory: TerritoryId, unit: UnitDef<'_>, err: StackError) -> NextPhaseError {
@@ -179,7 +179,7 @@ impl<'a> GameState<'a> {
     }
 
     /// Pending battles for the current power.
-    pub fn pending_battles(&self) -> Vec<PendingBattle> {
+    pub fn pending_battles(&self, board: &BoardTopology) -> Vec<PendingBattle> {
         let mut battles = Vec::new();
         for (territory, stacks) in self.structure_airspace.iter() {
             if BattleSide::Attacker
@@ -194,12 +194,80 @@ impl<'a> GameState<'a> {
             }
         }
         for (territory, _) in self.stacks.iter() {
-            if !self.is_contested(territory.id) {
-                continue;
+            if self.is_amphibious_assault_sea_zone(&territory, board) {
+                battles.push(PendingBattle::new(territory.id, BattleKind::Amphibious));
+            } else if self.is_contested(territory.id)
+                && !self.is_deferred_amphibious_land_battle(&territory, board)
+            {
+                battles.push(PendingBattle::new(territory.id, BattleKind::Regular));
             }
-            battles.push(PendingBattle::new(territory.id, BattleKind::Regular));
         }
         battles
+    }
+
+    /// Sea zone where the active power has transports that unloaded into hostile adjacent land.
+    fn is_amphibious_assault_sea_zone(
+        &self,
+        sea: &TerritoryDef<'a>,
+        board: &BoardTopology,
+    ) -> bool {
+        if sea.kind != TerritoryKind::Sea {
+            return false;
+        }
+        board.neighbors(sea.id).iter().any(|land_id| {
+            self.stacks.iter().any(|(land, _)| {
+                land.id == *land_id && self.amphibious_unload_between(sea, &land, board)
+            })
+        })
+    }
+
+    /// Hostile land unloaded into during an amphibious assault; land combat follows sea combat.
+    fn is_deferred_amphibious_land_battle(
+        &self,
+        land: &TerritoryDef<'a>,
+        board: &BoardTopology,
+    ) -> bool {
+        if land.kind != TerritoryKind::Land {
+            return false;
+        }
+        board.neighbors(land.id).iter().any(|sea_id| {
+            self.stacks.iter().any(|(sea, _)| {
+                sea.id == *sea_id && self.amphibious_unload_between(&sea, land, board)
+            })
+        })
+    }
+
+    // Heuristic only: empty transport cargo plus moved attacker land nearby does not prove
+    // this transport unloaded into `land` this turn (e.g. cargo may have been empty at
+    // setup, or land units may have walked in from elsewhere). Correct classification
+    // requires inspecting combat-move paths for MoveAction::Unload(land) on MoveLoading
+    // stacks — see docs/backlog/game-history-for-logic.md.
+    fn amphibious_unload_between(
+        &self,
+        sea: &TerritoryDef<'a>,
+        land: &TerritoryDef<'a>,
+        board: &BoardTopology,
+    ) -> bool {
+        if sea.kind != TerritoryKind::Sea
+            || land.kind != TerritoryKind::Land
+            || !board.neighbors(sea.id).contains(&land.id)
+        {
+            return false;
+        }
+        let unloading_transport = self.stacks_in(sea.id).iter().any(|stack| {
+            stack.power.id == self.current_power.id
+                && stack.unit.has_ability(UnitAbilityTag::MoveLoading)
+                && stack
+                    .abilities
+                    .cargo
+                    .as_ref()
+                    .is_some_and(|cargo| cargo.is_empty())
+        });
+        unloading_transport
+            && !load::is_friendly_land(self, *land)
+            && self
+                .stacks_in_side(land.id, BattleSide::Attacker, self.current_power)
+                .any(|stack| stack.unit.domain == UnitDomain::Land && stack.moved)
     }
 
     fn is_contested(&self, territory: TerritoryId) -> bool {
@@ -233,22 +301,22 @@ impl<'a> GameState<'a> {
                 self.attempt_combat_move(catalogs, &ruleset.board, movement)?
             }
             PhaseAction::ResolveCombat { territory, kind } => {
-                self.attempt_resolve_combat(territory, kind)?
+                self.attempt_resolve_combat(&ruleset.board, territory, kind)?
             }
             PhaseAction::SelectAaaCasualties(casualties) => {
-                self.attempt_aaa_casualties(&casualties)?
+                self.attempt_aaa_casualties(&ruleset.board, &casualties)?
             }
             PhaseAction::SelectAttackerSubmerge(selection) => {
-                self.attempt_submerge(&selection, BattleSide::Attacker)?
+                self.attempt_submerge(&ruleset.board, &selection, BattleSide::Attacker)?
             }
             PhaseAction::SelectDefenderSubmerge(selection) => {
-                self.attempt_submerge(&selection, BattleSide::Defender)?
+                self.attempt_submerge(&ruleset.board, &selection, BattleSide::Defender)?
             }
             PhaseAction::SelectDefenderFirstStrikeCasualties(casualties) => {
-                self.attempt_defender_first_strike_casualties(&casualties)?
+                self.attempt_defender_first_strike_casualties(&ruleset.board, &casualties)?
             }
             PhaseAction::SelectAttackerFirstStrikeCasualties(casualties) => {
-                self.attempt_attacker_first_strike_casualties(&casualties)?
+                self.attempt_attacker_first_strike_casualties(&ruleset.board, &casualties)?
             }
             PhaseAction::SelectDefenderCasualties(casualties) => {
                 self.attempt_defender_casualties(&casualties)?
@@ -302,7 +370,7 @@ impl<'a> GameState<'a> {
     ) -> Result<TurnPhase, NextPhaseError> {
         air_carrier::launch_active_power_aircraft_from_carriers(self);
         movement::apply_combat_move_orders(self, catalogs, board, &orders)?;
-        if self.pending_battles().is_empty() {
+        if self.pending_battles(board).is_empty() {
             movement::assert_structure_airspace_empty(self);
             Ok(TurnPhase::NoncombatMove)
         } else {
@@ -324,45 +392,48 @@ impl<'a> GameState<'a> {
 
     fn attempt_resolve_combat(
         &mut self,
+        board: &BoardTopology,
         territory: TerritoryDef<'a>,
         kind: BattleKind,
     ) -> Result<TurnPhase, NextPhaseError> {
-        resolve_combat::apply(self, territory, kind)?;
+        resolve_combat::apply(self, board, territory, kind)?;
         if kind == BattleKind::StrategicBombing {
-            return self.begin_sbr_raid();
+            return self.begin_sbr_raid(board);
         }
         let battle_stacks = self.active_battle_stacks_owned()?;
         if casualties::roll_aaa(self, &battle_stacks)? {
             Ok(TurnPhase::CombatAaaCasualties)
         } else {
-            self.begin_combat_round()
+            self.begin_combat_round(board)
         }
     }
 
-    fn begin_sbr_raid(&mut self) -> Result<TurnPhase, NextPhaseError> {
+    fn begin_sbr_raid(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         match strategic_bombing::begin_raid(self)? {
             strategic_bombing::SbrRaidStep::FacilityAaaCasualties => {
                 Ok(TurnPhase::CombatAaaCasualties)
             }
-            strategic_bombing::SbrRaidStep::Complete => self.end_battle(None),
+            strategic_bombing::SbrRaidStep::Complete => self.end_battle(board, None),
         }
     }
 
     fn attempt_submerge(
         &mut self,
+        board: &BoardTopology,
         selection: &[UnitStack<'a>],
         side: BattleSide,
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         submerge::apply(self, &battle_stacks, selection, side)?;
         match side {
-            BattleSide::Attacker => self.determine_defender_submersibles(),
-            BattleSide::Defender => self.execute_first_strike(),
+            BattleSide::Attacker => self.determine_defender_submersibles(board),
+            BattleSide::Defender => self.execute_first_strike(board),
         }
     }
 
     fn attempt_aaa_casualties(
         &mut self,
+        board: &BoardTopology,
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
@@ -372,28 +443,30 @@ impl<'a> GameState<'a> {
             .is_some_and(|battle| battle.kind == BattleKind::StrategicBombing);
         if is_sbr {
             strategic_bombing::apply_aaa_casualties(self, &battle_stacks, casualties)?;
-            return self.end_battle(None);
+            return self.end_battle(board, None);
         }
         casualties::apply_attacker(self, &battle_stacks, casualties)?;
-        self.begin_combat_round()
+        self.begin_combat_round(board)
     }
 
     fn attempt_defender_first_strike_casualties(
         &mut self,
+        board: &BoardTopology,
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         casualties::apply_defender(self, &battle_stacks, casualties)?;
-        self.enter_attacker_first_strike_casualties()
+        self.enter_attacker_first_strike_casualties(board)
     }
 
     fn attempt_attacker_first_strike_casualties(
         &mut self,
+        board: &BoardTopology,
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         casualties::apply_attacker(self, &battle_stacks, casualties)?;
-        self.execute_general_combat()
+        self.execute_general_combat(board)
     }
 
     fn attempt_defender_casualties(
@@ -418,15 +491,15 @@ impl<'a> GameState<'a> {
         let defenders_left = self.side_has_units_in_active_battle(BattleSide::Defender);
 
         if !attackers_left || !defenders_left {
-            return self.end_battle(None);
+            return self.end_battle(board, None);
         }
 
         match order {
             AttackOrder::Press => {
                 attacker_combat_decision::begin_next_round(self)?;
-                self.determine_attacker_submersibles()
+                self.determine_attacker_submersibles(board)
             }
-            AttackOrder::Retreat(destination) => self.end_battle(Some(destination)),
+            AttackOrder::Retreat(destination) => self.end_battle(board, Some(destination)),
         }
     }
 
@@ -438,7 +511,10 @@ impl<'a> GameState<'a> {
         Ok(TurnPhase::Purchase)
     }
 
-    fn determine_attacker_submersibles(&mut self) -> Result<TurnPhase, NextPhaseError> {
+    fn determine_attacker_submersibles(
+        &mut self,
+        board: &BoardTopology,
+    ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self
             .active_battle_stacks()
             .ok_or(NextPhaseError::NoActiveBattle)?;
@@ -446,11 +522,14 @@ impl<'a> GameState<'a> {
         if !eligible.is_empty() {
             Ok(TurnPhase::CombatAttackerSubmerge)
         } else {
-            self.determine_defender_submersibles()
+            self.determine_defender_submersibles(board)
         }
     }
 
-    fn determine_defender_submersibles(&mut self) -> Result<TurnPhase, NextPhaseError> {
+    fn determine_defender_submersibles(
+        &mut self,
+        board: &BoardTopology,
+    ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self
             .active_battle_stacks()
             .ok_or(NextPhaseError::NoActiveBattle)?;
@@ -458,11 +537,11 @@ impl<'a> GameState<'a> {
         if !eligible.is_empty() {
             Ok(TurnPhase::CombatDefenderSubmerge)
         } else {
-            self.execute_first_strike()
+            self.execute_first_strike(board)
         }
     }
 
-    fn execute_first_strike(&mut self) -> Result<TurnPhase, NextPhaseError> {
+    fn execute_first_strike(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         casualties::roll_and_store_hits(
             self,
@@ -476,20 +555,23 @@ impl<'a> GameState<'a> {
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderFirstStrikeCasualties)
         } else {
-            self.enter_attacker_first_strike_casualties()
+            self.enter_attacker_first_strike_casualties(board)
         }
     }
 
-    fn begin_combat_round(&mut self) -> Result<TurnPhase, NextPhaseError> {
+    fn begin_combat_round(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         if !self.side_has_units_in_active_battle(BattleSide::Attacker)
             || !self.side_has_units_in_active_battle(BattleSide::Defender)
         {
-            return self.end_battle(None);
+            return self.end_battle(board, None);
         }
-        self.determine_attacker_submersibles()
+        self.determine_attacker_submersibles(board)
     }
 
-    fn enter_attacker_first_strike_casualties(&mut self) -> Result<TurnPhase, NextPhaseError> {
+    fn enter_attacker_first_strike_casualties(
+        &mut self,
+        board: &BoardTopology,
+    ) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
             .as_ref()
@@ -497,15 +579,18 @@ impl<'a> GameState<'a> {
         if !battle.defender_hits.is_empty() {
             Ok(TurnPhase::CombatAttackerFirstStrikeCasualties)
         } else {
-            self.execute_general_combat()
+            self.execute_general_combat(board)
         }
     }
 
-    fn execute_general_combat(&mut self) -> Result<TurnPhase, NextPhaseError> {
+    fn execute_general_combat(
+        &mut self,
+        board: &BoardTopology,
+    ) -> Result<TurnPhase, NextPhaseError> {
         if !self.side_has_units_in_active_battle(BattleSide::Attacker)
             || !self.side_has_units_in_active_battle(BattleSide::Defender)
         {
-            return self.end_battle(None);
+            return self.end_battle(board, None);
         }
         let battle_stacks = self.active_battle_stacks_owned()?;
         casualties::roll_and_store_hits(
@@ -526,6 +611,7 @@ impl<'a> GameState<'a> {
 
     fn end_battle(
         &mut self,
+        board: &BoardTopology,
         retreat_to: Option<TerritoryDef<'a>>,
     ) -> Result<TurnPhase, NextPhaseError> {
         if let Some(destination) = retreat_to {
@@ -566,7 +652,7 @@ impl<'a> GameState<'a> {
             self.merge_airspace_to_stacks(territory_id);
         }
 
-        if self.pending_battles().is_empty() {
+        if self.pending_battles(board).is_empty() {
             movement::assert_structure_airspace_empty(self);
             Ok(TurnPhase::NoncombatMove)
         } else {
@@ -886,14 +972,14 @@ mod tests {
     use super::super::stack::{UnitStack, UnitStacks};
     use super::*;
     use crate::action::{
-        BattleKind, MobilizationAction, MovementError, NextPhaseError, PendingBattle,
+        BattleKind, LoadError, MobilizationAction, MovementError, NextPhaseError, PendingBattle,
         PurchaseAction, TurnPhase, check_battle_order, mobilization, purchase,
     };
-    use crate::api_convert::wire_move_new;
     use crate::api_convert::wire_stack_aircraft;
     use crate::api_convert::{
         empty_purchases, unit_stacks_single, wire_stack_carrier, wire_stack_new,
     };
+    use crate::api_convert::{wire_load, wire_move_new, wire_move_with_actions, wire_unload};
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::purchases::Purchases;
     use crate::dto::{
@@ -2225,7 +2311,28 @@ mod tests {
 
     #[test]
     fn rejects_non_adjacent_path() {
-        let loaded = two_land_loaded();
+        let loaded = LoadedRuleset::from_parts(
+            "non-adjacent",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 20)],
+            vec![Unit::new(
+                "Infantry",
+                UnitDomain::Land,
+                CombatStats::new(1, 2, 1, 3),
+                HitConstraint::Any,
+                [],
+            )],
+            vec![
+                Territory::land("A", 1, RED),
+                Territory::land("B", 1, RED),
+                Territory::land("C", 1, RED),
+            ],
+            vec![],
+            vec![(0u16, 1u16), (1u16, 2u16)],
+            vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("non-adjacent ruleset");
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
@@ -2236,7 +2343,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new(
-                    [HOME_A, HOME_A],
+                    [0u16, 2u16],
                     wire_stack_new(RED, INFANTRY, 1),
                 )]),
             )
@@ -2547,7 +2654,7 @@ mod tests {
 
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
         assert_eq!(
-            state.pending_battles(),
+            state.pending_battles(&ruleset.board),
             vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
         );
     }
@@ -2915,7 +3022,7 @@ mod tests {
 
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
         assert_eq!(
-            state.pending_battles(),
+            state.pending_battles(&ruleset.board),
             vec![PendingBattle::new(
                 TerritoryId::new(HOME_B),
                 BattleKind::StrategicBombing
@@ -2943,7 +3050,7 @@ mod tests {
             )
             .unwrap();
 
-        let pending = state.pending_battles();
+        let pending = state.pending_battles(&ruleset.board);
         assert!(pending.contains(&PendingBattle::new(
             TerritoryId::new(HOME_B),
             BattleKind::StrategicBombing
@@ -3111,7 +3218,7 @@ mod tests {
             .play_wire(catalogs, ruleset, &empty_combat_move())
             .unwrap();
         assert_eq!(state.phase, TurnPhase::NoncombatMove);
-        assert!(state.pending_battles().is_empty());
+        assert!(state.pending_battles(&ruleset.board).is_empty());
     }
 
     #[test]
@@ -3128,7 +3235,7 @@ mod tests {
 
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
         assert_eq!(
-            state.pending_battles(),
+            state.pending_battles(&ruleset.board),
             vec![PendingBattle::new(HOME_A, BattleKind::Regular)]
         );
     }
@@ -3599,5 +3706,186 @@ mod tests {
         assert_eq!(a.control, b.control);
         assert_eq!(a.rng_seed, b.rng_seed);
         assert_eq!(a.ipc, b.ipc);
+    }
+
+    fn transport_ruleset() -> LoadedRuleset {
+        LoadedRuleset::from_parts(
+            "transport-load",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![
+                Unit::new(
+                    "Infantry",
+                    UnitDomain::Land,
+                    CombatStats::new(1, 2, 1, 3),
+                    HitConstraint::Any,
+                    [],
+                ),
+                Unit::new(
+                    "Transport",
+                    UnitDomain::Sea,
+                    CombatStats::new(0, 0, 2, 7),
+                    HitConstraint::Any,
+                    [
+                        UnitAbility::named(UnitAbilityTag::LastCasualty),
+                        UnitAbility::named(UnitAbilityTag::MoveLoading),
+                        UnitAbility::cargo([CargoLayout {
+                            slots: vec![CargoSlot {
+                                min: 0,
+                                max: 2,
+                                filter: CargoUnitFilter::CargoUnitFilterInclude(
+                                    CargoUnitFilterInclude { include: vec![0] },
+                                ),
+                            }],
+                        }]),
+                    ],
+                ),
+            ],
+            vec![
+                Territory::land("Shore", 1, RED),
+                Territory::sea("Sea"),
+                Territory::land("Beach", 1, RED),
+            ],
+            vec![],
+            vec![(0u16, 1u16), (1u16, 2u16)],
+            vec![
+                (0u16, wire_stack_new(RED, 0u16, 1)),
+                (1u16, wire_stack_carrier(RED, 1u16, Vec::new())),
+            ],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("transport ruleset")
+    }
+
+    #[test]
+    fn transport_load_and_unload_noncombat() {
+        let loaded = transport_ruleset();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_with_actions(
+                    [
+                        wire_load(0u16, wire_stack_new(RED, 0u16, 1)),
+                        wire_unload(2u16),
+                    ],
+                    wire_stack_carrier(RED, 1u16, Vec::new()),
+                )]),
+            )
+            .unwrap();
+
+        let beach = state.stacks_in(TerritoryId::new(2));
+        assert_eq!(beach.len(), 1);
+        assert_eq!(beach[0].count, 1);
+        assert!(beach[0].moved);
+        let transport = state.stacks_in(TerritoryId::new(1))[0].clone();
+        assert!(
+            transport
+                .abilities
+                .cargo
+                .as_ref()
+                .is_some_and(|c| c.is_empty())
+        );
+    }
+
+    #[test]
+    fn combat_amphibious_unload_classifies_battle() {
+        let loaded = LoadedRuleset::from_parts(
+            "amphibious",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![
+                Unit::new(
+                    "Infantry",
+                    UnitDomain::Land,
+                    CombatStats::new(1, 2, 1, 3),
+                    HitConstraint::Any,
+                    [],
+                ),
+                Unit::new(
+                    "Transport",
+                    UnitDomain::Sea,
+                    CombatStats::new(0, 0, 2, 7),
+                    HitConstraint::Any,
+                    [
+                        UnitAbility::named(UnitAbilityTag::MoveLoading),
+                        UnitAbility::cargo([CargoLayout {
+                            slots: vec![CargoSlot {
+                                min: 0,
+                                max: 2,
+                                filter: CargoUnitFilter::CargoUnitFilterInclude(
+                                    CargoUnitFilterInclude { include: vec![0] },
+                                ),
+                            }],
+                        }]),
+                    ],
+                ),
+            ],
+            vec![
+                Territory::land("Red Shore", 1, RED),
+                Territory::sea("Channel"),
+                Territory::land("Blue Beach", 1, BLUE),
+            ],
+            vec![],
+            vec![(0u16, 1u16), (1u16, 2u16)],
+            vec![
+                (0u16, wire_stack_new(RED, 0u16, 2)),
+                (1u16, wire_stack_carrier(RED, 1u16, Vec::new())),
+                (2u16, wire_stack_new(BLUE, 0u16, 1)),
+            ],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("amphibious ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_with_actions(
+                    [
+                        wire_load(0u16, wire_stack_new(RED, 0u16, 2)),
+                        wire_unload(2u16),
+                    ],
+                    wire_stack_carrier(RED, 1u16, Vec::new()),
+                )]),
+            )
+            .unwrap();
+
+        assert!(state.pending_battles(&ruleset.board).iter().any(|battle| {
+            battle.territory == TerritoryId::new(1) && battle.kind == BattleKind::Amphibious
+        }));
+    }
+
+    #[test]
+    fn rejects_combat_transport_without_hostile_unload() {
+        let loaded = transport_ruleset();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_with_actions(
+                    [wire_load(0u16, wire_stack_new(RED, 0u16, 1))],
+                    wire_stack_carrier(RED, 1u16, Vec::new()),
+                )]),
+            )
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            NextPhaseError::LoadError(LoadError::HostileUnloadRequired)
+        ));
     }
 }
