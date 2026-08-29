@@ -58,6 +58,7 @@
         "abilities": [
           "LastCasualty",
           "MoveLoading",
+          "Passive",
           {
             "ability": "Cargo",
             "layouts": [
@@ -86,6 +87,18 @@
             ]
           }
         ]
+      },
+      {
+        "name": "Destroyer",
+        "domain": "Sea",
+        "stats": {
+          "attack": 2,
+          "defense": 2,
+          "movement": 2,
+          "cost": 8
+        },
+        "hit_constraint": "Any",
+        "abilities": []
       }
     ],
     "territories": [

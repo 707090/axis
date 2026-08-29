@@ -125,6 +125,7 @@
         "abilities": [
           "LastCasualty",
           "MoveLoading",
+          "Passive",
           {
             "ability": "Cargo",
             "layouts": [
@@ -169,7 +170,8 @@
         "hit_constraint": "Sea",
         "abilities": [
           "Submersible",
-          "FirstStrike"
+          "FirstStrike",
+          "Passive"
         ]
       },
       {

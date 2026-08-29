@@ -421,7 +421,7 @@ mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::{
         Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility,
-        UnitDomain,
+        UnitAbilityTag, UnitDomain,
     };
     use crate::domain::api::openapi_gen::{
         CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude,
@@ -452,15 +452,18 @@ mod tests {
             UnitDomain::Sea,
             CombatStats::new(0, 0, 2, 7),
             HitConstraint::Any,
-            [UnitAbility::cargo(vec![CargoLayout {
-                slots: vec![CargoSlot {
-                    min: 0,
-                    max: 2,
-                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude {
-                        include: vec![INFANTRY],
-                    }),
-                }],
-            }])],
+            [
+                UnitAbility::named(UnitAbilityTag::Passive),
+                UnitAbility::cargo(vec![CargoLayout {
+                    slots: vec![CargoSlot {
+                        min: 0,
+                        max: 2,
+                        filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude {
+                            include: vec![INFANTRY],
+                        }),
+                    }],
+                }]),
+            ],
         )
     }
 

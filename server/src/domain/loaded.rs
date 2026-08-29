@@ -255,6 +255,7 @@ impl LoadedRuleset {
                     [
                         UnitAbility::named(UnitAbilityTag::LastCasualty),
                         UnitAbility::named(UnitAbilityTag::MoveLoading),
+                        UnitAbility::named(UnitAbilityTag::Passive),
                         UnitAbility::cargo([CargoLayout {
                             slots: vec![
                                 CargoSlot {
@@ -278,6 +279,13 @@ impl LoadedRuleset {
                             ],
                         }]),
                     ],
+                ),
+                Unit::new(
+                    "Destroyer",
+                    UnitDomain::Sea,
+                    CombatStats::new(2, 2, 2, 8),
+                    HitConstraint::Any,
+                    [],
                 ),
             ],
             vec![

@@ -346,6 +346,7 @@ mod tests {
             HitConstraint::Any,
             [
                 UnitAbility::named(UnitAbilityTag::LastCasualty),
+                UnitAbility::named(UnitAbilityTag::Passive),
                 UnitAbility::cargo([CargoLayout {
                     slots: vec![CargoSlot {
                         min: 0,

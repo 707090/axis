@@ -108,6 +108,25 @@ impl<'a> GameState<'a> {
         self.control.get(&territory).copied()
     }
 
+    /// Whether `territory` is hostile to `to_power`.
+    ///
+    /// On land, hostile means controlled by a power outside `to_power`'s alliance.
+    /// On sea, hostile means the zone contains non-[`Passive`](UnitAbilityTag::Passive) enemy units.
+    pub fn is_territory_hostile(
+        &self,
+        territory: TerritoryDef<'a>,
+        to_power: PowerDef<'a>,
+    ) -> bool {
+        match territory.kind {
+            TerritoryKind::Land => self
+                .owner(territory.id)
+                .is_some_and(|owner| owner.alliance != to_power.alliance),
+            TerritoryKind::Sea => self
+                .stacks_in_side(territory.id, BattleSide::Defender, to_power)
+                .any(without_ability(UnitAbilityTag::Passive)),
+        }
+    }
+
     /// Active power for this turn. Always a valid catalog power with an IPC wallet.
     pub fn current_power(&self) -> PowerDef<'a> {
         self.current_power
@@ -1028,6 +1047,7 @@ mod tests {
     const INFANTRY: u16 = 0;
     const FIGHTER: u16 = 1;
     const TRANSPORT: u16 = 2;
+    const DESTROYER: u16 = 3;
     const BOMBER: u16 = 1;
     const CARGO_SHIP: u16 = 1;
     const EASTLAND: u16 = 0;
@@ -1044,6 +1064,7 @@ mod tests {
             HitConstraint::Any,
             [
                 UnitAbility::named(UnitAbilityTag::LastCasualty),
+                UnitAbility::named(UnitAbilityTag::Passive),
                 UnitAbility::cargo(vec![CargoLayout {
                     slots: vec![CargoSlot {
                         min: 0,
@@ -1101,6 +1122,30 @@ mod tests {
         assert_eq!(state.current_power().id, PowerId::new(RED));
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert!(state.pending_purchases.is_empty());
+    }
+
+    #[test]
+    fn is_territory_hostile_land_by_control_and_sea_by_enemy_units() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
+        let westland = catalogs.territory_at(TerritoryId::new(WESTLAND));
+        let narrow_sea = catalogs.territory_at(TerritoryId::new(NARROW_SEA));
+
+        assert!(!state.is_territory_hostile(eastland, red));
+        assert!(state.is_territory_hostile(westland, red));
+        assert!(!state.is_territory_hostile(narrow_sea, red));
+
+        assert!(state.is_territory_hostile(eastland, blue));
+        assert!(!state.is_territory_hostile(westland, blue));
+        assert!(!state.is_territory_hostile(narrow_sea, blue));
+
+        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        state.add_stack(narrow_sea, UnitStack::new(blue, destroyer, 1));
+        assert!(state.is_territory_hostile(narrow_sea, red));
     }
 
     #[test]
@@ -2042,7 +2087,10 @@ mod tests {
                     UnitDomain::Sea,
                     CombatStats::new(2, 1, 2, 6),
                     HitConstraint::Any,
-                    [UnitAbility::named(UnitAbilityTag::Submersible)],
+                    [
+                        UnitAbility::named(UnitAbilityTag::Submersible),
+                        UnitAbility::named(UnitAbilityTag::Passive),
+                    ],
                 ),
                 fighter_unit(),
                 carrier_for_fighter(AIR_FIGHTER),
@@ -2587,7 +2635,7 @@ mod tests {
                     UnitDomain::Sea,
                     CombatStats::new(0, 0, 2, 7),
                     HitConstraint::Any,
-                    [],
+                    [UnitAbility::named(UnitAbilityTag::Passive)],
                 ),
                 Unit::new(
                     "Destroyer",
@@ -2648,7 +2696,7 @@ mod tests {
                     UnitDomain::Sea,
                     CombatStats::new(0, 0, 2, 7),
                     HitConstraint::Any,
-                    [],
+                    [UnitAbility::named(UnitAbilityTag::Passive)],
                 ),
                 Unit::new(
                     "Destroyer",
@@ -2705,7 +2753,10 @@ mod tests {
                     UnitDomain::Sea,
                     CombatStats::new(2, 1, 2, 6),
                     HitConstraint::Any,
-                    [UnitAbility::named(UnitAbilityTag::Submersible)],
+                    [
+                        UnitAbility::named(UnitAbilityTag::Submersible),
+                        UnitAbility::named(UnitAbilityTag::Passive),
+                    ],
                 ),
                 Unit::new(
                     "Destroyer",
@@ -2810,7 +2861,7 @@ mod tests {
                     UnitDomain::Sea,
                     CombatStats::new(0, 0, 2, 7),
                     HitConstraint::Any,
-                    [],
+                    [UnitAbility::named(UnitAbilityTag::Passive)],
                 ),
                 Unit::new(
                     "Destroyer",
@@ -3080,7 +3131,10 @@ mod tests {
                 UnitDomain::Sea,
                 CombatStats::new(2, 1, 2, 6),
                 HitConstraint::Any,
-                [UnitAbility::named(UnitAbilityTag::Submersible)],
+                [
+                    UnitAbility::named(UnitAbilityTag::Submersible),
+                    UnitAbility::named(UnitAbilityTag::Passive),
+                ],
             )],
             vec![Territory::sea("Sea Zone"), Territory::land("Shore", 1, RED)],
             vec![],
@@ -4005,6 +4059,7 @@ mod tests {
                     [
                         UnitAbility::named(UnitAbilityTag::LastCasualty),
                         UnitAbility::named(UnitAbilityTag::MoveLoading),
+                        UnitAbility::named(UnitAbilityTag::Passive),
                         UnitAbility::cargo([CargoLayout {
                             slots: vec![CargoSlot {
                                 min: 0,
@@ -4091,6 +4146,7 @@ mod tests {
                     HitConstraint::Any,
                     [
                         UnitAbility::named(UnitAbilityTag::MoveLoading),
+                        UnitAbility::named(UnitAbilityTag::Passive),
                         UnitAbility::cargo([CargoLayout {
                             slots: vec![CargoSlot {
                                 min: 0,
