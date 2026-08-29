@@ -2,10 +2,9 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::{Add, Deref, DerefMut, Sub};
 
+use super::catalog::{PowerDef, TerritoryDef, UnitDef};
 use crate::action::error::{MovementError, NextPhaseError};
-use crate::catalog::{Catalogs, PowerDef, TerritoryDef, UnitDef};
-use crate::territory::TerritoryKind;
-use crate::unit::{UnitAbility, UnitDomain};
+use crate::dto::{TerritoryKind, UnitAbility, UnitDomain};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StackError {
@@ -704,23 +703,19 @@ impl<'a> UnitMoves<'a> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::catalog::{PowerId, TerritoryId, UnitId};
     use super::*;
     use crate::action::error::MovementError;
     use crate::api_convert::{self, wire_move_new, wire_stack_new};
-    use crate::catalog::TerritoryId;
-    use crate::loaded::LoadedRuleset;
+    use crate::domain::loaded::LoadedRuleset;
 
     #[test]
     fn place_rejects_land_unit_on_sea() {
         let loaded = LoadedRuleset::example_tiny();
         let mut placed = PlacedUnitStacks::new();
         let sea = loaded.catalogs.territory(TerritoryId::new(2)).unwrap();
-        let red = loaded.catalogs.power_at(crate::catalog::PowerId::new(0));
-        let infantry = UnitStack::new(
-            red,
-            loaded.catalogs.unit_at(crate::catalog::UnitId::new(0)),
-            1,
-        );
+        let red = loaded.catalogs.power_at(PowerId::new(0));
+        let infantry = UnitStack::new(red, loaded.catalogs.unit_at(UnitId::new(0)), 1);
         let err = placed.place(sea, None, infantry).unwrap_err();
         assert!(matches!(err, NextPhaseError::DomainMismatch { .. }));
     }
@@ -730,13 +725,9 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let mut placed = PlacedUnitStacks::new();
         let eastland = loaded.catalogs.territory(TerritoryId::new(0)).unwrap();
-        let red = loaded.catalogs.power_at(crate::catalog::PowerId::new(0));
-        let blue = loaded.catalogs.power_at(crate::catalog::PowerId::new(1));
-        let infantry = UnitStack::new(
-            red,
-            loaded.catalogs.unit_at(crate::catalog::UnitId::new(0)),
-            1,
-        );
+        let red = loaded.catalogs.power_at(PowerId::new(0));
+        let blue = loaded.catalogs.power_at(PowerId::new(1));
+        let infantry = UnitStack::new(red, loaded.catalogs.unit_at(UnitId::new(0)), 1);
         let err = placed.place(eastland, Some(blue), infantry).unwrap_err();
         assert_eq!(err, NextPhaseError::UnownedPlacement(TerritoryId::new(0)));
     }
@@ -746,12 +737,8 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let mut placed = PlacedUnitStacks::new();
         let eastland = loaded.catalogs.territory(TerritoryId::new(0)).unwrap();
-        let red = loaded.catalogs.power_at(crate::catalog::PowerId::new(0));
-        let infantry = UnitStack::new(
-            red,
-            loaded.catalogs.unit_at(crate::catalog::UnitId::new(0)),
-            2,
-        );
+        let red = loaded.catalogs.power_at(PowerId::new(0));
+        let infantry = UnitStack::new(red, loaded.catalogs.unit_at(UnitId::new(0)), 2);
         placed.place(eastland, Some(red), infantry).unwrap();
         assert_eq!(placed.len(), 1);
         assert_eq!(placed.get(&TerritoryId::new(0)).unwrap()[0].count(), 2);

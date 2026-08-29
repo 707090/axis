@@ -1,5 +1,5 @@
-use crate::stack::{PlacedUnitStacks, UnitStacks};
-use crate::state::GameState;
+use crate::domain::stack::{PlacedUnitStacks, UnitStacks};
+use crate::domain::state::GameState;
 
 use super::error::NextPhaseError;
 

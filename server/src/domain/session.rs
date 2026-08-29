@@ -8,7 +8,7 @@ use crate::openapi_gen;
 /// Live match bound to borrowed catalogs and ruleset: board state plus an append-only action log.
 ///
 /// The caller owns the [`Catalogs`] and [`Ruleset`]; this session only borrows them for the
-/// entire match. [`GameState`](crate::state::GameState) and resolved [`PhaseAction`]s must not
+/// entire match. [`GameState`](super::state::GameState) and resolved [`PhaseAction`]s must not
 /// outlive that borrow.
 ///
 /// History stores OpenAPI wire actions ([`openapi_gen::PhaseAction`]). Prefer
@@ -82,11 +82,11 @@ impl<'a> Session<'a> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::catalog::{PowerId, TerritoryId};
     use super::*;
     use crate::action::TurnPhase;
     use crate::api_convert::{unit_stacks_single, wire_stack_new};
-    use crate::catalog::{PowerId, TerritoryId};
-    use crate::loaded::LoadedRuleset;
+    use crate::domain::loaded::LoadedRuleset;
     use crate::test_support::{
         empty_combat_move, empty_noncombat_move, mobilization, purchase_stack,
     };

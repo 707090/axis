@@ -14,8 +14,8 @@ pub use mobilization::MobilizationAction;
 pub use phase::{BattleKind, PendingBattle, TurnPhase, check_battle_order};
 pub use purchase::PurchaseAction;
 
-use crate::catalog::TerritoryDef;
-use crate::stack::{UnitMoves, UnitStacks};
+use crate::domain::catalog::TerritoryDef;
+use crate::domain::stack::{UnitMoves, UnitStacks};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PhaseAction<'a> {

@@ -1,8 +1,7 @@
 use std::fmt;
 
-use crate::catalog::{PowerId, TerritoryId, UnitId};
-use crate::territory::Territory;
-use crate::unit::Unit;
+use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+use crate::dto::{Territory, Unit};
 
 use super::phase::BattleKind;
 
@@ -201,11 +200,13 @@ impl fmt::Display for NextPhaseError {
 
 impl std::error::Error for NextPhaseError {}
 
-pub(crate) fn resolve_catalog_err(err: crate::ruleset::ValidateError) -> NextPhaseError {
+pub(crate) fn resolve_catalog_err(err: crate::domain::ruleset::ValidateError) -> NextPhaseError {
     match err {
-        crate::ruleset::ValidateError::UnknownPower(id) => NextPhaseError::UnknownPower(id),
-        crate::ruleset::ValidateError::UnknownUnit(id) => NextPhaseError::UnknownUnit(id),
-        crate::ruleset::ValidateError::UnknownTerritory(id) => NextPhaseError::UnknownTerritory(id),
+        crate::domain::ruleset::ValidateError::UnknownPower(id) => NextPhaseError::UnknownPower(id),
+        crate::domain::ruleset::ValidateError::UnknownUnit(id) => NextPhaseError::UnknownUnit(id),
+        crate::domain::ruleset::ValidateError::UnknownTerritory(id) => {
+            NextPhaseError::UnknownTerritory(id)
+        }
         other => unreachable!("unexpected catalog lookup error: {other}"),
     }
 }

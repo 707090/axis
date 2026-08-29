@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use axis::Session;
 use axis::api_convert;
-use axis::loaded::LoadedRuleset;
+use axis::domain::Session;
+use axis::domain::loaded::LoadedRuleset;
 use axis::openapi_gen::server::{
     CreateGameResponse, DeleteGameResponse, GamesApi, GetGameResponse, ListGamesServerResponse,
     PlayActionResponse, games_api_router,

@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
+use super::catalog::{PowerDef, TerritoryDef, UnitDef};
+use super::stack::{UnitStack, UnitStacks, from_power, not_in_alliance_with, with_ability};
 use crate::action::NextPhaseError;
-use crate::catalog::{PowerDef, TerritoryDef, UnitDef};
-use crate::stack::{UnitStack, UnitStacks, from_power, not_in_alliance_with, with_ability};
-use crate::unit::{HitConstraint, UnitAbilityTag, UnitDomain};
+use crate::dto::{HitConstraint, UnitAbilityTag, UnitDomain};
 
 use crate::random::roll_hits;
 

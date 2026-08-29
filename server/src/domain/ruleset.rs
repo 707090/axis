@@ -3,10 +3,9 @@ use std::fmt;
 
 use super::board::BoardTopology;
 use super::catalog::Catalogs;
-use crate::catalog::{PowerId, TerritoryId, UnitId};
+use super::catalog::{AllianceId, PowerId, TerritoryId, UnitId};
+use crate::dto::{TerritoryKind, UnitDomain};
 use crate::openapi_gen;
-use crate::territory::TerritoryKind;
-use crate::unit::UnitDomain;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CatalogKind {
@@ -39,9 +38,9 @@ pub enum ValidateError {
     },
     UnknownAlliance {
         power: PowerId,
-        alliance: crate::catalog::AllianceId,
+        alliance: AllianceId,
     },
-    UnknownAllianceId(crate::catalog::AllianceId),
+    UnknownAllianceId(AllianceId),
     UnknownOriginalOwner {
         territory: TerritoryId,
         power: PowerId,
@@ -245,15 +244,12 @@ impl fmt::Display for ValidateError {
 
 impl std::error::Error for ValidateError {}
 
-/// Presentation layout for the board map (ignored by game rules).
-pub use crate::openapi_gen::BoardGeometry;
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ruleset {
     pub name: String,
     pub board: BoardTopology,
     pub setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
-    pub geometry: Option<BoardGeometry>,
+    pub geometry: Option<openapi_gen::BoardGeometry>,
 }
 
 impl Ruleset {
@@ -362,10 +358,10 @@ fn collect_mergible_setup_errors(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::loaded::LoadedRuleset;
-    use crate::power::{Alliance, Power};
-    use crate::territory::{Territory, TerritoryTrait};
-    use crate::unit::{CombatStats, HitConstraint, Unit, UnitDomain};
+    use crate::domain::loaded::LoadedRuleset;
+    use crate::dto::{
+        Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitDomain,
+    };
 
     const AXIS: u16 = 0;
     const RED: u16 = 0;

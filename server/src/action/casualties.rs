@@ -1,10 +1,10 @@
-use crate::combat::{
+use crate::domain::combat::{
     BattleSide, CombatHits, aaa_can_fire, roll_aaa as combat_roll_aaa, roll_side,
     validate_attacker_casualties, validate_defender_casualties,
 };
-use crate::stack::{UnitStack, with_ability};
-use crate::state::GameState;
-use crate::unit::UnitAbilityTag;
+use crate::domain::stack::{UnitStack, with_ability};
+use crate::domain::state::GameState;
+use crate::dto::UnitAbilityTag;
 
 use super::error::NextPhaseError;
 

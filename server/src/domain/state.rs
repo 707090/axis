@@ -1,20 +1,20 @@
 use std::collections::BTreeMap;
 
+use super::board::BoardTopology;
+use super::catalog::{Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef};
+use super::combat::{ActiveBattle, BattleSide, eligible_submerge};
+use super::ruleset::Ruleset;
+use super::stack::{
+    PlacedUnitStacks, StackError, UnitMoves, UnitStack, UnitStacks, with_ability, without_ability,
+};
 use crate::action::{
     AttackOrder, BattleKind, MobilizationAction, MovementError, NextPhaseError, PendingBattle,
     PhaseAction, PurchaseAction, TurnPhase, attacker_combat_decision, casualties,
     check_battle_order, mobilization, movement, purchase, resolve_combat, submerge,
 };
 use crate::api_convert;
-use crate::catalog::{Catalogs, PowerDef, TerritoryDef, UnitDef};
-use crate::catalog::{PowerId, TerritoryId};
-use crate::combat::{ActiveBattle, BattleSide, eligible_submerge};
+use crate::dto::UnitAbilityTag;
 use crate::openapi_gen;
-use crate::ruleset::Ruleset;
-use crate::stack::{
-    PlacedUnitStacks, StackError, UnitMoves, UnitStack, UnitStacks, with_ability, without_ability,
-};
-use crate::unit::UnitAbilityTag;
 
 fn stack_err(territory: TerritoryId, unit: UnitDef<'_>, err: StackError) -> NextPhaseError {
     match err {
@@ -212,7 +212,7 @@ impl<'a> GameState<'a> {
 
     fn attempt_combat_move(
         &mut self,
-        board: &crate::board::BoardTopology,
+        board: &BoardTopology,
         movement: UnitMoves<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
         movement::apply_combat_move(self, board, &movement)?;
@@ -225,7 +225,7 @@ impl<'a> GameState<'a> {
 
     fn attempt_noncombat_move(
         &mut self,
-        board: &crate::board::BoardTopology,
+        board: &BoardTopology,
         movement: UnitMoves<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
         movement::apply_noncombat_move(self, board, &movement)?;
@@ -234,7 +234,7 @@ impl<'a> GameState<'a> {
 
     fn attempt_resolve_combat(
         &mut self,
-        territory: crate::catalog::TerritoryDef<'a>,
+        territory: TerritoryDef<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
         resolve_combat::apply(self, territory)?;
         if casualties::roll_aaa(self)? {
@@ -290,7 +290,7 @@ impl<'a> GameState<'a> {
 
     fn attempt_attacker_combat_decision(
         &mut self,
-        board: &crate::board::BoardTopology,
+        board: &BoardTopology,
         casualties: &[UnitStack<'a>],
         order: AttackOrder<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
@@ -462,7 +462,7 @@ impl<'a> GameState<'a> {
 
     fn end_battle(
         &mut self,
-        retreat_to: Option<crate::catalog::TerritoryDef<'a>>,
+        retreat_to: Option<TerritoryDef<'a>>,
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle = self
             .active_battle
@@ -548,11 +548,7 @@ impl<'a> GameState<'a> {
         Ok(())
     }
 
-    pub(crate) fn add_stack(
-        &mut self,
-        destination: crate::catalog::TerritoryDef<'a>,
-        stack: UnitStack<'a>,
-    ) {
+    pub(crate) fn add_stack(&mut self, destination: TerritoryDef<'a>, stack: UnitStack<'a>) {
         self.stacks.merge(destination, stack);
     }
 
@@ -649,27 +645,28 @@ impl<'a> GameState<'a> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::catalog::Catalogs;
+    use super::super::catalog::{PowerId, TerritoryId, UnitId};
+    use super::super::combat::ActiveBattle;
+    use super::super::ruleset::Ruleset;
+    use super::super::stack::{UnitStack, UnitStacks};
     use super::*;
     use crate::action::{
         BattleKind, MovementError, NextPhaseError, PendingBattle, TurnPhase, check_battle_order,
     };
     use crate::api_convert::wire_move_new;
     use crate::api_convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
-    use crate::catalog::Catalogs;
-    use crate::catalog::{PowerId, TerritoryId, UnitId};
-    use crate::combat::ActiveBattle;
-    use crate::loaded::LoadedRuleset;
-    use crate::power::{Alliance, Power};
-    use crate::ruleset::Ruleset;
-    use crate::stack::{UnitStack, UnitStacks};
-    use crate::territory::{Territory, TerritoryTrait};
+    use crate::domain::loaded::LoadedRuleset;
+    use crate::dto::{
+        Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility,
+        UnitAbilityTag, UnitDomain,
+    };
     use crate::test_support::{
         combat_move, empty_combat_move, empty_mobilization, empty_noncombat_move, mobilization,
         noncombat_move, press, purchase, purchase_stack, resolve_combat, retreat,
         select_aaa_casualty, select_attacker_submerge_stack, select_defender_casualties,
         select_defender_submerge_stack,
     };
-    use crate::unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
 
     const AXIS: u16 = 0;
     const ALLIES: u16 = 1;

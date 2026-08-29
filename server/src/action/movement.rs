@@ -1,11 +1,10 @@
 use super::error::MovementError;
-use crate::board::BoardTopology;
-use crate::catalog::{PowerDef, TerritoryDef, UnitDef};
-use crate::combat::BattleSide;
-use crate::stack::{UnitMove, UnitMoves};
-use crate::state::GameState;
-use crate::territory::TerritoryKind;
-use crate::unit::{UnitAbilityTag, UnitDomain};
+use crate::domain::board::BoardTopology;
+use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
+use crate::domain::combat::BattleSide;
+use crate::domain::stack::{UnitMove, UnitMoves};
+use crate::domain::state::GameState;
+use crate::dto::{TerritoryKind, UnitAbilityTag, UnitDomain};
 
 pub fn check_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let unit = unit_move.stack.unit();
@@ -54,7 +53,7 @@ fn is_surface_warship(unit: UnitDef<'_>) -> bool {
 
 fn has_hostile_surface_warships(
     state: &GameState<'_>,
-    territory_id: crate::catalog::TerritoryId,
+    territory_id: TerritoryId,
     power: PowerDef<'_>,
 ) -> bool {
     state
@@ -64,7 +63,7 @@ fn has_hostile_surface_warships(
 
 fn has_hostile_stacks(
     state: &GameState<'_>,
-    territory_id: crate::catalog::TerritoryId,
+    territory_id: TerritoryId,
     power: PowerDef<'_>,
 ) -> bool {
     state

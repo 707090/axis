@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 
-use crate::catalog::UnitId;
+use super::catalog::UnitId;
+use super::ruleset::ValidateError;
+use super::stack::UnitStacks;
 use crate::openapi_gen::{
     CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterExclude, CargoUnitFilterInclude,
     UnitAbility, UnitAbilityCargo, UnitStacks as WireUnitStacks,
 };
-use crate::ruleset::ValidateError;
-use crate::stack::UnitStacks;
 
 pub fn unit_matches_filter(unit_id: UnitId, filter: &CargoUnitFilter) -> bool {
     let id = unit_id.get();
@@ -199,7 +199,7 @@ fn try_slots(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::loaded::LoadedRuleset;
+    use crate::domain::loaded::LoadedRuleset;
     use crate::openapi_gen::{
         CargoLayout, CargoSlot, CargoUnitFilterInclude, UnitAbilityCargo, UnitAbilityCargoAbility,
     };

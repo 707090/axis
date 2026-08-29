@@ -1,10 +1,9 @@
-use crate::board::BoardTopology;
-use crate::catalog::TerritoryDef;
-use crate::catalog::TerritoryId;
-use crate::combat::BattleSide;
-use crate::stack::{UnitStack, UnitStacks};
-use crate::state::GameState;
-use crate::territory::{TerritoryKind, TerritoryTrait};
+use crate::domain::board::BoardTopology;
+use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::combat::BattleSide;
+use crate::domain::stack::{UnitStack, UnitStacks};
+use crate::domain::state::GameState;
+use crate::dto::{TerritoryKind, TerritoryTrait};
 
 use super::casualties;
 use super::error::NextPhaseError;

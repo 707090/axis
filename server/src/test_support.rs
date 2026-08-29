@@ -11,7 +11,7 @@ use crate::api_convert::{
     phase_action_select_defender_submerge, unit_stacks_from_wire, unit_stacks_single,
     wire_stack_new,
 };
-use crate::catalog::TerritoryId;
+use crate::domain::catalog::TerritoryId;
 use crate::openapi_gen;
 
 pub use crate::api_convert::{

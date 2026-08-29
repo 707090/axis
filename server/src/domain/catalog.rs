@@ -4,14 +4,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
-use crate::openapi_gen;
-use crate::power::{Alliance, Power};
-use crate::ruleset::{CatalogKind, ValidateError};
-use crate::stack::{
+use super::ruleset::{CatalogKind, ValidateError};
+use super::stack::{
     AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, UnitStack, UnitStacks,
 };
-use crate::territory::{Territory, TerritoryKind, TerritoryTrait};
-use crate::unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitDomain};
+use crate::dto::{
+    Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryKind, TerritoryTrait, Unit,
+    UnitAbility, UnitDomain,
+};
+use crate::openapi_gen;
 
 macro_rules! int_id {
     ($name:ident) => {

@@ -1,5 +1,4 @@
-use crate::catalog::PowerId;
-use crate::catalog::UnitDef;
+use crate::domain::catalog::{PowerId, UnitDef};
 use crate::openapi_gen::{
     Alliance, CargoLayout, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory,
     Territory, TerritoryKind, TerritoryLand, TerritorySea, TerritoryTrait, Unit, UnitAbility,

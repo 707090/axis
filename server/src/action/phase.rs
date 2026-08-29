@@ -1,4 +1,4 @@
-use crate::catalog::TerritoryId;
+use crate::domain::catalog::TerritoryId;
 
 use super::error::NextPhaseError;
 
@@ -65,7 +65,7 @@ pub fn check_battle_order(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::TerritoryId;
+    use crate::domain::catalog::TerritoryId;
 
     #[test]
     fn amphibious_must_resolve_before_regular_and_strategic_bombing() {

@@ -1,7 +1,7 @@
-use crate::catalog::{TerritoryDef, TerritoryId};
-use crate::combat::{BattleSide, eligible_submerge};
-use crate::stack::{UnitStack, UnitStacks};
-use crate::state::GameState;
+use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::combat::{BattleSide, eligible_submerge};
+use crate::domain::stack::{UnitStack, UnitStacks};
+use crate::domain::state::GameState;
 
 use super::error::NextPhaseError;
 

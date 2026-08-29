@@ -3,12 +3,10 @@ use std::fmt;
 
 use super::board::BoardTopology;
 use super::catalog::Catalogs;
+use super::catalog::TerritoryId;
 use super::ruleset::{Ruleset, ValidateError};
-use crate::catalog::TerritoryId;
+use crate::dto::{Alliance, Power, Territory, Unit};
 use crate::openapi_gen;
-use crate::power::{Alliance, Power};
-use crate::territory::Territory;
-use crate::unit::Unit;
 
 #[derive(Debug)]
 pub enum RulesetLoadError {
@@ -201,9 +199,8 @@ impl LoadedRuleset {
 
     /// Tiny fictional board for examples and tests — not an official map.
     pub fn example_tiny() -> Self {
+        use crate::dto::{CombatStats, HitConstraint, TerritoryTrait, UnitAbility, UnitDomain};
         use crate::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
-        use crate::territory::TerritoryTrait;
-        use crate::unit::{CombatStats, HitConstraint, UnitAbility, UnitDomain};
 
         const AXIS: u16 = 0;
         const ALLIES: u16 = 1;

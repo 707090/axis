@@ -5,23 +5,22 @@
 
 use std::collections::BTreeMap;
 
-use crate::Session;
 use crate::action::error::{NextPhaseError, resolve_catalog_err};
 use crate::action::{
     AttackOrder, BattleKind, MobilizationAction, PendingBattle, PhaseAction, PurchaseAction,
     TurnPhase,
 };
-use crate::catalog::{Catalogs, PowerDef, TerritoryDef};
-use crate::catalog::{PowerId, TerritoryId, UnitId};
-use crate::combat::{ActiveBattle, CombatHits};
-use crate::loaded::LoadedRuleset;
-use crate::openapi_gen;
-use crate::ruleset::{Ruleset, ValidateError};
-use crate::stack::{
+use crate::domain::Session;
+use crate::domain::catalog::{Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
+use crate::domain::combat::{ActiveBattle, CombatHits};
+use crate::domain::loaded::LoadedRuleset;
+use crate::domain::ruleset::{Ruleset, ValidateError};
+use crate::domain::stack::{
     MAX_UNIT_MOVE_PATH_LEN, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStacks,
 };
-use crate::state::GameState;
-use crate::unit::HitConstraint;
+use crate::domain::state::GameState;
+use crate::dto::HitConstraint;
+use crate::openapi_gen;
 
 #[derive(Debug)]
 pub struct ConvertError(String);
@@ -698,8 +697,8 @@ pub fn phase_action_mobilization(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::loaded::LoadedRuleset;
-    use crate::stack::StackError;
+    use crate::domain::loaded::LoadedRuleset;
+    use crate::domain::stack::StackError;
 
     #[test]
     fn game_state_converts_control_and_stacks_explicitly() {

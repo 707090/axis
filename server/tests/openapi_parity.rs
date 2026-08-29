@@ -1,15 +1,16 @@
 //! OpenAPI wire action resolve and GameState encoding checks.
 
+use axis::action::{PhaseAction, TurnPhase};
 use axis::api_convert::{
     game_state_to_openapi, phase_action_from_openapi, unit_stacks_single, wire_stack_new,
 };
-use axis::catalog::PowerId;
-use axis::loaded::LoadedRuleset;
+use axis::domain::catalog::{PowerId, TerritoryId, UnitId};
+use axis::domain::loaded::LoadedRuleset;
+use axis::domain::state::GameState;
 use axis::openapi_gen;
 use axis::test_support::{
     combat_move, mobilization, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty,
 };
-use axis::{GameState, PhaseAction, TerritoryId, TurnPhase, UnitId};
 use std::collections::BTreeMap;
 
 #[test]
@@ -51,7 +52,7 @@ fn invalid_mobilization_territory_key_is_rejected() {
             },
         });
     let err = phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset, &wire).unwrap_err();
-    assert!(matches!(err, axis::NextPhaseError::InvalidWire(_)));
+    assert!(matches!(err, axis::action::NextPhaseError::InvalidWire(_)));
 }
 
 #[test]
