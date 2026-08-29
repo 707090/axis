@@ -13,10 +13,11 @@ Schema and catalog support exist; combat logic for facility bombing is not imple
 1. Add strategic bombing battle kind targeting territories with `BombingTarget` structures.
 2. Resolve facility AA fire (IC fires when bombed; AAA on territory protects units only).
 3. Apply damage to `StructurePlacement.damage`; cap per `max_damage` ability (`DoubleTerritoryIpc` for 1942).
-4. Purchase phase: allow IPC spend to repair damage (1 IPC per point); repairs restore mobilization capacity.
+
+Purchase-phase repair is implemented via `Purchases.repairs` in [`structure-purchase-and-mobilize.md`](structure-purchase-and-mobilize.md) (delivered).
 
 ## File references
 
-- [`server/src/action/`](../../server/src/action/) — combat and purchase modules
+- [`server/src/action/`](../../server/src/action/) — combat modules
 - [`openapi/schemas/domain/StructureAbilityBombingTarget.yaml`](../../openapi/schemas/domain/StructureAbilityBombingTarget.yaml)
 - [`server/src/domain/structure.rs`](../../server/src/domain/structure.rs)

@@ -278,7 +278,7 @@ impl LoadedRuleset {
                 Territory::land("Westland", 2, BLUE).with_trait(TerritoryTrait::Capital),
                 Territory::sea("Narrow Sea"),
             ],
-            vec![],
+            vec![crate::test_support::industrial_complex()],
             vec![(EASTLAND, NARROW_SEA), (WESTLAND, NARROW_SEA)],
             vec![
                 (
@@ -298,7 +298,10 @@ impl LoadedRuleset {
                     crate::api_convert::wire_stack_new(BLUE, TRANSPORT, 1),
                 ),
             ],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            vec![openapi_gen::StructureSetupPlacement {
+                territory: EASTLAND,
+                structure: 0,
+            }],
         )
         .expect("example ruleset must be valid")
     }

@@ -1,10 +1,17 @@
 type: object
-required: [placements]
+required: [placements, structure_placements]
 properties:
   placements:
     type: object
     additionalProperties:
       $ref: './UnitStacks.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  structure_placements:
+    type: object
+    additionalProperties:
+      $ref: './StructurePlacement.yaml'
     propertyNames:
       type: string
       pattern: '^[0-9]+$'

@@ -99,12 +99,12 @@ mod tests {
 
     fn red_full_turn() -> Vec<openapi_gen::PhaseAction> {
         vec![
-            purchase_stack(RED, INFANTRY, 2),
+            purchase_stack(RED, INFANTRY, 1),
             empty_combat_move(),
             empty_noncombat_move(),
             mobilization(BTreeMap::from([(
                 TerritoryId::new(EASTLAND),
-                unit_stacks_single(wire_stack_new(RED, INFANTRY, 2)),
+                unit_stacks_single(wire_stack_new(RED, INFANTRY, 1)),
             )])),
         ]
     }

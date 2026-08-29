@@ -8,8 +8,8 @@ use crate::api_convert::{
     phase_action_mobilization, phase_action_noncombat_move, phase_action_purchase,
     phase_action_resolve_combat, phase_action_select_aaa_casualties,
     phase_action_select_attacker_submerge, phase_action_select_defender_casualties,
-    phase_action_select_defender_submerge, unit_stacks_from_wire, unit_stacks_single,
-    wire_stack_new,
+    phase_action_select_defender_submerge, purchases_from_units, unit_stacks_from_wire,
+    unit_stacks_single, wire_stack_new,
 };
 use crate::domain::catalog::TerritoryId;
 use crate::openapi_gen;
@@ -19,6 +19,10 @@ pub use crate::api_convert::{
 };
 
 pub fn purchase(orders: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
+    phase_action_purchase(purchases_from_units(orders))
+}
+
+pub fn purchase_orders(orders: openapi_gen::Purchases) -> openapi_gen::PhaseAction {
     phase_action_purchase(orders)
 }
 
@@ -98,7 +102,14 @@ pub fn retreat(
 pub fn mobilization(
     placements: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
 ) -> openapi_gen::PhaseAction {
-    phase_action_mobilization(placements)
+    phase_action_mobilization(placements, BTreeMap::new())
+}
+
+pub fn mobilization_with_structures(
+    placements: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+    structure_placements: BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
+) -> openapi_gen::PhaseAction {
+    phase_action_mobilization(placements, structure_placements)
 }
 
 pub fn empty_combat_move() -> openapi_gen::PhaseAction {

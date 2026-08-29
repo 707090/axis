@@ -126,6 +126,7 @@ pub enum ValidateError {
         territory: TerritoryId,
         carrier_unit: UnitId,
     },
+    InvalidStructureRepairKey(String),
 }
 
 impl fmt::Display for ValidateError {
@@ -266,6 +267,9 @@ impl fmt::Display for ValidateError {
                     f,
                     "setup cargo on carrier unit `{carrier_unit}` in territory `{territory}` does not match Cargo profile"
                 )
+            }
+            ValidateError::InvalidStructureRepairKey(key) => {
+                write!(f, "invalid structure repair key `{key}`")
             }
         }
     }
@@ -491,7 +495,7 @@ mod tests {
         assert_eq!(loaded.catalogs.territories.len(), 161);
         assert_eq!(loaded.catalogs.structures.len(), 1);
         assert_eq!(loaded.catalogs.structures[0].name, "Industrial Complex");
-        assert_eq!(loaded.ruleset.structure_setup.len(), 5);
+        assert_eq!(loaded.ruleset.structure_setup.len(), 9);
         assert_eq!(loaded.catalogs.powers[0].name, "Soviet Union");
         assert_eq!(loaded.catalogs.powers[0].starting_ipc, 24);
         assert!(
@@ -778,12 +782,15 @@ mod tests {
 
         let loaded = LoadedRuleset::example_tiny();
         let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset);
-        assert!(state.structures.iter().next().is_none());
+        assert_eq!(state.structures.iter().count(), 1);
+        let eastland = loaded.catalogs.territory_at(TerritoryId::new(0));
+        let placement = state.structure_at(eastland.id).expect("IC on Eastland");
+        assert_eq!(placement.structure.name, "Industrial Complex");
 
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
         let loaded = LoadedRuleset::from_json_path(&path).expect("load aa_1942");
         let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset);
-        assert_eq!(state.structures.iter().count(), 5);
+        assert_eq!(state.structures.iter().count(), 9);
         let russia = loaded
             .catalogs
             .iter_territories()

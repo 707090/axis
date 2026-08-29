@@ -42,7 +42,7 @@ properties:
   phase:
     $ref: './TurnPhase.yaml'
   pending_purchases:
-    $ref: './UnitStacks.yaml'
+    $ref: './Purchases.yaml'
   rng_seed:
     type: integer
     format: uint64

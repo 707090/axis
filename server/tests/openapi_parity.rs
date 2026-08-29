@@ -6,6 +6,7 @@ use axis::api_convert::{
 };
 use axis::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis::domain::loaded::LoadedRuleset;
+use axis::domain::purchases::Purchases;
 use axis::domain::state::GameState;
 use axis::openapi_gen;
 use axis::test_support::{
@@ -50,6 +51,9 @@ fn invalid_mobilization_territory_key_is_rejected() {
             placements: openapi_gen::MobilizationActionPlacements {
                 additional_properties,
             },
+            structure_placements: openapi_gen::MobilizationActionStructurePlacements {
+                additional_properties: BTreeMap::new(),
+            },
         });
     let err = phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset, &wire).unwrap_err();
     assert!(matches!(err, axis::action::NextPhaseError::InvalidWire(_)));
@@ -70,9 +74,12 @@ fn game_state_with_null_control_converts_to_openapi() {
         catalogs.power_at(PowerId::from_index(1)),
     );
     state.phase = TurnPhase::Purchase;
-    state.pending_purchases = catalogs
-        .resolve_stacks(&unit_stacks_single(wire_stack_new(0u16, 1u16, 3)))
-        .unwrap();
+    state.pending_purchases = Purchases {
+        units: catalogs
+            .resolve_stacks(&unit_stacks_single(wire_stack_new(0u16, 1u16, 3)))
+            .unwrap(),
+        ..Purchases::new()
+    };
 
     let openapi = game_state_to_openapi(catalogs, &state).unwrap();
     assert_eq!(openapi.current_power, 0);
@@ -80,7 +87,7 @@ fn game_state_with_null_control_converts_to_openapi() {
     assert_eq!(openapi.control.additional_properties.get("0"), Some(&0));
     assert!(!openapi.control.additional_properties.contains_key("1"));
     assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
-    assert_eq!(openapi.pending_purchases.len(), 1);
+    assert_eq!(openapi.pending_purchases.units.len(), 1);
     assert!(openapi.active_battle.is_none());
 }
 

@@ -104,6 +104,23 @@ pub enum NextPhaseError {
     /// Carrier stacks must have empty cargo.
     NonEmptyCargo,
     PurchaseMismatch,
+    StructurePurchaseMismatch,
+    InvalidStructurePlacement {
+        territory: TerritoryId,
+        reason: String,
+    },
+    InvalidStructureRepair {
+        territory: TerritoryId,
+        structure: crate::domain::catalog::StructureId,
+        reason: String,
+    },
+    NoMobilizeStructure(TerritoryId),
+    ExceedsMobilizeCapacity {
+        territory: TerritoryId,
+        count: u16,
+        cap: u16,
+    },
+    UnknownStructure(crate::domain::catalog::StructureId),
     InsufficientUnits {
         territory: TerritoryId,
         unit: UnitId,
@@ -168,6 +185,36 @@ impl fmt::Display for NextPhaseError {
             Self::PurchaseMismatch => {
                 write!(f, "placements do not match pending purchases")
             }
+            Self::StructurePurchaseMismatch => {
+                write!(
+                    f,
+                    "structure placements do not match pending structure purchases"
+                )
+            }
+            Self::InvalidStructurePlacement { territory, reason } => {
+                write!(f, "invalid structure placement in `{territory}`: {reason}")
+            }
+            Self::InvalidStructureRepair {
+                territory,
+                structure,
+                reason,
+            } => write!(
+                f,
+                "invalid structure repair for `{structure}` in `{territory}`: {reason}"
+            ),
+            Self::NoMobilizeStructure(territory) => write!(
+                f,
+                "territory `{territory}` has no industrial complex for mobilization"
+            ),
+            Self::ExceedsMobilizeCapacity {
+                territory,
+                count,
+                cap,
+            } => write!(
+                f,
+                "mobilization in `{territory}` places {count} units but cap is {cap}"
+            ),
+            Self::UnknownStructure(id) => write!(f, "unknown structure `{id}`"),
             Self::InsufficientUnits {
                 territory,
                 unit,
@@ -206,6 +253,12 @@ pub(crate) fn resolve_catalog_err(err: crate::domain::ruleset::ValidateError) ->
         crate::domain::ruleset::ValidateError::UnknownUnit(id) => NextPhaseError::UnknownUnit(id),
         crate::domain::ruleset::ValidateError::UnknownTerritory(id) => {
             NextPhaseError::UnknownTerritory(id)
+        }
+        crate::domain::ruleset::ValidateError::UnknownStructure(id) => {
+            NextPhaseError::UnknownStructure(id)
+        }
+        crate::domain::ruleset::ValidateError::InvalidStructureRepairKey(key) => {
+            NextPhaseError::InvalidWire(format!("invalid structure repair key `{key}`"))
         }
         other => unreachable!("unexpected catalog lookup error: {other}"),
     }

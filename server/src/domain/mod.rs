@@ -3,6 +3,7 @@ pub mod cargo;
 pub mod catalog;
 pub mod combat;
 pub mod loaded;
+pub mod purchases;
 pub mod ruleset;
 pub mod session;
 pub mod stack;
@@ -20,6 +21,7 @@ pub use catalog::{
 };
 pub use combat::{ActiveBattle, BattleSide, CombatHits};
 pub use loaded::{LoadedRuleset, RulesetLoadError};
+pub use purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 pub use ruleset::{CatalogKind, Ruleset, ValidateError};
 pub use session::Session;
 pub use stack::{

@@ -16,6 +16,7 @@ use crate::action::{
     check_battle_order, mobilization, movement, purchase, resolve_combat, submerge,
 };
 use crate::api_convert;
+use crate::domain::purchases::Purchases;
 use crate::dto::UnitAbilityTag;
 use crate::openapi_gen;
 
@@ -41,7 +42,7 @@ pub struct GameState<'a> {
     pub ipc: Vec<u16>,
     pub current_power: PowerDef<'a>,
     pub phase: TurnPhase,
-    pub pending_purchases: UnitStacks<'a>,
+    pub pending_purchases: Purchases<'a>,
     pub rng_seed: u64,
     pub active_battle: Option<ActiveBattle<'a>>,
 }
@@ -98,7 +99,7 @@ impl<'a> GameState<'a> {
             ipc,
             current_power: catalogs.power_at(PowerId::from_index(0)),
             phase: TurnPhase::Purchase,
-            pending_purchases: UnitStacks::new(),
+            pending_purchases: Purchases::new(),
             rng_seed,
             active_battle: None,
         }
@@ -674,11 +675,13 @@ mod tests {
     use super::super::stack::{UnitStack, UnitStacks};
     use super::*;
     use crate::action::{
-        BattleKind, MovementError, NextPhaseError, PendingBattle, TurnPhase, check_battle_order,
+        BattleKind, MobilizationAction, MovementError, NextPhaseError, PendingBattle,
+        PurchaseAction, TurnPhase, check_battle_order, mobilization, purchase,
     };
     use crate::api_convert::wire_move_new;
     use crate::api_convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::loaded::LoadedRuleset;
+    use crate::domain::purchases::Purchases;
     use crate::dto::{
         Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility,
         UnitAbilityTag, UnitDomain,
@@ -778,16 +781,16 @@ mod tests {
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state
-            .play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 2))
+            .play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 1))
             .unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
-        assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(RED))), 14);
+        assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(RED))), 17);
         assert_eq!(
-            state.pending_purchases,
+            state.pending_purchases.units,
             UnitStacks::single(UnitStack::new(
                 catalogs.power_at(PowerId::new(RED)),
                 catalogs.unit_at(UnitId::new(INFANTRY)),
-                2,
+                1,
             ))
         );
     }
@@ -800,7 +803,7 @@ mod tests {
         let mut state = GameState::from_loaded(catalogs, ruleset);
 
         state
-            .play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 2))
+            .play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 1))
             .unwrap();
         state
             .play_wire(catalogs, ruleset, &empty_combat_move())
@@ -815,7 +818,7 @@ mod tests {
                 ruleset,
                 &mobilization(BTreeMap::from([(
                     TerritoryId::new(EASTLAND),
-                    unit_stacks_single(wire_stack_new(RED, INFANTRY, 2)),
+                    unit_stacks_single(wire_stack_new(RED, INFANTRY, 1)),
                 )])),
             )
             .unwrap();
@@ -823,17 +826,15 @@ mod tests {
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert_eq!(state.current_power.id, PowerId::new(BLUE));
         assert!(state.pending_purchases.is_empty());
-        // 20 - 6 + 3 Eastland income
-        assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(RED))), 17);
+        // 20 - 3 purchase + 3 Eastland income
+        assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(RED))), 20);
 
         let east = state.stacks_in(TerritoryId::new(EASTLAND));
         let infantry = east
             .iter()
             .find(|s| s.power().id == PowerId::new(RED) && s.unit().id == UnitId::new(INFANTRY))
             .expect("red infantry on eastland");
-        let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        assert_eq!(infantry.count(), 5);
+        assert_eq!(infantry.count(), 4);
     }
 
     #[test]
@@ -843,7 +844,7 @@ mod tests {
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state
-            .play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 2))
+            .play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 1))
             .unwrap();
         state
             .play_wire(catalogs, ruleset, &empty_combat_move())
@@ -858,11 +859,183 @@ mod tests {
                 ruleset,
                 &mobilization(BTreeMap::from([(
                     TerritoryId::new(EASTLAND),
-                    unit_stacks_single(wire_stack_new(BLUE, INFANTRY, 2)),
+                    unit_stacks_single(wire_stack_new(BLUE, INFANTRY, 1)),
                 )])),
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::PurchaseMismatch);
+    }
+
+    #[test]
+    fn mobilization_rejects_exceeding_production_cap() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state
+            .play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 4))
+            .unwrap();
+        state
+            .play_wire(catalogs, ruleset, &empty_combat_move())
+            .unwrap();
+        state
+            .play_wire(catalogs, ruleset, &empty_noncombat_move())
+            .unwrap();
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &mobilization(BTreeMap::from([(
+                    TerritoryId::new(EASTLAND),
+                    unit_stacks_single(wire_stack_new(RED, INFANTRY, 4)),
+                )])),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::ExceedsMobilizeCapacity {
+                territory: TerritoryId::new(EASTLAND),
+                count: 4,
+                cap: 3,
+            }
+        );
+    }
+
+    #[test]
+    fn mobilization_respects_damage_reduced_unit_cap() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
+        state
+            .structures
+            .get_mut(eastland.id)
+            .expect("IC on Eastland")
+            .damage = 2;
+
+        state
+            .play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 2))
+            .unwrap();
+        state
+            .play_wire(catalogs, ruleset, &empty_combat_move())
+            .unwrap();
+        state
+            .play_wire(catalogs, ruleset, &empty_noncombat_move())
+            .unwrap();
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &mobilization(BTreeMap::from([(
+                    TerritoryId::new(EASTLAND),
+                    unit_stacks_single(wire_stack_new(RED, INFANTRY, 2)),
+                )])),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::ExceedsMobilizeCapacity {
+                territory: TerritoryId::new(EASTLAND),
+                count: 2,
+                cap: 1,
+            }
+        );
+    }
+
+    #[test]
+    fn purchase_structure_and_mobilize_on_eligible_territory() {
+        use crate::domain::catalog::StructureId;
+        use crate::domain::purchases::{Purchases, StructureOrder, StructureOrders};
+        use crate::domain::structure::{PlacedStructures, StructurePlacement};
+
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let ic = catalogs.structure_at(StructureId::new(0));
+        let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
+        state.structures = PlacedStructures::new();
+
+        let purchase = PurchaseAction::new(Purchases {
+            units: UnitStacks::new(),
+            structures: StructureOrders::from_vec(vec![StructureOrder {
+                structure: ic,
+                count: 1,
+            }]),
+            repairs: Default::default(),
+        });
+        purchase::apply(&mut state, purchase).unwrap();
+        assert_eq!(state.ipc_of(state.current_power), 5);
+
+        state.phase = TurnPhase::Mobilization;
+        let action = MobilizationAction::new(
+            PlacedUnitStacks::new(),
+            BTreeMap::from([(
+                eastland,
+                StructurePlacement {
+                    structure: ic,
+                    damage: 0,
+                },
+            )]),
+        );
+        mobilization::apply(&mut state, action).unwrap();
+        assert!(state.pending_purchases.is_empty());
+        let placement = state.structure_at(eastland.id).expect("IC placed");
+        assert_eq!(placement.structure, ic);
+    }
+
+    #[test]
+    fn purchase_repairs_damaged_ic_immediately() {
+        use crate::domain::catalog::StructureId;
+        use crate::domain::purchases::{Purchases, StructureRepairs};
+
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
+        let ic = catalogs.structure_at(StructureId::new(0));
+        state
+            .structures
+            .get_mut(eastland.id)
+            .expect("IC on Eastland")
+            .damage = 2;
+
+        let purchase = PurchaseAction::new(Purchases {
+            units: UnitStacks::new(),
+            structures: Default::default(),
+            repairs: StructureRepairs::single(eastland, ic, 2),
+        });
+        purchase::apply(&mut state, purchase).unwrap();
+        assert_eq!(state.ipc_of(state.current_power), 18);
+        assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 0);
+    }
+
+    #[test]
+    fn purchase_rejects_over_repair() {
+        use crate::domain::catalog::StructureId;
+        use crate::domain::purchases::{Purchases, StructureRepairs};
+
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
+        let ic = catalogs.structure_at(StructureId::new(0));
+        state
+            .structures
+            .get_mut(eastland.id)
+            .expect("IC on Eastland")
+            .damage = 1;
+
+        let purchase = PurchaseAction::new(Purchases {
+            units: UnitStacks::new(),
+            structures: Default::default(),
+            repairs: StructureRepairs::single(eastland, ic, 2),
+        });
+        let err = purchase::apply(&mut state, purchase).unwrap_err();
+        assert!(matches!(err, NextPhaseError::InvalidStructureRepair { .. }));
     }
 
     #[test]

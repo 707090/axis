@@ -2,4 +2,4 @@ type: object
 required: [orders]
 properties:
   orders:
-    $ref: './UnitStacks.yaml'
+    $ref: './Purchases.yaml'

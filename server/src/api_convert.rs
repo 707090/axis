@@ -153,10 +153,7 @@ pub fn game_state_to_openapi(
         ipc: state.ipc.clone(),
         current_power: state.current_power.id.get(),
         phase: turn_phase_to_openapi(state.phase),
-        pending_purchases: Box::new(borrowed_unit_stacks_to_openapi(
-            catalogs,
-            &state.pending_purchases,
-        )),
+        pending_purchases: catalogs.purchases_to_wire(&state.pending_purchases),
         rng_seed: state.rng_seed,
         active_battle: state
             .active_battle
@@ -467,11 +464,11 @@ pub fn unit_moves_from_openapi<'a>(
 /// Resolve wire purchase orders into catalog borrows from `catalogs`.
 pub fn purchase_action_from_openapi<'a>(
     catalogs: &'a Catalogs,
-    orders: &openapi_gen::UnitStacks,
+    orders: &openapi_gen::Purchases,
 ) -> Result<PurchaseAction<'a>, NextPhaseError> {
     Ok(PurchaseAction::new(
         catalogs
-            .resolve_stacks(orders)
+            .resolve_purchases(orders)
             .map_err(resolve_catalog_err)?,
     ))
 }
@@ -480,11 +477,24 @@ pub fn purchase_action_from_openapi<'a>(
 pub fn mobilization_action_from_openapi<'a>(
     catalogs: &'a Catalogs,
     placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+    structure_placements: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
 ) -> Result<MobilizationAction<'a>, NextPhaseError> {
+    let unit_placements = catalogs
+        .resolve_placed_stacks(placements)
+        .map_err(resolve_catalog_err)?;
+    let mut resolved_structures = BTreeMap::new();
+    for (territory_id, placement) in structure_placements {
+        let territory = catalogs
+            .territory(*territory_id)
+            .map_err(resolve_catalog_err)?;
+        let resolved = catalogs
+            .resolve_structure_placement(placement)
+            .map_err(resolve_catalog_err)?;
+        resolved_structures.insert(territory, resolved);
+    }
     Ok(MobilizationAction::new(
-        catalogs
-            .resolve_placed_stacks(placements)
-            .map_err(resolve_catalog_err)?,
+        unit_placements,
+        resolved_structures,
     ))
 }
 
@@ -585,7 +595,13 @@ pub fn phase_action_from_openapi<'a>(
         openapi_gen::PhaseAction::PhaseActionMobilization(action) => {
             let placements = parse_mobilization_placements(&action.placements)
                 .map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
-            PhaseAction::Mobilization(mobilization_action_from_openapi(catalogs, &placements)?)
+            let structure_placements =
+                parse_mobilization_structure_placements(&action.structure_placements)?;
+            PhaseAction::Mobilization(mobilization_action_from_openapi(
+                catalogs,
+                &placements,
+                &structure_placements,
+            )?)
         }
     })
 }
@@ -600,10 +616,55 @@ pub fn ruleset_to_openapi(loaded: &LoadedRuleset) -> openapi_gen::RulesetFile {
     loaded.to_file()
 }
 
-pub fn phase_action_purchase(orders: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionPurchase(openapi_gen::PhaseActionPurchase {
-        orders: Box::new(orders),
-    })
+pub fn parse_mobilization_structure_placements(
+    placements: &openapi_gen::MobilizationActionStructurePlacements,
+) -> Result<BTreeMap<TerritoryId, openapi_gen::StructurePlacement>, NextPhaseError> {
+    let mut out = BTreeMap::new();
+    for (key, placement) in &placements.additional_properties {
+        let territory = key.parse::<u16>().map_err(|_| {
+            NextPhaseError::InvalidWire(format!(
+                "invalid territory id key `{key}` in structure mobilization placements"
+            ))
+        })?;
+        out.insert(TerritoryId::new(territory), placement.clone());
+    }
+    Ok(out)
+}
+
+pub fn mobilization_structure_placements_to_openapi(
+    placements: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
+) -> openapi_gen::MobilizationActionStructurePlacements {
+    let mut additional_properties = BTreeMap::new();
+    for (territory, placement) in placements {
+        additional_properties.insert(territory.get().to_string(), placement.clone());
+    }
+    openapi_gen::MobilizationActionStructurePlacements {
+        additional_properties,
+    }
+}
+
+pub fn empty_purchases() -> openapi_gen::Purchases {
+    openapi_gen::Purchases {
+        units: Box::new(Vec::new()),
+        structures: Vec::new(),
+        repairs: openapi_gen::StructureRepairs {
+            additional_properties: BTreeMap::new(),
+        },
+    }
+}
+
+pub fn purchases_from_units(orders: openapi_gen::UnitStacks) -> openapi_gen::Purchases {
+    openapi_gen::Purchases {
+        units: Box::new(orders),
+        structures: Vec::new(),
+        repairs: openapi_gen::StructureRepairs {
+            additional_properties: BTreeMap::new(),
+        },
+    }
+}
+
+pub fn phase_action_purchase(orders: openapi_gen::Purchases) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionPurchase(openapi_gen::PhaseActionPurchase { orders })
 }
 
 pub fn phase_action_combat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
@@ -689,9 +750,11 @@ pub fn phase_action_attacker_retreat(
 
 pub fn phase_action_mobilization(
     placements: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+    structure_placements: BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
 ) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionMobilization(openapi_gen::PhaseActionMobilization {
         placements: mobilization_placements_to_openapi(&placements),
+        structure_placements: mobilization_structure_placements_to_openapi(&structure_placements),
     })
 }
 
@@ -699,6 +762,7 @@ pub fn phase_action_mobilization(
 mod tests {
     use super::*;
     use crate::domain::loaded::LoadedRuleset;
+    use crate::domain::purchases::Purchases;
     use crate::domain::stack::StackError;
 
     #[test]
@@ -733,11 +797,14 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
         let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 1);
-        state.pending_purchases = catalogs
-            .resolve_stacks(&unit_stacks_single(wire_stack_new(0u16, 0u16, 2)))
-            .unwrap();
+        state.pending_purchases = Purchases {
+            units: catalogs
+                .resolve_stacks(&unit_stacks_single(wire_stack_new(0u16, 0u16, 2)))
+                .unwrap(),
+            ..Purchases::new()
+        };
         let openapi = game_state_to_openapi(catalogs, &state).unwrap();
-        assert_eq!(openapi.pending_purchases.len(), 1);
+        assert_eq!(openapi.pending_purchases.units.len(), 1);
     }
 
     #[test]

@@ -1,0 +1,11 @@
+type: object
+required: [units, structures, repairs]
+properties:
+  units:
+    $ref: './UnitStacks.yaml'
+  structures:
+    $ref: './StructureOrders.yaml'
+  repairs:
+    $ref: './StructureRepairs.yaml'
+description: >
+  Combined purchase-phase orders: units, new structures, and structure repairs.

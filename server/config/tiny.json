@@ -98,7 +98,22 @@
         }
       }
     ],
-    "structures": []
+    "structures": [
+      {
+        "name": "Industrial Complex",
+        "cost": 15,
+        "abilities": [
+          {
+            "ability": "Mobilize",
+            "cap": "TerritoryIpc"
+          },
+          {
+            "ability": "BombingTarget",
+            "max_damage": "DoubleTerritoryIpc"
+          }
+        ]
+      }
+    ]
   },
   "ruleset": {
     "name": "tiny",
@@ -152,6 +167,11 @@
         }
       }
     ],
-    "structure_setup": []
+    "structure_setup": [
+      {
+        "territory": 0,
+        "structure": 0
+      }
+    ]
   }
 }
