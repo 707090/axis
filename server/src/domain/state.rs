@@ -11,7 +11,7 @@ use super::structure::{PlacedStructures, StructurePlacement};
 use crate::action::{
     AttackOrder, BattleKind, CombatMoveOrders, MobilizationAction, MovementError, NextPhaseError,
     PendingBattle, PhaseAction, PurchaseAction, TurnPhase, attacker_combat_decision, casualties,
-    mobilization, movement, purchase, resolve_combat, submerge,
+    mobilization, movement, purchase, resolve_combat, strategic_bombing, submerge,
 };
 use crate::api_convert;
 use crate::domain::purchases::Purchases;
@@ -128,7 +128,7 @@ impl<'a> GameState<'a> {
         })
     }
 
-    fn active_battle_stacks_owned(&self) -> Result<Vec<UnitStack<'a>>, NextPhaseError> {
+    pub(crate) fn active_battle_stacks_owned(&self) -> Result<Vec<UnitStack<'a>>, NextPhaseError> {
         self.active_battle_stacks()
             .ok_or(NextPhaseError::NoActiveBattle)
             .map(|stacks| stacks.to_vec())
@@ -320,11 +320,23 @@ impl<'a> GameState<'a> {
         kind: BattleKind,
     ) -> Result<TurnPhase, NextPhaseError> {
         resolve_combat::apply(self, territory, kind)?;
+        if kind == BattleKind::StrategicBombing {
+            return self.begin_sbr_raid();
+        }
         let battle_stacks = self.active_battle_stacks_owned()?;
         if casualties::roll_aaa(self, &battle_stacks)? {
             Ok(TurnPhase::CombatAaaCasualties)
         } else {
             self.begin_combat_round()
+        }
+    }
+
+    fn begin_sbr_raid(&mut self) -> Result<TurnPhase, NextPhaseError> {
+        match strategic_bombing::begin_raid(self)? {
+            strategic_bombing::SbrRaidStep::FacilityAaaCasualties => {
+                Ok(TurnPhase::CombatAaaCasualties)
+            }
+            strategic_bombing::SbrRaidStep::Complete => self.end_battle(None),
         }
     }
 
@@ -346,6 +358,14 @@ impl<'a> GameState<'a> {
         casualties: &[UnitStack<'a>],
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
+        let is_sbr = self
+            .active_battle
+            .as_ref()
+            .is_some_and(|battle| battle.kind == BattleKind::StrategicBombing);
+        if is_sbr {
+            strategic_bombing::apply_aaa_casualties(self, &battle_stacks, casualties)?;
+            return self.end_battle(None);
+        }
         casualties::apply_attacker(self, &battle_stacks, casualties)?;
         self.begin_combat_round()
     }
@@ -2231,6 +2251,120 @@ mod tests {
                 territory: TerritoryId::new(HOME_A),
                 kind: BattleKind::Regular,
             }
+        );
+    }
+
+    #[test]
+    fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
+        let loaded = sbr_ruleset();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 3);
+        state.phase = TurnPhase::CombatMove;
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move_with_sbr(
+                    Vec::new(),
+                    vec![wire_move_new(
+                        [HOME_A, HOME_B],
+                        wire_stack_new(RED, BOMBER, 1),
+                    )],
+                ),
+            )
+            .unwrap();
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
+            )
+            .unwrap();
+
+        assert!(state.active_battle.is_none());
+        assert_eq!(state.phase, TurnPhase::NoncombatMove);
+        assert_eq!(
+            state
+                .structure_at(TerritoryId::new(HOME_B))
+                .expect("bombed territory has IC")
+                .damage,
+            1
+        );
+    }
+
+    #[test]
+    fn sbr_uses_facility_aa_not_ground_aaa() {
+        const SBR_BOMBER: u16 = 0;
+        const SBR_AAA: u16 = 1;
+
+        let loaded = LoadedRuleset::from_parts(
+            "sbr-ground-aaa",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![
+                Unit::new(
+                    "Bomber",
+                    UnitDomain::Air,
+                    CombatStats::new(4, 1, 6, 12),
+                    HitConstraint::Air,
+                    [UnitAbilityTag::StrategicBomber.into()],
+                ),
+                Unit::new(
+                    "AAA",
+                    UnitDomain::Land,
+                    CombatStats::new(0, 1, 1, 5),
+                    HitConstraint::Air,
+                    [UnitAbility::named(UnitAbilityTag::AntiAircraft)],
+                ),
+            ],
+            vec![
+                Territory::land("Home A", 3, RED),
+                Territory::land("Home B", 2, BLUE),
+            ],
+            vec![industrial_complex()],
+            vec![(HOME_A, HOME_B)],
+            vec![
+                (HOME_A, wire_stack_new(RED, SBR_BOMBER, 1)),
+                (HOME_B, wire_stack_new(BLUE, SBR_AAA, 3)),
+            ],
+            vec![(HOME_B, 0u16)],
+        )
+        .expect("sbr-ground-aaa ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+
+        // Seed 0: three ground AAA would roll three dice and score hits on a regular battle.
+        let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
+        state.phase = TurnPhase::CombatMove;
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move_with_sbr(
+                    Vec::new(),
+                    vec![wire_move_new(
+                        [HOME_A, HOME_B],
+                        wire_stack_new(RED, SBR_BOMBER, 1),
+                    )],
+                ),
+            )
+            .unwrap();
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
+            )
+            .unwrap();
+
+        // Facility AA rolls one die per bomber (not three from ground guns); seed 0 scores one hit.
+        assert_eq!(state.phase, TurnPhase::CombatAaaCasualties);
+        assert_eq!(
+            state.active_battle.as_ref().unwrap().defender_hits.total(),
+            1
         );
     }
 

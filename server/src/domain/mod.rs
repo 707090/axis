@@ -9,6 +9,7 @@ pub mod ruleset;
 pub mod session;
 pub mod stack;
 pub mod state;
+pub mod strategic_bombing;
 pub mod structure;
 
 pub use board::BoardTopology;

@@ -7,6 +7,7 @@ pub mod movement;
 pub mod phase;
 pub mod purchase;
 pub mod resolve_combat;
+pub mod strategic_bombing;
 pub mod submerge;
 
 pub use attacker_combat_decision::AttackOrder;

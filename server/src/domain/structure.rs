@@ -5,7 +5,7 @@ use super::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepa
 use super::ruleset::ValidateError;
 use crate::action::error::NextPhaseError;
 use crate::dto::TerritoryKind;
-use crate::openapi_gen;
+use crate::openapi_gen::{self, StructureCap};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StructurePlacement<'a> {
@@ -60,6 +60,40 @@ pub fn has_bombing_target(placement: StructurePlacement<'_>) -> bool {
             openapi_gen::StructureAbility::StructureAbilityBombingTarget(_)
         )
     })
+}
+
+/// Maximum accumulated damage a bombing target structure may hold.
+pub fn bombing_damage_cap(placement: StructurePlacement<'_>, territory_ipc: u16) -> u16 {
+    bombing_target_max_damage(placement.structure).cap_for_territory(territory_ipc)
+}
+
+/// Apply raid hits to structure damage, ignoring excess above the cap.
+pub fn apply_bombing_damage(placement: &mut StructurePlacement<'_>, hits: u16, cap: u16) {
+    if hits == 0 {
+        return;
+    }
+    let room = cap.saturating_sub(placement.damage);
+    placement.damage = placement.damage.saturating_add(hits.min(room));
+}
+
+struct BombingTargetMaxDamage(StructureCap);
+
+impl BombingTargetMaxDamage {
+    fn cap_for_territory(self, territory_ipc: u16) -> u16 {
+        match self.0 {
+            StructureCap::TerritoryIpc => territory_ipc,
+            StructureCap::DoubleTerritoryIpc => territory_ipc.saturating_mul(2),
+        }
+    }
+}
+
+fn bombing_target_max_damage(structure: StructureDef<'_>) -> BombingTargetMaxDamage {
+    for ability in structure.abilities {
+        if let openapi_gen::StructureAbility::StructureAbilityBombingTarget(target) = ability {
+            return BombingTargetMaxDamage(target.max_damage);
+        }
+    }
+    BombingTargetMaxDamage(StructureCap::TerritoryIpc)
 }
 
 pub fn has_mobilize_ability(structure: StructureDef<'_>) -> bool {
@@ -355,4 +389,41 @@ fn parse_structure_repair_key(key: &str) -> Result<(TerritoryId, StructureId), V
         .map(StructureId::new)
         .map_err(|_| ValidateError::InvalidStructureRepairKey(key.to_string()))?;
     Ok((territory_id, structure_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::catalog::{Catalogs, StructureId};
+    use crate::dto::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
+    use crate::test_support::industrial_complex;
+
+    #[test]
+    fn bombing_damage_respects_cap() {
+        let catalogs = Catalogs::from_parts(
+            vec![Alliance::new("A")],
+            vec![Power::new("P", 0u16, 20)],
+            vec![Unit::new(
+                "Infantry",
+                UnitDomain::Land,
+                CombatStats::new(1, 2, 1, 3),
+                HitConstraint::Any,
+                [],
+            )],
+            vec![Territory::land("T", 3, 0u16)],
+            vec![industrial_complex()],
+        )
+        .expect("cap-test catalogs");
+        let ic = catalogs.structure_at(StructureId::new(0));
+        let mut placement = StructurePlacement {
+            structure: ic,
+            damage: 0,
+        };
+        let cap = bombing_damage_cap(placement, 3);
+        assert_eq!(cap, 6);
+        apply_bombing_damage(&mut placement, 5, cap);
+        assert_eq!(placement.damage, 5);
+        apply_bombing_damage(&mut placement, 3, cap);
+        assert_eq!(placement.damage, 6);
+    }
 }
