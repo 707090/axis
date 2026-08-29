@@ -5,7 +5,7 @@ use std::ops::{Add, Deref, DerefMut, Sub};
 use crate::action::error::{MovementError, NextPhaseError};
 use crate::catalog::{Catalogs, PowerDef, TerritoryDef, UnitDef};
 use crate::territory::TerritoryKind;
-use crate::unit::{UnitAbilityName, UnitDomain};
+use crate::unit::{UnitAbility, UnitDomain};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StackError {
@@ -431,13 +431,15 @@ impl<'a> UnitStacks<'a> {
 }
 
 /// Predicate: stack unit has the given ability.
-pub fn with_ability(ability: UnitAbilityName) -> impl Fn(&UnitStack<'_>) -> bool {
-    move |stack| stack.unit().has_ability(ability)
+pub fn with_ability(ability: impl Into<UnitAbility>) -> impl Fn(&UnitStack<'_>) -> bool {
+    let ability = ability.into();
+    move |stack| stack.unit().has_ability(ability.clone())
 }
 
 /// Predicate: stack unit lacks the given ability.
-pub fn without_ability(ability: UnitAbilityName) -> impl Fn(&UnitStack<'_>) -> bool {
-    move |stack| !stack.unit().has_ability(ability)
+pub fn without_ability(ability: impl Into<UnitAbility>) -> impl Fn(&UnitStack<'_>) -> bool {
+    let ability = ability.into();
+    move |stack| !stack.unit().has_ability(ability.clone())
 }
 
 /// Predicate: stack belongs to the given power.

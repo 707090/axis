@@ -11,7 +11,7 @@ use crate::stack::{
     AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, UnitStack, UnitStacks,
 };
 use crate::territory::{Territory, TerritoryKind, TerritoryTrait};
-use crate::unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityName, UnitDomain};
+use crate::unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitDomain};
 
 macro_rules! int_id {
     ($name:ident) => {
@@ -168,10 +168,8 @@ impl<'a> UnitDef<'a> {
         self.wire
     }
 
-    pub fn has_ability(self, ability: UnitAbilityName) -> bool {
-        self.abilities
-            .iter()
-            .any(|entry| matches!(entry, UnitAbility::UnitAbilityName(name) if *name == ability))
+    pub fn has_ability(self, ability: impl Into<UnitAbility>) -> bool {
+        self.wire.has_ability(ability)
     }
 
     fn from_wire(id: UnitId, wire: &'a Unit) -> Self {

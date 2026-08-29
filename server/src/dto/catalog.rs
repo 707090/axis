@@ -3,7 +3,8 @@ use crate::catalog::UnitDef;
 use crate::openapi_gen::{
     Alliance, CargoLayout, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory,
     Territory, TerritoryKind, TerritoryLand, TerritorySea, TerritoryTrait, Unit, UnitAbility,
-    UnitAbilityCargo, UnitAbilityCargoAbility, UnitAbilityName, UnitDomain,
+    UnitAbilityBombard, UnitAbilityBombardAbility, UnitAbilityCargo, UnitAbilityCargoAbility,
+    UnitAbilityTag, UnitDomain,
 };
 
 impl Alliance {
@@ -121,7 +122,7 @@ impl HitConstraint {
             HitConstraint::Any => true,
             HitConstraint::Air => target.domain == UnitDomain::Air,
             HitConstraint::Sea => target.domain == UnitDomain::Sea,
-            HitConstraint::NonSubmersible => !target.has_ability(UnitAbilityName::Submersible),
+            HitConstraint::NonSubmersible => !target.has_ability(UnitAbilityTag::Submersible),
         }
     }
 
@@ -150,22 +151,116 @@ impl Unit {
             abilities: abilities.into_iter().collect(),
         }
     }
+
+    pub fn has_ability(&self, ability: impl Into<UnitAbility>) -> bool {
+        let ability = ability.into();
+        self.abilities.iter().any(|entry| entry.matches(&ability))
+    }
 }
 
-// TODO: This should really take any unitability not just named ones
-pub fn unit_has_ability(unit: &Unit, ability: UnitAbilityName) -> bool {
-    unit.abilities
-        .iter()
-        .any(|entry| matches!(entry, UnitAbility::UnitAbilityName(name) if *name == ability))
+impl From<UnitAbilityTag> for UnitAbility {
+    fn from(name: UnitAbilityTag) -> Self {
+        Self::named(name)
+    }
 }
 
-pub fn ability_named(name: UnitAbilityName) -> UnitAbility {
-    UnitAbility::UnitAbilityName(name)
+impl UnitAbility {
+    pub fn named(name: UnitAbilityTag) -> Self {
+        Self::UnitAbilityTag(name)
+    }
+
+    pub fn cargo(layouts: impl Into<Vec<CargoLayout>>) -> Self {
+        Self::UnitAbilityCargo(UnitAbilityCargo {
+            ability: UnitAbilityCargoAbility::Cargo,
+            layouts: layouts.into(),
+        })
+    }
+
+    pub fn bombard(attack: u16) -> Self {
+        Self::UnitAbilityBombard(UnitAbilityBombard {
+            ability: UnitAbilityBombardAbility::Bombard,
+            attack,
+        })
+    }
+
+    pub fn is_named(&self, name: UnitAbilityTag) -> bool {
+        self.matches(&Self::named(name))
+    }
+
+    pub fn matches(&self, query: &UnitAbility) -> bool {
+        match (self, query) {
+            (Self::UnitAbilityTag(ability), Self::UnitAbilityTag(query)) => ability == query,
+            (Self::UnitAbilityCargo(ability), Self::UnitAbilityCargo(query)) => ability == query,
+            (Self::UnitAbilityBombard(ability), Self::UnitAbilityBombard(query)) => {
+                ability == query
+            }
+            _ => false,
+        }
+    }
 }
 
-pub fn ability_cargo(layouts: impl Into<Vec<CargoLayout>>) -> UnitAbility {
-    UnitAbility::UnitAbilityCargo(UnitAbilityCargo {
-        ability: UnitAbilityCargoAbility::Cargo,
-        layouts: layouts.into(),
-    })
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::openapi_gen::{CargoSlot, CargoUnitFilterInclude};
+
+    fn carrier_cargo() -> UnitAbility {
+        UnitAbility::cargo([CargoLayout {
+            slots: vec![CargoSlot {
+                min: 0,
+                max: 2,
+                filter: crate::openapi_gen::CargoUnitFilter::CargoUnitFilterInclude(
+                    CargoUnitFilterInclude { include: vec![4] },
+                ),
+            }],
+        }])
+    }
+
+    #[test]
+    fn matches_named_abilities() {
+        let ability = UnitAbility::named(UnitAbilityTag::Submersible);
+        assert!(ability.matches(&UnitAbilityTag::Submersible.into()));
+        assert!(!ability.matches(&UnitAbilityTag::FirstStrike.into()));
+    }
+
+    #[test]
+    fn matches_bombard_by_attack_value() {
+        let ability = UnitAbility::bombard(3);
+        assert!(ability.matches(&UnitAbility::bombard(3)));
+        assert!(!ability.matches(&UnitAbility::bombard(4)));
+        assert!(!ability.matches(&UnitAbilityTag::FirstStrike.into()));
+    }
+
+    #[test]
+    fn matches_cargo_by_layout() {
+        let ability = carrier_cargo();
+        assert!(ability.matches(&carrier_cargo()));
+        assert!(!ability.matches(&UnitAbility::cargo([CargoLayout {
+            slots: vec![CargoSlot {
+                min: 0,
+                max: 1,
+                filter: crate::openapi_gen::CargoUnitFilter::CargoUnitFilterInclude(
+                    CargoUnitFilterInclude { include: vec![4] },
+                ),
+            }],
+        }])));
+        assert!(!ability.matches(&UnitAbilityTag::FirstStrike.into()));
+    }
+
+    #[test]
+    fn unit_has_ability_accepts_any_unit_ability() {
+        let unit = Unit::new(
+            "Cruiser",
+            UnitDomain::Sea,
+            CombatStats::new(3, 3, 2, 12),
+            HitConstraint::Any,
+            [UnitAbility::bombard(3), carrier_cargo()],
+        );
+
+        assert!(unit.has_ability(UnitAbility::bombard(3)));
+        assert!(!unit.has_ability(UnitAbility::bombard(4)));
+        assert!(unit.has_ability(carrier_cargo()));
+        assert!(!unit.has_ability(UnitAbilityTag::Submersible));
+        assert!(!unit.has_ability(UnitAbilityTag::FirstStrike));
+    }
 }

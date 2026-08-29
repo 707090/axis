@@ -5,7 +5,7 @@ use crate::combat::BattleSide;
 use crate::stack::{UnitMove, UnitMoves};
 use crate::state::GameState;
 use crate::territory::TerritoryKind;
-use crate::unit::{UnitAbilityName, UnitDomain};
+use crate::unit::{UnitAbilityTag, UnitDomain};
 
 pub fn check_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let unit = unit_move.stack.unit();
@@ -49,7 +49,7 @@ pub fn check_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementErro
 
 // TODO: This is currently counting transports as surface warships when they do not count.
 fn is_surface_warship(unit: UnitDef<'_>) -> bool {
-    unit.domain == UnitDomain::Sea && !unit.has_ability(UnitAbilityName::Submersible)
+    unit.domain == UnitDomain::Sea && !unit.has_ability(UnitAbilityTag::Submersible)
 }
 
 fn has_hostile_surface_warships(
@@ -136,7 +136,7 @@ pub fn check_path_passable(
 // TODO: Submarines are not the only sea units allowed to escape to a neutral territory if there are enemies present at its starting territory.
 fn is_submarine_escape(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
     let unit = unit_move.stack.unit();
-    if !unit.has_ability(UnitAbilityName::Submersible) {
+    if !unit.has_ability(UnitAbilityTag::Submersible) {
         return false;
     }
     let origin_id = unit_move.origin().id;

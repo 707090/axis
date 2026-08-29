@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::action::NextPhaseError;
 use crate::catalog::{PowerDef, TerritoryDef, UnitDef};
 use crate::stack::{UnitStack, UnitStacks, from_power, not_in_alliance_with, with_ability};
-use crate::unit::{HitConstraint, UnitAbilityName, UnitDomain};
+use crate::unit::{HitConstraint, UnitAbilityTag, UnitDomain};
 
 use crate::random::roll_hits;
 
@@ -87,13 +87,13 @@ pub fn eligible_submerge<'a>(
     if side
         .enemy()
         .stacks_for_side(stacks, attacker)
-        .any(|s| with_ability(UnitAbilityName::AntiSubmarine)(s))
+        .any(|s| with_ability(UnitAbilityTag::AntiSubmarine)(s))
     {
         return UnitStacks::new();
     }
     UnitStacks::from_vec(
         side.stacks_for_side(stacks, attacker)
-            .filter(|s| with_ability(UnitAbilityName::Submersible)(s))
+            .filter(|s| with_ability(UnitAbilityTag::Submersible)(s))
             .cloned()
             .collect(),
     )
@@ -105,7 +105,7 @@ pub fn aaa_can_fire<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, round:
         && stacks
             .iter()
             .filter(|s| not_in_alliance_with(attacker)(s))
-            .filter(|s| with_ability(UnitAbilityName::AntiAircraft)(s))
+            .filter(|s| with_ability(UnitAbilityTag::AntiAircraft)(s))
             .next()
             .is_some()
         && stacks
@@ -133,7 +133,7 @@ pub fn roll_aaa<'a>(
     let defending_aaa_units: u16 = stacks
         .iter()
         .filter(|s| not_in_alliance_with(attacker)(s))
-        .filter(|s| with_ability(UnitAbilityName::AntiAircraft)(s))
+        .filter(|s| with_ability(UnitAbilityTag::AntiAircraft)(s))
         .map(|s| s.count())
         .sum();
     let mut hits = CombatHits::default();

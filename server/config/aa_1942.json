@@ -176,7 +176,10 @@
         },
         "hit_constraint": "Any",
         "abilities": [
-          "Bombard"
+          {
+            "ability": "Bombard",
+            "attack": 3
+          }
         ]
       },
       {
@@ -213,7 +216,10 @@
         },
         "hit_constraint": "Any",
         "abilities": [
-          "Bombard"
+          {
+            "ability": "Bombard",
+            "attack": 4
+          }
         ]
       }
     ],

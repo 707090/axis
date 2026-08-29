@@ -1,6 +1,5 @@
 type: string
 enum:
-  - Bombard
   - Submersible
   - FirstStrike
   - AntiSubmarine

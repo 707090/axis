@@ -14,14 +14,13 @@ pub mod territory {
 }
 
 pub mod unit {
-    pub use super::catalog::{ability_cargo, ability_named, unit_has_ability};
     pub use crate::openapi_gen::{
-        CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityCargo, UnitAbilityCargoAbility,
-        UnitAbilityName, UnitDomain,
+        CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityBombard,
+        UnitAbilityBombardAbility, UnitAbilityCargo, UnitAbilityCargoAbility, UnitAbilityTag,
+        UnitDomain,
     };
 }
 
-pub use catalog::{ability_cargo, ability_named, unit_has_ability};
 pub use power::{Alliance, Power};
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
-pub use unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityName, UnitDomain};
+pub use unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityTag, UnitDomain};

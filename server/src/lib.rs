@@ -35,7 +35,4 @@ pub use stack::{
 };
 pub use state::GameState;
 pub use territory::{Territory, TerritoryKind, TerritoryTrait};
-pub use unit::{
-    CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityName, UnitDomain, ability_cargo,
-    ability_named, unit_has_ability,
-};
+pub use unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityTag, UnitDomain};

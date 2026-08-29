@@ -10,8 +10,9 @@ use std::path::Path;
 const COPY_ORD_HASH_ENUMS: &[&str] = &[
     "UnitDomain",
     "HitConstraint",
-    "UnitAbilityName",
+    "UnitAbilityTag",
     "UnitAbilityCargoAbility",
+    "UnitAbilityBombardAbility",
     "TerritoryTrait",
     "TerritoryKind",
 ];
@@ -28,6 +29,7 @@ const EQ_STRUCTS: &[&str] = &[
     "TerritoryLand",
     "TerritorySea",
     "UnitAbilityCargo",
+    "UnitAbilityBombard",
     "CargoSlot",
     "CargoLayout",
     "CargoUnitFilterInclude",

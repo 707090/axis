@@ -14,7 +14,7 @@ use crate::ruleset::Ruleset;
 use crate::stack::{
     PlacedUnitStacks, StackError, UnitMoves, UnitStack, UnitStacks, with_ability, without_ability,
 };
-use crate::unit::UnitAbilityName;
+use crate::unit::UnitAbilityTag;
 
 fn stack_err(territory: TerritoryId, unit: UnitDef<'_>, err: StackError) -> NextPhaseError {
     match err {
@@ -373,7 +373,7 @@ impl<'a> GameState<'a> {
     }
 
     fn execute_first_strike(&mut self) -> Result<TurnPhase, NextPhaseError> {
-        casualties::roll_and_store_hits(self, with_ability(UnitAbilityName::FirstStrike))?;
+        casualties::roll_and_store_hits(self, with_ability(UnitAbilityTag::FirstStrike))?;
         let battle = self
             .active_battle
             .as_ref()
@@ -448,7 +448,7 @@ impl<'a> GameState<'a> {
         if !attackers_left || !defenders_left {
             return self.end_battle(None);
         }
-        casualties::roll_and_store_hits(self, without_ability(UnitAbilityName::FirstStrike))?;
+        casualties::roll_and_store_hits(self, without_ability(UnitAbilityTag::FirstStrike))?;
         let battle = self
             .active_battle
             .as_ref()
@@ -669,9 +669,7 @@ mod tests {
         select_aaa_casualty, select_attacker_submerge_stack, select_defender_casualties,
         select_defender_submerge_stack,
     };
-    use crate::unit::{
-        CombatStats, HitConstraint, Unit, UnitAbilityName, UnitDomain, ability_named,
-    };
+    use crate::unit::{CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
 
     const AXIS: u16 = 0;
     const ALLIES: u16 = 1;
@@ -1422,7 +1420,7 @@ mod tests {
                     UnitDomain::Sea,
                     CombatStats::new(2, 1, 2, 6),
                     HitConstraint::Any,
-                    [ability_named(UnitAbilityName::Submersible)],
+                    [UnitAbility::named(UnitAbilityTag::Submersible)],
                 ),
                 Unit::new(
                     "Destroyer",
@@ -1541,7 +1539,7 @@ mod tests {
                 UnitDomain::Sea,
                 CombatStats::new(2, 1, 2, 6),
                 HitConstraint::Any,
-                [ability_named(UnitAbilityName::Submersible)],
+                [UnitAbility::named(UnitAbilityTag::Submersible)],
             )],
             vec![Territory::sea("Sea Zone"), Territory::land("Shore", 1, RED)],
             vec![(SEA, SHORE)],
@@ -1710,7 +1708,7 @@ mod tests {
                     UnitDomain::Land,
                     CombatStats::new(0, 1, 1, 5),
                     HitConstraint::Air,
-                    [ability_named(UnitAbilityName::AntiAircraft)],
+                    [UnitAbility::named(UnitAbilityTag::AntiAircraft)],
                 ),
                 Unit::new(
                     "Fighter",
@@ -1788,7 +1786,7 @@ mod tests {
                     UnitDomain::Land,
                     CombatStats::new(0, 1, 1, 5),
                     HitConstraint::Air,
-                    [ability_named(UnitAbilityName::AntiAircraft)],
+                    [UnitAbility::named(UnitAbilityTag::AntiAircraft)],
                 ),
                 Unit::new(
                     "Fighter",
