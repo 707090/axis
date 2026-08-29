@@ -1,5 +1,4 @@
-use super::error::MovementError;
-use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
+use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
 use crate::domain::combat::BattleSide;
 use crate::domain::state::GameState;
@@ -26,35 +25,9 @@ pub fn is_territory_passable(
     territory: TerritoryDef<'_>,
     power: PowerDef<'_>,
     unit: UnitDef<'_>,
-) -> Result<(), MovementError> {
-    let territory_id = territory.id;
+) -> bool {
     match unit.domain {
-        UnitDomain::Land => match state.owner(territory_id) {
-            Some(owner) if owner.alliance == power.alliance => Ok(()),
-            _ => Err(MovementError::NotAllyControlled(territory_id)),
-        },
-        UnitDomain::Sea => {
-            if let Some(owner) = state.owner(territory_id) {
-                if owner.alliance != power.alliance {
-                    return Err(MovementError::NotAllyControlled(territory_id));
-                }
-            }
-            if has_hostile_surface_warships(state, territory_id, power) {
-                Err(MovementError::HostileSurfaceWarships(territory_id))
-            } else {
-                Ok(())
-            }
-        }
-        UnitDomain::Air => {
-            if territory.kind == TerritoryKind::Land {
-                match state.owner(territory_id) {
-                    Some(owner) if owner.alliance == power.alliance => Ok(()),
-                    _ => Err(MovementError::NotAllyControlled(territory_id)),
-                }
-            } else {
-                // TODO: air units cannot pass neutral territories once neutral rules exist.
-                Ok(())
-            }
-        }
+        UnitDomain::Air => true,
+        UnitDomain::Land | UnitDomain::Sea => !state.is_territory_hostile(territory, power),
     }
 }

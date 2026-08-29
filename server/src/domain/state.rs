@@ -1931,14 +1931,14 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::NotAllyControlled(TerritoryId::new(
-                WESTLAND
-            )))
+            NextPhaseError::MovementError(MovementError::InvalidAirLandingDestination(
+                TerritoryId::new(WESTLAND)
+            ))
         );
     }
 
     #[test]
-    fn rejects_noncombat_air_move_through_enemy_land() {
+    fn allows_noncombat_air_move_through_enemy_land() {
         const RED_SHORE: u16 = 0;
         const ENEMY: u16 = 1;
         const RED_INLAND: u16 = 2;
@@ -1964,7 +1964,7 @@ mod tests {
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
-        let err = state
+        state
             .play_wire(
                 catalogs,
                 ruleset,
@@ -1973,13 +1973,9 @@ mod tests {
                     wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4),
                 )]),
             )
-            .unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::NotAllyControlled(TerritoryId::new(
-                ENEMY
-            )))
-        );
+            .unwrap();
+
+        assert_eq!(red_fighter_fuel(&state, RED_INLAND), Some(2));
     }
 
     #[test]
@@ -2535,7 +2531,9 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::NotAllyControlled(TerritoryId::new(1)))
+            NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(
+                1
+            )))
         );
     }
 
@@ -2623,7 +2621,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::NotAllyControlled(TerritoryId::new(
+            NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(
                 HOME_B
             )))
         );
@@ -2684,7 +2682,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::HostileSurfaceWarships(TerritoryId::new(
+            NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(
                 1
             )))
         );

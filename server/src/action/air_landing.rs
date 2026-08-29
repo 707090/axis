@@ -106,7 +106,7 @@ pub fn landing_reachable_from(
             if next_distance >= remaining {
                 continue;
             }
-            if is_territory_passable(state, neighbor, power, unit).is_ok() {
+            if is_territory_passable(state, neighbor, power, unit) {
                 queue.push_back((neighbor_id, next_distance));
             }
         }

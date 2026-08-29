@@ -17,8 +17,7 @@ pub enum MovementError {
         from: TerritoryId,
         to: TerritoryId,
     },
-    NotAllyControlled(TerritoryId),
-    HostileSurfaceWarships(TerritoryId),
+    PassedHostileTerritory(TerritoryId),
     InvalidCombatDestination(TerritoryId),
     ExceedsMovement {
         unit: UnitId,
@@ -87,12 +86,9 @@ impl fmt::Display for MovementError {
             Self::NotAdjacent { from, to } => {
                 write!(f, "territories `{from}` and `{to}` are not adjacent")
             }
-            Self::NotAllyControlled(territory) => {
-                write!(f, "territory `{territory}` is not controlled by an ally")
-            }
-            Self::HostileSurfaceWarships(territory) => write!(
+            Self::PassedHostileTerritory(territory) => write!(
                 f,
-                "territory `{territory}` contains hostile surface warships"
+                "movement path passes through hostile territory `{territory}`"
             ),
             Self::InvalidCombatDestination(territory) => write!(
                 f,

@@ -123,7 +123,9 @@ fn check_path_passable(
         if allow_escape {
             continue;
         }
-        is_territory_passable(state, *territory, power, unit)?;
+        if !is_territory_passable(state, *territory, power, unit) {
+            return Err(MovementError::PassedHostileTerritory(territory.id));
+        }
     }
     Ok(())
 }
@@ -151,7 +153,7 @@ fn is_contested_escape(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool 
     {
         return false;
     }
-    is_territory_passable(state, dest, power, unit).is_err()
+    !is_territory_passable(state, dest, power, unit)
 }
 
 /// Validate the destination territory for a combat move.
@@ -166,7 +168,7 @@ fn check_combat_destination(
     let power = unit_move.stack.power;
     let unit = unit_move.stack.unit;
 
-    if is_territory_passable(state, dest, power, unit).is_ok() {
+    if is_territory_passable(state, dest, power, unit) {
         return Ok(());
     }
 
