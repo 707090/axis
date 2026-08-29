@@ -5,9 +5,7 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 
 use super::ruleset::{CatalogKind, ValidateError};
-use super::stack::{
-    AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, UnitStack, UnitStacks,
-};
+use super::stack::{AbilityState, PlacedUnitStacks, UnitStack, UnitStacks};
 use crate::dto::{
     Alliance, CombatStats, HitConstraint, Power, Structure, Territory, TerritoryKind,
     TerritoryTrait, Unit, UnitAbility, UnitDomain,
@@ -566,30 +564,49 @@ impl Catalogs {
         &'a self,
         stack: &openapi_gen::UnitStack,
     ) -> Result<UnitStack<'a>, ValidateError> {
-        Ok(match stack {
-            openapi_gen::UnitStack::UnitStackGeneric(stack) => UnitStack::Generic(GenericStack {
-                power: self.power(PowerId::new(stack.power))?,
-                unit: self.unit(UnitId::new(stack.unit))?,
-                count: stack.count,
-                moved: stack.moved.unwrap_or(false),
-            }),
-            openapi_gen::UnitStack::UnitStackCarrier(stack) => UnitStack::Carrier(CarrierStack {
-                power: self.power(PowerId::new(stack.power))?,
-                unit: self.unit(UnitId::new(stack.unit))?,
-                cargo: self.resolve_stacks(stack.cargo.as_ref())?,
-                moved: stack.moved.unwrap_or(false),
-            }),
-            openapi_gen::UnitStack::UnitStackAircraft(stack) => {
-                UnitStack::Aircraft(AircraftStack {
-                    stack: GenericStack {
-                        power: self.power(PowerId::new(stack.stack.power))?,
-                        unit: self.unit(UnitId::new(stack.stack.unit))?,
-                        count: stack.stack.count,
-                        moved: stack.stack.moved.unwrap_or(false),
-                    },
-                    fuel: stack.fuel,
-                })
-            }
+        let power = self.power(PowerId::new(stack.power))?;
+        let unit = self.unit(UnitId::new(stack.unit))?;
+        let expected = AbilityState::for_unit(unit);
+        let wire = stack.abilities.as_ref();
+
+        if wire.cargo.is_some() && expected.cargo.is_none() {
+            return Err(ValidateError::UnexpectedStackAbility {
+                unit: unit.id,
+                ability: "cargo",
+            });
+        }
+        if wire.fuel.is_some() && expected.fuel.is_none() {
+            return Err(ValidateError::UnexpectedStackAbility {
+                unit: unit.id,
+                ability: "fuel",
+            });
+        }
+
+        let cargo = if let Some(cargo) = &wire.cargo {
+            Some(self.resolve_stacks(cargo.as_ref())?)
+        } else if expected.cargo.is_some() {
+            Some(UnitStacks::new())
+        } else {
+            None
+        };
+
+        let fuel = if let Some(fuel) = wire.fuel {
+            Some(
+                u16::try_from(fuel).map_err(|_| ValidateError::ValueOutOfRange {
+                    field: "abilities.fuel",
+                    value: u16::MAX,
+                })?,
+            )
+        } else {
+            expected.fuel
+        };
+
+        Ok(UnitStack {
+            power,
+            unit,
+            count: stack.count,
+            moved: stack.moved.unwrap_or(false),
+            abilities: AbilityState { cargo, fuel },
         })
     }
 
@@ -609,34 +626,19 @@ impl Catalogs {
 
     /// Encode a lifetime-resolved stack as a wire model.
     pub fn stack_to_wire(&self, stack: &UnitStack<'_>) -> openapi_gen::UnitStack {
-        match stack {
-            UnitStack::Generic(s) => {
-                openapi_gen::UnitStack::UnitStackGeneric(openapi_gen::UnitStackGeneric {
-                    power: s.power.id.get(),
-                    unit: s.unit.id.get(),
-                    count: s.count,
-                    moved: Some(s.moved),
-                })
-            }
-            UnitStack::Carrier(s) => {
-                openapi_gen::UnitStack::UnitStackCarrier(Box::new(openapi_gen::UnitStackCarrier {
-                    power: s.power.id.get(),
-                    unit: s.unit.id.get(),
-                    cargo: Box::new(self.stacks_ids(&s.cargo)),
-                    moved: Some(s.moved),
-                }))
-            }
-            UnitStack::Aircraft(s) => {
-                openapi_gen::UnitStack::UnitStackAircraft(openapi_gen::UnitStackAircraft {
-                    stack: openapi_gen::GenericStack {
-                        power: s.stack.power.id.get(),
-                        unit: s.stack.unit.id.get(),
-                        count: s.stack.count,
-                        moved: Some(s.stack.moved),
-                    },
-                    fuel: s.fuel,
-                })
-            }
+        openapi_gen::UnitStack {
+            power: stack.power.id.get(),
+            unit: stack.unit.id.get(),
+            count: stack.count,
+            moved: Some(stack.moved),
+            abilities: Box::new(openapi_gen::AbilityState {
+                cargo: stack
+                    .abilities
+                    .cargo
+                    .as_ref()
+                    .map(|cargo| Box::new(self.stacks_ids(cargo))),
+                fuel: stack.abilities.fuel.map(i64::from),
+            }),
         }
     }
 
@@ -644,7 +646,7 @@ impl Catalogs {
     pub fn stacks_ids(&self, stacks: &UnitStacks<'_>) -> openapi_gen::UnitStacks {
         stacks
             .iter()
-            .filter(|stack| stack.count() > 0)
+            .filter(|stack| stack.count > 0)
             .map(|stack| Box::new(self.stack_to_wire(stack)))
             .collect()
     }

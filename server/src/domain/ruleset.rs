@@ -126,6 +126,10 @@ pub enum ValidateError {
         territory: TerritoryId,
         carrier_unit: UnitId,
     },
+    UnexpectedStackAbility {
+        unit: UnitId,
+        ability: &'static str,
+    },
     InvalidStructureRepairKey(String),
 }
 
@@ -266,6 +270,12 @@ impl fmt::Display for ValidateError {
                 write!(
                     f,
                     "setup cargo on carrier unit `{carrier_unit}` in territory `{territory}` does not match Cargo profile"
+                )
+            }
+            ValidateError::UnexpectedStackAbility { unit, ability } => {
+                write!(
+                    f,
+                    "unit `{unit}` does not support stack ability `{ability}`"
                 )
             }
             ValidateError::InvalidStructureRepairKey(key) => {
@@ -422,8 +432,10 @@ mod tests {
     use super::*;
     use crate::domain::loaded::LoadedRuleset;
     use crate::dto::{
-        Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitDomain,
+        Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility,
+        UnitDomain,
     };
+    use crate::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
 
     const AXIS: u16 = 0;
     const RED: u16 = 0;
@@ -449,7 +461,15 @@ mod tests {
             UnitDomain::Sea,
             CombatStats::new(0, 0, 2, 7),
             HitConstraint::Any,
-            [],
+            [UnitAbility::cargo(vec![CargoLayout {
+                slots: vec![CargoSlot {
+                    min: 0,
+                    max: 2,
+                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude {
+                        include: vec![INFANTRY],
+                    }),
+                }],
+            }])],
         )
     }
 
@@ -751,8 +771,8 @@ mod tests {
     }
 
     #[test]
-    fn allows_non_mergible_carrier_duplicates() {
-        let loaded = LoadedRuleset::from_parts(
+    fn rejects_mergible_carrier_duplicates() {
+        let errors = LoadedRuleset::from_parts(
             "ok",
             vec![Alliance::new("Axis")],
             vec![Power::new("Red", AXIS, 0)],
@@ -772,8 +792,12 @@ mod tests {
             ],
             Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
-        .expect("carriers are not mergible");
-        loaded.validate().unwrap();
+        .unwrap_err();
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. }))
+        );
     }
 
     #[test]

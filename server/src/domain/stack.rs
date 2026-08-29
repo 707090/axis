@@ -2,16 +2,15 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::{Add, Deref, DerefMut, Sub};
 
+use super::cargo::cargo_profile;
 use super::catalog::{PowerDef, TerritoryDef, UnitDef};
 use crate::action::error::{MovementError, NextPhaseError};
 use crate::dto::{TerritoryKind, UnitAbility, UnitDomain};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StackError {
-    /// Stacks differ in kind, power, or unit type and cannot be merged.
+    /// Stacks differ in power, unit, abilities, or movement state and cannot be merged.
     Incompatible,
-    /// Carriers are unique (per-cargo) and cannot be stacked or resized.
-    NonStackable,
     /// Not enough units in the stack to subtract.
     Insufficient { have: u16, need: u16 },
 }
@@ -20,12 +19,6 @@ impl fmt::Display for StackError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Incompatible => write!(f, "incompatible unit stacks"),
-            Self::NonStackable => {
-                write!(
-                    f,
-                    "carrier stacks are unique and cannot be merged or resized"
-                )
-            }
             Self::Insufficient { have, need } => {
                 write!(f, "insufficient units in stack: need {need}, have {have}")
             }
@@ -35,181 +28,141 @@ impl fmt::Display for StackError {
 
 impl std::error::Error for StackError {}
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct GenericStack<'a> {
+/// Runtime state for catalog abilities that carry per-stack data.
+///
+/// Prefer this struct over `BTreeMap<StatefulAbilityKind, _>` while the set of
+/// stateful abilities stays small (Cargo, Fuel, …). Each `Option` field is one
+/// discriminant slot — at most one runtime entry per kind. Switch to a map when
+/// many heterogeneous payloads make new fields unwieldy.
+///
+/// Marker abilities (`FirstStrike`, etc.) stay on [`UnitDef::abilities`] only.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct AbilityState<'a> {
+    pub cargo: Option<UnitStacks<'a>>,
+    pub fuel: Option<u16>,
+}
+
+impl<'a> AbilityState<'a> {
+    pub fn for_unit(unit: UnitDef<'a>) -> Self {
+        let mut abilities = Self::default();
+        if cargo_profile(unit.abilities).is_some() {
+            abilities.cargo = Some(UnitStacks::new());
+        }
+        if unit.domain == UnitDomain::Air {
+            abilities.fuel = Some(unit.stats.movement);
+        }
+        abilities
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnitStack<'a> {
     pub power: PowerDef<'a>,
     pub unit: UnitDef<'a>,
     pub count: u16,
     /// Spent combat or noncombat movement this turn. Part of merge identity.
     pub moved: bool,
+    pub abilities: AbilityState<'a>,
 }
 
-impl<'a> GenericStack<'a> {
+impl<'a> UnitStack<'a> {
     pub fn new(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16) -> Self {
         Self {
             power,
             unit,
             count,
             moved: false,
+            abilities: AbilityState::for_unit(unit),
         }
     }
-}
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CarrierStack<'a> {
-    pub power: PowerDef<'a>,
-    pub unit: UnitDef<'a>,
-    pub cargo: UnitStacks<'a>,
-    pub moved: bool,
-}
-
-impl<'a> CarrierStack<'a> {
-    pub fn new(power: PowerDef<'a>, unit: UnitDef<'a>, cargo: UnitStacks<'a>) -> Self {
+    pub fn with_abilities(
+        power: PowerDef<'a>,
+        unit: UnitDef<'a>,
+        count: u16,
+        abilities: AbilityState<'a>,
+    ) -> Self {
         Self {
             power,
             unit,
-            cargo,
+            count,
             moved: false,
+            abilities,
         }
     }
-}
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct AircraftStack<'a> {
-    pub stack: GenericStack<'a>,
-    pub fuel: u16,
-}
-
-impl<'a> AircraftStack<'a> {
-    pub fn new(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, fuel: u16) -> Self {
+    pub fn with_cargo(
+        power: PowerDef<'a>,
+        unit: UnitDef<'a>,
+        count: u16,
+        cargo: UnitStacks<'a>,
+    ) -> Self {
+        let mut abilities = AbilityState::for_unit(unit);
+        abilities.cargo = Some(cargo);
         Self {
-            stack: GenericStack::new(power, unit, count),
-            fuel,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum UnitStack<'a> {
-    Generic(GenericStack<'a>),
-    Carrier(CarrierStack<'a>),
-    Aircraft(AircraftStack<'a>),
-}
-
-impl<'a> UnitStack<'a> {
-    pub fn new(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16) -> Self {
-        Self::Generic(GenericStack::new(power, unit, count))
-    }
-
-    pub fn carrier(power: PowerDef<'a>, unit: UnitDef<'a>, cargo: UnitStacks<'a>) -> Self {
-        Self::Carrier(CarrierStack::new(power, unit, cargo))
-    }
-
-    pub fn aircraft(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, fuel: u16) -> Self {
-        Self::Aircraft(AircraftStack::new(power, unit, count, fuel))
-    }
-
-    pub fn power(&self) -> PowerDef<'a> {
-        match self {
-            Self::Generic(stack) => stack.power,
-            Self::Carrier(stack) => stack.power,
-            Self::Aircraft(stack) => stack.stack.power,
+            power,
+            unit,
+            count,
+            moved: false,
+            abilities,
         }
     }
 
-    pub fn unit(&self) -> UnitDef<'a> {
-        match self {
-            Self::Generic(stack) => stack.unit,
-            Self::Carrier(stack) => stack.unit,
-            Self::Aircraft(stack) => stack.stack.unit,
-        }
-    }
-
-    pub fn count(&self) -> u16 {
-        match self {
-            Self::Generic(stack) => stack.count,
-            Self::Carrier(_) => 1,
-            Self::Aircraft(stack) => stack.stack.count,
+    pub fn with_fuel(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, fuel: u16) -> Self {
+        let mut abilities = AbilityState::for_unit(unit);
+        abilities.fuel = Some(fuel);
+        Self {
+            power,
+            unit,
+            count,
+            moved: false,
+            abilities,
         }
     }
 
     // TODO: Having PhaseError in this struct is not preferred. Make a it so that all overflows in the crate use a standard overflow error.
     pub fn total_cost(&self) -> Result<u16, NextPhaseError> {
-        self.unit()
+        self.unit
             .stats
             .cost
-            .checked_mul(self.count())
+            .checked_mul(self.count)
             .ok_or(NextPhaseError::CostOverflow {
-                unit: self.unit().wire().clone(),
-                count: self.count(),
+                unit: self.unit.wire().clone(),
+                count: self.count,
             })
     }
 
-    pub fn moved(&self) -> bool {
-        match self {
-            Self::Generic(stack) => stack.moved,
-            Self::Carrier(stack) => stack.moved,
-            // Aircraft use remaining fuel as their cross-phase budget, not this flag.
-            // TODO: This is not preferred to have this silently give irrelevant data. Check for ways to use typing to garuntee that callers dont try using this on aircraft
-            Self::Aircraft(_) => false,
-        }
+    pub fn with_moved(mut self, moved: bool) -> Self {
+        self.moved = moved;
+        self
     }
 
-    pub fn with_moved(self, moved: bool) -> Self {
-        match self {
-            Self::Generic(stack) => Self::Generic(GenericStack { moved, ..stack }),
-            Self::Carrier(stack) => Self::Carrier(CarrierStack { moved, ..stack }),
-            // TODO: This is not preferred to have this silently modify irrelevant data. Check for ways to use typing to garuntee that callers dont try using this on aircraft
-            Self::Aircraft(stack) => Self::Aircraft(stack),
-        }
-    }
-
-    /// Clear spent-movement flags (recurses into carrier cargo).
+    /// Clear spent-movement flags (recurses into cargo).
     pub fn clear_moved(&mut self) {
-        match self {
-            Self::Generic(stack) => stack.moved = false,
-            Self::Carrier(stack) => {
-                stack.moved = false;
-                stack.cargo.clear_moved();
-            }
-            Self::Aircraft(stack) => stack.stack.moved = false,
+        self.moved = false;
+        if let Some(cargo) = &mut self.abilities.cargo {
+            cargo.clear_moved();
         }
     }
 
     pub(crate) fn same_identity(&self, other: &Self) -> bool {
-        self.same_unit_identity(other) && self.moved() == other.moved()
+        self.same_unit_identity(other) && self.moved == other.moved
     }
 
-    /// Combat removal identity: kind, power, unit, and aircraft fuel — not `moved`.
+    /// Combat removal identity: power, unit, and abilities — not `moved`.
     pub(crate) fn same_unit_identity(&self, other: &Self) -> bool {
-        std::mem::discriminant(self) == std::mem::discriminant(other)
-            && self.power().id == other.power().id
-            && self.unit().id == other.unit().id
-            && match (self, other) {
-                (Self::Aircraft(a), Self::Aircraft(b)) => a.fuel == b.fuel,
-                (Self::Generic(_), Self::Generic(_)) | (Self::Carrier(_), Self::Carrier(_)) => true,
-                _ => false,
-            }
+        self.power.id == other.power.id
+            && self.unit.id == other.unit.id
+            && self.abilities == other.abilities
     }
 
-    fn with_count(&self, count: u16) -> Result<Self, StackError> {
-        match self {
-            Self::Generic(stack) => Ok(Self::Generic(GenericStack {
-                power: stack.power,
-                unit: stack.unit,
-                count,
-                moved: stack.moved,
-            })),
-            Self::Aircraft(stack) => Ok(Self::Aircraft(AircraftStack {
-                stack: GenericStack {
-                    power: stack.stack.power,
-                    unit: stack.stack.unit,
-                    count,
-                    moved: stack.stack.moved,
-                },
-                fuel: stack.fuel,
-            })),
-            Self::Carrier(_) => Err(StackError::NonStackable),
+    fn with_count(&self, count: u16) -> Self {
+        Self {
+            power: self.power,
+            unit: self.unit,
+            count,
+            moved: self.moved,
+            abilities: self.abilities.clone(),
         }
     }
 }
@@ -218,13 +171,10 @@ impl<'a> Add for &UnitStack<'a> {
     type Output = Result<UnitStack<'a>, StackError>;
 
     fn add(self, rhs: Self) -> Self::Output {
-        if matches!(self, UnitStack::Carrier(_)) || matches!(rhs, UnitStack::Carrier(_)) {
-            return Err(StackError::NonStackable);
-        }
         if !self.same_identity(rhs) {
             return Err(StackError::Incompatible);
         }
-        self + rhs.count()
+        self + rhs.count
     }
 }
 
@@ -232,10 +182,7 @@ impl<'a> Add<u16> for &UnitStack<'a> {
     type Output = Result<UnitStack<'a>, StackError>;
 
     fn add(self, rhs: u16) -> Self::Output {
-        if matches!(self, UnitStack::Carrier(_)) {
-            return Err(StackError::NonStackable);
-        }
-        self.with_count(self.count().saturating_add(rhs))
+        Ok(self.with_count(self.count.saturating_add(rhs)))
     }
 }
 
@@ -243,14 +190,11 @@ impl<'a> Sub<u16> for &UnitStack<'a> {
     type Output = Result<UnitStack<'a>, StackError>;
 
     fn sub(self, rhs: u16) -> Self::Output {
-        if matches!(self, UnitStack::Carrier(_)) {
-            return Err(StackError::NonStackable);
-        }
-        let have = self.count();
+        let have = self.count;
         if have < rhs {
             return Err(StackError::Insufficient { have, need: rhs });
         }
-        self.with_count(have - rhs)
+        Ok(self.with_count(have - rhs))
     }
 }
 
@@ -261,7 +205,7 @@ pub struct UnitStacks<'a> {
 
 impl<'a> UnitStacks<'a> {
     fn is_nonzero(stack: &UnitStack<'a>) -> bool {
-        stack.count() > 0
+        stack.count > 0
     }
 
     pub fn new() -> Self {
@@ -334,7 +278,7 @@ impl<'a> UnitStacks<'a> {
                     *existing = merged;
                     return;
                 }
-                Err(StackError::Incompatible | StackError::NonStackable) => {}
+                Err(StackError::Incompatible) => {}
                 Err(StackError::Insufficient { .. }) => unreachable!(
                     "You cannot have an insufficient stack when merging. Those errors are only for subtracting."
                 ),
@@ -343,13 +287,8 @@ impl<'a> UnitStacks<'a> {
         self.inner.push(incoming);
     }
 
-    /// Remove units matching `requested` (same kind, power, unit, and movement identity)
+    /// Remove units matching `requested` (same power, unit, abilities, and movement identity)
     /// and return them.
-    ///
-    /// Finds a single stored stack with equal or greater count, subtracts the requested
-    /// quantity (or removes the stack entirely when counts match), and returns the taken
-    /// stack. Returns [`StackError::Incompatible`] when no matching identity exists, or
-    /// [`StackError::Insufficient`] when a match exists but none has enough units.
     pub fn take(&mut self, requested: &UnitStack<'a>) -> Result<UnitStack<'a>, StackError> {
         self.take_matching(requested, UnitStack::same_identity)
     }
@@ -364,7 +303,7 @@ impl<'a> UnitStacks<'a> {
         requested: &UnitStack<'a>,
         same: fn(&UnitStack<'a>, &UnitStack<'a>) -> bool,
     ) -> Result<UnitStack<'a>, StackError> {
-        let need = requested.count();
+        let need = requested.count;
         if need == 0 {
             return Ok(requested.clone());
         }
@@ -376,29 +315,29 @@ impl<'a> UnitStacks<'a> {
         let Some(index) = self
             .inner
             .iter()
-            .position(|existing| same(existing, requested) && existing.count() >= need)
+            .position(|existing| same(existing, requested) && existing.count >= need)
         else {
             let have = self
                 .inner
                 .iter()
                 .filter(|existing| same(existing, requested))
-                .map(UnitStack::count)
+                .map(|s| s.count)
                 .max()
                 .unwrap_or(0);
             return Err(StackError::Insufficient { have, need });
         };
 
-        if self.inner[index].count() == need {
+        if self.inner[index].count == need {
             return Ok(self.inner.remove(index));
         }
 
-        let taken = self.inner[index].with_count(need)?;
+        let taken = self.inner[index].with_count(need);
         let remaining = (&self.inner[index] - need)?;
         self.replace(index, remaining);
         Ok(taken)
     }
 
-    /// Clear `moved` on every stack (including carrier cargo).
+    /// Clear `moved` on every stack (including nested cargo).
     pub fn clear_moved(&mut self) {
         for stack in &mut self.inner {
             stack.clear_moved();
@@ -408,21 +347,21 @@ impl<'a> UnitStacks<'a> {
     /// Clear `moved` on stacks belonging to `power`, then merge compatible stacks.
     pub fn merge_up_for(&mut self, power: PowerDef<'a>) {
         for stack in &mut self.inner {
-            if stack.power().id == power.id {
+            if stack.power.id == power.id {
                 stack.clear_moved();
-            } else if let UnitStack::Carrier(carrier) = stack {
-                carrier.cargo.merge_up_for(power);
+            } else if let Some(cargo) = &mut stack.abilities.cargo {
+                cargo.merge_up_for(power);
             }
         }
         self.consolidate();
     }
 
-    /// Re-merge all stacks so equal identities collapse (recurses into carrier cargo).
+    /// Re-merge all stacks so equal identities collapse (recurses into cargo).
     pub fn consolidate(&mut self) {
         let old = std::mem::take(&mut self.inner);
         for mut stack in old {
-            if let UnitStack::Carrier(carrier) = &mut stack {
-                carrier.cargo.consolidate();
+            if let Some(cargo) = &mut stack.abilities.cargo {
+                cargo.consolidate();
             }
             self.merge(stack);
         }
@@ -432,33 +371,33 @@ impl<'a> UnitStacks<'a> {
 /// Predicate: stack unit has the given ability.
 pub fn with_ability(ability: impl Into<UnitAbility>) -> impl Fn(&UnitStack<'_>) -> bool {
     let ability = ability.into();
-    move |stack| stack.unit().has_ability(ability.clone())
+    move |stack| stack.unit.has_ability(ability.clone())
 }
 
 /// Predicate: stack unit lacks the given ability.
 pub fn without_ability(ability: impl Into<UnitAbility>) -> impl Fn(&UnitStack<'_>) -> bool {
     let ability = ability.into();
-    move |stack| !stack.unit().has_ability(ability.clone())
+    move |stack| !stack.unit.has_ability(ability.clone())
 }
 
 /// Predicate: stack belongs to the given power.
 pub fn from_power(power: PowerDef<'_>) -> impl Fn(&UnitStack<'_>) -> bool {
-    move |stack| stack.power().id == power.id
+    move |stack| stack.power.id == power.id
 }
 
 /// Predicate: stack does not belong to the given power.
 pub fn not_from_power(power: PowerDef<'_>) -> impl Fn(&UnitStack<'_>) -> bool {
-    move |stack| stack.power().id != power.id
+    move |stack| stack.power.id != power.id
 }
 
 /// Predicate: stack's power shares an alliance with the given power.
 pub fn in_alliance_with(power: PowerDef<'_>) -> impl Fn(&UnitStack<'_>) -> bool {
-    move |stack| stack.power().alliance == power.alliance
+    move |stack| stack.power.alliance == power.alliance
 }
 
 /// Predicate: stack's power is hostile to the given power.
 pub fn not_in_alliance_with(power: PowerDef<'_>) -> impl Fn(&UnitStack<'_>) -> bool {
-    move |stack| stack.power().alliance != power.alliance
+    move |stack| stack.power.alliance != power.alliance
 }
 
 impl<'a> Deref for UnitStacks<'a> {
@@ -567,7 +506,7 @@ impl<'a> PlacedUnitStacks<'a> {
         stack: UnitStack<'a>,
     ) -> Result<(), NextPhaseError> {
         let territory_id = territory.id;
-        let unit = stack.unit();
+        let unit = stack.unit;
         if !unit.domain.allowed_on(territory.kind) {
             return Err(NextPhaseError::DomainMismatch {
                 unit: unit.wire().clone(),
@@ -575,7 +514,7 @@ impl<'a> PlacedUnitStacks<'a> {
             });
         }
         let territory_owned_by_stack = territory_owner
-            .map(|power| power == stack.power())
+            .map(|power| power == stack.power)
             .unwrap_or(false);
         match unit.domain {
             UnitDomain::Land => {
@@ -633,18 +572,10 @@ impl<'a> From<BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>> for PlacedUnitStacks<'
     }
 }
 
-/// Maximum territories in a path (origin + destination + intermediate hops).
-///
-/// Ensures hop count `path.len() - 1` fits in [`u16`].
 pub(crate) const MAX_UNIT_MOVE_PATH_LEN: usize = u16::MAX as usize + 1;
 
-/// Resolved unit move: path and stack borrow the ruleset catalogs.
-///
-/// The path always includes origin and destination, has at least two territories, and at most
-/// [`MAX_UNIT_MOVE_PATH_LEN`] so [`UnitMove::hops`] fits in [`u16`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnitMove<'a> {
-    /// Full route including origin and destination: `[start, …, end]`.
     path: Vec<TerritoryDef<'a>>,
     pub stack: UnitStack<'a>,
 }
@@ -670,7 +601,6 @@ impl<'a> UnitMove<'a> {
         &self.path
     }
 
-    /// Edge count along the path: `path.len() - 1`.
     pub fn hops(&self) -> u16 {
         (self.path.len() - 1) as u16
     }
@@ -710,6 +640,19 @@ mod tests {
     use crate::domain::loaded::LoadedRuleset;
 
     #[test]
+    fn merges_identical_carrier_stacks() {
+        let loaded = LoadedRuleset::example_tiny();
+        let red = loaded.catalogs.power_at(PowerId::new(0));
+        let transport = loaded.catalogs.unit_at(UnitId::new(2));
+        let carrier = UnitStack::with_cargo(red, transport, 1, UnitStacks::new());
+        let mut stacks = UnitStacks::new();
+        stacks.merge(carrier.clone());
+        stacks.merge(carrier);
+        assert_eq!(stacks.len(), 1);
+        assert_eq!(stacks[0].count, 2);
+    }
+
+    #[test]
     fn place_rejects_land_unit_on_sea() {
         let loaded = LoadedRuleset::example_tiny();
         let mut placed = PlacedUnitStacks::new();
@@ -741,7 +684,7 @@ mod tests {
         let infantry = UnitStack::new(red, loaded.catalogs.unit_at(UnitId::new(0)), 2);
         placed.place(eastland, Some(red), infantry).unwrap();
         assert_eq!(placed.len(), 1);
-        assert_eq!(placed.get(&TerritoryId::new(0)).unwrap()[0].count(), 2);
+        assert_eq!(placed.get(&TerritoryId::new(0)).unwrap()[0].count, 2);
     }
 
     #[test]

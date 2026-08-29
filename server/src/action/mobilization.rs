@@ -52,7 +52,7 @@ fn validate_unit_mobilization<'a>(
         // TODO(docs/backlog/structure-sea-zone-mobilization.md): adjacent sea zones
 
         let unit_count = stacks.iter().try_fold(0u16, |acc, stack| {
-            acc.checked_add(stack.count())
+            acc.checked_add(stack.count)
                 .ok_or(NextPhaseError::UnitCountOverflow)
         })?;
         let entry = count_by_territory.entry(territory.id).or_insert(0);

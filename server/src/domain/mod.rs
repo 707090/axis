@@ -25,8 +25,7 @@ pub use purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs
 pub use ruleset::{CatalogKind, Ruleset, ValidateError};
 pub use session::Session;
 pub use stack::{
-    AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, StackError, UnitMove, UnitMoves,
-    UnitStack, UnitStacks,
+    AbilityState, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStack, UnitStacks,
 };
 pub use state::GameState;
 pub use structure::{PlacedStructures, StructurePlacement};

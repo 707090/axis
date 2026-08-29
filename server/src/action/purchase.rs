@@ -1,5 +1,5 @@
 use crate::domain::purchases::{PurchaseCostError, Purchases};
-use crate::domain::stack::{UnitStack, from_power};
+use crate::domain::stack::from_power;
 use crate::domain::state::GameState;
 use crate::domain::structure::validate_structure_repair;
 
@@ -21,8 +21,8 @@ fn validate_units(state: &GameState<'_>, orders: &Purchases<'_>) -> Result<(), N
         if !from_power(state.current_power)(stack) {
             return Err(NextPhaseError::ForeignPlacement);
         }
-        if let UnitStack::Carrier(carrier) = stack {
-            if !carrier.cargo.is_empty() {
+        if let Some(cargo) = stack.abilities.cargo.as_ref() {
+            if !cargo.is_empty() {
                 return Err(NextPhaseError::NonEmptyCargo);
             }
         }

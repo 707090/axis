@@ -1,10 +1,16 @@
-oneOf:
-  - $ref: './UnitStackGeneric.yaml'
-  - $ref: './UnitStackCarrier.yaml'
-  - $ref: './UnitStackAircraft.yaml'
-discriminator:
-  propertyName: kind
-  mapping:
-    Generic: './UnitStackGeneric.yaml'
-    Carrier: './UnitStackCarrier.yaml'
-    Aircraft: './UnitStackAircraft.yaml'
+type: object
+required: [power, unit, count, abilities]
+additionalProperties: false
+properties:
+  power:
+    $ref: './PowerId.yaml'
+  unit:
+    $ref: './UnitId.yaml'
+  count:
+    type: integer
+    format: uint16
+  moved:
+    type: boolean
+    default: false
+  abilities:
+    $ref: './AbilityState.yaml'

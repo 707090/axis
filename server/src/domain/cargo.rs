@@ -114,7 +114,7 @@ pub fn counts_from_wire(stacks: &WireUnitStacks) -> BTreeMap<UnitId, u16> {
 pub fn counts_from_stacks(stacks: &UnitStacks<'_>) -> BTreeMap<UnitId, u16> {
     let mut counts = BTreeMap::new();
     for stack in stacks.iter() {
-        *counts.entry(stack.unit().id).or_insert(0) += stack.count();
+        *counts.entry(stack.unit.id).or_insert(0) += stack.count;
     }
     counts
 }

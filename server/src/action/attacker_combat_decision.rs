@@ -47,7 +47,7 @@ fn validate_retreat(
     }
 
     for stack in state.stacks_in_side(territory, BattleSide::Attacker, state.current_power) {
-        if !stack.unit().domain.allowed_on(destination.kind) {
+        if !stack.unit.domain.allowed_on(destination.kind) {
             return Err(NextPhaseError::InvalidRetreat(destination.id));
         }
     }

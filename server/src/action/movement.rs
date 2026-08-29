@@ -7,7 +7,7 @@ use crate::domain::state::GameState;
 use crate::dto::{TerritoryKind, UnitAbilityTag, UnitDomain};
 
 pub fn check_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
-    let unit = unit_move.stack.unit();
+    let unit = unit_move.stack.unit;
     for territory in unit_move.path() {
         if !unit.domain.allowed_on(territory.kind) {
             return Err(MovementError::DomainMismatch {
@@ -35,10 +35,10 @@ pub fn check_path_adjacency(
 
 pub fn check_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let hops = unit_move.hops();
-    let movement_limit = unit_move.stack.unit().stats.movement;
+    let movement_limit = unit_move.stack.unit.stats.movement;
     if hops > movement_limit {
         return Err(MovementError::ExceedsMovement {
-            unit: unit_move.stack.unit().id,
+            unit: unit_move.stack.unit.id,
             hops,
             movement_limit,
         });
@@ -58,7 +58,7 @@ fn has_hostile_surface_warships(
 ) -> bool {
     state
         .stacks_in_side(territory_id, BattleSide::Defender, power)
-        .any(|stack| is_surface_warship(stack.unit()))
+        .any(|stack| is_surface_warship(stack.unit))
 }
 
 fn has_hostile_stacks(
@@ -117,8 +117,8 @@ pub fn check_path_passable(
     unit_move: &UnitMove<'_>,
     omit_last: bool,
 ) -> Result<(), MovementError> {
-    let power = unit_move.stack.power();
-    let unit = unit_move.stack.unit();
+    let power = unit_move.stack.power;
+    let unit = unit_move.stack.unit;
     let path = unit_move.path();
     let start = if omit_last { 1 } else { 0 };
     let end = if omit_last {
@@ -134,12 +134,12 @@ pub fn check_path_passable(
 
 // TODO: Submarines are not the only sea units allowed to escape to a neutral territory if there are enemies present at its starting territory.
 fn is_submarine_escape(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
-    let unit = unit_move.stack.unit();
+    let unit = unit_move.stack.unit;
     if !unit.has_ability(UnitAbilityTag::Submersible) {
         return false;
     }
     let origin_id = unit_move.origin().id;
-    has_hostile_stacks(state, origin_id, unit_move.stack.power())
+    has_hostile_stacks(state, origin_id, unit_move.stack.power)
 }
 
 /// Validate the destination territory for a combat move.
@@ -149,8 +149,8 @@ pub fn check_combat_destination(
 ) -> Result<(), MovementError> {
     let dest = unit_move.destination();
     let dest_id = dest.id;
-    let power = unit_move.stack.power();
-    let unit = unit_move.stack.unit();
+    let power = unit_move.stack.power;
+    let unit = unit_move.stack.unit;
 
     if is_territory_passable(state, dest, power, unit).is_ok() {
         return Ok(());
@@ -199,7 +199,7 @@ pub fn apply_relocation<'a>(
 ) -> Result<(), super::error::NextPhaseError> {
     for unit_move in &movement.moves {
         let origin = unit_move.origin().id;
-        state.take_generic_stack(origin, &unit_move.stack)?;
+        state.take_stack(origin, &unit_move.stack)?;
         state.add_stack(
             unit_move.destination(),
             unit_move.stack.clone().with_moved(true),

@@ -28,9 +28,7 @@ fn stack_err(territory: TerritoryId, unit: UnitDef<'_>, err: StackError) -> Next
             need,
             have,
         },
-        StackError::Incompatible | StackError::NonStackable => {
-            NextPhaseError::MovementError(MovementError::NonGenericStack)
-        }
+        StackError::Incompatible => NextPhaseError::MovementError(MovementError::NonGenericStack),
     }
 }
 
@@ -525,9 +523,9 @@ impl<'a> GameState<'a> {
         territory: TerritoryId,
         stack: &UnitStack<'a>,
     ) -> Result<(), NextPhaseError> {
-        let power = stack.power();
-        let unit = stack.unit();
-        let count = stack.count();
+        let power = stack.power;
+        let unit = stack.unit;
+        let count = stack.count;
         let unit_id = unit.id;
         let Some(stacks) = self.stacks.get_mut(&territory) else {
             return Err(NextPhaseError::InsufficientUnits {
@@ -541,11 +539,11 @@ impl<'a> GameState<'a> {
         let mut i = 0;
         while i < stacks.len() && remaining > 0 {
             let existing = &stacks[i];
-            if existing.power().id != power.id || existing.unit().id != unit.id {
+            if existing.power.id != power.id || existing.unit.id != unit.id {
                 i += 1;
                 continue;
             }
-            let have = existing.count();
+            let have = existing.count;
             if have <= remaining {
                 remaining -= have;
                 stacks.remove(i);
@@ -575,27 +573,25 @@ impl<'a> GameState<'a> {
         self.stacks.merge(destination, stack);
     }
 
-    pub(crate) fn take_generic_stack(
+    pub(crate) fn take_stack(
         &mut self,
         territory: TerritoryId,
         stack: &UnitStack<'a>,
     ) -> Result<(), NextPhaseError> {
-        let power = stack.power();
-        let unit = stack.unit();
-        let count = stack.count();
+        let unit = stack.unit;
         let unit_id = unit.id;
         let Some(stacks) = self.stacks.get_mut(&territory) else {
             return Err(NextPhaseError::InsufficientUnits {
                 territory,
                 unit: unit_id,
-                need: count,
+                need: stack.count,
                 have: 0,
             });
         };
 
         match stacks.take(stack) {
             Ok(taken) => {
-                if !matches!(taken, UnitStack::Generic(_)) {
+                if taken.abilities.fuel.is_some() {
                     stacks.merge(taken);
                     return Err(MovementError::NonGenericStack.into());
                 }
@@ -604,22 +600,13 @@ impl<'a> GameState<'a> {
                 }
                 Ok(())
             }
-            Err(StackError::NonStackable) => Err(MovementError::NonGenericStack.into()),
             Err(StackError::Incompatible) => {
-                let has_non_generic = stacks.iter().any(|existing| {
-                    !matches!(existing, UnitStack::Generic(_))
-                        && existing.power().id == power.id
-                        && existing.unit().id == unit.id
-                });
-                if has_non_generic {
-                    return Err(MovementError::NonGenericStack.into());
-                }
-                let has_already_moved = !stack.moved()
+                let has_already_moved = !stack.moved
                     && stacks.iter().any(|existing| {
-                        matches!(existing, UnitStack::Generic(_))
-                            && existing.power().id == power.id
-                            && existing.unit().id == unit.id
-                            && existing.moved()
+                        existing.abilities.fuel.is_none()
+                            && existing.power.id == stack.power.id
+                            && existing.unit.id == unit.id
+                            && existing.moved
                     });
                 if has_already_moved {
                     return Err(MovementError::AlreadyMoved {
@@ -631,7 +618,7 @@ impl<'a> GameState<'a> {
                 Err(NextPhaseError::InsufficientUnits {
                     territory,
                     unit: unit_id,
-                    need: count,
+                    need: stack.count,
                     have: 0,
                 })
             }
@@ -671,7 +658,7 @@ mod tests {
     use super::super::catalog::Catalogs;
     use super::super::catalog::{PowerId, TerritoryId, UnitId};
     use super::super::combat::ActiveBattle;
-    use super::super::ruleset::Ruleset;
+    use super::super::ruleset::ValidateError;
     use super::super::stack::{UnitStack, UnitStacks};
     use super::*;
     use crate::action::{
@@ -686,6 +673,7 @@ mod tests {
         Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility,
         UnitAbilityTag, UnitDomain,
     };
+    use crate::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
     use crate::test_support::{
         combat_move, empty_combat_move, empty_mobilization, empty_noncombat_move, mobilization,
         noncombat_move, press, purchase, purchase_stack, resolve_combat, retreat,
@@ -700,11 +688,30 @@ mod tests {
     const INFANTRY: u16 = 0;
     const FIGHTER: u16 = 1;
     const TRANSPORT: u16 = 2;
+    const CARGO_SHIP: u16 = 1;
     const EASTLAND: u16 = 0;
     const WESTLAND: u16 = 1;
     const NARROW_SEA: u16 = 2;
     const HOME_A: u16 = 0;
     const HOME_B: u16 = 1;
+
+    fn transport() -> Unit {
+        Unit::new(
+            "Transport",
+            UnitDomain::Sea,
+            CombatStats::new(0, 0, 2, 7),
+            HitConstraint::Any,
+            [UnitAbility::cargo(vec![CargoLayout {
+                slots: vec![CargoSlot {
+                    min: 0,
+                    max: 2,
+                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude {
+                        include: vec![INFANTRY],
+                    }),
+                }],
+            }])],
+        )
+    }
 
     #[test]
     fn from_example_tiny() {
@@ -726,28 +733,24 @@ mod tests {
         let east = state.stacks_in(TerritoryId::new(EASTLAND));
         assert_eq!(east.len(), 2);
         assert!(east.iter().any(|s| {
-            s.power().id == PowerId::new(RED)
-                && s.unit().id == UnitId::new(INFANTRY)
-                && s.count() == 3
+            s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(INFANTRY) && s.count == 3
         }));
         assert!(east.iter().any(|s| {
-            s.power().id == PowerId::new(RED)
-                && s.unit().id == UnitId::new(FIGHTER)
-                && s.count() == 1
+            s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(FIGHTER) && s.count == 1
         }));
 
         let west = state.stacks_in(TerritoryId::new(WESTLAND));
         assert_eq!(west.len(), 1);
-        assert_eq!(west[0].power().id, PowerId::new(BLUE));
-        assert_eq!(west[0].unit().id, UnitId::new(INFANTRY));
-        assert_eq!(west[0].count(), 2);
-        assert!(matches!(west[0], UnitStack::Generic(_)));
+        assert_eq!(west[0].power.id, PowerId::new(BLUE));
+        assert_eq!(west[0].unit.id, UnitId::new(INFANTRY));
+        assert_eq!(west[0].count, 2);
+        assert!(west[0].abilities.fuel.is_none());
 
         let sea = state.stacks_in(TerritoryId::new(NARROW_SEA));
         assert_eq!(sea.len(), 1);
-        assert_eq!(sea[0].power().id, PowerId::new(BLUE));
-        assert_eq!(sea[0].unit().id, UnitId::new(TRANSPORT));
-        assert_eq!(sea[0].count(), 1);
+        assert_eq!(sea[0].power.id, PowerId::new(BLUE));
+        assert_eq!(sea[0].unit.id, UnitId::new(TRANSPORT));
+        assert_eq!(sea[0].count, 1);
 
         assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(RED))), 20);
         assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(BLUE))), 18);
@@ -832,9 +835,9 @@ mod tests {
         let east = state.stacks_in(TerritoryId::new(EASTLAND));
         let infantry = east
             .iter()
-            .find(|s| s.power().id == PowerId::new(RED) && s.unit().id == UnitId::new(INFANTRY))
+            .find(|s| s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(INFANTRY))
             .expect("red infantry on eastland");
-        assert_eq!(infantry.count(), 4);
+        assert_eq!(infantry.count, 4);
     }
 
     #[test]
@@ -1116,13 +1119,13 @@ mod tests {
         assert_eq!(state.phase, TurnPhase::NoncombatMove);
         let a = state.stacks_in(TerritoryId::new(HOME_A));
         assert_eq!(a.len(), 1);
-        assert_eq!(a[0].count(), 1);
-        assert!(!a[0].moved());
+        assert_eq!(a[0].count, 1);
+        assert!(!a[0].moved);
         let b = state.stacks_in(TerritoryId::new(HOME_B));
         assert_eq!(b.len(), 1);
-        assert_eq!(b[0].count(), 2);
-        assert!(b[0].moved());
-        assert_eq!(b[0].power().id, PowerId::new(RED));
+        assert_eq!(b[0].count, 2);
+        assert!(b[0].moved);
+        assert_eq!(b[0].power.id, PowerId::new(RED));
     }
 
     #[test]
@@ -1196,8 +1199,8 @@ mod tests {
         let b = state.stacks_in(TerritoryId::new(HOME_B));
         // 2 combat-moved + 1 noncombat-moved share moved=true → one stack of 3
         assert_eq!(b.len(), 1);
-        assert_eq!(b[0].count(), 3);
-        assert!(b[0].moved());
+        assert_eq!(b[0].count, 3);
+        assert!(b[0].moved);
     }
 
     #[test]
@@ -1234,13 +1237,9 @@ mod tests {
             )
             .unwrap();
         assert_eq!(state.phase, TurnPhase::Mobilization);
-        assert!(state.stacks_in(home_a).iter().all(|s| s.moved()));
+        assert!(state.stacks_in(home_a).iter().all(|s| s.moved));
         assert_eq!(
-            state
-                .stacks_in(home_a)
-                .iter()
-                .map(|s| s.count())
-                .sum::<u16>(),
+            state.stacks_in(home_a).iter().map(|s| s.count).sum::<u16>(),
             2
         );
 
@@ -1279,8 +1278,8 @@ mod tests {
 
         let stacks = state.stacks_in(home_a);
         assert_eq!(stacks.len(), 1);
-        assert_eq!(stacks[0].count(), 3);
-        assert!(!stacks[0].moved());
+        assert_eq!(stacks[0].count, 3);
+        assert!(!stacks[0].moved);
     }
 
     #[test]
@@ -1445,7 +1444,7 @@ mod tests {
             .unwrap();
 
         assert!(state.stacks_in(TerritoryId::new(0)).is_empty());
-        assert_eq!(state.stacks_in(TerritoryId::new(2))[0].count(), 1);
+        assert_eq!(state.stacks_in(TerritoryId::new(2))[0].count, 1);
     }
 
     #[test]
@@ -1667,9 +1666,9 @@ mod tests {
             state
                 .stacks_in(TerritoryId::new(0))
                 .iter()
-                .all(|s| s.power().id != PowerId::new(RED))
+                .all(|s| s.power.id != PowerId::new(RED))
         );
-        assert_eq!(state.stacks_in(TerritoryId::new(1))[0].count(), 1);
+        assert_eq!(state.stacks_in(TerritoryId::new(1))[0].count, 1);
     }
 
     #[test]
@@ -1678,19 +1677,22 @@ mod tests {
             "special",
             vec![Alliance::new("Axis")],
             vec![Power::new("Red", AXIS, 10)],
-            vec![Unit::new(
-                "Infantry",
-                UnitDomain::Land,
-                CombatStats::new(1, 2, 1, 3),
-                HitConstraint::Any,
-                [],
-            )],
-            vec![Territory::land("Home", 1, RED)],
+            vec![
+                Unit::new(
+                    "Infantry",
+                    UnitDomain::Land,
+                    CombatStats::new(1, 2, 1, 3),
+                    HitConstraint::Any,
+                    [],
+                ),
+                transport(),
+            ],
+            vec![Territory::land("Home", 1, RED), Territory::sea("Coast")],
             vec![],
-            Vec::<(u16, u16)>::new(),
+            vec![(0u16, 1u16)],
             vec![
                 (0u16, wire_stack_new(RED, INFANTRY, 2)),
-                (0u16, wire_stack_carrier(RED, INFANTRY, Vec::new())),
+                (1u16, wire_stack_carrier(RED, CARGO_SHIP, Vec::new())),
             ],
             Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
@@ -1699,41 +1701,44 @@ mod tests {
         let ruleset = &loaded.ruleset;
 
         let state = GameState::from_loaded(catalogs, ruleset);
-        let stacks = state.stacks_in(TerritoryId::new(0));
-        assert_eq!(stacks.len(), 2);
+        assert_eq!(state.stacks_in(TerritoryId::new(0)).len(), 1);
+        assert_eq!(state.stacks_in(TerritoryId::new(1)).len(), 1);
+        assert!(
+            state.stacks_in(TerritoryId::new(0))[0]
+                .abilities
+                .fuel
+                .is_none()
+        );
+        assert!(
+            state.stacks_in(TerritoryId::new(1))[0]
+                .abilities
+                .cargo
+                .is_some()
+        );
     }
 
     #[test]
-    fn keeps_duplicate_carrier_stacks_distinct() {
-        let loaded = LoadedRuleset::from_parts(
+    fn rejects_duplicate_carrier_stacks_in_setup() {
+        let errors = LoadedRuleset::from_parts(
             "carriers",
             vec![Alliance::new("Axis")],
             vec![Power::new("Red", AXIS, 10)],
-            vec![Unit::new(
-                "Transport",
-                UnitDomain::Sea,
-                CombatStats::new(0, 0, 2, 7),
-                HitConstraint::Any,
-                [],
-            )],
+            vec![transport()],
             vec![Territory::sea("Ocean")],
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![
-                (0u16, wire_stack_carrier(RED, INFANTRY, Vec::new())),
-                (0u16, wire_stack_carrier(RED, INFANTRY, Vec::new())),
+                (0u16, wire_stack_carrier(RED, 0u16, Vec::new())),
+                (0u16, wire_stack_carrier(RED, 0u16, Vec::new())),
             ],
             Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
-        .expect("each carrier keeps its own cargo slot");
-        let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-
-        let state = GameState::from_loaded(catalogs, ruleset);
-        let stacks = state.stacks_in(TerritoryId::new(0));
-        assert_eq!(stacks.len(), 2);
-        assert!(stacks.iter().all(|s| matches!(s, UnitStack::Carrier(_))));
-        assert!(stacks.iter().all(|s| s.count() == 1));
+        .unwrap_err();
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. }))
+        );
     }
 
     #[test]
@@ -1784,7 +1789,7 @@ mod tests {
             state
                 .stacks_in(TerritoryId::new(SEA))
                 .iter()
-                .all(|s| s.power().id != PowerId::new(RED))
+                .all(|s| s.power.id != PowerId::new(RED))
         );
         assert_eq!(
             state
@@ -1793,7 +1798,7 @@ mod tests {
                 .unwrap()
                 .submerged
                 .iter()
-                .map(|s| s.count())
+                .map(|s| s.count)
                 .sum::<u16>(),
             2
         );
@@ -1810,14 +1815,14 @@ mod tests {
         let red_total: u16 = state
             .stacks_in(TerritoryId::new(SEA))
             .iter()
-            .filter(|s| s.power().id == PowerId::new(RED))
-            .map(|s| s.count())
+            .filter(|s| s.power.id == PowerId::new(RED))
+            .map(|s| s.count)
             .sum();
         let blue_total: u16 = state
             .stacks_in(TerritoryId::new(SEA))
             .iter()
-            .filter(|s| s.power().id == PowerId::new(BLUE))
-            .map(|s| s.count())
+            .filter(|s| s.power.id == PowerId::new(BLUE))
+            .map(|s| s.count)
             .sum();
         assert_eq!(red_total, 2);
         assert_eq!(blue_total, 1);
@@ -1981,8 +1986,8 @@ mod tests {
         let fighters: u16 = state
             .stacks_in(TerritoryId::new(LAND))
             .iter()
-            .filter(|s| s.unit().id == UnitId::new(FIGHTER))
-            .map(|s| s.count())
+            .filter(|s| s.unit.id == UnitId::new(FIGHTER))
+            .map(|s| s.count)
             .sum();
         assert_eq!(fighters, 1);
         assert!(state.active_battle.is_some() || state.phase == TurnPhase::NoncombatMove);
@@ -2261,8 +2266,8 @@ mod tests {
         let blue_left: u16 = state
             .stacks_in(TerritoryId::new(HOME_A))
             .iter()
-            .filter(|s| s.power().id == PowerId::new(BLUE))
-            .map(|s| s.count())
+            .filter(|s| s.power.id == PowerId::new(BLUE))
+            .map(|s| s.count)
             .sum();
         if blue_left == 0 {
             return;
@@ -2287,8 +2292,8 @@ mod tests {
         let red_in_b: u16 = state
             .stacks_in(TerritoryId::new(HOME_B))
             .iter()
-            .filter(|s| s.power().id == PowerId::new(RED))
-            .map(|s| s.count())
+            .filter(|s| s.power.id == PowerId::new(RED))
+            .map(|s| s.count)
             .sum();
         assert!(red_in_b > 0);
     }

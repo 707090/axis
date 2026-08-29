@@ -61,8 +61,24 @@
             "layouts": [
               {
                 "slots": [
-                  { "min": 0, "max": 1, "filter": { "Include": [0] } },
-                  { "min": 0, "max": 1, "filter": { "Include": [0] } }
+                  {
+                    "min": 0,
+                    "max": 1,
+                    "filter": {
+                      "Include": [
+                        0
+                      ]
+                    }
+                  },
+                  {
+                    "min": 0,
+                    "max": 1,
+                    "filter": {
+                      "Include": [
+                        0
+                      ]
+                    }
+                  }
                 ]
               }
             ]
@@ -133,37 +149,41 @@
       {
         "territory": 0,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 0,
-          "count": 3
+          "count": 3,
+          "abilities": {}
         }
       },
       {
         "territory": 0,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {
+            "fuel": 4
+          }
         }
       },
       {
         "territory": 1,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 2,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {
+            "cargo": []
+          }
         }
       }
     ],

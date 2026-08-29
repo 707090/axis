@@ -128,8 +128,27 @@
             "layouts": [
               {
                 "slots": [
-                  { "min": 0, "max": 1, "filter": { "Include": [0] } },
-                  { "min": 0, "max": 1, "filter": { "Include": [0, 1, 2, 3] } }
+                  {
+                    "min": 0,
+                    "max": 1,
+                    "filter": {
+                      "Include": [
+                        0
+                      ]
+                    }
+                  },
+                  {
+                    "min": 0,
+                    "max": 1,
+                    "filter": {
+                      "Include": [
+                        0,
+                        1,
+                        2,
+                        3
+                      ]
+                    }
+                  }
                 ]
               }
             ]
@@ -198,7 +217,15 @@
             "layouts": [
               {
                 "slots": [
-                  { "min": 0, "max": 2, "filter": { "Include": [4] } }
+                  {
+                    "min": 0,
+                    "max": 2,
+                    "filter": {
+                      "Include": [
+                        4
+                      ]
+                    }
+                  }
                 ]
               }
             ]
@@ -3036,1487 +3063,1495 @@
       {
         "territory": 3,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 7,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 4,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 6,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 4,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 7,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 4,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 9,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 6,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 6,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 6,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 11,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 8,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 7,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 9,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 6,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 9,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 8,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 10,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 6,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 10,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 8,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 13,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 9,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 14,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 6,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 14,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 11,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 16,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 8,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 18,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 9,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 34,
         "stack": {
-          "kind": "Carrier",
           "power": 2,
           "unit": 10,
-          "cargo": [
-            {
-              "kind": "Generic",
-              "power": 2,
-              "unit": 4,
-              "count": 1
-            }
-          ]
+          "count": 1,
+          "abilities": {
+            "cargo": [
+              {
+                "power": 2,
+                "unit": 4,
+                "count": 1,
+                "abilities": {}
+              }
+            ]
+          }
         }
       },
       {
         "territory": 34,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 6,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 34,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 9,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 36,
         "stack": {
-          "kind": "Carrier",
           "power": 3,
           "unit": 10,
-          "cargo": [
-            {
-              "kind": "Generic",
-              "power": 3,
-              "unit": 4,
-              "count": 2
-            }
-          ]
+          "count": 1,
+          "abilities": {
+            "cargo": [
+              {
+                "power": 3,
+                "unit": 4,
+                "count": 2,
+                "abilities": {}
+              }
+            ]
+          }
         }
       },
       {
         "territory": 36,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 11,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 38,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 6,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 38,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 7,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 38,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 9,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 43,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 7,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 49,
         "stack": {
-          "kind": "Carrier",
           "power": 3,
           "unit": 10,
-          "cargo": [
-            {
-              "kind": "Generic",
-              "power": 3,
-              "unit": 4,
-              "count": 1
-            }
-          ]
+          "count": 1,
+          "abilities": {
+            "cargo": [
+              {
+                "power": 3,
+                "unit": 4,
+                "count": 1,
+                "abilities": {}
+              }
+            ]
+          }
         }
       },
       {
         "territory": 49,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 9,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 52,
         "stack": {
-          "kind": "Carrier",
           "power": 4,
           "unit": 10,
-          "cargo": [
-            {
-              "kind": "Generic",
-              "power": 4,
-              "unit": 4,
-              "count": 1
-            }
-          ]
+          "count": 1,
+          "abilities": {
+            "cargo": [
+              {
+                "power": 4,
+                "unit": 4,
+                "count": 1,
+                "abilities": {}
+              }
+            ]
+          }
         }
       },
       {
         "territory": 52,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 7,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 52,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 8,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 55,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 6,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 55,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 8,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 55,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 11,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 59,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 6,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 59,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 8,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 59,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 11,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 60,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 6,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 60,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 8,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 66,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 67,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 67,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 70,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 71,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 71,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 72,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 72,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 74,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 3
+          "count": 3,
+          "abilities": {}
         }
       },
       {
         "territory": 75,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 77,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 77,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 77,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 78,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 79,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 80,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 81,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 0,
-          "count": 3
+          "count": 3,
+          "abilities": {}
         }
       },
       {
         "territory": 81,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 81,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 81,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 3,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 83,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 86,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 88,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 89,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 90,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 90,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 90,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 90,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 3,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 90,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 90,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 5,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 91,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 91,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 91,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 91,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 93,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 94,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 3
+          "count": 3,
+          "abilities": {}
         }
       },
       {
         "territory": 96,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 96,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 2,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 96,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 3,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 98,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 98,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 98,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 101,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 3
+          "count": 3,
+          "abilities": {}
         }
       },
       {
         "territory": 101,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 2,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 101,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 3,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 101,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 101,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 5,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 104,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 104,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 107,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 0,
-          "count": 3
+          "count": 3,
+          "abilities": {}
         }
       },
       {
         "territory": 107,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 3,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 109,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 109,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 109,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 3,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 110,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 111,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 4
+          "count": 4,
+          "abilities": {}
         }
       },
       {
         "territory": 111,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 111,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 111,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 3,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 111,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 111,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 5,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 112,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 0,
-          "count": 4
+          "count": 4,
+          "abilities": {}
         }
       },
       {
         "territory": 112,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 112,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 113,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 114,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 4
+          "count": 4,
+          "abilities": {}
         }
       },
       {
         "territory": 115,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 115,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 116,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 116,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 117,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 118,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 3
+          "count": 3,
+          "abilities": {}
         }
       },
       {
         "territory": 118,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 120,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 122,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 124,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 125,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 126,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 126,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 126,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 127,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 127,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 128,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 129,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 130,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 132,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 132,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 133,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 133,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 133,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 135,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 0,
-          "count": 4
+          "count": 4,
+          "abilities": {}
         }
       },
       {
         "territory": 135,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 135,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 2,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 135,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 3,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 135,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 139,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 140,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 140,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 141,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 145,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 145,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 146,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 148,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 3
+          "count": 3,
+          "abilities": {}
         }
       },
       {
         "territory": 148,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 148,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 148,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 149,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 150,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 150,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 150,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 150,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 3,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 150,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 4,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 150,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 5,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 153,
         "stack": {
-          "kind": "Generic",
           "power": 3,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 155,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 0,
-          "count": 3
+          "count": 3,
+          "abilities": {}
         }
       },
       {
         "territory": 155,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 1,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 155,
         "stack": {
-          "kind": "Generic",
           "power": 1,
           "unit": 2,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 156,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 157,
         "stack": {
-          "kind": "Generic",
           "power": 2,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 158,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       },
       {
         "territory": 158,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 3,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 158,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 4,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 159,
         "stack": {
-          "kind": "Generic",
           "power": 0,
           "unit": 0,
-          "count": 1
+          "count": 1,
+          "abilities": {}
         }
       },
       {
         "territory": 160,
         "stack": {
-          "kind": "Generic",
           "power": 4,
           "unit": 0,
-          "count": 2
+          "count": 2,
+          "abilities": {}
         }
       }
     ],

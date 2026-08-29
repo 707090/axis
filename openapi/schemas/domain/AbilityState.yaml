@@ -1,8 +1,8 @@
 type: object
-required: [stack, fuel]
+additionalProperties: false
 properties:
-  stack:
-    $ref: './GenericStack.yaml'
+  cargo:
+    $ref: './UnitStacks.yaml'
   fuel:
     type: integer
     format: uint16

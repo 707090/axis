@@ -287,7 +287,7 @@ impl LoadedRuleset {
                 ),
                 (
                     EASTLAND,
-                    crate::api_convert::wire_stack_new(RED, FIGHTER, 1),
+                    crate::api_convert::wire_stack_aircraft(RED, FIGHTER, 1, 4),
                 ),
                 (
                     WESTLAND,
@@ -295,7 +295,7 @@ impl LoadedRuleset {
                 ),
                 (
                     NARROW_SEA,
-                    crate::api_convert::wire_stack_new(BLUE, TRANSPORT, 1),
+                    crate::api_convert::wire_stack_carrier(BLUE, TRANSPORT, Vec::new()),
                 ),
             ],
             vec![openapi_gen::StructureSetupPlacement {

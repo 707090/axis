@@ -111,7 +111,7 @@ pub fn aaa_can_fire<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, round:
         && stacks
             .iter()
             .filter(|s| from_power(attacker)(s))
-            .filter(|s| s.unit().domain == UnitDomain::Air)
+            .filter(|s| s.unit.domain == UnitDomain::Air)
             .next()
             .is_some()
 }
@@ -127,14 +127,14 @@ pub fn roll_aaa<'a>(
     let attacking_aircraft: u16 = stacks
         .iter()
         .filter(|s| from_power(attacker)(s))
-        .filter(|s| s.unit().domain == UnitDomain::Air)
-        .map(|s| s.count())
+        .filter(|s| s.unit.domain == UnitDomain::Air)
+        .map(|s| s.count)
         .sum();
     let defending_aaa_units: u16 = stacks
         .iter()
         .filter(|s| not_in_alliance_with(attacker)(s))
         .filter(|s| with_ability(UnitAbilityTag::AntiAircraft)(s))
-        .map(|s| s.count())
+        .map(|s| s.count)
         .sum();
     let mut hits = CombatHits::default();
 
@@ -160,8 +160,8 @@ pub fn roll_side<'a>(
     let mut hits = CombatHits::default();
 
     for stack in side.stacks_for_side(stacks, attacker) {
-        let unit = stack.unit();
-        let count = stack.count();
+        let unit = stack.unit;
+        let count = stack.count;
         let threshold = match side {
             BattleSide::Attacker => unit.stats.attack,
             BattleSide::Defender => unit.stats.defense,
@@ -179,14 +179,14 @@ pub fn roll_side<'a>(
 fn expand_defender_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<UnitDef<'a>> {
     casualties
         .iter()
-        .flat_map(|stack| std::iter::repeat_n(stack.unit(), stack.count() as usize))
+        .flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize))
         .collect()
 }
 
 fn expand_attacker_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<UnitDef<'a>> {
     casualties
         .iter()
-        .flat_map(|stack| std::iter::repeat_n(stack.unit(), stack.count() as usize))
+        .flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize))
         .collect()
 }
 
@@ -212,7 +212,7 @@ pub fn validate_defender_casualties<'a>(
 
     let mut eligible = eligible_casualties(stacks, attacker, BattleSide::Defender);
     for stack in casualties {
-        if from_power(attacker)(stack) || stack.power().alliance == attacker.alliance {
+        if from_power(attacker)(stack) || stack.power.alliance == attacker.alliance {
             return Err(NextPhaseError::BadCasualties);
         }
         eligible

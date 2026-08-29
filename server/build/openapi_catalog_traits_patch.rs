@@ -23,7 +23,6 @@ const COPY_ORD_HASH_ENUMS: &[&str] = &[
 const EQ_UNTAGGED_ENUMS: &[&str] = &[
     "Territory",
     "UnitAbility",
-    "UnitStack",
     "CargoUnitFilter",
     "StructureAbility",
 ];
@@ -49,11 +48,8 @@ const EQ_STRUCTS: &[&str] = &[
     "CargoLayout",
     "CargoUnitFilterInclude",
     "CargoUnitFilterExclude",
-    "GenericStack",
-    "CarrierStack",
-    "UnitStackGeneric",
-    "UnitStackCarrier",
-    "UnitStackAircraft",
+    "AbilityState",
+    "UnitStack",
     "UnitMove",
 ];
 
