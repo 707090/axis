@@ -2,18 +2,23 @@ type: object
 required:
   - name
   - board
-  - setup
+  - unit_setup
+  - structure_setup
 properties:
   name:
     type: string
   board:
     $ref: './BoardTopology.yaml'
-  setup:
+  unit_setup:
     type: array
     items:
-      $ref: './SetupPlacement.yaml'
+      $ref: './UnitSetupPlacement.yaml'
+  structure_setup:
+    type: array
+    items:
+      $ref: './StructureSetupPlacement.yaml'
   geometry:
     $ref: './BoardGeometry.yaml'
 description: >
-  Scenario rules: display name, board topology, starting stacks, and optional
-  map geometry.
+  Scenario rules: display name, board topology, starting unit and structure
+  placements, and optional map geometry.

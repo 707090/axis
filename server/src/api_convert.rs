@@ -149,6 +149,7 @@ pub fn game_state_to_openapi(
     Ok(openapi_gen::GameState {
         control: control_to_openapi(&state.control),
         stacks: placed_stacks_to_game_state(catalogs, &state.stacks),
+        structures: catalogs.placed_structures_to_wire(&state.structures),
         ipc: state.ipc.clone(),
         current_power: state.current_power.id.get(),
         phase: turn_phase_to_openapi(state.phase),

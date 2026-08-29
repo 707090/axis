@@ -1,12 +1,15 @@
 use std::collections::BTreeMap;
 
 use super::board::BoardTopology;
-use super::catalog::{Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef};
+use super::catalog::{
+    Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitDef,
+};
 use super::combat::{ActiveBattle, BattleSide, eligible_submerge};
 use super::ruleset::Ruleset;
 use super::stack::{
     PlacedUnitStacks, StackError, UnitMoves, UnitStack, UnitStacks, with_ability, without_ability,
 };
+use super::structure::{PlacedStructures, StructurePlacement};
 use crate::action::{
     AttackOrder, BattleKind, MobilizationAction, MovementError, NextPhaseError, PendingBattle,
     PhaseAction, PurchaseAction, TurnPhase, attacker_combat_decision, casualties,
@@ -34,6 +37,7 @@ fn stack_err(territory: TerritoryId, unit: UnitDef<'_>, err: StackError) -> Next
 pub struct GameState<'a> {
     pub control: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
     pub stacks: PlacedUnitStacks<'a>,
+    pub structures: PlacedStructures<'a>,
     pub ipc: Vec<u16>,
     pub current_power: PowerDef<'a>,
     pub phase: TurnPhase,
@@ -64,7 +68,7 @@ impl<'a> GameState<'a> {
             .collect();
 
         let mut stacks = PlacedUnitStacks::new();
-        for (territory_id, territory_stacks) in &ruleset.setup {
+        for (territory_id, territory_stacks) in &ruleset.unit_setup {
             let territory = catalogs.territory_at(*territory_id);
             let resolved = catalogs
                 .resolve_stacks(territory_stacks)
@@ -74,9 +78,23 @@ impl<'a> GameState<'a> {
             }
         }
 
+        let mut structures = PlacedStructures::new();
+        for placement in &ruleset.structure_setup {
+            let territory = catalogs.territory_at(TerritoryId::new(placement.territory));
+            let structure = catalogs.structure_at(StructureId::new(placement.structure));
+            structures.insert(
+                territory,
+                StructurePlacement {
+                    structure,
+                    damage: 0,
+                },
+            );
+        }
+
         Self {
             control,
             stacks,
+            structures,
             ipc,
             current_power: catalogs.power_at(PowerId::from_index(0)),
             phase: TurnPhase::Purchase,
@@ -94,6 +112,10 @@ impl<'a> GameState<'a> {
         self.stacks
             .get(&territory)
             .map_or(&[], UnitStacks::as_slice)
+    }
+
+    pub fn structure_at(&self, territory: TerritoryId) -> Option<StructurePlacement<'a>> {
+        self.structures.get(territory)
     }
 
     /// Stacks in `territory` belonging to `side`, relative to `current_power` as the attacker.
@@ -891,8 +913,10 @@ mod tests {
                 Territory::land("Home A", 2, RED),
                 Territory::land("Home B", 2, RED),
             ],
+            vec![],
             vec![(HOME_A, HOME_B)],
             vec![(HOME_A, wire_stack_new(RED, INFANTRY, 3))],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("two-land ruleset")
     }
@@ -1128,8 +1152,10 @@ mod tests {
                 Territory::land("B", 1, RED),
                 Territory::land("C", 1, RED),
             ],
+            vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("long path");
         let catalogs = &loaded.catalogs;
@@ -1178,8 +1204,10 @@ mod tests {
                 Territory::land("Home B", 2, BLUE),
                 Territory::land("Home C", 2, RED),
             ],
+            vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("enemy-on-path ruleset");
         let catalogs = &loaded.catalogs;
@@ -1221,8 +1249,10 @@ mod tests {
                 Territory::land("Green Home", 2, 1u16),
                 Territory::land("Red Far", 2, RED),
             ],
+            vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("co-allied-path ruleset");
         let catalogs = &loaded.catalogs;
@@ -1262,8 +1292,10 @@ mod tests {
                 Territory::land("Home A", 2, RED),
                 Territory::land("Home B", 2, BLUE),
             ],
+            vec![],
             vec![(HOME_A, HOME_B)],
             vec![(HOME_A, wire_stack_new(RED, INFANTRY, 1))],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("enemy-destination ruleset");
         let catalogs = &loaded.catalogs;
@@ -1318,11 +1350,13 @@ mod tests {
                 Territory::sea("Sea B"),
                 Territory::sea("Sea C"),
             ],
+            vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![
                 (0u16, wire_stack_new(RED, TRANSPORT_UNIT, 1)),
                 (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("blocked-sea-path ruleset");
         let catalogs = &loaded.catalogs;
@@ -1373,11 +1407,13 @@ mod tests {
                 ),
             ],
             vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![],
             vec![(0u16, 1u16)],
             vec![
                 (0u16, wire_stack_new(RED, TRANSPORT_UNIT, 1)),
                 (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("combat-into-contested-sea ruleset");
         let catalogs = &loaded.catalogs;
@@ -1428,11 +1464,13 @@ mod tests {
                 ),
             ],
             vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![],
             vec![(0u16, 1u16)],
             vec![
                 (0u16, wire_stack_new(RED, SUBMARINE_UNIT, 1)),
                 (0u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("sub-escape ruleset");
         let catalogs = &loaded.catalogs;
@@ -1475,11 +1513,13 @@ mod tests {
                 [],
             )],
             vec![Territory::land("Home", 1, RED)],
+            vec![],
             Vec::<(u16, u16)>::new(),
             vec![
                 (0u16, wire_stack_new(RED, INFANTRY, 2)),
                 (0u16, wire_stack_carrier(RED, INFANTRY, Vec::new())),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("carrier cargo stacks are distinct from generic stacks");
         let catalogs = &loaded.catalogs;
@@ -1504,11 +1544,13 @@ mod tests {
                 [],
             )],
             vec![Territory::sea("Ocean")],
+            vec![],
             Vec::<(u16, u16)>::new(),
             vec![
                 (0u16, wire_stack_carrier(RED, INFANTRY, Vec::new())),
                 (0u16, wire_stack_carrier(RED, INFANTRY, Vec::new())),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("each carrier keeps its own cargo slot");
         let catalogs = &loaded.catalogs;
@@ -1539,11 +1581,13 @@ mod tests {
                 [UnitAbility::named(UnitAbilityTag::Submersible)],
             )],
             vec![Territory::sea("Sea Zone"), Territory::land("Shore", 1, RED)],
+            vec![],
             vec![(SEA, SHORE)],
             vec![
                 (SEA, wire_stack_new(RED, SUB, 2)),
                 (SEA, wire_stack_new(BLUE, SUB, 1)),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("sea battle with subs");
         let catalogs = &loaded.catalogs;
@@ -1622,11 +1666,13 @@ mod tests {
                 Territory::land("Home A", 2, RED),
                 Territory::land("Home B", 2, BLUE),
             ],
+            vec![],
             vec![(HOME_A, HOME_B)],
             vec![
                 (HOME_A, wire_stack_new(RED, INFANTRY, 2)),
                 (HOME_A, wire_stack_new(BLUE, INFANTRY, 1)),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("contested land ruleset")
     }
@@ -1723,6 +1769,7 @@ mod tests {
                 ),
             ],
             vec![Territory::land("Field", 2, BLUE)],
+            vec![],
             Vec::<(u16, u16)>::new(),
             vec![
                 (LAND, wire_stack_new(RED, FIGHTER, 2)),
@@ -1730,6 +1777,7 @@ mod tests {
                 (LAND, wire_stack_new(BLUE, AAA, 1)),
                 (LAND, wire_stack_new(BLUE, INFANTRY, 1)),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("aaa ruleset");
         let catalogs = &loaded.catalogs;
@@ -1794,11 +1842,13 @@ mod tests {
                 ),
             ],
             vec![Territory::land("Field", 2, BLUE)],
+            vec![],
             Vec::<(u16, u16)>::new(),
             vec![
                 (LAND, wire_stack_new(RED, FIGHTER, 3)),
                 (LAND, wire_stack_new(BLUE, AAA, 1)),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("aaa round2 ruleset");
         let catalogs = &loaded.catalogs;
@@ -1931,11 +1981,13 @@ mod tests {
                 Territory::land("Home A", 2, BLUE).with_trait(TerritoryTrait::Capital),
                 Territory::land("Home B", 2, BLUE),
             ],
+            vec![],
             vec![(HOME_A, HOME_B)],
             vec![
                 (HOME_A, wire_stack_new(RED, INFANTRY, 1)),
                 (HOME_A, wire_stack_new(BLUE, INFANTRY, 1)),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("cap ruleset");
         let catalogs = &loaded.catalogs;

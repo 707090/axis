@@ -5,7 +5,7 @@ use super::board::BoardTopology;
 use super::catalog::Catalogs;
 use super::catalog::TerritoryId;
 use super::ruleset::{Ruleset, ValidateError};
-use crate::dto::{Alliance, Power, Territory, Unit};
+use crate::dto::{Alliance, Power, Structure, Territory, Unit};
 use crate::openapi_gen;
 
 #[derive(Debug)]
@@ -95,10 +95,10 @@ impl LoadedRuleset {
                 }
             }
         }
-        let mut setup = Vec::new();
-        for (territory, stacks) in &self.ruleset.setup {
+        let mut unit_setup = Vec::new();
+        for (territory, stacks) in &self.ruleset.unit_setup {
             for stack in stacks {
-                setup.push(openapi_gen::SetupPlacement {
+                unit_setup.push(openapi_gen::UnitSetupPlacement {
                     territory: territory.get(),
                     stack: stack.clone(),
                 });
@@ -110,11 +110,13 @@ impl LoadedRuleset {
                 powers: self.catalogs.powers.clone(),
                 units: self.catalogs.units.clone(),
                 territories: self.catalogs.territories.clone(),
+                structures: self.catalogs.structures.clone(),
             },
             ruleset: openapi_gen::Ruleset {
                 name: self.ruleset.name.clone(),
                 board: openapi_gen::BoardTopology { edges },
-                setup,
+                unit_setup,
+                structure_setup: self.ruleset.structure_setup.clone(),
                 geometry: self.ruleset.geometry.clone(),
             },
         }
@@ -139,14 +141,16 @@ impl LoadedRuleset {
         }
     }
 
-    pub fn from_parts<E, A, B, P, T>(
+    pub fn from_parts<E, A, B, P, T, S>(
         name: impl Into<String>,
         alliances: Vec<Alliance>,
         powers: Vec<Power>,
         units: Vec<Unit>,
         territories: Vec<Territory>,
+        structures: Vec<Structure>,
         edges: E,
         stacks: P,
+        structure_setup: S,
     ) -> Result<Self, Vec<ValidateError>>
     where
         E: IntoIterator<Item = (A, B)>,
@@ -154,6 +158,7 @@ impl LoadedRuleset {
         B: Into<TerritoryId>,
         P: IntoIterator<Item = (T, openapi_gen::UnitStack)>,
         T: Into<TerritoryId>,
+        S: IntoIterator<Item = openapi_gen::StructureSetupPlacement>,
     {
         let edges: Vec<(TerritoryId, TerritoryId)> = edges
             .into_iter()
@@ -162,7 +167,8 @@ impl LoadedRuleset {
         let mut errors = Vec::new();
         errors.extend(BoardTopology::validate_edges(territories.len(), &edges));
 
-        let catalogs = match Catalogs::from_parts(alliances, powers, units, territories) {
+        let catalogs = match Catalogs::from_parts(alliances, powers, units, territories, structures)
+        {
             Ok(catalogs) => catalogs,
             Err(mut catalog_errors) => {
                 errors.append(&mut catalog_errors);
@@ -170,10 +176,10 @@ impl LoadedRuleset {
             }
         };
 
-        let mut setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks> = BTreeMap::new();
+        let mut unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks> = BTreeMap::new();
         for (territory, stack) in stacks {
             if crate::api_convert::wire_stack_count(&stack) > 0 {
-                setup
+                unit_setup
                     .entry(territory.into())
                     .or_default()
                     .push(Box::new(stack));
@@ -183,7 +189,8 @@ impl LoadedRuleset {
         let ruleset = Ruleset {
             name: name.into(),
             board: BoardTopology::new(catalogs.territories.len(), edges),
-            setup,
+            unit_setup,
+            structure_setup: structure_setup.into_iter().collect(),
             geometry: None,
         };
 
@@ -271,6 +278,7 @@ impl LoadedRuleset {
                 Territory::land("Westland", 2, BLUE).with_trait(TerritoryTrait::Capital),
                 Territory::sea("Narrow Sea"),
             ],
+            vec![],
             vec![(EASTLAND, NARROW_SEA), (WESTLAND, NARROW_SEA)],
             vec![
                 (
@@ -290,6 +298,7 @@ impl LoadedRuleset {
                     crate::api_convert::wire_stack_new(BLUE, TRANSPORT, 1),
                 ),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("example ruleset must be valid")
     }
@@ -301,9 +310,9 @@ impl LoadedRuleset {
             return Err(errors);
         }
 
-        let setup: Vec<(TerritoryId, openapi_gen::UnitStack)> = file
+        let unit_setup: Vec<(TerritoryId, openapi_gen::UnitStack)> = file
             .ruleset
-            .setup
+            .unit_setup
             .iter()
             .map(|placement| {
                 (
@@ -319,8 +328,10 @@ impl LoadedRuleset {
             file.catalogs.powers,
             file.catalogs.units,
             file.catalogs.territories,
+            file.catalogs.structures,
             edges,
-            setup,
+            unit_setup,
+            file.ruleset.structure_setup,
         )?;
 
         if let Some(geometry) = file.ruleset.geometry {

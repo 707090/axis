@@ -1,0 +1,14 @@
+type: object
+required: [name, cost, abilities]
+properties:
+  name:
+    type: string
+  cost:
+    type: integer
+    format: uint16
+  abilities:
+    type: array
+    items:
+      $ref: './StructureAbility.yaml'
+description: >
+  A non-combat facility placed on a territory (e.g. industrial complex).

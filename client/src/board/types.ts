@@ -10,7 +10,7 @@ export type {
   Power,
   Ruleset,
   RulesetFile,
-  SetupPlacement,
+  UnitSetupPlacement,
   Territory,
   TerritoryKind,
   TerritoryTrait,

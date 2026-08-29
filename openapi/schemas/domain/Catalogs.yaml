@@ -4,6 +4,7 @@ required:
   - powers
   - units
   - territories
+  - structures
 properties:
   alliances:
     type: array
@@ -21,5 +22,9 @@ properties:
     type: array
     items:
       $ref: './Territory.yaml'
+  structures:
+    type: array
+    items:
+      $ref: './Structure.yaml'
 description: >
-  Static catalog data: alliances, powers, unit types, and territories.
+  Static catalog data: alliances, powers, unit types, territories, and structures.

@@ -9,8 +9,8 @@ use super::stack::{
     AircraftStack, CarrierStack, GenericStack, PlacedUnitStacks, UnitStack, UnitStacks,
 };
 use crate::dto::{
-    Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryKind, TerritoryTrait, Unit,
-    UnitAbility, UnitDomain,
+    Alliance, CombatStats, HitConstraint, Power, Structure, Territory, TerritoryKind,
+    TerritoryTrait, Unit, UnitAbility, UnitDomain,
 };
 use crate::openapi_gen;
 
@@ -74,6 +74,7 @@ int_id!(AllianceId);
 int_id!(PowerId);
 int_id!(UnitId);
 int_id!(TerritoryId);
+int_id!(StructureId);
 
 #[derive(Clone, Copy, Debug)]
 pub struct AllianceDef<'a> {
@@ -219,6 +220,63 @@ impl<'a> Borrow<UnitId> for UnitDef<'a> {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub struct StructureDef<'a> {
+    pub id: StructureId,
+    pub name: &'a str,
+    pub cost: u16,
+    pub abilities: &'a [openapi_gen::StructureAbility],
+    wire: &'a Structure,
+}
+
+impl<'a> StructureDef<'a> {
+    pub fn wire(self) -> &'a Structure {
+        self.wire
+    }
+
+    fn from_wire(id: StructureId, wire: &'a Structure) -> Self {
+        Self {
+            id,
+            name: &wire.name,
+            cost: wire.cost,
+            abilities: &wire.abilities,
+            wire,
+        }
+    }
+}
+
+impl<'a> PartialEq for StructureDef<'a> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl<'a> Eq for StructureDef<'a> {}
+
+impl<'a> PartialOrd for StructureDef<'a> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<'a> Ord for StructureDef<'a> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.id.cmp(&other.id)
+    }
+}
+
+impl<'a> Hash for StructureDef<'a> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.id.hash(state);
+    }
+}
+
+impl<'a> Borrow<StructureId> for StructureDef<'a> {
+    fn borrow(&self) -> &StructureId {
+        &self.id
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct TerritoryDef<'a> {
     pub id: TerritoryId,
     pub name: &'a str,
@@ -303,6 +361,7 @@ pub struct Catalogs {
     pub powers: Vec<Power>,
     pub units: Vec<Unit>,
     pub territories: Vec<Territory>,
+    pub structures: Vec<Structure>,
 }
 
 impl Catalogs {
@@ -311,12 +370,14 @@ impl Catalogs {
         powers: Vec<Power>,
         units: Vec<Unit>,
         territories: Vec<Territory>,
+        structures: Vec<Structure>,
     ) -> Result<Self, Vec<ValidateError>> {
         let catalogs = Self {
             alliances,
             powers,
             units,
             territories,
+            structures,
         };
         catalogs.validate()?;
         Ok(catalogs)
@@ -364,8 +425,16 @@ impl Catalogs {
             self.territories.iter().map(Territory::name),
             &mut errors,
         );
+        check_unique_names(
+            CatalogKind::Structure,
+            self.structures
+                .iter()
+                .map(|structure| structure.name.as_str()),
+            &mut errors,
+        );
         errors.extend(self.reference_errors());
         errors.extend(self.cargo_profile_errors());
+        errors.extend(self.structure_ability_errors());
         if errors.is_empty() {
             Ok(())
         } else {
@@ -402,6 +471,13 @@ impl Catalogs {
             .iter()
             .enumerate()
             .map(|(index, _)| self.territory_at(TerritoryId::from_index(index)))
+    }
+
+    pub fn iter_structures(&self) -> impl Iterator<Item = StructureDef<'_>> {
+        self.structures
+            .iter()
+            .enumerate()
+            .map(|(index, _)| self.structure_at(StructureId::from_index(index)))
     }
 
     pub fn alliance(&self, id: AllianceId) -> Result<AllianceDef<'_>, ValidateError> {
@@ -464,6 +540,19 @@ impl Catalogs {
     pub fn territory_at(&self, id: TerritoryId) -> TerritoryDef<'_> {
         self.territory(id)
             .unwrap_or_else(|_| panic!("unknown territory `{id}` after validation"))
+    }
+
+    pub fn structure(&self, id: StructureId) -> Result<StructureDef<'_>, ValidateError> {
+        let structure = self
+            .structures
+            .get(id.as_usize())
+            .ok_or(ValidateError::UnknownStructure(id))?;
+        Ok(StructureDef::from_wire(id, structure))
+    }
+
+    pub fn structure_at(&self, id: StructureId) -> StructureDef<'_> {
+        self.structure(id)
+            .unwrap_or_else(|_| panic!("unknown structure `{id}` after validation"))
     }
 
     /// The next power in catalog order after `power`, wrapping to the first.
@@ -595,6 +684,42 @@ impl Catalogs {
 
     fn has_power(&self, id: PowerId) -> bool {
         self.power(id).is_ok()
+    }
+
+    fn has_structure(&self, id: StructureId) -> bool {
+        self.structure(id).is_ok()
+    }
+
+    fn structure_ability_errors(&self) -> Vec<ValidateError> {
+        let mut errors = Vec::new();
+        for (index, structure) in self.structures.iter().enumerate() {
+            let structure_id = StructureId::from_index(index);
+            let mut mobilize = 0u8;
+            let mut bombing_target = 0u8;
+            for ability in &structure.abilities {
+                match ability {
+                    openapi_gen::StructureAbility::StructureAbilityMobilize(_) => {
+                        mobilize += 1;
+                    }
+                    openapi_gen::StructureAbility::StructureAbilityBombingTarget(_) => {
+                        bombing_target += 1;
+                    }
+                }
+            }
+            if mobilize > 1 {
+                errors.push(ValidateError::DuplicateStructureAbility {
+                    structure: structure_id,
+                    ability: "Mobilize",
+                });
+            }
+            if bombing_target > 1 {
+                errors.push(ValidateError::DuplicateStructureAbility {
+                    structure: structure_id,
+                    ability: "BombingTarget",
+                });
+            }
+        }
+        errors
     }
 
     fn cargo_profile_errors(&self) -> Vec<ValidateError> {

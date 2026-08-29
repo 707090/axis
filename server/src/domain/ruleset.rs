@@ -3,7 +3,7 @@ use std::fmt;
 
 use super::board::BoardTopology;
 use super::catalog::Catalogs;
-use super::catalog::{AllianceId, PowerId, TerritoryId, UnitId};
+use super::catalog::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
 use crate::dto::{TerritoryKind, UnitDomain};
 use crate::openapi_gen;
 
@@ -13,6 +13,7 @@ pub enum CatalogKind {
     Power,
     Unit,
     Territory,
+    Structure,
 }
 
 impl fmt::Display for CatalogKind {
@@ -22,6 +23,7 @@ impl fmt::Display for CatalogKind {
             CatalogKind::Power => "power",
             CatalogKind::Unit => "unit",
             CatalogKind::Territory => "territory",
+            CatalogKind::Structure => "structure",
         };
         f.write_str(label)
     }
@@ -48,6 +50,17 @@ pub enum ValidateError {
     UnknownTerritory(TerritoryId),
     UnknownPower(PowerId),
     UnknownUnit(UnitId),
+    UnknownStructure(StructureId),
+    DuplicateStructureSetup {
+        territory: TerritoryId,
+    },
+    DuplicateStructureAbility {
+        structure: StructureId,
+        ability: &'static str,
+    },
+    StructureSetupUncontrolledTerritory {
+        territory: TerritoryId,
+    },
     SelfAdjacency(TerritoryId),
     DuplicateConnection {
         a: TerritoryId,
@@ -142,6 +155,22 @@ impl fmt::Display for ValidateError {
             }
             ValidateError::UnknownPower(id) => write!(f, "unknown power `{id}`"),
             ValidateError::UnknownUnit(id) => write!(f, "unknown unit type `{id}`"),
+            ValidateError::UnknownStructure(id) => write!(f, "unknown structure `{id}`"),
+            ValidateError::DuplicateStructureSetup { territory } => {
+                write!(f, "duplicate structure setup in territory `{territory}`")
+            }
+            ValidateError::DuplicateStructureAbility { structure, ability } => {
+                write!(
+                    f,
+                    "structure `{structure}` has duplicate `{ability}` ability"
+                )
+            }
+            ValidateError::StructureSetupUncontrolledTerritory { territory } => {
+                write!(
+                    f,
+                    "structure setup in `{territory}` has no starting controller"
+                )
+            }
             ValidateError::SelfAdjacency(id) => {
                 write!(f, "territory `{id}` cannot be adjacent to itself")
             }
@@ -248,7 +277,8 @@ impl std::error::Error for ValidateError {}
 pub struct Ruleset {
     pub name: String,
     pub board: BoardTopology,
-    pub setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+    pub unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+    pub structure_setup: Vec<openapi_gen::StructureSetupPlacement>,
     pub geometry: Option<openapi_gen::BoardGeometry>,
 }
 
@@ -283,7 +313,7 @@ impl Ruleset {
     fn reference_errors(&self, catalogs: &Catalogs) -> Vec<ValidateError> {
         let mut errors = Vec::new();
 
-        for (territory_id, stacks) in &self.setup {
+        for (territory_id, stacks) in &self.unit_setup {
             collect_mergible_setup_errors(*territory_id, stacks, catalogs, &mut errors);
             for stack in stacks.iter() {
                 if crate::api_convert::wire_stack_count(stack) == 0 {
@@ -313,6 +343,34 @@ impl Ruleset {
                         kind: territory.kind,
                     });
                 }
+            }
+        }
+
+        let mut structure_territories = BTreeMap::new();
+        for placement in &self.structure_setup {
+            let territory = TerritoryId::new(placement.territory);
+            let structure = StructureId::new(placement.structure);
+
+            if structure_territories.insert(territory, structure).is_some() {
+                errors.push(ValidateError::DuplicateStructureSetup { territory });
+            }
+            if catalogs.structure(structure).is_err() {
+                errors.push(ValidateError::UnknownStructure(structure));
+            }
+            let Ok(territory_def) = catalogs.territory(territory) else {
+                errors.push(ValidateError::UnknownTerritory(territory));
+                continue;
+            };
+            if territory_def.kind != TerritoryKind::Land {
+                errors.push(ValidateError::DomainMismatch {
+                    unit: UnitId::new(0),
+                    domain: UnitDomain::Land,
+                    territory,
+                    kind: territory_def.kind,
+                });
+            }
+            if territory_def.original_owner.is_none() {
+                errors.push(ValidateError::StructureSetupUncontrolledTerritory { territory });
             }
         }
 
@@ -415,6 +473,9 @@ mod tests {
     fn example_tiny_json_roundtrip() {
         let loaded = LoadedRuleset::example_tiny();
         let json = loaded.to_json_pretty().expect("serialize");
+        assert!(json.contains("\"structures\""));
+        assert!(json.contains("\"unit_setup\""));
+        assert!(json.contains("\"structure_setup\""));
         let roundtrip = LoadedRuleset::from_json(&json).expect("deserialize");
         assert_eq!(roundtrip, loaded);
     }
@@ -428,6 +489,9 @@ mod tests {
         assert_eq!(loaded.catalogs.powers.len(), 5);
         assert_eq!(loaded.catalogs.units.len(), 12);
         assert_eq!(loaded.catalogs.territories.len(), 161);
+        assert_eq!(loaded.catalogs.structures.len(), 1);
+        assert_eq!(loaded.catalogs.structures[0].name, "Industrial Complex");
+        assert_eq!(loaded.ruleset.structure_setup.len(), 5);
         assert_eq!(loaded.catalogs.powers[0].name, "Soviet Union");
         assert_eq!(loaded.catalogs.powers[0].starting_ipc, 24);
         assert!(
@@ -453,8 +517,10 @@ mod tests {
             vec![],
             vec![],
             vec![],
+            vec![],
             Vec::<(u16, u16)>::new(),
             Vec::<(u16, openapi_gen::UnitStack)>::new(),
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .unwrap_err();
         assert!(
@@ -472,8 +538,10 @@ mod tests {
             vec![Power::new("Red", 9u16, 0)],
             vec![infantry()],
             vec![Territory::land("Home", 1, RED)],
+            vec![],
             Vec::<(u16, u16)>::new(),
             Vec::<(u16, openapi_gen::UnitStack)>::new(),
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .unwrap_err();
         assert!(
@@ -491,8 +559,10 @@ mod tests {
             vec![Power::new("Red", AXIS, 0)],
             vec![infantry()],
             vec![Territory::land("Home", 1, RED)],
+            vec![],
             vec![(HOME, HOME), (HOME, 9u16)],
             Vec::<(u16, openapi_gen::UnitStack)>::new(),
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .unwrap_err();
         assert!(
@@ -518,8 +588,10 @@ mod tests {
                 Territory::land("Home", 1, RED),
                 Territory::sea("Sea Zone 1"),
             ],
+            vec![],
             Vec::<(u16, u16)>::new(),
             vec![(SEA, crate::api_convert::wire_stack_new(RED, INFANTRY, 1))],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .unwrap_err();
         assert!(
@@ -537,8 +609,10 @@ mod tests {
             vec![Power::new("Red", AXIS, 0)],
             vec![transport()],
             vec![Territory::land("Home", 1, RED)],
+            vec![],
             Vec::<(u16, u16)>::new(),
             vec![(HOME, crate::api_convert::wire_stack_new(RED, TRANSPORT, 1))],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .unwrap_err();
         assert!(
@@ -559,11 +633,13 @@ mod tests {
                 Territory::land("Home", 1, RED),
                 Territory::sea("Sea Zone 1"),
             ],
+            vec![],
             vec![(HOME, SEA)],
             vec![
                 (HOME, crate::api_convert::wire_stack_new(RED, FIGHTER, 1)),
                 (SEA, crate::api_convert::wire_stack_new(RED, FIGHTER, 1)),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("air units may start on land or sea");
         loaded.validate().unwrap();
@@ -577,8 +653,10 @@ mod tests {
             vec![Power::new("Red", AXIS, 0), Power::new("Red", AXIS, 0)],
             vec![infantry()],
             vec![Territory::land("Home", 1, RED)],
+            vec![],
             Vec::<(u16, u16)>::new(),
             Vec::<(u16, openapi_gen::UnitStack)>::new(),
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .unwrap_err();
         assert!(
@@ -596,8 +674,10 @@ mod tests {
             vec![Power::new("Red", AXIS, 0)],
             vec![infantry()],
             vec![Territory::land("A", 1, RED), Territory::land("B", 1, RED)],
+            vec![],
             vec![(0u16, 1u16), (1u16, 0u16)],
             Vec::<(u16, openapi_gen::UnitStack)>::new(),
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .unwrap_err();
         assert!(
@@ -615,12 +695,14 @@ mod tests {
             vec![Power::new("Red", AXIS, 0)],
             vec![infantry()],
             vec![Territory::land("Home", 1, RED)],
+            vec![],
             Vec::<(u16, u16)>::new(),
             vec![
                 (HOME, crate::api_convert::wire_stack_new(9u16, INFANTRY, 1)),
                 (HOME, crate::api_convert::wire_stack_new(RED, 9u16, 1)),
                 (9u16, crate::api_convert::wire_stack_new(RED, INFANTRY, 1)),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .unwrap_err();
         assert!(
@@ -648,11 +730,13 @@ mod tests {
             vec![Power::new("Red", AXIS, 0)],
             vec![infantry()],
             vec![Territory::land("Home", 1, RED)],
+            vec![],
             Vec::<(u16, u16)>::new(),
             vec![
                 (HOME, crate::api_convert::wire_stack_new(RED, INFANTRY, 2)),
                 (HOME, crate::api_convert::wire_stack_new(RED, INFANTRY, 3)),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .unwrap_err();
         assert!(
@@ -670,6 +754,7 @@ mod tests {
             vec![Power::new("Red", AXIS, 0)],
             vec![transport()],
             vec![Territory::sea("Ocean")],
+            vec![],
             Vec::<(u16, u16)>::new(),
             vec![
                 (
@@ -681,8 +766,36 @@ mod tests {
                     crate::api_convert::wire_stack_carrier(RED, TRANSPORT, Vec::new()),
                 ),
             ],
+            Vec::<openapi_gen::StructureSetupPlacement>::new(),
         )
         .expect("carriers are not mergible");
         loaded.validate().unwrap();
+    }
+
+    #[test]
+    fn game_state_seeds_structure_placements_from_setup() {
+        use crate::domain::state::GameState;
+
+        let loaded = LoadedRuleset::example_tiny();
+        let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset);
+        assert!(state.structures.iter().next().is_none());
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
+        let loaded = LoadedRuleset::from_json_path(&path).expect("load aa_1942");
+        let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset);
+        assert_eq!(state.structures.iter().count(), 5);
+        let russia = loaded
+            .catalogs
+            .iter_territories()
+            .find(|t| t.name == "Russia")
+            .expect("Russia");
+        let placement = state.structure_at(russia.id).expect("IC on Russia");
+        assert_eq!(placement.structure.name, "Industrial Complex");
+        assert_eq!(
+            state.owner(russia.id).unwrap().id.get(),
+            0,
+            "structure controller follows territory control"
+        );
+        assert_eq!(placement.damage, 0);
     }
 }

@@ -1,0 +1,11 @@
+type: object
+required: [structure, damage]
+properties:
+  structure:
+    $ref: './StructureId.yaml'
+  damage:
+    type: integer
+    format: uint16
+description: >
+  A structure on a territory at runtime. Territory is implied by the map key;
+  the controller is whoever currently controls that territory.

@@ -1,0 +1,9 @@
+type: object
+required: [ability, max_damage]
+additionalProperties: false
+properties:
+  ability:
+    type: string
+    enum: [BombingTarget]
+  max_damage:
+    $ref: './StructureCap.yaml'

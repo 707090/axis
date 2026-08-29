@@ -112,3 +112,18 @@ pub fn empty_noncombat_move() -> openapi_gen::PhaseAction {
 pub fn empty_mobilization() -> openapi_gen::PhaseAction {
     mobilization(BTreeMap::new())
 }
+
+/// 1942 Second Edition industrial complex for test catalogs.
+pub fn industrial_complex() -> openapi_gen::Structure {
+    use crate::dto::{Structure, ability_bombing_target, ability_mobilize};
+    use crate::openapi_gen::StructureCap;
+
+    Structure::new(
+        "Industrial Complex",
+        15,
+        [
+            ability_mobilize(StructureCap::TerritoryIpc),
+            ability_bombing_target(StructureCap::DoubleTerritoryIpc),
+        ],
+    )
+}

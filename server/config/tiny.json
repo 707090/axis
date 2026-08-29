@@ -97,7 +97,8 @@
           "name": "Narrow Sea"
         }
       }
-    ]
+    ],
+    "structures": []
   },
   "ruleset": {
     "name": "tiny",
@@ -113,7 +114,7 @@
         ]
       ]
     },
-    "setup": [
+    "unit_setup": [
       {
         "territory": 0,
         "stack": {
@@ -150,6 +151,7 @@
           "count": 1
         }
       }
-    ]
+    ],
+    "structure_setup": []
   }
 }

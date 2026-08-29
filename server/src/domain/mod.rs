@@ -7,6 +7,7 @@ pub mod ruleset;
 pub mod session;
 pub mod stack;
 pub mod state;
+pub mod structure;
 
 pub use board::BoardTopology;
 pub use cargo::{
@@ -14,8 +15,8 @@ pub use cargo::{
     unit_matches_filter, validate_cargo_profile, wire_cargo_matches,
 };
 pub use catalog::{
-    AllianceDef, AllianceId, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef,
-    UnitId,
+    AllianceDef, AllianceId, Catalogs, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef,
+    TerritoryId, UnitDef, UnitId,
 };
 pub use combat::{ActiveBattle, BattleSide, CombatHits};
 pub use loaded::{LoadedRuleset, RulesetLoadError};
@@ -26,3 +27,4 @@ pub use stack::{
     UnitStack, UnitStacks,
 };
 pub use state::GameState;
+pub use structure::{PlacedStructures, StructurePlacement};
