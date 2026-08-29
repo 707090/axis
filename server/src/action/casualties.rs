@@ -1,13 +1,41 @@
 use crate::domain::catalog::PowerDef;
 use crate::domain::combat::{
-    BattleSide, CombatHits, aaa_can_fire, roll_aaa as combat_roll_aaa, roll_side,
-    validate_attacker_casualties, validate_defender_casualties,
+    BattleSide, CombatHits, aaa_can_fire, eligible_casualties, roll_aaa as combat_roll_aaa,
+    roll_side, validate_attacker_casualties, validate_defender_casualties,
 };
-use crate::domain::stack::{UnitStack, with_ability};
+use crate::domain::stack::{UnitStack, UnitStacks, with_ability};
 use crate::domain::state::GameState;
 use crate::dto::UnitAbilityTag;
 
 use super::error::NextPhaseError;
+
+/// Last-casualty units may not be removed while other eligible units remain.
+fn validate_last_casualties_last<'a>(
+    eligible: &[UnitStack<'a>],
+    casualties: &[UnitStack<'a>],
+) -> Result<(), NextPhaseError> {
+    if !casualties
+        .iter()
+        .any(|stack| stack.unit.has_ability(UnitAbilityTag::LastCasualty))
+    {
+        return Ok(());
+    }
+
+    let mut remaining = UnitStacks::from_vec(eligible.to_vec());
+    for stack in casualties {
+        remaining
+            .take_unit(stack)
+            .map_err(|_| NextPhaseError::BadCasualties)?;
+    }
+
+    if remaining
+        .iter()
+        .any(|stack| !stack.unit.has_ability(UnitAbilityTag::LastCasualty))
+    {
+        return Err(NextPhaseError::TransportBeforeWarship);
+    }
+    Ok(())
+}
 
 /// Validate attacker-side casualties against the given hits (AAA, attacker first-strike, decision).
 pub fn validate_attacker(
@@ -16,7 +44,12 @@ pub fn validate_attacker(
     hits: &CombatHits,
     casualties: &[UnitStack<'_>],
 ) -> Result<(), NextPhaseError> {
-    validate_attacker_casualties(stacks, current_power, hits, casualties)
+    validate_attacker_casualties(stacks, current_power, hits, casualties)?;
+    let eligible: Vec<_> = eligible_casualties(stacks, current_power, BattleSide::Attacker)
+        .iter()
+        .cloned()
+        .collect();
+    validate_last_casualties_last(&eligible, casualties)
 }
 
 /// Validate defender-side casualties against the given hits (defender first-strike, general).
@@ -26,7 +59,12 @@ pub fn validate_defender(
     hits: &CombatHits,
     casualties: &[UnitStack<'_>],
 ) -> Result<(), NextPhaseError> {
-    validate_defender_casualties(stacks, current_power, hits, casualties)
+    validate_defender_casualties(stacks, current_power, hits, casualties)?;
+    let eligible: Vec<_> = eligible_casualties(stacks, current_power, BattleSide::Defender)
+        .iter()
+        .cloned()
+        .collect();
+    validate_last_casualties_last(&eligible, casualties)
 }
 
 /// Remove validated casualties and clear the corresponding hit bucket.

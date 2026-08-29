@@ -207,7 +207,9 @@ impl LoadedRuleset {
 
     /// Tiny fictional board for examples and tests — not an official map.
     pub fn example_tiny() -> Self {
-        use crate::dto::{CombatStats, HitConstraint, TerritoryTrait, UnitAbility, UnitDomain};
+        use crate::dto::{
+            CombatStats, HitConstraint, TerritoryTrait, UnitAbility, UnitAbilityTag, UnitDomain,
+        };
         use crate::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
 
         const AXIS: u16 = 0;
@@ -248,28 +250,31 @@ impl LoadedRuleset {
                     UnitDomain::Sea,
                     CombatStats::new(0, 0, 2, 7),
                     HitConstraint::Any,
-                    [UnitAbility::cargo([CargoLayout {
-                        slots: vec![
-                            CargoSlot {
-                                min: 0,
-                                max: 1,
-                                filter: CargoUnitFilter::CargoUnitFilterInclude(
-                                    CargoUnitFilterInclude {
-                                        include: vec![INFANTRY],
-                                    },
-                                ),
-                            },
-                            CargoSlot {
-                                min: 0,
-                                max: 1,
-                                filter: CargoUnitFilter::CargoUnitFilterInclude(
-                                    CargoUnitFilterInclude {
-                                        include: vec![INFANTRY],
-                                    },
-                                ),
-                            },
-                        ],
-                    }])],
+                    [
+                        UnitAbility::named(UnitAbilityTag::LastCasualty),
+                        UnitAbility::cargo([CargoLayout {
+                            slots: vec![
+                                CargoSlot {
+                                    min: 0,
+                                    max: 1,
+                                    filter: CargoUnitFilter::CargoUnitFilterInclude(
+                                        CargoUnitFilterInclude {
+                                            include: vec![INFANTRY],
+                                        },
+                                    ),
+                                },
+                                CargoSlot {
+                                    min: 0,
+                                    max: 1,
+                                    filter: CargoUnitFilter::CargoUnitFilterInclude(
+                                        CargoUnitFilterInclude {
+                                            include: vec![INFANTRY],
+                                        },
+                                    ),
+                                },
+                            ],
+                        }]),
+                    ],
                 ),
             ],
             vec![

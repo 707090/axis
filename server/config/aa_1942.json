@@ -123,6 +123,7 @@
         },
         "hit_constraint": "Any",
         "abilities": [
+          "LastCasualty",
           {
             "ability": "Cargo",
             "layouts": [

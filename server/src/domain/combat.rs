@@ -192,7 +192,7 @@ fn expand_attacker_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<UnitDef<'
         .collect()
 }
 
-fn eligible_casualties<'a>(
+pub(crate) fn eligible_casualties<'a>(
     stacks: &[UnitStack<'a>],
     attacker: PowerDef<'a>,
     side: BattleSide,
@@ -212,7 +212,11 @@ pub fn validate_defender_casualties<'a>(
         return Err(NextPhaseError::BadCasualties);
     }
 
-    let mut eligible = eligible_casualties(stacks, attacker, BattleSide::Defender);
+    let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Defender)
+        .iter()
+        .cloned()
+        .collect();
+    let mut eligible = UnitStacks::from_vec(eligible_stacks.clone());
     for stack in casualties {
         if from_power(attacker)(stack) || stack.power.alliance == attacker.alliance {
             return Err(NextPhaseError::BadCasualties);
@@ -236,7 +240,11 @@ pub fn validate_attacker_casualties<'a>(
         return Err(NextPhaseError::BadCasualties);
     }
 
-    let mut eligible = eligible_casualties(stacks, attacker, BattleSide::Attacker);
+    let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Attacker)
+        .iter()
+        .cloned()
+        .collect();
+    let mut eligible = UnitStacks::from_vec(eligible_stacks.clone());
     for stack in casualties {
         eligible
             .take_unit(stack)
@@ -306,4 +314,235 @@ fn assign_hits_to_attacker_slots(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::action::casualties::{validate_attacker, validate_defender};
+    use crate::domain::catalog::{PowerId, UnitId};
+    use crate::domain::loaded::LoadedRuleset;
+    use crate::dto::{Alliance, CombatStats, Power, Territory, Unit, UnitAbility, UnitAbilityTag};
+    use crate::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
+
+    const AXIS: u16 = 0;
+    const ALLIES: u16 = 1;
+    const RED: u16 = 0;
+    const BLUE: u16 = 1;
+    const DESTROYER: u16 = 0;
+    const TRANSPORT: u16 = 1;
+    const NAV_TRANSPORT: u16 = 0;
+    const NAV_CARRIER: u16 = 1;
+
+    fn transport_unit() -> Unit {
+        Unit::new(
+            "Transport",
+            UnitDomain::Sea,
+            CombatStats::new(0, 0, 2, 7),
+            HitConstraint::Any,
+            [
+                UnitAbility::named(UnitAbilityTag::LastCasualty),
+                UnitAbility::cargo([CargoLayout {
+                    slots: vec![CargoSlot {
+                        min: 0,
+                        max: 2,
+                        filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude {
+                            include: vec![0],
+                        }),
+                    }],
+                }]),
+            ],
+        )
+    }
+
+    fn destroyer_unit() -> Unit {
+        Unit::new(
+            "Destroyer",
+            UnitDomain::Sea,
+            CombatStats::new(2, 2, 2, 8),
+            HitConstraint::Any,
+            [UnitAbility::named(UnitAbilityTag::AntiSubmarine)],
+        )
+    }
+
+    fn carrier_unit() -> Unit {
+        Unit::new(
+            "Carrier",
+            UnitDomain::Sea,
+            CombatStats::new(1, 2, 2, 14),
+            HitConstraint::Any,
+            [UnitAbility::cargo([CargoLayout {
+                slots: vec![CargoSlot {
+                    min: 0,
+                    max: 2,
+                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude {
+                        include: vec![2],
+                    }),
+                }],
+            }])],
+        )
+    }
+
+    fn fighter_unit() -> Unit {
+        Unit::new(
+            "Fighter",
+            UnitDomain::Air,
+            CombatStats::new(3, 4, 4, 10),
+            HitConstraint::NonSubmersible,
+            [],
+        )
+    }
+
+    fn sea_battle_loaded() -> LoadedRuleset {
+        LoadedRuleset::from_parts(
+            "sea",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![destroyer_unit(), transport_unit()],
+            vec![Territory::sea("Sea Zone")],
+            vec![],
+            Vec::<(u16, u16)>::new(),
+            Vec::<(u16, crate::openapi_gen::UnitStack)>::new(),
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("sea battle ruleset")
+    }
+
+    fn mixed_sea_stacks(
+        loaded: &LoadedRuleset,
+        red_destroyers: u16,
+        red_transports: u16,
+        blue_destroyers: u16,
+        blue_transports: u16,
+    ) -> Vec<UnitStack<'_>> {
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        let transport = catalogs.unit_at(UnitId::new(TRANSPORT));
+        let mut stacks = Vec::new();
+        if red_destroyers > 0 {
+            stacks.push(UnitStack::new(red, destroyer, red_destroyers));
+        }
+        if red_transports > 0 {
+            stacks.push(UnitStack::new(red, transport, red_transports));
+        }
+        if blue_destroyers > 0 {
+            stacks.push(UnitStack::new(blue, destroyer, blue_destroyers));
+        }
+        if blue_transports > 0 {
+            stacks.push(UnitStack::new(blue, transport, blue_transports));
+        }
+        stacks
+    }
+
+    fn hits_any(count: u16) -> CombatHits {
+        let mut hits = CombatHits::default();
+        add_hits(&mut hits, HitConstraint::Any, count);
+        hits
+    }
+
+    #[test]
+    fn last_casualty_excludes_carriers() {
+        let loaded = LoadedRuleset::from_parts(
+            "naval",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 20)],
+            vec![transport_unit(), carrier_unit(), fighter_unit()],
+            vec![Territory::sea("Sea Zone")],
+            vec![],
+            Vec::<(u16, u16)>::new(),
+            Vec::<(u16, crate::openapi_gen::UnitStack)>::new(),
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("naval catalog");
+        assert!(
+            loaded
+                .catalogs
+                .unit_at(UnitId::new(NAV_TRANSPORT))
+                .has_ability(UnitAbilityTag::LastCasualty)
+        );
+        assert!(
+            !loaded
+                .catalogs
+                .unit_at(UnitId::new(NAV_CARRIER))
+                .has_ability(UnitAbilityTag::LastCasualty)
+        );
+    }
+
+    #[test]
+    fn rejects_transport_casualty_while_warship_remains() {
+        let loaded = sea_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let stacks = mixed_sea_stacks(&loaded, 1, 0, 1, 1);
+        let attacker = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let transport = loaded.catalogs.unit_at(UnitId::new(TRANSPORT));
+        let casualties = vec![UnitStack::new(blue, transport, 1)];
+
+        let err = validate_defender(&stacks, attacker, &hits_any(1), &casualties).unwrap_err();
+        assert_eq!(err, NextPhaseError::TransportBeforeWarship);
+    }
+
+    #[test]
+    fn accepts_warship_casualty_before_transport() {
+        let loaded = sea_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let stacks = mixed_sea_stacks(&loaded, 1, 0, 1, 1);
+        let attacker = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let destroyer = loaded.catalogs.unit_at(UnitId::new(DESTROYER));
+        let casualties = vec![UnitStack::new(blue, destroyer, 1)];
+
+        validate_defender(&stacks, attacker, &hits_any(1), &casualties).unwrap();
+    }
+
+    #[test]
+    fn accepts_transport_after_all_warships_lost() {
+        let loaded = sea_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let stacks = mixed_sea_stacks(&loaded, 1, 0, 1, 1);
+        let attacker = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let destroyer = loaded.catalogs.unit_at(UnitId::new(DESTROYER));
+        let transport = loaded.catalogs.unit_at(UnitId::new(TRANSPORT));
+        let casualties = vec![
+            UnitStack::new(blue, destroyer, 1),
+            UnitStack::new(blue, transport, 1),
+        ];
+
+        validate_defender(&stacks, attacker, &hits_any(2), &casualties).unwrap();
+    }
+
+    #[test]
+    fn rejects_mixed_casualties_when_warship_still_available() {
+        let loaded = sea_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let stacks = mixed_sea_stacks(&loaded, 1, 0, 2, 1);
+        let attacker = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let destroyer = loaded.catalogs.unit_at(UnitId::new(DESTROYER));
+        let transport = loaded.catalogs.unit_at(UnitId::new(TRANSPORT));
+        let casualties = vec![
+            UnitStack::new(blue, destroyer, 1),
+            UnitStack::new(blue, transport, 1),
+        ];
+
+        let err = validate_defender(&stacks, attacker, &hits_any(2), &casualties).unwrap_err();
+        assert_eq!(err, NextPhaseError::TransportBeforeWarship);
+    }
+
+    #[test]
+    fn applies_transport_last_to_attacker_casualties() {
+        let loaded = sea_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let stacks = mixed_sea_stacks(&loaded, 1, 1, 1, 0);
+        let attacker = catalogs.power_at(PowerId::new(RED));
+        let red = catalogs.power_at(PowerId::new(RED));
+        let transport = loaded.catalogs.unit_at(UnitId::new(TRANSPORT));
+        let casualties = vec![UnitStack::new(red, transport, 1)];
+
+        let err = validate_attacker(&stacks, attacker, &hits_any(1), &casualties).unwrap_err();
+        assert_eq!(err, NextPhaseError::TransportBeforeWarship);
+    }
 }

@@ -930,15 +930,18 @@ mod tests {
             UnitDomain::Sea,
             CombatStats::new(0, 0, 2, 7),
             HitConstraint::Any,
-            [UnitAbility::cargo(vec![CargoLayout {
-                slots: vec![CargoSlot {
-                    min: 0,
-                    max: 2,
-                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude {
-                        include: vec![INFANTRY],
-                    }),
-                }],
-            }])],
+            [
+                UnitAbility::named(UnitAbilityTag::LastCasualty),
+                UnitAbility::cargo(vec![CargoLayout {
+                    slots: vec![CargoSlot {
+                        min: 0,
+                        max: 2,
+                        filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude {
+                            include: vec![INFANTRY],
+                        }),
+                    }],
+                }]),
+            ],
         )
     }
 
