@@ -1,0 +1,12 @@
+type: object
+required: [ability, layouts]
+additionalProperties: false
+properties:
+  ability:
+    type: string
+    enum: [Cargo]
+  layouts:
+    type: array
+    minItems: 1
+    items:
+      $ref: './CargoLayout.yaml'

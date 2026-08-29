@@ -1,7 +1,6 @@
 oneOf:
   - $ref: './UnitAbilityName.yaml'
-  - $ref: './UnitAbilityTransport.yaml'
-  - $ref: './UnitAbilityCarrier.yaml'
+  - $ref: './UnitAbilityCargo.yaml'
 description: >
-  Marker abilities are bare strings (e.g. "FirstStrike"). Parameterized abilities
-  are objects with ability and capacity (e.g. {"ability":"Transport","capacity":2}).
+  Marker abilities are bare strings (e.g. "FirstStrike"). Parameterized cargo
+  uses {"ability":"Cargo","layouts":[...]}.

@@ -1,0 +1,9 @@
+type: object
+required: [slots]
+additionalProperties: false
+properties:
+  slots:
+    type: array
+    minItems: 1
+    items:
+      $ref: './CargoSlot.yaml'

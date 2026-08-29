@@ -22,7 +22,8 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub defense: i64,", "pub defense: u16,"),
     ("pub movement: i64,", "pub movement: u16,"),
     ("pub cost: i64,", "pub cost: u16,"),
-    ("pub capacity: i64,", "pub capacity: u16,"),
+    ("pub min: i64,", "pub min: u16,"),
+    ("pub max: i64,", "pub max: u16,"),
     (
         "std::collections::BTreeMap<String, i64>",
         "std::collections::BTreeMap<String, u16>",
@@ -120,7 +121,8 @@ pub ipc: Vec<i64>,
     pub defense: i64,
     pub movement: i64,
     pub cost: i64,
-    pub capacity: i64,
+    pub min: i64,
+    pub max: i64,
     pub additional_properties: std::collections::BTreeMap<String, i64>,
 "#;
         let out = apply_patch(input);
@@ -132,7 +134,8 @@ pub ipc: Vec<i64>,
         assert!(out.contains("pub starting_ipc: u16,"));
         assert!(out.contains("pub ipc_value: u16,"));
         assert!(out.contains("pub attack: u16,"));
-        assert!(out.contains("pub capacity: u16,"));
+        assert!(out.contains("pub min: u16,"));
+        assert!(out.contains("pub max: u16,"));
         assert!(out.contains("pub history_len: i64,"));
         assert!(out.contains("pub rng_seed: i64,"));
         assert!(out.contains("pub ipc: Vec<u16>,"));

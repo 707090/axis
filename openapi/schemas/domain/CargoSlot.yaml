@@ -1,0 +1,12 @@
+type: object
+required: [min, max, filter]
+additionalProperties: false
+properties:
+  min:
+    type: integer
+    format: uint16
+  max:
+    type: integer
+    format: uint16
+  filter:
+    $ref: './CargoUnitFilter.yaml'

@@ -1,0 +1,6 @@
+oneOf:
+  - $ref: './CargoUnitFilterInclude.yaml'
+  - $ref: './CargoUnitFilterExclude.yaml'
+description: >
+  Mutually exclusive filter: Include (allow-list) or Exclude (deny-list).
+  Empty Include matches nothing; empty Exclude matches all units.

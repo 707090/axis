@@ -1,0 +1,8 @@
+type: object
+required: [Include]
+additionalProperties: false
+properties:
+  Include:
+    type: array
+    items:
+      $ref: './UnitId.yaml'
