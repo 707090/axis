@@ -4522,19 +4522,35 @@
     ],
     "structure_setup": [
       {
+        "territory": 81,
+        "structure": 0
+      },
+      {
+        "territory": 90,
+        "structure": 0
+      },
+      {
+        "territory": 101,
+        "structure": 0
+      },
+      {
+        "territory": 109,
+        "structure": 0
+      },
+      {
+        "territory": 111,
+        "structure": 0
+      },
+      {
+        "territory": 112,
+        "structure": 0
+      },
+      {
         "territory": 135,
         "structure": 0
       },
       {
-        "territory": 127,
-        "structure": 0
-      },
-      {
         "territory": 150,
-        "structure": 0
-      },
-      {
-        "territory": 132,
         "structure": 0
       },
       {
