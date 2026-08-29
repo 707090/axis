@@ -632,6 +632,7 @@ pub enum MoveAction<'a> {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnitMove<'a> {
+    pub origin: TerritoryDef<'a>,
     path: Vec<MoveAction<'a>>,
     pub stack: UnitStack<'a>,
 }
@@ -646,11 +647,16 @@ impl<'a> UnitMove<'a> {
     }
 
     pub(crate) fn new(
+        origin: TerritoryDef<'a>,
         path: Vec<MoveAction<'a>>,
         stack: UnitStack<'a>,
     ) -> Result<Self, MovementError> {
         Self::validate_path_len(path.len())?;
-        Ok(Self { path, stack })
+        Ok(Self {
+            origin,
+            path,
+            stack,
+        })
     }
 
     pub fn path(&self) -> &[MoveAction<'a>] {
@@ -665,20 +671,7 @@ impl<'a> UnitMove<'a> {
     }
 
     pub fn hops(&self) -> u16 {
-        let count = self.travel_steps().count();
-        if count <= 1 {
-            count as u16
-        } else {
-            (count - 1) as u16
-        }
-    }
-
-    /// First `Travel` territory when the path opens with travel; otherwise resolved at apply time.
-    pub fn origin(&self) -> Option<TerritoryDef<'a>> {
-        match self.path.first()? {
-            MoveAction::Travel(territory) => Some(*territory),
-            _ => None,
-        }
+        self.travel_steps().count() as u16
     }
 
     pub fn destination(&self) -> Option<TerritoryDef<'a>> {
@@ -711,9 +704,7 @@ mod tests {
     use super::super::catalog::{PowerId, TerritoryId, UnitId};
     use super::*;
     use crate::action::error::MovementError;
-    use crate::domain::api::convert::{
-        self, wire_move_new, wire_move_with_actions, wire_stack_new,
-    };
+    use crate::domain::api::convert::{self, wire_move_with_actions, wire_stack_new, wire_travel};
     use crate::domain::loaded::LoadedRuleset;
 
     #[test]
@@ -786,7 +777,7 @@ mod tests {
     #[test]
     fn resolve_rejects_empty_path() {
         let loaded = LoadedRuleset::example_tiny();
-        let mv = wire_move_with_actions([], wire_stack_new(0u16, 0u16, 1));
+        let mv = wire_move_with_actions(0u16, [], wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
         assert_eq!(
             err,
@@ -797,8 +788,10 @@ mod tests {
     #[test]
     fn resolve_rejects_overlong_path() {
         let loaded = LoadedRuleset::example_tiny();
-        let path = vec![TerritoryId::new(0); MAX_UNIT_MOVE_PATH_LEN + 1];
-        let mv = wire_move_new(path, wire_stack_new(0u16, 0u16, 1));
+        let path = (0..=MAX_UNIT_MOVE_PATH_LEN)
+            .map(|_| wire_travel(TerritoryId::new(0)))
+            .collect::<Vec<_>>();
+        let mv = wire_move_with_actions(0u16, path, wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
         assert_eq!(
             err,

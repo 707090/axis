@@ -369,25 +369,36 @@ pub fn wire_unload(territory: impl Into<TerritoryId>) -> openapi_gen::MoveAction
 }
 
 pub fn wire_travel_path(
+    origin: impl Into<TerritoryId>,
+    destinations: impl IntoIterator<Item = impl Into<TerritoryId>>,
+    stack: openapi_gen::UnitStack,
+) -> openapi_gen::UnitMove {
+    wire_move_with_actions(
+        origin,
+        destinations.into_iter().map(|t| wire_travel(t)),
+        stack,
+    )
+}
+
+/// Build a move: first territory id is `origin`, remaining ids are consecutive `Travel` steps.
+pub fn wire_move_new(
     territories: impl IntoIterator<Item = impl Into<TerritoryId>>,
     stack: openapi_gen::UnitStack,
 ) -> openapi_gen::UnitMove {
-    wire_move_with_actions(territories.into_iter().map(wire_travel), stack)
-}
-
-/// Build a move from territory ids as consecutive [`Travel`](openapi_gen::MoveAction) steps.
-pub fn wire_move_new(
-    path: impl IntoIterator<Item = impl Into<TerritoryId>>,
-    stack: openapi_gen::UnitStack,
-) -> openapi_gen::UnitMove {
-    wire_travel_path(path, stack)
+    let mut iter = territories.into_iter().map(Into::into);
+    let origin = iter
+        .next()
+        .expect("unit move requires at least an origin territory");
+    wire_travel_path(origin, iter, stack)
 }
 
 pub fn wire_move_with_actions(
+    origin: impl Into<TerritoryId>,
     path: impl IntoIterator<Item = openapi_gen::MoveAction>,
     stack: openapi_gen::UnitStack,
 ) -> openapi_gen::UnitMove {
     openapi_gen::UnitMove {
+        origin: origin.into().get(),
         path: path.into_iter().collect(),
         stack: Box::new(stack),
     }
@@ -528,11 +539,14 @@ pub fn unit_move_from_openapi<'a>(
     let stack = catalogs
         .resolve_stack(mv.stack.as_ref())
         .map_err(resolve_catalog_err)?;
+    let origin = catalogs
+        .territory(TerritoryId::new(mv.origin))
+        .map_err(resolve_catalog_err)?;
     let mut path = Vec::with_capacity(mv.path.len());
     for step in &mv.path {
         path.push(move_action_from_openapi(catalogs, step)?);
     }
-    UnitMove::new(path, stack).map_err(Into::into)
+    UnitMove::new(origin, path, stack).map_err(Into::into)
 }
 
 fn move_action_from_openapi<'a>(
@@ -950,6 +964,7 @@ mod tests {
             .map(|id| wire_travel(TerritoryId::new(id as u16)))
             .collect();
         let mv = openapi_gen::UnitMove {
+            origin: 0,
             path,
             stack: Box::new(wire_stack_new(0u16, 0u16, 1)),
         };

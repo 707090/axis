@@ -7,7 +7,7 @@ use super::phase::TurnPhase;
 use crate::domain::airspace::can_enter_structure_airspace;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Catalogs, PowerId, TerritoryDef, TerritoryId, UnitId};
+use crate::domain::catalog::{Catalogs, PowerId, TerritoryId, UnitId};
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
@@ -34,26 +34,14 @@ fn map_commit_err(err: NextPhaseError) -> MovementError {
     }
 }
 
-fn resolve_origin<'a>(
-    state: &GameState<'a>,
-    unit_move: &UnitMove<'a>,
-) -> Result<TerritoryDef<'a>, MovementError> {
-    if let Some(origin) = unit_move.origin() {
-        return Ok(origin);
-    }
-    for (territory, stacks) in state.stacks.iter() {
-        if stacks
-            .iter()
-            .any(|existing| existing.same_identity(&unit_move.stack))
-        {
-            return Ok(territory);
-        }
-    }
-    Err(MovementError::InvalidPath)
-}
-
 fn check_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let unit = unit_move.stack.unit;
+    if !unit.domain.allowed_on(unit_move.origin.kind) {
+        return Err(MovementError::DomainMismatch {
+            unit: unit.wire().clone(),
+            territory: unit_move.origin.wire().clone(),
+        });
+    }
     for territory in unit_move.travel_steps() {
         if !unit.domain.allowed_on(territory.kind) {
             return Err(MovementError::DomainMismatch {
@@ -67,10 +55,9 @@ fn check_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), MovementErr
 
 fn check_path_adjacency(
     board: &BoardTopology,
-    state: &GameState<'_>,
     unit_move: &UnitMove<'_>,
 ) -> Result<(), MovementError> {
-    let mut current = resolve_origin(state, unit_move)?;
+    let mut current = unit_move.origin;
     for step in unit_move.path() {
         let MoveAction::Travel(dest) = step else {
             continue;
@@ -128,14 +115,10 @@ fn check_path_passable(
     if travels.is_empty() {
         return Ok(());
     }
-    let origin = resolve_origin(state, unit_move).ok();
     let last_idx = travels.len() - 1;
     for (idx, territory) in travels.iter().enumerate() {
         if omit_last && idx == last_idx {
             break;
-        }
-        if idx == 0 && origin.is_some_and(|origin| origin.id == territory.id) {
-            continue;
         }
         if allow_escape {
             continue;
@@ -148,9 +131,7 @@ fn check_path_passable(
 /// Combat move from a contested origin to an uncontested, non-hostile destination
 /// that would otherwise fail passability.
 fn is_contested_escape(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
-    let Ok(origin) = resolve_origin(state, unit_move) else {
-        return false;
-    };
+    let origin = unit_move.origin;
     let Some(dest) = unit_move.destination() else {
         return false;
     };
@@ -221,7 +202,7 @@ fn plan_unit_move_path(
     load::validate_combat_transport_path(state, unit_move.path(), phase)
         .map_err(MovementError::Load)?;
     check_unit_domain_on_path(unit_move)?;
-    check_path_adjacency(board, state, unit_move)?;
+    check_path_adjacency(board, unit_move)?;
     if unit_move.stack.spends_fuel() {
         check_air_fuel(
             unit_move.stack.unit.id,
@@ -240,7 +221,7 @@ fn commit_unit_move<'a>(
     unit_move: &UnitMove<'a>,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
-    let origin = resolve_origin(state, unit_move)?;
+    let origin = unit_move.origin;
     let mut current = origin;
     let mut moving = unit_move.stack.clone();
     state
@@ -334,16 +315,13 @@ struct StackDemandKey {
     fuel: Option<u16>,
 }
 
-fn stack_demand_key(
-    state: &GameState<'_>,
-    unit_move: &UnitMove<'_>,
-) -> Result<StackDemandKey, MovementError> {
-    Ok(StackDemandKey {
-        origin: resolve_origin(state, unit_move)?.id,
+fn stack_demand_key(unit_move: &UnitMove<'_>) -> StackDemandKey {
+    StackDemandKey {
+        origin: unit_move.origin.id,
         power: unit_move.stack.power.id,
         unit: unit_move.stack.unit.id,
         fuel: unit_move.stack.abilities.fuel,
-    })
+    }
 }
 
 fn available_stack_count(state: &GameState<'_>, key: &StackDemandKey) -> u16 {
@@ -371,7 +349,7 @@ fn validate_cross_list_supply(
         .iter()
         .chain(orders.strategic_bombing.moves.iter())
     {
-        let key = stack_demand_key(state, unit_move)?;
+        let key = stack_demand_key(unit_move);
         *demand.entry(key).or_insert(0) = demand
             .get(&key)
             .copied()
@@ -481,7 +459,7 @@ fn commit_sbr_relocation<'a>(
     movement: &UnitMoves<'a>,
 ) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
-        let origin = resolve_origin(state, unit_move)?;
+        let origin = unit_move.origin;
         state
             .take_stack_for_move(origin.id, &unit_move.stack)
             .map_err(map_commit_err)?;

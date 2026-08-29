@@ -4046,6 +4046,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_with_actions(
+                    1u16,
                     [
                         wire_load(0u16, wire_stack_new(RED, 0u16, 1)),
                         wire_unload(2u16),
@@ -4127,6 +4128,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &combat_move(vec![wire_move_with_actions(
+                    1u16,
                     [
                         wire_load(0u16, wire_stack_new(RED, 0u16, 2)),
                         wire_unload(2u16),
@@ -4154,6 +4156,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &combat_move(vec![wire_move_with_actions(
+                    1u16,
                     [wire_load(0u16, wire_stack_new(RED, 0u16, 1))],
                     wire_stack_carrier(RED, 1u16, Vec::new()),
                 )]),
