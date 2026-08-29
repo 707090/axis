@@ -54,6 +54,13 @@ pub enum MovementError {
         unit: UnitId,
         territory: TerritoryId,
     },
+    Load(LoadError),
+    InsufficientUnits {
+        territory: TerritoryId,
+        unit: UnitId,
+        need: u16,
+        have: u16,
+    },
 }
 
 impl fmt::Display for MovementError {
@@ -135,6 +142,16 @@ impl fmt::Display for MovementError {
             Self::AirNotLanded { unit, territory } => write!(
                 f,
                 "unit `{unit}` is still in sea zone `{territory}` and must land on a carrier or ally land"
+            ),
+            Self::Load(err) => err.fmt(f),
+            Self::InsufficientUnits {
+                territory,
+                unit,
+                need,
+                have,
+            } => write!(
+                f,
+                "insufficient units in `{territory}`: need {need} of `{unit}`, have {have}"
             ),
         }
     }
@@ -431,7 +448,21 @@ pub enum NextPhaseError {
 
 impl From<MovementError> for NextPhaseError {
     fn from(err: MovementError) -> Self {
-        Self::MovementError(err)
+        match err {
+            MovementError::Load(e) => Self::LoadError(e),
+            MovementError::InsufficientUnits {
+                territory,
+                unit,
+                need,
+                have,
+            } => Self::InsufficientUnits {
+                territory,
+                unit,
+                need,
+                have,
+            },
+            other => Self::MovementError(other),
+        }
     }
 }
 

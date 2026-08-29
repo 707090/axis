@@ -385,7 +385,7 @@ impl<'a> GameState<'a> {
         air_carrier::launch_active_power_aircraft_from_carriers(self);
         movement::apply_combat_move_orders(self, catalogs, board, &orders)?;
         if self.pending_battles(board).is_empty() {
-            movement::assert_structure_airspace_empty(self);
+            self.assert_structure_airspace_empty();
             Ok(TurnPhase::NoncombatMove)
         } else {
             Ok(TurnPhase::CombatSelectBattle)
@@ -667,7 +667,7 @@ impl<'a> GameState<'a> {
         }
 
         if self.pending_battles(board).is_empty() {
-            movement::assert_structure_airspace_empty(self);
+            self.assert_structure_airspace_empty();
             Ok(TurnPhase::NoncombatMove)
         } else {
             Ok(TurnPhase::CombatSelectBattle)
@@ -859,6 +859,13 @@ impl<'a> GameState<'a> {
         };
         for stack in stacks.iter().cloned() {
             self.stacks.merge(territory_def, stack);
+        }
+    }
+
+    /// Structure airspace must be clear before the combat phase ends.
+    pub(crate) fn assert_structure_airspace_empty(&self) {
+        if !self.structure_airspace.is_empty() {
+            panic!("structure airspace must be empty at end of combat phase");
         }
     }
 
