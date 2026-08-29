@@ -1,9 +1,9 @@
+use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::cargo::{cargo_accepts_unit, cargo_has_capacity_for_unit, cargo_profile};
 use crate::domain::catalog::TerritoryId;
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::{UnitStack, UnitStacks};
 use crate::domain::state::GameState;
-use crate::openapi_gen::UnitDomain;
 
 const DEFENDER_COMBAT_TAKEOFF_FUEL: u16 = 1;
 

@@ -5,6 +5,8 @@
 
 use std::collections::BTreeMap;
 
+use super::openapi_gen;
+use super::openapi_gen::HitConstraint;
 use crate::action::error::{NextPhaseError, resolve_catalog_err};
 use crate::action::{
     AttackOrder, BattleKind, CombatMoveOrders, MobilizationAction, PendingBattle, PhaseAction,
@@ -23,8 +25,6 @@ use crate::domain::stack::{
     UnitStacks,
 };
 use crate::domain::state::GameState;
-use crate::openapi_gen;
-use crate::openapi_gen::HitConstraint;
 
 #[derive(Debug)]
 pub struct ConvertError(String);

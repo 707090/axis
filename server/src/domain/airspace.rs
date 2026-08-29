@@ -1,5 +1,5 @@
 use super::catalog::UnitDef;
-use crate::openapi_gen::{UnitAbilityTag, UnitDomain};
+use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 
 /// Units that may enter structure airspace via attacker strategic bombing moves.
 pub fn can_enter_structure_airspace(unit: UnitDef<'_>) -> bool {

@@ -1,5 +1,5 @@
 pub mod airspace;
-mod api_impls;
+pub mod api;
 pub mod board;
 pub mod cargo;
 pub mod catalog;

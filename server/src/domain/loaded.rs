@@ -5,8 +5,8 @@ use super::board::BoardTopology;
 use super::catalog::Catalogs;
 use super::catalog::{StructureId, TerritoryId};
 use super::ruleset::{Ruleset, ValidateError};
-use crate::openapi_gen;
-use crate::openapi_gen::{Alliance, Power, Structure, Territory, Unit};
+use crate::domain::api::openapi_gen;
+use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, Unit};
 
 #[derive(Debug)]
 pub enum RulesetLoadError {
@@ -106,10 +106,10 @@ impl LoadedRuleset {
             ruleset: openapi_gen::Ruleset {
                 name: self.ruleset.name.clone(),
                 board: openapi_gen::BoardTopology { edges },
-                unit_setup: crate::api_convert::ruleset_unit_setup_to_wire(
+                unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(
                     &self.ruleset.unit_setup,
                 ),
-                structure_setup: crate::api_convert::ruleset_structure_setup_to_wire(
+                structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(
                     &self.ruleset.structure_setup,
                 ),
                 geometry: self.ruleset.geometry.clone(),
@@ -174,7 +174,7 @@ impl LoadedRuleset {
 
         let mut unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks> = BTreeMap::new();
         for (territory, stack) in stacks {
-            if crate::api_convert::wire_stack_count(&stack) > 0 {
+            if crate::domain::api::convert::wire_stack_count(&stack) > 0 {
                 unit_setup
                     .entry(territory.into())
                     .or_default()
@@ -207,8 +207,10 @@ impl LoadedRuleset {
 
     /// Tiny fictional board for examples and tests — not an official map.
     pub fn example_tiny() -> Self {
-        use crate::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
-        use crate::openapi_gen::{
+        use crate::domain::api::openapi_gen::{
+            CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude,
+        };
+        use crate::domain::api::openapi_gen::{
             CombatStats, HitConstraint, TerritoryTrait, UnitAbility, UnitAbilityTag, UnitDomain,
         };
 
@@ -290,19 +292,19 @@ impl LoadedRuleset {
             vec![
                 (
                     EASTLAND,
-                    crate::api_convert::wire_stack_new(RED, INFANTRY, 3),
+                    crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 3),
                 ),
                 (
                     EASTLAND,
-                    crate::api_convert::wire_stack_aircraft(RED, FIGHTER, 1, 4),
+                    crate::domain::api::convert::wire_stack_aircraft(RED, FIGHTER, 1, 4),
                 ),
                 (
                     WESTLAND,
-                    crate::api_convert::wire_stack_new(BLUE, INFANTRY, 2),
+                    crate::domain::api::convert::wire_stack_new(BLUE, INFANTRY, 2),
                 ),
                 (
                     NARROW_SEA,
-                    crate::api_convert::wire_stack_carrier(BLUE, TRANSPORT, Vec::new()),
+                    crate::domain::api::convert::wire_stack_carrier(BLUE, TRANSPORT, Vec::new()),
                 ),
             ],
             vec![(EASTLAND, 0u16)],
@@ -318,14 +320,14 @@ impl LoadedRuleset {
         }
 
         let unit_setup =
-            match crate::api_convert::parse_ruleset_unit_setup(&file.ruleset.unit_setup) {
+            match crate::domain::api::convert::parse_ruleset_unit_setup(&file.ruleset.unit_setup) {
                 Ok(setup) => setup,
                 Err(_) => {
                     errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
                     return Err(errors);
                 }
             };
-        let structure_setup = match crate::api_convert::parse_ruleset_structure_setup(
+        let structure_setup = match crate::domain::api::convert::parse_ruleset_structure_setup(
             &file.ruleset.structure_setup,
         ) {
             Ok(setup) => setup,

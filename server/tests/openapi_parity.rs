@@ -1,14 +1,14 @@
 //! OpenAPI wire action resolve and GameState encoding checks.
 
 use axis::action::{PhaseAction, TurnPhase};
-use axis::api_convert::{
+use axis::domain::api::convert::{
     game_state_to_openapi, phase_action_from_openapi, unit_stacks_single, wire_stack_new,
 };
+use axis::domain::api::openapi_gen;
 use axis::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis::domain::loaded::LoadedRuleset;
 use axis::domain::purchases::Purchases;
 use axis::domain::state::GameState;
-use axis::openapi_gen;
 use axis::test_support::{
     combat_move, mobilization, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty,
 };

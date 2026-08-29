@@ -1,3 +1,4 @@
+use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::catalog::PowerDef;
 use crate::domain::combat::{
     BattleSide, CombatHits, aaa_can_fire, eligible_casualties, roll_aaa as combat_roll_aaa,
@@ -5,7 +6,6 @@ use crate::domain::combat::{
 };
 use crate::domain::stack::{UnitStack, UnitStacks, with_ability};
 use crate::domain::state::GameState;
-use crate::openapi_gen::UnitAbilityTag;
 
 use super::error::NextPhaseError;
 

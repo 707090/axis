@@ -1,8 +1,8 @@
 use super::error::MovementError;
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
 use crate::domain::combat::BattleSide;
 use crate::domain::state::GameState;
-use crate::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 
 // TODO: This is currently counting transports as surface warships when they do not count.
 fn is_surface_warship(unit: UnitDef<'_>) -> bool {

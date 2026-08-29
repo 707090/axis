@@ -7,14 +7,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use axis::api_convert;
 use axis::domain::Session;
-use axis::domain::loaded::LoadedRuleset;
-use axis::openapi_gen::server::{
+use axis::domain::api::convert;
+use axis::domain::api::openapi_gen::server::{
     CreateGameResponse, DeleteGameResponse, GamesApi, GetGameResponse, ListGamesServerResponse,
     PlayActionResponse, games_api_router,
 };
-use axis::openapi_gen::{ErrorBody, GameSummary, PhaseAction};
+use axis::domain::api::openapi_gen::{ErrorBody, GameSummary, PhaseAction};
+use axis::domain::loaded::LoadedRuleset;
 use axum::http::{HeaderValue, Method};
 use tokio::sync::RwLock;
 use tower_http::cors::CorsLayer;
@@ -54,7 +54,7 @@ impl GamesApi for ApiState {
     async fn create_game(&self) -> CreateGameResponse {
         let id = Uuid::new_v4();
         let session = Session::new(&self.inner.loaded.catalogs, &self.inner.loaded.ruleset);
-        let body = api_convert::game_response(id, &session)
+        let body = convert::game_response(id, &session)
             .unwrap_or_else(|err| panic!("failed to encode created game: {err}"));
         self.inner.games.write().await.insert(id, session);
         CreateGameResponse::Ok(body)
@@ -69,7 +69,7 @@ impl GamesApi for ApiState {
         let Some(session) = games.get(&id) else {
             return GetGameResponse::NotFound(not_found());
         };
-        match api_convert::game_response(id, session) {
+        match convert::game_response(id, session) {
             Ok(body) => GetGameResponse::Ok(body),
             Err(err) => {
                 tracing::error!(error = %err, %id, "failed to encode game");
@@ -107,7 +107,7 @@ impl GamesApi for ApiState {
                 error: err.to_string(),
             });
         }
-        match api_convert::game_response(id, session) {
+        match convert::game_response(id, session) {
             Ok(body) => PlayActionResponse::Ok(body),
             Err(err) => PlayActionResponse::BadRequest(ErrorBody {
                 error: err.to_string(),

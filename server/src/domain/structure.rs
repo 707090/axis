@@ -4,8 +4,8 @@ use super::catalog::{Catalogs, PowerDef, StructureDef, StructureId, TerritoryDef
 use super::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 use super::ruleset::ValidateError;
 use crate::action::error::NextPhaseError;
-use crate::openapi_gen::TerritoryKind;
-use crate::openapi_gen::{self, StructureCap};
+use crate::domain::api::openapi_gen::TerritoryKind;
+use crate::domain::api::openapi_gen::{self, StructureCap};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StructurePlacement<'a> {
@@ -394,10 +394,10 @@ fn parse_structure_repair_key(key: &str) -> Result<(TerritoryId, StructureId), V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::catalog::{Catalogs, StructureId};
-    use crate::openapi_gen::{
+    use crate::domain::api::openapi_gen::{
         Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain,
     };
+    use crate::domain::catalog::{Catalogs, StructureId};
     use crate::test_support::industrial_complex;
 
     #[test]

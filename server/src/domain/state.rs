@@ -14,10 +14,10 @@ use crate::action::{
     attacker_combat_decision, casualties, load, mobilization, movement, purchase, resolve_combat,
     strategic_bombing, submerge,
 };
-use crate::api_convert;
+use crate::domain::api::convert;
+use crate::domain::api::openapi_gen;
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::purchases::Purchases;
-use crate::openapi_gen;
-use crate::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 
 fn stack_err(territory: TerritoryId, unit: UnitDef<'_>, err: StackError) -> NextPhaseError {
     match err {
@@ -349,7 +349,7 @@ impl<'a> GameState<'a> {
         self.next_phase(
             catalogs,
             ruleset,
-            api_convert::phase_action_from_openapi(catalogs, ruleset, wire)?,
+            convert::phase_action_from_openapi(catalogs, ruleset, wire)?,
         )
     }
 
@@ -975,18 +975,22 @@ mod tests {
         BattleKind, LoadError, MobilizationAction, MovementError, NextPhaseError, PendingBattle,
         PurchaseAction, TurnPhase, check_battle_order, mobilization, purchase,
     };
-    use crate::api_convert::wire_stack_aircraft;
-    use crate::api_convert::{
+    use crate::domain::api::convert::wire_stack_aircraft;
+    use crate::domain::api::convert::{
         empty_purchases, unit_stacks_single, wire_stack_carrier, wire_stack_new,
     };
-    use crate::api_convert::{wire_load, wire_move_new, wire_move_with_actions, wire_unload};
-    use crate::domain::loaded::LoadedRuleset;
-    use crate::domain::purchases::Purchases;
-    use crate::openapi_gen::{
+    use crate::domain::api::convert::{
+        wire_load, wire_move_new, wire_move_with_actions, wire_unload,
+    };
+    use crate::domain::api::openapi_gen::{
         Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility,
         UnitAbilityTag, UnitDomain,
     };
-    use crate::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
+    use crate::domain::api::openapi_gen::{
+        CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude,
+    };
+    use crate::domain::loaded::LoadedRuleset;
+    use crate::domain::purchases::Purchases;
     use crate::test_support::{
         combat_move, combat_move_with_sbr, empty_combat_move, empty_mobilization,
         empty_noncombat_move, industrial_complex, mobilization, noncombat_move, press, purchase,

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use axis::api_convert::unit_stacks_single;
 use axis::domain::Session;
+use axis::domain::api::convert::unit_stacks_single;
 use axis::domain::catalog::TerritoryId;
 use axis::domain::loaded::LoadedRuleset;
 use axis::test_support::{empty_combat_move, empty_noncombat_move, mobilization, purchase_stack};
@@ -68,7 +68,9 @@ fn main() {
     session
         .play_wire(mobilization(BTreeMap::from([(
             TerritoryId::new(russia.get()),
-            unit_stacks_single(axis::api_convert::wire_stack_new(0u16, INFANTRY, 2)),
+            unit_stacks_single(axis::domain::api::convert::wire_stack_new(
+                0u16, INFANTRY, 2,
+            )),
         )])))
         .expect("mobilization");
 

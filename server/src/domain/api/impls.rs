@@ -1,12 +1,12 @@
 //! Extension impls for OpenAPI-generated catalog wire types.
 
-use super::catalog::{PowerId, UnitDef};
-use crate::openapi_gen::{
+use super::openapi_gen::{
     Alliance, CargoLayout, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory,
     Structure, StructureAbility, Territory, TerritoryKind, TerritoryLand, TerritorySea,
     TerritoryTrait, Unit, UnitAbility, UnitAbilityBombard, UnitAbilityBombardAbility,
     UnitAbilityCargo, UnitAbilityCargoAbility, UnitAbilityTag, UnitDomain,
 };
+use crate::domain::catalog::{PowerId, UnitDef};
 
 // ---------------------------------------------------------------------------
 // Alliances and powers
@@ -21,7 +21,7 @@ impl Alliance {
 impl Power {
     pub fn new(
         name: impl Into<String>,
-        alliance: impl Into<crate::openapi_gen::AllianceId>,
+        alliance: impl Into<crate::domain::api::openapi_gen::AllianceId>,
         starting_ipc: u16,
     ) -> Self {
         Self {
@@ -40,7 +40,7 @@ impl Territory {
     pub fn land(
         name: impl Into<String>,
         ipc_value: u16,
-        original_owner: impl Into<crate::openapi_gen::PowerId>,
+        original_owner: impl Into<crate::domain::api::openapi_gen::PowerId>,
     ) -> Self {
         Self::TerritoryLand(TerritoryLand {
             land: LandTerritory {
@@ -158,7 +158,7 @@ impl Unit {
         domain: UnitDomain,
         stats: CombatStats,
         hit_constraint: HitConstraint,
-        abilities: impl IntoIterator<Item = crate::openapi_gen::UnitAbility>,
+        abilities: impl IntoIterator<Item = crate::domain::api::openapi_gen::UnitAbility>,
     ) -> Self {
         Self {
             name: name.into(),
@@ -215,14 +215,14 @@ impl UnitAbility {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::openapi_gen::{CargoSlot, CargoUnitFilterInclude};
+    use crate::domain::api::openapi_gen::{CargoSlot, CargoUnitFilterInclude};
 
     fn carrier_cargo() -> UnitAbility {
         UnitAbility::cargo([CargoLayout {
             slots: vec![CargoSlot {
                 min: 0,
                 max: 2,
-                filter: crate::openapi_gen::CargoUnitFilter::CargoUnitFilterInclude(
+                filter: crate::domain::api::openapi_gen::CargoUnitFilter::CargoUnitFilterInclude(
                     CargoUnitFilterInclude { include: vec![4] },
                 ),
             }],
@@ -252,7 +252,7 @@ mod tests {
             slots: vec![CargoSlot {
                 min: 0,
                 max: 1,
-                filter: crate::openapi_gen::CargoUnitFilter::CargoUnitFilterInclude(
+                filter: crate::domain::api::openapi_gen::CargoUnitFilter::CargoUnitFilterInclude(
                     CargoUnitFilterInclude { include: vec![4] },
                 ),
             }],

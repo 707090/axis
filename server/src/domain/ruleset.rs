@@ -4,8 +4,8 @@ use std::fmt;
 use super::board::BoardTopology;
 use super::catalog::Catalogs;
 use super::catalog::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
-use crate::openapi_gen;
-use crate::openapi_gen::{TerritoryKind, UnitDomain};
+use crate::domain::api::openapi_gen;
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CatalogKind {
@@ -191,19 +191,19 @@ impl fmt::Display for ValidateError {
                 write!(
                     f,
                     "stack of `{}` for `{}` in `{territory}` has count 0",
-                    crate::api_convert::wire_stack_unit(stack),
-                    crate::api_convert::wire_stack_power(stack),
+                    crate::domain::api::convert::wire_stack_unit(stack),
+                    crate::domain::api::convert::wire_stack_power(stack),
                 )
             }
             ValidateError::MergibleSetupStacks { territory, a, b } => {
                 write!(
                     f,
                     "mergible setup stacks in `{territory}`: `{}`×{} and `{}`×{} for power `{}` (combine into one placement)",
-                    crate::api_convert::wire_stack_unit(a),
-                    crate::api_convert::wire_stack_count(a),
-                    crate::api_convert::wire_stack_unit(b),
-                    crate::api_convert::wire_stack_count(b),
-                    crate::api_convert::wire_stack_power(a),
+                    crate::domain::api::convert::wire_stack_unit(a),
+                    crate::domain::api::convert::wire_stack_count(a),
+                    crate::domain::api::convert::wire_stack_unit(b),
+                    crate::domain::api::convert::wire_stack_count(b),
+                    crate::domain::api::convert::wire_stack_power(a),
                 )
             }
             ValidateError::GeometryLabelCount {
@@ -324,17 +324,17 @@ impl Ruleset {
         for (territory_id, stacks) in &self.unit_setup {
             collect_mergible_setup_errors(*territory_id, stacks, catalogs, &mut errors);
             for stack in stacks.iter() {
-                if crate::api_convert::wire_stack_count(stack) == 0 {
+                if crate::domain::api::convert::wire_stack_count(stack) == 0 {
                     errors.push(ValidateError::ZeroStackCount {
                         territory: *territory_id,
                         stack: stack.as_ref().clone(),
                     });
                 }
-                let power = crate::api_convert::wire_stack_power(stack);
+                let power = crate::domain::api::convert::wire_stack_power(stack);
                 if catalogs.power(power).is_err() {
                     errors.push(ValidateError::UnknownPower(power));
                 }
-                let unit_id = crate::api_convert::wire_stack_unit(stack);
+                let unit_id = crate::domain::api::convert::wire_stack_unit(stack);
                 let Ok(unit) = catalogs.unit(unit_id) else {
                     errors.push(ValidateError::UnknownUnit(unit_id));
                     continue;
@@ -389,9 +389,9 @@ fn collect_mergible_setup_errors(
     errors: &mut Vec<ValidateError>,
 ) {
     for (i, stack) in stacks.iter().enumerate() {
-        if let Some(cargo) = crate::api_convert::wire_stack_cargo(stack) {
+        if let Some(cargo) = crate::domain::api::convert::wire_stack_cargo(stack) {
             collect_mergible_setup_errors(territory, cargo, catalogs, errors);
-            let carrier_unit = crate::api_convert::wire_stack_unit(stack);
+            let carrier_unit = crate::domain::api::convert::wire_stack_unit(stack);
             if let Ok(unit) = catalogs.unit(carrier_unit) {
                 if let Some(profile) = super::cargo::cargo_profile(unit.wire().abilities.as_slice())
                 {
@@ -405,7 +405,7 @@ fn collect_mergible_setup_errors(
             }
         }
         for other in &stacks[i + 1..] {
-            if crate::api_convert::wire_stack_try_add(stack, other).is_ok() {
+            if crate::domain::api::convert::wire_stack_try_add(stack, other).is_ok() {
                 errors.push(ValidateError::MergibleSetupStacks {
                     territory,
                     a: stack.as_ref().clone(),
@@ -419,12 +419,14 @@ fn collect_mergible_setup_errors(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::loaded::LoadedRuleset;
-    use crate::openapi_gen::{
+    use crate::domain::api::openapi_gen::{
         Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility,
         UnitDomain,
     };
-    use crate::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
+    use crate::domain::api::openapi_gen::{
+        CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude,
+    };
+    use crate::domain::loaded::LoadedRuleset;
 
     const AXIS: u16 = 0;
     const RED: u16 = 0;
@@ -603,7 +605,10 @@ mod tests {
             ],
             vec![],
             Vec::<(u16, u16)>::new(),
-            vec![(SEA, crate::api_convert::wire_stack_new(RED, INFANTRY, 1))],
+            vec![(
+                SEA,
+                crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 1),
+            )],
             Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
@@ -624,7 +629,10 @@ mod tests {
             vec![Territory::land("Home", 1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
-            vec![(HOME, crate::api_convert::wire_stack_new(RED, TRANSPORT, 1))],
+            vec![(
+                HOME,
+                crate::domain::api::convert::wire_stack_new(RED, TRANSPORT, 1),
+            )],
             Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
@@ -649,8 +657,14 @@ mod tests {
             vec![],
             vec![(HOME, SEA)],
             vec![
-                (HOME, crate::api_convert::wire_stack_new(RED, FIGHTER, 1)),
-                (SEA, crate::api_convert::wire_stack_new(RED, FIGHTER, 1)),
+                (
+                    HOME,
+                    crate::domain::api::convert::wire_stack_new(RED, FIGHTER, 1),
+                ),
+                (
+                    SEA,
+                    crate::domain::api::convert::wire_stack_new(RED, FIGHTER, 1),
+                ),
             ],
             Vec::<(u16, u16)>::new(),
         )
@@ -711,9 +725,18 @@ mod tests {
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![
-                (HOME, crate::api_convert::wire_stack_new(9u16, INFANTRY, 1)),
-                (HOME, crate::api_convert::wire_stack_new(RED, 9u16, 1)),
-                (9u16, crate::api_convert::wire_stack_new(RED, INFANTRY, 1)),
+                (
+                    HOME,
+                    crate::domain::api::convert::wire_stack_new(9u16, INFANTRY, 1),
+                ),
+                (
+                    HOME,
+                    crate::domain::api::convert::wire_stack_new(RED, 9u16, 1),
+                ),
+                (
+                    9u16,
+                    crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 1),
+                ),
             ],
             Vec::<(u16, u16)>::new(),
         )
@@ -746,8 +769,14 @@ mod tests {
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![
-                (HOME, crate::api_convert::wire_stack_new(RED, INFANTRY, 2)),
-                (HOME, crate::api_convert::wire_stack_new(RED, INFANTRY, 3)),
+                (
+                    HOME,
+                    crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 2),
+                ),
+                (
+                    HOME,
+                    crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 3),
+                ),
             ],
             Vec::<(u16, u16)>::new(),
         )
@@ -772,11 +801,11 @@ mod tests {
             vec![
                 (
                     HOME,
-                    crate::api_convert::wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+                    crate::domain::api::convert::wire_stack_carrier(RED, TRANSPORT, Vec::new()),
                 ),
                 (
                     HOME,
-                    crate::api_convert::wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+                    crate::domain::api::convert::wire_stack_carrier(RED, TRANSPORT, Vec::new()),
                 ),
             ],
             Vec::<(u16, u16)>::new(),

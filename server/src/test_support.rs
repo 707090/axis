@@ -1,10 +1,10 @@
-//! Helpers for building OpenAPI [`PhaseAction`](crate::openapi_gen::PhaseAction) values in tests
+//! Helpers for building OpenAPI [`PhaseAction`](crate::domain::api::openapi_gen::PhaseAction) values in tests
 //! and demos from wire stack/move models.
 
 use std::collections::BTreeMap;
 
 use crate::action::BattleKind;
-use crate::api_convert::{
+use crate::domain::api::convert::{
     phase_action_attacker_press, phase_action_attacker_retreat, phase_action_combat_move,
     phase_action_mobilization, phase_action_noncombat_move, phase_action_purchase,
     phase_action_resolve_combat, phase_action_select_aaa_casualties,
@@ -12,10 +12,10 @@ use crate::api_convert::{
     phase_action_select_defender_submerge, purchases_from_units, unit_stacks_from_wire,
     unit_stacks_single, wire_stack_new,
 };
+use crate::domain::api::openapi_gen;
 use crate::domain::catalog::TerritoryId;
-use crate::openapi_gen;
 
-pub use crate::api_convert::{
+pub use crate::domain::api::convert::{
     wire_stack_aircraft, wire_stack_carrier, wire_stack_new as wire_stack,
 };
 
@@ -141,8 +141,8 @@ pub fn empty_mobilization() -> openapi_gen::PhaseAction {
 
 /// 1942 Second Edition industrial complex for test catalogs.
 pub fn industrial_complex() -> openapi_gen::Structure {
-    use crate::openapi_gen::Structure;
-    use crate::openapi_gen::{
+    use crate::domain::api::openapi_gen::Structure;
+    use crate::domain::api::openapi_gen::{
         StructureAbility, StructureAbilityBombingTarget, StructureAbilityBombingTargetAbility,
         StructureAbilityMobilize, StructureAbilityMobilizeAbility, StructureCap,
     };

@@ -5,13 +5,13 @@ use super::load;
 use super::passability::is_territory_passable;
 use super::phase::TurnPhase;
 use crate::domain::airspace::can_enter_structure_airspace;
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
 use crate::domain::structure::has_bombing_target;
-use crate::openapi_gen::{TerritoryKind, UnitAbilityTag};
 
 use std::collections::BTreeMap;
 

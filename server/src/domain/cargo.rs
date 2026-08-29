@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use super::catalog::UnitId;
 use super::ruleset::ValidateError;
 use super::stack::UnitStacks;
-use crate::openapi_gen::{
+use crate::domain::api::openapi_gen::{
     CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterExclude, CargoUnitFilterInclude,
     UnitAbility, UnitAbilityCargo, UnitStacks as WireUnitStacks,
 };
@@ -104,8 +104,8 @@ fn validate_slot(
 pub fn counts_from_wire(stacks: &WireUnitStacks) -> BTreeMap<UnitId, u16> {
     let mut counts = BTreeMap::new();
     for stack in stacks {
-        let unit = crate::api_convert::wire_stack_unit(stack);
-        let count = crate::api_convert::wire_stack_count(stack);
+        let unit = crate::domain::api::convert::wire_stack_unit(stack);
+        let count = crate::domain::api::convert::wire_stack_count(stack);
         *counts.entry(unit).or_insert(0) = counts.get(&unit).copied().unwrap_or(0) + count;
     }
     counts
@@ -228,10 +228,10 @@ fn try_slots(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::loaded::LoadedRuleset;
-    use crate::openapi_gen::{
+    use crate::domain::api::openapi_gen::{
         CargoLayout, CargoSlot, CargoUnitFilterInclude, UnitAbilityCargo, UnitAbilityCargoAbility,
     };
+    use crate::domain::loaded::LoadedRuleset;
 
     const INF: u16 = 0;
     const ART: u16 = 1;

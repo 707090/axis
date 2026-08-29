@@ -1,11 +1,11 @@
 use crate::action::error::{LoadError, NextPhaseError};
 use crate::action::phase::TurnPhase;
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::cargo::{cargo_matches, cargo_profile};
 use crate::domain::catalog::TerritoryDef;
 use crate::domain::stack::{MoveAction, UnitStack};
 use crate::domain::state::GameState;
-use crate::openapi_gen::{TerritoryKind, UnitAbilityTag};
 
 /// During combat move, load/unload steps are only valid on an amphibious assault path
 /// (one that includes an unload to hostile or neutral land).
@@ -62,7 +62,7 @@ fn require_move_loading(stack: &UnitStack<'_>) -> Result<(), LoadError> {
 
 fn require_cargo_profile<'a>(
     stack: &'a UnitStack<'a>,
-) -> Result<&'a crate::openapi_gen::UnitAbilityCargo, LoadError> {
+) -> Result<&'a crate::domain::api::openapi_gen::UnitAbilityCargo, LoadError> {
     cargo_profile(stack.unit.abilities).ok_or(LoadError::NonCarrierUnit {
         unit: stack.unit.id,
     })

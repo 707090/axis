@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use super::catalog::{PowerDef, TerritoryDef, UnitDef};
 use super::stack::{UnitStack, UnitStacks, from_power, not_in_alliance_with, with_ability};
 use crate::action::NextPhaseError;
-use crate::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
+use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
 
 use crate::random::roll_hits;
 
@@ -320,12 +320,14 @@ fn assign_hits_to_attacker_slots(
 mod tests {
     use super::*;
     use crate::action::casualties::{validate_attacker, validate_defender};
-    use crate::domain::catalog::{PowerId, UnitId};
-    use crate::domain::loaded::LoadedRuleset;
-    use crate::openapi_gen::{
+    use crate::domain::api::openapi_gen::{
         Alliance, CombatStats, Power, Territory, Unit, UnitAbility, UnitAbilityTag,
     };
-    use crate::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
+    use crate::domain::api::openapi_gen::{
+        CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude,
+    };
+    use crate::domain::catalog::{PowerId, UnitId};
+    use crate::domain::loaded::LoadedRuleset;
 
     const AXIS: u16 = 0;
     const ALLIES: u16 = 1;
@@ -404,7 +406,7 @@ mod tests {
             vec![Territory::sea("Sea Zone")],
             vec![],
             Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::openapi_gen::UnitStack)>::new(),
+            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
             Vec::<(u16, u16)>::new(),
         )
         .expect("sea battle ruleset")
@@ -454,7 +456,7 @@ mod tests {
             vec![Territory::sea("Sea Zone")],
             vec![],
             Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::openapi_gen::UnitStack)>::new(),
+            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
             Vec::<(u16, u16)>::new(),
         )
         .expect("naval catalog");

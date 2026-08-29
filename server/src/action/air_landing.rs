@@ -2,12 +2,12 @@ use std::collections::{HashSet, VecDeque};
 
 use super::error::MovementError;
 use super::passability::{has_hostile_surface_warships, is_territory_passable};
+use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::board::BoardTopology;
 use crate::domain::cargo::{cargo_accepts_unit, cargo_has_capacity_for_unit, cargo_profile};
 use crate::domain::catalog::{Catalogs, PowerDef, TerritoryDef, UnitDef};
 use crate::domain::stack::{UnitMove, UnitStacks};
 use crate::domain::state::GameState;
-use crate::openapi_gen::TerritoryKind;
 
 /// Ally-controlled land where the active power may land.
 ///

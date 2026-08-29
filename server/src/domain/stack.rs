@@ -5,7 +5,7 @@ use std::ops::{Add, Deref, DerefMut, Sub};
 use super::cargo::cargo_profile;
 use super::catalog::{PowerDef, TerritoryDef, UnitDef};
 use crate::action::error::{MovementError, NextPhaseError};
-use crate::openapi_gen::{TerritoryKind, UnitAbility, UnitDomain};
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbility, UnitDomain};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StackError {
@@ -711,7 +711,9 @@ mod tests {
     use super::super::catalog::{PowerId, TerritoryId, UnitId};
     use super::*;
     use crate::action::error::MovementError;
-    use crate::api_convert::{self, wire_move_new, wire_move_with_actions, wire_stack_new};
+    use crate::domain::api::convert::{
+        self, wire_move_new, wire_move_with_actions, wire_stack_new,
+    };
     use crate::domain::loaded::LoadedRuleset;
 
     #[test]
@@ -785,7 +787,7 @@ mod tests {
     fn resolve_rejects_empty_path() {
         let loaded = LoadedRuleset::example_tiny();
         let mv = wire_move_with_actions([], wire_stack_new(0u16, 0u16, 1));
-        let err = api_convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
+        let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::InvalidPath)
@@ -797,7 +799,7 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let path = vec![TerritoryId::new(0); MAX_UNIT_MOVE_PATH_LEN + 1];
         let mv = wire_move_new(path, wire_stack_new(0u16, 0u16, 1));
-        let err = api_convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
+        let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::InvalidPath)

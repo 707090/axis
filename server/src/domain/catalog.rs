@@ -7,8 +7,8 @@ use std::hash::{Hash, Hasher};
 use super::cargo::cargo_profile;
 use super::ruleset::{CatalogKind, ValidateError};
 use super::stack::{AbilityState, PlacedUnitStacks, UnitStack, UnitStacks};
-use crate::openapi_gen;
-use crate::openapi_gen::{
+use crate::domain::api::openapi_gen;
+use crate::domain::api::openapi_gen::{
     Alliance, CombatStats, HitConstraint, Power, Structure, Territory, TerritoryKind,
     TerritoryTrait, Unit, UnitAbility, UnitDomain,
 };
@@ -618,7 +618,7 @@ impl Catalogs {
     ) -> Result<UnitStacks<'a>, ValidateError> {
         let mut out = UnitStacks::new();
         for stack in stacks.iter() {
-            if crate::api_convert::wire_stack_count(stack) > 0 {
+            if crate::domain::api::convert::wire_stack_count(stack) > 0 {
                 out.push(self.resolve_stack(stack)?);
             }
         }
@@ -675,7 +675,7 @@ impl Catalogs {
         &self,
         placed: &PlacedUnitStacks<'_>,
     ) -> openapi_gen::MobilizationActionPlacements {
-        crate::api_convert::mobilization_placements_to_openapi(
+        crate::domain::api::convert::mobilization_placements_to_openapi(
             &placed
                 .iter()
                 .map(|(territory, stacks)| (territory.id, self.stacks_ids(stacks)))

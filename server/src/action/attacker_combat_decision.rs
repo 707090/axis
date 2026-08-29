@@ -1,9 +1,9 @@
+use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::{UnitStack, UnitStacks};
 use crate::domain::state::GameState;
-use crate::openapi_gen::{TerritoryKind, TerritoryTrait};
 
 use super::casualties;
 use super::error::NextPhaseError;
