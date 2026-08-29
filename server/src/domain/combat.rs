@@ -29,6 +29,7 @@ impl CombatHits {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ActiveBattle<'a> {
     pub territory: TerritoryDef<'a>,
+    pub kind: crate::action::BattleKind,
     pub round: u16,
     pub attacker_hits: CombatHits,
     pub defender_hits: CombatHits,
@@ -37,9 +38,10 @@ pub struct ActiveBattle<'a> {
 }
 
 impl<'a> ActiveBattle<'a> {
-    pub fn new(territory: TerritoryDef<'a>) -> Self {
+    pub fn new(territory: TerritoryDef<'a>, kind: crate::action::BattleKind) -> Self {
         Self {
             territory,
+            kind,
             round: 1,
             attacker_hits: CombatHits::default(),
             defender_hits: CombatHits::default(),

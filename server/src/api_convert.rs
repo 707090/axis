@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use crate::action::error::{NextPhaseError, resolve_catalog_err};
 use crate::action::{
-    AttackOrder, BattleKind, MobilizationAction, PendingBattle, PhaseAction, PurchaseAction,
-    TurnPhase,
+    AttackOrder, BattleKind, CombatMoveOrders, MobilizationAction, PendingBattle, PhaseAction,
+    PurchaseAction, TurnPhase,
 };
 use crate::domain::Session;
 use crate::domain::catalog::{
@@ -59,6 +59,14 @@ fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
         TurnPhase::CombatAttackerDecision => openapi_gen::TurnPhase::CombatAttackerDecision,
         TurnPhase::NoncombatMove => openapi_gen::TurnPhase::NoncombatMove,
         TurnPhase::Mobilization => openapi_gen::TurnPhase::Mobilization,
+    }
+}
+
+fn battle_kind_from_openapi(kind: openapi_gen::BattleKind) -> BattleKind {
+    match kind {
+        openapi_gen::BattleKind::Amphibious => BattleKind::Amphibious,
+        openapi_gen::BattleKind::StrategicBombing => BattleKind::StrategicBombing,
+        openapi_gen::BattleKind::Regular => BattleKind::Regular,
     }
 }
 
@@ -137,6 +145,7 @@ fn active_battle_to_openapi(
 ) -> openapi_gen::ActiveBattle {
     openapi_gen::ActiveBattle {
         territory: battle.territory.id.get(),
+        kind: battle_kind_to_openapi(battle.kind),
         round: battle.round,
         attacker_hits: combat_hits_to_openapi(&battle.attacker_hits),
         defender_hits: combat_hits_to_openapi(&battle.defender_hits),
@@ -151,6 +160,10 @@ pub fn game_state_to_openapi(
     Ok(openapi_gen::GameState {
         control: control_to_openapi(&state.control),
         stacks: placed_stacks_to_game_state(catalogs, &state.stacks),
+        structure_airspace: openapi_gen::GameStateStructureAirspace {
+            additional_properties: placed_stacks_to_game_state(catalogs, &state.structure_airspace)
+                .additional_properties,
+        },
         structures: catalogs.placed_structures_to_wire(&state.structures),
         ipc: state.ipc.clone(),
         current_power: state.current_power.id.get(),
@@ -433,11 +446,17 @@ pub fn ruleset_structure_setup_to_wire(
 pub fn parse_mobilization_placements(
     placements: &openapi_gen::MobilizationActionPlacements,
 ) -> Result<BTreeMap<TerritoryId, openapi_gen::UnitStacks>, ConvertError> {
+    parse_territory_unit_stacks_wire(&placements.additional_properties)
+}
+
+fn parse_territory_unit_stacks_wire(
+    placements: &BTreeMap<String, Box<openapi_gen::UnitStacks>>,
+) -> Result<BTreeMap<TerritoryId, openapi_gen::UnitStacks>, ConvertError> {
     let mut out = BTreeMap::new();
-    for (key, stacks) in &placements.additional_properties {
+    for (key, stacks) in placements {
         let territory = key.parse::<u16>().map_err(|_| {
             ConvertError::new(format!(
-                "invalid territory id key `{key}` in mobilization placements"
+                "invalid territory id key `{key}` in unit stack placements"
             ))
         })?;
         if !stacks.is_empty() {
@@ -490,6 +509,16 @@ pub fn unit_moves_from_openapi<'a>(
         out.push(unit_move_from_openapi(catalogs, unit_move)?);
     }
     Ok(UnitMoves::new(out))
+}
+
+pub fn combat_move_orders_from_openapi<'a>(
+    catalogs: &'a Catalogs,
+    action: &openapi_gen::PhaseActionCombatMove,
+) -> Result<CombatMoveOrders<'a>, NextPhaseError> {
+    Ok(CombatMoveOrders::new(
+        unit_moves_from_openapi(catalogs, &action.moves)?,
+        unit_moves_from_openapi(catalogs, &action.strategic_bombing_moves)?,
+    ))
 }
 
 /// Resolve wire purchase orders into catalog borrows from `catalogs`.
@@ -561,13 +590,16 @@ pub fn phase_action_from_openapi<'a>(
         openapi_gen::PhaseAction::PhaseActionCombatMove(action) => {
             validate_wire_moves(&action.moves)
                 .map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
-            PhaseAction::CombatMove(unit_moves_from_openapi(catalogs, &action.moves)?)
+            validate_wire_moves(&action.strategic_bombing_moves)
+                .map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
+            PhaseAction::CombatMove(combat_move_orders_from_openapi(catalogs, action)?)
         }
-        openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => PhaseAction::ResolveCombat(
-            catalogs
-                .territory(TerritoryId::new(action.resolve_combat))
+        openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => PhaseAction::ResolveCombat {
+            territory: catalogs
+                .territory(TerritoryId::new(action.resolve_combat.territory))
                 .map_err(resolve_catalog_err)?,
-        ),
+            kind: battle_kind_from_openapi(action.resolve_combat.kind.clone()),
+        },
         openapi_gen::PhaseAction::PhaseActionSelectAaaCasualties(action) => {
             PhaseAction::SelectAaaCasualties(
                 catalogs
@@ -698,8 +730,14 @@ pub fn phase_action_purchase(orders: openapi_gen::Purchases) -> openapi_gen::Pha
     openapi_gen::PhaseAction::PhaseActionPurchase(openapi_gen::PhaseActionPurchase { orders })
 }
 
-pub fn phase_action_combat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionCombatMove(openapi_gen::PhaseActionCombatMove { moves })
+pub fn phase_action_combat_move(
+    moves: Vec<openapi_gen::UnitMove>,
+    strategic_bombing_moves: Vec<openapi_gen::UnitMove>,
+) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionCombatMove(openapi_gen::PhaseActionCombatMove {
+        moves,
+        strategic_bombing_moves,
+    })
 }
 
 pub fn phase_action_noncombat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
@@ -708,9 +746,15 @@ pub fn phase_action_noncombat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi
     })
 }
 
-pub fn phase_action_resolve_combat(territory: TerritoryId) -> openapi_gen::PhaseAction {
+pub fn phase_action_resolve_combat(
+    territory: TerritoryId,
+    kind: BattleKind,
+) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionResolveCombat(openapi_gen::PhaseActionResolveCombat {
-        resolve_combat: territory.get(),
+        resolve_combat: openapi_gen::ResolveCombatTarget {
+            territory: territory.get(),
+            kind: battle_kind_to_openapi(kind),
+        },
     })
 }
 

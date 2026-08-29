@@ -1,3 +1,4 @@
+use crate::domain::catalog::PowerDef;
 use crate::domain::combat::{
     BattleSide, CombatHits, aaa_can_fire, roll_aaa as combat_roll_aaa, roll_side,
     validate_attacker_casualties, validate_defender_casualties,
@@ -10,38 +11,22 @@ use super::error::NextPhaseError;
 
 /// Validate attacker-side casualties against the given hits (AAA, attacker first-strike, decision).
 pub fn validate_attacker(
-    state: &GameState<'_>,
+    stacks: &[UnitStack<'_>],
+    current_power: PowerDef<'_>,
     hits: &CombatHits,
     casualties: &[UnitStack<'_>],
 ) -> Result<(), NextPhaseError> {
-    let battle = state
-        .active_battle
-        .as_ref()
-        .ok_or(NextPhaseError::NoActiveBattle)?;
-    validate_attacker_casualties(
-        state.stacks_in(battle.territory.id),
-        state.current_power,
-        hits,
-        casualties,
-    )
+    validate_attacker_casualties(stacks, current_power, hits, casualties)
 }
 
 /// Validate defender-side casualties against the given hits (defender first-strike, general).
 pub fn validate_defender(
-    state: &GameState<'_>,
+    stacks: &[UnitStack<'_>],
+    current_power: PowerDef<'_>,
     hits: &CombatHits,
     casualties: &[UnitStack<'_>],
 ) -> Result<(), NextPhaseError> {
-    let battle = state
-        .active_battle
-        .as_ref()
-        .ok_or(NextPhaseError::NoActiveBattle)?;
-    validate_defender_casualties(
-        state.stacks_in(battle.territory.id),
-        state.current_power,
-        hits,
-        casualties,
-    )
+    validate_defender_casualties(stacks, current_power, hits, casualties)
 }
 
 /// Remove validated casualties and clear the corresponding hit bucket.
@@ -50,13 +35,8 @@ pub(crate) fn remove_casualties<'a>(
     casualties: &[UnitStack<'a>],
     clear_defender_hits: bool,
 ) -> Result<(), NextPhaseError> {
-    let battle = state
-        .active_battle
-        .as_ref()
-        .ok_or(NextPhaseError::NoActiveBattle)?;
-    let territory = battle.territory.id;
     for stack in casualties {
-        state.remove_matching(territory, stack)?;
+        state.remove_matching_in_active_battle(stack)?;
     }
     if let Some(battle) = state.active_battle.as_mut() {
         if clear_defender_hits {
@@ -71,6 +51,7 @@ pub(crate) fn remove_casualties<'a>(
 /// Validate and remove attacker casualties; clear defender hit bucket.
 pub fn apply_attacker<'a>(
     state: &mut GameState<'a>,
+    battle_stacks: &[UnitStack<'a>],
     casualties: &[UnitStack<'a>],
 ) -> Result<(), NextPhaseError> {
     let hits = state
@@ -79,13 +60,14 @@ pub fn apply_attacker<'a>(
         .ok_or(NextPhaseError::NoActiveBattle)?
         .defender_hits
         .clone();
-    validate_attacker(state, &hits, casualties)?;
+    validate_attacker(battle_stacks, state.current_power, &hits, casualties)?;
     remove_casualties(state, casualties, true)
 }
 
 /// Validate and remove defender casualties; clear attacker hit bucket.
 pub fn apply_defender<'a>(
     state: &mut GameState<'a>,
+    battle_stacks: &[UnitStack<'a>],
     casualties: &[UnitStack<'a>],
 ) -> Result<(), NextPhaseError> {
     let hits = state
@@ -94,30 +76,25 @@ pub fn apply_defender<'a>(
         .ok_or(NextPhaseError::NoActiveBattle)?
         .attacker_hits
         .clone();
-    validate_defender(state, &hits, casualties)?;
+    validate_defender(battle_stacks, state.current_power, &hits, casualties)?;
     remove_casualties(state, casualties, false)
 }
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
-pub fn roll_aaa(state: &mut GameState<'_>) -> Result<bool, NextPhaseError> {
-    let (territory, round) = {
-        let battle = state
-            .active_battle
-            .as_ref()
-            .ok_or(NextPhaseError::NoActiveBattle)?;
-        (battle.territory.id, battle.round)
-    };
+pub fn roll_aaa(
+    state: &mut GameState<'_>,
+    battle_stacks: &[UnitStack<'_>],
+) -> Result<bool, NextPhaseError> {
+    let round = state
+        .active_battle
+        .as_ref()
+        .ok_or(NextPhaseError::NoActiveBattle)?
+        .round;
     let attacker = state.current_power;
-    let empty: &[UnitStack<'_>] = &[];
-    let stacks = state
-        .stacks
-        .get(&territory)
-        .map(|s| s.as_slice())
-        .unwrap_or(empty);
-    if !aaa_can_fire(stacks, attacker, round) {
+    if !aaa_can_fire(battle_stacks, attacker, round) {
         return Ok(false);
     }
-    let hits = combat_roll_aaa(stacks, &mut state.rng_seed, attacker);
+    let hits = combat_roll_aaa(battle_stacks, &mut state.rng_seed, attacker);
     let has_hits = !hits.is_empty();
     state
         .active_battle
@@ -130,25 +107,19 @@ pub fn roll_aaa(state: &mut GameState<'_>) -> Result<bool, NextPhaseError> {
 /// Roll attacker and defender hits for stacks matching `include`, storing results on the active battle.
 pub fn roll_and_store_hits(
     state: &mut GameState<'_>,
+    battle_stacks: &[UnitStack<'_>],
     include: impl Fn(&UnitStack<'_>) -> bool,
 ) -> Result<(), NextPhaseError> {
-    let territory = state
-        .active_battle
-        .as_ref()
-        .ok_or(NextPhaseError::NoActiveBattle)?
-        .territory
-        .id;
-    let rolling: Vec<_> = state
-        .stacks_in(territory)
+    let rolling: Vec<_> = battle_stacks
         .iter()
         .cloned()
         .filter(|s| include(s))
         .collect();
-    let attacker_has_asw = state
-        .stacks_in_side(territory, BattleSide::Attacker, state.current_power)
+    let attacker_has_asw = BattleSide::Attacker
+        .stacks_for_side(battle_stacks, state.current_power)
         .any(|s| with_ability(UnitAbilityTag::AntiSubmarine)(s));
-    let defender_has_asw = state
-        .stacks_in_side(territory, BattleSide::Defender, state.current_power)
+    let defender_has_asw = BattleSide::Defender
+        .stacks_for_side(battle_stacks, state.current_power)
         .any(|s| with_ability(UnitAbilityTag::AntiSubmarine)(s));
     let attacker_hits = roll_side(
         &rolling,

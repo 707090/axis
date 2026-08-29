@@ -2,6 +2,7 @@ type: object
 required:
   - control
   - stacks
+  - structure_airspace
   - structures
   - ipc
   - current_power
@@ -19,6 +20,13 @@ properties:
       type: string
       pattern: '^[0-9]+$'
   stacks:
+    type: object
+    additionalProperties:
+      $ref: './UnitStacks.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  structure_airspace:
     type: object
     additionalProperties:
       $ref: './UnitStacks.yaml'

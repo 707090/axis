@@ -1,0 +1,12 @@
+type: object
+required: [moves, strategic_bombing_moves]
+properties:
+  moves:
+    type: array
+    items:
+      $ref: './UnitMove.yaml'
+  strategic_bombing_moves:
+    type: array
+    items:
+      $ref: './UnitMove.yaml'
+    default: []

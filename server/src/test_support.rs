@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::action::BattleKind;
 use crate::api_convert::{
     phase_action_attacker_press, phase_action_attacker_retreat, phase_action_combat_move,
     phase_action_mobilization, phase_action_noncombat_move, phase_action_purchase,
@@ -37,7 +38,14 @@ pub fn purchase_stack(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAc
 }
 
 pub fn combat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
-    phase_action_combat_move(moves)
+    phase_action_combat_move(moves, Vec::new())
+}
+
+pub fn combat_move_with_sbr(
+    moves: Vec<openapi_gen::UnitMove>,
+    strategic_bombing_moves: Vec<openapi_gen::UnitMove>,
+) -> openapi_gen::PhaseAction {
+    phase_action_combat_move(moves, strategic_bombing_moves)
 }
 
 pub fn noncombat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
@@ -45,7 +53,14 @@ pub fn noncombat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAc
 }
 
 pub fn resolve_combat(territory: impl Into<TerritoryId>) -> openapi_gen::PhaseAction {
-    phase_action_resolve_combat(territory.into())
+    phase_action_resolve_combat(territory.into(), BattleKind::Regular)
+}
+
+pub fn resolve_combat_kind(
+    territory: impl Into<TerritoryId>,
+    kind: BattleKind,
+) -> openapi_gen::PhaseAction {
+    phase_action_resolve_combat(territory.into(), kind)
 }
 
 pub fn select_aaa_casualties(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {

@@ -53,6 +53,15 @@ impl StructureRepairReason {
     }
 }
 
+pub fn has_bombing_target(placement: StructurePlacement<'_>) -> bool {
+    placement.structure.abilities.iter().any(|ability| {
+        matches!(
+            ability,
+            openapi_gen::StructureAbility::StructureAbilityBombingTarget(_)
+        )
+    })
+}
+
 pub fn has_mobilize_ability(structure: StructureDef<'_>) -> bool {
     structure.abilities.iter().any(|ability| {
         matches!(

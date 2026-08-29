@@ -1,3 +1,4 @@
+pub mod airspace;
 pub mod board;
 pub mod cargo;
 pub mod catalog;

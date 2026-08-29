@@ -29,6 +29,14 @@ pub enum MovementError {
         territory: TerritoryId,
         unit: UnitId,
     },
+    StackOvercommitted {
+        origin: TerritoryId,
+        unit: UnitId,
+        need: u16,
+        have: u16,
+    },
+    NotBombingTarget(TerritoryId),
+    IneligibleForStructureAirspace(UnitId),
 }
 
 impl fmt::Display for MovementError {
@@ -71,6 +79,22 @@ impl fmt::Display for MovementError {
                     f,
                     "unit `{unit}` in `{territory}` has already moved this turn"
                 )
+            }
+            Self::StackOvercommitted {
+                origin,
+                unit,
+                need,
+                have,
+            } => write!(
+                f,
+                "unit `{unit}` at `{origin}` overcommitted: need {need}, have {have}"
+            ),
+            Self::NotBombingTarget(territory) => write!(
+                f,
+                "territory `{territory}` is not a valid strategic bombing target"
+            ),
+            Self::IneligibleForStructureAirspace(unit) => {
+                write!(f, "unit `{unit}` cannot enter structure airspace")
             }
         }
     }
@@ -131,6 +155,10 @@ pub enum NextPhaseError {
     UnitCountOverflow,
     NotContested(TerritoryId),
     AmphibiousMustResolveFirst {
+        territory: TerritoryId,
+        kind: BattleKind,
+    },
+    SbrMustResolveFirst {
         territory: TerritoryId,
         kind: BattleKind,
     },
@@ -232,6 +260,10 @@ impl fmt::Display for NextPhaseError {
             Self::AmphibiousMustResolveFirst { territory, kind } => write!(
                 f,
                 "cannot resolve {kind:?} battle in `{territory}` while amphibious assaults remain"
+            ),
+            Self::SbrMustResolveFirst { territory, kind } => write!(
+                f,
+                "cannot resolve {kind:?} battle in `{territory}` while strategic bombing raids remain"
             ),
             Self::UnknownPower(id) => write!(f, "unknown power `{id}`"),
             Self::NoActiveBattle => write!(f, "no active battle"),

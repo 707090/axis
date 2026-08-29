@@ -1,0 +1,8 @@
+type: object
+required: [territory, kind]
+additionalProperties: false
+properties:
+  territory:
+    $ref: './TerritoryId.yaml'
+  kind:
+    $ref: './BattleKind.yaml'

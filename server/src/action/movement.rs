@@ -1,10 +1,15 @@
+use super::combat_move::CombatMoveOrders;
 use super::error::MovementError;
+use crate::domain::airspace::can_enter_structure_airspace;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
+use crate::domain::catalog::{PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use crate::domain::combat::BattleSide;
-use crate::domain::stack::{UnitMove, UnitMoves};
+use crate::domain::stack::{UnitMove, UnitMoves, UnitStack};
 use crate::domain::state::GameState;
+use crate::domain::structure::has_bombing_target;
 use crate::dto::{TerritoryKind, UnitAbilityTag, UnitDomain};
+
+use std::collections::BTreeMap;
 
 pub fn check_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let unit = unit_move.stack.unit;
@@ -199,7 +204,7 @@ pub fn apply_relocation<'a>(
 ) -> Result<(), super::error::NextPhaseError> {
     for unit_move in &movement.moves {
         let origin = unit_move.origin().id;
-        state.take_stack(origin, &unit_move.stack)?;
+        state.take_stack_for_move(origin, &unit_move.stack)?;
         state.add_stack(
             unit_move.destination(),
             unit_move.stack.clone().with_moved(true),
@@ -252,4 +257,174 @@ pub fn apply_noncombat_move<'a>(
 ) -> Result<(), super::error::NextPhaseError> {
     validate_noncombat_move(state, board, movement)?;
     apply_relocation(state, movement)
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
+struct StackDemandKey {
+    origin: TerritoryId,
+    power: PowerId,
+    unit: UnitId,
+    fuel: Option<u16>,
+}
+
+fn stack_demand_key(unit_move: &UnitMove<'_>) -> StackDemandKey {
+    StackDemandKey {
+        origin: unit_move.origin().id,
+        power: unit_move.stack.power.id,
+        unit: unit_move.stack.unit.id,
+        fuel: unit_move.stack.abilities.fuel,
+    }
+}
+
+fn available_unmoved_count(state: &GameState<'_>, key: &StackDemandKey) -> u16 {
+    state
+        .stacks_in(key.origin)
+        .iter()
+        .filter(|stack| {
+            !stack.moved
+                && stack.power.id == key.power
+                && stack.unit.id == key.unit
+                && stack.abilities.fuel == key.fuel
+        })
+        .map(|stack| stack.count)
+        .sum()
+}
+
+fn validate_cross_list_supply(
+    state: &GameState<'_>,
+    orders: &CombatMoveOrders<'_>,
+) -> Result<(), MovementError> {
+    let mut demand: BTreeMap<StackDemandKey, u16> = BTreeMap::new();
+    for unit_move in orders
+        .assault
+        .moves
+        .iter()
+        .chain(orders.strategic_bombing.moves.iter())
+    {
+        let key = stack_demand_key(unit_move);
+        *demand.entry(key).or_insert(0) = demand
+            .get(&key)
+            .copied()
+            .unwrap_or(0)
+            .saturating_add(unit_move.stack.count);
+    }
+    for (key, need) in demand {
+        let have = available_unmoved_count(state, &key);
+        if need > have {
+            return Err(MovementError::StackOvercommitted {
+                origin: key.origin,
+                unit: key.unit,
+                need,
+                have,
+            });
+        }
+    }
+    Ok(())
+}
+
+fn check_sbr_destination(
+    state: &GameState<'_>,
+    unit_move: &UnitMove<'_>,
+) -> Result<(), MovementError> {
+    let dest = unit_move.destination();
+    let dest_id = dest.id;
+    let power = unit_move.stack.power;
+    let unit = unit_move.stack.unit;
+
+    if !can_enter_structure_airspace(unit) {
+        return Err(MovementError::IneligibleForStructureAirspace(unit.id));
+    }
+
+    if dest.kind != TerritoryKind::Land {
+        return Err(MovementError::NotBombingTarget(dest_id));
+    }
+
+    match state.owner(dest_id) {
+        Some(owner) if owner.alliance != power.alliance => {}
+        _ => return Err(MovementError::NotBombingTarget(dest_id)),
+    }
+
+    let Some(placement) = state.structure_at(dest_id) else {
+        return Err(MovementError::NotBombingTarget(dest_id));
+    };
+    if !has_bombing_target(placement) {
+        return Err(MovementError::NotBombingTarget(dest_id));
+    }
+
+    Ok(())
+}
+
+fn validate_sbr_bomber_per_destination(orders: &CombatMoveOrders<'_>) -> Result<(), MovementError> {
+    let mut bombers_by_dest: BTreeMap<TerritoryId, u16> = BTreeMap::new();
+    for unit_move in &orders.strategic_bombing.moves {
+        if unit_move
+            .stack
+            .unit
+            .has_ability(UnitAbilityTag::StrategicBomber)
+        {
+            let dest = unit_move.destination().id;
+            *bombers_by_dest.entry(dest).or_insert(0) = bombers_by_dest
+                .get(&dest)
+                .copied()
+                .unwrap_or(0)
+                .saturating_add(unit_move.stack.count);
+        }
+    }
+    for unit_move in &orders.strategic_bombing.moves {
+        let dest = unit_move.destination().id;
+        if bombers_by_dest.get(&dest).copied().unwrap_or(0) == 0 {
+            return Err(MovementError::NotBombingTarget(dest));
+        }
+    }
+    Ok(())
+}
+
+fn validate_strategic_bombing_moves(
+    state: &GameState<'_>,
+    board: &BoardTopology,
+    movement: &UnitMoves<'_>,
+) -> Result<(), super::error::NextPhaseError> {
+    validate(state, board, movement)?;
+    for unit_move in &movement.moves {
+        check_path_passable(state, unit_move, true)?;
+        check_sbr_destination(state, unit_move)?;
+    }
+    Ok(())
+}
+
+fn apply_sbr_relocation<'a>(
+    state: &mut GameState<'a>,
+    movement: &UnitMoves<'a>,
+) -> Result<(), super::error::NextPhaseError> {
+    for unit_move in &movement.moves {
+        let origin = unit_move.origin().id;
+        state.take_stack_for_move(origin, &unit_move.stack)?;
+        state.add_stack_to_airspace(
+            unit_move.destination(),
+            unit_move.stack.clone().with_moved(true),
+        );
+    }
+    Ok(())
+}
+
+pub fn validate_combat_move_orders(
+    state: &GameState<'_>,
+    board: &BoardTopology,
+    orders: &CombatMoveOrders<'_>,
+) -> Result<(), super::error::NextPhaseError> {
+    validate_combat_move(state, board, &orders.assault)?;
+    validate_strategic_bombing_moves(state, board, &orders.strategic_bombing)?;
+    validate_sbr_bomber_per_destination(orders)?;
+    validate_cross_list_supply(state, orders)?;
+    Ok(())
+}
+
+pub fn apply_combat_move_orders<'a>(
+    state: &mut GameState<'a>,
+    board: &BoardTopology,
+    orders: &CombatMoveOrders<'a>,
+) -> Result<(), super::error::NextPhaseError> {
+    validate_combat_move_orders(state, board, orders)?;
+    apply_relocation(state, &orders.assault)?;
+    apply_sbr_relocation(state, &orders.strategic_bombing)
 }

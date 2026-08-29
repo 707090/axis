@@ -1,5 +1,5 @@
 allOf:
-  - $ref: './UnitMoves.yaml'
+  - $ref: './CombatMoveOrders.yaml'
   - type: object
     required: [kind]
     additionalProperties: false

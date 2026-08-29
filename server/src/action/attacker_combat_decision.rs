@@ -18,6 +18,7 @@ pub enum AttackOrder<'a> {
 pub fn validate(
     state: &GameState<'_>,
     board: &BoardTopology,
+    battle_stacks: &[UnitStack<'_>],
     casualties: &[UnitStack<'_>],
     order: AttackOrder<'_>,
 ) -> Result<(), NextPhaseError> {
@@ -26,27 +27,32 @@ pub fn validate(
         .as_ref()
         .ok_or(NextPhaseError::NoActiveBattle)?;
     let hits = battle.defender_hits.clone();
-    casualties::validate_attacker(state, &hits, casualties)?;
+    casualties::validate_attacker(battle_stacks, state.current_power, &hits, casualties)?;
 
     if let AttackOrder::Retreat(destination) = order {
         let territory = battle.territory.id;
-        validate_retreat(state, board, territory, destination)?;
+        validate_retreat(
+            board,
+            territory,
+            destination,
+            BattleSide::Attacker.stacks_for_side(battle_stacks, state.current_power),
+        )?;
     }
     Ok(())
 }
 
 // TODO: Actually validating the destination for retreat requires knowing the paths of the units that attacked. Retreat is only possible to one of the territories in which one of the land or sea stacks attack from.
-fn validate_retreat(
-    state: &GameState<'_>,
+fn validate_retreat<'a>(
     board: &BoardTopology,
     territory: TerritoryId,
     destination: TerritoryDef<'_>,
+    attacker_stacks: impl Iterator<Item = &'a UnitStack<'a>>,
 ) -> Result<(), NextPhaseError> {
     if !board.neighbors(territory).contains(&destination.id) {
         return Err(NextPhaseError::InvalidRetreat(destination.id));
     }
 
-    for stack in state.stacks_in_side(territory, BattleSide::Attacker, state.current_power) {
+    for stack in attacker_stacks {
         if !stack.unit.domain.allowed_on(destination.kind) {
             return Err(NextPhaseError::InvalidRetreat(destination.id));
         }
@@ -58,10 +64,11 @@ fn validate_retreat(
 pub fn apply<'a>(
     state: &mut GameState<'a>,
     board: &BoardTopology,
+    battle_stacks: &[UnitStack<'a>],
     casualties: &[UnitStack<'a>],
     order: AttackOrder<'_>,
 ) -> Result<(), NextPhaseError> {
-    validate(state, board, casualties, order)?;
+    validate(state, board, battle_stacks, casualties, order)?;
     casualties::remove_casualties(state, casualties, true)
 }
 
@@ -77,19 +84,18 @@ pub fn begin_next_round(state: &mut GameState<'_>) -> Result<(), NextPhaseError>
     Ok(())
 }
 
-/// Move surface attackers from the battle territory to an adjacent retreat destination.
+/// Move surface attackers from the active battle map to an adjacent retreat destination.
 pub fn retreat_attackers<'a>(
     state: &mut GameState<'a>,
-    territory: TerritoryId,
     destination: TerritoryDef<'a>,
 ) -> Result<(), NextPhaseError> {
     let mut to_move = UnitStacks::new();
-    for stack in state.stacks_in_side(territory, BattleSide::Attacker, state.current_power) {
+    for stack in state.active_battle_attacker_stacks() {
         to_move.push(stack.clone());
     }
 
     for stack in to_move {
-        state.remove_matching(territory, &stack)?;
+        state.remove_matching_in_active_battle(&stack)?;
         state.add_stack(destination, stack);
     }
     Ok(())

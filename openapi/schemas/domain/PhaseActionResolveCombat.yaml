@@ -6,4 +6,4 @@ properties:
     type: string
     enum: [ResolveCombat]
   ResolveCombat:
-    $ref: './TerritoryId.yaml'
+    $ref: './ResolveCombatTarget.yaml'
