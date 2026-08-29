@@ -230,6 +230,93 @@ impl fmt::Display for LoadError {
 impl std::error::Error for LoadError {}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum MobilizationError {
+    NoMobilizeStructure(TerritoryId),
+    ExceedsMobilizeCapacity {
+        territory: TerritoryId,
+        count: u16,
+        cap: u16,
+    },
+    PurchaseMismatch,
+    StructurePurchaseMismatch,
+    InvalidStructurePlacement {
+        territory: TerritoryId,
+        reason: String,
+    },
+    UnownedPlacement(TerritoryId),
+    DomainMismatch {
+        unit: Unit,
+        territory: Territory,
+    },
+    UnitCountOverflow,
+}
+
+impl MobilizationError {
+    pub(crate) fn from_placement(err: NextPhaseError) -> Self {
+        match err {
+            NextPhaseError::DomainMismatch { unit, territory } => {
+                Self::DomainMismatch { unit, territory }
+            }
+            NextPhaseError::UnownedPlacement(territory) => Self::UnownedPlacement(territory),
+            other => panic!("unexpected placement error: {other:?}"),
+        }
+    }
+
+    pub(crate) fn from_structure_placement(err: NextPhaseError) -> Self {
+        match err {
+            NextPhaseError::InvalidStructurePlacement { territory, reason } => {
+                Self::InvalidStructurePlacement { territory, reason }
+            }
+            other => panic!("unexpected structure placement error: {other:?}"),
+        }
+    }
+}
+
+impl fmt::Display for MobilizationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoMobilizeStructure(territory) => write!(
+                f,
+                "territory `{territory}` has no industrial complex for mobilization"
+            ),
+            Self::ExceedsMobilizeCapacity {
+                territory,
+                count,
+                cap,
+            } => write!(
+                f,
+                "mobilization in `{territory}` places {count} units but cap is {cap}"
+            ),
+            Self::PurchaseMismatch => {
+                write!(f, "placements do not match pending purchases")
+            }
+            Self::StructurePurchaseMismatch => write!(
+                f,
+                "structure placements do not match pending structure purchases"
+            ),
+            Self::InvalidStructurePlacement { territory, reason } => {
+                write!(f, "invalid structure placement in `{territory}`: {reason}")
+            }
+            Self::UnownedPlacement(territory) => {
+                write!(
+                    f,
+                    "cannot place on unowned or foreign territory `{territory}`"
+                )
+            }
+            Self::DomainMismatch { unit, territory } => write!(
+                f,
+                "unit `{0}` cannot occupy territory `{1}` due to domain mismatch",
+                unit.name,
+                territory.name()
+            ),
+            Self::UnitCountOverflow => write!(f, "unit stack count overflow"),
+        }
+    }
+}
+
+impl std::error::Error for MobilizationError {}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum NextPhaseError {
     WrongPhase {
         expected: super::phase::TurnPhase,
@@ -254,8 +341,6 @@ pub enum NextPhaseError {
     ForeignPlacement,
     /// Carrier stacks must have empty cargo.
     NonEmptyCargo,
-    PurchaseMismatch,
-    StructurePurchaseMismatch,
     InvalidStructurePlacement {
         territory: TerritoryId,
         reason: String,
@@ -264,12 +349,6 @@ pub enum NextPhaseError {
         territory: TerritoryId,
         structure: crate::domain::catalog::StructureId,
         reason: String,
-    },
-    NoMobilizeStructure(TerritoryId),
-    ExceedsMobilizeCapacity {
-        territory: TerritoryId,
-        count: u16,
-        cap: u16,
     },
     UnknownStructure(crate::domain::catalog::StructureId),
     InsufficientUnits {
@@ -280,6 +359,7 @@ pub enum NextPhaseError {
     },
     MovementError(MovementError),
     LoadError(LoadError),
+    Mobilization(MobilizationError),
     UnitCountOverflow,
     NotContested(TerritoryId),
     AmphibiousMustResolveFirst {
@@ -310,6 +390,12 @@ impl From<MovementError> for NextPhaseError {
 impl From<LoadError> for NextPhaseError {
     fn from(err: LoadError) -> Self {
         Self::LoadError(err)
+    }
+}
+
+impl From<MobilizationError> for NextPhaseError {
+    fn from(err: MobilizationError) -> Self {
+        Self::Mobilization(err)
     }
 }
 
@@ -346,15 +432,6 @@ impl fmt::Display for NextPhaseError {
             Self::NonEmptyCargo => {
                 write!(f, "carrier stacks must have empty cargo")
             }
-            Self::PurchaseMismatch => {
-                write!(f, "placements do not match pending purchases")
-            }
-            Self::StructurePurchaseMismatch => {
-                write!(
-                    f,
-                    "structure placements do not match pending structure purchases"
-                )
-            }
             Self::InvalidStructurePlacement { territory, reason } => {
                 write!(f, "invalid structure placement in `{territory}`: {reason}")
             }
@@ -365,18 +442,6 @@ impl fmt::Display for NextPhaseError {
             } => write!(
                 f,
                 "invalid structure repair for `{structure}` in `{territory}`: {reason}"
-            ),
-            Self::NoMobilizeStructure(territory) => write!(
-                f,
-                "territory `{territory}` has no industrial complex for mobilization"
-            ),
-            Self::ExceedsMobilizeCapacity {
-                territory,
-                count,
-                cap,
-            } => write!(
-                f,
-                "mobilization in `{territory}` places {count} units but cap is {cap}"
             ),
             Self::UnknownStructure(id) => write!(f, "unknown structure `{id}`"),
             Self::InsufficientUnits {
@@ -390,6 +455,7 @@ impl fmt::Display for NextPhaseError {
             ),
             Self::MovementError(err) => err.fmt(f),
             Self::LoadError(err) => err.fmt(f),
+            Self::Mobilization(err) => err.fmt(f),
             Self::UnitCountOverflow => write!(f, "unit stack count overflow"),
             Self::NotContested(territory) => {
                 write!(f, "territory `{territory}` is not a pending battle")

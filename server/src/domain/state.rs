@@ -972,8 +972,9 @@ mod tests {
     use super::super::stack::{UnitStack, UnitStacks};
     use super::*;
     use crate::action::{
-        BattleKind, LoadError, MobilizationAction, MovementError, NextPhaseError, PendingBattle,
-        PurchaseAction, TurnPhase, check_battle_order, mobilization, purchase,
+        BattleKind, LoadError, MobilizationAction, MobilizationError, MovementError,
+        NextPhaseError, PendingBattle, PurchaseAction, TurnPhase, check_battle_order, mobilization,
+        purchase,
     };
     use crate::domain::api::convert::wire_stack_aircraft;
     use crate::domain::api::convert::{
@@ -1188,7 +1189,10 @@ mod tests {
                 )])),
             )
             .unwrap_err();
-        assert_eq!(err, NextPhaseError::PurchaseMismatch);
+        assert_eq!(
+            err,
+            NextPhaseError::Mobilization(MobilizationError::PurchaseMismatch)
+        );
     }
 
     #[test]
@@ -1218,11 +1222,11 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::ExceedsMobilizeCapacity {
+            NextPhaseError::Mobilization(MobilizationError::ExceedsMobilizeCapacity {
                 territory: TerritoryId::new(EASTLAND),
                 count: 4,
                 cap: 3,
-            }
+            })
         );
     }
 
@@ -1260,11 +1264,11 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::ExceedsMobilizeCapacity {
+            NextPhaseError::Mobilization(MobilizationError::ExceedsMobilizeCapacity {
                 territory: TerritoryId::new(EASTLAND),
                 count: 2,
                 cap: 1,
-            }
+            })
         );
     }
 
