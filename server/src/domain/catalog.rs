@@ -664,7 +664,20 @@ impl Catalogs {
             let territory = self.territory_at(*territory_id);
             let stacks = self.resolve_stacks(stacks)?;
             for stack in stacks {
-                placed.merge(territory, stack);
+                let unit = stack.unit;
+                let unit_id = unit.id;
+                let domain = unit.domain;
+                placed.merge(territory, stack).map_err(|err| match err {
+                    crate::action::error::NextPhaseError::DomainMismatch { .. } => {
+                        ValidateError::DomainMismatch {
+                            unit: unit_id,
+                            domain,
+                            territory: *territory_id,
+                            kind: territory.kind,
+                        }
+                    }
+                    other => panic!("unexpected placement error: {other:?}"),
+                })?;
             }
         }
         Ok(placed)

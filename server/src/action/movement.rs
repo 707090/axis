@@ -254,7 +254,9 @@ fn commit_unit_move<'a>(
     } else {
         moving
     };
-    state.add_stack(current, placed);
+    state
+        .add_stack(current, placed)
+        .map_err(MovementError::from_stack_placement)?;
     Ok(())
 }
 
@@ -467,7 +469,9 @@ fn commit_sbr_relocation<'a>(
         let Some(dest) = unit_move.destination() else {
             return Err(MovementError::InvalidPath);
         };
-        state.add_stack_to_airspace(dest, placed);
+        state
+            .add_stack_to_airspace(dest, placed)
+            .map_err(MovementError::from_stack_placement)?;
     }
     Ok(())
 }

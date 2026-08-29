@@ -63,6 +63,17 @@ pub enum MovementError {
     },
 }
 
+impl MovementError {
+    pub(crate) fn from_stack_placement(err: NextPhaseError) -> Self {
+        match err {
+            NextPhaseError::DomainMismatch { unit, territory } => {
+                Self::DomainMismatch { unit, territory }
+            }
+            other => panic!("unexpected stack placement during movement: {other:?}"),
+        }
+    }
+}
+
 impl fmt::Display for MovementError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

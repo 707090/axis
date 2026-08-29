@@ -96,7 +96,7 @@ pub fn retreat_attackers<'a>(
 
     for stack in to_move {
         state.remove_matching_in_active_battle(&stack)?;
-        state.add_stack(destination, stack);
+        state.add_stack(destination, stack)?;
     }
     Ok(())
 }

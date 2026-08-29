@@ -171,7 +171,9 @@ pub fn apply<'a>(
     // Commit planned stacks and structures onto the live board.
     for (territory, stacks) in unit_placements {
         for stack in stacks {
-            state.add_stack(territory, stack);
+            state
+                .add_stack(territory, stack)
+                .map_err(MobilizationError::from_placement)?;
         }
     }
     for (territory, placement) in structure_placements.iter() {

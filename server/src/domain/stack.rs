@@ -491,7 +491,8 @@ impl<'a> From<Vec<UnitStack<'a>>> for UnitStacks<'a> {
 /// Keys are [`TerritoryDef`]; [`TerritoryDef`] implements [`Borrow`]`<`[`TerritoryId`]`>`,
 /// so the deref'd [`BTreeMap`] supports `get` / `get_mut` / `remove` with `&TerritoryId`.
 ///
-/// Empty [`UnitStacks`] are dropped on insertion.
+/// Empty [`UnitStacks`] are dropped on insertion. [`Self::merge`] and [`Self::place`]
+/// reject stacks whose unit domain is incompatible with the target territory.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PlacedUnitStacks<'a> {
     inner: BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>,
@@ -502,13 +503,16 @@ impl<'a> PlacedUnitStacks<'a> {
         Self::default()
     }
 
-    pub fn from_map(stacks: BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>) -> Self {
-        Self {
-            inner: stacks
-                .into_iter()
-                .filter(|(_, stacks)| !stacks.is_empty())
-                .collect(),
+    pub fn from_map(
+        stacks: BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>,
+    ) -> Result<Self, NextPhaseError> {
+        let mut placed = Self::new();
+        for (territory, territory_stacks) in stacks {
+            for stack in territory_stacks {
+                placed.merge(territory, stack)?;
+            }
         }
+        Ok(placed)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -529,8 +533,18 @@ impl<'a> PlacedUnitStacks<'a> {
         self.inner.entry(territory).or_default()
     }
 
-    /// Merge `stack` into `territory` with no placement-rule checks.
-    pub fn merge(&mut self, territory: TerritoryDef<'a>, stack: UnitStack<'a>) {
+    /// Merge `stack` into `territory` when the unit domain is compatible with the territory.
+    pub fn merge(
+        &mut self,
+        territory: TerritoryDef<'a>,
+        stack: UnitStack<'a>,
+    ) -> Result<(), NextPhaseError> {
+        if !stack.unit.domain.allowed_on(territory.kind) {
+            return Err(NextPhaseError::DomainMismatch {
+                unit: stack.unit.wire().clone(),
+                territory: territory.wire().clone(),
+            });
+        }
         self.inner.entry(territory).or_default().merge(stack);
         if self
             .inner
@@ -539,6 +553,7 @@ impl<'a> PlacedUnitStacks<'a> {
         {
             self.inner.remove(&territory.id);
         }
+        Ok(())
     }
 
     /// Place `stack` on `territory` after domain and ownership checks.
@@ -575,8 +590,7 @@ impl<'a> PlacedUnitStacks<'a> {
             }
             UnitDomain::Sea => {}
         }
-        self.merge(territory, stack);
-        Ok(())
+        self.merge(territory, stack)
     }
 }
 
@@ -614,7 +628,7 @@ impl<'a, 'b> IntoIterator for &'b PlacedUnitStacks<'a> {
 
 impl<'a> From<BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>> for PlacedUnitStacks<'a> {
     fn from(stacks: BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>) -> Self {
-        Self::from_map(stacks)
+        Self::from_map(stacks).expect("placed stacks must match territory domains")
     }
 }
 
@@ -737,6 +751,17 @@ mod tests {
         stacks.merge(carrier);
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count, 2);
+    }
+
+    #[test]
+    fn merge_rejects_land_unit_on_sea() {
+        let loaded = LoadedRuleset::example_tiny();
+        let mut placed = PlacedUnitStacks::new();
+        let sea = loaded.catalogs.territory(TerritoryId::new(2)).unwrap();
+        let red = loaded.catalogs.power_at(PowerId::new(0));
+        let infantry = UnitStack::new(red, loaded.catalogs.unit_at(UnitId::new(0)), 1);
+        let err = placed.merge(sea, infantry).unwrap_err();
+        assert!(matches!(err, NextPhaseError::DomainMismatch { .. }));
     }
 
     #[test]

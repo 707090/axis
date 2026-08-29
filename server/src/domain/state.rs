@@ -73,7 +73,7 @@ impl<'a> GameState<'a> {
                 .resolve_stacks(territory_stacks)
                 .expect("validated setup");
             for stack in resolved {
-                stacks.merge(territory, stack);
+                stacks.merge(territory, stack).expect("validated setup");
             }
         }
 
@@ -416,7 +416,7 @@ impl<'a> GameState<'a> {
         board: &BoardTopology,
         movement: UnitMoves<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        self.clear_structure_airspace();
+        self.clear_structure_airspace()?;
         movement::apply_noncombat_move(self, board, &movement)?;
         air_carrier::stow_aircraft_on_carriers(self);
         air_landing::check_active_power_aircraft_landed(self)?;
@@ -682,7 +682,7 @@ impl<'a> GameState<'a> {
 
         self.merge_submerged_after_battle(territory, kind, submerged)?;
         if kind == BattleKind::StrategicBombing {
-            self.merge_airspace_to_stacks(territory_id);
+            self.merge_airspace_to_stacks(territory_id)?;
         }
 
         if self.pending_battles(board).is_empty() {
@@ -756,16 +756,20 @@ impl<'a> GameState<'a> {
         Ok(())
     }
 
-    pub(crate) fn add_stack(&mut self, destination: TerritoryDef<'a>, stack: UnitStack<'a>) {
-        self.stacks.merge(destination, stack);
+    pub(crate) fn add_stack(
+        &mut self,
+        destination: TerritoryDef<'a>,
+        stack: UnitStack<'a>,
+    ) -> Result<(), NextPhaseError> {
+        self.stacks.merge(destination, stack)
     }
 
     pub(crate) fn add_stack_to_airspace(
         &mut self,
         destination: TerritoryDef<'a>,
         stack: UnitStack<'a>,
-    ) {
-        self.structure_airspace.merge(destination, stack);
+    ) -> Result<(), NextPhaseError> {
+        self.structure_airspace.merge(destination, stack)
     }
 
     pub(crate) fn remove_matching_in_active_battle(
@@ -805,9 +809,9 @@ impl<'a> GameState<'a> {
     ) -> Result<(), NextPhaseError> {
         for stack in submerged {
             if kind == BattleKind::StrategicBombing {
-                self.add_stack_to_airspace(territory, stack);
+                self.add_stack_to_airspace(territory, stack)?;
             } else {
-                self.add_stack(territory, stack);
+                self.add_stack(territory, stack)?;
             }
         }
         Ok(())
@@ -864,21 +868,22 @@ impl<'a> GameState<'a> {
         Ok(())
     }
 
-    fn merge_airspace_to_stacks(&mut self, territory: TerritoryId) {
+    fn merge_airspace_to_stacks(&mut self, territory: TerritoryId) -> Result<(), NextPhaseError> {
         let Some(territory_def) = self
             .structure_airspace
             .iter()
             .find(|(t, _)| t.id == territory)
             .map(|(t, _)| t)
         else {
-            return;
+            return Ok(());
         };
         let Some(stacks) = self.structure_airspace.remove(&territory) else {
-            return;
+            return Ok(());
         };
         for stack in stacks.iter().cloned() {
-            self.stacks.merge(territory_def, stack);
+            self.stacks.merge(territory_def, stack)?;
         }
+        Ok(())
     }
 
     /// Structure airspace must be clear before the combat phase ends.
@@ -888,15 +893,16 @@ impl<'a> GameState<'a> {
         }
     }
 
-    fn clear_structure_airspace(&mut self) {
+    fn clear_structure_airspace(&mut self) -> Result<(), NextPhaseError> {
         let territories: Vec<TerritoryId> = self
             .structure_airspace
             .iter()
             .map(|(territory, _)| territory.id)
             .collect();
         for territory_id in territories {
-            self.merge_airspace_to_stacks(territory_id);
+            self.merge_airspace_to_stacks(territory_id)?;
         }
+        Ok(())
     }
 
     pub(crate) fn take_stack(
@@ -1144,7 +1150,9 @@ mod tests {
         assert!(!state.is_territory_hostile(narrow_sea, blue));
 
         let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
-        state.add_stack(narrow_sea, UnitStack::new(blue, destroyer, 1));
+        state
+            .add_stack(narrow_sea, UnitStack::new(blue, destroyer, 1))
+            .unwrap();
         assert!(state.is_territory_hostile(narrow_sea, red));
     }
 

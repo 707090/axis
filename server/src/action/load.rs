@@ -214,7 +214,7 @@ pub fn apply_unload_step<'a>(
     }
     let unloaded = std::mem::take(hold);
     for stack in unloaded.iter() {
-        state.add_stack(land_to, stack.clone().with_moved(true));
+        state.add_stack(land_to, stack.clone().with_moved(true))?;
     }
     Ok(())
 }
