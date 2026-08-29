@@ -1,0 +1,6 @@
+oneOf:
+  - $ref: './StructureAbilityMobilize.yaml'
+  - $ref: './StructureAbilityBombingTarget.yaml'
+description: >
+  Structure abilities declare mobilization gateways and strategic bombing
+  targets. Additional variants (scramble, movement bonus, etc.) are deferred.

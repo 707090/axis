@@ -1,0 +1,9 @@
+type: object
+required: [ability, cap]
+additionalProperties: false
+properties:
+  ability:
+    type: string
+    enum: [Mobilize]
+  cap:
+    $ref: './StructureCap.yaml'

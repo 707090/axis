@@ -8,7 +8,13 @@
 use std::fs;
 use std::path::Path;
 
-const UINT16_ALIASES: &[&str] = &["TerritoryId", "PowerId", "UnitId", "AllianceId"];
+const UINT16_ALIASES: &[&str] = &[
+    "TerritoryId",
+    "PowerId",
+    "UnitId",
+    "AllianceId",
+    "StructureId",
+];
 
 /// Inline / container fields that are `format: uint16` in the OpenAPI spec.
 const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
@@ -22,6 +28,7 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub defense: i64,", "pub defense: u16,"),
     ("pub movement: i64,", "pub movement: u16,"),
     ("pub cost: i64,", "pub cost: u16,"),
+    ("pub damage: i64,", "pub damage: u16,"),
     ("pub min: i64,", "pub min: u16,"),
     ("pub max: i64,", "pub max: u16,"),
     (
@@ -109,6 +116,7 @@ mod tests {
 pub type PowerId = i64;
 pub type UnitId = i64;
 pub type AllianceId = i64;
+pub type StructureId = i64;
     pub count: i64,
     pub fuel: i64,
     pub round: i64,
@@ -121,6 +129,7 @@ pub ipc: Vec<i64>,
     pub defense: i64,
     pub movement: i64,
     pub cost: i64,
+    pub damage: i64,
     pub min: i64,
     pub max: i64,
     pub additional_properties: std::collections::BTreeMap<String, i64>,
@@ -128,6 +137,7 @@ pub ipc: Vec<i64>,
         let out = apply_patch(input);
         assert!(out.contains("pub type TerritoryId = u16;"));
         assert!(out.contains("pub type AllianceId = u16;"));
+        assert!(out.contains("pub type StructureId = u16;"));
         assert!(out.contains("pub count: u16,"));
         assert!(out.contains("pub fuel: u16,"));
         assert!(out.contains("pub round: u16,"));
@@ -149,6 +159,7 @@ pub ipc: Vec<i64>,
 pub type PowerId = u16;
 pub type UnitId = u16;
 pub type AllianceId = u16;
+pub type StructureId = u16;
     pub count: u16,
 "#;
         let path = temp_types_path("native");
@@ -169,6 +180,7 @@ pub type AllianceId = u16;
 pub type PowerId = i64;
 pub type UnitId = i64;
 pub type AllianceId = i64;
+pub type StructureId = i64;
     pub count: i64,
 "#;
         let path = temp_types_path("applied");

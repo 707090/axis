@@ -98,6 +98,24 @@ components:
       $ref: './schemas/domain/BoardTopology.yaml'
     TerritoryKind:
       $ref: './schemas/domain/TerritoryKind.yaml'
+    Structure:
+      $ref: './schemas/domain/Structure.yaml'
+    StructureAbility:
+      $ref: './schemas/domain/StructureAbility.yaml'
+    StructureAbilityMobilize:
+      $ref: './schemas/domain/StructureAbilityMobilize.yaml'
+    StructureAbilityBombingTarget:
+      $ref: './schemas/domain/StructureAbilityBombingTarget.yaml'
+    StructureCap:
+      $ref: './schemas/domain/StructureCap.yaml'
+    StructureId:
+      $ref: './schemas/domain/StructureId.yaml'
+    StructurePlacement:
+      $ref: './schemas/domain/StructurePlacement.yaml'
+    StructureSetupPlacement:
+      $ref: './schemas/domain/StructureSetupPlacement.yaml'
+    UnitSetupPlacement:
+      $ref: './schemas/domain/UnitSetupPlacement.yaml'
 
   parameters:
     GameId:

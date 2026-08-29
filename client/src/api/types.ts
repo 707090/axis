@@ -26,7 +26,7 @@ export type {
   PurchaseAction,
   Ruleset,
   RulesetFile,
-  SetupPlacement,
+  UnitSetupPlacement,
   Territory,
   TerritoryId,
   TerritoryKind,

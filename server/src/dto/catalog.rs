@@ -2,7 +2,10 @@ use crate::catalog::PowerId;
 use crate::catalog::UnitDef;
 use crate::openapi_gen::{
     Alliance, CargoLayout, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory,
-    Territory, TerritoryKind, TerritoryLand, TerritorySea, TerritoryTrait, Unit, UnitAbility,
+    Structure, StructureAbility, StructureAbilityBombingTarget,
+    StructureAbilityBombingTargetAbility, StructureAbilityMobilize,
+    StructureAbilityMobilizeAbility, StructureCap, Territory, TerritoryKind, TerritoryLand,
+    TerritorySea, TerritoryTrait, Unit, UnitAbility, UnitAbilityBombard, UnitAbilityBombardAbility,
     UnitAbilityCargo, UnitAbilityCargoAbility, UnitAbilityName, UnitDomain,
 };
 
@@ -167,5 +170,40 @@ pub fn ability_cargo(layouts: impl Into<Vec<CargoLayout>>) -> UnitAbility {
     UnitAbility::UnitAbilityCargo(UnitAbilityCargo {
         ability: UnitAbilityCargoAbility::Cargo,
         layouts: layouts.into(),
+    })
+}
+
+pub fn ability_bombard(attack: u16) -> UnitAbility {
+    UnitAbility::UnitAbilityBombard(UnitAbilityBombard {
+        ability: UnitAbilityBombardAbility::Bombard,
+        attack,
+    })
+}
+
+impl Structure {
+    pub fn new(
+        name: impl Into<String>,
+        cost: u16,
+        abilities: impl IntoIterator<Item = StructureAbility>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            cost,
+            abilities: abilities.into_iter().collect(),
+        }
+    }
+}
+
+pub fn ability_mobilize(cap: StructureCap) -> StructureAbility {
+    StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
+        ability: StructureAbilityMobilizeAbility::Mobilize,
+        cap,
+    })
+}
+
+pub fn ability_bombing_target(max_damage: StructureCap) -> StructureAbility {
+    StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
+        ability: StructureAbilityBombingTargetAbility::BombingTarget,
+        max_damage,
     })
 }

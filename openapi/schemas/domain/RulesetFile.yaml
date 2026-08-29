@@ -9,4 +9,4 @@ properties:
     $ref: './Ruleset.yaml'
 description: >
   On-disk / wire shape for a loaded ruleset: static catalogs plus scenario
-  rules (topology, setup, geometry).
+  rules (topology, unit/structure setup, geometry).

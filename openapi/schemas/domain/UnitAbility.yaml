@@ -1,6 +1,8 @@
 oneOf:
   - $ref: './UnitAbilityName.yaml'
   - $ref: './UnitAbilityCargo.yaml'
+  - $ref: './UnitAbilityBombard.yaml'
 description: >
   Marker abilities are bare strings (e.g. "FirstStrike"). Parameterized cargo
-  uses {"ability":"Cargo","layouts":[...]}.
+  uses {"ability":"Cargo","layouts":[...]}. Bombard uses
+  {"ability":"Bombard","attack":N}.

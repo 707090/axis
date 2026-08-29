@@ -1,0 +1,10 @@
+type: object
+required: [territory, structure]
+properties:
+  territory:
+    $ref: './TerritoryId.yaml'
+  structure:
+    $ref: './StructureId.yaml'
+description: >
+  Starting structure placement in a ruleset scenario. Ownership at game start
+  follows the territory's starting controller (original owner).

@@ -176,7 +176,10 @@
         },
         "hit_constraint": "Any",
         "abilities": [
-          "Bombard"
+          {
+            "ability": "Bombard",
+            "attack": 3
+          }
         ]
       },
       {
@@ -213,7 +216,10 @@
         },
         "hit_constraint": "Any",
         "abilities": [
-          "Bombard"
+          {
+            "ability": "Bombard",
+            "attack": 4
+          }
         ]
       }
     ],
@@ -1389,6 +1395,22 @@
           "original_owner": 4,
           "traits": []
         }
+      }
+    ],
+    "structures": [
+      {
+        "name": "Industrial Complex",
+        "cost": 15,
+        "abilities": [
+          {
+            "ability": "Mobilize",
+            "cap": "TerritoryIpc"
+          },
+          {
+            "ability": "BombingTarget",
+            "max_damage": "DoubleTerritoryIpc"
+          }
+        ]
       }
     ]
   },
@@ -3010,7 +3032,7 @@
         ]
       ]
     },
-    "setup": [
+    "unit_setup": [
       {
         "territory": 3,
         "stack": {
@@ -4496,6 +4518,28 @@
           "unit": 0,
           "count": 2
         }
+      }
+    ],
+    "structure_setup": [
+      {
+        "territory": 135,
+        "structure": 0
+      },
+      {
+        "territory": 127,
+        "structure": 0
+      },
+      {
+        "territory": 150,
+        "structure": 0
+      },
+      {
+        "territory": 132,
+        "structure": 0
+      },
+      {
+        "territory": 158,
+        "structure": 0
       }
     ],
     "geometry": {
