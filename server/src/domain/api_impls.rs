@@ -1,12 +1,16 @@
-use crate::domain::catalog::{PowerId, UnitDef};
+//! Extension impls for OpenAPI-generated catalog wire types.
+
+use super::catalog::{PowerId, UnitDef};
 use crate::openapi_gen::{
     Alliance, CargoLayout, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory,
-    Structure, StructureAbility, StructureAbilityBombingTarget,
-    StructureAbilityBombingTargetAbility, StructureAbilityMobilize,
-    StructureAbilityMobilizeAbility, StructureCap, Territory, TerritoryKind, TerritoryLand,
-    TerritorySea, TerritoryTrait, Unit, UnitAbility, UnitAbilityBombard, UnitAbilityBombardAbility,
+    Structure, StructureAbility, Territory, TerritoryKind, TerritoryLand, TerritorySea,
+    TerritoryTrait, Unit, UnitAbility, UnitAbilityBombard, UnitAbilityBombardAbility,
     UnitAbilityCargo, UnitAbilityCargoAbility, UnitAbilityTag, UnitDomain,
 };
+
+// ---------------------------------------------------------------------------
+// Alliances and powers
+// ---------------------------------------------------------------------------
 
 impl Alliance {
     pub fn new(name: impl Into<String>) -> Self {
@@ -27,6 +31,10 @@ impl Power {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Territories
+// ---------------------------------------------------------------------------
 
 impl Territory {
     pub fn land(
@@ -57,24 +65,10 @@ impl Territory {
         }
     }
 
-    pub fn kind(&self) -> TerritoryKind {
-        match self {
-            Self::TerritoryLand(_) => TerritoryKind::Land,
-            Self::TerritorySea(_) => TerritoryKind::Sea,
-        }
-    }
-
     pub fn original_owner(&self) -> Option<PowerId> {
         match self {
             Self::TerritoryLand(land) => land.land.original_owner.map(PowerId::new),
             Self::TerritorySea(_) => None,
-        }
-    }
-
-    pub fn ipc_value(&self) -> u16 {
-        match self {
-            Self::TerritoryLand(land) => land.land.ipc_value,
-            Self::TerritorySea(_) => 0,
         }
     }
 
@@ -94,6 +88,28 @@ impl Territory {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Structures
+// ---------------------------------------------------------------------------
+
+impl Structure {
+    pub fn new(
+        name: impl Into<String>,
+        cost: u16,
+        abilities: impl IntoIterator<Item = StructureAbility>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            cost,
+            abilities: abilities.into_iter().collect(),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Units
+// ---------------------------------------------------------------------------
 
 impl UnitDomain {
     pub fn allowed_on(self, kind: TerritoryKind) -> bool {
@@ -184,10 +200,6 @@ impl UnitAbility {
         })
     }
 
-    pub fn is_named(&self, name: UnitAbilityTag) -> bool {
-        self.matches(&Self::named(name))
-    }
-
     pub fn matches(&self, query: &UnitAbility) -> bool {
         match (self, query) {
             (Self::UnitAbilityTag(ability), Self::UnitAbilityTag(query)) => ability == query,
@@ -264,39 +276,4 @@ mod tests {
         assert!(!unit.has_ability(UnitAbilityTag::Submersible));
         assert!(!unit.has_ability(UnitAbilityTag::FirstStrike));
     }
-}
-
-pub fn ability_bombard(attack: u16) -> UnitAbility {
-    UnitAbility::UnitAbilityBombard(UnitAbilityBombard {
-        ability: UnitAbilityBombardAbility::Bombard,
-        attack,
-    })
-}
-
-impl Structure {
-    pub fn new(
-        name: impl Into<String>,
-        cost: u16,
-        abilities: impl IntoIterator<Item = StructureAbility>,
-    ) -> Self {
-        Self {
-            name: name.into(),
-            cost,
-            abilities: abilities.into_iter().collect(),
-        }
-    }
-}
-
-pub fn ability_mobilize(cap: StructureCap) -> StructureAbility {
-    StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
-        ability: StructureAbilityMobilizeAbility::Mobilize,
-        cap,
-    })
-}
-
-pub fn ability_bombing_target(max_damage: StructureCap) -> StructureAbility {
-    StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
-        ability: StructureAbilityBombingTargetAbility::BombingTarget,
-        max_damage,
-    })
 }

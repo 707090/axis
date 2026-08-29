@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
-use crate::dto::{Territory, Unit};
+use crate::openapi_gen::{Territory, Unit};
 
 use super::phase::BattleKind;
 

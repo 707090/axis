@@ -3,7 +3,7 @@ use crate::domain::catalog::TerritoryId;
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::{UnitStack, UnitStacks};
 use crate::domain::state::GameState;
-use crate::dto::UnitDomain;
+use crate::openapi_gen::UnitDomain;
 
 const DEFENDER_COMBAT_TAKEOFF_FUEL: u16 = 1;
 

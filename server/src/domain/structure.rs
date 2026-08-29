@@ -4,7 +4,7 @@ use super::catalog::{Catalogs, PowerDef, StructureDef, StructureId, TerritoryDef
 use super::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 use super::ruleset::ValidateError;
 use crate::action::error::NextPhaseError;
-use crate::dto::TerritoryKind;
+use crate::openapi_gen::TerritoryKind;
 use crate::openapi_gen::{self, StructureCap};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -395,7 +395,9 @@ fn parse_structure_repair_key(key: &str) -> Result<(TerritoryId, StructureId), V
 mod tests {
     use super::*;
     use crate::domain::catalog::{Catalogs, StructureId};
-    use crate::dto::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
+    use crate::openapi_gen::{
+        Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain,
+    };
     use crate::test_support::industrial_complex;
 
     #[test]

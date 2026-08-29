@@ -141,15 +141,24 @@ pub fn empty_mobilization() -> openapi_gen::PhaseAction {
 
 /// 1942 Second Edition industrial complex for test catalogs.
 pub fn industrial_complex() -> openapi_gen::Structure {
-    use crate::dto::{Structure, ability_bombing_target, ability_mobilize};
-    use crate::openapi_gen::StructureCap;
+    use crate::openapi_gen::Structure;
+    use crate::openapi_gen::{
+        StructureAbility, StructureAbilityBombingTarget, StructureAbilityBombingTargetAbility,
+        StructureAbilityMobilize, StructureAbilityMobilizeAbility, StructureCap,
+    };
 
     Structure::new(
         "Industrial Complex",
         15,
         [
-            ability_mobilize(StructureCap::TerritoryIpc),
-            ability_bombing_target(StructureCap::DoubleTerritoryIpc),
+            StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
+                ability: StructureAbilityMobilizeAbility::Mobilize,
+                cap: StructureCap::TerritoryIpc,
+            }),
+            StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
+                ability: StructureAbilityBombingTargetAbility::BombingTarget,
+                max_damage: StructureCap::DoubleTerritoryIpc,
+            }),
         ],
     )
 }

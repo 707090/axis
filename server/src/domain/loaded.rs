@@ -5,8 +5,8 @@ use super::board::BoardTopology;
 use super::catalog::Catalogs;
 use super::catalog::{StructureId, TerritoryId};
 use super::ruleset::{Ruleset, ValidateError};
-use crate::dto::{Alliance, Power, Structure, Territory, Unit};
 use crate::openapi_gen;
+use crate::openapi_gen::{Alliance, Power, Structure, Territory, Unit};
 
 #[derive(Debug)]
 pub enum RulesetLoadError {
@@ -207,10 +207,10 @@ impl LoadedRuleset {
 
     /// Tiny fictional board for examples and tests — not an official map.
     pub fn example_tiny() -> Self {
-        use crate::dto::{
+        use crate::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
+        use crate::openapi_gen::{
             CombatStats, HitConstraint, TerritoryTrait, UnitAbility, UnitAbilityTag, UnitDomain,
         };
-        use crate::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
 
         const AXIS: u16 = 0;
         const ALLIES: u16 = 1;

@@ -11,7 +11,7 @@ use crate::domain::combat::BattleSide;
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
 use crate::domain::structure::has_bombing_target;
-use crate::dto::{TerritoryKind, UnitAbilityTag};
+use crate::openapi_gen::{TerritoryKind, UnitAbilityTag};
 
 use std::collections::BTreeMap;
 

@@ -5,7 +5,7 @@ use std::ops::{Add, Deref, DerefMut, Sub};
 use super::cargo::cargo_profile;
 use super::catalog::{PowerDef, TerritoryDef, UnitDef};
 use crate::action::error::{MovementError, NextPhaseError};
-use crate::dto::{TerritoryKind, UnitAbility, UnitDomain};
+use crate::openapi_gen::{TerritoryKind, UnitAbility, UnitDomain};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StackError {

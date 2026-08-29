@@ -4,8 +4,8 @@ use std::fmt;
 use super::board::BoardTopology;
 use super::catalog::Catalogs;
 use super::catalog::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
-use crate::dto::{TerritoryKind, UnitDomain};
 use crate::openapi_gen;
+use crate::openapi_gen::{TerritoryKind, UnitDomain};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CatalogKind {
@@ -420,7 +420,7 @@ fn collect_mergible_setup_errors(
 mod tests {
     use super::*;
     use crate::domain::loaded::LoadedRuleset;
-    use crate::dto::{
+    use crate::openapi_gen::{
         Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility,
         UnitDomain,
     };

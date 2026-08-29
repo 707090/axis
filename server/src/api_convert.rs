@@ -23,8 +23,8 @@ use crate::domain::stack::{
     UnitStacks,
 };
 use crate::domain::state::GameState;
-use crate::dto::HitConstraint;
 use crate::openapi_gen;
+use crate::openapi_gen::HitConstraint;
 
 #[derive(Debug)]
 pub struct ConvertError(String);

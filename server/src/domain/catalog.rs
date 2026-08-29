@@ -7,11 +7,11 @@ use std::hash::{Hash, Hasher};
 use super::cargo::cargo_profile;
 use super::ruleset::{CatalogKind, ValidateError};
 use super::stack::{AbilityState, PlacedUnitStacks, UnitStack, UnitStacks};
-use crate::dto::{
+use crate::openapi_gen;
+use crate::openapi_gen::{
     Alliance, CombatStats, HitConstraint, Power, Structure, Territory, TerritoryKind,
     TerritoryTrait, Unit, UnitAbility, UnitDomain,
 };
-use crate::openapi_gen;
 
 macro_rules! int_id {
     ($name:ident) => {

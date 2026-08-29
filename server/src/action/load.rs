@@ -5,7 +5,7 @@ use crate::domain::cargo::{cargo_matches, cargo_profile};
 use crate::domain::catalog::TerritoryDef;
 use crate::domain::stack::{MoveAction, UnitStack};
 use crate::domain::state::GameState;
-use crate::dto::{TerritoryKind, UnitAbilityTag};
+use crate::openapi_gen::{TerritoryKind, UnitAbilityTag};
 
 /// During combat move, load/unload steps are only valid on an amphibious assault path
 /// (one that includes an unload to hostile or neutral land).

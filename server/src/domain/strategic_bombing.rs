@@ -1,6 +1,6 @@
 use super::catalog::PowerDef;
 use super::stack::{UnitStack, with_ability};
-use crate::dto::{HitConstraint, UnitAbilityTag};
+use crate::openapi_gen::{HitConstraint, UnitAbilityTag};
 use crate::random::roll_hits;
 
 /// 1942 Second Edition: each bomber scores industrial damage on a roll of 1 or 2.
@@ -60,7 +60,7 @@ mod tests {
     use crate::domain::catalog::{PowerId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::stack::{AbilityState, UnitStack};
-    use crate::dto::{
+    use crate::openapi_gen::{
         Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbilityTag, UnitDomain,
     };
     use crate::test_support::industrial_complex;

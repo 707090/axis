@@ -5,7 +5,7 @@ use crate::domain::combat::{
 };
 use crate::domain::stack::{UnitStack, UnitStacks, with_ability};
 use crate::domain::state::GameState;
-use crate::dto::UnitAbilityTag;
+use crate::openapi_gen::UnitAbilityTag;
 
 use super::error::NextPhaseError;
 

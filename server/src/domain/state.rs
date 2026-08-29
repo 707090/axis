@@ -16,8 +16,8 @@ use crate::action::{
 };
 use crate::api_convert;
 use crate::domain::purchases::Purchases;
-use crate::dto::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::openapi_gen;
+use crate::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 
 fn stack_err(territory: TerritoryId, unit: UnitDef<'_>, err: StackError) -> NextPhaseError {
     match err {
@@ -982,7 +982,7 @@ mod tests {
     use crate::api_convert::{wire_load, wire_move_new, wire_move_with_actions, wire_unload};
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::purchases::Purchases;
-    use crate::dto::{
+    use crate::openapi_gen::{
         Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility,
         UnitAbilityTag, UnitDomain,
     };

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use super::catalog::{PowerDef, TerritoryDef, UnitDef};
 use super::stack::{UnitStack, UnitStacks, from_power, not_in_alliance_with, with_ability};
 use crate::action::NextPhaseError;
-use crate::dto::{HitConstraint, UnitAbilityTag, UnitDomain};
+use crate::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
 
 use crate::random::roll_hits;
 
@@ -322,7 +322,9 @@ mod tests {
     use crate::action::casualties::{validate_attacker, validate_defender};
     use crate::domain::catalog::{PowerId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
-    use crate::dto::{Alliance, CombatStats, Power, Territory, Unit, UnitAbility, UnitAbilityTag};
+    use crate::openapi_gen::{
+        Alliance, CombatStats, Power, Territory, Unit, UnitAbility, UnitAbilityTag,
+    };
     use crate::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
 
     const AXIS: u16 = 0;

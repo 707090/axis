@@ -7,7 +7,7 @@ use crate::domain::cargo::{cargo_accepts_unit, cargo_has_capacity_for_unit, carg
 use crate::domain::catalog::{Catalogs, PowerDef, TerritoryDef, UnitDef};
 use crate::domain::stack::{UnitMove, UnitStacks};
 use crate::domain::state::GameState;
-use crate::dto::TerritoryKind;
+use crate::openapi_gen::TerritoryKind;
 
 /// Ally-controlled land where the active power may land.
 ///
