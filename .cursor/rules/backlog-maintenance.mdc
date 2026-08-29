@@ -1,0 +1,35 @@
+---
+description: Maintain docs/backlog for deferred work; prompt and sync with plans
+alwaysApply: true
+---
+
+# Backlog maintenance
+
+## When to prompt
+
+If a plan or discussion defines future work that is **out of scope** or not in current agent todos, ask whether to add backlog item(s) under `docs/backlog/`.
+
+## "Move this to future work"
+
+When the user says this (or equivalent) about in-scope plan content:
+
+1. Create a backlog file for it under `docs/backlog/`.
+2. **Remove that item from the current plan/todos**—do not leave it in both places.
+
+## Backlog file format
+
+One file per item, kebab-case filename. Each file should be substantive (~2–3× a one-line stub):
+
+- Problem statement and why deferred
+- Suggested approach
+- **File/code references** (paths, modules, hooks)
+- Links to related `docs/summary/` research when applicable
+- Edition/rules context where relevant
+
+Code TODOs may reference the backlog filename (e.g. `docs/backlog/contextual-load-rules.md`).
+
+## When implementing backlog work
+
+Before closing the task, update the relevant backlog file (mark done, trim scope) or delete it if fully delivered.
+
+See `docs/backlog/README.md` for folder purpose.
