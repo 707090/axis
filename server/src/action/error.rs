@@ -24,6 +24,12 @@ pub enum MovementError {
         hops: u16,
         movement_limit: u16,
     },
+    InsufficientFuel {
+        unit: UnitId,
+        need: u16,
+        have: u16,
+    },
+    MissingFuelAbility(UnitId),
     NonGenericStack,
     AlreadyMoved {
         territory: TerritoryId,
@@ -71,6 +77,13 @@ impl fmt::Display for MovementError {
                 f,
                 "unit `{unit}` path has {hops} hops but movement limit is {movement_limit}"
             ),
+            Self::InsufficientFuel { unit, need, have } => write!(
+                f,
+                "unit `{unit}` path requires {need} fuel but only {have} remaining"
+            ),
+            Self::MissingFuelAbility(unit) => {
+                write!(f, "unit `{unit}` does not have a fuel ability")
+            }
             Self::NonGenericStack => {
                 write!(f, "only generic stacks can move in this phase")
             }

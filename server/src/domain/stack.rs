@@ -137,6 +137,30 @@ impl<'a> UnitStack<'a> {
         self
     }
 
+    /// Decrement remaining fuel by `hops` for stacks with a fuel ability.
+    pub fn spend_fuel(self, hops: u16) -> Result<Self, MovementError> {
+        let Some(fuel) = self.abilities.fuel else {
+            return Err(MovementError::MissingFuelAbility(self.unit.id));
+        };
+        if hops > fuel {
+            return Err(MovementError::InsufficientFuel {
+                unit: self.unit.id,
+                need: hops,
+                have: fuel,
+            });
+        }
+        let mut stack = self;
+        stack.abilities.fuel = Some(fuel - hops);
+        Ok(stack)
+    }
+
+    /// Reset remaining movement fuel to the unit's movement stat.
+    pub fn refresh_fuel(&mut self) {
+        if let Some(fuel) = self.abilities.fuel.as_mut() {
+            *fuel = self.unit.stats.movement;
+        }
+    }
+
     /// Clear spent-movement flags (recurses into cargo).
     pub fn clear_moved(&mut self) {
         self.moved = false;
@@ -354,6 +378,18 @@ impl<'a> UnitStacks<'a> {
             }
         }
         self.consolidate();
+    }
+
+    /// Reset remaining fuel for stacks belonging to `power` (recurses into cargo).
+    pub fn refresh_fuel_for(&mut self, power: PowerDef<'a>) {
+        for stack in &mut self.inner {
+            if stack.power.id == power.id {
+                stack.refresh_fuel();
+            }
+            if let Some(cargo) = &mut stack.abilities.cargo {
+                cargo.refresh_fuel_for(power);
+            }
+        }
     }
 
     /// Re-merge all stacks so equal identities collapse (recurses into cargo).

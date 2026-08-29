@@ -265,6 +265,7 @@ impl<'a> GameState<'a> {
             self.collect_income();
             self.merge_up_moved(self.current_power);
             self.current_power = catalogs.next_power_after(self.current_power);
+            self.refresh_air_fuel_for_power(self.current_power);
         }
         Ok(())
     }
@@ -298,6 +299,7 @@ impl<'a> GameState<'a> {
     ) -> Result<TurnPhase, NextPhaseError> {
         movement::apply_combat_move_orders(self, board, &orders)?;
         if self.pending_battles().is_empty() {
+            movement::assert_structure_airspace_empty(self);
             Ok(TurnPhase::NoncombatMove)
         } else {
             Ok(TurnPhase::CombatSelectBattle)
@@ -559,6 +561,7 @@ impl<'a> GameState<'a> {
         }
 
         if self.pending_battles().is_empty() {
+            movement::assert_structure_airspace_empty(self);
             Ok(TurnPhase::NoncombatMove)
         } else {
             Ok(TurnPhase::CombatSelectBattle)
@@ -848,6 +851,13 @@ impl<'a> GameState<'a> {
         }
     }
 
+    /// Reset remaining movement fuel for the active power's aircraft at turn start.
+    pub(crate) fn refresh_air_fuel_for_power(&mut self, power: PowerDef<'a>) {
+        for stacks in self.stacks.values_mut() {
+            stacks.refresh_fuel_for(power);
+        }
+    }
+
     pub(crate) fn collect_income(&mut self) {
         let mut income = 0u16;
         for (territory, owner) in &self.control {
@@ -874,7 +884,10 @@ mod tests {
         PurchaseAction, TurnPhase, check_battle_order, mobilization, purchase,
     };
     use crate::api_convert::wire_move_new;
-    use crate::api_convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
+    use crate::api_convert::wire_stack_aircraft;
+    use crate::api_convert::{
+        empty_purchases, unit_stacks_single, wire_stack_carrier, wire_stack_new,
+    };
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::purchases::Purchases;
     use crate::dto::{
@@ -885,8 +898,9 @@ mod tests {
     use crate::test_support::{
         combat_move, combat_move_with_sbr, empty_combat_move, empty_mobilization,
         empty_noncombat_move, industrial_complex, mobilization, noncombat_move, press, purchase,
-        purchase_stack, resolve_combat, resolve_combat_kind, retreat, select_aaa_casualty,
-        select_attacker_submerge_stack, select_defender_casualties, select_defender_submerge_stack,
+        purchase_orders, purchase_stack, resolve_combat, resolve_combat_kind, retreat,
+        select_aaa_casualty, select_attacker_submerge_stack, select_defender_casualties,
+        select_defender_submerge_stack,
     };
 
     const AXIS: u16 = 0;
@@ -1306,6 +1320,30 @@ mod tests {
         .expect("two-land ruleset")
     }
 
+    fn air_fuel_loaded() -> LoadedRuleset {
+        LoadedRuleset::from_parts(
+            "air-fuel",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 20)],
+            vec![Unit::new(
+                "Fighter",
+                UnitDomain::Air,
+                CombatStats::new(3, 4, 4, 10),
+                HitConstraint::NonSubmersible,
+                [],
+            )],
+            vec![
+                Territory::land("Home A", 2, RED),
+                Territory::land("Home B", 2, RED),
+            ],
+            vec![],
+            vec![(HOME_A, HOME_B)],
+            vec![(HOME_A, wire_stack_aircraft(RED, 0u16, 1, 4))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("air-fuel ruleset")
+    }
+
     #[test]
     fn combat_move_along_path_relocates_units() {
         let loaded = two_land_loaded();
@@ -1335,6 +1373,192 @@ mod tests {
         assert_eq!(b[0].count, 2);
         assert!(b[0].moved);
         assert_eq!(b[0].power.id, PowerId::new(RED));
+    }
+
+    fn red_fighter_fuel(state: &GameState<'_>, territory: u16) -> Option<u16> {
+        state
+            .stacks_in(TerritoryId::new(territory))
+            .iter()
+            .find(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air)
+            .and_then(|s| s.abilities.fuel)
+    }
+
+    #[test]
+    fn combat_aircraft_move_spends_fuel() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new(
+                    [EASTLAND, NARROW_SEA, WESTLAND],
+                    wire_stack_aircraft(RED, FIGHTER, 1, 4),
+                )]),
+            )
+            .unwrap();
+
+        assert_eq!(red_fighter_fuel(&state, WESTLAND), Some(2));
+        let fighter = state
+            .stacks_in(TerritoryId::new(WESTLAND))
+            .iter()
+            .find(|s| s.unit.id == UnitId::new(FIGHTER))
+            .expect("fighter at assault destination");
+        assert!(!fighter.moved);
+    }
+
+    #[test]
+    fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
+        let loaded = air_fuel_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+        const FIGHTER: u16 = 0;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new(
+                    [HOME_A, HOME_B],
+                    wire_stack_aircraft(RED, FIGHTER, 1, 4),
+                )]),
+            )
+            .unwrap();
+        assert_eq!(red_fighter_fuel(&state, HOME_B), Some(3));
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new(
+                    [HOME_B, HOME_A, HOME_B],
+                    wire_stack_aircraft(RED, FIGHTER, 1, 1),
+                )]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::InsufficientFuel {
+                unit: UnitId::new(FIGHTER),
+                need: 2,
+                have: 1,
+            })
+        );
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new(
+                    [HOME_B, HOME_A],
+                    wire_stack_aircraft(RED, FIGHTER, 1, 3),
+                )]),
+            )
+            .unwrap();
+        assert_eq!(red_fighter_fuel(&state, HOME_A), Some(2));
+    }
+
+    #[test]
+    fn rejects_aircraft_move_when_fuel_less_than_hops() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new(
+                    [EASTLAND, NARROW_SEA, WESTLAND],
+                    wire_stack_aircraft(RED, FIGHTER, 1, 1),
+                )]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::InsufficientFuel {
+                unit: UnitId::new(FIGHTER),
+                need: 2,
+                have: 1,
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_overcommitted_aircraft_combat_moves() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![
+                    wire_move_new(
+                        [EASTLAND, NARROW_SEA],
+                        wire_stack_aircraft(RED, FIGHTER, 1, 4),
+                    ),
+                    wire_move_new(
+                        [EASTLAND, NARROW_SEA, WESTLAND],
+                        wire_stack_aircraft(RED, FIGHTER, 1, 4),
+                    ),
+                ]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::StackOvercommitted {
+                origin: TerritoryId::new(EASTLAND),
+                unit: UnitId::new(FIGHTER),
+                need: 2,
+                have: 1,
+            })
+        );
+    }
+
+    #[test]
+    fn aircraft_fuel_refreshed_on_turn_start() {
+        let loaded = air_fuel_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        const FIGHTER: u16 = 0;
+
+        state
+            .play_wire(catalogs, ruleset, &purchase_orders(empty_purchases()))
+            .unwrap();
+        state
+            .play_wire(catalogs, ruleset, &empty_combat_move())
+            .unwrap();
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new(
+                    [HOME_A, HOME_B],
+                    wire_stack_aircraft(RED, FIGHTER, 1, 4),
+                )]),
+            )
+            .unwrap();
+        assert_eq!(red_fighter_fuel(&state, HOME_B), Some(3));
+
+        state
+            .play_wire(catalogs, ruleset, &empty_mobilization())
+            .unwrap();
+
+        assert_eq!(state.current_power.id, PowerId::new(RED));
+        assert_eq!(red_fighter_fuel(&state, HOME_B), Some(4));
     }
 
     #[test]

@@ -4,7 +4,7 @@ use crate::domain::airspace::can_enter_structure_airspace;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use crate::domain::combat::BattleSide;
-use crate::domain::stack::{UnitMove, UnitMoves, UnitStack};
+use crate::domain::stack::{UnitMove, UnitMoves};
 use crate::domain::state::GameState;
 use crate::domain::structure::has_bombing_target;
 use crate::dto::{TerritoryKind, UnitAbilityTag, UnitDomain};
@@ -49,6 +49,27 @@ pub fn check_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementErro
         });
     }
     Ok(())
+}
+
+pub fn check_air_fuel(unit: UnitId, fuel: Option<u16>, hops: u16) -> Result<(), MovementError> {
+    let Some(fuel) = fuel else {
+        return Err(MovementError::MissingFuelAbility(unit));
+    };
+    if hops > fuel {
+        return Err(MovementError::InsufficientFuel {
+            unit,
+            need: hops,
+            have: fuel,
+        });
+    }
+    Ok(())
+}
+
+/// Structure airspace must be clear before the combat phase ends.
+pub fn assert_structure_airspace_empty(state: &GameState<'_>) {
+    if !state.structure_airspace.is_empty() {
+        panic!("structure airspace must be empty at end of combat phase");
+    }
 }
 
 // TODO: This is currently counting transports as surface warships when they do not count.
@@ -189,15 +210,22 @@ pub fn validate(
     for unit_move in &movement.moves {
         check_unit_domain_on_path(unit_move)?;
         check_path_adjacency(board, unit_move)?;
-        check_movement_limit(unit_move)?;
+        if unit_move.stack.abilities.fuel.is_some() {
+            check_air_fuel(
+                unit_move.stack.unit.id,
+                unit_move.stack.abilities.fuel,
+                unit_move.hops(),
+            )?;
+        } else {
+            check_movement_limit(unit_move)?;
+        }
     }
     Ok(())
 }
 
 /// Relocate stacks from origin to destination without validating.
 ///
-/// Takes unmoved stacks (`moved: false`) and places them at the destination with
-/// `moved: true`.
+/// Stacks with fuel spend by hops and leave `moved` false; other stacks set `moved: true`.
 pub fn apply_relocation<'a>(
     state: &mut GameState<'a>,
     movement: &UnitMoves<'a>,
@@ -205,10 +233,16 @@ pub fn apply_relocation<'a>(
     for unit_move in &movement.moves {
         let origin = unit_move.origin().id;
         state.take_stack_for_move(origin, &unit_move.stack)?;
-        state.add_stack(
-            unit_move.destination(),
-            unit_move.stack.clone().with_moved(true),
-        );
+        let placed = if unit_move.stack.abilities.fuel.is_some() {
+            unit_move
+                .stack
+                .clone()
+                .spend_fuel(unit_move.hops())
+                .map_err(super::error::NextPhaseError::from)?
+        } else {
+            unit_move.stack.clone().with_moved(true)
+        };
+        state.add_stack(unit_move.destination(), placed);
     }
     Ok(())
 }
@@ -276,15 +310,15 @@ fn stack_demand_key(unit_move: &UnitMove<'_>) -> StackDemandKey {
     }
 }
 
-fn available_unmoved_count(state: &GameState<'_>, key: &StackDemandKey) -> u16 {
+fn available_stack_count(state: &GameState<'_>, key: &StackDemandKey) -> u16 {
     state
         .stacks_in(key.origin)
         .iter()
         .filter(|stack| {
-            !stack.moved
-                && stack.power.id == key.power
+            stack.power.id == key.power
                 && stack.unit.id == key.unit
                 && stack.abilities.fuel == key.fuel
+                && (key.fuel.is_some() || !stack.moved)
         })
         .map(|stack| stack.count)
         .sum()
@@ -309,7 +343,7 @@ fn validate_cross_list_supply(
             .saturating_add(unit_move.stack.count);
     }
     for (key, need) in demand {
-        let have = available_unmoved_count(state, &key);
+        let have = available_stack_count(state, &key);
         if need > have {
             return Err(MovementError::StackOvercommitted {
                 origin: key.origin,
@@ -399,10 +433,12 @@ fn apply_sbr_relocation<'a>(
     for unit_move in &movement.moves {
         let origin = unit_move.origin().id;
         state.take_stack_for_move(origin, &unit_move.stack)?;
-        state.add_stack_to_airspace(
-            unit_move.destination(),
-            unit_move.stack.clone().with_moved(true),
-        );
+        let placed = unit_move
+            .stack
+            .clone()
+            .spend_fuel(unit_move.hops())
+            .map_err(super::error::NextPhaseError::from)?;
+        state.add_stack_to_airspace(unit_move.destination(), placed);
     }
     Ok(())
 }
