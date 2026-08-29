@@ -284,7 +284,7 @@ impl<'a> GameState<'a> {
                 .any(|stack| stack.unit.domain == UnitDomain::Land && stack.moved)
     }
 
-    fn is_contested(&self, territory: TerritoryId) -> bool {
+    pub(crate) fn is_contested(&self, territory: TerritoryId) -> bool {
         self.stacks_in_side(territory, BattleSide::Attacker, self.current_power)
             .next()
             .is_some()
@@ -2685,11 +2685,11 @@ mod tests {
     }
 
     #[test]
-    fn allows_submarine_combat_escape_from_contested_sea_zone() {
+    fn allows_contested_sea_escape() {
         const SUBMARINE_UNIT: u16 = 0;
         const DESTROYER_UNIT: u16 = 1;
         let loaded = LoadedRuleset::from_parts(
-            "sub-escape",
+            "contested-sea-escape",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
             vec![
@@ -2717,7 +2717,7 @@ mod tests {
             ],
             Vec::<(u16, u16)>::new(),
         )
-        .expect("sub-escape ruleset");
+        .expect("contested-sea-escape ruleset");
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
@@ -2742,6 +2742,250 @@ mod tests {
                 .all(|s| s.power.id != PowerId::new(RED))
         );
         assert_eq!(state.stacks_in(TerritoryId::new(1))[0].count, 1);
+    }
+
+    #[test]
+    fn allows_destroyer_contested_sea_escape() {
+        const DESTROYER_UNIT: u16 = 0;
+        let loaded = LoadedRuleset::from_parts(
+            "destroyer-sea-escape",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![Unit::new(
+                "Destroyer",
+                UnitDomain::Sea,
+                CombatStats::new(2, 2, 2, 8),
+                HitConstraint::Any,
+                [],
+            )],
+            vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![],
+            vec![(0u16, 1u16)],
+            vec![
+                (0u16, wire_stack_new(RED, DESTROYER_UNIT, 1)),
+                (0u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
+            ],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("destroyer-sea-escape ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new(
+                    [0u16, 1u16],
+                    wire_stack_new(RED, DESTROYER_UNIT, 1),
+                )]),
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::NoncombatMove);
+        assert!(state.pending_battles(&ruleset.board).is_empty());
+        assert_eq!(state.stacks_in(TerritoryId::new(1))[0].count, 1);
+    }
+
+    #[test]
+    fn allows_transport_contested_sea_escape() {
+        const TRANSPORT_UNIT: u16 = 0;
+        const DESTROYER_UNIT: u16 = 1;
+        let loaded = LoadedRuleset::from_parts(
+            "transport-sea-escape",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![
+                Unit::new(
+                    "Transport",
+                    UnitDomain::Sea,
+                    CombatStats::new(0, 0, 2, 7),
+                    HitConstraint::Any,
+                    [],
+                ),
+                Unit::new(
+                    "Destroyer",
+                    UnitDomain::Sea,
+                    CombatStats::new(2, 2, 2, 8),
+                    HitConstraint::Any,
+                    [],
+                ),
+            ],
+            vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![],
+            vec![(0u16, 1u16)],
+            vec![
+                (0u16, wire_stack_new(RED, TRANSPORT_UNIT, 1)),
+                (0u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
+            ],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("transport-sea-escape ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new(
+                    [0u16, 1u16],
+                    wire_stack_new(RED, TRANSPORT_UNIT, 1),
+                )]),
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::NoncombatMove);
+        assert!(state.pending_battles(&ruleset.board).is_empty());
+        assert_eq!(state.stacks_in(TerritoryId::new(1))[0].count, 1);
+    }
+
+    #[test]
+    fn allows_contested_land_escape_to_ally_territory() {
+        let loaded = LoadedRuleset::from_parts(
+            "contested-land-escape",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![Unit::new(
+                "Infantry",
+                UnitDomain::Land,
+                CombatStats::new(1, 2, 1, 3),
+                HitConstraint::Any,
+                [],
+            )],
+            vec![
+                Territory::land("Contested", 2, RED),
+                Territory::land("Ally Haven", 2, RED),
+            ],
+            vec![],
+            vec![(0u16, 1u16)],
+            vec![
+                (0u16, wire_stack_new(RED, INFANTRY, 2)),
+                (0u16, wire_stack_new(BLUE, INFANTRY, 1)),
+            ],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("contested-land-escape ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new(
+                    [0u16, 1u16],
+                    wire_stack_new(RED, INFANTRY, 2),
+                )]),
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::NoncombatMove);
+        assert!(state.pending_battles(&ruleset.board).is_empty());
+        assert_eq!(state.stacks_in(TerritoryId::new(1))[0].count, 2);
+    }
+
+    #[test]
+    fn combat_move_into_contested_destination_is_battle_not_escape() {
+        const DESTROYER_UNIT: u16 = 0;
+        let loaded = LoadedRuleset::from_parts(
+            "escape-to-contested-is-battle",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![Unit::new(
+                "Destroyer",
+                UnitDomain::Sea,
+                CombatStats::new(2, 2, 2, 8),
+                HitConstraint::Any,
+                [],
+            )],
+            vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![],
+            vec![(0u16, 1u16)],
+            vec![
+                (0u16, wire_stack_new(RED, DESTROYER_UNIT, 1)),
+                (0u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
+                (1u16, wire_stack_new(RED, DESTROYER_UNIT, 1)),
+                (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
+            ],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("escape-to-contested-is-battle ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new(
+                    [0u16, 1u16],
+                    wire_stack_new(RED, DESTROYER_UNIT, 1),
+                )]),
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+        assert_eq!(
+            state.pending_battles(&ruleset.board),
+            vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
+        );
+    }
+
+    #[test]
+    fn combat_move_into_hostile_only_sea_is_battle_not_escape() {
+        const DESTROYER_UNIT: u16 = 0;
+        let loaded = LoadedRuleset::from_parts(
+            "escape-to-hostile-is-battle",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![Unit::new(
+                "Destroyer",
+                UnitDomain::Sea,
+                CombatStats::new(2, 2, 2, 8),
+                HitConstraint::Any,
+                [],
+            )],
+            vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![],
+            vec![(0u16, 1u16)],
+            vec![
+                (0u16, wire_stack_new(RED, DESTROYER_UNIT, 1)),
+                (0u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
+                (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
+            ],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("escape-to-hostile-is-battle ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new(
+                    [0u16, 1u16],
+                    wire_stack_new(RED, DESTROYER_UNIT, 1),
+                )]),
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+        assert_eq!(
+            state.pending_battles(&ruleset.board),
+            vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
+        );
     }
 
     #[test]

@@ -122,6 +122,7 @@ pub fn check_path_passable(
 ) -> Result<(), MovementError> {
     let power = unit_move.stack.power;
     let unit = unit_move.stack.unit;
+    let allow_escape = is_contested_escape(state, unit_move);
     let travels: Vec<_> = unit_move.travel_steps().collect();
     if travels.is_empty() {
         return Ok(());
@@ -135,21 +136,36 @@ pub fn check_path_passable(
         if idx == 0 && origin.is_some_and(|origin| origin.id == territory.id) {
             continue;
         }
+        if allow_escape {
+            continue;
+        }
         is_territory_passable(state, *territory, power, unit)?;
     }
     Ok(())
 }
 
-// TODO: Submarines are not the only sea units allowed to escape to a neutral territory if there are enemies present at its starting territory.
-fn is_submarine_escape(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
-    let unit = unit_move.stack.unit;
-    if !unit.has_ability(UnitAbilityTag::Submersible) {
-        return false;
-    }
-    let Ok(origin_id) = resolve_origin(state, unit_move).map(|t| t.id) else {
+/// Combat move from a contested origin to an uncontested, non-hostile destination
+/// that would otherwise fail passability.
+fn is_contested_escape(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
+    let Ok(origin) = resolve_origin(state, unit_move) else {
         return false;
     };
-    has_hostile_stacks(state, origin_id, unit_move.stack.power)
+    let Some(dest) = unit_move.destination() else {
+        return false;
+    };
+    let power = unit_move.stack.power;
+    let unit = unit_move.stack.unit;
+
+    if !state.is_contested(origin.id) {
+        return false;
+    }
+    if state.is_contested(dest.id) {
+        return false;
+    }
+    if has_hostile_stacks(state, dest.id, power) {
+        return false;
+    }
+    is_territory_passable(state, dest, power, unit).is_err()
 }
 
 /// Validate the destination territory for a combat move.
@@ -180,7 +196,7 @@ pub fn check_combat_destination(
         }
     }
 
-    if is_submarine_escape(state, unit_move) {
+    if is_contested_escape(state, unit_move) {
         return Ok(());
     }
 
