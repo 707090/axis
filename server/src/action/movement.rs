@@ -163,7 +163,7 @@ pub fn validate(
     for unit_move in &movement.moves {
         check_unit_domain_on_path(unit_move)?;
         check_path_adjacency(board, unit_move)?;
-        if unit_move.stack.abilities.fuel.is_some() {
+        if unit_move.stack.spends_fuel() {
             check_air_fuel(
                 unit_move.stack.unit.id,
                 unit_move.stack.abilities.fuel,
@@ -186,7 +186,7 @@ pub fn apply_relocation<'a>(
     for unit_move in &movement.moves {
         let origin = unit_move.origin().id;
         state.take_stack_for_move(origin, &unit_move.stack)?;
-        let placed = if unit_move.stack.abilities.fuel.is_some() {
+        let placed = if unit_move.stack.spends_fuel() {
             unit_move
                 .stack
                 .clone()
@@ -212,7 +212,7 @@ pub fn validate_combat_move(
     for unit_move in &movement.moves {
         check_path_passable(state, unit_move, true)?;
         check_combat_destination(state, unit_move)?;
-        if unit_move.stack.abilities.fuel.is_some() {
+        if unit_move.stack.spends_fuel() {
             check_air_combat_landing_reachable(state, catalogs, board, unit_move)?;
         }
     }
@@ -238,7 +238,7 @@ pub fn validate_noncombat_move(
     validate(state, board, movement)?;
     for unit_move in &movement.moves {
         check_path_passable(state, unit_move, false)?;
-        if unit_move.stack.abilities.fuel.is_some() {
+        if unit_move.stack.spends_fuel() {
             check_air_noncombat_destination(state, unit_move)?;
         }
     }
@@ -279,7 +279,7 @@ fn available_stack_count(state: &GameState<'_>, key: &StackDemandKey) -> u16 {
             stack.power.id == key.power
                 && stack.unit.id == key.unit
                 && stack.abilities.fuel == key.fuel
-                && (key.fuel.is_some() || !stack.moved)
+                && (stack.spends_fuel() || !stack.moved)
         })
         .map(|stack| stack.count)
         .sum()
@@ -384,7 +384,7 @@ fn validate_strategic_bombing_moves(
     for unit_move in &movement.moves {
         check_path_passable(state, unit_move, true)?;
         check_sbr_destination(state, unit_move)?;
-        if unit_move.stack.abilities.fuel.is_some() {
+        if unit_move.stack.spends_fuel() {
             check_air_combat_landing_reachable(state, catalogs, board, unit_move)?;
         }
     }

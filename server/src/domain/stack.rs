@@ -133,8 +133,16 @@ impl<'a> UnitStack<'a> {
     }
 
     pub fn with_moved(mut self, moved: bool) -> Self {
-        self.moved = moved;
+        // Aircraft spend fuel instead of the moved flag.
+        if !self.spends_fuel() {
+            self.moved = moved;
+        }
         self
+    }
+
+    /// Whether this stack spends [`AbilityState::fuel`] per hop instead of using [`Self::moved`].
+    pub fn spends_fuel(&self) -> bool {
+        self.abilities.fuel.is_some()
     }
 
     /// Decrement remaining fuel by `hops` for stacks with a fuel ability.
@@ -674,6 +682,25 @@ mod tests {
     use crate::action::error::MovementError;
     use crate::api_convert::{self, wire_move_new, wire_stack_new};
     use crate::domain::loaded::LoadedRuleset;
+
+    #[test]
+    fn spends_fuel_for_air_stacks_only() {
+        let loaded = LoadedRuleset::example_tiny();
+        let red = loaded.catalogs.power_at(PowerId::new(0));
+        let fighter = loaded.catalogs.unit_at(UnitId::new(1));
+        let infantry = loaded.catalogs.unit_at(UnitId::new(0));
+        assert!(UnitStack::new(red, fighter, 1).spends_fuel());
+        assert!(!UnitStack::new(red, infantry, 1).spends_fuel());
+    }
+
+    #[test]
+    fn with_moved_is_noop_for_fuel_stacks() {
+        let loaded = LoadedRuleset::example_tiny();
+        let red = loaded.catalogs.power_at(PowerId::new(0));
+        let fighter = loaded.catalogs.unit_at(UnitId::new(1));
+        let stack = UnitStack::with_fuel(red, fighter, 1, 4);
+        assert!(!stack.with_moved(true).moved);
+    }
 
     #[test]
     fn merges_identical_carrier_stacks() {
