@@ -186,7 +186,7 @@ pub fn validate_structure_repair<'a>(
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-// TODO(docs/backlog/multiple-structures-per-territory.md): one structure per territory is 1942-only.
+// TODO(docs/backlog/later_editions/multiple-structures-per-territory.md): one structure per territory is 1942-only.
 pub struct PlacedStructures<'a>(BTreeMap<TerritoryDef<'a>, StructurePlacement<'a>>);
 
 impl<'a> PlacedStructures<'a> {

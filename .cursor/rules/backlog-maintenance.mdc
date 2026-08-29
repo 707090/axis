@@ -5,15 +5,20 @@ alwaysApply: true
 
 # Backlog maintenance
 
+## Scope
+
+- **`docs/backlog/`** — 1942 2e feature work and engine gaps for the current ruleset.
+- **`docs/backlog/later_editions/`** — deferred items for other A&A editions or cross-edition infrastructure not required for 1942 2e. Prefer engine-generic designs so adding editions stays cheap.
+
 ## When to prompt
 
-If a plan or discussion defines future work that is **out of scope** or not in current agent todos, ask whether to add backlog item(s) under `docs/backlog/`.
+If a plan or discussion defines future work that is **out of scope** or not in current agent todos, ask whether to add backlog item(s) under `docs/backlog/` or `docs/backlog/later_editions/` as appropriate.
 
 ## "Move this to future work"
 
 When the user says this (or equivalent) about in-scope plan content:
 
-1. Create a backlog file for it under `docs/backlog/`.
+1. Create a backlog file in the correct folder (`docs/backlog/` vs `docs/backlog/later_editions/`).
 2. **Remove that item from the current plan/todos**—do not leave it in both places.
 
 ## Backlog file format
@@ -26,7 +31,9 @@ One file per item, kebab-case filename. Each file should be substantive (~2–3�
 - Links to related `docs/summary/` research when applicable
 - Edition/rules context where relevant
 
-Code TODOs may reference the backlog filename (e.g. `docs/backlog/contextual-load-rules.md`).
+Cross-links between backlog files must use the correct relative path (`later_editions/foo.md` from the parent folder, `../bar.md` from inside `later_editions/`).
+
+Code TODOs may reference the full backlog path (e.g. `docs/backlog/later_editions/contextual-load-rules.md`).
 
 ## When implementing backlog work
 
