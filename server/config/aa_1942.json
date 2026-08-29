@@ -3059,154 +3059,125 @@
         ]
       ]
     },
-    "unit_setup": [
-      {
-        "territory": 3,
-        "stack": {
+    "unit_setup": {
+      "3": [
+        {
           "power": 0,
           "unit": 7,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 4,
-        "stack": {
+      ],
+      "4": [
+        {
           "power": 1,
           "unit": 6,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 4,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 7,
           "count": 2,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 4,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 9,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 6,
-        "stack": {
+      ],
+      "6": [
+        {
           "power": 2,
           "unit": 6,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 6,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 11,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 8,
-        "stack": {
+      ],
+      "8": [
+        {
           "power": 1,
           "unit": 7,
           "count": 2,
           "abilities": {}
         }
-      },
-      {
-        "territory": 9,
-        "stack": {
+      ],
+      "9": [
+        {
           "power": 2,
           "unit": 6,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 9,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 8,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 10,
-        "stack": {
+      ],
+      "10": [
+        {
           "power": 4,
           "unit": 6,
           "count": 2,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 10,
-        "stack": {
+        },
+        {
           "power": 4,
           "unit": 8,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 13,
-        "stack": {
+      ],
+      "13": [
+        {
           "power": 2,
           "unit": 9,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 14,
-        "stack": {
+      ],
+      "14": [
+        {
           "power": 1,
           "unit": 6,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 14,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 11,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 16,
-        "stack": {
+      ],
+      "16": [
+        {
           "power": 2,
           "unit": 8,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 18,
-        "stack": {
+      ],
+      "18": [
+        {
           "power": 4,
           "unit": 9,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 34,
-        "stack": {
+      ],
+      "34": [
+        {
           "power": 2,
           "unit": 10,
           "count": 1,
@@ -3220,29 +3191,22 @@
               }
             ]
           }
-        }
-      },
-      {
-        "territory": 34,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 6,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 34,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 9,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 36,
-        "stack": {
+      ],
+      "36": [
+        {
           "power": 3,
           "unit": 10,
           "count": 1,
@@ -3256,56 +3220,44 @@
               }
             ]
           }
-        }
-      },
-      {
-        "territory": 36,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 11,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 38,
-        "stack": {
+      ],
+      "38": [
+        {
           "power": 2,
           "unit": 6,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 38,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 7,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 38,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 9,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 43,
-        "stack": {
+      ],
+      "43": [
+        {
           "power": 3,
           "unit": 7,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 49,
-        "stack": {
+      ],
+      "49": [
+        {
           "power": 3,
           "unit": 10,
           "count": 1,
@@ -3319,20 +3271,16 @@
               }
             ]
           }
-        }
-      },
-      {
-        "territory": 49,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 9,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 52,
-        "stack": {
+      ],
+      "52": [
+        {
           "power": 4,
           "unit": 10,
           "count": 1,
@@ -3346,1253 +3294,954 @@
               }
             ]
           }
-        }
-      },
-      {
-        "territory": 52,
-        "stack": {
+        },
+        {
           "power": 4,
           "unit": 7,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 52,
-        "stack": {
+        },
+        {
           "power": 4,
           "unit": 8,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 55,
-        "stack": {
+      ],
+      "55": [
+        {
           "power": 4,
           "unit": 6,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 55,
-        "stack": {
+        },
+        {
           "power": 4,
           "unit": 8,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 55,
-        "stack": {
+        },
+        {
           "power": 4,
           "unit": 11,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 59,
-        "stack": {
+      ],
+      "59": [
+        {
           "power": 3,
           "unit": 6,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 59,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 8,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 59,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 11,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 60,
-        "stack": {
+      ],
+      "60": [
+        {
           "power": 3,
           "unit": 6,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 60,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 8,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 66,
-        "stack": {
+      ],
+      "66": [
+        {
           "power": 4,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 67,
-        "stack": {
+      ],
+      "67": [
+        {
           "power": 1,
           "unit": 0,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 67,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 1,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 70,
-        "stack": {
+      ],
+      "70": [
+        {
           "power": 4,
           "unit": 0,
           "count": 2,
           "abilities": {}
         }
-      },
-      {
-        "territory": 71,
-        "stack": {
+      ],
+      "71": [
+        {
           "power": 0,
           "unit": 0,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 71,
-        "stack": {
+        },
+        {
           "power": 0,
           "unit": 2,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 72,
-        "stack": {
+      ],
+      "72": [
+        {
           "power": 1,
           "unit": 0,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 72,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 2,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 74,
-        "stack": {
+      ],
+      "74": [
+        {
           "power": 1,
           "unit": 0,
           "count": 3,
           "abilities": {}
         }
-      },
-      {
-        "territory": 75,
-        "stack": {
+      ],
+      "75": [
+        {
           "power": 3,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 77,
-        "stack": {
+      ],
+      "77": [
+        {
           "power": 1,
           "unit": 0,
           "count": 2,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 77,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 2,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 77,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 4,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 78,
-        "stack": {
+      ],
+      "78": [
+        {
           "power": 2,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 79,
-        "stack": {
+      ],
+      "79": [
+        {
           "power": 0,
           "unit": 0,
           "count": 2,
           "abilities": {}
         }
-      },
-      {
-        "territory": 80,
-        "stack": {
+      ],
+      "80": [
+        {
           "power": 3,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 81,
-        "stack": {
+      ],
+      "81": [
+        {
           "power": 0,
           "unit": 0,
           "count": 3,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 81,
-        "stack": {
+        },
+        {
           "power": 0,
           "unit": 1,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 81,
-        "stack": {
+        },
+        {
           "power": 0,
           "unit": 2,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 81,
-        "stack": {
+        },
+        {
           "power": 0,
           "unit": 3,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 83,
-        "stack": {
+      ],
+      "83": [
+        {
           "power": 4,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 86,
-        "stack": {
+      ],
+      "86": [
+        {
           "power": 3,
           "unit": 0,
           "count": 2,
           "abilities": {}
         }
-      },
-      {
-        "territory": 88,
-        "stack": {
+      ],
+      "88": [
+        {
           "power": 2,
           "unit": 0,
           "count": 2,
           "abilities": {}
         }
-      },
-      {
-        "territory": 89,
-        "stack": {
+      ],
+      "89": [
+        {
           "power": 2,
           "unit": 2,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 90,
-        "stack": {
+      ],
+      "90": [
+        {
           "power": 4,
           "unit": 0,
           "count": 2,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 90,
-        "stack": {
+        },
+        {
           "power": 4,
           "unit": 1,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 90,
-        "stack": {
+        },
+        {
           "power": 4,
           "unit": 2,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 90,
-        "stack": {
+        },
+        {
           "power": 4,
           "unit": 3,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 90,
-        "stack": {
+        },
+        {
           "power": 4,
           "unit": 4,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 90,
-        "stack": {
+        },
+        {
           "power": 4,
           "unit": 5,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 91,
-        "stack": {
+      ],
+      "91": [
+        {
           "power": 2,
           "unit": 0,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 91,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 1,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 91,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 2,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 91,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 4,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 93,
-        "stack": {
+      ],
+      "93": [
+        {
           "power": 0,
           "unit": 0,
           "count": 2,
           "abilities": {}
         }
-      },
-      {
-        "territory": 94,
-        "stack": {
+      ],
+      "94": [
+        {
           "power": 1,
           "unit": 0,
           "count": 3,
           "abilities": {}
         }
-      },
-      {
-        "territory": 96,
-        "stack": {
+      ],
+      "96": [
+        {
           "power": 1,
           "unit": 0,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 96,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 2,
           "count": 2,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 96,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 3,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 98,
-        "stack": {
+      ],
+      "98": [
+        {
           "power": 3,
           "unit": 0,
           "count": 2,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 98,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 1,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 98,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 4,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 101,
-        "stack": {
+      ],
+      "101": [
+        {
           "power": 1,
           "unit": 0,
           "count": 3,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 101,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 2,
           "count": 2,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 101,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 3,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 101,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 4,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 101,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 5,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 104,
-        "stack": {
+      ],
+      "104": [
+        {
           "power": 4,
           "unit": 0,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 104,
-        "stack": {
+        },
+        {
           "power": 4,
           "unit": 4,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 107,
-        "stack": {
+      ],
+      "107": [
+        {
           "power": 2,
           "unit": 0,
           "count": 3,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 107,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 3,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 109,
-        "stack": {
+      ],
+      "109": [
+        {
           "power": 1,
           "unit": 0,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 109,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 2,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 109,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 3,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 110,
-        "stack": {
+      ],
+      "110": [
+        {
           "power": 3,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 111,
-        "stack": {
+      ],
+      "111": [
+        {
           "power": 3,
           "unit": 0,
           "count": 4,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 111,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 1,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 111,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 2,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 111,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 3,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 111,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 4,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 111,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 5,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 112,
-        "stack": {
+      ],
+      "112": [
+        {
           "power": 0,
           "unit": 0,
           "count": 4,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 112,
-        "stack": {
+        },
+        {
           "power": 0,
           "unit": 1,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 112,
-        "stack": {
+        },
+        {
           "power": 0,
           "unit": 4,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 113,
-        "stack": {
+      ],
+      "113": [
+        {
           "power": 0,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 114,
-        "stack": {
+      ],
+      "114": [
+        {
           "power": 3,
           "unit": 0,
           "count": 4,
           "abilities": {}
         }
-      },
-      {
-        "territory": 115,
-        "stack": {
+      ],
+      "115": [
+        {
           "power": 3,
           "unit": 0,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 115,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 1,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 116,
-        "stack": {
+      ],
+      "116": [
+        {
           "power": 1,
           "unit": 0,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 116,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 2,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 117,
-        "stack": {
+      ],
+      "117": [
+        {
           "power": 3,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 118,
-        "stack": {
+      ],
+      "118": [
+        {
           "power": 3,
           "unit": 0,
           "count": 3,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 118,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 4,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 120,
-        "stack": {
+      ],
+      "120": [
+        {
           "power": 4,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 122,
-        "stack": {
+      ],
+      "122": [
+        {
           "power": 1,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 124,
-        "stack": {
+      ],
+      "124": [
+        {
           "power": 3,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 125,
-        "stack": {
+      ],
+      "125": [
+        {
           "power": 2,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 126,
-        "stack": {
+      ],
+      "126": [
+        {
           "power": 1,
           "unit": 0,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 126,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 2,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 126,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 4,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 127,
-        "stack": {
+      ],
+      "127": [
+        {
           "power": 1,
           "unit": 0,
           "count": 2,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 127,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 4,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 128,
-        "stack": {
+      ],
+      "128": [
+        {
           "power": 0,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 129,
-        "stack": {
+      ],
+      "129": [
+        {
           "power": 3,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 130,
-        "stack": {
+      ],
+      "130": [
+        {
           "power": 2,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 132,
-        "stack": {
+      ],
+      "132": [
+        {
           "power": 3,
           "unit": 0,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 132,
-        "stack": {
+        },
+        {
           "power": 3,
           "unit": 1,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 133,
-        "stack": {
+      ],
+      "133": [
+        {
           "power": 1,
           "unit": 0,
           "count": 2,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 133,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 2,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 133,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 4,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 135,
-        "stack": {
+      ],
+      "135": [
+        {
           "power": 0,
           "unit": 0,
           "count": 4,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 135,
-        "stack": {
+        },
+        {
           "power": 0,
           "unit": 1,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 135,
-        "stack": {
+        },
+        {
           "power": 0,
           "unit": 2,
           "count": 2,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 135,
-        "stack": {
+        },
+        {
           "power": 0,
           "unit": 3,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 135,
-        "stack": {
+        },
+        {
           "power": 0,
           "unit": 4,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 139,
-        "stack": {
+      ],
+      "139": [
+        {
           "power": 3,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 140,
-        "stack": {
+      ],
+      "140": [
+        {
           "power": 1,
           "unit": 0,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 140,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 1,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 141,
-        "stack": {
+      ],
+      "141": [
+        {
           "power": 0,
           "unit": 0,
           "count": 2,
           "abilities": {}
         }
-      },
-      {
-        "territory": 145,
-        "stack": {
+      ],
+      "145": [
+        {
           "power": 4,
           "unit": 0,
           "count": 2,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 145,
-        "stack": {
+        },
+        {
           "power": 4,
           "unit": 4,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 146,
-        "stack": {
+      ],
+      "146": [
+        {
           "power": 2,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 148,
-        "stack": {
+      ],
+      "148": [
+        {
           "power": 1,
           "unit": 0,
           "count": 3,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 148,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 1,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 148,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 2,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 148,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 4,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 149,
-        "stack": {
+      ],
+      "149": [
+        {
           "power": 2,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 150,
-        "stack": {
+      ],
+      "150": [
+        {
           "power": 2,
           "unit": 0,
           "count": 2,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 150,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 1,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 150,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 2,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 150,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 3,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 150,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 4,
           "count": 2,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 150,
-        "stack": {
+        },
+        {
           "power": 2,
           "unit": 5,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 153,
-        "stack": {
+      ],
+      "153": [
+        {
           "power": 3,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 155,
-        "stack": {
+      ],
+      "155": [
+        {
           "power": 1,
           "unit": 0,
           "count": 3,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 155,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 1,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 155,
-        "stack": {
+        },
+        {
           "power": 1,
           "unit": 2,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 156,
-        "stack": {
+      ],
+      "156": [
+        {
           "power": 2,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 157,
-        "stack": {
+      ],
+      "157": [
+        {
           "power": 2,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 158,
-        "stack": {
+      ],
+      "158": [
+        {
           "power": 4,
           "unit": 0,
           "count": 2,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 158,
-        "stack": {
+        },
+        {
           "power": 4,
           "unit": 3,
           "count": 1,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 158,
-        "stack": {
+        },
+        {
           "power": 4,
           "unit": 4,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 159,
-        "stack": {
+      ],
+      "159": [
+        {
           "power": 0,
           "unit": 0,
           "count": 1,
           "abilities": {}
         }
-      },
-      {
-        "territory": 160,
-        "stack": {
+      ],
+      "160": [
+        {
           "power": 4,
           "unit": 0,
           "count": 2,
           "abilities": {}
         }
-      }
-    ],
-    "structure_setup": [
-      {
-        "territory": 81,
-        "structure": 0
-      },
-      {
-        "territory": 90,
-        "structure": 0
-      },
-      {
-        "territory": 101,
-        "structure": 0
-      },
-      {
-        "territory": 109,
-        "structure": 0
-      },
-      {
-        "territory": 111,
-        "structure": 0
-      },
-      {
-        "territory": 112,
-        "structure": 0
-      },
-      {
-        "territory": 135,
-        "structure": 0
-      },
-      {
-        "territory": 150,
-        "structure": 0
-      },
-      {
-        "territory": 158,
-        "structure": 0
-      }
-    ],
+      ]
+    },
+    "structure_setup": {
+      "81": 0,
+      "90": 0,
+      "101": 0,
+      "109": 0,
+      "111": 0,
+      "112": 0,
+      "135": 0,
+      "150": 0,
+      "158": 0
+    },
     "geometry": {
       "svg": "aa_1942.svg",
       "view_box": "0 0 2400 1400",

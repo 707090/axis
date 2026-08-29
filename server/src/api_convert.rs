@@ -11,7 +11,9 @@ use crate::action::{
     TurnPhase,
 };
 use crate::domain::Session;
-use crate::domain::catalog::{Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
+use crate::domain::catalog::{
+    Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitId,
+};
 use crate::domain::combat::{ActiveBattle, CombatHits};
 use crate::domain::loaded::LoadedRuleset;
 use crate::domain::ruleset::{Ruleset, ValidateError};
@@ -369,6 +371,62 @@ pub fn attack_order_wire_from_openapi(order: &openapi_gen::AttackOrder) -> Attac
         openapi_gen::AttackOrder::AttackOrderRetreat(retreat) => {
             AttackOrderWire::Retreat(TerritoryId::new(retreat.territory))
         }
+    }
+}
+
+pub fn parse_ruleset_unit_setup(
+    setup: &openapi_gen::RulesetUnitSetup,
+) -> Result<BTreeMap<TerritoryId, openapi_gen::UnitStacks>, ConvertError> {
+    let mut out = BTreeMap::new();
+    for (key, stacks) in &setup.additional_properties {
+        let territory = key.parse::<u16>().map_err(|_| {
+            ConvertError::new(format!("invalid territory id key `{key}` in unit setup"))
+        })?;
+        if !stacks.is_empty() {
+            out.insert(TerritoryId::new(territory), stacks.as_ref().clone());
+        }
+    }
+    Ok(out)
+}
+
+pub fn ruleset_unit_setup_to_wire(
+    setup: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+) -> openapi_gen::RulesetUnitSetup {
+    let mut additional_properties = BTreeMap::new();
+    for (territory, stacks) in setup {
+        if !stacks.is_empty() {
+            additional_properties.insert(territory.get().to_string(), Box::new(stacks.clone()));
+        }
+    }
+    openapi_gen::RulesetUnitSetup {
+        additional_properties,
+    }
+}
+
+pub fn parse_ruleset_structure_setup(
+    setup: &openapi_gen::RulesetStructureSetup,
+) -> Result<BTreeMap<TerritoryId, StructureId>, ConvertError> {
+    let mut out = BTreeMap::new();
+    for (key, structure) in &setup.additional_properties {
+        let territory = key.parse::<u16>().map_err(|_| {
+            ConvertError::new(format!(
+                "invalid territory id key `{key}` in structure setup"
+            ))
+        })?;
+        out.insert(TerritoryId::new(territory), StructureId::new(*structure));
+    }
+    Ok(out)
+}
+
+pub fn ruleset_structure_setup_to_wire(
+    setup: &BTreeMap<TerritoryId, StructureId>,
+) -> openapi_gen::RulesetStructureSetup {
+    let mut additional_properties = BTreeMap::new();
+    for (territory, structure) in setup {
+        additional_properties.insert(territory.get().to_string(), structure.get());
+    }
+    openapi_gen::RulesetStructureSetup {
+        additional_properties,
     }
 }
 

@@ -3,7 +3,7 @@ use std::fmt;
 
 use super::board::BoardTopology;
 use super::catalog::Catalogs;
-use super::catalog::TerritoryId;
+use super::catalog::{StructureId, TerritoryId};
 use super::ruleset::{Ruleset, ValidateError};
 use crate::dto::{Alliance, Power, Structure, Territory, Unit};
 use crate::openapi_gen;
@@ -95,15 +95,6 @@ impl LoadedRuleset {
                 }
             }
         }
-        let mut unit_setup = Vec::new();
-        for (territory, stacks) in &self.ruleset.unit_setup {
-            for stack in stacks {
-                unit_setup.push(openapi_gen::UnitSetupPlacement {
-                    territory: territory.get(),
-                    stack: stack.clone(),
-                });
-            }
-        }
         openapi_gen::RulesetFile {
             catalogs: openapi_gen::Catalogs {
                 alliances: self.catalogs.alliances.clone(),
@@ -115,8 +106,12 @@ impl LoadedRuleset {
             ruleset: openapi_gen::Ruleset {
                 name: self.ruleset.name.clone(),
                 board: openapi_gen::BoardTopology { edges },
-                unit_setup,
-                structure_setup: self.ruleset.structure_setup.clone(),
+                unit_setup: crate::api_convert::ruleset_unit_setup_to_wire(
+                    &self.ruleset.unit_setup,
+                ),
+                structure_setup: crate::api_convert::ruleset_structure_setup_to_wire(
+                    &self.ruleset.structure_setup,
+                ),
                 geometry: self.ruleset.geometry.clone(),
             },
         }
@@ -141,7 +136,7 @@ impl LoadedRuleset {
         }
     }
 
-    pub fn from_parts<E, A, B, P, T, S>(
+    pub fn from_parts<E, A, B, P, T, S, U>(
         name: impl Into<String>,
         alliances: Vec<Alliance>,
         powers: Vec<Power>,
@@ -158,7 +153,8 @@ impl LoadedRuleset {
         B: Into<TerritoryId>,
         P: IntoIterator<Item = (T, openapi_gen::UnitStack)>,
         T: Into<TerritoryId>,
-        S: IntoIterator<Item = openapi_gen::StructureSetupPlacement>,
+        S: IntoIterator<Item = (T, U)>,
+        U: Into<StructureId>,
     {
         let edges: Vec<(TerritoryId, TerritoryId)> = edges
             .into_iter()
@@ -186,11 +182,16 @@ impl LoadedRuleset {
             }
         }
 
+        let structure_setup: BTreeMap<TerritoryId, StructureId> = structure_setup
+            .into_iter()
+            .map(|(territory, structure)| (territory.into(), structure.into()))
+            .collect();
+
         let ruleset = Ruleset {
             name: name.into(),
             board: BoardTopology::new(catalogs.territories.len(), edges),
             unit_setup,
-            structure_setup: structure_setup.into_iter().collect(),
+            structure_setup,
             geometry: None,
         };
 
@@ -298,10 +299,7 @@ impl LoadedRuleset {
                     crate::api_convert::wire_stack_carrier(BLUE, TRANSPORT, Vec::new()),
                 ),
             ],
-            vec![openapi_gen::StructureSetupPlacement {
-                territory: EASTLAND,
-                structure: 0,
-            }],
+            vec![(EASTLAND, 0u16)],
         )
         .expect("example ruleset must be valid")
     }
@@ -313,48 +311,58 @@ impl LoadedRuleset {
             return Err(errors);
         }
 
-        let unit_setup: Vec<(TerritoryId, openapi_gen::UnitStack)> = file
-            .ruleset
-            .unit_setup
-            .iter()
-            .map(|placement| {
-                (
-                    TerritoryId::new(placement.territory),
-                    placement.stack.as_ref().clone(),
-                )
-            })
-            .collect();
+        let unit_setup =
+            match crate::api_convert::parse_ruleset_unit_setup(&file.ruleset.unit_setup) {
+                Ok(setup) => setup,
+                Err(_) => {
+                    errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
+                    return Err(errors);
+                }
+            };
+        let structure_setup = match crate::api_convert::parse_ruleset_structure_setup(
+            &file.ruleset.structure_setup,
+        ) {
+            Ok(setup) => setup,
+            Err(_) => {
+                errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
+                return Err(errors);
+            }
+        };
 
-        let loaded = Self::from_parts(
-            file.ruleset.name,
+        let catalogs = match Catalogs::from_parts(
             file.catalogs.alliances,
             file.catalogs.powers,
             file.catalogs.units,
             file.catalogs.territories,
             file.catalogs.structures,
-            edges,
-            unit_setup,
-            file.ruleset.structure_setup,
-        )?;
+        ) {
+            Ok(catalogs) => catalogs,
+            Err(mut catalog_errors) => {
+                errors.append(&mut catalog_errors);
+                return Err(errors);
+            }
+        };
 
-        if let Some(geometry) = file.ruleset.geometry {
-            errors.extend(validate_geometry_labels(&geometry));
-            if !errors.is_empty() {
-                return Err(errors);
-            }
-            let mut ruleset = loaded.ruleset;
-            ruleset.geometry = Some(geometry);
-            errors.extend(ruleset.geometry_errors(&loaded.catalogs));
-            if !errors.is_empty() {
-                return Err(errors);
-            }
-            Ok(Self {
-                catalogs: loaded.catalogs,
-                ruleset,
-            })
-        } else {
-            Ok(loaded)
+        let ruleset = Ruleset {
+            name: file.ruleset.name,
+            board: BoardTopology::new(catalogs.territories.len(), edges),
+            unit_setup,
+            structure_setup,
+            geometry: file.ruleset.geometry,
+        };
+
+        if let Some(geometry) = &ruleset.geometry {
+            errors.extend(validate_geometry_labels(geometry));
         }
+        errors.extend(ruleset.geometry_errors(&catalogs));
+        if let Err(mut ruleset_errors) = ruleset.validate(&catalogs) {
+            errors.append(&mut ruleset_errors);
+        }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+
+        Ok(Self { catalogs, ruleset })
     }
 }
 

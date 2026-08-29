@@ -145,19 +145,15 @@
         ]
       ]
     },
-    "unit_setup": [
-      {
-        "territory": 0,
-        "stack": {
+    "unit_setup": {
+      "0": [
+        {
           "power": 0,
           "unit": 0,
           "count": 3,
           "abilities": {}
-        }
-      },
-      {
-        "territory": 0,
-        "stack": {
+        },
+        {
           "power": 0,
           "unit": 1,
           "count": 1,
@@ -165,19 +161,17 @@
             "fuel": 4
           }
         }
-      },
-      {
-        "territory": 1,
-        "stack": {
+      ],
+      "1": [
+        {
           "power": 1,
           "unit": 0,
           "count": 2,
           "abilities": {}
         }
-      },
-      {
-        "territory": 2,
-        "stack": {
+      ],
+      "2": [
+        {
           "power": 1,
           "unit": 2,
           "count": 1,
@@ -185,13 +179,10 @@
             "cargo": []
           }
         }
-      }
-    ],
-    "structure_setup": [
-      {
-        "territory": 0,
-        "structure": 0
-      }
-    ]
+      ]
+    },
+    "structure_setup": {
+      "0": 0
+    }
   }
 }

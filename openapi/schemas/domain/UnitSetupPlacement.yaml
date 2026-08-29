@@ -1,9 +1,0 @@
-type: object
-required: [territory, stack]
-properties:
-  territory:
-    $ref: './TerritoryId.yaml'
-  stack:
-    $ref: './UnitStack.yaml'
-description: >
-  Starting unit placement in a ruleset scenario.

@@ -1,9 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::board::BoardTopology;
-use super::catalog::{
-    Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitDef,
-};
+use super::catalog::{Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef};
 use super::combat::{ActiveBattle, BattleSide, eligible_submerge};
 use super::ruleset::Ruleset;
 use super::stack::{
@@ -78,9 +76,9 @@ impl<'a> GameState<'a> {
         }
 
         let mut structures = PlacedStructures::new();
-        for placement in &ruleset.structure_setup {
-            let territory = catalogs.territory_at(TerritoryId::new(placement.territory));
-            let structure = catalogs.structure_at(StructureId::new(placement.structure));
+        for (territory_id, structure_id) in &ruleset.structure_setup {
+            let territory = catalogs.territory_at(*territory_id);
+            let structure = catalogs.structure_at(*structure_id);
             structures.insert(
                 territory,
                 StructurePlacement {
@@ -1092,7 +1090,7 @@ mod tests {
             vec![],
             vec![(HOME_A, HOME_B)],
             vec![(HOME_A, wire_stack_new(RED, INFANTRY, 3))],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .expect("two-land ruleset")
     }
@@ -1327,7 +1325,7 @@ mod tests {
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .expect("long path");
         let catalogs = &loaded.catalogs;
@@ -1379,7 +1377,7 @@ mod tests {
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .expect("enemy-on-path ruleset");
         let catalogs = &loaded.catalogs;
@@ -1424,7 +1422,7 @@ mod tests {
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .expect("co-allied-path ruleset");
         let catalogs = &loaded.catalogs;
@@ -1467,7 +1465,7 @@ mod tests {
             vec![],
             vec![(HOME_A, HOME_B)],
             vec![(HOME_A, wire_stack_new(RED, INFANTRY, 1))],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .expect("enemy-destination ruleset");
         let catalogs = &loaded.catalogs;
@@ -1528,7 +1526,7 @@ mod tests {
                 (0u16, wire_stack_new(RED, TRANSPORT_UNIT, 1)),
                 (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
             ],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .expect("blocked-sea-path ruleset");
         let catalogs = &loaded.catalogs;
@@ -1585,7 +1583,7 @@ mod tests {
                 (0u16, wire_stack_new(RED, TRANSPORT_UNIT, 1)),
                 (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
             ],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .expect("combat-into-contested-sea ruleset");
         let catalogs = &loaded.catalogs;
@@ -1642,7 +1640,7 @@ mod tests {
                 (0u16, wire_stack_new(RED, SUBMARINE_UNIT, 1)),
                 (0u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
             ],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .expect("sub-escape ruleset");
         let catalogs = &loaded.catalogs;
@@ -1694,7 +1692,7 @@ mod tests {
                 (0u16, wire_stack_new(RED, INFANTRY, 2)),
                 (1u16, wire_stack_carrier(RED, CARGO_SHIP, Vec::new())),
             ],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .expect("carrier cargo stacks are distinct from generic stacks");
         let catalogs = &loaded.catalogs;
@@ -1731,7 +1729,7 @@ mod tests {
                 (0u16, wire_stack_carrier(RED, 0u16, Vec::new())),
                 (0u16, wire_stack_carrier(RED, 0u16, Vec::new())),
             ],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
         assert!(
@@ -1765,7 +1763,7 @@ mod tests {
                 (SEA, wire_stack_new(RED, SUB, 2)),
                 (SEA, wire_stack_new(BLUE, SUB, 1)),
             ],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .expect("sea battle with subs");
         let catalogs = &loaded.catalogs;
@@ -1850,7 +1848,7 @@ mod tests {
                 (HOME_A, wire_stack_new(RED, INFANTRY, 2)),
                 (HOME_A, wire_stack_new(BLUE, INFANTRY, 1)),
             ],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .expect("contested land ruleset")
     }
@@ -1955,7 +1953,7 @@ mod tests {
                 (LAND, wire_stack_new(BLUE, AAA, 1)),
                 (LAND, wire_stack_new(BLUE, INFANTRY, 1)),
             ],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .expect("aaa ruleset");
         let catalogs = &loaded.catalogs;
@@ -2026,7 +2024,7 @@ mod tests {
                 (LAND, wire_stack_new(RED, FIGHTER, 3)),
                 (LAND, wire_stack_new(BLUE, AAA, 1)),
             ],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .expect("aaa round2 ruleset");
         let catalogs = &loaded.catalogs;
@@ -2165,7 +2163,7 @@ mod tests {
                 (HOME_A, wire_stack_new(RED, INFANTRY, 1)),
                 (HOME_A, wire_stack_new(BLUE, INFANTRY, 1)),
             ],
-            Vec::<openapi_gen::StructureSetupPlacement>::new(),
+            Vec::<(u16, u16)>::new(),
         )
         .expect("cap ruleset");
         let catalogs = &loaded.catalogs;

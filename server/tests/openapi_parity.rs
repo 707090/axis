@@ -101,7 +101,15 @@ fn tiny_ruleset_json_deserializes_as_openapi_file() {
     assert_eq!(file.catalogs.powers.len(), 2);
     assert_eq!(file.catalogs.units.len(), 3);
     assert_eq!(file.catalogs.territories.len(), 3);
-    assert_eq!(file.ruleset.unit_setup.len(), 4);
+    assert_eq!(file.ruleset.unit_setup.additional_properties.len(), 3);
+    let stack_count: usize = file
+        .ruleset
+        .unit_setup
+        .additional_properties
+        .values()
+        .map(|stacks| stacks.len())
+        .sum();
+    assert_eq!(stack_count, 4);
 }
 
 #[test]

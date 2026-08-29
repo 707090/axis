@@ -10,13 +10,19 @@ properties:
   board:
     $ref: './BoardTopology.yaml'
   unit_setup:
-    type: array
-    items:
-      $ref: './UnitSetupPlacement.yaml'
+    type: object
+    additionalProperties:
+      $ref: './UnitStacks.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
   structure_setup:
-    type: array
-    items:
-      $ref: './StructureSetupPlacement.yaml'
+    type: object
+    additionalProperties:
+      $ref: './StructureId.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
   geometry:
     $ref: './BoardGeometry.yaml'
 description: >

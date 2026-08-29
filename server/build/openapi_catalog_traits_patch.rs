@@ -42,8 +42,6 @@ const EQ_STRUCTS: &[&str] = &[
     "StructureAbilityMobilize",
     "StructureAbilityBombingTarget",
     "StructurePlacement",
-    "StructureSetupPlacement",
-    "UnitSetupPlacement",
     "CargoSlot",
     "CargoLayout",
     "CargoUnitFilterInclude",
