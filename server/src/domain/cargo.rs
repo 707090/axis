@@ -145,6 +145,35 @@ pub fn layout_matches(layout: &CargoLayout, counts: &BTreeMap<UnitId, u16>) -> b
     try_slots(&layout.slots, 0, counts, &BTreeMap::new())
 }
 
+/// Whether `profile` defines at least one slot that can carry `unit`.
+pub fn cargo_accepts_unit(profile: &UnitAbilityCargo, unit: UnitId) -> bool {
+    profile.layouts.iter().any(|layout| {
+        layout
+            .slots
+            .iter()
+            .any(|slot| unit_matches_filter(unit, &slot.filter))
+    })
+}
+
+/// Whether `cargo` can absorb `add_count` more of `unit` under `profile`.
+pub fn cargo_has_capacity_for_unit(
+    profile: &UnitAbilityCargo,
+    cargo: &UnitStacks<'_>,
+    unit: UnitId,
+    add_count: u16,
+) -> bool {
+    let mut counts = counts_from_stacks(cargo);
+    *counts.entry(unit).or_insert(0) = counts
+        .get(&unit)
+        .copied()
+        .unwrap_or(0)
+        .saturating_add(add_count);
+    profile
+        .layouts
+        .iter()
+        .any(|layout| layout_matches(layout, &counts))
+}
+
 fn try_slots(
     slots: &[CargoSlot],
     slot_idx: usize,

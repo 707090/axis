@@ -1,13 +1,15 @@
+use super::air_landing::{check_air_combat_landing_reachable, check_air_noncombat_destination};
 use super::combat_move::CombatMoveOrders;
 use super::error::MovementError;
+use super::passability::is_territory_passable;
 use crate::domain::airspace::can_enter_structure_airspace;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use crate::domain::catalog::{Catalogs, PowerDef, PowerId, TerritoryId, UnitId};
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::{UnitMove, UnitMoves};
 use crate::domain::state::GameState;
 use crate::domain::structure::has_bombing_target;
-use crate::dto::{TerritoryKind, UnitAbilityTag, UnitDomain};
+use crate::dto::{TerritoryKind, UnitAbilityTag};
 
 use std::collections::BTreeMap;
 
@@ -72,21 +74,6 @@ pub fn assert_structure_airspace_empty(state: &GameState<'_>) {
     }
 }
 
-// TODO: This is currently counting transports as surface warships when they do not count.
-fn is_surface_warship(unit: UnitDef<'_>) -> bool {
-    unit.domain == UnitDomain::Sea && !unit.has_ability(UnitAbilityTag::Submersible)
-}
-
-fn has_hostile_surface_warships(
-    state: &GameState<'_>,
-    territory_id: TerritoryId,
-    power: PowerDef<'_>,
-) -> bool {
-    state
-        .stacks_in_side(territory_id, BattleSide::Defender, power)
-        .any(|stack| is_surface_warship(stack.unit))
-}
-
 fn has_hostile_stacks(
     state: &GameState<'_>,
     territory_id: TerritoryId,
@@ -96,40 +83,6 @@ fn has_hostile_stacks(
         .stacks_in_side(territory_id, BattleSide::Defender, power)
         .next()
         .is_some()
-}
-
-/// Whether `territory` may be traversed by a unit of `unit`'s domain.
-// TODO: Modify this function or add a new helper to facilitate tank blitz rules.
-pub fn is_territory_passable(
-    state: &GameState<'_>,
-    territory: TerritoryDef<'_>,
-    power: PowerDef<'_>,
-    unit: UnitDef<'_>,
-) -> Result<(), MovementError> {
-    let territory_id = territory.id;
-    match unit.domain {
-        UnitDomain::Land => match state.owner(territory_id) {
-            Some(owner) if owner.alliance == power.alliance => Ok(()),
-            _ => Err(MovementError::NotAllyControlled(territory_id)),
-        },
-        UnitDomain::Sea => {
-            if let Some(owner) = state.owner(territory_id) {
-                if owner.alliance != power.alliance {
-                    return Err(MovementError::NotAllyControlled(territory_id));
-                }
-            }
-            if has_hostile_surface_warships(state, territory_id, power) {
-                Err(MovementError::HostileSurfaceWarships(territory_id))
-            } else {
-                Ok(())
-            }
-        }
-        UnitDomain::Air => {
-            // TODO: air units cannot pass neutral territories once neutral rules exist.
-            let _ = territory;
-            Ok(())
-        }
-    }
 }
 
 /// Validate passability along a move path.
@@ -250,6 +203,7 @@ pub fn apply_relocation<'a>(
 /// Validate combat-move paths (shared checks plus passability and destination rules).
 pub fn validate_combat_move(
     state: &GameState<'_>,
+    catalogs: &Catalogs,
     board: &BoardTopology,
     movement: &UnitMoves<'_>,
 ) -> Result<(), super::error::NextPhaseError> {
@@ -258,16 +212,20 @@ pub fn validate_combat_move(
     for unit_move in &movement.moves {
         check_path_passable(state, unit_move, true)?;
         check_combat_destination(state, unit_move)?;
+        if unit_move.stack.abilities.fuel.is_some() {
+            check_air_combat_landing_reachable(state, catalogs, board, unit_move)?;
+        }
     }
     Ok(())
 }
 
 pub fn apply_combat_move<'a>(
     state: &mut GameState<'a>,
+    catalogs: &Catalogs,
     board: &BoardTopology,
     movement: &UnitMoves<'a>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate_combat_move(state, board, movement)?;
+    validate_combat_move(state, catalogs, board, movement)?;
     apply_relocation(state, movement)
 }
 
@@ -280,6 +238,9 @@ pub fn validate_noncombat_move(
     validate(state, board, movement)?;
     for unit_move in &movement.moves {
         check_path_passable(state, unit_move, false)?;
+        if unit_move.stack.abilities.fuel.is_some() {
+            check_air_noncombat_destination(state, unit_move)?;
+        }
     }
     Ok(())
 }
@@ -415,6 +376,7 @@ fn validate_sbr_bomber_per_destination(orders: &CombatMoveOrders<'_>) -> Result<
 
 fn validate_strategic_bombing_moves(
     state: &GameState<'_>,
+    catalogs: &Catalogs,
     board: &BoardTopology,
     movement: &UnitMoves<'_>,
 ) -> Result<(), super::error::NextPhaseError> {
@@ -422,6 +384,9 @@ fn validate_strategic_bombing_moves(
     for unit_move in &movement.moves {
         check_path_passable(state, unit_move, true)?;
         check_sbr_destination(state, unit_move)?;
+        if unit_move.stack.abilities.fuel.is_some() {
+            check_air_combat_landing_reachable(state, catalogs, board, unit_move)?;
+        }
     }
     Ok(())
 }
@@ -445,11 +410,12 @@ fn apply_sbr_relocation<'a>(
 
 pub fn validate_combat_move_orders(
     state: &GameState<'_>,
+    catalogs: &Catalogs,
     board: &BoardTopology,
     orders: &CombatMoveOrders<'_>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate_combat_move(state, board, &orders.assault)?;
-    validate_strategic_bombing_moves(state, board, &orders.strategic_bombing)?;
+    validate_combat_move(state, catalogs, board, &orders.assault)?;
+    validate_strategic_bombing_moves(state, catalogs, board, &orders.strategic_bombing)?;
     validate_sbr_bomber_per_destination(orders)?;
     validate_cross_list_supply(state, orders)?;
     Ok(())
@@ -457,10 +423,11 @@ pub fn validate_combat_move_orders(
 
 pub fn apply_combat_move_orders<'a>(
     state: &mut GameState<'a>,
+    catalogs: &Catalogs,
     board: &BoardTopology,
     orders: &CombatMoveOrders<'a>,
 ) -> Result<(), super::error::NextPhaseError> {
-    validate_combat_move_orders(state, board, orders)?;
+    validate_combat_move_orders(state, catalogs, board, orders)?;
     apply_relocation(state, &orders.assault)?;
     apply_sbr_relocation(state, &orders.strategic_bombing)
 }

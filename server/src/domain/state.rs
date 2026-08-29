@@ -229,7 +229,7 @@ impl<'a> GameState<'a> {
         self.phase = match action {
             PhaseAction::Purchase(action) => self.attempt_purchase(action)?,
             PhaseAction::CombatMove(movement) => {
-                self.attempt_combat_move(&ruleset.board, movement)?
+                self.attempt_combat_move(catalogs, &ruleset.board, movement)?
             }
             PhaseAction::ResolveCombat { territory, kind } => {
                 self.attempt_resolve_combat(territory, kind)?
@@ -294,10 +294,11 @@ impl<'a> GameState<'a> {
 
     fn attempt_combat_move(
         &mut self,
+        catalogs: &'a Catalogs,
         board: &BoardTopology,
         orders: CombatMoveOrders<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
-        movement::apply_combat_move_orders(self, board, &orders)?;
+        movement::apply_combat_move_orders(self, catalogs, board, &orders)?;
         if self.pending_battles().is_empty() {
             movement::assert_structure_airspace_empty(self);
             Ok(TurnPhase::NoncombatMove)
@@ -1559,6 +1560,270 @@ mod tests {
 
         assert_eq!(state.current_power.id, PowerId::new(RED));
         assert_eq!(red_fighter_fuel(&state, HOME_B), Some(4));
+    }
+
+    fn fighter_unit() -> Unit {
+        Unit::new(
+            "Fighter",
+            UnitDomain::Air,
+            CombatStats::new(3, 4, 4, 10),
+            HitConstraint::NonSubmersible,
+            [],
+        )
+    }
+
+    fn carrier_unit() -> Unit {
+        Unit::new(
+            "Carrier",
+            UnitDomain::Sea,
+            CombatStats::new(1, 2, 2, 14),
+            HitConstraint::Any,
+            [UnitAbility::cargo(vec![CargoLayout {
+                slots: vec![CargoSlot {
+                    min: 0,
+                    max: 2,
+                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude {
+                        include: vec![FIGHTER],
+                    }),
+                }],
+            }])],
+        )
+    }
+
+    /// Red home — sea — blue home (linear); fighter starts on red home.
+    fn air_assault_linear_loaded(fuel: u16) -> LoadedRuleset {
+        const RED_HOME: u16 = 0;
+        const CHANNEL: u16 = 1;
+        const BLUE_HOME: u16 = 2;
+        const AIR_FIGHTER: u16 = 0;
+        LoadedRuleset::from_parts(
+            "air-assault-linear",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![fighter_unit()],
+            vec![
+                Territory::land("Red Home", 2, RED),
+                Territory::sea("Channel"),
+                Territory::land("Blue Home", 2, BLUE),
+            ],
+            vec![],
+            vec![(RED_HOME, CHANNEL), (CHANNEL, BLUE_HOME)],
+            vec![(RED_HOME, wire_stack_aircraft(RED, AIR_FIGHTER, 1, fuel))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("air-assault-linear ruleset")
+    }
+
+    /// Red home — sea — blue home; red carrier and hostile blue transport share the sea.
+    fn air_sea_landing_loaded() -> LoadedRuleset {
+        const RED_HOME: u16 = 0;
+        const CHANNEL: u16 = 1;
+        const BLUE_HOME: u16 = 2;
+        const AIR_FIGHTER: u16 = 0;
+        const CARRIER: u16 = 1;
+        const HOSTILE_TRANSPORT: u16 = 2;
+        LoadedRuleset::from_parts(
+            "air-sea-landing",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![fighter_unit(), carrier_unit(), transport()],
+            vec![
+                Territory::land("Red Home", 2, RED),
+                Territory::sea("Channel"),
+                Territory::land("Blue Home", 2, BLUE),
+            ],
+            vec![],
+            vec![(RED_HOME, CHANNEL), (CHANNEL, BLUE_HOME)],
+            vec![
+                (RED_HOME, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)),
+                (CHANNEL, wire_stack_carrier(RED, CARRIER, Vec::new())),
+                (
+                    CHANNEL,
+                    wire_stack_carrier(BLUE, HOSTILE_TRANSPORT, Vec::new()),
+                ),
+            ],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("air-sea-landing ruleset")
+    }
+
+    #[test]
+    fn rejects_combat_air_move_with_no_landing_reserve() {
+        const AIR_FIGHTER: u16 = 0;
+        let loaded = air_assault_linear_loaded(2);
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new(
+                    [0u16, 1, 2],
+                    wire_stack_aircraft(RED, AIR_FIGHTER, 1, 2),
+                )]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::NoLandingReachable {
+                unit: UnitId::new(AIR_FIGHTER),
+                destination: TerritoryId::new(2),
+                remaining: 0,
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_combat_air_move_when_landing_beyond_remaining_fuel() {
+        const AIR_FIGHTER: u16 = 0;
+        let loaded = air_assault_linear_loaded(3);
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new(
+                    [0u16, 1, 2],
+                    wire_stack_aircraft(RED, AIR_FIGHTER, 1, 3),
+                )]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::NoLandingReachable {
+                unit: UnitId::new(AIR_FIGHTER),
+                destination: TerritoryId::new(2),
+                remaining: 1,
+            })
+        );
+    }
+
+    #[test]
+    fn allows_combat_air_move_with_optimistic_acc_in_hostile_sea() {
+        const AIR_FIGHTER: u16 = 0;
+        let loaded = air_sea_landing_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new(
+                    [0u16, 1, 2],
+                    wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4),
+                )]),
+            )
+            .unwrap();
+
+        assert_eq!(red_fighter_fuel(&state, 2), Some(2));
+    }
+
+    #[test]
+    fn rejects_noncombat_air_move_to_enemy_land() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new(
+                    [EASTLAND, NARROW_SEA, WESTLAND],
+                    wire_stack_aircraft(RED, FIGHTER, 1, 4),
+                )]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::NotAllyControlled(TerritoryId::new(
+                WESTLAND
+            )))
+        );
+    }
+
+    #[test]
+    fn rejects_noncombat_air_move_through_enemy_land() {
+        const RED_SHORE: u16 = 0;
+        const ENEMY: u16 = 1;
+        const RED_INLAND: u16 = 2;
+        const AIR_FIGHTER: u16 = 0;
+        let loaded = LoadedRuleset::from_parts(
+            "air-through-enemy",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![fighter_unit()],
+            vec![
+                Territory::land("Red Shore", 2, RED),
+                Territory::land("Enemy Strip", 1, BLUE),
+                Territory::land("Red Inland", 2, RED),
+            ],
+            vec![],
+            vec![(RED_SHORE, ENEMY), (ENEMY, RED_INLAND)],
+            vec![(RED_SHORE, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("air-through-enemy ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new(
+                    [RED_SHORE, ENEMY, RED_INLAND],
+                    wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4),
+                )]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::NotAllyControlled(TerritoryId::new(
+                ENEMY
+            )))
+        );
+    }
+
+    #[test]
+    fn rejects_noncombat_air_landing_at_sea_with_hostile_surface_warships() {
+        const AIR_FIGHTER: u16 = 0;
+        let loaded = air_sea_landing_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new(
+                    [0u16, 1],
+                    wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4),
+                )]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::InvalidAirLandingDestination(
+                TerritoryId::new(1)
+            ))
+        );
     }
 
     #[test]

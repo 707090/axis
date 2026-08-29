@@ -43,6 +43,12 @@ pub enum MovementError {
     },
     NotBombingTarget(TerritoryId),
     IneligibleForStructureAirspace(UnitId),
+    NoLandingReachable {
+        unit: UnitId,
+        destination: TerritoryId,
+        remaining: u16,
+    },
+    InvalidAirLandingDestination(TerritoryId),
 }
 
 impl fmt::Display for MovementError {
@@ -109,6 +115,18 @@ impl fmt::Display for MovementError {
             Self::IneligibleForStructureAirspace(unit) => {
                 write!(f, "unit `{unit}` cannot enter structure airspace")
             }
+            Self::NoLandingReachable {
+                unit,
+                destination,
+                remaining,
+            } => write!(
+                f,
+                "unit `{unit}` at `{destination}` has {remaining} fuel remaining but no legal landing zone in range"
+            ),
+            Self::InvalidAirLandingDestination(territory) => write!(
+                f,
+                "territory `{territory}` is not a valid air landing destination"
+            ),
         }
     }
 }
