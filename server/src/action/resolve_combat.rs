@@ -3,6 +3,7 @@ use crate::domain::catalog::TerritoryDef;
 use crate::domain::combat::ActiveBattle;
 use crate::domain::state::GameState;
 
+use super::air_carrier;
 use super::error::NextPhaseError;
 use super::phase::{PendingBattle, check_battle_order};
 
@@ -30,6 +31,7 @@ pub fn apply<'a>(
     kind: BattleKind,
 ) -> Result<(), NextPhaseError> {
     validate(state, territory, kind)?;
+    air_carrier::launch_defender_aircraft_from_carriers(state, territory.id);
     state.active_battle = Some(ActiveBattle::new(territory, kind));
     Ok(())
 }
