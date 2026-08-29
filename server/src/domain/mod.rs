@@ -1,4 +1,5 @@
 pub mod board;
+pub mod cargo;
 pub mod catalog;
 pub mod combat;
 pub mod loaded;
@@ -8,6 +9,10 @@ pub mod stack;
 pub mod state;
 
 pub use board::BoardTopology;
+pub use cargo::{
+    cargo_matches, cargo_profile, counts_from_stacks, counts_from_wire, layout_matches,
+    unit_matches_filter, validate_cargo_profile, wire_cargo_matches,
+};
 pub use catalog::{
     AllianceDef, AllianceId, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef,
     UnitId,

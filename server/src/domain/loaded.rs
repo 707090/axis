@@ -201,8 +201,9 @@ impl LoadedRuleset {
 
     /// Tiny fictional board for examples and tests — not an official map.
     pub fn example_tiny() -> Self {
+        use crate::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
         use crate::territory::TerritoryTrait;
-        use crate::unit::{CombatStats, HitConstraint, UnitDomain, ability_transport};
+        use crate::unit::{CombatStats, HitConstraint, UnitDomain, ability_cargo};
 
         const AXIS: u16 = 0;
         const ALLIES: u16 = 1;
@@ -242,7 +243,28 @@ impl LoadedRuleset {
                     UnitDomain::Sea,
                     CombatStats::new(0, 0, 2, 7),
                     HitConstraint::Any,
-                    [ability_transport(2)],
+                    [ability_cargo([CargoLayout {
+                        slots: vec![
+                            CargoSlot {
+                                min: 0,
+                                max: 1,
+                                filter: CargoUnitFilter::CargoUnitFilterInclude(
+                                    CargoUnitFilterInclude {
+                                        include: vec![INFANTRY],
+                                    },
+                                ),
+                            },
+                            CargoSlot {
+                                min: 0,
+                                max: 1,
+                                filter: CargoUnitFilter::CargoUnitFilterInclude(
+                                    CargoUnitFilterInclude {
+                                        include: vec![INFANTRY],
+                                    },
+                                ),
+                            },
+                        ],
+                    }])],
                 ),
             ],
             vec![

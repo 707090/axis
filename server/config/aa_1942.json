@@ -124,8 +124,15 @@
         "hit_constraint": "Any",
         "abilities": [
           {
-            "ability": "Transport",
-            "capacity": 2
+            "ability": "Cargo",
+            "layouts": [
+              {
+                "slots": [
+                  { "min": 0, "max": 1, "filter": { "Include": [0] } },
+                  { "min": 0, "max": 1, "filter": { "Include": [0, 1, 2, 3] } }
+                ]
+              }
+            ]
           }
         ]
       },
@@ -184,8 +191,14 @@
         "hit_constraint": "Any",
         "abilities": [
           {
-            "ability": "Carrier",
-            "capacity": 2
+            "ability": "Cargo",
+            "layouts": [
+              {
+                "slots": [
+                  { "min": 0, "max": 2, "filter": { "Include": [4] } }
+                ]
+              }
+            ]
           }
         ]
       },

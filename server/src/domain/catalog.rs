@@ -366,6 +366,7 @@ impl Catalogs {
             &mut errors,
         );
         errors.extend(self.reference_errors());
+        errors.extend(self.cargo_profile_errors());
         if errors.is_empty() {
             Ok(())
         } else {
@@ -595,6 +596,20 @@ impl Catalogs {
 
     fn has_power(&self, id: PowerId) -> bool {
         self.power(id).is_ok()
+    }
+
+    fn cargo_profile_errors(&self) -> Vec<ValidateError> {
+        let mut errors = Vec::new();
+        let unit_count = self.units.len();
+        for (index, unit) in self.units.iter().enumerate() {
+            let owner = UnitId::from_index(index);
+            if let Some(profile) = super::cargo::cargo_profile(&unit.abilities) {
+                errors.extend(super::cargo::validate_cargo_profile(
+                    owner, profile, unit_count,
+                ));
+            }
+        }
+        errors
     }
 
     fn reference_errors(&self) -> Vec<ValidateError> {

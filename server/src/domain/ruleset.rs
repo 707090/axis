@@ -87,6 +87,33 @@ pub enum ValidateError {
         field: &'static str,
         value: u16,
     },
+    EmptyCargoLayouts {
+        unit: UnitId,
+    },
+    EmptyCargoLayout {
+        unit: UnitId,
+        layout: usize,
+    },
+    EmptyIncludeFilter {
+        unit: UnitId,
+        layout: usize,
+        slot: usize,
+    },
+    InvalidCargoSlotBounds {
+        unit: UnitId,
+        layout: usize,
+        slot: usize,
+        min: u16,
+        max: u16,
+    },
+    UnknownCargoFilterUnit {
+        unit: UnitId,
+        filter_unit: UnitId,
+    },
+    InvalidSetupCargo {
+        territory: TerritoryId,
+        carrier_unit: UnitId,
+    },
 }
 
 impl fmt::Display for ValidateError {
@@ -173,6 +200,45 @@ impl fmt::Display for ValidateError {
             ValidateError::ValueOutOfRange { field, value } => {
                 write!(f, "catalog field `{field}` value {value} exceeds u8::MAX")
             }
+            ValidateError::EmptyCargoLayouts { unit } => {
+                write!(f, "unit `{unit}` Cargo ability has no layouts")
+            }
+            ValidateError::EmptyCargoLayout { unit, layout } => {
+                write!(f, "unit `{unit}` Cargo layout {layout} has no slots")
+            }
+            ValidateError::EmptyIncludeFilter { unit, layout, slot } => {
+                write!(
+                    f,
+                    "unit `{unit}` Cargo layout {layout} slot {slot} has empty Include filter"
+                )
+            }
+            ValidateError::InvalidCargoSlotBounds {
+                unit,
+                layout,
+                slot,
+                min,
+                max,
+            } => {
+                write!(
+                    f,
+                    "unit `{unit}` Cargo layout {layout} slot {slot} has invalid bounds min={min} max={max}"
+                )
+            }
+            ValidateError::UnknownCargoFilterUnit { unit, filter_unit } => {
+                write!(
+                    f,
+                    "unit `{unit}` Cargo filter references unknown unit `{filter_unit}`"
+                )
+            }
+            ValidateError::InvalidSetupCargo {
+                territory,
+                carrier_unit,
+            } => {
+                write!(
+                    f,
+                    "setup cargo on carrier unit `{carrier_unit}` in territory `{territory}` does not match Cargo profile"
+                )
+            }
         }
     }
 }
@@ -222,7 +288,7 @@ impl Ruleset {
         let mut errors = Vec::new();
 
         for (territory_id, stacks) in &self.setup {
-            collect_mergible_setup_errors(*territory_id, stacks, &mut errors);
+            collect_mergible_setup_errors(*territory_id, stacks, catalogs, &mut errors);
             for stack in stacks.iter() {
                 if crate::api_convert::wire_stack_count(stack) == 0 {
                     errors.push(ValidateError::ZeroStackCount {
@@ -262,11 +328,24 @@ impl Ruleset {
 fn collect_mergible_setup_errors(
     territory: TerritoryId,
     stacks: &openapi_gen::UnitStacks,
+    catalogs: &Catalogs,
     errors: &mut Vec<ValidateError>,
 ) {
     for (i, stack) in stacks.iter().enumerate() {
         if let Some(cargo) = crate::api_convert::wire_stack_cargo(stack) {
-            collect_mergible_setup_errors(territory, cargo, errors);
+            collect_mergible_setup_errors(territory, cargo, catalogs, errors);
+            let carrier_unit = crate::api_convert::wire_stack_unit(stack);
+            if let Ok(unit) = catalogs.unit(carrier_unit) {
+                if let Some(profile) = super::cargo::cargo_profile(unit.wire().abilities.as_slice())
+                {
+                    if !super::cargo::wire_cargo_matches(profile, cargo) {
+                        errors.push(ValidateError::InvalidSetupCargo {
+                            territory,
+                            carrier_unit,
+                        });
+                    }
+                }
+            }
         }
         for other in &stacks[i + 1..] {
             if crate::api_convert::wire_stack_try_add(stack, other).is_ok() {

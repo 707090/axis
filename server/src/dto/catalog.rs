@@ -1,10 +1,9 @@
 use crate::catalog::PowerId;
 use crate::catalog::UnitDef;
 use crate::openapi_gen::{
-    Alliance, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory, Territory,
-    TerritoryKind, TerritoryLand, TerritorySea, TerritoryTrait, Unit, UnitAbility,
-    UnitAbilityCarrier, UnitAbilityCarrierAbility, UnitAbilityName, UnitAbilityTransport,
-    UnitAbilityTransportAbility, UnitDomain,
+    Alliance, CargoLayout, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory,
+    Territory, TerritoryKind, TerritoryLand, TerritorySea, TerritoryTrait, Unit, UnitAbility,
+    UnitAbilityCargo, UnitAbilityCargoAbility, UnitAbilityName, UnitDomain,
 };
 
 impl Alliance {
@@ -164,16 +163,9 @@ pub fn ability_named(name: UnitAbilityName) -> UnitAbility {
     UnitAbility::UnitAbilityName(name)
 }
 
-pub fn ability_transport(capacity: u16) -> UnitAbility {
-    UnitAbility::UnitAbilityTransport(UnitAbilityTransport {
-        ability: UnitAbilityTransportAbility::Transport,
-        capacity,
-    })
-}
-
-pub fn ability_carrier(capacity: u16) -> UnitAbility {
-    UnitAbility::UnitAbilityCarrier(UnitAbilityCarrier {
-        ability: UnitAbilityCarrierAbility::Carrier,
-        capacity,
+pub fn ability_cargo(layouts: impl Into<Vec<CargoLayout>>) -> UnitAbility {
+    UnitAbility::UnitAbilityCargo(UnitAbilityCargo {
+        ability: UnitAbilityCargoAbility::Cargo,
+        layouts: layouts.into(),
     })
 }
