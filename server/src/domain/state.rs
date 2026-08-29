@@ -10,8 +10,9 @@ use super::stack::{
 use super::structure::{PlacedStructures, StructurePlacement};
 use crate::action::{
     AttackOrder, BattleKind, CombatMoveOrders, MobilizationAction, MovementError, NextPhaseError,
-    PendingBattle, PhaseAction, PurchaseAction, TurnPhase, air_carrier, attacker_combat_decision,
-    casualties, mobilization, movement, purchase, resolve_combat, strategic_bombing, submerge,
+    PendingBattle, PhaseAction, PurchaseAction, TurnPhase, air_carrier, air_landing,
+    attacker_combat_decision, casualties, mobilization, movement, purchase, resolve_combat,
+    strategic_bombing, submerge,
 };
 use crate::api_convert;
 use crate::domain::purchases::Purchases;
@@ -317,6 +318,7 @@ impl<'a> GameState<'a> {
         self.clear_structure_airspace();
         movement::apply_noncombat_move(self, board, &movement)?;
         air_carrier::stow_aircraft_on_carriers(self);
+        air_landing::check_active_power_aircraft_landed(self)?;
         Ok(TurnPhase::Mobilization)
     }
 
@@ -1986,6 +1988,82 @@ mod tests {
 
         assert_eq!(air_fuel_on_map(&state, 1), None);
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(4));
+    }
+
+    #[test]
+    fn rejects_unlanded_aircraft_on_sea_after_noncombat_move() {
+        const SEA: u16 = 0;
+        const HOME: u16 = 1;
+        const AIR_FIGHTER: u16 = 0;
+        let loaded = LoadedRuleset::from_parts(
+            "sea-fighter",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 20)],
+            vec![fighter_unit()],
+            vec![Territory::sea("Open Sea"), Territory::land("Home", 2, RED)],
+            vec![],
+            vec![(SEA, HOME)],
+            vec![(SEA, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("sea-fighter ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+
+        state
+            .play_wire(catalogs, ruleset, &purchase_orders(empty_purchases()))
+            .unwrap();
+        state
+            .play_wire(catalogs, ruleset, &empty_combat_move())
+            .unwrap();
+
+        let err = state
+            .play_wire(catalogs, ruleset, &empty_noncombat_move())
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::AirNotLanded {
+                unit: UnitId::new(AIR_FIGHTER),
+                territory: TerritoryId::new(SEA),
+            })
+        );
+    }
+
+    #[test]
+    fn allows_aircraft_on_ally_land_after_noncombat_move() {
+        let loaded = air_fuel_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        const AIR_FIGHTER: u16 = 0;
+
+        state
+            .play_wire(catalogs, ruleset, &purchase_orders(empty_purchases()))
+            .unwrap();
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new(
+                    [HOME_A, HOME_B],
+                    wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4),
+                )]),
+            )
+            .unwrap();
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new(
+                    [HOME_B, HOME_A],
+                    wire_stack_aircraft(RED, AIR_FIGHTER, 1, 3),
+                )]),
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::Mobilization);
+        assert_eq!(air_fuel_on_map(&state, HOME_A), Some(2));
     }
 
     #[test]

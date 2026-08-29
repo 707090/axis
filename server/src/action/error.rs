@@ -49,6 +49,10 @@ pub enum MovementError {
         remaining: u16,
     },
     InvalidAirLandingDestination(TerritoryId),
+    AirNotLanded {
+        unit: UnitId,
+        territory: TerritoryId,
+    },
 }
 
 impl fmt::Display for MovementError {
@@ -126,6 +130,10 @@ impl fmt::Display for MovementError {
             Self::InvalidAirLandingDestination(territory) => write!(
                 f,
                 "territory `{territory}` is not a valid air landing destination"
+            ),
+            Self::AirNotLanded { unit, territory } => write!(
+                f,
+                "unit `{unit}` is still in sea zone `{territory}` and must land on a carrier or ally land"
             ),
         }
     }

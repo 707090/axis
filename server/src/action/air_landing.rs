@@ -160,3 +160,27 @@ pub fn check_air_noncombat_destination(
         Err(MovementError::InvalidAirLandingDestination(dest.id))
     }
 }
+
+/// Reject when the active power still has aircraft on the map in a sea zone.
+///
+/// Stowed carrier cargo is not checked here — [`super::air_carrier::stow_aircraft_on_carriers`]
+/// runs immediately before this audit.
+pub fn check_active_power_aircraft_landed(state: &GameState<'_>) -> Result<(), MovementError> {
+    let power = state.current_power;
+
+    for (territory, stacks) in state.stacks.iter() {
+        if territory.kind != TerritoryKind::Sea {
+            continue;
+        }
+        for stack in stacks.iter() {
+            if stack.abilities.fuel.is_some() && stack.power.id == power.id {
+                return Err(MovementError::AirNotLanded {
+                    unit: stack.unit.id,
+                    territory: territory.id,
+                });
+            }
+        }
+    }
+
+    Ok(())
+}
