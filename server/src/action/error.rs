@@ -165,6 +165,8 @@ pub enum NextPhaseError {
     UnknownPower(PowerId),
     NoActiveBattle,
     BadCasualties,
+    /// A transport was chosen as a casualty while other warships could still absorb hits.
+    TransportBeforeWarship,
     InvalidSubmerge,
     InvalidRetreat(TerritoryId),
     /// Malformed OpenAPI wire payload (e.g. non-numeric mobilization territory key).
@@ -268,6 +270,10 @@ impl fmt::Display for NextPhaseError {
             Self::UnknownPower(id) => write!(f, "unknown power `{id}`"),
             Self::NoActiveBattle => write!(f, "no active battle"),
             Self::BadCasualties => write!(f, "invalid casualty selection"),
+            Self::TransportBeforeWarship => write!(
+                f,
+                "transports must be taken as casualties after all other warships"
+            ),
             Self::InvalidSubmerge => write!(f, "invalid submerge selection"),
             Self::InvalidRetreat(territory) => {
                 write!(f, "invalid retreat destination `{territory}`")
