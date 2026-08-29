@@ -120,7 +120,7 @@ mod tests {
         }
 
         assert_eq!(session.history.len(), 4);
-        assert_eq!(session.state.current_power.id, PowerId::new(BLUE));
+        assert_eq!(session.state.current_power().id, PowerId::new(BLUE));
         assert_eq!(session.state.phase, TurnPhase::Purchase);
     }
 

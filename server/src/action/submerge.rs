@@ -28,7 +28,7 @@ pub fn apply<'a>(
     selection: &[UnitStack<'a>],
     side: BattleSide,
 ) -> Result<(), NextPhaseError> {
-    validate(battle_stacks, state.current_power, selection, side)?;
+    validate(battle_stacks, state.current_power(), selection, side)?;
     for stack in selection {
         state.move_to_submerged_in_active_battle(stack.clone())?;
     }

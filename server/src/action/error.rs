@@ -2,6 +2,7 @@ use std::fmt;
 
 use crate::domain::api::openapi_gen::{Territory, Unit};
 use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+use crate::domain::structure::StructureRepairReason;
 
 use super::phase::BattleKind;
 
@@ -317,6 +318,65 @@ impl fmt::Display for MobilizationError {
 impl std::error::Error for MobilizationError {}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PurchaseError {
+    CostOverflow {
+        unit: Unit,
+        count: u16,
+    },
+    InsufficientIpc {
+        need: u16,
+        have: u16,
+    },
+    /// Stacks must belong to the active power.
+    ForeignPlacement,
+    /// Carrier stacks must have empty cargo.
+    NonEmptyCargo,
+    InvalidStructureRepair {
+        territory: TerritoryId,
+        structure: crate::domain::catalog::StructureId,
+        reason: StructureRepairReason,
+    },
+    UnitCountOverflow,
+}
+
+impl PurchaseError {
+    pub(crate) fn from_stack_cost(err: NextPhaseError) -> Self {
+        match err {
+            NextPhaseError::CostOverflow { unit, count } => Self::CostOverflow { unit, count },
+            other => panic!("unexpected stack cost error: {other:?}"),
+        }
+    }
+}
+
+impl fmt::Display for PurchaseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::CostOverflow { unit, count } => write!(
+                f,
+                "cost overflow for unit `{0}`: {count}. Total cost for units is too high",
+                unit.name
+            ),
+            Self::InsufficientIpc { need, have } => {
+                write!(f, "insufficient IPC: need {need}, have {have}")
+            }
+            Self::ForeignPlacement => write!(f, "stacks must belong to the active power"),
+            Self::NonEmptyCargo => write!(f, "carrier stacks must have empty cargo"),
+            Self::InvalidStructureRepair {
+                territory,
+                structure,
+                reason,
+            } => write!(
+                f,
+                "invalid structure repair for `{structure}` in `{territory}`: {reason}"
+            ),
+            Self::UnitCountOverflow => write!(f, "unit stack count overflow"),
+        }
+    }
+}
+
+impl std::error::Error for PurchaseError {}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum NextPhaseError {
     WrongPhase {
         expected: super::phase::TurnPhase,
@@ -327,27 +387,14 @@ pub enum NextPhaseError {
         unit: Unit,
         count: u16,
     },
-    InsufficientIpc {
-        need: u16,
-        have: u16,
-    },
     UnknownTerritory(TerritoryId),
     DomainMismatch {
         unit: Unit,
         territory: Territory,
     },
     UnownedPlacement(TerritoryId),
-    /// Stacks must belong to the active power.
-    ForeignPlacement,
-    /// Carrier stacks must have empty cargo.
-    NonEmptyCargo,
     InvalidStructurePlacement {
         territory: TerritoryId,
-        reason: String,
-    },
-    InvalidStructureRepair {
-        territory: TerritoryId,
-        structure: crate::domain::catalog::StructureId,
         reason: String,
     },
     UnknownStructure(crate::domain::catalog::StructureId),
@@ -360,6 +407,7 @@ pub enum NextPhaseError {
     MovementError(MovementError),
     LoadError(LoadError),
     Mobilization(MobilizationError),
+    Purchase(PurchaseError),
     UnitCountOverflow,
     NotContested(TerritoryId),
     AmphibiousMustResolveFirst {
@@ -399,6 +447,12 @@ impl From<MobilizationError> for NextPhaseError {
     }
 }
 
+impl From<PurchaseError> for NextPhaseError {
+    fn from(err: PurchaseError) -> Self {
+        Self::Purchase(err)
+    }
+}
+
 impl fmt::Display for NextPhaseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -413,9 +467,6 @@ impl fmt::Display for NextPhaseError {
                     unit.name
                 )
             }
-            Self::InsufficientIpc { need, have } => {
-                write!(f, "insufficient IPC: need {need}, have {have}")
-            }
             Self::UnknownTerritory(id) => write!(f, "unknown territory `{id}`"),
             Self::DomainMismatch { unit, territory } => write!(
                 f,
@@ -426,23 +477,9 @@ impl fmt::Display for NextPhaseError {
             Self::UnownedPlacement(id) => {
                 write!(f, "cannot place on unowned or foreign territory `{id}`")
             }
-            Self::ForeignPlacement => {
-                write!(f, "stacks must belong to the active power")
-            }
-            Self::NonEmptyCargo => {
-                write!(f, "carrier stacks must have empty cargo")
-            }
             Self::InvalidStructurePlacement { territory, reason } => {
                 write!(f, "invalid structure placement in `{territory}`: {reason}")
             }
-            Self::InvalidStructureRepair {
-                territory,
-                structure,
-                reason,
-            } => write!(
-                f,
-                "invalid structure repair for `{structure}` in `{territory}`: {reason}"
-            ),
             Self::UnknownStructure(id) => write!(f, "unknown structure `{id}`"),
             Self::InsufficientUnits {
                 territory,
@@ -456,6 +493,7 @@ impl fmt::Display for NextPhaseError {
             Self::MovementError(err) => err.fmt(f),
             Self::LoadError(err) => err.fmt(f),
             Self::Mobilization(err) => err.fmt(f),
+            Self::Purchase(err) => err.fmt(f),
             Self::UnitCountOverflow => write!(f, "unit stack count overflow"),
             Self::NotContested(territory) => {
                 write!(f, "territory `{territory}` is not a pending battle")

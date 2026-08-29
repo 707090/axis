@@ -98,7 +98,7 @@ pub fn apply_attacker<'a>(
         .ok_or(NextPhaseError::NoActiveBattle)?
         .defender_hits
         .clone();
-    validate_attacker(battle_stacks, state.current_power, &hits, casualties)?;
+    validate_attacker(battle_stacks, state.current_power(), &hits, casualties)?;
     remove_casualties(state, casualties, true)
 }
 
@@ -114,7 +114,7 @@ pub fn apply_defender<'a>(
         .ok_or(NextPhaseError::NoActiveBattle)?
         .attacker_hits
         .clone();
-    validate_defender(battle_stacks, state.current_power, &hits, casualties)?;
+    validate_defender(battle_stacks, state.current_power(), &hits, casualties)?;
     remove_casualties(state, casualties, false)
 }
 
@@ -128,7 +128,7 @@ pub fn roll_aaa(
         .as_ref()
         .ok_or(NextPhaseError::NoActiveBattle)?
         .round;
-    let attacker = state.current_power;
+    let attacker = state.current_power();
     if !aaa_can_fire(battle_stacks, attacker, round) {
         return Ok(false);
     }
@@ -153,23 +153,24 @@ pub fn roll_and_store_hits(
         .cloned()
         .filter(|s| include(s))
         .collect();
+    let current_power = state.current_power();
     let attacker_has_asw = BattleSide::Attacker
-        .stacks_for_side(battle_stacks, state.current_power)
+        .stacks_for_side(battle_stacks, current_power)
         .any(|s| with_ability(UnitAbilityTag::AntiSubmarine)(s));
     let defender_has_asw = BattleSide::Defender
-        .stacks_for_side(battle_stacks, state.current_power)
+        .stacks_for_side(battle_stacks, current_power)
         .any(|s| with_ability(UnitAbilityTag::AntiSubmarine)(s));
     let attacker_hits = roll_side(
         &rolling,
         &mut state.rng_seed,
-        state.current_power,
+        current_power,
         BattleSide::Attacker,
         attacker_has_asw,
     );
     let defender_hits = roll_side(
         &rolling,
         &mut state.rng_seed,
-        state.current_power,
+        current_power,
         BattleSide::Defender,
         defender_has_asw,
     );

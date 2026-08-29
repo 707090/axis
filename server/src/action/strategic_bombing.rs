@@ -15,8 +15,9 @@ pub enum SbrRaidStep {
 /// Begin a strategic bombing raid: facility AA only (ground-stack AAA does not participate).
 pub fn begin_raid(state: &mut GameState<'_>) -> Result<SbrRaidStep, NextPhaseError> {
     let battle_stacks = state.active_battle_stacks_owned()?;
-    if facility_aaa_can_fire(&battle_stacks, state.current_power) {
-        let hits = roll_facility_aaa(&battle_stacks, &mut state.rng_seed, state.current_power);
+    let current_power = state.current_power();
+    if facility_aaa_can_fire(&battle_stacks, current_power) {
+        let hits = roll_facility_aaa(&battle_stacks, &mut state.rng_seed, current_power);
         if hits > 0 {
             state
                 .active_battle
@@ -63,7 +64,8 @@ pub fn apply_structure_damage(state: &mut GameState<'_>) -> Result<(), NextPhase
         )));
     }
 
-    let hits = roll_bombing_damage(&battle_stacks, &mut state.rng_seed, state.current_power);
+    let current_power = state.current_power();
+    let hits = roll_bombing_damage(&battle_stacks, &mut state.rng_seed, current_power);
     let cap = bombing_damage_cap(placement, territory.ipc_value);
     apply_bombing_damage(&mut placement, hits, cap);
     state.structures.insert(territory, placement);

@@ -27,7 +27,7 @@ pub fn validate(
         .as_ref()
         .ok_or(NextPhaseError::NoActiveBattle)?;
     let hits = battle.defender_hits.clone();
-    casualties::validate_attacker(battle_stacks, state.current_power, &hits, casualties)?;
+    casualties::validate_attacker(battle_stacks, state.current_power(), &hits, casualties)?;
 
     if let AttackOrder::Retreat(destination) = order {
         let territory = battle.territory.id;
@@ -35,7 +35,7 @@ pub fn validate(
             board,
             territory,
             destination,
-            BattleSide::Attacker.stacks_for_side(battle_stacks, state.current_power),
+            BattleSide::Attacker.stacks_for_side(battle_stacks, state.current_power()),
         )?;
     }
     Ok(())
@@ -112,14 +112,11 @@ pub fn capture_territory<'a>(
     if territory.has_trait(TerritoryTrait::Capital) {
         if let Some(capital) = territory.original_owner {
             let stolen = state.ipc_of(capital);
-            if let Some(wallet) = state.ipc.get_mut(capital.id.as_usize()) {
-                *wallet = 0;
-            }
-            if let Some(wallet) = state.ipc.get_mut(state.current_power.id.as_usize()) {
-                *wallet = wallet.saturating_add(stolen);
-            }
+            *state.ipc_mut_of(capital) = 0;
+            let wallet = state.ipc_mut_of(state.current_power());
+            *wallet = wallet.saturating_add(stolen);
         }
     }
-    state.control.insert(territory, state.current_power);
+    state.control.insert(territory, state.current_power());
     Ok(())
 }

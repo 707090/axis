@@ -169,7 +169,7 @@ pub fn game_state_to_openapi(
         },
         structures: catalogs.placed_structures_to_wire(&state.structures),
         ipc: state.ipc.clone(),
-        current_power: state.current_power.id.get(),
+        current_power: state.current_power().id.get(),
         phase: turn_phase_to_openapi(state.phase),
         pending_purchases: catalogs.purchases_to_wire(&state.pending_purchases),
         rng_seed: state.rng_seed,

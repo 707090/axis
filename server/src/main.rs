@@ -35,9 +35,9 @@ fn main() {
     let mut session = Session::new(catalogs, ruleset);
     println!(
         "Start: power {} phase={:?} IPC={}",
-        session.state.current_power.name,
+        session.state.current_power().name,
         session.state.phase,
-        session.state.ipc_of(session.state.current_power)
+        session.state.ipc_of(session.state.current_power())
     );
 
     // Demo turn uses unit/territory ids from the loaded catalog (Infantry=0, Russia capital).
@@ -54,7 +54,7 @@ fn main() {
     println!(
         "After purchase: phase={:?} IPC={} pending={:?} history={}",
         session.state.phase,
-        session.state.ipc_of(session.state.current_power),
+        session.state.ipc_of(session.state.current_power()),
         session.state.pending_purchases,
         session.history.len()
     );
@@ -77,7 +77,7 @@ fn main() {
     println!(
         "After {} turn: power {} phase={:?} history={}",
         catalogs.powers[0].name,
-        session.state.current_power.name,
+        session.state.current_power().name,
         session.state.phase,
         session.history.len()
     );

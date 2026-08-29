@@ -1,9 +1,9 @@
-use crate::domain::purchases::{PurchaseCostError, Purchases};
+use crate::domain::purchases::Purchases;
 use crate::domain::stack::from_power;
 use crate::domain::state::GameState;
-use crate::domain::structure::validate_structure_repair;
+use crate::domain::structure::StructureRepairReason;
 
-use super::error::NextPhaseError;
+use super::error::PurchaseError;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PurchaseAction<'a> {
@@ -16,80 +16,113 @@ impl<'a> PurchaseAction<'a> {
     }
 }
 
-fn validate_units(state: &GameState<'_>, orders: &Purchases<'_>) -> Result<(), NextPhaseError> {
-    orders.units.iter().try_for_each(|stack| {
-        if !from_power(state.current_power)(stack) {
-            return Err(NextPhaseError::ForeignPlacement);
+struct PlannedPurchase<'a> {
+    ipc_cost: u16,
+    pending: Purchases<'a>,
+}
+
+fn plan_purchase<'a>(
+    state: &GameState<'a>,
+    action: &PurchaseAction<'a>,
+) -> Result<PlannedPurchase<'a>, PurchaseError> {
+    // Unit orders must belong to the active power and carriers must have empty cargo.
+    for stack in action.orders.units.iter() {
+        if !from_power(state.current_power())(stack) {
+            return Err(PurchaseError::ForeignPlacement);
         }
-        if let Some(cargo) = stack.abilities.cargo.as_ref() {
-            if !cargo.is_empty() {
-                return Err(NextPhaseError::NonEmptyCargo);
+        if stack
+            .abilities
+            .cargo
+            .as_ref()
+            .is_some_and(|cargo| !cargo.is_empty())
+        {
+            return Err(PurchaseError::NonEmptyCargo);
+        }
+    }
+
+    // Repairs must target an owned, damaged structure with a valid repair amount.
+    for ((territory, structure), repair) in action.orders.repairs.iter() {
+        match state.owner(territory.id) {
+            Some(owner) if owner.id == state.current_power().id => {}
+            _ => {
+                return Err(PurchaseError::InvalidStructureRepair {
+                    territory: territory.id,
+                    structure: structure.id,
+                    reason: StructureRepairReason::NotControlled,
+                });
             }
         }
-        stack.total_cost().map(|_| ()).map_err(|err| match err {
-            NextPhaseError::CostOverflow { unit, count } => {
-                NextPhaseError::CostOverflow { unit, count }
-            }
-            other => other,
-        })
+        if repair == 0 {
+            return Err(PurchaseError::InvalidStructureRepair {
+                territory: territory.id,
+                structure: structure.id,
+                reason: StructureRepairReason::NoDamage,
+            });
+        }
+        let Some(placement) = state.structures.get(territory.id) else {
+            return Err(PurchaseError::InvalidStructureRepair {
+                territory: territory.id,
+                structure: structure.id,
+                reason: StructureRepairReason::NoStructure,
+            });
+        };
+        if placement.structure != structure {
+            return Err(PurchaseError::InvalidStructureRepair {
+                territory: territory.id,
+                structure: structure.id,
+                reason: StructureRepairReason::StructureMismatch,
+            });
+        }
+        if repair > placement.damage {
+            return Err(PurchaseError::InvalidStructureRepair {
+                territory: territory.id,
+                structure: structure.id,
+                reason: StructureRepairReason::OverRepair,
+            });
+        }
+        // TODO(docs/backlog/game-history-for-logic.md): require control since turn start
+    }
+
+    // Total IPC cost must fit in the wallet.
+    let ipc_cost = action.orders.total_cost().map_err(|err| match err {
+        crate::action::error::NextPhaseError::UnitCountOverflow => PurchaseError::UnitCountOverflow,
+        other => PurchaseError::from_stack_cost(other),
     })?;
-    Ok(())
-}
-
-fn validate_structures(_orders: &Purchases<'_>) -> Result<(), NextPhaseError> {
-    Ok(())
-}
-
-fn validate_repairs(state: &GameState<'_>, orders: &Purchases<'_>) -> Result<(), NextPhaseError> {
-    for ((territory, structure), repair) in orders.repairs.iter() {
-        validate_structure_repair(
-            &state.structures,
-            state.owner(territory.id),
-            territory,
-            structure,
-            repair,
-            state.current_power,
-        )?;
+    let have = state.ipc_of(state.current_power());
+    if ipc_cost > have {
+        return Err(PurchaseError::InsufficientIpc {
+            need: ipc_cost,
+            have,
+        });
     }
-    Ok(())
+
+    Ok(PlannedPurchase {
+        ipc_cost,
+        pending: action.orders.clone(),
+    })
 }
 
-/// Checks cost / IPC and purchase rules; does not mutate. Returns total IPC cost.
-pub fn validate(state: &GameState<'_>, action: &PurchaseAction<'_>) -> Result<u16, NextPhaseError> {
-    validate_units(state, &action.orders)?;
-    validate_structures(&action.orders)?;
-    validate_repairs(state, &action.orders)?;
-    let need = action.orders.total_cost()?;
-
-    let have = state.ipc_of(state.current_power);
-    if need > have {
-        return Err(NextPhaseError::InsufficientIpc { need, have });
-    }
-    Ok(need)
-}
-
-/// Validate and apply purchase: spend IPC, repair structures, store pending orders.
+/// Spend IPC on unit/structure orders and repairs, storing unplaced orders as pending.
+///
+/// Purchase is atomic: orders and wallet balance are fully validated before any
+/// mutation. Planning checks unit ownership, carrier cargo, repair eligibility,
+/// and total IPC; commit deducts IPC, applies repairs, and records pending
+/// mobilization orders only when planning succeeds.
 pub fn apply<'a>(
     state: &mut GameState<'a>,
     action: PurchaseAction<'a>,
-) -> Result<(), NextPhaseError> {
-    let need = validate(state, &action)?;
-    if let Some(wallet) = state.ipc.get_mut(state.current_power.id.as_usize()) {
-        *wallet -= need;
-    }
+) -> Result<(), PurchaseError> {
+    let planned = plan_purchase(state, &action)?;
 
-    for ((territory, _structure), repair) in action.orders.repairs.iter() {
+    // Deduct IPC and apply immediate structure repairs.
+    *state.ipc_mut_of(state.current_power()) -= planned.ipc_cost;
+    for ((territory, _structure), repair) in planned.pending.repairs.iter() {
         if let Some(placement) = state.structures.get_mut(territory.id) {
             placement.damage -= repair;
         }
     }
 
-    state.pending_purchases = action.orders;
+    // Remaining orders are mobilized later in the turn.
+    state.pending_purchases = planned.pending;
     Ok(())
-}
-
-impl From<PurchaseCostError> for NextPhaseError {
-    fn from(_: PurchaseCostError) -> Self {
-        Self::UnitCountOverflow
-    }
 }

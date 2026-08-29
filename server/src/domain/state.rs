@@ -38,7 +38,7 @@ pub struct GameState<'a> {
     pub structure_airspace: PlacedUnitStacks<'a>,
     pub structures: PlacedStructures<'a>,
     pub ipc: Vec<u16>,
-    pub current_power: PowerDef<'a>,
+    current_power: PowerDef<'a>,
     pub phase: TurnPhase,
     pub pending_purchases: Purchases<'a>,
     pub rng_seed: u64,
@@ -108,6 +108,11 @@ impl<'a> GameState<'a> {
         self.control.get(&territory).copied()
     }
 
+    /// Active power for this turn. Always a valid catalog power with an IPC wallet.
+    pub fn current_power(&self) -> PowerDef<'a> {
+        self.current_power
+    }
+
     pub fn stacks_in(&self, territory: TerritoryId) -> &[UnitStack<'a>] {
         self.stacks
             .get(&territory)
@@ -175,7 +180,16 @@ impl<'a> GameState<'a> {
     }
 
     pub fn ipc_of(&self, power: PowerDef<'a>) -> u16 {
-        self.ipc.get(power.id.as_usize()).copied().unwrap_or(0u16)
+        *self
+            .ipc
+            .get(power.id.as_usize())
+            .expect("valid power has IPC wallet")
+    }
+
+    pub(crate) fn ipc_mut_of(&mut self, power: PowerDef<'a>) -> &mut u16 {
+        self.ipc
+            .get_mut(power.id.as_usize())
+            .expect("valid power has IPC wallet")
     }
 
     /// Pending battles for the current power.
@@ -957,9 +971,9 @@ impl<'a> GameState<'a> {
                 income += territory.ipc_value;
             }
         }
-        if let Some(wallet) = self.ipc.get_mut(self.current_power.id.as_usize()) {
-            *wallet = wallet.saturating_add(income);
-        }
+        let power = self.current_power;
+        let wallet = self.ipc_mut_of(power);
+        *wallet = wallet.saturating_add(income);
     }
 }
 
@@ -973,8 +987,8 @@ mod tests {
     use super::*;
     use crate::action::{
         BattleKind, LoadError, MobilizationAction, MobilizationError, MovementError,
-        NextPhaseError, PendingBattle, PurchaseAction, TurnPhase, check_battle_order, mobilization,
-        purchase,
+        NextPhaseError, PendingBattle, PurchaseAction, PurchaseError, TurnPhase,
+        check_battle_order, mobilization, purchase,
     };
     use crate::domain::api::convert::wire_stack_aircraft;
     use crate::domain::api::convert::{
@@ -1077,7 +1091,7 @@ mod tests {
 
         assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(RED))), 20);
         assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(BLUE))), 18);
-        assert_eq!(state.current_power.id, PowerId::new(RED));
+        assert_eq!(state.current_power().id, PowerId::new(RED));
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert!(state.pending_purchases.is_empty());
     }
@@ -1150,7 +1164,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.phase, TurnPhase::Purchase);
-        assert_eq!(state.current_power.id, PowerId::new(BLUE));
+        assert_eq!(state.current_power().id, PowerId::new(BLUE));
         assert!(state.pending_purchases.is_empty());
         // 20 - 3 purchase + 3 Eastland income
         assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(RED))), 20);
@@ -1295,7 +1309,7 @@ mod tests {
             repairs: Default::default(),
         });
         purchase::apply(&mut state, purchase).unwrap();
-        assert_eq!(state.ipc_of(state.current_power), 5);
+        assert_eq!(state.ipc_of(state.current_power()), 5);
 
         state.phase = TurnPhase::Mobilization;
         let action = MobilizationAction::new(
@@ -1337,7 +1351,7 @@ mod tests {
             repairs: StructureRepairs::single(eastland, ic, 2),
         });
         purchase::apply(&mut state, purchase).unwrap();
-        assert_eq!(state.ipc_of(state.current_power), 18);
+        assert_eq!(state.ipc_of(state.current_power()), 18);
         assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 0);
     }
 
@@ -1364,7 +1378,7 @@ mod tests {
             repairs: StructureRepairs::single(eastland, ic, 2),
         });
         let err = purchase::apply(&mut state, purchase).unwrap_err();
-        assert!(matches!(err, NextPhaseError::InvalidStructureRepair { .. }));
+        assert!(matches!(err, PurchaseError::InvalidStructureRepair { .. }));
     }
 
     #[test]
@@ -1376,7 +1390,10 @@ mod tests {
         let err = state
             .play_wire(catalogs, ruleset, &purchase_stack(BLUE, INFANTRY, 2))
             .unwrap_err();
-        assert_eq!(err, NextPhaseError::ForeignPlacement);
+        assert_eq!(
+            err,
+            NextPhaseError::Purchase(PurchaseError::ForeignPlacement)
+        );
     }
 
     #[test]
@@ -1396,7 +1413,7 @@ mod tests {
                 ))),
             )
             .unwrap_err();
-        assert_eq!(err, NextPhaseError::NonEmptyCargo);
+        assert_eq!(err, NextPhaseError::Purchase(PurchaseError::NonEmptyCargo));
     }
 
     fn two_land_loaded() -> LoadedRuleset {
@@ -1660,7 +1677,7 @@ mod tests {
             .play_wire(catalogs, ruleset, &empty_mobilization())
             .unwrap();
 
-        assert_eq!(state.current_power.id, PowerId::new(RED));
+        assert_eq!(state.current_power().id, PowerId::new(RED));
         assert_eq!(red_fighter_fuel(&state, HOME_B), Some(4));
     }
 

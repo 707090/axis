@@ -39,7 +39,7 @@ pub(crate) fn is_friendly_land(state: &GameState<'_>, territory: TerritoryDef<'_
     territory.kind == TerritoryKind::Land
         && state
             .owner(territory.id)
-            .is_some_and(|owner| owner.alliance == state.current_power.alliance)
+            .is_some_and(|owner| owner.alliance == state.current_power().alliance)
 }
 
 fn is_land_territory(territory: TerritoryDef<'_>) -> bool {
@@ -95,7 +95,7 @@ pub fn validate_load_step<'a>(
             territory: land_from.id,
         });
     }
-    if cargo.power.id != state.current_power.id {
+    if cargo.power.id != state.current_power().id {
         return Err(LoadError::ForeignCargo);
     }
     if cargo.moved {
@@ -175,7 +175,7 @@ pub fn validate_unload_step<'a>(
         .filter(|cargo| !cargo.is_empty())
         .ok_or(LoadError::EmptyCargo)?;
     for stack in cargo.iter() {
-        if stack.power.id != state.current_power.id {
+        if stack.power.id != state.current_power().id {
             return Err(LoadError::ForeignCargo);
         }
     }

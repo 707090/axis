@@ -170,7 +170,7 @@ pub fn check_air_noncombat_destination(
 /// Stowed carrier cargo is not checked here — [`super::air_carrier::stow_aircraft_on_carriers`]
 /// runs immediately before this audit.
 pub fn check_active_power_aircraft_landed(state: &GameState<'_>) -> Result<(), MovementError> {
-    let power = state.current_power;
+    let power = state.current_power();
 
     for (territory, stacks) in state.stacks.iter() {
         if territory.kind != TerritoryKind::Sea {

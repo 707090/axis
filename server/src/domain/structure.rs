@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fmt;
 
 use super::catalog::{Catalogs, PowerDef, StructureDef, StructureId, TerritoryDef, TerritoryId};
 use super::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
@@ -41,15 +42,15 @@ pub enum StructureRepairReason {
     NotControlled,
 }
 
-impl StructureRepairReason {
-    fn as_str(self) -> &'static str {
-        match self {
+impl fmt::Display for StructureRepairReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::NoStructure => "no structure at territory",
             Self::StructureMismatch => "structure id does not match placement",
             Self::NoDamage => "repair amount must be greater than zero",
             Self::OverRepair => "repair exceeds current damage",
             Self::NotControlled => "territory is not controlled by the active power",
-        }
+        })
     }
 }
 
@@ -160,58 +161,6 @@ pub fn validate_new_ic_placement<'a>(
             return Err(NextPhaseError::InvalidStructurePlacement {
                 territory: territory.id,
                 reason: StructurePlacementReason::NotControlled.as_str().to_string(),
-            });
-        }
-    }
-    // TODO(docs/backlog/game-history-for-logic.md): require control since turn start
-    Ok(())
-}
-
-pub fn validate_structure_repair<'a>(
-    structures: &PlacedStructures<'a>,
-    control_owner: Option<PowerDef<'a>>,
-    territory: TerritoryDef<'a>,
-    structure: StructureDef<'a>,
-    repair: u16,
-    current_power: PowerDef<'a>,
-) -> Result<(), NextPhaseError> {
-    if repair == 0 {
-        return Err(NextPhaseError::InvalidStructureRepair {
-            territory: territory.id,
-            structure: structure.id,
-            reason: StructureRepairReason::NoDamage.as_str().to_string(),
-        });
-    }
-    let Some(placement) = structures.get(territory.id) else {
-        return Err(NextPhaseError::InvalidStructureRepair {
-            territory: territory.id,
-            structure: structure.id,
-            reason: StructureRepairReason::NoStructure.as_str().to_string(),
-        });
-    };
-    if placement.structure != structure {
-        return Err(NextPhaseError::InvalidStructureRepair {
-            territory: territory.id,
-            structure: structure.id,
-            reason: StructureRepairReason::StructureMismatch
-                .as_str()
-                .to_string(),
-        });
-    }
-    if repair > placement.damage {
-        return Err(NextPhaseError::InvalidStructureRepair {
-            territory: territory.id,
-            structure: structure.id,
-            reason: StructureRepairReason::OverRepair.as_str().to_string(),
-        });
-    }
-    match control_owner {
-        Some(owner) if owner.id == current_power.id => {}
-        _ => {
-            return Err(NextPhaseError::InvalidStructureRepair {
-                territory: territory.id,
-                structure: structure.id,
-                reason: StructureRepairReason::NotControlled.as_str().to_string(),
             });
         }
     }

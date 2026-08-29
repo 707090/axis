@@ -47,7 +47,7 @@ fn plan_unit_placements<'a>(
             return Err(MobilizationError::NoMobilizeStructure(territory.id));
         }
         match state.owner(territory.id) {
-            Some(owner) if owner.id == state.current_power.id => {}
+            Some(owner) if owner.id == state.current_power().id => {}
             _ => return Err(MobilizationError::UnownedPlacement(territory.id)),
         }
         // TODO(docs/backlog/game-history-for-logic.md): require IC controlled since turn start
@@ -118,7 +118,7 @@ fn plan_structure_placements<'a>(
             &state.structures,
             state.owner(territory.id),
             *territory,
-            state.current_power,
+            state.current_power(),
         )
         .map_err(MobilizationError::from_structure_placement)?;
         if state.structures.get(territory.id).is_some() || planned.get(territory.id).is_some() {
