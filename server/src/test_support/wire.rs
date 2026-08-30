@@ -1,5 +1,4 @@
-//! Helpers for building OpenAPI [`PhaseAction`](crate::domain::api::openapi_gen::PhaseAction) values in tests
-//! and demos from wire stack/move models.
+//! Helpers for building OpenAPI [`PhaseAction`](crate::domain::api::openapi_gen::PhaseAction) values from wire stack/move models.
 
 use std::collections::BTreeMap;
 
@@ -112,28 +111,4 @@ pub fn empty_noncombat_move() -> openapi_gen::PhaseAction {
 
 pub fn empty_mobilization() -> openapi_gen::PhaseAction {
     mobilization(BTreeMap::new())
-}
-
-/// 1942 Second Edition industrial complex for test catalogs.
-pub fn industrial_complex() -> openapi_gen::Structure {
-    use crate::domain::api::openapi_gen::Structure;
-    use crate::domain::api::openapi_gen::{
-        StructureAbility, StructureAbilityBombingTarget, StructureAbilityBombingTargetAbility, StructureAbilityMobilize, StructureAbilityMobilizeAbility,
-        StructureCap,
-    };
-
-    Structure::new(
-        "Industrial Complex",
-        15,
-        [
-            StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
-                ability: StructureAbilityMobilizeAbility::Mobilize,
-                cap: StructureCap::TerritoryIpc,
-            }),
-            StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
-                ability: StructureAbilityBombingTargetAbility::BombingTarget,
-                max_damage: StructureCap::DoubleTerritoryIpc,
-            }),
-        ],
-    )
 }

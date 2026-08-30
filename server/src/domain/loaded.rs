@@ -187,7 +187,10 @@ impl LoadedRuleset {
     /// Tiny fictional board for examples and tests — not an official map.
     pub fn example_tiny() -> Self {
         use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
-        use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, TerritoryTrait, UnitAbility, UnitAbilityTag, UnitDomain};
+        use crate::domain::api::openapi_gen::{
+            CombatStats, HitConstraint, Structure, StructureAbility, StructureAbilityBombingTarget, StructureAbilityBombingTargetAbility,
+            StructureAbilityMobilize, StructureAbilityMobilizeAbility, StructureCap, TerritoryTrait, UnitAbility, UnitAbilityTag, UnitDomain,
+        };
 
         const AXIS: u16 = 0;
         const ALLIES: u16 = 1;
@@ -239,7 +242,20 @@ impl LoadedRuleset {
                 Territory::land("Westland", 2, BLUE).with_trait(TerritoryTrait::Capital),
                 Territory::sea("Narrow Sea"),
             ],
-            vec![crate::test_support::industrial_complex()],
+            vec![Structure::new(
+                "Industrial Complex",
+                15,
+                [
+                    StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
+                        ability: StructureAbilityMobilizeAbility::Mobilize,
+                        cap: StructureCap::TerritoryIpc,
+                    }),
+                    StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
+                        ability: StructureAbilityBombingTargetAbility::BombingTarget,
+                        max_damage: StructureCap::DoubleTerritoryIpc,
+                    }),
+                ],
+            )],
             vec![(EASTLAND, NARROW_SEA), (WESTLAND, NARROW_SEA)],
             vec![
                 (EASTLAND, crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 3)),

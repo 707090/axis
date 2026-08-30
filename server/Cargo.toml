@@ -27,3 +27,6 @@ mime = "0.3"
 
 [build-dependencies]
 openapi-to-rust = "0.13"
+
+[features]
+test-support = []

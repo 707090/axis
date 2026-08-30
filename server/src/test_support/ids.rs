@@ -1,0 +1,16 @@
+pub const AXIS: u16 = 0;
+pub const ALLIES: u16 = 1;
+pub const RED: u16 = 0;
+pub const BLUE: u16 = 1;
+pub const INFANTRY: u16 = 0;
+pub const FIGHTER: u16 = 1;
+pub const TRANSPORT: u16 = 2;
+pub const DESTROYER: u16 = 3;
+pub const BOMBER: u16 = 1;
+pub const CARGO_SHIP: u16 = 1;
+pub const EASTLAND: u16 = 0;
+pub const WESTLAND: u16 = 1;
+pub const NARROW_SEA: u16 = 2;
+pub const HOME_A: u16 = 0;
+pub const HOME_B: u16 = 1;
+pub const HOME_C: u16 = 2;

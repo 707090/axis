@@ -107,3 +107,344 @@ pub(super) fn plan_combat_move_orders(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::action::{BattleKind, MovementError, NextPhaseError, PendingBattle, TurnPhase};
+    use crate::domain::api::convert::{wire_move_new, wire_stack_aircraft, wire_stack_new};
+    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+    use crate::domain::loaded::LoadedRuleset;
+    use crate::domain::state::GameState;
+    use crate::test_support::ids::*;
+    use crate::test_support::{
+        air_assault_linear_loaded, air_fuel_empty_enemy_b_loaded, air_sea_landing_loaded, combat_move, red_fighter_fuel, two_land_loaded,
+    };
+
+    #[test]
+    fn rejects_combat_move_between_friendly_territories() {
+        let loaded = two_land_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2))]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(HOME_B)))
+        );
+    }
+
+    #[test]
+    fn rejects_combat_air_move_to_empty_enemy_land() {
+        let loaded = air_fuel_empty_enemy_b_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+        const FIGHTER: u16 = 0;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(HOME_B)))
+        );
+    }
+
+    #[test]
+    fn rejects_aircraft_move_when_fuel_less_than_hops() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 1))]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::InsufficientFuel {
+                unit: UnitId::new(FIGHTER),
+                need: 2,
+                have: 1,
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_overcommitted_aircraft_combat_moves() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![
+                    wire_move_new([EASTLAND, NARROW_SEA], wire_stack_aircraft(RED, FIGHTER, 1, 4)),
+                    wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 4)),
+                ]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::InsufficientUnits {
+                territory: TerritoryId::new(EASTLAND),
+                unit: UnitId::new(FIGHTER),
+                need: 1,
+                have: 0,
+            }
+        );
+    }
+
+    #[test]
+    fn rejects_combat_air_move_with_no_landing_reserve() {
+        const AIR_FIGHTER: u16 = 0;
+        let loaded = air_assault_linear_loaded(2);
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new([0u16, 1, 2], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 2))]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::NoLandingReachable {
+                unit: UnitId::new(AIR_FIGHTER),
+                destination: TerritoryId::new(2),
+                remaining: 0,
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_combat_air_move_when_landing_beyond_remaining_fuel() {
+        const AIR_FIGHTER: u16 = 0;
+        let loaded = air_assault_linear_loaded(3);
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new([0u16, 1, 2], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 3))]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::NoLandingReachable {
+                unit: UnitId::new(AIR_FIGHTER),
+                destination: TerritoryId::new(2),
+                remaining: 1,
+            })
+        );
+    }
+
+    #[test]
+    fn allows_combat_air_move_with_optimistic_acc_in_hostile_sea() {
+        const AIR_FIGHTER: u16 = 0;
+        let loaded = air_sea_landing_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new([0u16, 1, 2], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
+            )
+            .unwrap();
+
+        assert_eq!(red_fighter_fuel(&state, 2), Some(2));
+    }
+
+    #[test]
+    fn rejects_path_exceeding_movement() {
+        let loaded = LoadedRuleset::from_parts(
+            "long",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 20)],
+            vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
+            vec![Territory::land("A", 1, RED), Territory::land("B", 1, RED), Territory::land("C", 1, RED)],
+            vec![],
+            vec![(0u16, 1u16), (1u16, 2u16)],
+            vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("long path");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
+            )
+            .unwrap_err();
+        let NextPhaseError::MovementError(MovementError::ExceedsMovement { unit, hops, movement_limit }) = err else {
+            panic!("expected exceeds movement");
+        };
+        assert_eq!(unit, UnitId::new(INFANTRY));
+        assert_eq!(hops, 2);
+        assert_eq!(movement_limit, 1);
+    }
+
+    #[test]
+    fn allows_combat_move_into_sea_zone_with_hostile_surface_warships() {
+        const TRANSPORT_UNIT: u16 = 0;
+        const DESTROYER_UNIT: u16 = 1;
+        let loaded = LoadedRuleset::from_parts(
+            "combat-into-contested-sea",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![
+                Unit::new(
+                    "Transport",
+                    UnitDomain::Sea,
+                    CombatStats::new(0, 0, 2, 7),
+                    HitConstraint::Any,
+                    [UnitAbility::named(UnitAbilityTag::Passive)],
+                ),
+                Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, []),
+            ],
+            vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![],
+            vec![(0u16, 1u16)],
+            vec![(0u16, wire_stack_new(RED, TRANSPORT_UNIT, 1)), (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("combat-into-contested-sea ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, TRANSPORT_UNIT, 1))]),
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+        assert_eq!(
+            state.pending_battles(&ruleset.board),
+            vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
+        );
+    }
+
+    #[test]
+    fn combat_move_into_contested_destination_is_battle_not_escape() {
+        const DESTROYER_UNIT: u16 = 0;
+        let loaded = LoadedRuleset::from_parts(
+            "escape-to-contested-is-battle",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, [])],
+            vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![],
+            vec![(0u16, 1u16)],
+            vec![
+                (0u16, wire_stack_new(RED, DESTROYER_UNIT, 1)),
+                (0u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
+                (1u16, wire_stack_new(RED, DESTROYER_UNIT, 1)),
+                (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
+            ],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("escape-to-contested-is-battle ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER_UNIT, 1))]),
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+        assert_eq!(
+            state.pending_battles(&ruleset.board),
+            vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
+        );
+    }
+
+    #[test]
+    fn combat_move_into_hostile_only_sea_is_battle_not_escape() {
+        const DESTROYER_UNIT: u16 = 0;
+        let loaded = LoadedRuleset::from_parts(
+            "escape-to-hostile-is-battle",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, [])],
+            vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![],
+            vec![(0u16, 1u16)],
+            vec![
+                (0u16, wire_stack_new(RED, DESTROYER_UNIT, 1)),
+                (0u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
+                (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1)),
+            ],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("escape-to-hostile-is-battle ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER_UNIT, 1))]),
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+        assert_eq!(
+            state.pending_battles(&ruleset.board),
+            vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
+        );
+    }
+}

@@ -351,12 +351,12 @@ fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::U
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::api::convert::wire_stack_carrier;
     use crate::domain::api::openapi_gen::{
         Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
     };
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
     use crate::domain::loaded::LoadedRuleset;
-
     const AXIS: u16 = 0;
     const RED: u16 = 0;
     const INFANTRY: u16 = 0;
@@ -660,5 +660,25 @@ mod tests {
         assert_eq!(placement.structure.name, "Industrial Complex");
         assert_eq!(state.owner(russia.id).unwrap().id.get(), 0, "structure controller follows territory control");
         assert_eq!(placement.damage, 0);
+    }
+
+    #[test]
+    fn rejects_duplicate_carrier_stacks_in_setup() {
+        let errors = LoadedRuleset::from_parts(
+            "carriers",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 10)],
+            vec![transport()],
+            vec![Territory::sea("Ocean")],
+            vec![],
+            Vec::<(u16, u16)>::new(),
+            vec![
+                (0u16, wire_stack_carrier(RED, 0u16, Vec::new())),
+                (0u16, wire_stack_carrier(RED, 0u16, Vec::new())),
+            ],
+            Vec::<(u16, u16)>::new(),
+        )
+        .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. })));
     }
 }

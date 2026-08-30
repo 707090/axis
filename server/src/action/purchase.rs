@@ -112,3 +112,106 @@ pub fn apply<'a>(state: &mut GameState<'a>, action: PurchaseAction<'a>) -> Resul
     state.pending_purchases = planned.pending;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::apply;
+    use crate::action::{NextPhaseError, PurchaseAction, PurchaseError, TurnPhase};
+    use crate::domain::api::convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
+    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+    use crate::domain::loaded::LoadedRuleset;
+    use crate::domain::stack::{UnitStack, UnitStacks};
+    use crate::domain::state::GameState;
+    use crate::test_support::ids::*;
+    use crate::test_support::{purchase as wire_purchase, purchase_stack};
+
+    #[test]
+    fn purchase_spends_ipc_and_sets_pending() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 1)).unwrap();
+        assert_eq!(state.phase, TurnPhase::CombatMove);
+        assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(RED))), 17);
+        assert_eq!(
+            state.pending_purchases.units,
+            UnitStacks::single(UnitStack::new(catalogs.power_at(PowerId::new(RED)), catalogs.unit_at(UnitId::new(INFANTRY)), 1,))
+        );
+    }
+
+    #[test]
+    fn purchase_repairs_damaged_ic_immediately() {
+        use crate::domain::catalog::StructureId;
+        use crate::domain::purchases::{Purchases, StructureRepairs};
+
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
+        let ic = catalogs.structure_at(StructureId::new(0));
+        state.structures.get_mut(eastland.id).expect("IC on Eastland").damage = 2;
+
+        let purchase = PurchaseAction::new(Purchases {
+            units: UnitStacks::new(),
+            structures: Default::default(),
+            repairs: StructureRepairs::single(eastland, ic, 2),
+        });
+        apply(&mut state, purchase).unwrap();
+        assert_eq!(state.ipc_of(state.current_power()), 18);
+        assert_eq!(state.structure_at(eastland.id).expect("IC").damage, 0);
+    }
+
+    #[test]
+    fn purchase_rejects_over_repair() {
+        use crate::domain::catalog::StructureId;
+        use crate::domain::purchases::{Purchases, StructureRepairs};
+
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
+        let ic = catalogs.structure_at(StructureId::new(0));
+        state.structures.get_mut(eastland.id).expect("IC on Eastland").damage = 1;
+
+        let purchase = PurchaseAction::new(Purchases {
+            units: UnitStacks::new(),
+            structures: Default::default(),
+            repairs: StructureRepairs::single(eastland, ic, 2),
+        });
+        let err = apply(&mut state, purchase).unwrap_err();
+        assert!(matches!(err, PurchaseError::InvalidStructureRepair { .. }));
+    }
+
+    #[test]
+    fn purchase_rejects_foreign_power_stacks() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let err = state.play_wire(catalogs, ruleset, &purchase_stack(BLUE, INFANTRY, 2)).unwrap_err();
+        assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ForeignPlacement));
+    }
+
+    #[test]
+    fn purchase_rejects_carrier_with_cargo() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &wire_purchase(unit_stacks_single(wire_stack_carrier(
+                    RED,
+                    TRANSPORT,
+                    unit_stacks_single(wire_stack_new(RED, INFANTRY, 1)),
+                ))),
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::Purchase(PurchaseError::NonEmptyCargo));
+    }
+}

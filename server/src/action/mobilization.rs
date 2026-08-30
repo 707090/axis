@@ -151,3 +151,100 @@ pub fn apply<'a>(state: &mut GameState<'a>, action: MobilizationAction<'a>) -> R
     state.pending_purchases = Purchases::new();
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use crate::action::{MobilizationError, NextPhaseError, TurnPhase};
+    use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
+    use crate::domain::catalog::TerritoryId;
+    use crate::domain::loaded::LoadedRuleset;
+    use crate::domain::state::GameState;
+    use crate::test_support::ids::*;
+    use crate::test_support::{empty_combat_move, empty_noncombat_move, mobilization, purchase_stack};
+
+    #[test]
+    fn mobilization_rejects_stacks_not_in_pending() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 1)).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_noncombat_move()).unwrap();
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &mobilization(BTreeMap::from([(
+                    TerritoryId::new(EASTLAND),
+                    unit_stacks_single(wire_stack_new(BLUE, INFANTRY, 1)),
+                )])),
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::Mobilization(MobilizationError::PurchaseMismatch));
+    }
+
+    #[test]
+    fn mobilization_rejects_exceeding_production_cap() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 4)).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_noncombat_move()).unwrap();
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &mobilization(BTreeMap::from([(
+                    TerritoryId::new(EASTLAND),
+                    unit_stacks_single(wire_stack_new(RED, INFANTRY, 4)),
+                )])),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::Mobilization(MobilizationError::ExceedsMobilizeCapacity {
+                territory: TerritoryId::new(EASTLAND),
+                count: 4,
+                cap: 3,
+            })
+        );
+    }
+
+    #[test]
+    fn mobilization_respects_damage_reduced_unit_cap() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
+        state.structures.get_mut(eastland.id).expect("IC on Eastland").damage = 2;
+
+        state.play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 2)).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_noncombat_move()).unwrap();
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &mobilization(BTreeMap::from([(
+                    TerritoryId::new(EASTLAND),
+                    unit_stacks_single(wire_stack_new(RED, INFANTRY, 2)),
+                )])),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::Mobilization(MobilizationError::ExceedsMobilizeCapacity {
+                territory: TerritoryId::new(EASTLAND),
+                count: 2,
+                cap: 1,
+            })
+        );
+    }
+}

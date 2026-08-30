@@ -1,0 +1,60 @@
+use crate::action::TurnPhase;
+use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
+use crate::domain::catalog::{Catalogs, PowerId, TerritoryId};
+use crate::domain::ruleset::Ruleset;
+use crate::domain::state::GameState;
+
+use super::wire::{press, resolve_combat, select_defender_casualties};
+
+pub fn resolve_regular_battle_to_noncombat<'a>(
+    state: &mut GameState<'a>,
+    catalogs: &'a Catalogs,
+    ruleset: &'a Ruleset,
+    territory: TerritoryId,
+    red_unit: u16,
+    blue_unit: u16,
+) {
+    const BLUE: u16 = 1;
+    const RED: u16 = 0;
+
+    if state.phase != TurnPhase::CombatSelectBattle {
+        return;
+    }
+    state.play_wire(catalogs, ruleset, &resolve_combat(territory)).unwrap();
+    while state.active_battle.is_some() {
+        match state.phase {
+            TurnPhase::CombatDefenderCasualties => {
+                let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
+                let blue_left = state.stacks_in(territory).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
+                state
+                    .play_wire(
+                        catalogs,
+                        ruleset,
+                        &select_defender_casualties(if hits > 0 && blue_left > 0 {
+                            unit_stacks_single(wire_stack_new(BLUE, blue_unit, hits.min(blue_left)))
+                        } else {
+                            Vec::new()
+                        }),
+                    )
+                    .unwrap();
+            }
+            TurnPhase::CombatAttackerDecision => {
+                let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
+                let red_left = state.stacks_in(territory).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
+                state
+                    .play_wire(
+                        catalogs,
+                        ruleset,
+                        &press(if hits > 0 && red_left > 0 {
+                            unit_stacks_single(wire_stack_new(RED, red_unit, hits.min(red_left)))
+                        } else {
+                            Vec::new()
+                        }),
+                    )
+                    .unwrap();
+            }
+            other => panic!("unexpected battle phase {other:?}"),
+        }
+    }
+    assert_eq!(state.phase, TurnPhase::NoncombatMove);
+}

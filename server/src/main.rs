@@ -1,11 +1,13 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use axis::domain::Session;
-use axis::domain::api::convert::unit_stacks_single;
+use axis::domain::api::convert::{
+    phase_action_combat_move, phase_action_mobilization, phase_action_noncombat_move, phase_action_purchase, purchases_from_units, unit_stacks_single,
+    wire_stack_new,
+};
 use axis::domain::catalog::TerritoryId;
 use axis::domain::loaded::LoadedRuleset;
-use axis::test_support::{empty_combat_move, empty_noncombat_move, mobilization, purchase_stack};
-use std::collections::BTreeMap;
 
 fn main() {
     let config_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
@@ -32,11 +34,14 @@ fn main() {
         session.state.ipc_of(session.state.current_power())
     );
 
-    // Demo turn uses unit/territory ids from the loaded catalog (Infantry=0, Russia capital).
     const INFANTRY: u16 = 0;
     let russia = catalogs.iter_territories().find(|t| t.name == "Russia").map(|t| t.id).expect("Russia territory");
 
-    session.play_wire(purchase_stack(0u16, INFANTRY, 2)).expect("purchase");
+    session
+        .play_wire(phase_action_purchase(purchases_from_units(unit_stacks_single(wire_stack_new(
+            0u16, INFANTRY, 2,
+        )))))
+        .expect("purchase");
     println!(
         "After purchase: phase={:?} IPC={} pending={:?} history={}",
         session.state.phase,
@@ -45,15 +50,14 @@ fn main() {
         session.history.len()
     );
 
-    session.play_wire(empty_combat_move()).expect("combat move");
-
-    session.play_wire(empty_noncombat_move()).expect("noncombat move");
+    session.play_wire(phase_action_combat_move(Vec::new(), Vec::new())).expect("combat move");
+    session.play_wire(phase_action_noncombat_move(Vec::new())).expect("noncombat move");
 
     session
-        .play_wire(mobilization(BTreeMap::from([(
-            TerritoryId::new(russia.get()),
-            unit_stacks_single(axis::domain::api::convert::wire_stack_new(0u16, INFANTRY, 2)),
-        )])))
+        .play_wire(phase_action_mobilization(
+            BTreeMap::from([(TerritoryId::new(russia.get()), unit_stacks_single(wire_stack_new(0u16, INFANTRY, 2)))]),
+            BTreeMap::new(),
+        ))
         .expect("mobilization");
 
     println!(
