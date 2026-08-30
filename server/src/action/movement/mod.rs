@@ -36,3 +36,13 @@ pub fn apply_noncombat_move<'a>(state: &mut GameState<'a>, board: &BoardTopology
     noncombat::plan_noncombat_moves(state, board, movement)?;
     commit::commit_relocation(state, board, movement, TurnPhase::NoncombatMove)
 }
+
+/// Relocate `movement` on a scratch copy of the board (planning only; no validation).
+pub(crate) fn apply_relocation_scratch<'a>(
+    scratch: &mut GameState<'a>,
+    board: &BoardTopology,
+    movement: &UnitMoves<'a>,
+    phase: TurnPhase,
+) -> Result<(), MovementError> {
+    commit::commit_relocation(scratch, board, movement, phase)
+}

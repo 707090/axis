@@ -39,8 +39,9 @@ mod tests {
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
     use crate::test_support::{
-        air_fuel_on_map, air_fuel_red_vs_blue_loaded, air_sea_landing_loaded, combat_move, empty_combat_move, empty_mobilization, empty_noncombat_move,
-        fighter_unit, noncombat_move, purchase_orders, red_fighter_fuel, resolve_regular_battle_to_noncombat, two_land_loaded, two_land_red_vs_blue_loaded,
+        air_fuel_in_carrier_cargo, air_fuel_on_map, air_fuel_red_vs_blue_loaded, air_sea_landing_loaded, combat_move, empty_combat_move, empty_mobilization,
+        empty_noncombat_move, fighter_unit, noncombat_move, purchase_orders, red_fighter_fuel, resolve_regular_battle_to_noncombat, two_land_loaded,
+        two_land_red_vs_blue_loaded,
     };
 
     #[test]
@@ -131,7 +132,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_noncombat_air_landing_at_sea_with_hostile_surface_warships() {
+    fn allows_noncombat_air_landing_at_sea_with_friendly_carrier_despite_hostile_warships() {
         const AIR_FIGHTER: u16 = 0;
         let loaded = air_sea_landing_loaded();
         let catalogs = &loaded.catalogs;
@@ -139,17 +140,16 @@ mod tests {
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
-        let err = state
+        state
             .play_wire(
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
             )
-            .unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::InvalidAirLandingDestination(TerritoryId::new(1)))
-        );
+            .unwrap();
+
+        assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(3));
+        assert!(air_fuel_on_map(&state, 1).is_none());
     }
 
     #[test]

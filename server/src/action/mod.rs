@@ -7,7 +7,6 @@ pub mod error;
 pub mod load;
 pub mod mobilization;
 pub mod movement;
-pub mod passability;
 pub mod phase;
 pub mod purchase;
 pub mod resolve_combat;

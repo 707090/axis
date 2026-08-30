@@ -154,6 +154,26 @@ pub fn air_sea_landing_loaded() -> LoadedRuleset {
     .expect("air-sea-landing ruleset")
 }
 
+pub fn acc_range_landing_loaded() -> LoadedRuleset {
+    const SEA_A: u16 = 0;
+    const SEA_B: u16 = 1;
+    const SEA_C: u16 = 2;
+    const AIR_FIGHTER: u16 = 0;
+    const CARRIER: u16 = 1;
+    LoadedRuleset::from_parts(
+        "acc-range-landing",
+        vec![Alliance::new("Axis")],
+        vec![Power::new("Red", AXIS, 20)],
+        vec![fighter_unit(), carrier_for_fighter(AIR_FIGHTER)],
+        vec![Territory::sea("Sea A"), Territory::sea("Sea B"), Territory::sea("Sea C")],
+        vec![],
+        vec![(SEA_A, SEA_B), (SEA_B, SEA_C)],
+        vec![(SEA_A, wire_stack_carrier(RED, CARRIER, Vec::new()))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("acc-range-landing ruleset")
+}
+
 pub fn contested_land_loaded() -> LoadedRuleset {
     LoadedRuleset::from_parts(
         "contested",

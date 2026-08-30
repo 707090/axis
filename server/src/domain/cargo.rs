@@ -132,6 +132,23 @@ pub fn cargo_has_capacity_for_unit(profile: &UnitAbilityCargo, cargo: &UnitStack
     profile.layouts.iter().any(|layout| layout_matches(layout, &counts))
 }
 
+/// Maximum additional count of `unit` that `cargo` can absorb under `profile`.
+pub fn cargo_remaining_capacity_for_unit(profile: &UnitAbilityCargo, cargo: &UnitStacks<'_>, unit: UnitId) -> u16 {
+    if !cargo_accepts_unit(profile, unit) {
+        return 0;
+    }
+    let upper = profile.layouts.iter().flat_map(|layout| layout.slots.iter()).filter(|slot| unit_matches_filter(unit, &slot.filter)).map(|slot| slot.max).sum();
+    let mut remaining = 0u16;
+    for add in 1..=upper {
+        if cargo_has_capacity_for_unit(profile, cargo, unit, add) {
+            remaining = add;
+        } else {
+            break;
+        }
+    }
+    remaining
+}
+
 fn try_slots(slots: &[CargoSlot], slot_idx: usize, remaining: &BTreeMap<UnitId, u16>, slot_take: &BTreeMap<UnitId, u16>) -> bool {
     if slot_idx >= slots.len() {
         return remaining.values().all(|count| *count == 0);
