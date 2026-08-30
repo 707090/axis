@@ -1826,8 +1826,6 @@ mod tests {
         assert!(!fighter.moved);
     }
 
-    // Rules: aircraft combat moves must target attackable territories, not merely
-    // hostile-owned land. The engine still accepts hostile-but-empty destinations.
     #[test]
     fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
         let loaded = air_fuel_red_vs_blue_loaded();
@@ -1891,7 +1889,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "aircraft combat destinations must be attackable, not merely hostile-owned"]
     fn rejects_combat_air_move_to_empty_enemy_land() {
         let loaded = air_fuel_empty_enemy_b_loaded();
         let catalogs = &loaded.catalogs;
@@ -2025,6 +2022,16 @@ mod tests {
         )
     }
 
+    fn infantry_unit() -> Unit {
+        Unit::new(
+            "Infantry",
+            UnitDomain::Land,
+            CombatStats::new(1, 2, 1, 3),
+            HitConstraint::Any,
+            [],
+        )
+    }
+
     fn carrier_for_fighter(fighter_id: u16) -> Unit {
         Unit::new(
             "Carrier",
@@ -2053,11 +2060,12 @@ mod tests {
         const CHANNEL: u16 = 1;
         const BLUE_HOME: u16 = 2;
         const AIR_FIGHTER: u16 = 0;
+        const BLUE_INFANTRY: u16 = 1;
         LoadedRuleset::from_parts(
             "air-assault-linear",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![fighter_unit()],
+            vec![fighter_unit(), infantry_unit()],
             vec![
                 Territory::land("Red Home", 2, RED),
                 Territory::sea("Channel"),
@@ -2065,7 +2073,10 @@ mod tests {
             ],
             vec![],
             vec![(RED_HOME, CHANNEL), (CHANNEL, BLUE_HOME)],
-            vec![(RED_HOME, wire_stack_aircraft(RED, AIR_FIGHTER, 1, fuel))],
+            vec![
+                (RED_HOME, wire_stack_aircraft(RED, AIR_FIGHTER, 1, fuel)),
+                (BLUE_HOME, wire_stack_new(BLUE, BLUE_INFANTRY, 1)),
+            ],
             Vec::<(u16, u16)>::new(),
         )
         .expect("air-assault-linear ruleset")
@@ -2079,11 +2090,17 @@ mod tests {
         const AIR_FIGHTER: u16 = 0;
         const CARRIER: u16 = 1;
         const HOSTILE_TRANSPORT: u16 = 2;
+        const BLUE_INFANTRY: u16 = 3;
         LoadedRuleset::from_parts(
             "air-sea-landing",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![fighter_unit(), carrier_for_fighter(0), transport()],
+            vec![
+                fighter_unit(),
+                carrier_for_fighter(0),
+                transport(),
+                infantry_unit(),
+            ],
             vec![
                 Territory::land("Red Home", 2, RED),
                 Territory::sea("Channel"),
@@ -2098,6 +2115,7 @@ mod tests {
                     CHANNEL,
                     wire_stack_carrier(BLUE, HOSTILE_TRANSPORT, Vec::new()),
                 ),
+                (BLUE_HOME, wire_stack_new(BLUE, BLUE_INFANTRY, 1)),
             ],
             Vec::<(u16, u16)>::new(),
         )
@@ -2477,8 +2495,6 @@ mod tests {
         );
     }
 
-    // Rules: aircraft combat moves must target attackable territories, not merely
-    // hostile-owned land. The engine still accepts hostile-but-empty destinations.
     #[test]
     fn allows_aircraft_on_ally_land_after_noncombat_move() {
         let loaded = air_fuel_red_vs_blue_loaded();

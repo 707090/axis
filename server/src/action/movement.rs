@@ -13,7 +13,7 @@ use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
 use crate::domain::structure::has_bombing_target;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn map_commit_err(err: NextPhaseError) -> MovementError {
     match err {
@@ -214,13 +214,20 @@ fn plan_combat_moves(
     for unit_move in &movement.moves {
         plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
         check_path_intermediates_passable(state, unit_move)?;
-        // TODO: This currently allows airplanes to attack empty territories which is incorrect
-        let combat_destination = state
-            .is_territory_hostile(unit_move.destination(), unit_move.stack.power)
-            || state.is_territory_attackable(unit_move.destination(), unit_move.stack.power);
+        // TODO: This currently allows airplanes to attack a sea zone with submarines only which is incorrect.
+        let valid_combat_destination = match unit_move.stack.unit.domain {
+            UnitDomain::Air => {
+                state.is_territory_attackable(unit_move.destination(), unit_move.stack.power)
+            }
+            UnitDomain::Land | UnitDomain::Sea => {
+                state.is_territory_hostile(unit_move.destination(), unit_move.stack.power)
+                    || state.is_territory_attackable(unit_move.destination(), unit_move.stack.power)
+            }
+        };
         // TODO: Right now, this does not account for a territory which contains a lone submarine as hostile. Becuase subs have the passive ability they dont make it hostile, but you should still be able to escape them during combat move.
-        let combat_origin = state.is_territory_hostile(unit_move.origin, unit_move.stack.power);
-        if !combat_destination && !combat_origin {
+        let valid_combat_origin =
+            state.is_territory_hostile(unit_move.origin, unit_move.stack.power);
+        if !valid_combat_destination && !valid_combat_origin {
             return Err(MovementError::InvalidMovementDestination(
                 unit_move.destination().id,
             ));
@@ -363,31 +370,21 @@ fn check_sbr_destination(
 }
 
 fn validate_sbr_bomber_per_destination(orders: &CombatMoveOrders<'_>) -> Result<(), MovementError> {
-    let mut bombers_by_dest: BTreeMap<TerritoryId, u16> = BTreeMap::new();
+    let mut bomber_destinations: BTreeSet<TerritoryDef<'_>> = BTreeSet::new();
+    // Track all destinations with participating bombers.
     for unit_move in &orders.strategic_bombing.moves {
         if unit_move
             .stack
             .unit
             .has_ability(UnitAbilityTag::StrategicBomber)
         {
-            if !unit_move.traveled() {
-                return Err(MovementError::InvalidPath);
-            }
-            let dest = unit_move.destination().id;
-            *bombers_by_dest.entry(dest).or_insert(0) = bombers_by_dest
-                .get(&dest)
-                .copied()
-                .unwrap_or(0)
-                .saturating_add(unit_move.stack.count);
+            bomber_destinations.insert(unit_move.destination());
         }
     }
+    // Check all stack moves to make sure the destination has a participating bomber.
     for unit_move in &orders.strategic_bombing.moves {
-        if !unit_move.traveled() {
-            return Err(MovementError::InvalidPath);
-        }
-        let dest = unit_move.destination().id;
-        if bombers_by_dest.get(&dest).copied().unwrap_or(0) == 0 {
-            return Err(MovementError::NotBombingTarget(dest));
+        if !bomber_destinations.contains(&unit_move.destination()) {
+            return Err(MovementError::NotBombingTarget(unit_move.destination().id));
         }
     }
     Ok(())
