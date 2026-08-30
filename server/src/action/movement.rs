@@ -2,12 +2,13 @@ use super::air_landing::{check_air_combat_landing_reachable, check_air_noncombat
 use super::combat_move::CombatMoveOrders;
 use super::error::{MovementError, NextPhaseError};
 use super::load;
-use super::passability::is_territory_passable;
 use super::phase::TurnPhase;
 use crate::domain::airspace::can_enter_structure_airspace;
-use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Catalogs, PowerId, TerritoryId, UnitId};
+use crate::domain::catalog::{
+    Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId,
+};
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
@@ -100,60 +101,41 @@ fn check_air_fuel(unit: UnitId, fuel: Option<u16>, hops: u16) -> Result<(), Move
     Ok(())
 }
 
-/// Validate passability along travel steps.
-///
-/// When `omit_last` is true, the final travel destination is skipped (combat move).
-fn check_path_passable(
+/// Whether `territory` may be traversed by a unit of `unit`'s domain.
+// TODO: Modify this function or add a new helper to facilitate tank blitz rules.
+fn is_territory_passable(
+    state: &GameState<'_>,
+    territory: TerritoryDef<'_>,
+    power: PowerDef<'_>,
+    unit: UnitDef<'_>,
+) -> bool {
+    match unit.domain {
+        UnitDomain::Air => true,
+        UnitDomain::Land | UnitDomain::Sea => !state.is_territory_hostile(territory, power),
+    }
+}
+
+/// Validate passability along intermediate travel steps, excluding the final destination.
+fn check_path_intermediates_passable(
     state: &GameState<'_>,
     unit_move: &UnitMove<'_>,
-    omit_last: bool,
 ) -> Result<(), MovementError> {
-    let power = unit_move.stack.power;
-    let unit = unit_move.stack.unit;
-    let allow_escape = is_contested_escape(state, unit_move);
-    let travels: Vec<_> = unit_move.travel_steps().collect();
-    if travels.is_empty() {
-        return Ok(());
-    }
-    let last_idx = travels.len() - 1;
-    for (idx, territory) in travels.iter().enumerate() {
-        if omit_last && idx == last_idx {
+    let mut travels = unit_move.travel_steps().peekable();
+    while let Some(territory) = travels.next() {
+        // Validate only intermediates, not the final destination
+        if travels.peek().is_none() {
             break;
         }
-        if allow_escape {
-            continue;
-        }
-        if !is_territory_passable(state, *territory, power, unit) {
+        if !is_territory_passable(
+            state,
+            territory,
+            unit_move.stack.power,
+            unit_move.stack.unit,
+        ) {
             return Err(MovementError::PassedHostileTerritory(territory.id));
         }
     }
     Ok(())
-}
-
-/// Combat move from a contested origin to an uncontested, non-hostile destination
-/// that would otherwise fail passability.
-fn is_contested_escape(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
-    let origin = unit_move.origin;
-    let Some(dest) = unit_move.destination() else {
-        return false;
-    };
-    let power = unit_move.stack.power;
-    let unit = unit_move.stack.unit;
-
-    if !state.is_contested(origin.id) {
-        return false;
-    }
-    if state.is_contested(dest.id) {
-        return false;
-    }
-    if state
-        .stacks_in_side(dest.id, BattleSide::Defender, power)
-        .next()
-        .is_some()
-    {
-        return false;
-    }
-    !is_territory_passable(state, dest, power, unit)
 }
 
 /// Validate the destination territory for a combat move.
@@ -188,7 +170,7 @@ fn check_combat_destination(
         }
     }
 
-    if is_contested_escape(state, unit_move) {
+    if state.is_territory_hostile(unit_move.origin, unit_move.stack.power) {
         return Ok(());
     }
 
@@ -273,7 +255,7 @@ fn plan_combat_moves(
         plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
     }
     for unit_move in &movement.moves {
-        check_path_passable(state, unit_move, true)?;
+        check_path_intermediates_passable(state, unit_move)?;
         check_combat_destination(state, unit_move)?;
         if unit_move.stack.spends_fuel() {
             check_air_combat_landing_reachable(state, catalogs, board, unit_move)?;
@@ -294,6 +276,23 @@ fn commit_relocation<'a>(
     Ok(())
 }
 
+/// Validate the destination territory for a noncombat move.
+fn check_noncombat_destination(
+    state: &GameState<'_>,
+    unit_move: &UnitMove<'_>,
+) -> Result<(), MovementError> {
+    let Some(dest) = unit_move.destination() else {
+        return Ok(());
+    };
+    let power = unit_move.stack.power;
+    let unit = unit_move.stack.unit;
+    if is_territory_passable(state, dest, power, unit) {
+        Ok(())
+    } else {
+        Err(MovementError::PassedHostileTerritory(dest.id))
+    }
+}
+
 fn plan_noncombat_moves(
     state: &GameState<'_>,
     board: &BoardTopology,
@@ -303,7 +302,8 @@ fn plan_noncombat_moves(
         plan_unit_move_path(state, board, unit_move, TurnPhase::NoncombatMove)?;
     }
     for unit_move in &movement.moves {
-        check_path_passable(state, unit_move, false)?;
+        check_path_intermediates_passable(state, unit_move)?;
+        check_noncombat_destination(state, unit_move)?;
         if unit_move.stack.spends_fuel() {
             check_air_noncombat_destination(state, unit_move)?;
         }
@@ -449,7 +449,7 @@ fn plan_strategic_bombing_moves(
         plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
     }
     for unit_move in &movement.moves {
-        check_path_passable(state, unit_move, true)?;
+        check_path_intermediates_passable(state, unit_move)?;
         check_sbr_destination(state, unit_move)?;
         if unit_move.stack.spends_fuel() {
             check_air_combat_landing_reachable(state, catalogs, board, unit_move)?;

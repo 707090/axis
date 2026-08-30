@@ -127,6 +127,21 @@ impl<'a> GameState<'a> {
         }
     }
 
+    /// Whether `territory` contains enemy units that `to_power` may attack.
+    ///
+    /// Unlike [`is_territory_hostile`](Self::is_territory_hostile), this only
+    /// considers units present in the territory, including
+    /// [`Passive`](UnitAbilityTag::Passive) enemy units.
+    pub fn is_territory_attackable(
+        &self,
+        territory: TerritoryDef<'a>,
+        to_power: PowerDef<'a>,
+    ) -> bool {
+        self.stacks_in_side(territory.id, BattleSide::Defender, to_power)
+            .next()
+            .is_some()
+    }
+
     /// Active power for this turn. Always a valid catalog power with an IPC wallet.
     pub fn current_power(&self) -> PowerDef<'a> {
         self.current_power
@@ -1154,6 +1169,42 @@ mod tests {
             .add_stack(narrow_sea, UnitStack::new(blue, destroyer, 1))
             .unwrap();
         assert!(state.is_territory_hostile(narrow_sea, red));
+        assert!(state.is_territory_attackable(narrow_sea, red));
+        assert!(!state.is_territory_attackable(eastland, red));
+        assert!(state.is_territory_attackable(westland, red));
+    }
+
+    #[test]
+    fn is_territory_attackable_counts_passive_enemy_units() {
+        const SUBMARINE_UNIT: u16 = 0;
+        let loaded = LoadedRuleset::from_parts(
+            "passive-enemy-attackable",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![Unit::new(
+                "Submarine",
+                UnitDomain::Sea,
+                CombatStats::new(2, 1, 2, 6),
+                HitConstraint::Any,
+                [
+                    UnitAbility::named(UnitAbilityTag::Submersible),
+                    UnitAbility::named(UnitAbilityTag::Passive),
+                ],
+            )],
+            vec![Territory::sea("Sea A")],
+            vec![],
+            Vec::<(u16, u16)>::new(),
+            vec![(0u16, wire_stack_new(BLUE, SUBMARINE_UNIT, 1))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("passive-enemy-attackable ruleset");
+        let catalogs = &loaded.catalogs;
+        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let red = catalogs.power_at(PowerId::new(RED));
+        let sea = catalogs.territory_at(TerritoryId::new(0));
+
+        assert!(!state.is_territory_hostile(sea, red));
+        assert!(state.is_territory_attackable(sea, red));
     }
 
     #[test]

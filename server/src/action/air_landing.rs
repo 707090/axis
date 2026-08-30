@@ -1,8 +1,8 @@
 use std::collections::{HashSet, VecDeque};
 
 use super::error::MovementError;
-use super::passability::{has_hostile_surface_warships, is_territory_passable};
-use crate::domain::api::openapi_gen::TerritoryKind;
+use super::passability::has_hostile_surface_warships;
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::cargo::{cargo_accepts_unit, cargo_has_capacity_for_unit, cargo_profile};
 use crate::domain::catalog::{Catalogs, PowerDef, TerritoryDef, UnitDef};
@@ -106,7 +106,7 @@ pub fn landing_reachable_from(
             if next_distance >= remaining {
                 continue;
             }
-            if is_territory_passable(state, neighbor, power, unit) {
+            if unit.domain == UnitDomain::Air || !state.is_territory_hostile(neighbor, power) {
                 queue.push_back((neighbor_id, next_distance));
             }
         }
