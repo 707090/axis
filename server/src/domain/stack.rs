@@ -688,11 +688,15 @@ impl<'a> UnitMove<'a> {
         self.travel_steps().count() as u16
     }
 
-    pub fn destination(&self) -> Option<TerritoryDef<'a>> {
-        self.path.iter().rev().find_map(|step| match step {
-            MoveAction::Travel(territory) => Some(*territory),
-            _ => None,
-        })
+    pub fn destination(&self) -> TerritoryDef<'a> {
+        self.path
+            .iter()
+            .rev()
+            .find_map(|step| match step {
+                MoveAction::Travel(territory) => Some(*territory),
+                _ => None,
+            })
+            .unwrap_or(self.origin)
     }
 
     pub fn traveled(&self) -> bool {

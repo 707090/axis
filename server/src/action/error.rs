@@ -18,7 +18,7 @@ pub enum MovementError {
         to: TerritoryId,
     },
     PassedHostileTerritory(TerritoryId),
-    InvalidCombatDestination(TerritoryId),
+    InvalidMovementDestination(TerritoryId),
     ExceedsMovement {
         unit: UnitId,
         hops: u16,
@@ -90,9 +90,9 @@ impl fmt::Display for MovementError {
                 f,
                 "movement path passes through hostile territory `{territory}`"
             ),
-            Self::InvalidCombatDestination(territory) => write!(
+            Self::InvalidMovementDestination(territory) => write!(
                 f,
-                "territory `{territory}` is not a valid combat move destination"
+                "territory `{territory}` is not a valid movement destination"
             ),
             Self::ExceedsMovement {
                 unit,

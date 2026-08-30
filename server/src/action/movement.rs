@@ -9,7 +9,6 @@ use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{
     Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId,
 };
-use crate::domain::combat::BattleSide;
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
 use crate::domain::structure::has_bombing_target;
@@ -138,45 +137,6 @@ fn check_path_intermediates_passable(
     Ok(())
 }
 
-/// Validate the destination territory for a combat move.
-fn check_combat_destination(
-    state: &GameState<'_>,
-    unit_move: &UnitMove<'_>,
-) -> Result<(), MovementError> {
-    let Some(dest) = unit_move.destination() else {
-        return Ok(());
-    };
-    let dest_id = dest.id;
-    let power = unit_move.stack.power;
-    let unit = unit_move.stack.unit;
-
-    if is_territory_passable(state, dest, power, unit) {
-        return Ok(());
-    }
-
-    if state
-        .stacks_in_side(dest_id, BattleSide::Defender, power)
-        .next()
-        .is_some()
-    {
-        return Ok(());
-    }
-
-    if dest.kind == TerritoryKind::Land {
-        match state.owner(dest_id) {
-            Some(owner) if owner.alliance != power.alliance => return Ok(()),
-            None => return Ok(()),
-            _ => {}
-        }
-    }
-
-    if state.is_territory_hostile(unit_move.origin, unit_move.stack.power) {
-        return Ok(());
-    }
-
-    Err(MovementError::InvalidCombatDestination(dest_id))
-}
-
 fn plan_unit_move_path(
     state: &GameState<'_>,
     board: &BoardTopology,
@@ -253,10 +213,18 @@ fn plan_combat_moves(
     // TODO: AAA guns are not allowed to move in combat move, only noncombat.
     for unit_move in &movement.moves {
         plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
-    }
-    for unit_move in &movement.moves {
         check_path_intermediates_passable(state, unit_move)?;
-        check_combat_destination(state, unit_move)?;
+        // TODO: This currently allows airplanes to attack empty territories which is incorrect
+        let combat_destination = state
+            .is_territory_hostile(unit_move.destination(), unit_move.stack.power)
+            || state.is_territory_attackable(unit_move.destination(), unit_move.stack.power);
+        // TODO: Right now, this does not account for a territory which contains a lone submarine as hostile. Becuase subs have the passive ability they dont make it hostile, but you should still be able to escape them during combat move.
+        let combat_origin = state.is_territory_hostile(unit_move.origin, unit_move.stack.power);
+        if !combat_destination && !combat_origin {
+            return Err(MovementError::InvalidMovementDestination(
+                unit_move.destination().id,
+            ));
+        }
         if unit_move.stack.spends_fuel() {
             check_air_combat_landing_reachable(state, catalogs, board, unit_move)?;
         }
@@ -276,23 +244,6 @@ fn commit_relocation<'a>(
     Ok(())
 }
 
-/// Validate the destination territory for a noncombat move.
-fn check_noncombat_destination(
-    state: &GameState<'_>,
-    unit_move: &UnitMove<'_>,
-) -> Result<(), MovementError> {
-    let Some(dest) = unit_move.destination() else {
-        return Ok(());
-    };
-    let power = unit_move.stack.power;
-    let unit = unit_move.stack.unit;
-    if is_territory_passable(state, dest, power, unit) {
-        Ok(())
-    } else {
-        Err(MovementError::PassedHostileTerritory(dest.id))
-    }
-}
-
 fn plan_noncombat_moves(
     state: &GameState<'_>,
     board: &BoardTopology,
@@ -300,10 +251,12 @@ fn plan_noncombat_moves(
 ) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         plan_unit_move_path(state, board, unit_move, TurnPhase::NoncombatMove)?;
-    }
-    for unit_move in &movement.moves {
         check_path_intermediates_passable(state, unit_move)?;
-        check_noncombat_destination(state, unit_move)?;
+        if state.is_territory_hostile(unit_move.destination(), unit_move.stack.power) {
+            return Err(MovementError::InvalidMovementDestination(
+                unit_move.destination().id,
+            ));
+        }
         if unit_move.stack.spends_fuel() {
             check_air_noncombat_destination(state, unit_move)?;
         }
@@ -378,9 +331,10 @@ fn check_sbr_destination(
     state: &GameState<'_>,
     unit_move: &UnitMove<'_>,
 ) -> Result<(), MovementError> {
-    let Some(dest) = unit_move.destination() else {
+    if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
-    };
+    }
+    let dest = unit_move.destination();
     let dest_id = dest.id;
     let power = unit_move.stack.power;
     let unit = unit_move.stack.unit;
@@ -416,10 +370,10 @@ fn validate_sbr_bomber_per_destination(orders: &CombatMoveOrders<'_>) -> Result<
             .unit
             .has_ability(UnitAbilityTag::StrategicBomber)
         {
-            let Some(dest) = unit_move.destination() else {
+            if !unit_move.traveled() {
                 return Err(MovementError::InvalidPath);
-            };
-            let dest = dest.id;
+            }
+            let dest = unit_move.destination().id;
             *bombers_by_dest.entry(dest).or_insert(0) = bombers_by_dest
                 .get(&dest)
                 .copied()
@@ -428,10 +382,10 @@ fn validate_sbr_bomber_per_destination(orders: &CombatMoveOrders<'_>) -> Result<
         }
     }
     for unit_move in &orders.strategic_bombing.moves {
-        let Some(dest) = unit_move.destination() else {
+        if !unit_move.traveled() {
             return Err(MovementError::InvalidPath);
-        };
-        let dest = dest.id;
+        }
+        let dest = unit_move.destination().id;
         if bombers_by_dest.get(&dest).copied().unwrap_or(0) == 0 {
             return Err(MovementError::NotBombingTarget(dest));
         }
@@ -468,9 +422,10 @@ fn commit_sbr_relocation<'a>(
             .take_stack_for_move(origin.id, &unit_move.stack)
             .map_err(map_commit_err)?;
         let placed = unit_move.stack.clone().spend_fuel(unit_move.hops())?;
-        let Some(dest) = unit_move.destination() else {
+        if !unit_move.traveled() {
             return Err(MovementError::InvalidPath);
-        };
+        }
+        let dest = unit_move.destination();
         state
             .add_stack_to_airspace(dest, placed)
             .map_err(MovementError::from_stack_placement)?;
