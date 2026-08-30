@@ -239,39 +239,7 @@ fn validate_cross_list_supply(state: &GameState<'_>, orders: &CombatMoveOrders<'
     Ok(())
 }
 
-fn check_sbr_destination(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
-    if !unit_move.traveled() {
-        return Err(MovementError::InvalidPath);
-    }
-    let dest = unit_move.destination();
-    let dest_id = dest.id;
-    let power = unit_move.stack.power;
-    let unit = unit_move.stack.unit;
-
-    if !can_enter_structure_airspace(unit) {
-        return Err(MovementError::IneligibleForStructureAirspace(unit.id));
-    }
-
-    if dest.kind != TerritoryKind::Land {
-        return Err(MovementError::NotBombingTarget(dest_id));
-    }
-
-    match state.owner(dest_id) {
-        Some(owner) if owner.alliance != power.alliance => {}
-        _ => return Err(MovementError::NotBombingTarget(dest_id)),
-    }
-
-    let Some(placement) = state.structure_at(dest_id) else {
-        return Err(MovementError::NotBombingTarget(dest_id));
-    };
-    if !has_bombing_target(placement) {
-        return Err(MovementError::NotBombingTarget(dest_id));
-    }
-
-    Ok(())
-}
-
-fn validate_sbr_bomber_per_destination(orders: &CombatMoveOrders<'_>) -> Result<(), MovementError> {
+fn validate_all_sbrs_contain_at_least_one_bomber(orders: &CombatMoveOrders<'_>) -> Result<(), MovementError> {
     let mut bomber_destinations: BTreeSet<TerritoryDef<'_>> = BTreeSet::new();
     // Track all destinations with participating bombers.
     for unit_move in &orders.strategic_bombing.moves {
@@ -291,10 +259,29 @@ fn validate_sbr_bomber_per_destination(orders: &CombatMoveOrders<'_>) -> Result<
 fn plan_strategic_bombing_moves(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardTopology, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
-    }
-    for unit_move in &movement.moves {
         check_path_intermediates_passable(state, unit_move)?;
-        check_sbr_destination(state, unit_move)?;
+
+        let dest = unit_move.destination();
+        if !can_enter_structure_airspace(unit_move.stack.unit) {
+            return Err(MovementError::IneligibleForStructureAirspace(unit_move.stack.unit.id));
+        }
+
+        if dest.kind != TerritoryKind::Land {
+            return Err(MovementError::NotBombingTarget(dest.id));
+        }
+
+        match state.owner(dest.id) {
+            Some(owner) if owner.alliance != unit_move.stack.power.alliance => {}
+            _ => return Err(MovementError::NotBombingTarget(dest.id)),
+        }
+
+        let Some(placement) = state.structure_at(dest.id) else {
+            return Err(MovementError::NotBombingTarget(dest.id));
+        };
+        if !has_bombing_target(placement) {
+            return Err(MovementError::NotBombingTarget(dest.id));
+        }
+
         if unit_move.stack.spends_fuel() {
             check_air_combat_landing_reachable(state, catalogs, board, unit_move)?;
         }
@@ -319,7 +306,7 @@ fn commit_sbr_relocation<'a>(state: &mut GameState<'a>, movement: &UnitMoves<'a>
 fn plan_combat_move_orders(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardTopology, orders: &CombatMoveOrders<'_>) -> Result<(), MovementError> {
     plan_combat_moves(state, catalogs, board, &orders.assault)?;
     plan_strategic_bombing_moves(state, catalogs, board, &orders.strategic_bombing)?;
-    validate_sbr_bomber_per_destination(orders)?;
+    validate_all_sbrs_contain_at_least_one_bomber(orders)?;
     validate_cross_list_supply(state, orders)?;
     Ok(())
 }
