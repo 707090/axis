@@ -140,17 +140,11 @@ impl fmt::Display for ValidateError {
                 write!(f, "duplicate {kind} name `{name}`")
             }
             ValidateError::UnknownAlliance { power, alliance } => {
-                write!(
-                    f,
-                    "power `{power}` references unknown alliance `{alliance}`"
-                )
+                write!(f, "power `{power}` references unknown alliance `{alliance}`")
             }
             ValidateError::UnknownAllianceId(id) => write!(f, "unknown alliance `{id}`"),
             ValidateError::UnknownOriginalOwner { territory, power } => {
-                write!(
-                    f,
-                    "territory `{territory}` has unknown original owner `{power}`"
-                )
+                write!(f, "territory `{territory}` has unknown original owner `{power}`")
             }
             ValidateError::UnknownTerritory(id) => {
                 write!(f, "unknown territory `{id}`")
@@ -159,16 +153,10 @@ impl fmt::Display for ValidateError {
             ValidateError::UnknownUnit(id) => write!(f, "unknown unit type `{id}`"),
             ValidateError::UnknownStructure(id) => write!(f, "unknown structure `{id}`"),
             ValidateError::DuplicateStructureAbility { structure, ability } => {
-                write!(
-                    f,
-                    "structure `{structure}` has duplicate `{ability}` ability"
-                )
+                write!(f, "structure `{structure}` has duplicate `{ability}` ability")
             }
             ValidateError::StructureSetupUncontrolledTerritory { territory } => {
-                write!(
-                    f,
-                    "structure setup in `{territory}` has no starting controller"
-                )
+                write!(f, "structure setup in `{territory}` has no starting controller")
             }
             ValidateError::SelfAdjacency(id) => {
                 write!(f, "territory `{id}` cannot be adjacent to itself")
@@ -176,16 +164,8 @@ impl fmt::Display for ValidateError {
             ValidateError::DuplicateConnection { a, b } => {
                 write!(f, "duplicate connection between `{a}` and `{b}`")
             }
-            ValidateError::DomainMismatch {
-                unit,
-                domain,
-                territory,
-                kind,
-            } => {
-                write!(
-                    f,
-                    "{domain:?} unit `{unit}` cannot be placed on {kind:?} territory `{territory}`"
-                )
+            ValidateError::DomainMismatch { unit, domain, territory, kind } => {
+                write!(f, "{domain:?} unit `{unit}` cannot be placed on {kind:?} territory `{territory}`")
             }
             ValidateError::ZeroStackCount { territory, stack } => {
                 write!(
@@ -206,20 +186,11 @@ impl fmt::Display for ValidateError {
                     crate::domain::api::convert::wire_stack_power(a),
                 )
             }
-            ValidateError::GeometryLabelCount {
-                labels,
-                territories,
-            } => {
-                write!(
-                    f,
-                    "geometry has {labels} label(s) but {territories} territor(ies)"
-                )
+            ValidateError::GeometryLabelCount { labels, territories } => {
+                write!(f, "geometry has {labels} label(s) but {territories} territor(ies)")
             }
             ValidateError::GeometryLabelLength { index, len } => {
-                write!(
-                    f,
-                    "geometry label {index} must be a pair, got {len} entries"
-                )
+                write!(f, "geometry label {index} must be a pair, got {len} entries")
             }
             ValidateError::EdgeLength { index, len } => {
                 write!(f, "edge {index} must be a pair, got {len} entries")
@@ -234,43 +205,22 @@ impl fmt::Display for ValidateError {
                 write!(f, "unit `{unit}` Cargo layout {layout} has no slots")
             }
             ValidateError::EmptyIncludeFilter { unit, layout, slot } => {
-                write!(
-                    f,
-                    "unit `{unit}` Cargo layout {layout} slot {slot} has empty Include filter"
-                )
+                write!(f, "unit `{unit}` Cargo layout {layout} slot {slot} has empty Include filter")
             }
-            ValidateError::InvalidCargoSlotBounds {
-                unit,
-                layout,
-                slot,
-                min,
-                max,
-            } => {
-                write!(
-                    f,
-                    "unit `{unit}` Cargo layout {layout} slot {slot} has invalid bounds min={min} max={max}"
-                )
+            ValidateError::InvalidCargoSlotBounds { unit, layout, slot, min, max } => {
+                write!(f, "unit `{unit}` Cargo layout {layout} slot {slot} has invalid bounds min={min} max={max}")
             }
             ValidateError::UnknownCargoFilterUnit { unit, filter_unit } => {
-                write!(
-                    f,
-                    "unit `{unit}` Cargo filter references unknown unit `{filter_unit}`"
-                )
+                write!(f, "unit `{unit}` Cargo filter references unknown unit `{filter_unit}`")
             }
-            ValidateError::InvalidSetupCargo {
-                territory,
-                carrier_unit,
-            } => {
+            ValidateError::InvalidSetupCargo { territory, carrier_unit } => {
                 write!(
                     f,
                     "setup cargo on carrier unit `{carrier_unit}` in territory `{territory}` does not match Cargo profile"
                 )
             }
             ValidateError::UnexpectedStackAbility { unit, ability } => {
-                write!(
-                    f,
-                    "unit `{unit}` does not support stack ability `{ability}`"
-                )
+                write!(f, "unit `{unit}` does not support stack ability `{ability}`")
             }
             ValidateError::InvalidStructureRepairKey(key) => {
                 write!(f, "invalid structure repair key `{key}`")
@@ -295,11 +245,7 @@ impl Ruleset {
         let mut errors = Vec::new();
         errors.extend(self.reference_errors(catalogs));
         errors.extend(self.geometry_errors(catalogs));
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(errors)
-        }
+        if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
     pub(crate) fn geometry_errors(&self, catalogs: &Catalogs) -> Vec<ValidateError> {
@@ -309,10 +255,7 @@ impl Ruleset {
         let territories = catalogs.territories.len();
         let labels = geometry.labels.len();
         if labels != territories {
-            vec![ValidateError::GeometryLabelCount {
-                labels,
-                territories,
-            }]
+            vec![ValidateError::GeometryLabelCount { labels, territories }]
         } else {
             Vec::new()
         }
@@ -371,9 +314,7 @@ impl Ruleset {
                 });
             }
             if territory_def.original_owner.is_none() {
-                errors.push(ValidateError::StructureSetupUncontrolledTerritory {
-                    territory: *territory,
-                });
+                errors.push(ValidateError::StructureSetupUncontrolledTerritory { territory: *territory });
             }
         }
 
@@ -382,24 +323,15 @@ impl Ruleset {
 }
 
 /// Reject pairs of wire stacks that would merge at runtime.
-fn collect_mergible_setup_errors(
-    territory: TerritoryId,
-    stacks: &openapi_gen::UnitStacks,
-    catalogs: &Catalogs,
-    errors: &mut Vec<ValidateError>,
-) {
+fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::UnitStacks, catalogs: &Catalogs, errors: &mut Vec<ValidateError>) {
     for (i, stack) in stacks.iter().enumerate() {
         if let Some(cargo) = crate::domain::api::convert::wire_stack_cargo(stack) {
             collect_mergible_setup_errors(territory, cargo, catalogs, errors);
             let carrier_unit = crate::domain::api::convert::wire_stack_unit(stack);
             if let Ok(unit) = catalogs.unit(carrier_unit) {
-                if let Some(profile) = super::cargo::cargo_profile(unit.wire().abilities.as_slice())
-                {
+                if let Some(profile) = super::cargo::cargo_profile(unit.wire().abilities.as_slice()) {
                     if !super::cargo::wire_cargo_matches(profile, cargo) {
-                        errors.push(ValidateError::InvalidSetupCargo {
-                            territory,
-                            carrier_unit,
-                        });
+                        errors.push(ValidateError::InvalidSetupCargo { territory, carrier_unit });
                     }
                 }
             }
@@ -420,12 +352,9 @@ fn collect_mergible_setup_errors(
 mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::{
-        Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility,
-        UnitAbilityTag, UnitDomain,
+        Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
     };
-    use crate::domain::api::openapi_gen::{
-        CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude,
-    };
+    use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
     use crate::domain::loaded::LoadedRuleset;
 
     const AXIS: u16 = 0;
@@ -437,13 +366,7 @@ mod tests {
     const SEA: u16 = 1;
 
     fn infantry() -> Unit {
-        Unit::new(
-            "Infantry",
-            UnitDomain::Land,
-            CombatStats::new(1, 2, 1, 3),
-            HitConstraint::Any,
-            [],
-        )
+        Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])
     }
 
     fn transport() -> Unit {
@@ -458,9 +381,7 @@ mod tests {
                     slots: vec![CargoSlot {
                         min: 0,
                         max: 2,
-                        filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude {
-                            include: vec![INFANTRY],
-                        }),
+                        filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![INFANTRY] }),
                     }],
                 }]),
             ],
@@ -468,13 +389,7 @@ mod tests {
     }
 
     fn fighter() -> Unit {
-        Unit::new(
-            "Fighter",
-            UnitDomain::Air,
-            CombatStats::new(3, 4, 4, 10),
-            HitConstraint::NonSubmersible,
-            [],
-        )
+        Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::NonSubmersible, [])
     }
 
     #[test]
@@ -512,12 +427,7 @@ mod tests {
         assert_eq!(loaded.ruleset.structure_setup.len(), 9);
         assert_eq!(loaded.catalogs.powers[0].name, "Soviet Union");
         assert_eq!(loaded.catalogs.powers[0].starting_ipc, 24);
-        assert!(
-            loaded
-                .catalogs
-                .iter_territories()
-                .any(|t| t.name == "Germany" && t.has_trait(TerritoryTrait::Capital))
-        );
+        assert!(loaded.catalogs.iter_territories().any(|t| t.name == "Germany" && t.has_trait(TerritoryTrait::Capital)));
     }
 
     #[test]
@@ -541,11 +451,7 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::NoValues { .. }))
-        );
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::NoValues { .. })));
     }
 
     #[test]
@@ -562,11 +468,7 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::UnknownAlliance { .. }))
-        );
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownAlliance { .. })));
     }
 
     #[test]
@@ -583,16 +485,8 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::SelfAdjacency(_)))
-        );
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::UnknownTerritory(_)))
-        );
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::SelfAdjacency(_))));
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownTerritory(_))));
     }
 
     #[test]
@@ -602,24 +496,14 @@ mod tests {
             vec![Alliance::new("Axis")],
             vec![Power::new("Red", AXIS, 0)],
             vec![infantry()],
-            vec![
-                Territory::land("Home", 1, RED),
-                Territory::sea("Sea Zone 1"),
-            ],
+            vec![Territory::land("Home", 1, RED), Territory::sea("Sea Zone 1")],
             vec![],
             Vec::<(u16, u16)>::new(),
-            vec![(
-                SEA,
-                crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 1),
-            )],
+            vec![(SEA, crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 1))],
             Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::DomainMismatch { .. }))
-        );
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::DomainMismatch { .. })));
     }
 
     #[test]
@@ -632,18 +516,11 @@ mod tests {
             vec![Territory::land("Home", 1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
-            vec![(
-                HOME,
-                crate::domain::api::convert::wire_stack_new(RED, TRANSPORT, 1),
-            )],
+            vec![(HOME, crate::domain::api::convert::wire_stack_new(RED, TRANSPORT, 1))],
             Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::DomainMismatch { .. }))
-        );
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::DomainMismatch { .. })));
     }
 
     #[test]
@@ -653,21 +530,12 @@ mod tests {
             vec![Alliance::new("Axis")],
             vec![Power::new("Red", AXIS, 0)],
             vec![fighter()],
-            vec![
-                Territory::land("Home", 1, RED),
-                Territory::sea("Sea Zone 1"),
-            ],
+            vec![Territory::land("Home", 1, RED), Territory::sea("Sea Zone 1")],
             vec![],
             vec![(HOME, SEA)],
             vec![
-                (
-                    HOME,
-                    crate::domain::api::convert::wire_stack_new(RED, FIGHTER, 1),
-                ),
-                (
-                    SEA,
-                    crate::domain::api::convert::wire_stack_new(RED, FIGHTER, 1),
-                ),
+                (HOME, crate::domain::api::convert::wire_stack_new(RED, FIGHTER, 1)),
+                (SEA, crate::domain::api::convert::wire_stack_new(RED, FIGHTER, 1)),
             ],
             Vec::<(u16, u16)>::new(),
         )
@@ -689,11 +557,7 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::DuplicateName { .. }))
-        );
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::DuplicateName { .. })));
     }
 
     #[test]
@@ -710,11 +574,7 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::DuplicateConnection { .. }))
-        );
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::DuplicateConnection { .. })));
     }
 
     #[test]
@@ -728,37 +588,16 @@ mod tests {
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![
-                (
-                    HOME,
-                    crate::domain::api::convert::wire_stack_new(9u16, INFANTRY, 1),
-                ),
-                (
-                    HOME,
-                    crate::domain::api::convert::wire_stack_new(RED, 9u16, 1),
-                ),
-                (
-                    9u16,
-                    crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 1),
-                ),
+                (HOME, crate::domain::api::convert::wire_stack_new(9u16, INFANTRY, 1)),
+                (HOME, crate::domain::api::convert::wire_stack_new(RED, 9u16, 1)),
+                (9u16, crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 1)),
             ],
             Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::UnknownPower(_)))
-        );
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::UnknownUnit(_)))
-        );
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::UnknownTerritory(_)))
-        );
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownPower(_))));
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownUnit(_))));
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownTerritory(_))));
     }
 
     #[test]
@@ -772,23 +611,13 @@ mod tests {
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![
-                (
-                    HOME,
-                    crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 2),
-                ),
-                (
-                    HOME,
-                    crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 3),
-                ),
+                (HOME, crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 2)),
+                (HOME, crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 3)),
             ],
             Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. }))
-        );
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. })));
     }
 
     #[test]
@@ -802,23 +631,13 @@ mod tests {
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![
-                (
-                    HOME,
-                    crate::domain::api::convert::wire_stack_carrier(RED, TRANSPORT, Vec::new()),
-                ),
-                (
-                    HOME,
-                    crate::domain::api::convert::wire_stack_carrier(RED, TRANSPORT, Vec::new()),
-                ),
+                (HOME, crate::domain::api::convert::wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+                (HOME, crate::domain::api::convert::wire_stack_carrier(RED, TRANSPORT, Vec::new())),
             ],
             Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. }))
-        );
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. })));
     }
 
     #[test]
@@ -836,18 +655,10 @@ mod tests {
         let loaded = LoadedRuleset::from_json_path(&path).expect("load aa_1942");
         let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset);
         assert_eq!(state.structures.iter().count(), 9);
-        let russia = loaded
-            .catalogs
-            .iter_territories()
-            .find(|t| t.name == "Russia")
-            .expect("Russia");
+        let russia = loaded.catalogs.iter_territories().find(|t| t.name == "Russia").expect("Russia");
         let placement = state.structure_at(russia.id).expect("IC on Russia");
         assert_eq!(placement.structure.name, "Industrial Complex");
-        assert_eq!(
-            state.owner(russia.id).unwrap().id.get(),
-            0,
-            "structure controller follows territory control"
-        );
+        assert_eq!(state.owner(russia.id).unwrap().id.get(), 0, "structure controller follows territory control");
         assert_eq!(placement.damage, 0);
     }
 }

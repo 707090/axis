@@ -10,8 +10,7 @@ use async_trait::async_trait;
 use axis::domain::Session;
 use axis::domain::api::convert;
 use axis::domain::api::openapi_gen::server::{
-    CreateGameResponse, DeleteGameResponse, GamesApi, GetGameResponse, ListGamesServerResponse,
-    PlayActionResponse, games_api_router,
+    CreateGameResponse, DeleteGameResponse, GamesApi, GetGameResponse, ListGamesServerResponse, PlayActionResponse, games_api_router,
 };
 use axis::domain::api::openapi_gen::{ErrorBody, GameSummary, PhaseAction};
 use axis::domain::loaded::LoadedRuleset;
@@ -54,8 +53,7 @@ impl GamesApi for ApiState {
     async fn create_game(&self) -> CreateGameResponse {
         let id = Uuid::new_v4();
         let session = Session::new(&self.inner.loaded.catalogs, &self.inner.loaded.ruleset);
-        let body = convert::game_response(id, &session)
-            .unwrap_or_else(|err| panic!("failed to encode created game: {err}"));
+        let body = convert::game_response(id, &session).unwrap_or_else(|err| panic!("failed to encode created game: {err}"));
         self.inner.games.write().await.insert(id, session);
         CreateGameResponse::Ok(body)
     }
@@ -103,44 +101,30 @@ impl GamesApi for ApiState {
             return PlayActionResponse::NotFound(not_found());
         };
         if let Err(err) = session.play_wire(body) {
-            return PlayActionResponse::BadRequest(ErrorBody {
-                error: err.to_string(),
-            });
+            return PlayActionResponse::BadRequest(ErrorBody { error: err.to_string() });
         }
         match convert::game_response(id, session) {
             Ok(body) => PlayActionResponse::Ok(body),
-            Err(err) => PlayActionResponse::BadRequest(ErrorBody {
-                error: err.to_string(),
-            }),
+            Err(err) => PlayActionResponse::BadRequest(ErrorBody { error: err.to_string() }),
         }
     }
 }
 
 fn load_ruleset() -> LoadedRuleset {
-    let path = env::var_os("AXIS_RULESET")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json"));
+    let path = env::var_os("AXIS_RULESET").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json"));
     LoadedRuleset::from_json_path(&path).unwrap_or_else(|err| {
         panic!("failed to load ruleset {}: {err}", path.display());
     })
 }
 
 fn listen_addr() -> SocketAddr {
-    let port = env::var("AXIS_PORT")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(3000u16);
+    let port = env::var("AXIS_PORT").ok().and_then(|s| s.parse().ok()).unwrap_or(3000u16);
     SocketAddr::from(([0, 0, 0, 0], port))
 }
 
 #[tokio::main]
 async fn main() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| EnvFilter::new("axis_server=info,tower_http=info")),
-        )
-        .init();
+    tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("axis_server=info,tower_http=info"))).init();
 
     let loaded: &'static LoadedRuleset = Box::leak(Box::new(load_ruleset()));
     tracing::info!(
@@ -165,16 +149,10 @@ async fn main() {
         .allow_methods([Method::GET, Method::POST, Method::DELETE])
         .allow_headers([axum::http::header::CONTENT_TYPE]);
 
-    let app = games_api_router(app_state)
-        .layer(TraceLayer::new_for_http())
-        .layer(cors);
+    let app = games_api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors);
 
     let addr = listen_addr();
     tracing::info!(%addr, "listening");
-    let listener = tokio::net::TcpListener::bind(addr)
-        .await
-        .unwrap_or_else(|err| panic!("failed to bind {addr}: {err}"));
-    axum::serve(listener, app)
-        .await
-        .unwrap_or_else(|err| panic!("server error: {err}"));
+    let listener = tokio::net::TcpListener::bind(addr).await.unwrap_or_else(|err| panic!("failed to bind {addr}: {err}"));
+    axum::serve(listener, app).await.unwrap_or_else(|err| panic!("server error: {err}"));
 }

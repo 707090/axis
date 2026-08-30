@@ -65,9 +65,7 @@ pub enum MovementError {
 impl MovementError {
     pub(crate) fn from_stack_placement(err: NextPhaseError) -> Self {
         match err {
-            NextPhaseError::DomainMismatch { unit, territory } => {
-                Self::DomainMismatch { unit, territory }
-            }
+            NextPhaseError::DomainMismatch { unit, territory } => Self::DomainMismatch { unit, territory },
             other => panic!("unexpected stack placement during movement: {other:?}"),
         }
     }
@@ -86,26 +84,10 @@ impl fmt::Display for MovementError {
             Self::NotAdjacent { from, to } => {
                 write!(f, "territories `{from}` and `{to}` are not adjacent")
             }
-            Self::PassedHostileTerritory(territory) => write!(
-                f,
-                "movement path passes through hostile territory `{territory}`"
-            ),
-            Self::InvalidMovementDestination(territory) => write!(
-                f,
-                "territory `{territory}` is not a valid movement destination"
-            ),
-            Self::ExceedsMovement {
-                unit,
-                hops,
-                movement_limit,
-            } => write!(
-                f,
-                "unit `{unit}` path has {hops} hops but movement limit is {movement_limit}"
-            ),
-            Self::InsufficientFuel { unit, need, have } => write!(
-                f,
-                "unit `{unit}` path requires {need} fuel but only {have} remaining"
-            ),
+            Self::PassedHostileTerritory(territory) => write!(f, "movement path passes through hostile territory `{territory}`"),
+            Self::InvalidMovementDestination(territory) => write!(f, "territory `{territory}` is not a valid movement destination"),
+            Self::ExceedsMovement { unit, hops, movement_limit } => write!(f, "unit `{unit}` path has {hops} hops but movement limit is {movement_limit}"),
+            Self::InsufficientFuel { unit, need, have } => write!(f, "unit `{unit}` path requires {need} fuel but only {have} remaining"),
             Self::MissingFuelAbility(unit) => {
                 write!(f, "unit `{unit}` does not have a fuel ability")
             }
@@ -113,53 +95,21 @@ impl fmt::Display for MovementError {
                 write!(f, "only generic stacks can move in this phase")
             }
             Self::AlreadyMoved { territory, unit } => {
-                write!(
-                    f,
-                    "unit `{unit}` in `{territory}` has already moved this turn"
-                )
+                write!(f, "unit `{unit}` in `{territory}` has already moved this turn")
             }
-            Self::StackOvercommitted {
-                origin,
-                unit,
-                need,
-                have,
-            } => write!(
-                f,
-                "unit `{unit}` at `{origin}` overcommitted: need {need}, have {have}"
-            ),
-            Self::NotBombingTarget(territory) => write!(
-                f,
-                "territory `{territory}` is not a valid strategic bombing target"
-            ),
+            Self::StackOvercommitted { origin, unit, need, have } => write!(f, "unit `{unit}` at `{origin}` overcommitted: need {need}, have {have}"),
+            Self::NotBombingTarget(territory) => write!(f, "territory `{territory}` is not a valid strategic bombing target"),
             Self::IneligibleForStructureAirspace(unit) => {
                 write!(f, "unit `{unit}` cannot enter structure airspace")
             }
-            Self::NoLandingReachable {
-                unit,
-                destination,
-                remaining,
-            } => write!(
+            Self::NoLandingReachable { unit, destination, remaining } => write!(
                 f,
                 "unit `{unit}` at `{destination}` has {remaining} fuel remaining but no legal landing zone in range"
             ),
-            Self::InvalidAirLandingDestination(territory) => write!(
-                f,
-                "territory `{territory}` is not a valid air landing destination"
-            ),
-            Self::AirNotLanded { unit, territory } => write!(
-                f,
-                "unit `{unit}` is still in sea zone `{territory}` and must land on a carrier or ally land"
-            ),
+            Self::InvalidAirLandingDestination(territory) => write!(f, "territory `{territory}` is not a valid air landing destination"),
+            Self::AirNotLanded { unit, territory } => write!(f, "unit `{unit}` is still in sea zone `{territory}` and must land on a carrier or ally land"),
             Self::Load(err) => err.fmt(f),
-            Self::InsufficientUnits {
-                territory,
-                unit,
-                need,
-                have,
-            } => write!(
-                f,
-                "insufficient units in `{territory}`: need {need} of `{unit}`, have {have}"
-            ),
+            Self::InsufficientUnits { territory, unit, need, have } => write!(f, "insufficient units in `{territory}`: need {need} of `{unit}`, have {have}"),
         }
     }
 }
@@ -168,38 +118,18 @@ impl std::error::Error for MovementError {}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum LoadError {
-    NoMoveLoading {
-        unit: UnitId,
-    },
-    NonCarrierUnit {
-        unit: UnitId,
-    },
+    NoMoveLoading { unit: UnitId },
+    NonCarrierUnit { unit: UnitId },
     HostileUnloadRequired,
-    LoadFromNonFriendlyLand {
-        territory: TerritoryId,
-    },
-    UnloadToFriendlyInCombat {
-        territory: TerritoryId,
-    },
-    UnloadToHostileInNoncombat {
-        territory: TerritoryId,
-    },
+    LoadFromNonFriendlyLand { territory: TerritoryId },
+    UnloadToFriendlyInCombat { territory: TerritoryId },
+    UnloadToHostileInNoncombat { territory: TerritoryId },
     InvalidCargoComposition,
-    UnitAlreadyMoved {
-        unit: UnitId,
-    },
+    UnitAlreadyMoved { unit: UnitId },
     EmptyCargo,
-    CargoNotPresent {
-        territory: TerritoryId,
-        unit: UnitId,
-    },
-    LandNotAdjacent {
-        at: TerritoryId,
-        land: TerritoryId,
-    },
-    NotLandTerritory {
-        territory: TerritoryId,
-    },
+    CargoNotPresent { territory: TerritoryId, unit: UnitId },
+    LandNotAdjacent { at: TerritoryId, land: TerritoryId },
+    NotLandTerritory { territory: TerritoryId },
     ForeignCargo,
     InvalidLoadPhase,
 }
@@ -213,24 +143,15 @@ impl fmt::Display for LoadError {
             Self::NonCarrierUnit { unit } => {
                 write!(f, "unit `{unit}` is not a cargo carrier")
             }
-            Self::HostileUnloadRequired => write!(
-                f,
-                "combat move load/unload requires a hostile or neutral unload in the path"
-            ),
+            Self::HostileUnloadRequired => write!(f, "combat move load/unload requires a hostile or neutral unload in the path"),
             Self::LoadFromNonFriendlyLand { territory } => {
                 write!(f, "cannot load from non-friendly land `{territory}`")
             }
             Self::UnloadToFriendlyInCombat { territory } => {
-                write!(
-                    f,
-                    "cannot unload to friendly land `{territory}` during combat move"
-                )
+                write!(f, "cannot unload to friendly land `{territory}` during combat move")
             }
             Self::UnloadToHostileInNoncombat { territory } => {
-                write!(
-                    f,
-                    "cannot unload to hostile land `{territory}` during noncombat move"
-                )
+                write!(f, "cannot unload to hostile land `{territory}` during noncombat move")
             }
             Self::InvalidCargoComposition => write!(f, "cargo does not match carrier profile"),
             Self::UnitAlreadyMoved { unit } => {
@@ -257,31 +178,19 @@ impl std::error::Error for LoadError {}
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MobilizationError {
     NoMobilizeStructure(TerritoryId),
-    ExceedsMobilizeCapacity {
-        territory: TerritoryId,
-        count: u16,
-        cap: u16,
-    },
+    ExceedsMobilizeCapacity { territory: TerritoryId, count: u16, cap: u16 },
     PurchaseMismatch,
     StructurePurchaseMismatch,
-    InvalidStructurePlacement {
-        territory: TerritoryId,
-        reason: String,
-    },
+    InvalidStructurePlacement { territory: TerritoryId, reason: String },
     UnownedPlacement(TerritoryId),
-    DomainMismatch {
-        unit: Unit,
-        territory: Territory,
-    },
+    DomainMismatch { unit: Unit, territory: Territory },
     UnitCountOverflow,
 }
 
 impl MobilizationError {
     pub(crate) fn from_placement(err: NextPhaseError) -> Self {
         match err {
-            NextPhaseError::DomainMismatch { unit, territory } => {
-                Self::DomainMismatch { unit, territory }
-            }
+            NextPhaseError::DomainMismatch { unit, territory } => Self::DomainMismatch { unit, territory },
             NextPhaseError::UnownedPlacement(territory) => Self::UnownedPlacement(territory),
             other => panic!("unexpected placement error: {other:?}"),
         }
@@ -289,9 +198,7 @@ impl MobilizationError {
 
     pub(crate) fn from_structure_placement(err: NextPhaseError) -> Self {
         match err {
-            NextPhaseError::InvalidStructurePlacement { territory, reason } => {
-                Self::InvalidStructurePlacement { territory, reason }
-            }
+            NextPhaseError::InvalidStructurePlacement { territory, reason } => Self::InvalidStructurePlacement { territory, reason },
             other => panic!("unexpected structure placement error: {other:?}"),
         }
     }
@@ -300,33 +207,17 @@ impl MobilizationError {
 impl fmt::Display for MobilizationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoMobilizeStructure(territory) => write!(
-                f,
-                "territory `{territory}` has no industrial complex for mobilization"
-            ),
-            Self::ExceedsMobilizeCapacity {
-                territory,
-                count,
-                cap,
-            } => write!(
-                f,
-                "mobilization in `{territory}` places {count} units but cap is {cap}"
-            ),
+            Self::NoMobilizeStructure(territory) => write!(f, "territory `{territory}` has no industrial complex for mobilization"),
+            Self::ExceedsMobilizeCapacity { territory, count, cap } => write!(f, "mobilization in `{territory}` places {count} units but cap is {cap}"),
             Self::PurchaseMismatch => {
                 write!(f, "placements do not match pending purchases")
             }
-            Self::StructurePurchaseMismatch => write!(
-                f,
-                "structure placements do not match pending structure purchases"
-            ),
+            Self::StructurePurchaseMismatch => write!(f, "structure placements do not match pending structure purchases"),
             Self::InvalidStructurePlacement { territory, reason } => {
                 write!(f, "invalid structure placement in `{territory}`: {reason}")
             }
             Self::UnownedPlacement(territory) => {
-                write!(
-                    f,
-                    "cannot place on unowned or foreign territory `{territory}`"
-                )
+                write!(f, "cannot place on unowned or foreign territory `{territory}`")
             }
             Self::DomainMismatch { unit, territory } => write!(
                 f,
@@ -375,24 +266,13 @@ impl PurchaseError {
 impl fmt::Display for PurchaseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::CostOverflow { unit, count } => write!(
-                f,
-                "cost overflow for unit `{0}`: {count}. Total cost for units is too high",
-                unit.name
-            ),
+            Self::CostOverflow { unit, count } => write!(f, "cost overflow for unit `{0}`: {count}. Total cost for units is too high", unit.name),
             Self::InsufficientIpc { need, have } => {
                 write!(f, "insufficient IPC: need {need}, have {have}")
             }
             Self::ForeignPlacement => write!(f, "stacks must belong to the active power"),
             Self::NonEmptyCargo => write!(f, "carrier stacks must have empty cargo"),
-            Self::InvalidStructureRepair {
-                territory,
-                structure,
-                reason,
-            } => write!(
-                f,
-                "invalid structure repair for `{structure}` in `{territory}`: {reason}"
-            ),
+            Self::InvalidStructureRepair { territory, structure, reason } => write!(f, "invalid structure repair for `{structure}` in `{territory}`: {reason}"),
             Self::UnitCountOverflow => write!(f, "unit stack count overflow"),
         }
     }
@@ -457,17 +337,7 @@ impl From<MovementError> for NextPhaseError {
     fn from(err: MovementError) -> Self {
         match err {
             MovementError::Load(e) => Self::LoadError(e),
-            MovementError::InsufficientUnits {
-                territory,
-                unit,
-                need,
-                have,
-            } => Self::InsufficientUnits {
-                territory,
-                unit,
-                need,
-                have,
-            },
+            MovementError::InsufficientUnits { territory, unit, need, have } => Self::InsufficientUnits { territory, unit, need, have },
             other => Self::MovementError(other),
         }
     }
@@ -499,11 +369,7 @@ impl fmt::Display for NextPhaseError {
             }
             Self::UnknownUnit(id) => write!(f, "unknown unit type `{id}`"),
             Self::CostOverflow { unit, count } => {
-                write!(
-                    f,
-                    "cost overflow for unit `{0}`: {count}. Total cost for units is too high",
-                    unit.name
-                )
+                write!(f, "cost overflow for unit `{0}`: {count}. Total cost for units is too high", unit.name)
             }
             Self::UnknownTerritory(id) => write!(f, "unknown territory `{id}`"),
             Self::DomainMismatch { unit, territory } => write!(
@@ -519,15 +385,7 @@ impl fmt::Display for NextPhaseError {
                 write!(f, "invalid structure placement in `{territory}`: {reason}")
             }
             Self::UnknownStructure(id) => write!(f, "unknown structure `{id}`"),
-            Self::InsufficientUnits {
-                territory,
-                unit,
-                need,
-                have,
-            } => write!(
-                f,
-                "insufficient `{unit}` in `{territory}`: need {need}, have {have}"
-            ),
+            Self::InsufficientUnits { territory, unit, need, have } => write!(f, "insufficient `{unit}` in `{territory}`: need {need}, have {have}"),
             Self::MovementError(err) => err.fmt(f),
             Self::LoadError(err) => err.fmt(f),
             Self::Mobilization(err) => err.fmt(f),
@@ -536,21 +394,14 @@ impl fmt::Display for NextPhaseError {
             Self::NotContested(territory) => {
                 write!(f, "territory `{territory}` is not a pending battle")
             }
-            Self::AmphibiousMustResolveFirst { territory, kind } => write!(
-                f,
-                "cannot resolve {kind:?} battle in `{territory}` while amphibious assaults remain"
-            ),
-            Self::SbrMustResolveFirst { territory, kind } => write!(
-                f,
-                "cannot resolve {kind:?} battle in `{territory}` while strategic bombing raids remain"
-            ),
+            Self::AmphibiousMustResolveFirst { territory, kind } => {
+                write!(f, "cannot resolve {kind:?} battle in `{territory}` while amphibious assaults remain")
+            }
+            Self::SbrMustResolveFirst { territory, kind } => write!(f, "cannot resolve {kind:?} battle in `{territory}` while strategic bombing raids remain"),
             Self::UnknownPower(id) => write!(f, "unknown power `{id}`"),
             Self::NoActiveBattle => write!(f, "no active battle"),
             Self::BadCasualties => write!(f, "invalid casualty selection"),
-            Self::TransportBeforeWarship => write!(
-                f,
-                "transports must be taken as casualties after all other warships"
-            ),
+            Self::TransportBeforeWarship => write!(f, "transports must be taken as casualties after all other warships"),
             Self::InvalidSubmerge => write!(f, "invalid submerge selection"),
             Self::InvalidRetreat(territory) => {
                 write!(f, "invalid retreat destination `{territory}`")
@@ -566,15 +417,9 @@ pub(crate) fn resolve_catalog_err(err: crate::domain::ruleset::ValidateError) ->
     match err {
         crate::domain::ruleset::ValidateError::UnknownPower(id) => NextPhaseError::UnknownPower(id),
         crate::domain::ruleset::ValidateError::UnknownUnit(id) => NextPhaseError::UnknownUnit(id),
-        crate::domain::ruleset::ValidateError::UnknownTerritory(id) => {
-            NextPhaseError::UnknownTerritory(id)
-        }
-        crate::domain::ruleset::ValidateError::UnknownStructure(id) => {
-            NextPhaseError::UnknownStructure(id)
-        }
-        crate::domain::ruleset::ValidateError::InvalidStructureRepairKey(key) => {
-            NextPhaseError::InvalidWire(format!("invalid structure repair key `{key}`"))
-        }
+        crate::domain::ruleset::ValidateError::UnknownTerritory(id) => NextPhaseError::UnknownTerritory(id),
+        crate::domain::ruleset::ValidateError::UnknownStructure(id) => NextPhaseError::UnknownStructure(id),
+        crate::domain::ruleset::ValidateError::InvalidStructureRepairKey(key) => NextPhaseError::InvalidWire(format!("invalid structure repair key `{key}`")),
         other => unreachable!("unexpected catalog lookup error: {other}"),
     }
 }

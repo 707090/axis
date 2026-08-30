@@ -23,13 +23,7 @@ const COPY_ORD_HASH_ENUMS: &[&str] = &[
     "MoveActionUnloadKind",
 ];
 
-const EQ_UNTAGGED_ENUMS: &[&str] = &[
-    "Territory",
-    "UnitAbility",
-    "CargoUnitFilter",
-    "StructureAbility",
-    "MoveAction",
-];
+const EQ_UNTAGGED_ENUMS: &[&str] = &["Territory", "UnitAbility", "CargoUnitFilter", "StructureAbility", "MoveAction"];
 
 const EQ_STRUCTS: &[&str] = &[
     "Unit",
@@ -62,12 +56,10 @@ const PARTIAL_EQ_ONLY_STRUCTS: &[&str] = &["BoardGeometry"];
 const COPY_EQ_STRUCTS: &[&str] = &["CombatStats"];
 
 pub fn patch_catalog_traits(types_path: &Path) {
-    let source = fs::read_to_string(types_path)
-        .unwrap_or_else(|err| panic!("read {}: {err}", types_path.display()));
+    let source = fs::read_to_string(types_path).unwrap_or_else(|err| panic!("read {}: {err}", types_path.display()));
     let patched = apply_patch(&source);
     if patched != source {
-        fs::write(types_path, patched)
-            .unwrap_or_else(|err| panic!("write {}: {err}", types_path.display()));
+        fs::write(types_path, patched).unwrap_or_else(|err| panic!("write {}: {err}", types_path.display()));
     }
 }
 
@@ -94,8 +86,7 @@ fn apply_patch(source: &str) -> String {
         } else if let Some(name) = type_name(line, "pub struct ") {
             if EQ_STRUCTS.contains(&name) {
                 if let Some(derive_idx) = find_derive_index(&lines, i) {
-                    lines[derive_idx] =
-                        augment_struct_derive(&lines[derive_idx], COPY_EQ_STRUCTS.contains(&name));
+                    lines[derive_idx] = augment_struct_derive(&lines[derive_idx], COPY_EQ_STRUCTS.contains(&name));
                 }
             } else if PARTIAL_EQ_ONLY_STRUCTS.contains(&name) {
                 if let Some(derive_idx) = find_derive_index(&lines, i) {
@@ -109,9 +100,7 @@ fn apply_patch(source: &str) -> String {
 }
 
 fn find_derive_index(lines: &[String], type_index: usize) -> Option<usize> {
-    (0..type_index)
-        .rev()
-        .find(|&idx| lines[idx].starts_with("#[derive("))
+    (0..type_index).rev().find(|&idx| lines[idx].starts_with("#[derive("))
 }
 
 fn augment_enum_derive(line: &str) -> String {
@@ -128,20 +117,14 @@ fn augment_eq_enum_derive(line: &str) -> String {
     if !line.starts_with("#[derive(") || line.contains(" PartialEq,") {
         return line.to_string();
     }
-    line.replace(
-        "#[derive(Debug, Clone,",
-        "#[derive(Debug, Clone, PartialEq, Eq,",
-    )
+    line.replace("#[derive(Debug, Clone,", "#[derive(Debug, Clone, PartialEq, Eq,")
 }
 
 fn augment_partial_eq_struct_derive(line: &str) -> String {
     if !line.starts_with("#[derive(") || line.contains(" PartialEq,") {
         return line.to_string();
     }
-    line.replace(
-        "#[derive(Debug, Clone,",
-        "#[derive(Debug, Clone, PartialEq,",
-    )
+    line.replace("#[derive(Debug, Clone,", "#[derive(Debug, Clone, PartialEq,")
 }
 
 fn augment_struct_derive(line: &str, copy: bool) -> String {
@@ -149,15 +132,9 @@ fn augment_struct_derive(line: &str, copy: bool) -> String {
         return line.to_string();
     }
     if copy {
-        return line.replace(
-            "#[derive(Debug, Clone,",
-            "#[derive(Debug, Clone, Copy, PartialEq, Eq,",
-        );
+        return line.replace("#[derive(Debug, Clone,", "#[derive(Debug, Clone, Copy, PartialEq, Eq,");
     }
-    line.replace(
-        "#[derive(Debug, Clone,",
-        "#[derive(Debug, Clone, PartialEq, Eq,",
-    )
+    line.replace("#[derive(Debug, Clone,", "#[derive(Debug, Clone, PartialEq, Eq,")
 }
 
 #[cfg(test)]

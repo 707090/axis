@@ -21,10 +21,7 @@ mod openapi_uint16_patch;
 fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
-    let openapi_dir = manifest_dir
-        .parent()
-        .expect("server crate is nested under repo root")
-        .join("openapi");
+    let openapi_dir = manifest_dir.parent().expect("server crate is nested under repo root").join("openapi");
     let config_path = openapi_dir.join("openapi-to-rust.toml");
     let root_spec_path = openapi_dir.join("openapi.yaml");
 
@@ -32,19 +29,14 @@ fn main() {
     // Do not watch `openapi/` itself — that includes `node_modules/`.
     println!("cargo:rerun-if-changed={}", config_path.display());
     println!("cargo:rerun-if-changed={}", root_spec_path.display());
-    println!(
-        "cargo:rerun-if-changed={}",
-        openapi_dir.join("schemas").display()
-    );
+    println!("cargo:rerun-if-changed={}", openapi_dir.join("schemas").display());
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=build/openapi_catalog_traits_patch.rs");
     println!("cargo:rerun-if-changed=build/openapi_uint16_patch.rs");
 
     let bundled_path = bundle_openapi(&openapi_dir, &root_spec_path, &out_dir);
 
-    let mut config = ConfigFile::load(&config_path)
-        .unwrap_or_else(|err| panic!("failed to load {}: {err}", config_path.display()))
-        .into_generator_config();
+    let mut config = ConfigFile::load(&config_path).unwrap_or_else(|err| panic!("failed to load {}: {err}", config_path.display())).into_generator_config();
 
     let gen_dir = out_dir.join("openapi_gen");
     config.output_dir = gen_dir.clone();
@@ -52,25 +44,15 @@ fn main() {
     config.enable_async_client = false;
     config.enable_sse_client = false;
 
-    let source = load_spec(&bundled_path.to_string_lossy())
-        .unwrap_or_else(|err| panic!("failed to read {}: {err}", bundled_path.display()));
-    let spec_value = parse_spec(&source, &bundled_path.to_string_lossy())
-        .unwrap_or_else(|err| panic!("failed to parse OpenAPI spec: {err}"));
+    let source = load_spec(&bundled_path.to_string_lossy()).unwrap_or_else(|err| panic!("failed to read {}: {err}", bundled_path.display()));
+    let spec_value = parse_spec(&source, &bundled_path.to_string_lossy()).unwrap_or_else(|err| panic!("failed to parse OpenAPI spec: {err}"));
 
-    let mut analyzer = SchemaAnalyzer::new(spec_value)
-        .unwrap_or_else(|err| panic!("OpenAPI analyzer init failed: {err}"));
-    let mut analysis = analyzer
-        .analyze()
-        .unwrap_or_else(|err| panic!("OpenAPI analysis failed: {err}"));
+    let mut analyzer = SchemaAnalyzer::new(spec_value).unwrap_or_else(|err| panic!("OpenAPI analyzer init failed: {err}"));
+    let mut analysis = analyzer.analyze().unwrap_or_else(|err| panic!("OpenAPI analysis failed: {err}"));
 
-    let generator =
-        CodeGenerator::new(config).with_source_provenance(root_spec_path.display().to_string());
-    let result = generator
-        .generate_all(&mut analysis)
-        .unwrap_or_else(|err| panic!("OpenAPI code generation failed: {err}"));
-    generator
-        .write_files(&result)
-        .unwrap_or_else(|err| panic!("failed to write generated OpenAPI code: {err}"));
+    let generator = CodeGenerator::new(config).with_source_provenance(root_spec_path.display().to_string());
+    let result = generator.generate_all(&mut analysis).unwrap_or_else(|err| panic!("OpenAPI code generation failed: {err}"));
+    generator.write_files(&result).unwrap_or_else(|err| panic!("failed to write generated OpenAPI code: {err}"));
 
     let types_rs = gen_dir.join("types.rs");
     // REMOVE when openapi-to-rust maps format: uint16 → u16 natively.
@@ -97,10 +79,7 @@ fn bundle_openapi(openapi_dir: &Path, root_spec: &Path, out_dir: &Path) -> PathB
         .current_dir(openapi_dir)
         .args([
             "bundle",
-            root_spec
-                .file_name()
-                .and_then(|s| s.to_str())
-                .expect("openapi root filename"),
+            root_spec.file_name().and_then(|s| s.to_str()).expect("openapi root filename"),
             "--output",
             &bundled.to_string_lossy(),
         ])
@@ -108,10 +87,7 @@ fn bundle_openapi(openapi_dir: &Path, root_spec: &Path, out_dir: &Path) -> PathB
         .unwrap_or_else(|err| panic!("failed to start Redocly CLI ({}): {err}", redocly.display()));
 
     if !status.success() {
-        panic!(
-            "Redocly bundle failed with status {status} (cwd {})",
-            openapi_dir.display()
-        );
+        panic!("Redocly bundle failed with status {status} (cwd {})", openapi_dir.display());
     }
     if !bundled.is_file() {
         panic!("Redocly bundle did not write {}", bundled.display());
@@ -124,9 +100,7 @@ fn bundle_openapi(openapi_dir: &Path, root_spec: &Path, out_dir: &Path) -> PathB
 /// `#[path]` attributes.
 fn write_include_shim(out_dir: &Path, gen_dir: &Path) {
     let mut entries: Vec<(String, PathBuf)> = Vec::new();
-    for entry in fs::read_dir(gen_dir)
-        .unwrap_or_else(|err| panic!("failed to read generated dir {}: {err}", gen_dir.display()))
-    {
+    for entry in fs::read_dir(gen_dir).unwrap_or_else(|err| panic!("failed to read generated dir {}: {err}", gen_dir.display())) {
         let entry = entry.unwrap();
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -148,13 +122,8 @@ fn write_include_shim(out_dir: &Path, gen_dir: &Path) {
 
     let mut shim = String::from("// Auto-generated OpenAPI module shim (do not edit).\n\n");
     for (name, path) in &entries {
-        let abs = path
-            .canonicalize()
-            .unwrap_or_else(|err| panic!("canonicalize {}: {err}", path.display()));
-        shim.push_str(&format!(
-            "#[path = \"{}\"]\npub mod {name};\n",
-            abs.display()
-        ));
+        let abs = path.canonicalize().unwrap_or_else(|err| panic!("canonicalize {}: {err}", path.display()));
+        shim.push_str(&format!("#[path = \"{}\"]\npub mod {name};\n", abs.display()));
     }
     for (name, _) in &entries {
         if name != "sse" {
@@ -163,16 +132,12 @@ fn write_include_shim(out_dir: &Path, gen_dir: &Path) {
     }
 
     let shim_path = out_dir.join("openapi_gen_shim.rs");
-    fs::write(&shim_path, shim)
-        .unwrap_or_else(|err| panic!("failed to write {}: {err}", shim_path.display()));
+    fs::write(&shim_path, shim).unwrap_or_else(|err| panic!("failed to write {}: {err}", shim_path.display()));
 }
 
 fn emit_required_deps_hint(gen_dir: &Path) {
     let deps = gen_dir.join("REQUIRED_DEPS.toml");
     if deps.is_file() {
-        println!(
-            "cargo:warning=OpenAPI REQUIRED_DEPS.toml written to {}",
-            deps.display()
-        );
+        println!("cargo:warning=OpenAPI REQUIRED_DEPS.toml written to {}", deps.display());
     }
 }

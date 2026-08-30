@@ -5,19 +5,15 @@ use std::collections::BTreeMap;
 
 use crate::action::BattleKind;
 use crate::domain::api::convert::{
-    phase_action_attacker_press, phase_action_attacker_retreat, phase_action_combat_move,
-    phase_action_mobilization, phase_action_noncombat_move, phase_action_purchase,
-    phase_action_resolve_combat, phase_action_select_aaa_casualties,
-    phase_action_select_attacker_submerge, phase_action_select_defender_casualties,
-    phase_action_select_defender_submerge, purchases_from_units, unit_stacks_from_wire,
-    unit_stacks_single, wire_stack_new,
+    phase_action_attacker_press, phase_action_attacker_retreat, phase_action_combat_move, phase_action_mobilization, phase_action_noncombat_move,
+    phase_action_purchase, phase_action_resolve_combat, phase_action_select_aaa_casualties, phase_action_select_attacker_submerge,
+    phase_action_select_defender_casualties, phase_action_select_defender_submerge, purchases_from_units, unit_stacks_from_wire, unit_stacks_single,
+    wire_stack_new,
 };
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::TerritoryId;
 
-pub use crate::domain::api::convert::{
-    wire_stack_aircraft, wire_stack_carrier, wire_stack_new as wire_stack,
-};
+pub use crate::domain::api::convert::{wire_stack_aircraft, wire_stack_carrier, wire_stack_new as wire_stack};
 
 pub fn purchase(orders: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
     phase_action_purchase(purchases_from_units(orders))
@@ -27,9 +23,7 @@ pub fn purchase_orders(orders: openapi_gen::Purchases) -> openapi_gen::PhaseActi
     phase_action_purchase(orders)
 }
 
-pub fn purchase_stacks(
-    stacks: impl IntoIterator<Item = openapi_gen::UnitStack>,
-) -> openapi_gen::PhaseAction {
+pub fn purchase_stacks(stacks: impl IntoIterator<Item = openapi_gen::UnitStack>) -> openapi_gen::PhaseAction {
     purchase(unit_stacks_from_wire(stacks))
 }
 
@@ -41,10 +35,7 @@ pub fn combat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseActio
     phase_action_combat_move(moves, Vec::new())
 }
 
-pub fn combat_move_with_sbr(
-    moves: Vec<openapi_gen::UnitMove>,
-    strategic_bombing_moves: Vec<openapi_gen::UnitMove>,
-) -> openapi_gen::PhaseAction {
+pub fn combat_move_with_sbr(moves: Vec<openapi_gen::UnitMove>, strategic_bombing_moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
     phase_action_combat_move(moves, strategic_bombing_moves)
 }
 
@@ -56,10 +47,7 @@ pub fn resolve_combat(territory: impl Into<TerritoryId>) -> openapi_gen::PhaseAc
     phase_action_resolve_combat(territory.into(), BattleKind::Regular)
 }
 
-pub fn resolve_combat_kind(
-    territory: impl Into<TerritoryId>,
-    kind: BattleKind,
-) -> openapi_gen::PhaseAction {
+pub fn resolve_combat_kind(territory: impl Into<TerritoryId>, kind: BattleKind) -> openapi_gen::PhaseAction {
     phase_action_resolve_combat(territory.into(), kind)
 }
 
@@ -75,11 +63,7 @@ pub fn select_attacker_submerge(stacks: openapi_gen::UnitStacks) -> openapi_gen:
     phase_action_select_attacker_submerge(stacks)
 }
 
-pub fn select_attacker_submerge_stack(
-    power: u16,
-    unit: u16,
-    count: u16,
-) -> openapi_gen::PhaseAction {
+pub fn select_attacker_submerge_stack(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
     select_attacker_submerge(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
@@ -87,11 +71,7 @@ pub fn select_defender_submerge(stacks: openapi_gen::UnitStacks) -> openapi_gen:
     phase_action_select_defender_submerge(stacks)
 }
 
-pub fn select_defender_submerge_stack(
-    power: u16,
-    unit: u16,
-    count: u16,
-) -> openapi_gen::PhaseAction {
+pub fn select_defender_submerge_stack(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
     select_defender_submerge(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
@@ -107,16 +87,11 @@ pub fn press(casualties: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
     phase_action_attacker_press(casualties)
 }
 
-pub fn retreat(
-    casualties: openapi_gen::UnitStacks,
-    territory: impl Into<TerritoryId>,
-) -> openapi_gen::PhaseAction {
+pub fn retreat(casualties: openapi_gen::UnitStacks, territory: impl Into<TerritoryId>) -> openapi_gen::PhaseAction {
     phase_action_attacker_retreat(casualties, territory.into())
 }
 
-pub fn mobilization(
-    placements: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
-) -> openapi_gen::PhaseAction {
+pub fn mobilization(placements: BTreeMap<TerritoryId, openapi_gen::UnitStacks>) -> openapi_gen::PhaseAction {
     phase_action_mobilization(placements, BTreeMap::new())
 }
 
@@ -143,8 +118,8 @@ pub fn empty_mobilization() -> openapi_gen::PhaseAction {
 pub fn industrial_complex() -> openapi_gen::Structure {
     use crate::domain::api::openapi_gen::Structure;
     use crate::domain::api::openapi_gen::{
-        StructureAbility, StructureAbilityBombingTarget, StructureAbilityBombingTargetAbility,
-        StructureAbilityMobilize, StructureAbilityMobilizeAbility, StructureCap,
+        StructureAbility, StructureAbilityBombingTarget, StructureAbilityBombingTargetAbility, StructureAbilityMobilize, StructureAbilityMobilizeAbility,
+        StructureCap,
     };
 
     Structure::new(

@@ -55,12 +55,8 @@ impl<'a> PhaseAction<'a> {
             Self::SelectAaaCasualties(_) => TurnPhase::CombatAaaCasualties,
             Self::SelectAttackerSubmerge(_) => TurnPhase::CombatAttackerSubmerge,
             Self::SelectDefenderSubmerge(_) => TurnPhase::CombatDefenderSubmerge,
-            Self::SelectDefenderFirstStrikeCasualties(_) => {
-                TurnPhase::CombatDefenderFirstStrikeCasualties
-            }
-            Self::SelectAttackerFirstStrikeCasualties(_) => {
-                TurnPhase::CombatAttackerFirstStrikeCasualties
-            }
+            Self::SelectDefenderFirstStrikeCasualties(_) => TurnPhase::CombatDefenderFirstStrikeCasualties,
+            Self::SelectAttackerFirstStrikeCasualties(_) => TurnPhase::CombatAttackerFirstStrikeCasualties,
             Self::SelectDefenderCasualties(_) => TurnPhase::CombatDefenderCasualties,
             Self::AttackerCombatDecision { .. } => TurnPhase::CombatAttackerDecision,
             Self::NoncombatMove(_) => TurnPhase::NoncombatMove,

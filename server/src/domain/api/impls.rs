@@ -1,10 +1,9 @@
 //! Extension impls for OpenAPI-generated catalog wire types.
 
 use super::openapi_gen::{
-    Alliance, CargoLayout, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory,
-    Structure, StructureAbility, Territory, TerritoryKind, TerritoryLand, TerritorySea,
-    TerritoryTrait, Unit, UnitAbility, UnitAbilityBombard, UnitAbilityBombardAbility,
-    UnitAbilityCargo, UnitAbilityCargoAbility, UnitAbilityTag, UnitDomain,
+    Alliance, CargoLayout, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory, Structure, StructureAbility, Territory, TerritoryKind,
+    TerritoryLand, TerritorySea, TerritoryTrait, Unit, UnitAbility, UnitAbilityBombard, UnitAbilityBombardAbility, UnitAbilityCargo, UnitAbilityCargoAbility,
+    UnitAbilityTag, UnitDomain,
 };
 use crate::domain::catalog::{PowerId, UnitDef};
 
@@ -19,11 +18,7 @@ impl Alliance {
 }
 
 impl Power {
-    pub fn new(
-        name: impl Into<String>,
-        alliance: impl Into<crate::domain::api::openapi_gen::AllianceId>,
-        starting_ipc: u16,
-    ) -> Self {
+    pub fn new(name: impl Into<String>, alliance: impl Into<crate::domain::api::openapi_gen::AllianceId>, starting_ipc: u16) -> Self {
         Self {
             name: name.into(),
             alliance: alliance.into(),
@@ -37,11 +32,7 @@ impl Power {
 // ---------------------------------------------------------------------------
 
 impl Territory {
-    pub fn land(
-        name: impl Into<String>,
-        ipc_value: u16,
-        original_owner: impl Into<crate::domain::api::openapi_gen::PowerId>,
-    ) -> Self {
+    pub fn land(name: impl Into<String>, ipc_value: u16, original_owner: impl Into<crate::domain::api::openapi_gen::PowerId>) -> Self {
         Self::TerritoryLand(TerritoryLand {
             land: LandTerritory {
                 name: name.into(),
@@ -94,11 +85,7 @@ impl Territory {
 // ---------------------------------------------------------------------------
 
 impl Structure {
-    pub fn new(
-        name: impl Into<String>,
-        cost: u16,
-        abilities: impl IntoIterator<Item = StructureAbility>,
-    ) -> Self {
+    pub fn new(name: impl Into<String>, cost: u16, abilities: impl IntoIterator<Item = StructureAbility>) -> Self {
         Self {
             name: name.into(),
             cost,
@@ -204,9 +191,7 @@ impl UnitAbility {
         match (self, query) {
             (Self::UnitAbilityTag(ability), Self::UnitAbilityTag(query)) => ability == query,
             (Self::UnitAbilityCargo(ability), Self::UnitAbilityCargo(query)) => ability == query,
-            (Self::UnitAbilityBombard(ability), Self::UnitAbilityBombard(query)) => {
-                ability == query
-            }
+            (Self::UnitAbilityBombard(ability), Self::UnitAbilityBombard(query)) => ability == query,
             _ => false,
         }
     }
@@ -222,9 +207,7 @@ mod tests {
             slots: vec![CargoSlot {
                 min: 0,
                 max: 2,
-                filter: crate::domain::api::openapi_gen::CargoUnitFilter::CargoUnitFilterInclude(
-                    CargoUnitFilterInclude { include: vec![4] },
-                ),
+                filter: crate::domain::api::openapi_gen::CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![4] }),
             }],
         }])
     }
@@ -252,9 +235,7 @@ mod tests {
             slots: vec![CargoSlot {
                 min: 0,
                 max: 1,
-                filter: crate::domain::api::openapi_gen::CargoUnitFilter::CargoUnitFilterInclude(
-                    CargoUnitFilterInclude { include: vec![4] },
-                ),
+                filter: crate::domain::api::openapi_gen::CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![4] },),
             }],
         }])));
         assert!(!ability.matches(&UnitAbilityTag::FirstStrike.into()));

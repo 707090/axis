@@ -22,21 +22,11 @@ impl<'a> Purchases<'a> {
 
     pub fn total_cost(&self) -> Result<u16, crate::action::error::NextPhaseError> {
         let units = self.units.iter().try_fold(0u16, |acc, stack| {
-            acc.checked_add(stack.total_cost()?)
-                .ok_or(crate::action::error::NextPhaseError::UnitCountOverflow)
+            acc.checked_add(stack.total_cost()?).ok_or(crate::action::error::NextPhaseError::UnitCountOverflow)
         })?;
-        let structures = self
-            .structures
-            .total_cost()
-            .map_err(|_| crate::action::error::NextPhaseError::UnitCountOverflow)?;
-        let repairs = self
-            .repairs
-            .total_cost()
-            .map_err(|_| crate::action::error::NextPhaseError::UnitCountOverflow)?;
-        units
-            .checked_add(structures)
-            .and_then(|sum| sum.checked_add(repairs))
-            .ok_or(crate::action::error::NextPhaseError::UnitCountOverflow)
+        let structures = self.structures.total_cost().map_err(|_| crate::action::error::NextPhaseError::UnitCountOverflow)?;
+        let repairs = self.repairs.total_cost().map_err(|_| crate::action::error::NextPhaseError::UnitCountOverflow)?;
+        units.checked_add(structures).and_then(|sum| sum.checked_add(repairs)).ok_or(crate::action::error::NextPhaseError::UnitCountOverflow)
     }
 }
 
@@ -77,20 +67,11 @@ impl<'a> StructureOrders<'a> {
 
     pub fn total_cost(&self) -> Result<u16, PurchaseCostError> {
         self.inner.iter().try_fold(0u16, |acc, order| {
-            order
-                .structure
-                .cost
-                .checked_mul(order.count)
-                .and_then(|cost| acc.checked_add(cost))
-                .ok_or(PurchaseCostError::Overflow)
+            order.structure.cost.checked_mul(order.count).and_then(|cost| acc.checked_add(cost)).ok_or(PurchaseCostError::Overflow)
         })
     }
 
-    pub fn take(
-        &mut self,
-        structure: StructureDef<'a>,
-        count: u16,
-    ) -> Result<(), StructureTakeError> {
+    pub fn take(&mut self, structure: StructureDef<'a>, count: u16) -> Result<(), StructureTakeError> {
         if count == 0 {
             return Ok(());
         }
@@ -145,15 +126,11 @@ impl<'a> StructureRepairs<'a> {
         self.inner.is_empty()
     }
 
-    pub fn iter(
-        &self,
-    ) -> impl DoubleEndedIterator<Item = ((TerritoryDef<'a>, StructureDef<'a>), u16)> + '_ {
+    pub fn iter(&self) -> impl DoubleEndedIterator<Item = ((TerritoryDef<'a>, StructureDef<'a>), u16)> + '_ {
         self.inner.iter().map(|(key, repair)| (*key, *repair))
     }
 
     pub fn total_cost(&self) -> Result<u16, PurchaseCostError> {
-        self.inner.values().try_fold(0u16, |acc, repair| {
-            acc.checked_add(*repair).ok_or(PurchaseCostError::Overflow)
-        })
+        self.inner.values().try_fold(0u16, |acc, repair| acc.checked_add(*repair).ok_or(PurchaseCostError::Overflow))
     }
 }

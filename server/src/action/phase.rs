@@ -2,9 +2,7 @@ use crate::domain::catalog::TerritoryId;
 
 use super::error::NextPhaseError;
 
-#[derive(
-    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TurnPhase {
     Purchase,
     CombatMove,
@@ -21,18 +19,14 @@ pub enum TurnPhase {
     Mobilization,
 }
 
-#[derive(
-    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
 pub enum BattleKind {
     Amphibious,
     StrategicBombing,
     Regular,
 }
 
-#[derive(
-    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
 pub struct PendingBattle {
     pub territory: TerritoryId,
     pub kind: BattleKind,
@@ -48,13 +42,8 @@ impl PendingBattle {
 }
 
 /// Strategic bombing raids, then amphibious assaults, then regular battles.
-pub fn check_battle_order(
-    pending: &[PendingBattle],
-    chosen: &PendingBattle,
-) -> Result<(), NextPhaseError> {
-    let sbr_pending = pending
-        .iter()
-        .any(|b| b.kind == BattleKind::StrategicBombing);
+pub fn check_battle_order(pending: &[PendingBattle], chosen: &PendingBattle) -> Result<(), NextPhaseError> {
+    let sbr_pending = pending.iter().any(|b| b.kind == BattleKind::StrategicBombing);
     if sbr_pending && chosen.kind != BattleKind::StrategicBombing {
         return Err(NextPhaseError::SbrMustResolveFirst {
             territory: chosen.territory,
@@ -104,10 +93,7 @@ mod tests {
 
     #[test]
     fn amphibious_must_resolve_before_regular_when_no_sbr_pending() {
-        let pending = vec![
-            PendingBattle::new(1u16, BattleKind::Amphibious),
-            PendingBattle::new(2u16, BattleKind::Regular),
-        ];
+        let pending = vec![PendingBattle::new(1u16, BattleKind::Amphibious), PendingBattle::new(2u16, BattleKind::Regular)];
         assert!(check_battle_order(&pending, &pending[0]).is_ok());
         assert_eq!(
             check_battle_order(&pending, &pending[1]).unwrap_err(),

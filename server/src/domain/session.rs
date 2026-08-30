@@ -55,11 +55,7 @@ impl<'a> Session<'a> {
     }
 
     /// Rebuild a session by replaying OpenAPI wire history from a fresh ruleset setup.
-    pub fn replay(
-        catalogs: &'a Catalogs,
-        ruleset: &'a Ruleset,
-        history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
-    ) -> Result<Self, NextPhaseError> {
+    pub fn replay(catalogs: &'a Catalogs, ruleset: &'a Ruleset, history: impl IntoIterator<Item = openapi_gen::PhaseAction>) -> Result<Self, NextPhaseError> {
         Self::replay_with_seed(catalogs, ruleset, 0, history)
     }
 
@@ -87,9 +83,7 @@ mod tests {
     use crate::action::TurnPhase;
     use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
     use crate::domain::loaded::LoadedRuleset;
-    use crate::test_support::{
-        empty_combat_move, empty_noncombat_move, mobilization, purchase_stack,
-    };
+    use crate::test_support::{empty_combat_move, empty_noncombat_move, mobilization, purchase_stack};
     use std::collections::BTreeMap;
 
     const RED: u16 = 0;
@@ -138,12 +132,7 @@ mod tests {
         );
         assert!(session.history.is_empty());
         assert_eq!(session.state.phase, TurnPhase::Purchase);
-        assert_eq!(
-            session
-                .state
-                .ipc_of(loaded.catalogs.power_at(PowerId::new(RED))),
-            20
-        );
+        assert_eq!(session.state.ipc_of(loaded.catalogs.power_at(PowerId::new(RED))), 20);
     }
 
     #[test]
@@ -154,8 +143,7 @@ mod tests {
             live.play_wire(action).unwrap();
         }
 
-        let rebuilt =
-            Session::replay(&loaded.catalogs, &loaded.ruleset, live.history.clone()).unwrap();
+        let rebuilt = Session::replay(&loaded.catalogs, &loaded.ruleset, live.history.clone()).unwrap();
         assert_eq!(rebuilt.state, live.state);
         assert_eq!(rebuilt.history.len(), live.history.len());
     }

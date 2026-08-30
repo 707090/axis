@@ -7,12 +7,7 @@ use crate::random::roll_hits;
 pub const BOMBING_DAMAGE_HIT_THRESHOLD: u16 = 2;
 
 pub fn raiding_bomber_count(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> u16 {
-    stacks
-        .iter()
-        .filter(|s| s.power.id == attacker.id)
-        .filter(|s| with_ability(UnitAbilityTag::StrategicBomber)(s))
-        .map(|s| s.count)
-        .sum()
+    stacks.iter().filter(|s| s.power.id == attacker.id).filter(|s| with_ability(UnitAbilityTag::StrategicBomber)(s)).map(|s| s.count).sum()
 }
 
 pub fn facility_aaa_can_fire(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> bool {
@@ -26,11 +21,7 @@ pub fn roll_facility_aaa(stacks: &[UnitStack<'_>], seed: &mut u64, attacker: Pow
     roll_hits(seed, bombers, 1)
 }
 
-pub fn roll_bombing_damage(
-    stacks: &[UnitStack<'_>],
-    seed: &mut u64,
-    attacker: PowerDef<'_>,
-) -> u16 {
+pub fn roll_bombing_damage(stacks: &[UnitStack<'_>], seed: &mut u64, attacker: PowerDef<'_>) -> u16 {
     let mut hits = 0u16;
     for stack in stacks.iter().filter(|s| s.power.id == attacker.id) {
         if !with_ability(UnitAbilityTag::StrategicBomber)(stack) {
@@ -45,10 +36,7 @@ pub fn roll_bombing_damage(
 pub fn facility_aaa_hits_to_combat_hits(hits: u16) -> super::combat::CombatHits {
     let mut combat_hits = super::combat::CombatHits::default();
     if hits > 0 {
-        *combat_hits
-            .by_constraint
-            .entry(HitConstraint::Air)
-            .or_insert(0) += hits;
+        *combat_hits.by_constraint.entry(HitConstraint::Air).or_insert(0) += hits;
     }
     combat_hits
 }
@@ -57,9 +45,7 @@ pub fn facility_aaa_hits_to_combat_hits(hits: u16) -> super::combat::CombatHits 
 mod tests {
     use super::*;
     use crate::domain::api::convert::wire_stack_new;
-    use crate::domain::api::openapi_gen::{
-        Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbilityTag, UnitDomain,
-    };
+    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::{PowerId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::stack::{AbilityState, UnitStack};
@@ -95,10 +81,7 @@ mod tests {
                 HitConstraint::Air,
                 [UnitAbilityTag::StrategicBomber.into()],
             )],
-            vec![
-                Territory::land("Home A", 3, RED),
-                Territory::land("Home B", 2, BLUE),
-            ],
+            vec![Territory::land("Home A", 3, RED), Territory::land("Home B", 2, BLUE)],
             vec![industrial_complex()],
             vec![(HOME_A, HOME_B)],
             vec![(HOME_A, wire_stack_new(RED, BOMBER, 1))],

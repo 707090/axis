@@ -12,15 +12,8 @@ use crate::domain::state::GameState;
 /// Ally-controlled land where the active power may land.
 ///
 /// TODO(docs/backlog/game-history-for-logic.md): require control since turn start.
-pub fn is_ally_land_landing_zone(
-    state: &GameState<'_>,
-    power: PowerDef<'_>,
-    territory: TerritoryDef<'_>,
-) -> bool {
-    territory.kind == TerritoryKind::Land
-        && state
-            .owner(territory.id)
-            .is_some_and(|owner| owner.alliance == power.alliance)
+pub fn is_ally_land_landing_zone(state: &GameState<'_>, power: PowerDef<'_>, territory: TerritoryDef<'_>) -> bool {
+    territory.kind == TerritoryKind::Land && state.owner(territory.id).is_some_and(|owner| owner.alliance == power.alliance)
 }
 
 /// Friendly carrier in a sea zone with capacity for `unit`.
@@ -48,11 +41,7 @@ pub fn is_acc_landing_zone(
         if !cargo_accepts_unit(profile, unit.id) {
             return false;
         }
-        let cargo = stack
-            .abilities
-            .cargo
-            .as_ref()
-            .map_or_else(UnitStacks::new, |cargo| cargo.clone());
+        let cargo = stack.abilities.cargo.as_ref().map_or_else(UnitStacks::new, |cargo| cargo.clone());
         cargo_has_capacity_for_unit(profile, &cargo, unit.id, count)
     })
 }
@@ -65,8 +54,7 @@ fn is_air_landing_zone(
     count: u16,
     optimistic_sea_battles: bool,
 ) -> bool {
-    is_ally_land_landing_zone(state, power, territory)
-        || is_acc_landing_zone(state, power, unit, territory, count, optimistic_sea_battles)
+    is_ally_land_landing_zone(state, power, territory) || is_acc_landing_zone(state, power, unit, territory, count, optimistic_sea_battles)
 }
 
 pub fn landing_reachable_from(
@@ -120,11 +108,7 @@ pub fn check_air_combat_landing_reachable(
     board: &BoardTopology,
     unit_move: &UnitMove<'_>,
 ) -> Result<(), MovementError> {
-    let fuel = unit_move
-        .stack
-        .abilities
-        .fuel
-        .expect("air combat landing check requires fuel");
+    let fuel = unit_move.stack.abilities.fuel.expect("air combat landing check requires fuel");
     let hops = unit_move.hops();
     let remaining = fuel - hops;
     if !unit_move.traveled() {
@@ -135,9 +119,7 @@ pub fn check_air_combat_landing_reachable(
     let unit = unit_move.stack.unit;
     let count = unit_move.stack.count;
 
-    if landing_reachable_from(
-        state, catalogs, board, power, unit, dest, remaining, count, true,
-    ) {
+    if landing_reachable_from(state, catalogs, board, power, unit, dest, remaining, count, true) {
         Ok(())
     } else {
         Err(MovementError::NoLandingReachable {
@@ -148,10 +130,7 @@ pub fn check_air_combat_landing_reachable(
     }
 }
 
-pub fn check_air_noncombat_destination(
-    state: &GameState<'_>,
-    unit_move: &UnitMove<'_>,
-) -> Result<(), MovementError> {
+pub fn check_air_noncombat_destination(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     if !unit_move.traveled() {
         return Err(MovementError::InvalidPath);
     }

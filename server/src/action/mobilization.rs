@@ -4,10 +4,7 @@ use crate::domain::catalog::TerritoryDef;
 use crate::domain::purchases::{Purchases, StructureTakeError};
 use crate::domain::stack::PlacedUnitStacks;
 use crate::domain::state::GameState;
-use crate::domain::structure::{
-    PlacedStructures, StructurePlacement, has_mobilize_ability, mobilize_capacity,
-    validate_new_ic_placement,
-};
+use crate::domain::structure::{PlacedStructures, StructurePlacement, has_mobilize_ability, mobilize_capacity, validate_new_ic_placement};
 
 use super::error::MobilizationError;
 
@@ -18,10 +15,7 @@ pub struct MobilizationAction<'a> {
 }
 
 impl<'a> MobilizationAction<'a> {
-    pub fn new(
-        placements: impl Into<PlacedUnitStacks<'a>>,
-        structure_placements: BTreeMap<TerritoryDef<'a>, StructurePlacement<'a>>,
-    ) -> Self {
+    pub fn new(placements: impl Into<PlacedUnitStacks<'a>>, structure_placements: BTreeMap<TerritoryDef<'a>, StructurePlacement<'a>>) -> Self {
         Self {
             placements: placements.into(),
             structure_placements,
@@ -29,10 +23,7 @@ impl<'a> MobilizationAction<'a> {
     }
 }
 
-fn plan_unit_placements<'a>(
-    state: &GameState<'a>,
-    action: &MobilizationAction<'a>,
-) -> Result<PlacedUnitStacks<'a>, MobilizationError> {
+fn plan_unit_placements<'a>(state: &GameState<'a>, action: &MobilizationAction<'a>) -> Result<PlacedUnitStacks<'a>, MobilizationError> {
     if state.pending_purchases.units.is_empty() && action.placements.is_empty() {
         return Ok(PlacedUnitStacks::new());
     }
@@ -53,14 +44,9 @@ fn plan_unit_placements<'a>(
         // TODO(docs/backlog/game-history-for-logic.md): require IC controlled since turn start
         // TODO(docs/backlog/structure-sea-zone-mobilization.md): adjacent sea zones
 
-        let unit_count = stacks.iter().try_fold(0u16, |acc, stack| {
-            acc.checked_add(stack.count)
-                .ok_or(MobilizationError::UnitCountOverflow)
-        })?;
+        let unit_count = stacks.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.count).ok_or(MobilizationError::UnitCountOverflow))?;
         let count = units_per_territory.entry(territory).or_insert(0);
-        *count = count
-            .checked_add(unit_count)
-            .ok_or(MobilizationError::UnitCountOverflow)?;
+        *count = count.checked_add(unit_count).ok_or(MobilizationError::UnitCountOverflow)?;
     }
 
     // Aggregate unit count per territory must fit within IC production cap.
@@ -84,12 +70,8 @@ fn plan_unit_placements<'a>(
     for (territory, stacks) in action.placements.iter() {
         let owner = state.owner(territory.id);
         for stack in stacks.iter() {
-            let taken = remaining
-                .take(stack)
-                .map_err(|_| MobilizationError::PurchaseMismatch)?;
-            planned
-                .place(territory, owner, taken)
-                .map_err(MobilizationError::from_placement)?;
+            let taken = remaining.take(stack).map_err(|_| MobilizationError::PurchaseMismatch)?;
+            planned.place(territory, owner, taken).map_err(MobilizationError::from_placement)?;
         }
     }
     // Every pending unit purchase must be placed exactly once.
@@ -99,10 +81,7 @@ fn plan_unit_placements<'a>(
     Ok(planned)
 }
 
-fn plan_structure_placements<'a>(
-    state: &GameState<'a>,
-    action: &MobilizationAction<'a>,
-) -> Result<PlacedStructures<'a>, MobilizationError> {
+fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAction<'a>) -> Result<PlacedStructures<'a>, MobilizationError> {
     if state.pending_purchases.structures.is_empty() && action.structure_placements.is_empty() {
         return Ok(PlacedStructures::new());
     }
@@ -111,16 +90,9 @@ fn plan_structure_placements<'a>(
     let mut remaining = state.pending_purchases.structures.clone();
     let mut planned = PlacedStructures::new();
     for (territory, placement) in action.structure_placements.iter() {
-        remaining
-            .take(placement.structure, 1)
-            .map_err(|StructureTakeError| MobilizationError::StructurePurchaseMismatch)?;
-        validate_new_ic_placement(
-            &state.structures,
-            state.owner(territory.id),
-            *territory,
-            state.current_power(),
-        )
-        .map_err(MobilizationError::from_structure_placement)?;
+        remaining.take(placement.structure, 1).map_err(|StructureTakeError| MobilizationError::StructurePurchaseMismatch)?;
+        validate_new_ic_placement(&state.structures, state.owner(territory.id), *territory, state.current_power())
+            .map_err(MobilizationError::from_structure_placement)?;
         if state.structures.get(territory.id).is_some() || planned.get(territory.id).is_some() {
             return Err(MobilizationError::InvalidStructurePlacement {
                 territory: territory.id,
@@ -160,10 +132,7 @@ fn plan_structure_placements<'a>(
 /// - the structure exists in pending structure purchases (exact match, no leftovers)
 /// - the territory is eligible for a new IC (land, IPC, control, no existing IC)
 /// - at most one new structure per territory in this action
-pub fn apply<'a>(
-    state: &mut GameState<'a>,
-    action: MobilizationAction<'a>,
-) -> Result<(), MobilizationError> {
+pub fn apply<'a>(state: &mut GameState<'a>, action: MobilizationAction<'a>) -> Result<(), MobilizationError> {
     // Plan without mutating the board: resolve purchases into scratch placements.
     let unit_placements = plan_unit_placements(state, &action)?;
     let structure_placements = plan_structure_placements(state, &action)?;
@@ -171,9 +140,7 @@ pub fn apply<'a>(
     // Commit planned stacks and structures onto the live board.
     for (territory, stacks) in unit_placements {
         for stack in stacks {
-            state
-                .add_stack(territory, stack)
-                .map_err(MobilizationError::from_placement)?;
+            state.add_stack(territory, stack).map_err(MobilizationError::from_placement)?;
         }
     }
     for (territory, placement) in structure_placements.iter() {

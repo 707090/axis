@@ -8,12 +8,6 @@ fn is_surface_warship(unit: UnitDef<'_>) -> bool {
     unit.domain == UnitDomain::Sea && !unit.has_ability(UnitAbilityTag::Submersible)
 }
 
-pub(crate) fn has_hostile_surface_warships(
-    state: &GameState<'_>,
-    territory_id: TerritoryId,
-    power: PowerDef<'_>,
-) -> bool {
-    state
-        .stacks_in_side(territory_id, BattleSide::Defender, power)
-        .any(|stack| is_surface_warship(stack.unit))
+pub(crate) fn has_hostile_surface_warships(state: &GameState<'_>, territory_id: TerritoryId, power: PowerDef<'_>) -> bool {
+    state.stacks_in_side(territory_id, BattleSide::Defender, power).any(|stack| is_surface_warship(stack.unit))
 }

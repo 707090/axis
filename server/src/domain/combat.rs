@@ -71,73 +71,33 @@ impl BattleSide {
         }
     }
 
-    pub fn stacks_for_side<'a, 'b>(
-        self,
-        stacks: &'a [UnitStack<'b>],
-        attacker: PowerDef<'a>,
-    ) -> impl Iterator<Item = &'a UnitStack<'b>> + 'a {
+    pub fn stacks_for_side<'a, 'b>(self, stacks: &'a [UnitStack<'b>], attacker: PowerDef<'a>) -> impl Iterator<Item = &'a UnitStack<'b>> + 'a {
         stacks.iter().filter(move |s| self.includes(s, attacker))
     }
 }
 
 /// Eligible submersible stacks for `side` (empty when the enemy has ASW).
-pub fn eligible_submerge<'a>(
-    stacks: &[UnitStack<'a>],
-    attacker: PowerDef<'a>,
-    side: BattleSide,
-) -> UnitStacks<'a> {
-    if side
-        .enemy()
-        .stacks_for_side(stacks, attacker)
-        .any(|s| with_ability(UnitAbilityTag::AntiSubmarine)(s))
-    {
+pub fn eligible_submerge<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide) -> UnitStacks<'a> {
+    if side.enemy().stacks_for_side(stacks, attacker).any(|s| with_ability(UnitAbilityTag::AntiSubmarine)(s)) {
         return UnitStacks::new();
     }
-    UnitStacks::from_vec(
-        side.stacks_for_side(stacks, attacker)
-            .filter(|s| with_ability(UnitAbilityTag::Submersible)(s))
-            .cloned()
-            .collect(),
-    )
+    UnitStacks::from_vec(side.stacks_for_side(stacks, attacker).filter(|s| with_ability(UnitAbilityTag::Submersible)(s)).cloned().collect())
 }
 
 /// True when defending AAA can fire: before round-1 combat, AAA present, and attacking air present.
 pub fn aaa_can_fire<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, round: u16) -> bool {
     round == 1
-        && stacks
-            .iter()
-            .filter(|s| not_in_alliance_with(attacker)(s))
-            .filter(|s| with_ability(UnitAbilityTag::AntiAircraft)(s))
-            .next()
-            .is_some()
-        && stacks
-            .iter()
-            .filter(|s| from_power(attacker)(s))
-            .filter(|s| s.unit.domain == UnitDomain::Air)
-            .next()
-            .is_some()
+        && stacks.iter().filter(|s| not_in_alliance_with(attacker)(s)).filter(|s| with_ability(UnitAbilityTag::AntiAircraft)(s)).next().is_some()
+        && stacks.iter().filter(|s| from_power(attacker)(s)).filter(|s| s.unit.domain == UnitDomain::Air).next().is_some()
 }
 
 /// AAA opening fire: each gun rolls up to 3 dice, total dice capped by attacking air.
 ///
 /// Hits are recorded as defender hits (against the attacker) and must be assigned to air units.
-pub fn roll_aaa<'a>(
-    stacks: &[UnitStack<'a>],
-    seed: &mut u64,
-    attacker: PowerDef<'a>,
-) -> CombatHits {
-    let attacking_aircraft: u16 = stacks
-        .iter()
-        .filter(|s| from_power(attacker)(s))
-        .filter(|s| s.unit.domain == UnitDomain::Air)
-        .map(|s| s.count)
-        .sum();
-    let defending_aaa_units: u16 = stacks
-        .iter()
-        .filter(|s| not_in_alliance_with(attacker)(s))
-        .filter(|s| with_ability(UnitAbilityTag::AntiAircraft)(s))
-        .map(|s| s.count)
-        .sum();
+pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDef<'a>) -> CombatHits {
+    let attacking_aircraft: u16 = stacks.iter().filter(|s| from_power(attacker)(s)).filter(|s| s.unit.domain == UnitDomain::Air).map(|s| s.count).sum();
+    let defending_aaa_units: u16 =
+        stacks.iter().filter(|s| not_in_alliance_with(attacker)(s)).filter(|s| with_ability(UnitAbilityTag::AntiAircraft)(s)).map(|s| s.count).sum();
     let mut hits = CombatHits::default();
 
     let max_dice = attacking_aircraft.min(defending_aaa_units * 3);
@@ -152,13 +112,7 @@ fn add_hits(hits: &mut CombatHits, constraint: HitConstraint, count: u16) {
     *hits.by_constraint.entry(constraint).or_insert(0) += count;
 }
 
-pub fn roll_side<'a>(
-    stacks: &[UnitStack<'a>],
-    seed: &mut u64,
-    attacker: PowerDef<'a>,
-    side: BattleSide,
-    firer_side_has_asw: bool,
-) -> CombatHits {
+pub fn roll_side<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDef<'a>, side: BattleSide, firer_side_has_asw: bool) -> CombatHits {
     let mut hits = CombatHits::default();
 
     for stack in side.stacks_for_side(stacks, attacker) {
@@ -179,24 +133,14 @@ pub fn roll_side<'a>(
 }
 
 fn expand_defender_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<UnitDef<'a>> {
-    casualties
-        .iter()
-        .flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize))
-        .collect()
+    casualties.iter().flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize)).collect()
 }
 
 fn expand_attacker_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<UnitDef<'a>> {
-    casualties
-        .iter()
-        .flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize))
-        .collect()
+    casualties.iter().flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize)).collect()
 }
 
-pub(crate) fn eligible_casualties<'a>(
-    stacks: &[UnitStack<'a>],
-    attacker: PowerDef<'a>,
-    side: BattleSide,
-) -> UnitStacks<'a> {
+pub(crate) fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide) -> UnitStacks<'a> {
     UnitStacks::from_vec(side.stacks_for_side(stacks, attacker).cloned().collect())
 }
 
@@ -212,18 +156,13 @@ pub fn validate_defender_casualties<'a>(
         return Err(NextPhaseError::BadCasualties);
     }
 
-    let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Defender)
-        .iter()
-        .cloned()
-        .collect();
+    let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Defender).iter().cloned().collect();
     let mut eligible = UnitStacks::from_vec(eligible_stacks.clone());
     for stack in casualties {
         if from_power(attacker)(stack) || stack.power.alliance == attacker.alliance {
             return Err(NextPhaseError::BadCasualties);
         }
-        eligible
-            .take_unit(stack)
-            .map_err(|_| NextPhaseError::BadCasualties)?;
+        eligible.take_unit(stack).map_err(|_| NextPhaseError::BadCasualties)?;
     }
 
     assign_hits_to_defender_slots(hits, &slots)
@@ -240,15 +179,10 @@ pub fn validate_attacker_casualties<'a>(
         return Err(NextPhaseError::BadCasualties);
     }
 
-    let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Attacker)
-        .iter()
-        .cloned()
-        .collect();
+    let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Attacker).iter().cloned().collect();
     let mut eligible = UnitStacks::from_vec(eligible_stacks.clone());
     for stack in casualties {
-        eligible
-            .take_unit(stack)
-            .map_err(|_| NextPhaseError::BadCasualties)?;
+        eligible.take_unit(stack).map_err(|_| NextPhaseError::BadCasualties)?;
     }
 
     assign_hits_to_attacker_slots(hits, &slots)
@@ -262,10 +196,7 @@ fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
     }
 }
 
-fn assign_hits_to_defender_slots(
-    hits: &CombatHits,
-    slots: &[UnitDef<'_>],
-) -> Result<(), NextPhaseError> {
+fn assign_hits_to_defender_slots(hits: &CombatHits, slots: &[UnitDef<'_>]) -> Result<(), NextPhaseError> {
     let mut remaining_hits: Vec<HitConstraint> = Vec::new();
     for (&constraint, &count) in &hits.by_constraint {
         for _ in 0..count {
@@ -276,9 +207,7 @@ fn assign_hits_to_defender_slots(
 
     let mut remaining_slots: Vec<UnitDef<'_>> = slots.to_vec();
     for constraint in remaining_hits {
-        let idx = remaining_slots
-            .iter()
-            .position(|&unit| constraint.can_hit(unit));
+        let idx = remaining_slots.iter().position(|&unit| constraint.can_hit(unit));
         match idx {
             Some(i) => {
                 remaining_slots.swap_remove(i);
@@ -289,10 +218,7 @@ fn assign_hits_to_defender_slots(
     Ok(())
 }
 
-fn assign_hits_to_attacker_slots(
-    hits: &CombatHits,
-    slots: &[UnitDef<'_>],
-) -> Result<(), NextPhaseError> {
+fn assign_hits_to_attacker_slots(hits: &CombatHits, slots: &[UnitDef<'_>]) -> Result<(), NextPhaseError> {
     let mut remaining_hits: Vec<HitConstraint> = Vec::new();
     for (&constraint, &count) in &hits.by_constraint {
         for _ in 0..count {
@@ -303,9 +229,7 @@ fn assign_hits_to_attacker_slots(
 
     let mut remaining_slots: Vec<UnitDef<'_>> = slots.to_vec();
     for constraint in remaining_hits {
-        let idx = remaining_slots
-            .iter()
-            .position(|&unit| constraint.can_hit(unit));
+        let idx = remaining_slots.iter().position(|&unit| constraint.can_hit(unit));
         match idx {
             Some(i) => {
                 remaining_slots.swap_remove(i);
@@ -320,12 +244,8 @@ fn assign_hits_to_attacker_slots(
 mod tests {
     use super::*;
     use crate::action::casualties::{validate_attacker, validate_defender};
-    use crate::domain::api::openapi_gen::{
-        Alliance, CombatStats, Power, Territory, Unit, UnitAbility, UnitAbilityTag,
-    };
-    use crate::domain::api::openapi_gen::{
-        CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude,
-    };
+    use crate::domain::api::openapi_gen::{Alliance, CombatStats, Power, Territory, Unit, UnitAbility, UnitAbilityTag};
+    use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
     use crate::domain::catalog::{PowerId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
 
@@ -351,9 +271,7 @@ mod tests {
                     slots: vec![CargoSlot {
                         min: 0,
                         max: 2,
-                        filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude {
-                            include: vec![0],
-                        }),
+                        filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![0] }),
                     }],
                 }]),
             ],
@@ -380,22 +298,14 @@ mod tests {
                 slots: vec![CargoSlot {
                     min: 0,
                     max: 2,
-                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude {
-                        include: vec![2],
-                    }),
+                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![2] }),
                 }],
             }])],
         )
     }
 
     fn fighter_unit() -> Unit {
-        Unit::new(
-            "Fighter",
-            UnitDomain::Air,
-            CombatStats::new(3, 4, 4, 10),
-            HitConstraint::NonSubmersible,
-            [],
-        )
+        Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::NonSubmersible, [])
     }
 
     fn sea_battle_loaded() -> LoadedRuleset {
@@ -413,13 +323,7 @@ mod tests {
         .expect("sea battle ruleset")
     }
 
-    fn mixed_sea_stacks(
-        loaded: &LoadedRuleset,
-        red_destroyers: u16,
-        red_transports: u16,
-        blue_destroyers: u16,
-        blue_transports: u16,
-    ) -> Vec<UnitStack<'_>> {
+    fn mixed_sea_stacks(loaded: &LoadedRuleset, red_destroyers: u16, red_transports: u16, blue_destroyers: u16, blue_transports: u16) -> Vec<UnitStack<'_>> {
         let catalogs = &loaded.catalogs;
         let red = catalogs.power_at(PowerId::new(RED));
         let blue = catalogs.power_at(PowerId::new(BLUE));
@@ -461,18 +365,8 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("naval catalog");
-        assert!(
-            loaded
-                .catalogs
-                .unit_at(UnitId::new(NAV_TRANSPORT))
-                .has_ability(UnitAbilityTag::LastCasualty)
-        );
-        assert!(
-            !loaded
-                .catalogs
-                .unit_at(UnitId::new(NAV_CARRIER))
-                .has_ability(UnitAbilityTag::LastCasualty)
-        );
+        assert!(loaded.catalogs.unit_at(UnitId::new(NAV_TRANSPORT)).has_ability(UnitAbilityTag::LastCasualty));
+        assert!(!loaded.catalogs.unit_at(UnitId::new(NAV_CARRIER)).has_ability(UnitAbilityTag::LastCasualty));
     }
 
     #[test]
@@ -511,10 +405,7 @@ mod tests {
         let blue = catalogs.power_at(PowerId::new(BLUE));
         let destroyer = loaded.catalogs.unit_at(UnitId::new(DESTROYER));
         let transport = loaded.catalogs.unit_at(UnitId::new(TRANSPORT));
-        let casualties = vec![
-            UnitStack::new(blue, destroyer, 1),
-            UnitStack::new(blue, transport, 1),
-        ];
+        let casualties = vec![UnitStack::new(blue, destroyer, 1), UnitStack::new(blue, transport, 1)];
 
         validate_defender(&stacks, attacker, &hits_any(2), &casualties).unwrap();
     }
@@ -528,10 +419,7 @@ mod tests {
         let blue = catalogs.power_at(PowerId::new(BLUE));
         let destroyer = loaded.catalogs.unit_at(UnitId::new(DESTROYER));
         let transport = loaded.catalogs.unit_at(UnitId::new(TRANSPORT));
-        let casualties = vec![
-            UnitStack::new(blue, destroyer, 1),
-            UnitStack::new(blue, transport, 1),
-        ];
+        let casualties = vec![UnitStack::new(blue, destroyer, 1), UnitStack::new(blue, transport, 1)];
 
         let err = validate_defender(&stacks, attacker, &hits_any(2), &casualties).unwrap_err();
         assert_eq!(err, NextPhaseError::TransportBeforeWarship);

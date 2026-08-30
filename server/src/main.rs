@@ -22,15 +22,7 @@ fn main() {
         catalogs.powers.len(),
         catalogs.units.len()
     );
-    println!(
-        "Powers: {}",
-        catalogs
-            .powers
-            .iter()
-            .map(|p| p.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
+    println!("Powers: {}", catalogs.powers.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(", "));
 
     let mut session = Session::new(catalogs, ruleset);
     println!(
@@ -42,15 +34,9 @@ fn main() {
 
     // Demo turn uses unit/territory ids from the loaded catalog (Infantry=0, Russia capital).
     const INFANTRY: u16 = 0;
-    let russia = catalogs
-        .iter_territories()
-        .find(|t| t.name == "Russia")
-        .map(|t| t.id)
-        .expect("Russia territory");
+    let russia = catalogs.iter_territories().find(|t| t.name == "Russia").map(|t| t.id).expect("Russia territory");
 
-    session
-        .play_wire(purchase_stack(0u16, INFANTRY, 2))
-        .expect("purchase");
+    session.play_wire(purchase_stack(0u16, INFANTRY, 2)).expect("purchase");
     println!(
         "After purchase: phase={:?} IPC={} pending={:?} history={}",
         session.state.phase,
@@ -61,16 +47,12 @@ fn main() {
 
     session.play_wire(empty_combat_move()).expect("combat move");
 
-    session
-        .play_wire(empty_noncombat_move())
-        .expect("noncombat move");
+    session.play_wire(empty_noncombat_move()).expect("noncombat move");
 
     session
         .play_wire(mobilization(BTreeMap::from([(
             TerritoryId::new(russia.get()),
-            unit_stacks_single(axis::domain::api::convert::wire_stack_new(
-                0u16, INFANTRY, 2,
-            )),
+            unit_stacks_single(axis::domain::api::convert::wire_stack_new(0u16, INFANTRY, 2)),
         )])))
         .expect("mobilization");
 

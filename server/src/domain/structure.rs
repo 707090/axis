@@ -55,12 +55,7 @@ impl fmt::Display for StructureRepairReason {
 }
 
 pub fn has_bombing_target(placement: StructurePlacement<'_>) -> bool {
-    placement.structure.abilities.iter().any(|ability| {
-        matches!(
-            ability,
-            openapi_gen::StructureAbility::StructureAbilityBombingTarget(_)
-        )
-    })
+    placement.structure.abilities.iter().any(|ability| matches!(ability, openapi_gen::StructureAbility::StructureAbilityBombingTarget(_)))
 }
 
 /// Maximum accumulated damage a bombing target structure may hold.
@@ -98,12 +93,7 @@ fn bombing_target_max_damage(structure: StructureDef<'_>) -> BombingTargetMaxDam
 }
 
 pub fn has_mobilize_ability(structure: StructureDef<'_>) -> bool {
-    structure.abilities.iter().any(|ability| {
-        matches!(
-            ability,
-            openapi_gen::StructureAbility::StructureAbilityMobilize(_)
-        )
-    })
+    structure.abilities.iter().any(|ability| matches!(ability, openapi_gen::StructureAbility::StructureAbilityMobilize(_)))
 }
 
 pub fn mobilize_capacity(placement: StructurePlacement<'_>, territory_ipc: u16) -> u16 {
@@ -113,14 +103,10 @@ pub fn mobilize_capacity(placement: StructurePlacement<'_>, territory_ipc: u16) 
         .abilities
         .iter()
         .find_map(|ability| match ability {
-            openapi_gen::StructureAbility::StructureAbilityMobilize(mobilize) => {
-                Some(match mobilize.cap {
-                    openapi_gen::StructureCap::TerritoryIpc => territory_ipc,
-                    openapi_gen::StructureCap::DoubleTerritoryIpc => {
-                        territory_ipc.saturating_mul(2)
-                    }
-                })
-            }
+            openapi_gen::StructureAbility::StructureAbilityMobilize(mobilize) => Some(match mobilize.cap {
+                openapi_gen::StructureCap::TerritoryIpc => territory_ipc,
+                openapi_gen::StructureCap::DoubleTerritoryIpc => territory_ipc.saturating_mul(2),
+            }),
             _ => None,
         })
         .unwrap_or(0);
@@ -142,17 +128,13 @@ pub fn validate_new_ic_placement<'a>(
     if territory.ipc_value < 1 {
         return Err(NextPhaseError::InvalidStructurePlacement {
             territory: territory.id,
-            reason: StructurePlacementReason::InsufficientIpc
-                .as_str()
-                .to_string(),
+            reason: StructurePlacementReason::InsufficientIpc.as_str().to_string(),
         });
     }
     if structures.get(territory.id).is_some() {
         return Err(NextPhaseError::InvalidStructurePlacement {
             territory: territory.id,
-            reason: StructurePlacementReason::AlreadyHasStructure
-                .as_str()
-                .to_string(),
+            reason: StructurePlacementReason::AlreadyHasStructure.as_str().to_string(),
         });
     }
     match control_owner {
@@ -189,20 +171,13 @@ impl<'a> PlacedStructures<'a> {
         self.0.get_mut(&territory)
     }
 
-    pub fn iter(
-        &self,
-    ) -> impl DoubleEndedIterator<Item = (TerritoryDef<'a>, StructurePlacement<'a>)> + '_ {
-        self.0
-            .iter()
-            .map(|(territory, placement)| (*territory, *placement))
+    pub fn iter(&self) -> impl DoubleEndedIterator<Item = (TerritoryDef<'a>, StructurePlacement<'a>)> + '_ {
+        self.0.iter().map(|(territory, placement)| (*territory, *placement))
     }
 }
 
 impl Catalogs {
-    pub fn resolve_structure_placement<'b>(
-        &'b self,
-        placement: &openapi_gen::StructurePlacement,
-    ) -> Result<StructurePlacement<'b>, ValidateError> {
+    pub fn resolve_structure_placement<'b>(&'b self, placement: &openapi_gen::StructurePlacement) -> Result<StructurePlacement<'b>, ValidateError> {
         Ok(StructurePlacement {
             structure: self.structure(StructureId::new(placement.structure))?,
             damage: placement.damage,
@@ -222,36 +197,22 @@ impl Catalogs {
         Ok(placed)
     }
 
-    pub fn structure_placement_to_wire(
-        &self,
-        placement: &StructurePlacement<'_>,
-    ) -> openapi_gen::StructurePlacement {
+    pub fn structure_placement_to_wire(&self, placement: &StructurePlacement<'_>) -> openapi_gen::StructurePlacement {
         openapi_gen::StructurePlacement {
             structure: placement.structure.id.get(),
             damage: placement.damage,
         }
     }
 
-    pub fn placed_structures_to_wire(
-        &self,
-        placed: &PlacedStructures<'_>,
-    ) -> openapi_gen::GameStateStructures {
+    pub fn placed_structures_to_wire(&self, placed: &PlacedStructures<'_>) -> openapi_gen::GameStateStructures {
         let mut additional_properties = BTreeMap::new();
         for (territory, placement) in placed.iter() {
-            additional_properties.insert(
-                territory.id.get().to_string(),
-                self.structure_placement_to_wire(&placement),
-            );
+            additional_properties.insert(territory.id.get().to_string(), self.structure_placement_to_wire(&placement));
         }
-        openapi_gen::GameStateStructures {
-            additional_properties,
-        }
+        openapi_gen::GameStateStructures { additional_properties }
     }
 
-    pub fn resolve_structure_orders<'b>(
-        &'b self,
-        orders: &[openapi_gen::StructureOrder],
-    ) -> Result<StructureOrders<'b>, ValidateError> {
+    pub fn resolve_structure_orders<'b>(&'b self, orders: &[openapi_gen::StructureOrder]) -> Result<StructureOrders<'b>, ValidateError> {
         let mut resolved = Vec::with_capacity(orders.len());
         for order in orders {
             resolved.push(StructureOrder {
@@ -262,10 +223,7 @@ impl Catalogs {
         Ok(StructureOrders::from_vec(resolved))
     }
 
-    pub fn resolve_structure_repairs<'b>(
-        &'b self,
-        repairs: &openapi_gen::StructureRepairs,
-    ) -> Result<StructureRepairs<'b>, ValidateError> {
+    pub fn resolve_structure_repairs<'b>(&'b self, repairs: &openapi_gen::StructureRepairs) -> Result<StructureRepairs<'b>, ValidateError> {
         let mut map = BTreeMap::new();
         for (key, repair) in &repairs.additional_properties {
             let (territory_id, structure_id) = parse_structure_repair_key(key)?;
@@ -276,10 +234,7 @@ impl Catalogs {
         Ok(StructureRepairs::from_map(map))
     }
 
-    pub fn resolve_purchases<'b>(
-        &'b self,
-        purchases: &openapi_gen::Purchases,
-    ) -> Result<Purchases<'b>, ValidateError> {
+    pub fn resolve_purchases<'b>(&'b self, purchases: &openapi_gen::Purchases) -> Result<Purchases<'b>, ValidateError> {
         Ok(Purchases {
             units: self.resolve_stacks(purchases.units.as_ref())?,
             structures: self.resolve_structure_orders(&purchases.structures)?,
@@ -287,10 +242,7 @@ impl Catalogs {
         })
     }
 
-    pub fn structure_orders_to_wire(
-        &self,
-        orders: &StructureOrders<'_>,
-    ) -> openapi_gen::StructureOrders {
+    pub fn structure_orders_to_wire(&self, orders: &StructureOrders<'_>) -> openapi_gen::StructureOrders {
         orders
             .iter()
             .map(|order| openapi_gen::StructureOrder {
@@ -300,20 +252,12 @@ impl Catalogs {
             .collect()
     }
 
-    pub fn structure_repairs_to_wire(
-        &self,
-        repairs: &StructureRepairs<'_>,
-    ) -> openapi_gen::StructureRepairs {
+    pub fn structure_repairs_to_wire(&self, repairs: &StructureRepairs<'_>) -> openapi_gen::StructureRepairs {
         let mut additional_properties = BTreeMap::new();
         for ((territory, structure), repair) in repairs.iter() {
-            additional_properties.insert(
-                format!("{}:{}", territory.id.get(), structure.id.get()),
-                repair,
-            );
+            additional_properties.insert(format!("{}:{}", territory.id.get(), structure.id.get()), repair);
         }
-        openapi_gen::StructureRepairs {
-            additional_properties,
-        }
+        openapi_gen::StructureRepairs { additional_properties }
     }
 
     pub fn purchases_to_wire(&self, purchases: &Purchases<'_>) -> openapi_gen::Purchases {
@@ -326,26 +270,16 @@ impl Catalogs {
 }
 
 fn parse_structure_repair_key(key: &str) -> Result<(TerritoryId, StructureId), ValidateError> {
-    let (territory, structure) = key
-        .split_once(':')
-        .ok_or_else(|| ValidateError::InvalidStructureRepairKey(key.to_string()))?;
-    let territory_id = territory
-        .parse::<u16>()
-        .map(TerritoryId::new)
-        .map_err(|_| ValidateError::InvalidStructureRepairKey(key.to_string()))?;
-    let structure_id = structure
-        .parse::<u16>()
-        .map(StructureId::new)
-        .map_err(|_| ValidateError::InvalidStructureRepairKey(key.to_string()))?;
+    let (territory, structure) = key.split_once(':').ok_or_else(|| ValidateError::InvalidStructureRepairKey(key.to_string()))?;
+    let territory_id = territory.parse::<u16>().map(TerritoryId::new).map_err(|_| ValidateError::InvalidStructureRepairKey(key.to_string()))?;
+    let structure_id = structure.parse::<u16>().map(StructureId::new).map_err(|_| ValidateError::InvalidStructureRepairKey(key.to_string()))?;
     Ok((territory_id, structure_id))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::{
-        Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain,
-    };
+    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
     use crate::domain::catalog::{Catalogs, StructureId};
     use crate::test_support::industrial_complex;
 
@@ -354,22 +288,13 @@ mod tests {
         let catalogs = Catalogs::from_parts(
             vec![Alliance::new("A")],
             vec![Power::new("P", 0u16, 20)],
-            vec![Unit::new(
-                "Infantry",
-                UnitDomain::Land,
-                CombatStats::new(1, 2, 1, 3),
-                HitConstraint::Any,
-                [],
-            )],
+            vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
             vec![Territory::land("T", 3, 0u16)],
             vec![industrial_complex()],
         )
         .expect("cap-test catalogs");
         let ic = catalogs.structure_at(StructureId::new(0));
-        let mut placement = StructurePlacement {
-            structure: ic,
-            damage: 0,
-        };
+        let mut placement = StructurePlacement { structure: ic, damage: 0 };
         let cap = bombing_damage_cap(placement, 3);
         assert_eq!(cap, 6);
         apply_bombing_damage(&mut placement, 5, cap);

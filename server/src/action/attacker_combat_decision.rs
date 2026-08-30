@@ -22,10 +22,7 @@ pub fn validate(
     casualties: &[UnitStack<'_>],
     order: AttackOrder<'_>,
 ) -> Result<(), NextPhaseError> {
-    let battle = state
-        .active_battle
-        .as_ref()
-        .ok_or(NextPhaseError::NoActiveBattle)?;
+    let battle = state.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
     let hits = battle.defender_hits.clone();
     casualties::validate_attacker(battle_stacks, state.current_power(), &hits, casualties)?;
 
@@ -74,10 +71,7 @@ pub fn apply<'a>(
 
 /// Bump the battle round and clear hit buckets before the next combat round.
 pub fn begin_next_round(state: &mut GameState<'_>) -> Result<(), NextPhaseError> {
-    let battle = state
-        .active_battle
-        .as_mut()
-        .ok_or(NextPhaseError::NoActiveBattle)?;
+    let battle = state.active_battle.as_mut().ok_or(NextPhaseError::NoActiveBattle)?;
     battle.round = battle.round.saturating_add(1);
     battle.attacker_hits.clear();
     battle.defender_hits.clear();
@@ -85,10 +79,7 @@ pub fn begin_next_round(state: &mut GameState<'_>) -> Result<(), NextPhaseError>
 }
 
 /// Move surface attackers from the active battle map to an adjacent retreat destination.
-pub fn retreat_attackers<'a>(
-    state: &mut GameState<'a>,
-    destination: TerritoryDef<'a>,
-) -> Result<(), NextPhaseError> {
+pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: TerritoryDef<'a>) -> Result<(), NextPhaseError> {
     let mut to_move = UnitStacks::new();
     for stack in state.active_battle_attacker_stacks() {
         to_move.push(stack.clone());
@@ -102,10 +93,7 @@ pub fn retreat_attackers<'a>(
 }
 
 /// Flip land control to the current power; steal capital IPC when applicable.
-pub fn capture_territory<'a>(
-    state: &mut GameState<'a>,
-    territory: TerritoryDef<'a>,
-) -> Result<(), NextPhaseError> {
+pub fn capture_territory<'a>(state: &mut GameState<'a>, territory: TerritoryDef<'a>) -> Result<(), NextPhaseError> {
     if territory.kind != TerritoryKind::Land {
         return Ok(());
     }

@@ -106,12 +106,8 @@ impl LoadedRuleset {
             ruleset: openapi_gen::Ruleset {
                 name: self.ruleset.name.clone(),
                 board: openapi_gen::BoardTopology { edges },
-                unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(
-                    &self.ruleset.unit_setup,
-                ),
-                structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(
-                    &self.ruleset.structure_setup,
-                ),
+                unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(&self.ruleset.unit_setup),
+                structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(&self.ruleset.structure_setup),
                 geometry: self.ruleset.geometry.clone(),
             },
         }
@@ -129,11 +125,7 @@ impl LoadedRuleset {
         if let Err(mut ruleset_errors) = self.ruleset.validate(&self.catalogs) {
             errors.append(&mut ruleset_errors);
         }
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(errors)
-        }
+        if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
     pub fn from_parts<E, A, B, P, T, S, U>(
@@ -156,15 +148,11 @@ impl LoadedRuleset {
         S: IntoIterator<Item = (T, U)>,
         U: Into<StructureId>,
     {
-        let edges: Vec<(TerritoryId, TerritoryId)> = edges
-            .into_iter()
-            .map(|(a, b)| (a.into(), b.into()))
-            .collect();
+        let edges: Vec<(TerritoryId, TerritoryId)> = edges.into_iter().map(|(a, b)| (a.into(), b.into())).collect();
         let mut errors = Vec::new();
         errors.extend(BoardTopology::validate_edges(territories.len(), &edges));
 
-        let catalogs = match Catalogs::from_parts(alliances, powers, units, territories, structures)
-        {
+        let catalogs = match Catalogs::from_parts(alliances, powers, units, territories, structures) {
             Ok(catalogs) => catalogs,
             Err(mut catalog_errors) => {
                 errors.append(&mut catalog_errors);
@@ -175,17 +163,12 @@ impl LoadedRuleset {
         let mut unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks> = BTreeMap::new();
         for (territory, stack) in stacks {
             if crate::domain::api::convert::wire_stack_count(&stack) > 0 {
-                unit_setup
-                    .entry(territory.into())
-                    .or_default()
-                    .push(Box::new(stack));
+                unit_setup.entry(territory.into()).or_default().push(Box::new(stack));
             }
         }
 
-        let structure_setup: BTreeMap<TerritoryId, StructureId> = structure_setup
-            .into_iter()
-            .map(|(territory, structure)| (territory.into(), structure.into()))
-            .collect();
+        let structure_setup: BTreeMap<TerritoryId, StructureId> =
+            structure_setup.into_iter().map(|(territory, structure)| (territory.into(), structure.into())).collect();
 
         let ruleset = Ruleset {
             name: name.into(),
@@ -198,21 +181,13 @@ impl LoadedRuleset {
         if let Err(mut ruleset_errors) = ruleset.validate(&catalogs) {
             errors.append(&mut ruleset_errors);
         }
-        if errors.is_empty() {
-            Ok(Self { catalogs, ruleset })
-        } else {
-            Err(errors)
-        }
+        if errors.is_empty() { Ok(Self { catalogs, ruleset }) } else { Err(errors) }
     }
 
     /// Tiny fictional board for examples and tests — not an official map.
     pub fn example_tiny() -> Self {
-        use crate::domain::api::openapi_gen::{
-            CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude,
-        };
-        use crate::domain::api::openapi_gen::{
-            CombatStats, HitConstraint, TerritoryTrait, UnitAbility, UnitAbilityTag, UnitDomain,
-        };
+        use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
+        use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, TerritoryTrait, UnitAbility, UnitAbilityTag, UnitDomain};
 
         const AXIS: u16 = 0;
         const ALLIES: u16 = 1;
@@ -228,25 +203,10 @@ impl LoadedRuleset {
         Self::from_parts(
             "tiny",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red Empire", AXIS, 20), Power::new("Blue Republic", ALLIES, 18)],
             vec![
-                Power::new("Red Empire", AXIS, 20),
-                Power::new("Blue Republic", ALLIES, 18),
-            ],
-            vec![
-                Unit::new(
-                    "Infantry",
-                    UnitDomain::Land,
-                    CombatStats::new(1, 2, 1, 3),
-                    HitConstraint::Any,
-                    [],
-                ),
-                Unit::new(
-                    "Fighter",
-                    UnitDomain::Air,
-                    CombatStats::new(3, 4, 4, 10),
-                    HitConstraint::NonSubmersible,
-                    [],
-                ),
+                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
+                Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::NonSubmersible, []),
                 Unit::new(
                     "Transport",
                     UnitDomain::Sea,
@@ -261,59 +221,31 @@ impl LoadedRuleset {
                                 CargoSlot {
                                     min: 0,
                                     max: 1,
-                                    filter: CargoUnitFilter::CargoUnitFilterInclude(
-                                        CargoUnitFilterInclude {
-                                            include: vec![INFANTRY],
-                                        },
-                                    ),
+                                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![INFANTRY] }),
                                 },
                                 CargoSlot {
                                     min: 0,
                                     max: 1,
-                                    filter: CargoUnitFilter::CargoUnitFilterInclude(
-                                        CargoUnitFilterInclude {
-                                            include: vec![INFANTRY],
-                                        },
-                                    ),
+                                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![INFANTRY] }),
                                 },
                             ],
                         }]),
                     ],
                 ),
-                Unit::new(
-                    "Destroyer",
-                    UnitDomain::Sea,
-                    CombatStats::new(2, 2, 2, 8),
-                    HitConstraint::Any,
-                    [],
-                ),
+                Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, []),
             ],
             vec![
-                Territory::land("Eastland", 3, RED)
-                    .with_trait(TerritoryTrait::VictoryCity)
-                    .with_trait(TerritoryTrait::Capital),
+                Territory::land("Eastland", 3, RED).with_trait(TerritoryTrait::VictoryCity).with_trait(TerritoryTrait::Capital),
                 Territory::land("Westland", 2, BLUE).with_trait(TerritoryTrait::Capital),
                 Territory::sea("Narrow Sea"),
             ],
             vec![crate::test_support::industrial_complex()],
             vec![(EASTLAND, NARROW_SEA), (WESTLAND, NARROW_SEA)],
             vec![
-                (
-                    EASTLAND,
-                    crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 3),
-                ),
-                (
-                    EASTLAND,
-                    crate::domain::api::convert::wire_stack_aircraft(RED, FIGHTER, 1, 4),
-                ),
-                (
-                    WESTLAND,
-                    crate::domain::api::convert::wire_stack_new(BLUE, INFANTRY, 2),
-                ),
-                (
-                    NARROW_SEA,
-                    crate::domain::api::convert::wire_stack_carrier(BLUE, TRANSPORT, Vec::new()),
-                ),
+                (EASTLAND, crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 3)),
+                (EASTLAND, crate::domain::api::convert::wire_stack_aircraft(RED, FIGHTER, 1, 4)),
+                (WESTLAND, crate::domain::api::convert::wire_stack_new(BLUE, INFANTRY, 2)),
+                (NARROW_SEA, crate::domain::api::convert::wire_stack_carrier(BLUE, TRANSPORT, Vec::new())),
             ],
             vec![(EASTLAND, 0u16)],
         )
@@ -327,17 +259,14 @@ impl LoadedRuleset {
             return Err(errors);
         }
 
-        let unit_setup =
-            match crate::domain::api::convert::parse_ruleset_unit_setup(&file.ruleset.unit_setup) {
-                Ok(setup) => setup,
-                Err(_) => {
-                    errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
-                    return Err(errors);
-                }
-            };
-        let structure_setup = match crate::domain::api::convert::parse_ruleset_structure_setup(
-            &file.ruleset.structure_setup,
-        ) {
+        let unit_setup = match crate::domain::api::convert::parse_ruleset_unit_setup(&file.ruleset.unit_setup) {
+            Ok(setup) => setup,
+            Err(_) => {
+                errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
+                return Err(errors);
+            }
+        };
+        let structure_setup = match crate::domain::api::convert::parse_ruleset_structure_setup(&file.ruleset.structure_setup) {
             Ok(setup) => setup,
             Err(_) => {
                 errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
@@ -382,17 +311,11 @@ impl LoadedRuleset {
     }
 }
 
-fn pairs_from_openapi_edges(
-    edges: &[Vec<openapi_gen::TerritoryId>],
-    errors: &mut Vec<ValidateError>,
-) -> Vec<(TerritoryId, TerritoryId)> {
+fn pairs_from_openapi_edges(edges: &[Vec<openapi_gen::TerritoryId>], errors: &mut Vec<ValidateError>) -> Vec<(TerritoryId, TerritoryId)> {
     let mut out = Vec::new();
     for (index, pair) in edges.iter().enumerate() {
         if pair.len() != 2 {
-            errors.push(ValidateError::EdgeLength {
-                index,
-                len: pair.len(),
-            });
+            errors.push(ValidateError::EdgeLength { index, len: pair.len() });
             continue;
         }
         out.push((TerritoryId::new(pair[0]), TerritoryId::new(pair[1])));
@@ -409,10 +332,7 @@ fn validate_geometry_labels(geometry: &openapi_gen::BoardGeometry) -> Vec<Valida
             if pair.len() == 2 {
                 None
             } else {
-                Some(ValidateError::GeometryLabelLength {
-                    index,
-                    len: pair.len(),
-                })
+                Some(ValidateError::GeometryLabelLength { index, len: pair.len() })
             }
         })
         .collect()

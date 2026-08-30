@@ -23,8 +23,7 @@ impl BoardTopology {
             let b = b.into();
             let ai = a.as_usize();
             let bi = b.as_usize();
-            if ai < territory_count && bi < territory_count && a != b && !adjacency[ai].contains(&b)
-            {
+            if ai < territory_count && bi < territory_count && a != b && !adjacency[ai].contains(&b) {
                 adjacency[ai].push(b);
                 adjacency[bi].push(a);
             }
@@ -41,16 +40,10 @@ impl BoardTopology {
     }
 
     pub fn neighbors(&self, id: TerritoryId) -> &[TerritoryId] {
-        self.adjacency
-            .get(id.as_usize())
-            .map(Vec::as_slice)
-            .unwrap_or_else(|| panic!("unknown territory `{id}` after validation"))
+        self.adjacency.get(id.as_usize()).map(Vec::as_slice).unwrap_or_else(|| panic!("unknown territory `{id}` after validation"))
     }
 
-    pub(crate) fn validate_edges(
-        territory_count: usize,
-        edges: &[(TerritoryId, TerritoryId)],
-    ) -> Vec<ValidateError> {
+    pub(crate) fn validate_edges(territory_count: usize, edges: &[(TerritoryId, TerritoryId)]) -> Vec<ValidateError> {
         let mut errors = Vec::new();
         let mut seen = BTreeSet::new();
         for &(a, b) in edges {

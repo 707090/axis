@@ -8,13 +8,7 @@
 use std::fs;
 use std::path::Path;
 
-const UINT16_ALIASES: &[&str] = &[
-    "TerritoryId",
-    "PowerId",
-    "UnitId",
-    "AllianceId",
-    "StructureId",
-];
+const UINT16_ALIASES: &[&str] = &["TerritoryId", "PowerId", "UnitId", "AllianceId", "StructureId"];
 
 /// Inline / container fields that are `format: uint16` in the OpenAPI spec.
 const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
@@ -31,10 +25,7 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub damage: i64,", "pub damage: u16,"),
     ("pub min: i64,", "pub min: u16,"),
     ("pub max: i64,", "pub max: u16,"),
-    (
-        "std::collections::BTreeMap<String, i64>",
-        "std::collections::BTreeMap<String, u16>",
-    ),
+    ("std::collections::BTreeMap<String, i64>", "std::collections::BTreeMap<String, u16>"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,8 +37,7 @@ pub enum PatchOutcome {
 }
 
 pub fn patch_uint16_fallbacks(types_path: &Path) -> PatchOutcome {
-    let source = fs::read_to_string(types_path)
-        .unwrap_or_else(|err| panic!("read {}: {err}", types_path.display()));
+    let source = fs::read_to_string(types_path).unwrap_or_else(|err| panic!("read {}: {err}", types_path.display()));
 
     if already_native_uint16(&source) {
         println!(
@@ -66,28 +56,20 @@ pub fn patch_uint16_fallbacks(types_path: &Path) -> PatchOutcome {
         );
     }
 
-    fs::write(types_path, patched)
-        .unwrap_or_else(|err| panic!("write {}: {err}", types_path.display()));
+    fs::write(types_path, patched).unwrap_or_else(|err| panic!("write {}: {err}", types_path.display()));
     PatchOutcome::Applied
 }
 
 fn already_native_uint16(source: &str) -> bool {
-    UINT16_ALIASES
-        .iter()
-        .all(|name| source.contains(&format!("pub type {name} = u16;")))
-        && UINT16_ALIASES
-            .iter()
-            .all(|name| !source.contains(&format!("pub type {name} = i64;")))
+    UINT16_ALIASES.iter().all(|name| source.contains(&format!("pub type {name} = u16;")))
+        && UINT16_ALIASES.iter().all(|name| !source.contains(&format!("pub type {name} = i64;")))
 }
 
 fn apply_patch(source: &str) -> String {
     let mut out = source.to_string();
 
     for name in UINT16_ALIASES {
-        out = out.replace(
-            &format!("pub type {name} = i64;"),
-            &format!("pub type {name} = u16;"),
-        );
+        out = out.replace(&format!("pub type {name} = i64;"), &format!("pub type {name} = u16;"));
     }
 
     for (from, to) in UINT16_FIELD_REPLACEMENTS {
@@ -103,10 +85,7 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temp_types_path(label: &str) -> std::path::PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("time")
-            .as_nanos();
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).expect("time").as_nanos();
         std::env::temp_dir().join(format!("axis-uint16-patch-{label}-{nanos}.rs"))
     }
 

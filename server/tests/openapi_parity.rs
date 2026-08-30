@@ -1,17 +1,13 @@
 //! OpenAPI wire action resolve and GameState encoding checks.
 
 use axis::action::{PhaseAction, TurnPhase};
-use axis::domain::api::convert::{
-    game_state_to_openapi, phase_action_from_openapi, unit_stacks_single, wire_stack_new,
-};
+use axis::domain::api::convert::{game_state_to_openapi, phase_action_from_openapi, unit_stacks_single, wire_stack_new};
 use axis::domain::api::openapi_gen;
 use axis::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis::domain::loaded::LoadedRuleset;
 use axis::domain::purchases::Purchases;
 use axis::domain::state::GameState;
-use axis::test_support::{
-    combat_move, mobilization, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty,
-};
+use axis::test_support::{combat_move, mobilization, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty};
 use std::collections::BTreeMap;
 
 #[test]
@@ -46,15 +42,12 @@ fn invalid_mobilization_territory_key_is_rejected() {
     let loaded = LoadedRuleset::example_tiny();
     let mut additional_properties = BTreeMap::new();
     additional_properties.insert("not-a-number".to_string(), Box::new(Vec::new()));
-    let wire =
-        openapi_gen::PhaseAction::PhaseActionMobilization(openapi_gen::PhaseActionMobilization {
-            placements: openapi_gen::MobilizationActionPlacements {
-                additional_properties,
-            },
-            structure_placements: openapi_gen::MobilizationActionStructurePlacements {
-                additional_properties: BTreeMap::new(),
-            },
-        });
+    let wire = openapi_gen::PhaseAction::PhaseActionMobilization(openapi_gen::PhaseActionMobilization {
+        placements: openapi_gen::MobilizationActionPlacements { additional_properties },
+        structure_placements: openapi_gen::MobilizationActionStructurePlacements {
+            additional_properties: BTreeMap::new(),
+        },
+    });
     let err = phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset, &wire).unwrap_err();
     assert!(matches!(err, axis::action::NextPhaseError::InvalidWire(_)));
 }
@@ -65,19 +58,11 @@ fn game_state_with_null_control_converts_to_openapi() {
     let catalogs = &loaded.catalogs;
     let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 42);
     state.control = BTreeMap::new();
-    state.control.insert(
-        catalogs.territory_at(TerritoryId::new(0)),
-        catalogs.power_at(PowerId::from_index(0)),
-    );
-    state.control.insert(
-        catalogs.territory_at(TerritoryId::new(2)),
-        catalogs.power_at(PowerId::from_index(1)),
-    );
+    state.control.insert(catalogs.territory_at(TerritoryId::new(0)), catalogs.power_at(PowerId::from_index(0)));
+    state.control.insert(catalogs.territory_at(TerritoryId::new(2)), catalogs.power_at(PowerId::from_index(1)));
     state.phase = TurnPhase::Purchase;
     state.pending_purchases = Purchases {
-        units: catalogs
-            .resolve_stacks(&unit_stacks_single(wire_stack_new(0u16, 1u16, 3)))
-            .unwrap(),
+        units: catalogs.resolve_stacks(&unit_stacks_single(wire_stack_new(0u16, 1u16, 3))).unwrap(),
         ..Purchases::new()
     };
 
@@ -102,13 +87,7 @@ fn tiny_ruleset_json_deserializes_as_openapi_file() {
     assert_eq!(file.catalogs.units.len(), 4);
     assert_eq!(file.catalogs.territories.len(), 3);
     assert_eq!(file.ruleset.unit_setup.additional_properties.len(), 3);
-    let stack_count: usize = file
-        .ruleset
-        .unit_setup
-        .additional_properties
-        .values()
-        .map(|stacks| stacks.len())
-        .sum();
+    let stack_count: usize = file.ruleset.unit_setup.additional_properties.values().map(|stacks| stacks.len()).sum();
     assert_eq!(stack_count, 4);
 }
 

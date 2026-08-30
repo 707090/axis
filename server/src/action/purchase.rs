@@ -21,21 +21,13 @@ struct PlannedPurchase<'a> {
     pending: Purchases<'a>,
 }
 
-fn plan_purchase<'a>(
-    state: &GameState<'a>,
-    action: &PurchaseAction<'a>,
-) -> Result<PlannedPurchase<'a>, PurchaseError> {
+fn plan_purchase<'a>(state: &GameState<'a>, action: &PurchaseAction<'a>) -> Result<PlannedPurchase<'a>, PurchaseError> {
     // Unit orders must belong to the active power and carriers must have empty cargo.
     for stack in action.orders.units.iter() {
         if !from_power(state.current_power())(stack) {
             return Err(PurchaseError::ForeignPlacement);
         }
-        if stack
-            .abilities
-            .cargo
-            .as_ref()
-            .is_some_and(|cargo| !cargo.is_empty())
-        {
+        if stack.abilities.cargo.as_ref().is_some_and(|cargo| !cargo.is_empty()) {
             return Err(PurchaseError::NonEmptyCargo);
         }
     }
@@ -90,10 +82,7 @@ fn plan_purchase<'a>(
     })?;
     let have = state.ipc_of(state.current_power());
     if ipc_cost > have {
-        return Err(PurchaseError::InsufficientIpc {
-            need: ipc_cost,
-            have,
-        });
+        return Err(PurchaseError::InsufficientIpc { need: ipc_cost, have });
     }
 
     Ok(PlannedPurchase {
@@ -108,10 +97,7 @@ fn plan_purchase<'a>(
 /// mutation. Planning checks unit ownership, carrier cargo, repair eligibility,
 /// and total IPC; commit deducts IPC, applies repairs, and records pending
 /// mobilization orders only when planning succeeds.
-pub fn apply<'a>(
-    state: &mut GameState<'a>,
-    action: PurchaseAction<'a>,
-) -> Result<(), PurchaseError> {
+pub fn apply<'a>(state: &mut GameState<'a>, action: PurchaseAction<'a>) -> Result<(), PurchaseError> {
     let planned = plan_purchase(state, &action)?;
 
     // Deduct IPC and apply immediate structure repairs.

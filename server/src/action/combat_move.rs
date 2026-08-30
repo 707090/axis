@@ -8,9 +8,6 @@ pub struct CombatMoveOrders<'a> {
 
 impl<'a> CombatMoveOrders<'a> {
     pub fn new(assault: UnitMoves<'a>, strategic_bombing: UnitMoves<'a>) -> Self {
-        Self {
-            assault,
-            strategic_bombing,
-        }
+        Self { assault, strategic_bombing }
     }
 }

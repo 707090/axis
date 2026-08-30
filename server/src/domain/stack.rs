@@ -78,12 +78,7 @@ impl<'a> UnitStack<'a> {
         }
     }
 
-    pub fn with_abilities(
-        power: PowerDef<'a>,
-        unit: UnitDef<'a>,
-        count: u16,
-        abilities: AbilityState<'a>,
-    ) -> Self {
+    pub fn with_abilities(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, abilities: AbilityState<'a>) -> Self {
         Self {
             power,
             unit,
@@ -93,12 +88,7 @@ impl<'a> UnitStack<'a> {
         }
     }
 
-    pub fn with_cargo(
-        power: PowerDef<'a>,
-        unit: UnitDef<'a>,
-        count: u16,
-        cargo: UnitStacks<'a>,
-    ) -> Self {
+    pub fn with_cargo(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, cargo: UnitStacks<'a>) -> Self {
         let mut abilities = AbilityState::for_unit(unit);
         abilities.cargo = Some(cargo);
         Self {
@@ -124,14 +114,10 @@ impl<'a> UnitStack<'a> {
 
     // TODO: Having PhaseError in this struct is not preferred. Make a it so that all overflows in the crate use a standard overflow error.
     pub fn total_cost(&self) -> Result<u16, NextPhaseError> {
-        self.unit
-            .stats
-            .cost
-            .checked_mul(self.count)
-            .ok_or(NextPhaseError::CostOverflow {
-                unit: self.unit.wire().clone(),
-                count: self.count,
-            })
+        self.unit.stats.cost.checked_mul(self.count).ok_or(NextPhaseError::CostOverflow {
+            unit: self.unit.wire().clone(),
+            count: self.count,
+        })
     }
 
     pub fn with_moved(mut self, moved: bool) -> Self {
@@ -185,9 +171,7 @@ impl<'a> UnitStack<'a> {
 
     /// Combat removal identity: power, unit, and abilities — not `moved`.
     pub(crate) fn same_unit_identity(&self, other: &Self) -> bool {
-        self.power.id == other.power.id
-            && self.unit.id == other.unit.id
-            && self.abilities == other.abilities
+        self.power.id == other.power.id && self.unit.id == other.unit.id && self.abilities == other.abilities
     }
 
     fn with_count(&self, count: u16) -> Self {
@@ -248,19 +232,12 @@ impl<'a> UnitStacks<'a> {
 
     pub fn from_vec(stacks: Vec<UnitStack<'a>>) -> Self {
         Self {
-            inner: stacks
-                .into_iter()
-                .filter(|stack| Self::is_nonzero(stack))
-                .collect(),
+            inner: stacks.into_iter().filter(|stack| Self::is_nonzero(stack)).collect(),
         }
     }
 
     pub fn single(stack: UnitStack<'a>) -> Self {
-        if Self::is_nonzero(&stack) {
-            Self::from_vec(vec![stack])
-        } else {
-            Self::new()
-        }
+        if Self::is_nonzero(&stack) { Self::from_vec(vec![stack]) } else { Self::new() }
     }
 
     pub fn as_slice(&self) -> &[UnitStack<'a>] {
@@ -313,9 +290,9 @@ impl<'a> UnitStacks<'a> {
                     return;
                 }
                 Err(StackError::Incompatible) => {}
-                Err(StackError::Insufficient { .. }) => unreachable!(
-                    "You cannot have an insufficient stack when merging. Those errors are only for subtracting."
-                ),
+                Err(StackError::Insufficient { .. }) => {
+                    unreachable!("You cannot have an insufficient stack when merging. Those errors are only for subtracting.")
+                }
             }
         }
         self.inner.push(incoming);
@@ -332,11 +309,7 @@ impl<'a> UnitStacks<'a> {
         self.take_matching(requested, UnitStack::same_unit_identity)
     }
 
-    fn take_matching(
-        &mut self,
-        requested: &UnitStack<'a>,
-        same: fn(&UnitStack<'a>, &UnitStack<'a>) -> bool,
-    ) -> Result<UnitStack<'a>, StackError> {
+    fn take_matching(&mut self, requested: &UnitStack<'a>, same: fn(&UnitStack<'a>, &UnitStack<'a>) -> bool) -> Result<UnitStack<'a>, StackError> {
         let need = requested.count;
         if need == 0 {
             return Ok(requested.clone());
@@ -346,18 +319,8 @@ impl<'a> UnitStacks<'a> {
             return Err(StackError::Incompatible);
         }
 
-        let Some(index) = self
-            .inner
-            .iter()
-            .position(|existing| same(existing, requested) && existing.count >= need)
-        else {
-            let have = self
-                .inner
-                .iter()
-                .filter(|existing| same(existing, requested))
-                .map(|s| s.count)
-                .max()
-                .unwrap_or(0);
+        let Some(index) = self.inner.iter().position(|existing| same(existing, requested) && existing.count >= need) else {
+            let have = self.inner.iter().filter(|existing| same(existing, requested)).map(|s| s.count).max().unwrap_or(0);
             return Err(StackError::Insufficient { have, need });
         };
 
@@ -503,9 +466,7 @@ impl<'a> PlacedUnitStacks<'a> {
         Self::default()
     }
 
-    pub fn from_map(
-        stacks: BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>,
-    ) -> Result<Self, NextPhaseError> {
+    pub fn from_map(stacks: BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>) -> Result<Self, NextPhaseError> {
         let mut placed = Self::new();
         for (territory, territory_stacks) in stacks {
             for stack in territory_stacks {
@@ -524,9 +485,7 @@ impl<'a> PlacedUnitStacks<'a> {
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (TerritoryDef<'a>, &UnitStacks<'a>)> {
-        self.inner
-            .iter()
-            .map(|(territory, stacks)| (*territory, stacks))
+        self.inner.iter().map(|(territory, stacks)| (*territory, stacks))
     }
 
     pub fn or_default_stacks(&mut self, territory: TerritoryDef<'a>) -> &mut UnitStacks<'a> {
@@ -534,11 +493,7 @@ impl<'a> PlacedUnitStacks<'a> {
     }
 
     /// Merge `stack` into `territory` when the unit domain is compatible with the territory.
-    pub fn merge(
-        &mut self,
-        territory: TerritoryDef<'a>,
-        stack: UnitStack<'a>,
-    ) -> Result<(), NextPhaseError> {
+    pub fn merge(&mut self, territory: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), NextPhaseError> {
         if !stack.unit.domain.allowed_on(territory.kind) {
             return Err(NextPhaseError::DomainMismatch {
                 unit: stack.unit.wire().clone(),
@@ -546,11 +501,7 @@ impl<'a> PlacedUnitStacks<'a> {
             });
         }
         self.inner.entry(territory).or_default().merge(stack);
-        if self
-            .inner
-            .get(&territory.id)
-            .is_some_and(UnitStacks::is_empty)
-        {
+        if self.inner.get(&territory.id).is_some_and(UnitStacks::is_empty) {
             self.inner.remove(&territory.id);
         }
         Ok(())
@@ -560,12 +511,7 @@ impl<'a> PlacedUnitStacks<'a> {
     ///
     /// `owner` is the current controller of `territory`. Land units (and air
     /// units on land) may only be placed when that controller is the stack's power.
-    pub fn place(
-        &mut self,
-        territory: TerritoryDef<'a>,
-        territory_owner: Option<PowerDef<'a>>,
-        stack: UnitStack<'a>,
-    ) -> Result<(), NextPhaseError> {
+    pub fn place(&mut self, territory: TerritoryDef<'a>, territory_owner: Option<PowerDef<'a>>, stack: UnitStack<'a>) -> Result<(), NextPhaseError> {
         let territory_id = territory.id;
         let unit = stack.unit;
         if !unit.domain.allowed_on(territory.kind) {
@@ -574,9 +520,7 @@ impl<'a> PlacedUnitStacks<'a> {
                 territory: territory.wire().clone(),
             });
         }
-        let territory_owned_by_stack = territory_owner
-            .map(|power| power == stack.power)
-            .unwrap_or(false);
+        let territory_owned_by_stack = territory_owner.map(|power| power == stack.power).unwrap_or(false);
         match unit.domain {
             UnitDomain::Land => {
                 if !territory_owned_by_stack {
@@ -637,10 +581,7 @@ pub(crate) const MAX_UNIT_MOVE_PATH_LEN: usize = u16::MAX as usize + 1;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MoveAction<'a> {
     Travel(TerritoryDef<'a>),
-    Load {
-        territory: TerritoryDef<'a>,
-        cargo: UnitStack<'a>,
-    },
+    Load { territory: TerritoryDef<'a>, cargo: UnitStack<'a> },
     Unload(TerritoryDef<'a>),
 }
 
@@ -660,33 +601,18 @@ impl<'a> UnitMove<'a> {
         }
     }
 
-    fn validate_path_carrier_actions(
-        path: &[MoveAction<'a>],
-        stack: &UnitStack<'a>,
-    ) -> Result<(), MovementError> {
-        let has_load_unload = path
-            .iter()
-            .any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_)));
+    fn validate_path_carrier_actions(path: &[MoveAction<'a>], stack: &UnitStack<'a>) -> Result<(), MovementError> {
+        let has_load_unload = path.iter().any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_)));
         if has_load_unload && cargo_profile(stack.unit.abilities).is_none() {
-            return Err(MovementError::Load(LoadError::NonCarrierUnit {
-                unit: stack.unit.id,
-            }));
+            return Err(MovementError::Load(LoadError::NonCarrierUnit { unit: stack.unit.id }));
         }
         Ok(())
     }
 
-    pub(crate) fn new(
-        origin: TerritoryDef<'a>,
-        path: Vec<MoveAction<'a>>,
-        stack: UnitStack<'a>,
-    ) -> Result<Self, MovementError> {
+    pub(crate) fn new(origin: TerritoryDef<'a>, path: Vec<MoveAction<'a>>, stack: UnitStack<'a>) -> Result<Self, MovementError> {
         Self::validate_path_len(path.len())?;
         Self::validate_path_carrier_actions(&path, &stack)?;
-        Ok(Self {
-            origin,
-            path,
-            stack,
-        })
+        Ok(Self { origin, path, stack })
     }
 
     pub fn path(&self) -> &[MoveAction<'a>] {
@@ -716,9 +642,7 @@ impl<'a> UnitMove<'a> {
     }
 
     pub fn traveled(&self) -> bool {
-        self.path
-            .iter()
-            .any(|step| matches!(step, MoveAction::Travel(_)))
+        self.path.iter().any(|step| matches!(step, MoveAction::Travel(_)))
     }
 }
 
@@ -738,9 +662,7 @@ mod tests {
     use super::super::catalog::{PowerId, TerritoryId, UnitId};
     use super::*;
     use crate::action::error::{LoadError, MovementError};
-    use crate::domain::api::convert::{
-        self, wire_move_with_actions, wire_stack_new, wire_travel, wire_unload,
-    };
+    use crate::domain::api::convert::{self, wire_move_with_actions, wire_stack_new, wire_travel, wire_unload};
     use crate::domain::loaded::LoadedRuleset;
 
     #[test]
@@ -826,12 +748,7 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let mv = wire_move_with_actions(2u16, [wire_unload(0u16)], wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::LoadError(LoadError::NonCarrierUnit {
-                unit: UnitId::new(0),
-            })
-        );
+        assert_eq!(err, NextPhaseError::LoadError(LoadError::NonCarrierUnit { unit: UnitId::new(0) }));
     }
 
     #[test]
@@ -839,23 +756,15 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let mv = wire_move_with_actions(0u16, [], wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::InvalidPath)
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::InvalidPath));
     }
 
     #[test]
     fn resolve_rejects_overlong_path() {
         let loaded = LoadedRuleset::example_tiny();
-        let path = (0..=MAX_UNIT_MOVE_PATH_LEN)
-            .map(|_| wire_travel(TerritoryId::new(0)))
-            .collect::<Vec<_>>();
+        let path = (0..=MAX_UNIT_MOVE_PATH_LEN).map(|_| wire_travel(TerritoryId::new(0))).collect::<Vec<_>>();
         let mv = wire_move_with_actions(0u16, path, wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::MovementError(MovementError::InvalidPath)
-        );
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::InvalidPath));
     }
 }
