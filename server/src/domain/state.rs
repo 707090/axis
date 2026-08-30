@@ -246,7 +246,7 @@ impl<'a> GameState<'a> {
             PhaseAction::SelectAttackerFirstStrikeCasualties(casualties) => self.attempt_attacker_first_strike_casualties(&ruleset.board, &casualties)?,
             PhaseAction::SelectDefenderCasualties(casualties) => self.attempt_defender_casualties(&casualties)?,
             PhaseAction::AttackerCombatDecision { casualties, order } => self.attempt_attacker_combat_decision(&ruleset.board, &casualties, order)?,
-            PhaseAction::NoncombatMove(movement) => self.attempt_noncombat_move(&ruleset.board, movement)?,
+            PhaseAction::NoncombatMove(movement) => self.attempt_noncombat_move(catalogs, &ruleset.board, movement)?,
             PhaseAction::Mobilization(action) => self.attempt_mobilization(action)?,
         };
 
@@ -281,9 +281,9 @@ impl<'a> GameState<'a> {
         }
     }
 
-    fn attempt_noncombat_move(&mut self, board: &BoardTopology, movement: UnitMoves<'a>) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_noncombat_move(&mut self, catalogs: &Catalogs, board: &BoardTopology, movement: UnitMoves<'a>) -> Result<TurnPhase, NextPhaseError> {
         self.clear_structure_airspace()?;
-        movement::apply_noncombat_move(self, board, &movement)?;
+        movement::apply_noncombat_move(self, catalogs, board, &movement)?;
         air_carrier::stow_aircraft_on_carriers(self);
         air_landing::check_active_power_aircraft_landed(self)?;
         Ok(TurnPhase::Mobilization)

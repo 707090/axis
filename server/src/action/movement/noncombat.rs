@@ -4,10 +4,11 @@ use super::super::phase::TurnPhase;
 use super::commit::map_commit_err;
 use super::path::{check_path_intermediates_passable, plan_unit_move_path};
 use crate::domain::board::BoardTopology;
+use crate::domain::catalog::Catalogs;
 use crate::domain::stack::UnitMoves;
 use crate::domain::state::GameState;
 
-pub(super) fn plan_noncombat_moves(state: &GameState<'_>, board: &BoardTopology, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
+pub(super) fn plan_noncombat_moves(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardTopology, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         plan_unit_move_path(state, board, unit_move, TurnPhase::NoncombatMove)?;
         check_path_intermediates_passable(state, unit_move)?;
@@ -16,7 +17,7 @@ pub(super) fn plan_noncombat_moves(state: &GameState<'_>, board: &BoardTopology,
             return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
         }
         if unit_move.stack.spends_fuel() {
-            check_air_noncombat_destination(state, unit_move)?;
+            check_air_noncombat_destination(state, catalogs, board, movement, unit_move)?;
         }
     }
     let mut scratch = state.clone();
@@ -39,9 +40,9 @@ mod tests {
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
     use crate::test_support::{
-        air_fuel_in_carrier_cargo, air_fuel_on_map, air_fuel_red_vs_blue_loaded, air_sea_landing_loaded, combat_move, empty_combat_move, empty_mobilization,
-        empty_noncombat_move, fighter_unit, noncombat_move, purchase_orders, red_fighter_fuel, resolve_regular_battle_to_noncombat, two_land_loaded,
-        two_land_red_vs_blue_loaded,
+        air_fuel_in_carrier_cargo, air_fuel_on_map, air_fuel_red_vs_blue_loaded, air_sea_landing_loaded, carrier_for_fighter, combat_move, empty_combat_move,
+        empty_mobilization, empty_noncombat_move, fighter_unit, noncombat_move, purchase_orders, red_fighter_fuel, resolve_regular_battle_to_noncombat,
+        two_land_loaded, two_land_red_vs_blue_loaded,
     };
 
     #[test]
@@ -150,6 +151,87 @@ mod tests {
 
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(3));
         assert!(air_fuel_on_map(&state, 1).is_none());
+    }
+
+    #[test]
+    fn rejects_noncombat_air_landing_at_sea_without_actual_carrier() {
+        const AIR_FIGHTER: u16 = 0;
+        const CARRIER: u16 = 1;
+        const HOME: u16 = 0;
+        const SEA_A: u16 = 1;
+        const SEA_B: u16 = 2;
+        const SEA_C: u16 = 3;
+        let loaded = LoadedRuleset::from_parts(
+            "noncombat-no-actual-acc",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 20)],
+            vec![fighter_unit(), carrier_for_fighter(AIR_FIGHTER)],
+            vec![
+                Territory::land("Home", 2, RED),
+                Territory::sea("Sea A"),
+                Territory::sea("Sea B"),
+                Territory::sea("Sea C"),
+            ],
+            vec![],
+            vec![(HOME, SEA_A), (SEA_A, SEA_B), (SEA_B, SEA_C)],
+            vec![(HOME, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)), (SEA_A, wire_stack_new(RED, CARRIER, 1))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("noncombat-no-actual-acc ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new([HOME, SEA_A, SEA_B, SEA_C], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::InvalidAirLandingDestination(TerritoryId::new(SEA_C)))
+        );
+    }
+
+    #[test]
+    fn allows_noncombat_air_landing_with_incoming_carrier_in_same_batch() {
+        const AIR_FIGHTER: u16 = 0;
+        const CARRIER: u16 = 1;
+        const HOME: u16 = 0;
+        const SEA_A: u16 = 1;
+        const SEA_B: u16 = 2;
+        let loaded = LoadedRuleset::from_parts(
+            "noncombat-incoming-acc",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 20)],
+            vec![fighter_unit(), carrier_for_fighter(AIR_FIGHTER)],
+            vec![Territory::land("Home", 2, RED), Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![],
+            vec![(HOME, SEA_A), (SEA_A, SEA_B)],
+            vec![(HOME, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)), (SEA_A, wire_stack_new(RED, CARRIER, 1))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("noncombat-incoming-acc ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![
+                    wire_move_new([SEA_A, SEA_B], wire_stack_new(RED, CARRIER, 1)),
+                    wire_move_new([HOME, SEA_A, SEA_B], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)),
+                ]),
+            )
+            .unwrap();
+
+        assert_eq!(air_fuel_in_carrier_cargo(&state, SEA_B), Some(2));
     }
 
     #[test]

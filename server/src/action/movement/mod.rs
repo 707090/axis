@@ -32,8 +32,8 @@ pub fn apply_combat_move_orders<'a>(
 ///
 /// Movement is atomic: every path is validated for domain, adjacency, movement
 /// or fuel limits, and passability before any stack is relocated.
-pub fn apply_noncombat_move<'a>(state: &mut GameState<'a>, board: &BoardTopology, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
-    noncombat::plan_noncombat_moves(state, board, movement)?;
+pub fn apply_noncombat_move<'a>(state: &mut GameState<'a>, catalogs: &Catalogs, board: &BoardTopology, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
+    noncombat::plan_noncombat_moves(state, catalogs, board, movement)?;
     commit::commit_relocation(state, board, movement, TurnPhase::NoncombatMove)
 }
 

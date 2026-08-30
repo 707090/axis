@@ -30,3 +30,27 @@ openapi-to-rust = "0.13"
 
 [features]
 test-support = []
+
+[[test]]
+name = "combat_flow"
+required-features = ["test-support"]
+
+[[test]]
+name = "movement"
+required-features = ["test-support"]
+
+[[test]]
+name = "openapi_parity"
+required-features = ["test-support"]
+
+[[test]]
+name = "purchase_mobilization"
+required-features = ["test-support"]
+
+[[test]]
+name = "strategic_bombing"
+required-features = ["test-support"]
+
+[[test]]
+name = "transport_amphibious"
+required-features = ["test-support"]

@@ -33,7 +33,7 @@ fn plan_assault_moves(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardT
             return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
         }
         if unit_move.stack.spends_fuel() {
-            check_air_combat_landing_reachable(state, catalogs, board, unit_move)?;
+            check_air_combat_landing_reachable(state, catalogs, board, movement, unit_move)?;
         }
     }
     Ok(())
@@ -56,7 +56,13 @@ fn validate_all_sbrs_contain_at_least_one_bomber(orders: &CombatMoveOrders<'_>) 
     Ok(())
 }
 
-fn plan_strategic_bombing_moves(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardTopology, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
+fn plan_strategic_bombing_moves(
+    state: &GameState<'_>,
+    catalogs: &Catalogs,
+    board: &BoardTopology,
+    combat_assault_orders: &UnitMoves<'_>,
+    movement: &UnitMoves<'_>,
+) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
         check_path_intermediates_passable(state, unit_move)?;
@@ -83,7 +89,7 @@ fn plan_strategic_bombing_moves(state: &GameState<'_>, catalogs: &Catalogs, boar
         }
 
         if unit_move.stack.spends_fuel() {
-            check_air_combat_landing_reachable(state, catalogs, board, unit_move)?;
+            check_air_combat_landing_reachable(state, catalogs, board, combat_assault_orders, unit_move)?;
         }
     }
     Ok(())
@@ -96,7 +102,7 @@ pub(super) fn plan_combat_move_orders(
     orders: &CombatMoveOrders<'_>,
 ) -> Result<(), MovementError> {
     plan_assault_moves(state, catalogs, board, &orders.assault)?;
-    plan_strategic_bombing_moves(state, catalogs, board, &orders.strategic_bombing)?;
+    plan_strategic_bombing_moves(state, catalogs, board, &orders.assault, &orders.strategic_bombing)?;
     validate_all_sbrs_contain_at_least_one_bomber(orders)?;
     let mut scratch = state.clone();
     for unit_move in &orders.strategic_bombing.moves {
@@ -271,7 +277,7 @@ mod tests {
     }
 
     #[test]
-    fn allows_combat_air_move_with_optimistic_acc_in_hostile_sea() {
+    fn allows_combat_air_move_with_potential_acc_in_hostile_sea() {
         const AIR_FIGHTER: u16 = 0;
         let loaded = air_sea_landing_loaded();
         let catalogs = &loaded.catalogs;
