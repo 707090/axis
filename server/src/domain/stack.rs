@@ -4,7 +4,7 @@ use std::ops::{Add, Deref, DerefMut, Sub};
 
 use super::cargo::cargo_profile;
 use super::catalog::{PowerDef, TerritoryDef, UnitDef};
-use crate::action::error::{MovementError, NextPhaseError};
+use crate::action::error::{LoadError, MovementError, NextPhaseError};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbility, UnitDomain};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -660,12 +660,28 @@ impl<'a> UnitMove<'a> {
         }
     }
 
+    fn validate_path_carrier_actions(
+        path: &[MoveAction<'a>],
+        stack: &UnitStack<'a>,
+    ) -> Result<(), MovementError> {
+        let has_load_unload = path
+            .iter()
+            .any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_)));
+        if has_load_unload && cargo_profile(stack.unit.abilities).is_none() {
+            return Err(MovementError::Load(LoadError::NonCarrierUnit {
+                unit: stack.unit.id,
+            }));
+        }
+        Ok(())
+    }
+
     pub(crate) fn new(
         origin: TerritoryDef<'a>,
         path: Vec<MoveAction<'a>>,
         stack: UnitStack<'a>,
     ) -> Result<Self, MovementError> {
         Self::validate_path_len(path.len())?;
+        Self::validate_path_carrier_actions(&path, &stack)?;
         Ok(Self {
             origin,
             path,
@@ -721,8 +737,10 @@ impl<'a> UnitMoves<'a> {
 mod tests {
     use super::super::catalog::{PowerId, TerritoryId, UnitId};
     use super::*;
-    use crate::action::error::MovementError;
-    use crate::domain::api::convert::{self, wire_move_with_actions, wire_stack_new, wire_travel};
+    use crate::action::error::{LoadError, MovementError};
+    use crate::domain::api::convert::{
+        self, wire_move_with_actions, wire_stack_new, wire_travel, wire_unload,
+    };
     use crate::domain::loaded::LoadedRuleset;
 
     #[test]
@@ -801,6 +819,19 @@ mod tests {
         placed.place(eastland, Some(red), infantry).unwrap();
         assert_eq!(placed.len(), 1);
         assert_eq!(placed.get(&TerritoryId::new(0)).unwrap()[0].count, 2);
+    }
+
+    #[test]
+    fn resolve_rejects_load_unload_on_non_carrier() {
+        let loaded = LoadedRuleset::example_tiny();
+        let mv = wire_move_with_actions(2u16, [wire_unload(0u16)], wire_stack_new(0u16, 0u16, 1));
+        let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::LoadError(LoadError::NonCarrierUnit {
+                unit: UnitId::new(0),
+            })
+        );
     }
 
     #[test]
