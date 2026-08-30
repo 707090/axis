@@ -1,0 +1,38 @@
+mod combat;
+mod commit;
+mod noncombat;
+mod path;
+
+use super::combat_move::CombatMoveOrders;
+use super::error::MovementError;
+use super::phase::TurnPhase;
+use crate::domain::board::BoardTopology;
+use crate::domain::catalog::Catalogs;
+use crate::domain::stack::UnitMoves;
+use crate::domain::state::GameState;
+
+/// Apply combat-move and strategic-bombing orders atomically.
+///
+/// Movement is atomic: assault paths, SBR paths, cross-list stack supply, and
+/// per-destination bomber rules are fully validated before any board mutation.
+/// Commit relocates assault stacks on the board and places raiders in structure
+/// airspace only when planning succeeds.
+pub fn apply_combat_move_orders<'a>(
+    state: &mut GameState<'a>,
+    catalogs: &Catalogs,
+    board: &BoardTopology,
+    orders: &CombatMoveOrders<'a>,
+) -> Result<(), MovementError> {
+    combat::plan_combat_move_orders(state, catalogs, board, orders)?;
+    commit::commit_relocation(state, board, &orders.assault, TurnPhase::CombatMove)?;
+    commit::commit_sbr_relocation(state, &orders.strategic_bombing)
+}
+
+/// Apply noncombat-move orders atomically.
+///
+/// Movement is atomic: every path is validated for domain, adjacency, movement
+/// or fuel limits, and passability before any stack is relocated.
+pub fn apply_noncombat_move<'a>(state: &mut GameState<'a>, board: &BoardTopology, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
+    noncombat::plan_noncombat_moves(state, board, movement)?;
+    commit::commit_relocation(state, board, movement, TurnPhase::NoncombatMove)
+}

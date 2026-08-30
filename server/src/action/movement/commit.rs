@@ -1,0 +1,66 @@
+use super::super::error::{MovementError, NextPhaseError};
+use super::super::load;
+use super::super::phase::TurnPhase;
+use crate::domain::board::BoardTopology;
+use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
+use crate::domain::state::GameState;
+
+pub(super) fn map_commit_err(err: NextPhaseError) -> MovementError {
+    match err {
+        NextPhaseError::MovementError(e) => e,
+        NextPhaseError::LoadError(e) => MovementError::Load(e),
+        NextPhaseError::InsufficientUnits { territory, unit, need, have } => MovementError::InsufficientUnits { territory, unit, need, have },
+        other => panic!("unexpected movement commit error: {other:?}"),
+    }
+}
+
+fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology, unit_move: &UnitMove<'a>, phase: TurnPhase) -> Result<(), MovementError> {
+    let origin = unit_move.origin;
+    let mut current = origin;
+    let mut moving = unit_move.stack.clone();
+    state.take_stack_for_move(origin.id, &unit_move.stack).map_err(map_commit_err)?;
+
+    for step in unit_move.path() {
+        match step {
+            MoveAction::Travel(dest) => {
+                current = *dest;
+            }
+            MoveAction::Load { territory, cargo } => {
+                load::validate_load_step(state, board, current, &moving, *territory, cargo, phase).map_err(MovementError::Load)?;
+                load::apply_load_step(state, &mut moving, *territory, cargo).map_err(map_commit_err)?;
+            }
+            MoveAction::Unload(territory) => {
+                load::validate_unload_step(state, board, current, &moving, *territory, phase).map_err(MovementError::Load)?;
+                load::apply_unload_step(state, &mut moving, *territory).map_err(map_commit_err)?;
+            }
+        }
+    }
+
+    let placed = if moving.spends_fuel() {
+        moving.spend_fuel(unit_move.hops())?
+    } else if unit_move.traveled() {
+        moving.with_moved(true)
+    } else {
+        moving
+    };
+    state.add_stack(current, placed).map_err(MovementError::from_stack_placement)?;
+    Ok(())
+}
+
+pub(super) fn commit_relocation<'a>(state: &mut GameState<'a>, board: &BoardTopology, movement: &UnitMoves<'a>, phase: TurnPhase) -> Result<(), MovementError> {
+    for unit_move in &movement.moves {
+        commit_unit_move(state, board, unit_move, phase)?;
+    }
+    Ok(())
+}
+
+pub(super) fn commit_sbr_relocation<'a>(state: &mut GameState<'a>, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
+    for unit_move in &movement.moves {
+        let origin = unit_move.origin;
+        state.take_stack_for_move(origin.id, &unit_move.stack).map_err(map_commit_err)?;
+        let placed = unit_move.stack.clone().spend_fuel(unit_move.hops())?;
+        let dest = unit_move.destination();
+        state.add_stack_to_airspace(dest, placed).map_err(MovementError::from_stack_placement)?;
+    }
+    Ok(())
+}

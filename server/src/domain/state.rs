@@ -1457,12 +1457,12 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::MovementError(MovementError::StackOvercommitted {
-                origin: TerritoryId::new(EASTLAND),
+            NextPhaseError::InsufficientUnits {
+                territory: TerritoryId::new(EASTLAND),
                 unit: UnitId::new(FIGHTER),
-                need: 2,
-                have: 1,
-            })
+                need: 1,
+                have: 0,
+            }
         );
     }
 
