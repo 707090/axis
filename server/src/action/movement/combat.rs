@@ -15,8 +15,10 @@ use crate::domain::structure::has_bombing_target;
 use std::collections::BTreeSet;
 
 fn plan_assault_moves(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardTopology, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
-    // TODO: AAA guns are not allowed to move in combat move, only noncombat.
     for unit_move in &movement.moves {
+        if unit_move.stack.unit.has_ability(UnitAbilityTag::AntiAircraft) {
+            return Err(MovementError::AntiAircraftCombatMove { unit: unit_move.stack.unit.id });
+        }
         plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
         check_path_intermediates_passable(state, unit_move)?;
         // TODO: This currently allows airplanes to attack a sea zone with submarines only which is incorrect.
@@ -124,8 +126,87 @@ mod tests {
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
     use crate::test_support::{
-        air_assault_linear_loaded, air_fuel_empty_enemy_b_loaded, air_sea_landing_loaded, combat_move, red_fighter_fuel, two_land_loaded,
+        air_assault_linear_loaded, air_fuel_empty_enemy_b_loaded, air_sea_landing_loaded, combat_move, empty_combat_move, noncombat_move, red_fighter_fuel,
+        two_land_loaded,
     };
+
+    #[test]
+    fn rejects_aaa_combat_move() {
+        const AAA: u16 = 0;
+        let loaded = LoadedRuleset::from_parts(
+            "aaa-combat-move",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![Unit::new(
+                "AAA",
+                UnitDomain::Land,
+                CombatStats::new(0, 0, 1, 5),
+                HitConstraint::Any,
+                [UnitAbility::named(UnitAbilityTag::AntiAircraft)],
+            )],
+            vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
+            vec![],
+            vec![(HOME_A, HOME_B)],
+            vec![(HOME_A, wire_stack_new(RED, AAA, 1))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("aaa-combat-move ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, AAA, 1))]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::AntiAircraftCombatMove { unit: UnitId::new(AAA) })
+        );
+    }
+
+    #[test]
+    fn allows_aaa_noncombat_move() {
+        const AAA: u16 = 0;
+        let loaded = LoadedRuleset::from_parts(
+            "aaa-noncombat-move",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 20)],
+            vec![Unit::new(
+                "AAA",
+                UnitDomain::Land,
+                CombatStats::new(0, 0, 1, 5),
+                HitConstraint::Any,
+                [UnitAbility::named(UnitAbilityTag::AntiAircraft)],
+            )],
+            vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, RED)],
+            vec![],
+            vec![(HOME_A, HOME_B)],
+            vec![(HOME_A, wire_stack_new(RED, AAA, 1))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("aaa-noncombat-move ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, AAA, 1))]),
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::Mobilization);
+    }
 
     #[test]
     fn rejects_combat_move_between_friendly_territories() {

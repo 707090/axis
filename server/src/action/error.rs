@@ -94,6 +94,9 @@ pub enum MovementError {
         have: u16,
     },
     MultipleUnloadSteps,
+    AntiAircraftCombatMove {
+        unit: UnitId,
+    },
 }
 
 impl MovementError {
@@ -158,6 +161,7 @@ impl fmt::Display for MovementError {
             Self::InvalidLoadPhase => write!(f, "load/unload not allowed in this phase"),
             Self::InsufficientUnits { territory, unit, need, have } => write!(f, "insufficient units in `{territory}`: need {need} of `{unit}`, have {have}"),
             Self::MultipleUnloadSteps => write!(f, "movement path has more than one unload step"),
+            Self::AntiAircraftCombatMove { unit } => write!(f, "unit `{unit}` cannot move during combat move"),
         }
     }
 }
