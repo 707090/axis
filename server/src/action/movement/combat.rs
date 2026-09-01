@@ -3,7 +3,7 @@ use super::super::combat_move::CombatMoveOrders;
 use super::super::error::MovementError;
 use super::super::phase::TurnPhase;
 use super::commit::map_commit_err;
-use super::path::{check_path_intermediates_passable, plan_unit_move_path};
+use super::path::{check_destination_passable, check_path_intermediates_passable, plan_unit_move_path};
 use crate::domain::airspace::can_enter_structure_airspace;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
@@ -21,6 +21,7 @@ fn plan_assault_moves(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardT
         }
         plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
         check_path_intermediates_passable(state, unit_move)?;
+        check_destination_passable(unit_move)?;
         // TODO: This currently allows airplanes to attack a sea zone with submarines only which is incorrect.
         let valid_combat_destination = match unit_move.stack.unit.domain {
             UnitDomain::Air => state.is_territory_attackable(unit_move.destination(), unit_move.stack.power),
@@ -68,6 +69,7 @@ fn plan_strategic_bombing_moves(
     for unit_move in &movement.moves {
         plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
         check_path_intermediates_passable(state, unit_move)?;
+        check_destination_passable(unit_move)?;
 
         let dest = unit_move.destination();
         if !can_enter_structure_airspace(unit_move.stack.unit) {

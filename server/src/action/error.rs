@@ -97,6 +97,7 @@ pub enum MovementError {
     AntiAircraftCombatMove {
         unit: UnitId,
     },
+    ImpassableTerritory(TerritoryId),
 }
 
 impl MovementError {
@@ -162,6 +163,7 @@ impl fmt::Display for MovementError {
             Self::InsufficientUnits { territory, unit, need, have } => write!(f, "insufficient units in `{territory}`: need {need} of `{unit}`, have {have}"),
             Self::MultipleUnloadSteps => write!(f, "movement path has more than one unload step"),
             Self::AntiAircraftCombatMove { unit } => write!(f, "unit `{unit}` cannot move during combat move"),
+            Self::ImpassableTerritory(territory) => write!(f, "territory `{territory}` is impassable"),
         }
     }
 }

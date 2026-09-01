@@ -1,7 +1,7 @@
 use super::super::error::MovementError;
 use super::super::load;
 use super::super::phase::TurnPhase;
-use crate::domain::api::openapi_gen::UnitDomain;
+use crate::domain::api::openapi_gen::{TerritoryTrait, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, UnitDef, UnitId};
 use crate::domain::stack::{MoveAction, UnitMove};
@@ -65,10 +65,14 @@ fn check_air_fuel(unit: UnitId, fuel: Option<u16>, hops: u16) -> Result<(), Move
 
 /// Whether `territory` may be traversed by a unit of `unit`'s domain.
 // TODO: Modify this function or add a new helper to facilitate tank blitz rules.
-fn is_territory_passable(state: &GameState<'_>, territory: TerritoryDef<'_>, power: PowerDef<'_>, unit: UnitDef<'_>) -> bool {
+fn check_territory_passable(state: &GameState<'_>, territory: TerritoryDef<'_>, power: PowerDef<'_>, unit: UnitDef<'_>) -> Result<(), MovementError> {
+    if territory.has_trait(TerritoryTrait::Impassable) {
+        return Err(MovementError::ImpassableTerritory(territory.id));
+    }
     match unit.domain {
-        UnitDomain::Air => true,
-        UnitDomain::Land | UnitDomain::Sea => !state.is_territory_hostile(territory, power),
+        UnitDomain::Air => Ok(()),
+        UnitDomain::Land | UnitDomain::Sea if state.is_territory_hostile(territory, power) => Err(MovementError::PassedHostileTerritory(territory.id)),
+        UnitDomain::Land | UnitDomain::Sea => Ok(()),
     }
 }
 
@@ -80,9 +84,16 @@ pub(super) fn check_path_intermediates_passable(state: &GameState<'_>, unit_move
         if travels.peek().is_none() {
             break;
         }
-        if !is_territory_passable(state, territory, unit_move.stack.power, unit_move.stack.unit) {
-            return Err(MovementError::PassedHostileTerritory(territory.id));
-        }
+        check_territory_passable(state, territory, unit_move.stack.power, unit_move.stack.unit)?;
+    }
+    Ok(())
+}
+
+/// Reject moves whose destination is impassable.
+pub(super) fn check_destination_passable(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+    let dest = unit_move.destination();
+    if dest.has_trait(TerritoryTrait::Impassable) {
+        return Err(MovementError::ImpassableTerritory(dest.id));
     }
     Ok(())
 }
@@ -97,4 +108,150 @@ pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology, 
         check_movement_limit(unit_move)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::action::{MovementError, NextPhaseError, TurnPhase};
+    use crate::domain::api::convert::{wire_move_new, wire_stack_aircraft, wire_stack_new};
+    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitDomain};
+    use crate::domain::catalog::TerritoryId;
+    use crate::domain::loaded::LoadedRuleset;
+    use crate::domain::state::GameState;
+    use crate::test_support::ids::{ALLIES, AXIS, BLUE, FIGHTER, INFANTRY, RED};
+    use crate::test_support::{combat_move, empty_combat_move, noncombat_move};
+
+    fn impassable_neutral() -> Territory {
+        Territory::land_neutral("Neutral", 0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral)
+    }
+
+    fn three_land_with_neutral_middle() -> LoadedRuleset {
+        LoadedRuleset::from_parts(
+            "impassable-neutral-middle",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 20)],
+            vec![
+                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
+                Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
+            ],
+            vec![Territory::land("Home A", 2, RED), impassable_neutral(), Territory::land("Home B", 2, RED)],
+            vec![],
+            vec![(0u16, 1u16), (1u16, 2u16), (0u16, 2u16)],
+            vec![(0u16, wire_stack_new(RED, INFANTRY, 1)), (0u16, wire_stack_aircraft(RED, FIGHTER, 1, 4))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("impassable-neutral-middle ruleset")
+    }
+
+    #[test]
+    fn rejects_air_over_impassable_intermediate() {
+        let loaded = three_land_with_neutral_middle();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::ImpassableTerritory(TerritoryId::new(1))));
+    }
+
+    #[test]
+    fn rejects_land_through_impassable_intermediate() {
+        let loaded = three_land_with_neutral_middle();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::ImpassableTerritory(TerritoryId::new(1))));
+    }
+
+    #[test]
+    fn rejects_land_noncombat_into_impassable() {
+        let loaded = three_land_with_neutral_middle();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, INFANTRY, 1))]),
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::ImpassableTerritory(TerritoryId::new(1))));
+    }
+
+    #[test]
+    fn allows_path_around_impassable() {
+        let loaded = three_land_with_neutral_middle();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
+            )
+            .unwrap();
+
+        assert_eq!(state.phase, TurnPhase::Mobilization);
+    }
+
+    #[test]
+    fn rejects_combat_air_over_impassable_intermediate() {
+        const AIR_FIGHTER: u16 = 0;
+        let loaded = LoadedRuleset::from_parts(
+            "impassable-air-combat",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, [])],
+            vec![Territory::land("Home A", 2, RED), impassable_neutral(), Territory::land("Home B", 2, BLUE)],
+            vec![],
+            vec![(0u16, 1u16), (1u16, 2u16)],
+            vec![
+                (0u16, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)),
+                (2u16, wire_stack_new(BLUE, AIR_FIGHTER, 1)),
+            ],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("impassable-air-combat ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::ImpassableTerritory(TerritoryId::new(1))));
+    }
 }

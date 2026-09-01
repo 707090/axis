@@ -43,6 +43,17 @@ impl Territory {
         })
     }
 
+    pub fn land_neutral(name: impl Into<String>, ipc_value: u16) -> Self {
+        Self::TerritoryLand(TerritoryLand {
+            land: LandTerritory {
+                name: name.into(),
+                ipc_value,
+                original_owner: None,
+                traits: Vec::new(),
+            },
+        })
+    }
+
     pub fn sea(name: impl Into<String>) -> Self {
         Self::TerritorySea(TerritorySea {
             sea: SeaTerritory { name: name.into() },
