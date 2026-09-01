@@ -70,7 +70,9 @@
           "cost": 6
         },
         "hit_constraint": "Any",
-        "abilities": []
+        "abilities": [
+          "Blitz"
+        ]
       },
       {
         "name": "Antiaircraft Artillery",

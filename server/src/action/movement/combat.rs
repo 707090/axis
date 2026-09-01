@@ -20,7 +20,7 @@ fn plan_assault_moves(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardT
             return Err(MovementError::AntiAircraftCombatMove { unit: unit_move.stack.unit.id });
         }
         plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
-        check_path_intermediates_passable(state, unit_move)?;
+        check_path_intermediates_passable(state, unit_move, true)?;
         check_destination_passable(unit_move)?;
         // TODO: This currently allows airplanes to attack a sea zone with submarines only which is incorrect.
         let valid_combat_destination = match unit_move.stack.unit.domain {
@@ -68,7 +68,7 @@ fn plan_strategic_bombing_moves(
 ) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
-        check_path_intermediates_passable(state, unit_move)?;
+        check_path_intermediates_passable(state, unit_move, true)?;
         check_destination_passable(unit_move)?;
 
         let dest = unit_move.destination();
