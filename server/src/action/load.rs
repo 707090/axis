@@ -1,4 +1,5 @@
-use crate::action::error::{MovementError, NextPhaseError};
+use crate::action::error::NextPhaseError;
+use crate::action::movement::MovementError;
 use crate::action::phase::TurnPhase;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;

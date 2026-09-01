@@ -1,7 +1,7 @@
 use super::super::air_landing::check_air_noncombat_destination;
-use super::super::error::MovementError;
 use super::super::phase::TurnPhase;
 use super::commit::map_commit_err;
+use super::error::MovementError;
 use super::path::{check_destination_passable, check_path_intermediates_passable, plan_unit_move_path};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::Catalogs;

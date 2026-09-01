@@ -1,10 +1,12 @@
 mod combat;
 mod commit;
+mod error;
 mod noncombat;
 mod path;
 
+pub use error::MovementError;
+
 use super::combat_move::CombatMoveOrders;
-use super::error::MovementError;
 use super::phase::TurnPhase;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::Catalogs;

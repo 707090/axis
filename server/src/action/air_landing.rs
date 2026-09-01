@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use super::error::MovementError;
 use super::movement;
+use super::movement::MovementError;
 use super::phase::TurnPhase;
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::board::BoardTopology;

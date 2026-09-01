@@ -1,5 +1,5 @@
 use super::unit_stack::UnitStack;
-use crate::action::error::MovementError;
+use crate::action::MovementError;
 use crate::domain::catalog::TerritoryDef;
 
 pub(crate) const MAX_UNIT_MOVE_PATH_LEN: usize = u16::MAX as usize + 1;
@@ -86,7 +86,7 @@ impl<'a> UnitMoves<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::error::{MovementError, NextPhaseError};
+    use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::{self, wire_move_with_actions, wire_stack_new, wire_travel, wire_unload};
     use crate::domain::catalog::{TerritoryId, UnitId};
     use crate::domain::loaded::LoadedRuleset;

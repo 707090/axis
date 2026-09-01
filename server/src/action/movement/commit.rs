@@ -1,6 +1,7 @@
-use super::super::error::{MovementError, NextPhaseError};
+use super::super::error::NextPhaseError;
 use super::super::load;
 use super::super::phase::TurnPhase;
+use super::error::MovementError;
 use crate::domain::board::BoardTopology;
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
@@ -10,6 +11,13 @@ pub(super) fn map_commit_err(err: NextPhaseError) -> MovementError {
         NextPhaseError::MovementError(e) => e,
         NextPhaseError::InsufficientUnits { territory, unit, need, have } => MovementError::InsufficientUnits { territory, unit, need, have },
         other => panic!("unexpected movement commit error: {other:?}"),
+    }
+}
+
+fn map_placement_err(err: NextPhaseError) -> MovementError {
+    match err {
+        NextPhaseError::DomainMismatch { unit, territory } => MovementError::DomainMismatch { unit, territory },
+        other => panic!("unexpected stack placement during movement: {other:?}"),
     }
 }
 
@@ -42,7 +50,7 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology, unit_m
     } else {
         moving
     };
-    state.add_stack(current, placed).map_err(MovementError::from_stack_placement)?;
+    state.add_stack(current, placed).map_err(map_placement_err)?;
     Ok(())
 }
 
@@ -59,7 +67,7 @@ pub(super) fn commit_sbr_relocation<'a>(state: &mut GameState<'a>, movement: &Un
         state.take_stack_for_move(origin.id, &unit_move.stack).map_err(map_commit_err)?;
         let placed = unit_move.stack.clone().spend_fuel(unit_move.hops())?;
         let dest = unit_move.destination();
-        state.add_stack_to_airspace(dest, placed).map_err(MovementError::from_stack_placement)?;
+        state.add_stack_to_airspace(dest, placed).map_err(map_placement_err)?;
     }
     Ok(())
 }

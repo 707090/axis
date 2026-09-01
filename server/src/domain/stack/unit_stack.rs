@@ -2,7 +2,7 @@ use std::ops::{Add, Sub};
 
 use super::error::StackError;
 use super::unit_stacks::UnitStacks;
-use crate::action::error::{MovementError, NextPhaseError};
+use crate::action::{MovementError, NextPhaseError};
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::{PowerDef, UnitDef};
 

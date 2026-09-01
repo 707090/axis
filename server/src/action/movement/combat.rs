@@ -1,8 +1,8 @@
 use super::super::air_landing::check_air_combat_landing_reachable;
 use super::super::combat_move::CombatMoveOrders;
-use super::super::error::MovementError;
 use super::super::phase::TurnPhase;
 use super::commit::map_commit_err;
+use super::error::MovementError;
 use super::path::{check_destination_passable, check_path_intermediates_passable, plan_unit_move_path};
 use crate::domain::airspace::can_enter_structure_airspace;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
