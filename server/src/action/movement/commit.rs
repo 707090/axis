@@ -8,7 +8,6 @@ use crate::domain::state::GameState;
 pub(super) fn map_commit_err(err: NextPhaseError) -> MovementError {
     match err {
         NextPhaseError::MovementError(e) => e,
-        NextPhaseError::LoadError(e) => MovementError::Load(e),
         NextPhaseError::InsufficientUnits { territory, unit, need, have } => MovementError::InsufficientUnits { territory, unit, need, have },
         other => panic!("unexpected movement commit error: {other:?}"),
     }
@@ -26,11 +25,11 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology, unit_m
                 current = *dest;
             }
             MoveAction::Load { territory, cargo } => {
-                load::validate_load_step(state, board, current, &moving, *territory, cargo, phase).map_err(MovementError::Load)?;
+                load::validate_load_step(state, board, current, &moving, *territory, cargo, phase)?;
                 load::apply_load_step(state, &mut moving, *territory, cargo).map_err(map_commit_err)?;
             }
             MoveAction::Unload(territory) => {
-                load::validate_unload_step(state, board, current, &moving, *territory, phase).map_err(MovementError::Load)?;
+                load::validate_unload_step(state, board, current, &moving, *territory, phase)?;
                 load::apply_unload_step(state, &mut moving, *territory).map_err(map_commit_err)?;
             }
         }

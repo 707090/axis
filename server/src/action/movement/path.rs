@@ -88,7 +88,7 @@ pub(super) fn check_path_intermediates_passable(state: &GameState<'_>, unit_move
 }
 
 pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology, unit_move: &UnitMove<'_>, phase: TurnPhase) -> Result<(), MovementError> {
-    load::validate_combat_transport_path(state, unit_move.path(), phase).map_err(MovementError::Load)?;
+    load::validate_combat_transport_path(state, unit_move.path(), phase)?;
     check_unit_domain_on_path(unit_move)?;
     check_path_adjacency(board, unit_move)?;
     if unit_move.stack.spends_fuel() {

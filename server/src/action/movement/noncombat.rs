@@ -31,7 +31,7 @@ pub(super) fn plan_noncombat_moves(state: &GameState<'_>, catalogs: &Catalogs, b
 mod tests {
     use std::collections::BTreeMap;
 
-    use crate::action::{BattleKind, LoadError, MovementError, NextPhaseError, TurnPhase};
+    use crate::action::{BattleKind, MovementError, NextPhaseError, TurnPhase};
     use crate::domain::api::convert::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};

@@ -1,5 +1,5 @@
 use super::unit_stack::UnitStack;
-use crate::action::error::{LoadError, MovementError};
+use crate::action::error::MovementError;
 use crate::domain::cargo::cargo_profile;
 use crate::domain::catalog::TerritoryDef;
 
@@ -31,7 +31,7 @@ impl<'a> UnitMove<'a> {
     fn validate_path_carrier_actions(path: &[MoveAction<'a>], stack: &UnitStack<'a>) -> Result<(), MovementError> {
         let has_load_unload = path.iter().any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_)));
         if has_load_unload && cargo_profile(stack.unit.abilities).is_none() {
-            return Err(MovementError::Load(LoadError::NonCarrierUnit { unit: stack.unit.id }));
+            return Err(MovementError::NonCarrierUnit { unit: stack.unit.id });
         }
         Ok(())
     }
@@ -87,7 +87,7 @@ impl<'a> UnitMoves<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::error::{LoadError, NextPhaseError};
+    use crate::action::error::{MovementError, NextPhaseError};
     use crate::domain::api::convert::{self, wire_move_with_actions, wire_stack_new, wire_travel, wire_unload};
     use crate::domain::catalog::{TerritoryId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
@@ -97,7 +97,7 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let mv = wire_move_with_actions(2u16, [wire_unload(0u16)], wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
-        assert_eq!(err, NextPhaseError::LoadError(LoadError::NonCarrierUnit { unit: UnitId::new(0) }));
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::NonCarrierUnit { unit: UnitId::new(0) }));
     }
 
     #[test]

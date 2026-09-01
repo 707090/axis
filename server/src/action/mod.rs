@@ -15,7 +15,7 @@ pub mod submerge;
 
 pub use attacker_combat_decision::AttackOrder;
 pub use combat_move::CombatMoveOrders;
-pub use error::{LoadError, MobilizationError, MovementError, NextPhaseError, PurchaseError};
+pub use error::{MobilizationError, MovementError, NextPhaseError, PurchaseError};
 pub use mobilization::MobilizationAction;
 pub use phase::{BattleKind, PendingBattle, TurnPhase, check_battle_order};
 pub use purchase::PurchaseAction;

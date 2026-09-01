@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use axis::action::{
-    BattleKind, LoadError, MobilizationAction, MobilizationError, MovementError, NextPhaseError, PendingBattle, PurchaseAction, PurchaseError, TurnPhase,
+    BattleKind, MobilizationAction, MobilizationError, MovementError, NextPhaseError, PendingBattle, PurchaseAction, PurchaseError, TurnPhase,
     check_battle_order,
 };
 use axis::domain::api::convert::{
@@ -138,5 +138,5 @@ fn rejects_combat_transport_without_hostile_unload() {
             )]),
         )
         .unwrap_err();
-    assert!(matches!(err, NextPhaseError::LoadError(LoadError::HostileUnloadRequired)));
+    assert!(matches!(err, NextPhaseError::MovementError(MovementError::HostileUnloadRequired)));
 }

@@ -53,13 +53,47 @@ pub enum MovementError {
         unit: UnitId,
         territory: TerritoryId,
     },
-    Load(LoadError),
+    NoMoveLoading {
+        unit: UnitId,
+    },
+    NonCarrierUnit {
+        unit: UnitId,
+    },
+    HostileUnloadRequired,
+    LoadFromNonFriendlyLand {
+        territory: TerritoryId,
+    },
+    UnloadToFriendlyInCombat {
+        territory: TerritoryId,
+    },
+    UnloadToHostileInNoncombat {
+        territory: TerritoryId,
+    },
+    InvalidCargoComposition,
+    UnitAlreadyMoved {
+        unit: UnitId,
+    },
+    EmptyCargo,
+    CargoNotPresent {
+        territory: TerritoryId,
+        unit: UnitId,
+    },
+    LandNotAdjacent {
+        at: TerritoryId,
+        land: TerritoryId,
+    },
+    NotLandTerritory {
+        territory: TerritoryId,
+    },
+    ForeignCargo,
+    InvalidLoadPhase,
     InsufficientUnits {
         territory: TerritoryId,
         unit: UnitId,
         need: u16,
         have: u16,
     },
+    MultipleUnloadSteps,
 }
 
 impl MovementError {
@@ -108,72 +142,27 @@ impl fmt::Display for MovementError {
             ),
             Self::InvalidAirLandingDestination(territory) => write!(f, "territory `{territory}` is not a valid air landing destination"),
             Self::AirNotLanded { unit, territory } => write!(f, "unit `{unit}` is still in sea zone `{territory}` and must land on a carrier or ally land"),
-            Self::Load(err) => err.fmt(f),
+            Self::NoMoveLoading { unit } => write!(f, "unit `{unit}` cannot load or unload during movement"),
+            Self::NonCarrierUnit { unit } => write!(f, "unit `{unit}` is not a cargo carrier"),
+            Self::HostileUnloadRequired => write!(f, "combat move load/unload requires a hostile or neutral unload in the path"),
+            Self::LoadFromNonFriendlyLand { territory } => write!(f, "cannot load from non-friendly land `{territory}`"),
+            Self::UnloadToFriendlyInCombat { territory } => write!(f, "cannot unload to friendly land `{territory}` during combat move"),
+            Self::UnloadToHostileInNoncombat { territory } => write!(f, "cannot unload to hostile land `{territory}` during noncombat move"),
+            Self::InvalidCargoComposition => write!(f, "cargo does not match carrier profile"),
+            Self::UnitAlreadyMoved { unit } => write!(f, "unit `{unit}` has already moved and cannot load"),
+            Self::EmptyCargo => write!(f, "carrier has no cargo to unload"),
+            Self::CargoNotPresent { territory, unit } => write!(f, "unit `{unit}` not present in territory `{territory}`"),
+            Self::LandNotAdjacent { at, land } => write!(f, "land `{land}` is not adjacent to `{at}`"),
+            Self::NotLandTerritory { territory } => write!(f, "territory `{territory}` is not land"),
+            Self::ForeignCargo => write!(f, "cargo must belong to the active power"),
+            Self::InvalidLoadPhase => write!(f, "load/unload not allowed in this phase"),
             Self::InsufficientUnits { territory, unit, need, have } => write!(f, "insufficient units in `{territory}`: need {need} of `{unit}`, have {have}"),
+            Self::MultipleUnloadSteps => write!(f, "movement path has more than one unload step"),
         }
     }
 }
 
 impl std::error::Error for MovementError {}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum LoadError {
-    NoMoveLoading { unit: UnitId },
-    NonCarrierUnit { unit: UnitId },
-    HostileUnloadRequired,
-    LoadFromNonFriendlyLand { territory: TerritoryId },
-    UnloadToFriendlyInCombat { territory: TerritoryId },
-    UnloadToHostileInNoncombat { territory: TerritoryId },
-    InvalidCargoComposition,
-    UnitAlreadyMoved { unit: UnitId },
-    EmptyCargo,
-    CargoNotPresent { territory: TerritoryId, unit: UnitId },
-    LandNotAdjacent { at: TerritoryId, land: TerritoryId },
-    NotLandTerritory { territory: TerritoryId },
-    ForeignCargo,
-    InvalidLoadPhase,
-}
-
-impl fmt::Display for LoadError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NoMoveLoading { unit } => {
-                write!(f, "unit `{unit}` cannot load or unload during movement")
-            }
-            Self::NonCarrierUnit { unit } => {
-                write!(f, "unit `{unit}` is not a cargo carrier")
-            }
-            Self::HostileUnloadRequired => write!(f, "combat move load/unload requires a hostile or neutral unload in the path"),
-            Self::LoadFromNonFriendlyLand { territory } => {
-                write!(f, "cannot load from non-friendly land `{territory}`")
-            }
-            Self::UnloadToFriendlyInCombat { territory } => {
-                write!(f, "cannot unload to friendly land `{territory}` during combat move")
-            }
-            Self::UnloadToHostileInNoncombat { territory } => {
-                write!(f, "cannot unload to hostile land `{territory}` during noncombat move")
-            }
-            Self::InvalidCargoComposition => write!(f, "cargo does not match carrier profile"),
-            Self::UnitAlreadyMoved { unit } => {
-                write!(f, "unit `{unit}` has already moved and cannot load")
-            }
-            Self::EmptyCargo => write!(f, "carrier has no cargo to unload"),
-            Self::CargoNotPresent { territory, unit } => {
-                write!(f, "unit `{unit}` not present in territory `{territory}`")
-            }
-            Self::LandNotAdjacent { at, land } => {
-                write!(f, "land `{land}` is not adjacent to `{at}`")
-            }
-            Self::NotLandTerritory { territory } => {
-                write!(f, "territory `{territory}` is not land")
-            }
-            Self::ForeignCargo => write!(f, "cargo must belong to the active power"),
-            Self::InvalidLoadPhase => write!(f, "load/unload not allowed in this phase"),
-        }
-    }
-}
-
-impl std::error::Error for LoadError {}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MobilizationError {
@@ -309,7 +298,6 @@ pub enum NextPhaseError {
         have: u16,
     },
     MovementError(MovementError),
-    LoadError(LoadError),
     Mobilization(MobilizationError),
     Purchase(PurchaseError),
     UnitCountOverflow,
@@ -336,16 +324,9 @@ pub enum NextPhaseError {
 impl From<MovementError> for NextPhaseError {
     fn from(err: MovementError) -> Self {
         match err {
-            MovementError::Load(e) => Self::LoadError(e),
             MovementError::InsufficientUnits { territory, unit, need, have } => Self::InsufficientUnits { territory, unit, need, have },
             other => Self::MovementError(other),
         }
-    }
-}
-
-impl From<LoadError> for NextPhaseError {
-    fn from(err: LoadError) -> Self {
-        Self::LoadError(err)
     }
 }
 
@@ -387,7 +368,6 @@ impl fmt::Display for NextPhaseError {
             Self::UnknownStructure(id) => write!(f, "unknown structure `{id}`"),
             Self::InsufficientUnits { territory, unit, need, have } => write!(f, "insufficient `{unit}` in `{territory}`: need {need}, have {have}"),
             Self::MovementError(err) => err.fmt(f),
-            Self::LoadError(err) => err.fmt(f),
             Self::Mobilization(err) => err.fmt(f),
             Self::Purchase(err) => err.fmt(f),
             Self::UnitCountOverflow => write!(f, "unit stack count overflow"),
