@@ -1,6 +1,5 @@
 use super::unit_stack::UnitStack;
 use crate::action::error::MovementError;
-use crate::domain::cargo::cargo_profile;
 use crate::domain::catalog::TerritoryDef;
 
 pub(crate) const MAX_UNIT_MOVE_PATH_LEN: usize = u16::MAX as usize + 1;
@@ -30,7 +29,7 @@ impl<'a> UnitMove<'a> {
 
     fn validate_path_carrier_actions(path: &[MoveAction<'a>], stack: &UnitStack<'a>) -> Result<(), MovementError> {
         let has_load_unload = path.iter().any(|step| matches!(step, MoveAction::Load { .. } | MoveAction::Unload(_)));
-        if has_load_unload && cargo_profile(stack.unit.abilities).is_none() {
+        if has_load_unload && stack.unit.cargo_profile().is_none() {
             return Err(MovementError::NonCarrierUnit { unit: stack.unit.id });
         }
         Ok(())

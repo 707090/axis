@@ -1,10 +1,9 @@
 use std::collections::BTreeMap;
 
 use super::catalog::UnitId;
-use super::ruleset::ValidateError;
 use super::stack::UnitStacks;
 use crate::domain::api::openapi_gen::{
-    CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterExclude, CargoUnitFilterInclude, UnitAbility, UnitAbilityCargo, UnitStacks as WireUnitStacks,
+    CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterExclude, CargoUnitFilterInclude, UnitAbilityCargo, UnitStacks as WireUnitStacks,
 };
 
 pub fn unit_matches_filter(unit_id: UnitId, filter: &CargoUnitFilter) -> bool {
@@ -13,73 +12,6 @@ pub fn unit_matches_filter(unit_id: UnitId, filter: &CargoUnitFilter) -> bool {
         CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include }) => include.contains(&id),
         CargoUnitFilter::CargoUnitFilterExclude(CargoUnitFilterExclude { exclude }) => !exclude.contains(&id),
     }
-}
-
-pub fn cargo_profile<'a>(abilities: &'a [UnitAbility]) -> Option<&'a UnitAbilityCargo> {
-    abilities.iter().find_map(|entry| match entry {
-        UnitAbility::UnitAbilityCargo(profile) => Some(profile),
-        _ => None,
-    })
-}
-
-pub fn validate_cargo_profile(owner: UnitId, profile: &UnitAbilityCargo, unit_count: usize) -> Vec<ValidateError> {
-    let mut errors = Vec::new();
-    if profile.layouts.is_empty() {
-        errors.push(ValidateError::EmptyCargoLayouts { unit: owner });
-        return errors;
-    }
-    for (layout_idx, layout) in profile.layouts.iter().enumerate() {
-        if layout.slots.is_empty() {
-            errors.push(ValidateError::EmptyCargoLayout {
-                unit: owner,
-                layout: layout_idx,
-            });
-            continue;
-        }
-        for (slot_idx, slot) in layout.slots.iter().enumerate() {
-            errors.extend(validate_slot(owner, layout_idx, slot_idx, slot, unit_count));
-        }
-    }
-    errors
-}
-
-fn validate_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &CargoSlot, unit_count: usize) -> Vec<ValidateError> {
-    let mut errors = Vec::new();
-    if slot_def.max == 0 || slot_def.min > slot_def.max {
-        errors.push(ValidateError::InvalidCargoSlotBounds {
-            unit: owner,
-            layout,
-            slot,
-            min: slot_def.min,
-            max: slot_def.max,
-        });
-    }
-    match &slot_def.filter {
-        CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include }) => {
-            if include.is_empty() {
-                errors.push(ValidateError::EmptyIncludeFilter { unit: owner, layout, slot });
-            }
-            for id in include {
-                if (*id as usize) >= unit_count {
-                    errors.push(ValidateError::UnknownCargoFilterUnit {
-                        unit: owner,
-                        filter_unit: UnitId::new(*id),
-                    });
-                }
-            }
-        }
-        CargoUnitFilter::CargoUnitFilterExclude(CargoUnitFilterExclude { exclude }) => {
-            for id in exclude {
-                if (*id as usize) >= unit_count {
-                    errors.push(ValidateError::UnknownCargoFilterUnit {
-                        unit: owner,
-                        filter_unit: UnitId::new(*id),
-                    });
-                }
-            }
-        }
-    }
-    errors
 }
 
 pub fn counts_from_wire(stacks: &WireUnitStacks) -> BTreeMap<UnitId, u16> {
@@ -302,22 +234,6 @@ mod tests {
         };
         let counts = BTreeMap::from([(UnitId::new(INF), 1)]);
         assert!(!layout_matches(&layout, &counts));
-    }
-
-    #[test]
-    fn rejects_empty_include_in_profile_validation() {
-        let profile = UnitAbilityCargo {
-            ability: UnitAbilityCargoAbility::Cargo,
-            layouts: vec![CargoLayout {
-                slots: vec![CargoSlot {
-                    min: 0,
-                    max: 1,
-                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![] }),
-                }],
-            }],
-        };
-        let errors = validate_cargo_profile(UnitId::new(0), &profile, 5);
-        assert!(errors.iter().any(|err| matches!(err, ValidateError::EmptyIncludeFilter { .. })));
     }
 
     #[test]

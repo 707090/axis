@@ -14,9 +14,7 @@ pub mod strategic_bombing;
 pub mod structure;
 
 pub use board::BoardTopology;
-pub use cargo::{
-    cargo_matches, cargo_profile, counts_from_stacks, counts_from_wire, layout_matches, unit_matches_filter, validate_cargo_profile, wire_cargo_matches,
-};
+pub use cargo::{cargo_matches, counts_from_stacks, counts_from_wire, layout_matches, unit_matches_filter, wire_cargo_matches};
 pub use catalog::{AllianceDef, AllianceId, Catalogs, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 pub use combat::{ActiveBattle, BattleSide, CombatHits};
 pub use loaded::{LoadedRuleset, RulesetLoadError};

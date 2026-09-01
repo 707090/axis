@@ -3,7 +3,9 @@ use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
 
 use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
-use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Structure, Territory, TerritoryKind, TerritoryTrait, Unit, UnitAbility, UnitDomain};
+use crate::domain::api::openapi_gen::{
+    CombatStats, HitConstraint, Structure, Territory, TerritoryKind, TerritoryTrait, Unit, UnitAbility, UnitAbilityCargo, UnitDomain,
+};
 
 #[derive(Clone, Copy, Debug)]
 pub struct AllianceDef<'a> {
@@ -101,6 +103,13 @@ impl<'a> UnitDef<'a> {
 
     pub fn has_ability(self, ability: impl Into<UnitAbility>) -> bool {
         self.wire.has_ability(ability)
+    }
+
+    pub fn cargo_profile(self) -> Option<&'a UnitAbilityCargo> {
+        self.abilities.iter().find_map(|entry| match entry {
+            UnitAbility::UnitAbilityCargo(profile) => Some(profile),
+            _ => None,
+        })
     }
 
     pub(super) fn from_wire(id: UnitId, wire: &'a Unit) -> Self {

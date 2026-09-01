@@ -1,5 +1,5 @@
 use crate::domain::api::openapi_gen::UnitDomain;
-use crate::domain::cargo::{cargo_accepts_unit, cargo_has_capacity_for_unit, cargo_profile};
+use crate::domain::cargo::{cargo_accepts_unit, cargo_has_capacity_for_unit};
 use crate::domain::catalog::TerritoryId;
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::{UnitStack, UnitStacks};
@@ -97,7 +97,7 @@ fn try_stow_on_carrier<'a>(stacks: &mut UnitStacks<'a>, aircraft: &UnitStack<'a>
         if carrier.power.alliance != aircraft.power.alliance {
             continue;
         }
-        let Some(profile) = cargo_profile(carrier.unit.abilities) else {
+        let Some(profile) = carrier.unit.cargo_profile() else {
             continue;
         };
         if !cargo_accepts_unit(profile, aircraft.unit.id) {

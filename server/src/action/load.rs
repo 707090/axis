@@ -2,15 +2,25 @@ use crate::action::error::{MovementError, NextPhaseError};
 use crate::action::phase::TurnPhase;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
-use crate::domain::cargo::{cargo_matches, cargo_profile};
+use crate::domain::cargo::cargo_matches;
 use crate::domain::catalog::TerritoryDef;
 use crate::domain::stack::{MoveAction, UnitStack};
 use crate::domain::state::GameState;
 
-pub fn validate_only_one_unload_step<'a>(state: &GameState<'a>, path: &[MoveAction<'a>]) -> Result<(), MovementError> {
+pub fn validate_only_one_unload_step<'a>(path: &[MoveAction<'a>]) -> Result<(), MovementError> {
     let unload_steps = path.iter().filter(|step| matches!(step, MoveAction::Unload(_)));
     if unload_steps.count() > 1 {
         return Err(MovementError::MultipleUnloadSteps);
+    }
+    Ok(())
+}
+
+pub fn validate_unloading_to_hostile_land<'a>(state: &GameState<'a>, path: &[MoveAction<'a>]) -> Result<(), MovementError> {
+    let mut unloads = path.iter().filter(|step| matches!(step, MoveAction::Unload(_)));
+    while let Some(MoveAction::Unload(territory)) = unloads.next() {
+        if !state.is_territory_hostile(*territory, state.current_power()) {
+            return Err(MovementError::HostileUnloadRequired);
+        }
     }
     Ok(())
 }
@@ -41,26 +51,6 @@ pub(crate) fn is_friendly_land(state: &GameState<'_>, territory: TerritoryDef<'_
     territory.kind == TerritoryKind::Land && state.owner(territory.id).is_some_and(|owner| owner.alliance == state.current_power().alliance)
 }
 
-fn is_land_territory(territory: TerritoryDef<'_>) -> bool {
-    territory.kind == TerritoryKind::Land
-}
-
-fn is_land_adjacent(board: &BoardTopology, at: TerritoryDef<'_>, land: TerritoryDef<'_>) -> bool {
-    board.neighbors(at.id).contains(&land.id)
-}
-
-fn require_move_loading(stack: &UnitStack<'_>) -> Result<(), MovementError> {
-    if stack.unit.has_ability(UnitAbilityTag::MoveLoading) {
-        Ok(())
-    } else {
-        Err(MovementError::NoMoveLoading { unit: stack.unit.id })
-    }
-}
-
-fn require_cargo_profile<'a>(stack: &'a UnitStack<'a>) -> Result<&'a crate::domain::api::openapi_gen::UnitAbilityCargo, MovementError> {
-    cargo_profile(stack.unit.abilities).ok_or(MovementError::NonCarrierUnit { unit: stack.unit.id })
-}
-
 pub fn validate_load_step<'a>(
     state: &GameState<'a>,
     board: &BoardTopology,
@@ -70,12 +60,16 @@ pub fn validate_load_step<'a>(
     cargo: &UnitStack<'a>,
     _phase: TurnPhase,
 ) -> Result<(), MovementError> {
-    require_move_loading(carrier)?;
-    require_cargo_profile(carrier)?;
-    if !is_land_territory(land_from) {
+    if !carrier.unit.has_ability(UnitAbilityTag::MoveLoading) {
+        return Err(MovementError::NoMoveLoading { unit: carrier.unit.id });
+    }
+    if carrier.unit.cargo_profile().is_none() {
+        return Err(MovementError::NonCarrierUnit { unit: carrier.unit.id });
+    }
+    if land_from.kind != TerritoryKind::Land {
         return Err(MovementError::NotLandTerritory { territory: land_from.id });
     }
-    if !is_land_adjacent(board, at, land_from) {
+    if !board.neighbors(at.id).contains(&land_from.id) {
         return Err(MovementError::LandNotAdjacent { at: at.id, land: land_from.id });
     }
     if !is_friendly_land(state, land_from) {
@@ -94,7 +88,7 @@ pub fn validate_load_step<'a>(
             unit: cargo.unit.id,
         });
     }
-    let profile = require_cargo_profile(carrier)?;
+    let profile = carrier.unit.cargo_profile().ok_or(MovementError::NonCarrierUnit { unit: carrier.unit.id })?;
     let mut merged = carrier.abilities.cargo.as_ref().ok_or(MovementError::NonCarrierUnit { unit: carrier.unit.id })?.clone();
     merged.merge(cargo.clone());
     if !cargo_matches(profile, &merged) {
@@ -123,12 +117,16 @@ pub fn validate_unload_step<'a>(
     land_to: TerritoryDef<'a>,
     phase: TurnPhase,
 ) -> Result<(), MovementError> {
-    require_move_loading(carrier)?;
-    require_cargo_profile(carrier)?;
-    if !is_land_territory(land_to) {
+    if !carrier.unit.has_ability(UnitAbilityTag::MoveLoading) {
+        return Err(MovementError::NoMoveLoading { unit: carrier.unit.id });
+    }
+    if carrier.unit.cargo_profile().is_none() {
+        return Err(MovementError::NonCarrierUnit { unit: carrier.unit.id });
+    }
+    if land_to.kind != TerritoryKind::Land {
         return Err(MovementError::NotLandTerritory { territory: land_to.id });
     }
-    if !is_land_adjacent(board, at, land_to) {
+    if !board.neighbors(at.id).contains(&land_to.id) {
         return Err(MovementError::LandNotAdjacent { at: at.id, land: land_to.id });
     }
     let cargo = carrier.abilities.cargo.as_ref().filter(|cargo| !cargo.is_empty()).ok_or(MovementError::EmptyCargo)?;

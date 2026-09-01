@@ -4,7 +4,6 @@ use super::error::StackError;
 use super::unit_stacks::UnitStacks;
 use crate::action::error::{MovementError, NextPhaseError};
 use crate::domain::api::openapi_gen::UnitDomain;
-use crate::domain::cargo::cargo_profile;
 use crate::domain::catalog::{PowerDef, UnitDef};
 
 /// Runtime state for catalog abilities that carry per-stack data.
@@ -26,7 +25,7 @@ pub struct AbilityState<'a> {
 impl<'a> AbilityState<'a> {
     pub fn for_unit(unit: UnitDef<'a>) -> Self {
         let mut abilities = Self::default();
-        if cargo_profile(unit.abilities).is_some() {
+        if unit.cargo_profile().is_some() {
             abilities.cargo = Some(UnitStacks::new());
         }
         if unit.domain == UnitDomain::Air {

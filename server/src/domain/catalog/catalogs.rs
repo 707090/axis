@@ -5,7 +5,6 @@ use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
 use super::validate;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, TerritoryKind, Unit};
-use crate::domain::cargo::cargo_profile;
 use crate::domain::ruleset::ValidateError;
 use crate::domain::stack::{AbilityState, PlacedUnitStacks, UnitStack, UnitStacks};
 
@@ -189,7 +188,7 @@ impl Catalogs {
             abilities: Box::new(openapi_gen::AbilityState {
                 cargo: if let Some(cargo) = &stack.abilities.cargo {
                     Some(Box::new(self.stacks_ids(cargo)))
-                } else if cargo_profile(stack.unit.abilities).is_some() {
+                } else if stack.unit.cargo_profile().is_some() {
                     Some(Box::new(openapi_gen::UnitStacks::new()))
                 } else {
                     None

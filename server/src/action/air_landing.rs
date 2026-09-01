@@ -5,7 +5,7 @@ use super::movement;
 use super::phase::TurnPhase;
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::board::BoardTopology;
-use crate::domain::cargo::{cargo_profile, cargo_remaining_capacity_for_unit};
+use crate::domain::cargo::cargo_remaining_capacity_for_unit;
 use crate::domain::catalog::{Catalogs, PowerDef, TerritoryDef, TerritoryId, UnitDef};
 use crate::domain::stack::{UnitMove, UnitMoves, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
@@ -59,8 +59,7 @@ pub fn compute_potential_acc_landing_capacity(
     combat_assault_orders: &UnitMoves<'_>,
 ) -> AccLandingCapacity {
     let mut scratch = state.clone();
-    let carrier_moves: Vec<_> =
-        combat_assault_orders.moves.iter().filter(|unit_move| cargo_profile(unit_move.stack.unit.abilities).is_some()).cloned().collect();
+    let carrier_moves: Vec<_> = combat_assault_orders.moves.iter().filter(|unit_move| unit_move.stack.unit.cargo_profile().is_some()).cloned().collect();
     if !carrier_moves.is_empty() {
         let moves = UnitMoves::new(carrier_moves);
         if movement::apply_relocation_scratch(&mut scratch, board, &moves, TurnPhase::CombatMove).is_err() {
@@ -105,7 +104,7 @@ pub fn compute_actual_acc_landing_capacity(
     noncombat_orders: &UnitMoves<'_>,
 ) -> AccLandingCapacity {
     let mut scratch = state.clone();
-    let carrier_moves: Vec<_> = noncombat_orders.moves.iter().filter(|unit_move| cargo_profile(unit_move.stack.unit.abilities).is_some()).cloned().collect();
+    let carrier_moves: Vec<_> = noncombat_orders.moves.iter().filter(|unit_move| unit_move.stack.unit.cargo_profile().is_some()).cloned().collect();
     if !carrier_moves.is_empty() {
         let moves = UnitMoves::new(carrier_moves);
         if movement::apply_relocation_scratch(&mut scratch, board, &moves, TurnPhase::NoncombatMove).is_err() {
@@ -148,7 +147,7 @@ fn carrier_remaining_capacity_for_unit(stack: &UnitStack<'_>, power: PowerDef<'_
     if stack.power.alliance != power.alliance {
         return 0;
     }
-    let Some(profile) = cargo_profile(stack.unit.abilities) else {
+    let Some(profile) = stack.unit.cargo_profile() else {
         return 0;
     };
     let cargo = stack.abilities.cargo.as_ref().map_or_else(UnitStacks::new, |cargo| cargo.clone());

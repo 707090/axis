@@ -2,7 +2,9 @@ use std::collections::BTreeSet;
 
 use super::catalogs::Catalogs;
 use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
-use crate::domain::api::openapi_gen::{StructureAbility, Territory};
+use crate::domain::api::openapi_gen::{
+    CargoSlot, CargoUnitFilter, CargoUnitFilterExclude, CargoUnitFilterInclude, StructureAbility, Territory, UnitAbilityCargo,
+};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
 pub(super) fn validate(catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
@@ -80,10 +82,69 @@ fn reference_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
 fn cargo_profile_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     let unit_count = catalogs.units.len();
-    for (index, unit) in catalogs.units.iter().enumerate() {
-        let owner = UnitId::from_index(index);
-        if let Some(profile) = crate::domain::cargo::cargo_profile(&unit.abilities) {
-            errors.extend(crate::domain::cargo::validate_cargo_profile(owner, profile, unit_count));
+    for unit in catalogs.iter_units() {
+        if let Some(profile) = unit.cargo_profile() {
+            errors.extend(validate_cargo_profile(unit.id, profile, unit_count));
+        }
+    }
+    errors
+}
+
+fn validate_cargo_profile(owner: UnitId, profile: &UnitAbilityCargo, unit_count: usize) -> Vec<ValidateError> {
+    let mut errors = Vec::new();
+    if profile.layouts.is_empty() {
+        errors.push(ValidateError::EmptyCargoLayouts { unit: owner });
+        return errors;
+    }
+    for (layout_idx, layout) in profile.layouts.iter().enumerate() {
+        if layout.slots.is_empty() {
+            errors.push(ValidateError::EmptyCargoLayout {
+                unit: owner,
+                layout: layout_idx,
+            });
+            continue;
+        }
+        for (slot_idx, slot) in layout.slots.iter().enumerate() {
+            errors.extend(validate_cargo_slot(owner, layout_idx, slot_idx, slot, unit_count));
+        }
+    }
+    errors
+}
+
+fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &CargoSlot, unit_count: usize) -> Vec<ValidateError> {
+    let mut errors = Vec::new();
+    if slot_def.max == 0 || slot_def.min > slot_def.max {
+        errors.push(ValidateError::InvalidCargoSlotBounds {
+            unit: owner,
+            layout,
+            slot,
+            min: slot_def.min,
+            max: slot_def.max,
+        });
+    }
+    match &slot_def.filter {
+        CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include }) => {
+            if include.is_empty() {
+                errors.push(ValidateError::EmptyIncludeFilter { unit: owner, layout, slot });
+            }
+            for id in include {
+                if (*id as usize) >= unit_count {
+                    errors.push(ValidateError::UnknownCargoFilterUnit {
+                        unit: owner,
+                        filter_unit: UnitId::new(*id),
+                    });
+                }
+            }
+        }
+        CargoUnitFilter::CargoUnitFilterExclude(CargoUnitFilterExclude { exclude }) => {
+            for id in exclude {
+                if (*id as usize) >= unit_count {
+                    errors.push(ValidateError::UnknownCargoFilterUnit {
+                        unit: owner,
+                        filter_unit: UnitId::new(*id),
+                    });
+                }
+            }
         }
     }
     errors
@@ -132,4 +193,26 @@ fn has_power(catalogs: &Catalogs, id: PowerId) -> bool {
 #[allow(dead_code)]
 fn has_structure(catalogs: &Catalogs, id: StructureId) -> bool {
     catalogs.structure(id).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilterInclude, UnitAbilityCargo, UnitAbilityCargoAbility};
+
+    #[test]
+    fn rejects_empty_include_in_profile_validation() {
+        let profile = UnitAbilityCargo {
+            ability: UnitAbilityCargoAbility::Cargo,
+            layouts: vec![CargoLayout {
+                slots: vec![CargoSlot {
+                    min: 0,
+                    max: 1,
+                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![] }),
+                }],
+            }],
+        };
+        let errors = validate_cargo_profile(UnitId::new(0), &profile, 5);
+        assert!(errors.iter().any(|err| matches!(err, ValidateError::EmptyIncludeFilter { .. })));
+    }
 }
