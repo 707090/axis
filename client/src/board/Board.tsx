@@ -7,6 +7,7 @@ import {
   powerName,
   ruleset,
 } from './catalog'
+import boardMap from '../assets/aa_1942_board.jpg'
 import boardSvg from '../data/aa_1942.svg?raw'
 import './Board.css'
 
@@ -72,6 +73,11 @@ export function Board({ state }: BoardProps) {
     <div className="board">
       <div className="board-map-wrap">
         <div className="board-map" onClick={onMapClick}>
+          <img
+            src={boardMap}
+            alt="Axis & Allies 1942 board map"
+            className="board-map-bg"
+          />
           <div
             ref={hostRef}
             className="board-map-svg"

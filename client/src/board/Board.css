@@ -13,33 +13,45 @@
 }
 
 .board-map {
+  position: relative;
   min-width: 40rem;
+  line-height: 0;
 }
 
-.board-map-svg svg {
+.board-map-bg {
   display: block;
   width: 100%;
   height: auto;
 }
 
-.board-map-svg svg > rect {
-  pointer-events: none;
+.board-map-svg {
+  position: absolute;
+  inset: 0;
+}
+
+.board-map-svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .board-map-svg path.territory {
+  fill-opacity: 0.58;
   stroke: #2a3324;
   stroke-width: 1.25;
   cursor: pointer;
   pointer-events: visiblePainted;
-  transition: stroke-width 120ms ease, filter 120ms ease;
+  transition: stroke-width 120ms ease, filter 120ms ease, fill-opacity 120ms ease;
 }
 
 .board-map-svg path.territory:hover {
+  fill-opacity: 0.72;
   stroke-width: 2.5;
   filter: brightness(1.08);
 }
 
 .board-map-svg path.territory.selected {
+  fill-opacity: 0.78;
   stroke: #111;
   stroke-width: 3;
   filter: brightness(1.12);
