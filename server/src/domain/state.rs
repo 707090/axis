@@ -450,9 +450,11 @@ impl<'a> GameState<'a> {
         let submerged = battle.submerged;
 
         if retreat_to.is_none() {
-            let attackers_left = BattleSide::Attacker.stacks_for_side(self.stacks_for_ended_battle(territory_id, kind), self.current_power).next().is_some();
-            let defenders_left = BattleSide::Defender.stacks_for_side(self.stacks_for_ended_battle(territory_id, kind), self.current_power).next().is_some();
-            if attackers_left && !defenders_left && kind != BattleKind::StrategicBombing {
+            let stacks = self.stacks_for_ended_battle(territory_id, kind);
+            let attackers_left = BattleSide::Attacker.stacks_for_side(stacks, self.current_power).next().is_some();
+            let defenders_left = BattleSide::Defender.stacks_for_side(stacks, self.current_power).next().is_some();
+            let land_attacker_left = BattleSide::Attacker.stacks_for_side(stacks, self.current_power).any(|stack| stack.unit.domain == UnitDomain::Land);
+            if attackers_left && !defenders_left && land_attacker_left && kind != BattleKind::StrategicBombing {
                 attacker_combat_decision::capture_territory(self, territory)?;
             }
         }

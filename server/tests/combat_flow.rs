@@ -285,6 +285,42 @@ fn attacker_win_captures_territory_and_capital_wallet() {
 }
 
 #[test]
+fn air_only_win_does_not_capture_territory() {
+    const FIGHTER: u16 = 0;
+    const INFANTRY: u16 = 1;
+    const FIELD: u16 = 0;
+
+    let loaded = LoadedRuleset::from_parts(
+        "air-only-no-capture",
+        vec![Alliance::new("Axis"), Alliance::new("Allies")],
+        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+        vec![
+            Unit::new("Fighter", UnitDomain::Air, CombatStats::new(6, 4, 4, 10), HitConstraint::Any, []),
+            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 0, 1, 3), HitConstraint::Any, []),
+        ],
+        vec![Territory::land("Field", 2, BLUE)],
+        vec![],
+        Vec::<(u16, u16)>::new(),
+        vec![(FIELD, wire_stack_aircraft(RED, FIGHTER, 1, 4)), (FIELD, wire_stack_new(BLUE, INFANTRY, 1))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("air-only-no-capture ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = &loaded.ruleset;
+
+    let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
+    state.phase = TurnPhase::CombatSelectBattle;
+    resolve_regular_battle_to_noncombat(&mut state, catalogs, ruleset, TerritoryId::new(FIELD), FIGHTER, INFANTRY);
+
+    assert_eq!(state.owner(TerritoryId::new(FIELD)).unwrap().id, PowerId::new(BLUE));
+    let fighters: u16 =
+        state.stacks_in(TerritoryId::new(FIELD)).iter().filter(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air).map(|s| s.count).sum();
+    assert_eq!(fighters, 1);
+    let defenders: u16 = state.stacks_in(TerritoryId::new(FIELD)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
+    assert_eq!(defenders, 0);
+}
+
+#[test]
 fn retreat_moves_attackers_to_adjacent_territory() {
     let loaded = contested_land_loaded();
     let catalogs = &loaded.catalogs;
