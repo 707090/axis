@@ -1,7 +1,7 @@
 //! OpenAPI wire action resolve and GameState encoding checks.
 
 use axis::action::{PhaseAction, TurnPhase};
-use axis::domain::api::convert::{game_state_to_openapi, phase_action_from_openapi, unit_stacks_single, wire_stack_new};
+use axis::domain::api::convert::{ConvertError, TerritoryKeyContext, game_state_to_openapi, phase_action_from_openapi, unit_stacks_single, wire_stack_new};
 use axis::domain::api::openapi_gen;
 use axis::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis::domain::loaded::LoadedRuleset;
@@ -49,7 +49,14 @@ fn invalid_mobilization_territory_key_is_rejected() {
         },
     });
     let err = phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset, &wire).unwrap_err();
-    assert!(matches!(err, axis::action::NextPhaseError::InvalidWire(_)));
+    assert!(matches!(
+        err,
+        ConvertError::InvalidTerritoryKey {
+            key: _,
+            context: TerritoryKeyContext::UnitStackPlacements,
+        }
+    ));
+    assert_eq!(err.to_string(), "invalid territory id key `not-a-number` in unit stack placements");
 }
 
 #[test]

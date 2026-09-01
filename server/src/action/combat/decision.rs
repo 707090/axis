@@ -1,12 +1,11 @@
-use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::{UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
+use super::CombatError;
 use super::casualties;
-use super::error::NextPhaseError;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AttackOrder<'a> {
@@ -21,8 +20,8 @@ pub fn validate(
     battle_stacks: &[UnitStack<'_>],
     casualties: &[UnitStack<'_>],
     order: AttackOrder<'_>,
-) -> Result<(), NextPhaseError> {
-    let battle = state.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+) -> Result<(), CombatError> {
+    let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
     let hits = battle.defender_hits.clone();
     casualties::validate_attacker(battle_stacks, state.current_power(), &hits, casualties)?;
 
@@ -44,14 +43,14 @@ fn validate_retreat<'a>(
     territory: TerritoryId,
     destination: TerritoryDef<'_>,
     attacker_stacks: impl Iterator<Item = &'a UnitStack<'a>>,
-) -> Result<(), NextPhaseError> {
+) -> Result<(), CombatError> {
     if !board.neighbors(territory).contains(&destination.id) {
-        return Err(NextPhaseError::InvalidRetreat(destination.id));
+        return Err(CombatError::InvalidRetreat(destination.id));
     }
 
     for stack in attacker_stacks {
         if !stack.unit.domain.allowed_on(destination.kind) {
-            return Err(NextPhaseError::InvalidRetreat(destination.id));
+            return Err(CombatError::InvalidRetreat(destination.id));
         }
     }
     Ok(())
@@ -64,14 +63,15 @@ pub fn apply<'a>(
     battle_stacks: &[UnitStack<'a>],
     casualties: &[UnitStack<'a>],
     order: AttackOrder<'_>,
-) -> Result<(), NextPhaseError> {
+) -> Result<(), CombatError> {
     validate(state, board, battle_stacks, casualties, order)?;
-    casualties::remove_casualties(state, casualties, true)
+    casualties::remove_casualties(state, casualties, true)?;
+    Ok(())
 }
 
 /// Bump the battle round and clear hit buckets before the next combat round.
-pub fn begin_next_round(state: &mut GameState<'_>) -> Result<(), NextPhaseError> {
-    let battle = state.active_battle.as_mut().ok_or(NextPhaseError::NoActiveBattle)?;
+pub fn begin_next_round(state: &mut GameState<'_>) -> Result<(), CombatError> {
+    let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
     battle.round = battle.round.saturating_add(1);
     battle.attacker_hits.clear();
     battle.defender_hits.clear();
@@ -79,21 +79,23 @@ pub fn begin_next_round(state: &mut GameState<'_>) -> Result<(), NextPhaseError>
 }
 
 /// Move surface attackers from the active battle map to an adjacent retreat destination.
-pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: TerritoryDef<'a>) -> Result<(), NextPhaseError> {
+pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: TerritoryDef<'a>) -> Result<(), CombatError> {
     let mut to_move = UnitStacks::new();
     for stack in state.active_battle_attacker_stacks() {
         to_move.push(stack.clone());
     }
 
     for stack in to_move {
-        state.remove_matching_in_active_battle(&stack)?;
-        state.add_stack(destination, stack)?;
+        state.remove_matching_in_active_battle(&stack).map_err(|_| CombatError::BadCasualties)?;
+        state.add_stack(destination, stack).map_err(|_| CombatError::BadCasualties)?;
     }
     Ok(())
 }
 
 /// Flip land control to the current power; steal capital IPC when applicable.
-pub fn capture_territory<'a>(state: &mut GameState<'a>, territory: TerritoryDef<'a>) -> Result<(), NextPhaseError> {
+pub fn capture_territory<'a>(state: &mut GameState<'a>, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
+    use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait};
+
     if territory.kind != TerritoryKind::Land {
         return Ok(());
     }

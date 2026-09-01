@@ -4,22 +4,24 @@ use crate::domain::catalog::TerritoryDef;
 use crate::domain::combat::ActiveBattle;
 use crate::domain::state::GameState;
 
-use super::air_carrier;
-use super::error::NextPhaseError;
-use super::phase::{PendingBattle, check_battle_order};
+use crate::action::air_carrier;
+use crate::action::phase::PendingBattle;
+
+use super::CombatError;
+use super::battle_order::check_battle_order;
 
 /// Validates that `territory` and `kind` match a pending battle and battle order is respected.
-pub fn validate(state: &GameState<'_>, board: &BoardTopology, territory: TerritoryDef<'_>, kind: BattleKind) -> Result<PendingBattle, NextPhaseError> {
+pub fn validate(state: &GameState<'_>, board: &BoardTopology, territory: TerritoryDef<'_>, kind: BattleKind) -> Result<PendingBattle, CombatError> {
     let territory_id = territory.id;
     let pending = state.pending_battles(board);
     let chosen =
-        pending.iter().find(|battle| battle.territory == territory_id && battle.kind == kind).copied().ok_or(NextPhaseError::NotContested(territory_id))?;
+        pending.iter().find(|battle| battle.territory == territory_id && battle.kind == kind).copied().ok_or(CombatError::NotContested(territory_id))?;
     check_battle_order(&pending, &chosen)?;
     Ok(chosen)
 }
 
 /// Validate and start an active battle in the chosen territory.
-pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, territory: TerritoryDef<'a>, kind: BattleKind) -> Result<(), NextPhaseError> {
+pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, territory: TerritoryDef<'a>, kind: BattleKind) -> Result<(), CombatError> {
     validate(state, board, territory, kind)?;
     air_carrier::launch_defender_aircraft_from_carriers(state, territory.id);
     state.active_battle = Some(ActiveBattle::new(territory, kind));
@@ -31,10 +33,11 @@ mod tests {
     use crate::action::{BattleKind, NextPhaseError, TurnPhase};
     use crate::domain::catalog::TerritoryId;
     use crate::domain::combat::ActiveBattle;
-    use crate::domain::loaded::LoadedRuleset;
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
     use crate::test_support::{contested_land_loaded, resolve_combat};
+
+    use super::CombatError;
 
     #[test]
     fn resolve_combat_rejects_non_pending_territory() {
@@ -45,7 +48,7 @@ mod tests {
         state.phase = TurnPhase::CombatSelectBattle;
 
         let err = state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_B))).unwrap_err();
-        assert_eq!(err, NextPhaseError::NotContested(TerritoryId::new(HOME_B)));
+        assert_eq!(err, NextPhaseError::Combat(CombatError::NotContested(TerritoryId::new(HOME_B))));
     }
 
     #[test]

@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 
 use super::openapi_gen;
 use super::openapi_gen::HitConstraint;
-use crate::action::error::{NextPhaseError, resolve_catalog_err};
 use crate::action::{AttackOrder, BattleKind, CombatMoveOrders, MobilizationAction, PendingBattle, PhaseAction, PurchaseAction, TurnPhase};
 use crate::domain::Session;
 use crate::domain::board::BoardTopology;
@@ -18,22 +17,9 @@ use crate::domain::ruleset::{Ruleset, ValidateError};
 use crate::domain::stack::{MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStacks};
 use crate::domain::state::GameState;
 
-#[derive(Debug)]
-pub struct ConvertError(String);
+mod error;
 
-impl ConvertError {
-    fn new(message: impl Into<String>) -> Self {
-        Self(message.into())
-    }
-}
-
-impl std::fmt::Display for ConvertError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for ConvertError {}
+pub use error::{ConvertError, TerritoryKeyContext};
 
 fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
     match phase {
@@ -142,7 +128,7 @@ pub fn game_response(id: uuid::Uuid, session: &Session<'_>) -> Result<openapi_ge
     Ok(openapi_gen::GameResponse {
         id,
         state: game_state_to_openapi(session.catalogs, &session.ruleset.board, &session.state)?,
-        history_len: u64::try_from(session.history.len()).map_err(|_| ConvertError::new("history_len exceeds u64"))?,
+        history_len: u64::try_from(session.history.len()).map_err(|_| ConvertError::HistoryLenOverflow)?,
     })
 }
 
@@ -307,10 +293,10 @@ pub fn wire_move_with_actions(
 
 pub fn validate_wire_move(mv: &openapi_gen::UnitMove) -> Result<(), ConvertError> {
     if mv.path.is_empty() {
-        return Err(ConvertError::new("movement path must include at least one action"));
+        return Err(ConvertError::EmptyMovementPath);
     }
     if mv.path.len() > MAX_UNIT_MOVE_PATH_LEN {
-        return Err(ConvertError::new("movement path is too long"));
+        return Err(ConvertError::MovementPathTooLong);
     }
     Ok(())
 }
@@ -338,7 +324,10 @@ pub fn attack_order_wire_from_openapi(order: &openapi_gen::AttackOrder) -> Attac
 pub fn parse_ruleset_unit_setup(setup: &openapi_gen::RulesetUnitSetup) -> Result<BTreeMap<TerritoryId, openapi_gen::UnitStacks>, ConvertError> {
     let mut out = BTreeMap::new();
     for (key, stacks) in &setup.additional_properties {
-        let territory = key.parse::<u16>().map_err(|_| ConvertError::new(format!("invalid territory id key `{key}` in unit setup")))?;
+        let territory = key.parse::<u16>().map_err(|_| ConvertError::InvalidTerritoryKey {
+            key: key.clone(),
+            context: TerritoryKeyContext::UnitSetup,
+        })?;
         if !stacks.is_empty() {
             out.insert(TerritoryId::new(territory), stacks.as_ref().clone());
         }
@@ -359,7 +348,10 @@ pub fn ruleset_unit_setup_to_wire(setup: &BTreeMap<TerritoryId, openapi_gen::Uni
 pub fn parse_ruleset_structure_setup(setup: &openapi_gen::RulesetStructureSetup) -> Result<BTreeMap<TerritoryId, StructureId>, ConvertError> {
     let mut out = BTreeMap::new();
     for (key, structure) in &setup.additional_properties {
-        let territory = key.parse::<u16>().map_err(|_| ConvertError::new(format!("invalid territory id key `{key}` in structure setup")))?;
+        let territory = key.parse::<u16>().map_err(|_| ConvertError::InvalidTerritoryKey {
+            key: key.clone(),
+            context: TerritoryKeyContext::StructureSetup,
+        })?;
         out.insert(TerritoryId::new(territory), StructureId::new(*structure));
     }
     Ok(out)
@@ -384,7 +376,10 @@ fn parse_territory_unit_stacks_wire(
 ) -> Result<BTreeMap<TerritoryId, openapi_gen::UnitStacks>, ConvertError> {
     let mut out = BTreeMap::new();
     for (key, stacks) in placements {
-        let territory = key.parse::<u16>().map_err(|_| ConvertError::new(format!("invalid territory id key `{key}` in unit stack placements")))?;
+        let territory = key.parse::<u16>().map_err(|_| ConvertError::InvalidTerritoryKey {
+            key: key.clone(),
+            context: TerritoryKeyContext::UnitStackPlacements,
+        })?;
         if !stacks.is_empty() {
             out.insert(TerritoryId::new(territory), stacks.as_ref().clone());
         }
@@ -403,33 +398,33 @@ pub fn mobilization_placements_to_openapi(placements: &BTreeMap<TerritoryId, ope
 }
 
 /// Resolve a wire unit move into catalog borrows from `catalogs`.
-pub fn unit_move_from_openapi<'a>(catalogs: &'a Catalogs, mv: &openapi_gen::UnitMove) -> Result<UnitMove<'a>, NextPhaseError> {
-    let stack = catalogs.resolve_stack(mv.stack.as_ref()).map_err(resolve_catalog_err)?;
-    let origin = catalogs.territory(TerritoryId::new(mv.origin)).map_err(resolve_catalog_err)?;
+pub fn unit_move_from_openapi<'a>(catalogs: &'a Catalogs, mv: &openapi_gen::UnitMove) -> Result<UnitMove<'a>, ConvertError> {
+    let stack = catalogs.resolve_stack(mv.stack.as_ref()).map_err(ConvertError::from_validate)?;
+    let origin = catalogs.territory(TerritoryId::new(mv.origin)).map_err(ConvertError::from_validate)?;
     let mut path = Vec::with_capacity(mv.path.len());
     for step in &mv.path {
         path.push(move_action_from_openapi(catalogs, step)?);
     }
-    UnitMove::new(origin, path, stack).map_err(Into::into)
+    UnitMove::new(origin, path, stack).map_err(ConvertError::from_movement_wire)
 }
 
-fn move_action_from_openapi<'a>(catalogs: &'a Catalogs, step: &openapi_gen::MoveAction) -> Result<MoveAction<'a>, NextPhaseError> {
+fn move_action_from_openapi<'a>(catalogs: &'a Catalogs, step: &openapi_gen::MoveAction) -> Result<MoveAction<'a>, ConvertError> {
     Ok(match step {
         openapi_gen::MoveAction::MoveActionTravel(travel) => {
-            MoveAction::Travel(catalogs.territory(TerritoryId::new(travel.territory)).map_err(resolve_catalog_err)?)
+            MoveAction::Travel(catalogs.territory(TerritoryId::new(travel.territory)).map_err(ConvertError::from_validate)?)
         }
         openapi_gen::MoveAction::MoveActionLoad(load) => MoveAction::Load {
-            territory: catalogs.territory(TerritoryId::new(load.territory)).map_err(resolve_catalog_err)?,
-            cargo: catalogs.resolve_stack(load.cargo.as_ref()).map_err(resolve_catalog_err)?,
+            territory: catalogs.territory(TerritoryId::new(load.territory)).map_err(ConvertError::from_validate)?,
+            cargo: catalogs.resolve_stack(load.cargo.as_ref()).map_err(ConvertError::from_validate)?,
         },
         openapi_gen::MoveAction::MoveActionUnload(unload) => {
-            MoveAction::Unload(catalogs.territory(TerritoryId::new(unload.territory)).map_err(resolve_catalog_err)?)
+            MoveAction::Unload(catalogs.territory(TerritoryId::new(unload.territory)).map_err(ConvertError::from_validate)?)
         }
     })
 }
 
 /// Resolve wire unit moves into catalog borrows from `catalogs`.
-pub fn unit_moves_from_openapi<'a>(catalogs: &'a Catalogs, moves: &[openapi_gen::UnitMove]) -> Result<UnitMoves<'a>, NextPhaseError> {
+pub fn unit_moves_from_openapi<'a>(catalogs: &'a Catalogs, moves: &[openapi_gen::UnitMove]) -> Result<UnitMoves<'a>, ConvertError> {
     let mut out = Vec::with_capacity(moves.len());
     for unit_move in moves {
         out.push(unit_move_from_openapi(catalogs, unit_move)?);
@@ -437,10 +432,7 @@ pub fn unit_moves_from_openapi<'a>(catalogs: &'a Catalogs, moves: &[openapi_gen:
     Ok(UnitMoves::new(out))
 }
 
-pub fn combat_move_orders_from_openapi<'a>(
-    catalogs: &'a Catalogs,
-    action: &openapi_gen::PhaseActionCombatMove,
-) -> Result<CombatMoveOrders<'a>, NextPhaseError> {
+pub fn combat_move_orders_from_openapi<'a>(catalogs: &'a Catalogs, action: &openapi_gen::PhaseActionCombatMove) -> Result<CombatMoveOrders<'a>, ConvertError> {
     Ok(CombatMoveOrders::new(
         unit_moves_from_openapi(catalogs, &action.moves)?,
         unit_moves_from_openapi(catalogs, &action.strategic_bombing_moves)?,
@@ -448,8 +440,8 @@ pub fn combat_move_orders_from_openapi<'a>(
 }
 
 /// Resolve wire purchase orders into catalog borrows from `catalogs`.
-pub fn purchase_action_from_openapi<'a>(catalogs: &'a Catalogs, orders: &openapi_gen::Purchases) -> Result<PurchaseAction<'a>, NextPhaseError> {
-    Ok(PurchaseAction::new(catalogs.resolve_purchases(orders).map_err(resolve_catalog_err)?))
+pub fn purchase_action_from_openapi<'a>(catalogs: &'a Catalogs, orders: &openapi_gen::Purchases) -> Result<PurchaseAction<'a>, ConvertError> {
+    Ok(PurchaseAction::new(catalogs.resolve_purchases(orders).map_err(ConvertError::from_validate)?))
 }
 
 /// Resolve wire mobilization placements into catalog borrows from `catalogs`.
@@ -457,76 +449,76 @@ pub fn mobilization_action_from_openapi<'a>(
     catalogs: &'a Catalogs,
     placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
     structure_placements: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
-) -> Result<MobilizationAction<'a>, NextPhaseError> {
-    let unit_placements = catalogs.resolve_placed_stacks(placements).map_err(resolve_catalog_err)?;
+) -> Result<MobilizationAction<'a>, ConvertError> {
+    let unit_placements = catalogs.resolve_placed_stacks(placements).map_err(ConvertError::from_validate)?;
     let mut resolved_structures = BTreeMap::new();
     for (territory_id, placement) in structure_placements {
-        let territory = catalogs.territory(*territory_id).map_err(resolve_catalog_err)?;
-        let resolved = catalogs.resolve_structure_placement(placement).map_err(resolve_catalog_err)?;
+        let territory = catalogs.territory(*territory_id).map_err(ConvertError::from_validate)?;
+        let resolved = catalogs.resolve_structure_placement(placement).map_err(ConvertError::from_validate)?;
         resolved_structures.insert(territory, resolved);
     }
     Ok(MobilizationAction::new(unit_placements, resolved_structures))
 }
 
 /// Resolve a wire attack order into catalog borrows from `catalogs`.
-pub fn attack_order_from_openapi<'a>(catalogs: &'a Catalogs, order: &openapi_gen::AttackOrder) -> Result<AttackOrder<'a>, NextPhaseError> {
+pub fn attack_order_from_openapi<'a>(catalogs: &'a Catalogs, order: &openapi_gen::AttackOrder) -> Result<AttackOrder<'a>, ConvertError> {
     match attack_order_wire_from_openapi(order) {
         AttackOrderWire::Press => Ok(AttackOrder::Press),
-        AttackOrderWire::Retreat(territory) => Ok(AttackOrder::Retreat(catalogs.territory(territory).map_err(resolve_catalog_err)?)),
+        AttackOrderWire::Retreat(territory) => Ok(AttackOrder::Retreat(catalogs.territory(territory).map_err(ConvertError::from_validate)?)),
     }
 }
 
 /// Resolve an OpenAPI wire action into catalog borrows from `catalogs`.
 ///
 /// This is the trust boundary for action payloads: unknown ids become
-/// [`NextPhaseError::UnknownPower`] / [`UnknownUnit`](NextPhaseError::UnknownUnit) /
-/// [`UnknownTerritory`](NextPhaseError::UnknownTerritory). After a successful resolve,
+/// [`ConvertError::UnknownPower`] / [`UnknownUnit`](ConvertError::UnknownUnit) /
+/// [`UnknownTerritory`](ConvertError::UnknownTerritory). After a successful resolve,
 /// engine code may treat the returned refs as belonging to `catalogs`.
 pub fn phase_action_from_openapi<'a>(
     catalogs: &'a Catalogs,
     _ruleset: &'a Ruleset,
     action: &openapi_gen::PhaseAction,
-) -> Result<PhaseAction<'a>, NextPhaseError> {
+) -> Result<PhaseAction<'a>, ConvertError> {
     let _ = _ruleset;
     Ok(match action {
         openapi_gen::PhaseAction::PhaseActionPurchase(action) => PhaseAction::Purchase(purchase_action_from_openapi(catalogs, &action.orders)?),
         openapi_gen::PhaseAction::PhaseActionCombatMove(action) => {
-            validate_wire_moves(&action.moves).map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
-            validate_wire_moves(&action.strategic_bombing_moves).map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
+            validate_wire_moves(&action.moves)?;
+            validate_wire_moves(&action.strategic_bombing_moves)?;
             PhaseAction::CombatMove(combat_move_orders_from_openapi(catalogs, action)?)
         }
         openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => PhaseAction::ResolveCombat {
-            territory: catalogs.territory(TerritoryId::new(action.resolve_combat.territory)).map_err(resolve_catalog_err)?,
+            territory: catalogs.territory(TerritoryId::new(action.resolve_combat.territory)).map_err(ConvertError::from_validate)?,
             kind: battle_kind_from_openapi(action.resolve_combat.kind.clone()),
         },
         openapi_gen::PhaseAction::PhaseActionSelectAaaCasualties(action) => {
-            PhaseAction::SelectAaaCasualties(catalogs.resolve_stacks(&action.select_aaa_casualties).map_err(resolve_catalog_err)?)
+            PhaseAction::SelectAaaCasualties(catalogs.resolve_stacks(&action.select_aaa_casualties).map_err(ConvertError::from_validate)?)
         }
         openapi_gen::PhaseAction::PhaseActionSelectAttackerSubmerge(action) => {
-            PhaseAction::SelectAttackerSubmerge(catalogs.resolve_stacks(&action.select_attacker_submerge).map_err(resolve_catalog_err)?)
+            PhaseAction::SelectAttackerSubmerge(catalogs.resolve_stacks(&action.select_attacker_submerge).map_err(ConvertError::from_validate)?)
         }
         openapi_gen::PhaseAction::PhaseActionSelectDefenderSubmerge(action) => {
-            PhaseAction::SelectDefenderSubmerge(catalogs.resolve_stacks(&action.select_defender_submerge).map_err(resolve_catalog_err)?)
+            PhaseAction::SelectDefenderSubmerge(catalogs.resolve_stacks(&action.select_defender_submerge).map_err(ConvertError::from_validate)?)
         }
         openapi_gen::PhaseAction::PhaseActionSelectDefenderFirstStrikeCasualties(action) => PhaseAction::SelectDefenderFirstStrikeCasualties(
-            catalogs.resolve_stacks(&action.select_defender_first_strike_casualties).map_err(resolve_catalog_err)?,
+            catalogs.resolve_stacks(&action.select_defender_first_strike_casualties).map_err(ConvertError::from_validate)?,
         ),
         openapi_gen::PhaseAction::PhaseActionSelectAttackerFirstStrikeCasualties(action) => PhaseAction::SelectAttackerFirstStrikeCasualties(
-            catalogs.resolve_stacks(&action.select_attacker_first_strike_casualties).map_err(resolve_catalog_err)?,
+            catalogs.resolve_stacks(&action.select_attacker_first_strike_casualties).map_err(ConvertError::from_validate)?,
         ),
         openapi_gen::PhaseAction::PhaseActionSelectDefenderCasualties(action) => {
-            PhaseAction::SelectDefenderCasualties(catalogs.resolve_stacks(&action.select_defender_casualties).map_err(resolve_catalog_err)?)
+            PhaseAction::SelectDefenderCasualties(catalogs.resolve_stacks(&action.select_defender_casualties).map_err(ConvertError::from_validate)?)
         }
         openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(action) => PhaseAction::AttackerCombatDecision {
-            casualties: catalogs.resolve_stacks(&action.casualties).map_err(resolve_catalog_err)?,
+            casualties: catalogs.resolve_stacks(&action.casualties).map_err(ConvertError::from_validate)?,
             order: attack_order_from_openapi(catalogs, &action.order)?,
         },
         openapi_gen::PhaseAction::PhaseActionNoncombatMove(action) => {
-            validate_wire_moves(&action.moves).map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
+            validate_wire_moves(&action.moves)?;
             PhaseAction::NoncombatMove(unit_moves_from_openapi(catalogs, &action.moves)?)
         }
         openapi_gen::PhaseAction::PhaseActionMobilization(action) => {
-            let placements = parse_mobilization_placements(&action.placements).map_err(|err| NextPhaseError::InvalidWire(err.to_string()))?;
+            let placements = parse_mobilization_placements(&action.placements)?;
             let structure_placements = parse_mobilization_structure_placements(&action.structure_placements)?;
             PhaseAction::Mobilization(mobilization_action_from_openapi(catalogs, &placements, &structure_placements)?)
         }
@@ -543,11 +535,13 @@ pub fn ruleset_to_openapi(loaded: &LoadedRuleset) -> openapi_gen::RulesetFile {
 
 pub fn parse_mobilization_structure_placements(
     placements: &openapi_gen::MobilizationActionStructurePlacements,
-) -> Result<BTreeMap<TerritoryId, openapi_gen::StructurePlacement>, NextPhaseError> {
+) -> Result<BTreeMap<TerritoryId, openapi_gen::StructurePlacement>, ConvertError> {
     let mut out = BTreeMap::new();
     for (key, placement) in &placements.additional_properties {
-        let territory =
-            key.parse::<u16>().map_err(|_| NextPhaseError::InvalidWire(format!("invalid territory id key `{key}` in structure mobilization placements")))?;
+        let territory = key.parse::<u16>().map_err(|_| ConvertError::InvalidTerritoryKey {
+            key: key.clone(),
+            context: TerritoryKeyContext::StructureMobilizationPlacements,
+        })?;
         out.insert(TerritoryId::new(territory), placement.clone());
     }
     Ok(out)

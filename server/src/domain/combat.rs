@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::catalog::{PowerDef, TerritoryDef, UnitDef};
 use super::stack::{UnitStack, UnitStacks, from_power, not_in_alliance_with, with_ability};
-use crate::action::NextPhaseError;
+use crate::action::CombatError;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
 
 use crate::random::roll_hits;
@@ -150,19 +150,19 @@ pub fn validate_defender_casualties<'a>(
     attacker: PowerDef<'a>,
     hits: &CombatHits,
     casualties: &[UnitStack<'a>],
-) -> Result<(), NextPhaseError> {
+) -> Result<(), CombatError> {
     let slots = expand_defender_casualties(casualties);
     if slots.len() as u16 != hits.total() {
-        return Err(NextPhaseError::BadCasualties);
+        return Err(CombatError::BadCasualties);
     }
 
     let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Defender).iter().cloned().collect();
     let mut eligible = UnitStacks::from_vec(eligible_stacks.clone());
     for stack in casualties {
         if from_power(attacker)(stack) || stack.power.alliance == attacker.alliance {
-            return Err(NextPhaseError::BadCasualties);
+            return Err(CombatError::BadCasualties);
         }
-        eligible.take_unit(stack).map_err(|_| NextPhaseError::BadCasualties)?;
+        eligible.take_unit(stack).map_err(|_| CombatError::BadCasualties)?;
     }
 
     assign_hits_to_defender_slots(hits, &slots)
@@ -173,16 +173,16 @@ pub fn validate_attacker_casualties<'a>(
     attacker: PowerDef<'a>,
     hits: &CombatHits,
     casualties: &[UnitStack<'a>],
-) -> Result<(), NextPhaseError> {
+) -> Result<(), CombatError> {
     let slots = expand_attacker_casualties(casualties);
     if slots.len() as u16 != hits.total() {
-        return Err(NextPhaseError::BadCasualties);
+        return Err(CombatError::BadCasualties);
     }
 
     let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Attacker).iter().cloned().collect();
     let mut eligible = UnitStacks::from_vec(eligible_stacks.clone());
     for stack in casualties {
-        eligible.take_unit(stack).map_err(|_| NextPhaseError::BadCasualties)?;
+        eligible.take_unit(stack).map_err(|_| CombatError::BadCasualties)?;
     }
 
     assign_hits_to_attacker_slots(hits, &slots)
@@ -196,7 +196,7 @@ fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
     }
 }
 
-fn assign_hits_to_defender_slots(hits: &CombatHits, slots: &[UnitDef<'_>]) -> Result<(), NextPhaseError> {
+fn assign_hits_to_defender_slots(hits: &CombatHits, slots: &[UnitDef<'_>]) -> Result<(), CombatError> {
     let mut remaining_hits: Vec<HitConstraint> = Vec::new();
     for (&constraint, &count) in &hits.by_constraint {
         for _ in 0..count {
@@ -212,13 +212,13 @@ fn assign_hits_to_defender_slots(hits: &CombatHits, slots: &[UnitDef<'_>]) -> Re
             Some(i) => {
                 remaining_slots.swap_remove(i);
             }
-            None => return Err(NextPhaseError::BadCasualties),
+            None => return Err(CombatError::BadCasualties),
         }
     }
     Ok(())
 }
 
-fn assign_hits_to_attacker_slots(hits: &CombatHits, slots: &[UnitDef<'_>]) -> Result<(), NextPhaseError> {
+fn assign_hits_to_attacker_slots(hits: &CombatHits, slots: &[UnitDef<'_>]) -> Result<(), CombatError> {
     let mut remaining_hits: Vec<HitConstraint> = Vec::new();
     for (&constraint, &count) in &hits.by_constraint {
         for _ in 0..count {
@@ -234,7 +234,7 @@ fn assign_hits_to_attacker_slots(hits: &CombatHits, slots: &[UnitDef<'_>]) -> Re
             Some(i) => {
                 remaining_slots.swap_remove(i);
             }
-            None => return Err(NextPhaseError::BadCasualties),
+            None => return Err(CombatError::BadCasualties),
         }
     }
     Ok(())
@@ -243,7 +243,7 @@ fn assign_hits_to_attacker_slots(hits: &CombatHits, slots: &[UnitDef<'_>]) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::casualties::{validate_attacker, validate_defender};
+    use crate::action::combat::casualties::{validate_attacker, validate_defender};
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, Power, Territory, Unit, UnitAbility, UnitAbilityTag};
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
     use crate::domain::catalog::{PowerId, UnitId};
@@ -380,7 +380,7 @@ mod tests {
         let casualties = vec![UnitStack::new(blue, transport, 1)];
 
         let err = validate_defender(&stacks, attacker, &hits_any(1), &casualties).unwrap_err();
-        assert_eq!(err, NextPhaseError::TransportBeforeWarship);
+        assert_eq!(err, CombatError::TransportBeforeWarship);
     }
 
     #[test]
@@ -422,7 +422,7 @@ mod tests {
         let casualties = vec![UnitStack::new(blue, destroyer, 1), UnitStack::new(blue, transport, 1)];
 
         let err = validate_defender(&stacks, attacker, &hits_any(2), &casualties).unwrap_err();
-        assert_eq!(err, NextPhaseError::TransportBeforeWarship);
+        assert_eq!(err, CombatError::TransportBeforeWarship);
     }
 
     #[test]
@@ -436,6 +436,6 @@ mod tests {
         let casualties = vec![UnitStack::new(red, transport, 1)];
 
         let err = validate_attacker(&stacks, attacker, &hits_any(1), &casualties).unwrap_err();
-        assert_eq!(err, NextPhaseError::TransportBeforeWarship);
+        assert_eq!(err, CombatError::TransportBeforeWarship);
     }
 }

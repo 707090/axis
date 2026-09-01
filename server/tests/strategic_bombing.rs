@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use axis::action::{
-    BattleKind, MobilizationAction, MobilizationError, MovementError, NextPhaseError, PendingBattle, PurchaseAction, PurchaseError, TurnPhase,
+    BattleKind, CombatError, MobilizationAction, MobilizationError, MovementError, NextPhaseError, PendingBattle, PurchaseAction, PurchaseError, TurnPhase,
     check_battle_order,
 };
 use axis::domain::api::convert::{
@@ -107,7 +107,7 @@ fn sbr_must_resolve_before_regular_battle() {
     ];
     assert_eq!(
         check_battle_order(&pending, &pending[1]).unwrap_err(),
-        NextPhaseError::SbrMustResolveFirst {
+        CombatError::SbrMustResolveFirst {
             territory: TerritoryId::new(HOME_A),
             kind: BattleKind::Regular,
         }
@@ -132,7 +132,7 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
     state.play_wire(catalogs, ruleset, &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)).unwrap();
 
     assert!(state.active_battle.is_none());
-    assert_eq!(state.phase, TurnPhase::NoncombatMove);
+    assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
     assert_eq!(state.structure_at(TerritoryId::new(HOME_B)).expect("bombed territory has IC").damage, 1);
 }
 

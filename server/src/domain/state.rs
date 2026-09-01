@@ -7,8 +7,8 @@ use super::ruleset::Ruleset;
 use super::stack::{PlacedUnitStacks, StackError, UnitMoves, UnitStack, UnitStacks, with_ability, without_ability};
 use super::structure::{PlacedStructures, StructurePlacement};
 use crate::action::{
-    AttackOrder, BattleKind, CombatMoveOrders, MobilizationAction, MovementError, NextPhaseError, PendingBattle, PhaseAction, PurchaseAction, TurnPhase,
-    air_carrier, air_landing, attacker_combat_decision, casualties, load, mobilization, movement, purchase, resolve_combat, strategic_bombing, submerge,
+    AttackOrder, BattleKind, CombatError, CombatMoveOrders, MobilizationAction, MovementError, NextPhaseError, PendingBattle, PhaseAction, PurchaseAction,
+    TurnPhase, air_carrier, air_landing, combat, load, mobilization, movement, purchase,
 };
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen;
@@ -132,7 +132,8 @@ impl<'a> GameState<'a> {
     }
 
     pub(crate) fn active_battle_stacks_owned(&self) -> Result<Vec<UnitStack<'a>>, NextPhaseError> {
-        self.active_battle_stacks().ok_or(NextPhaseError::NoActiveBattle).map(|stacks| stacks.to_vec())
+        let stacks = self.active_battle_stacks().ok_or(CombatError::NoActiveBattle)?;
+        Ok(stacks.to_vec())
     }
 
     fn side_has_units_in_active_battle(&self, side: BattleSide) -> bool {
@@ -290,12 +291,12 @@ impl<'a> GameState<'a> {
     }
 
     fn attempt_resolve_combat(&mut self, board: &BoardTopology, territory: TerritoryDef<'a>, kind: BattleKind) -> Result<TurnPhase, NextPhaseError> {
-        resolve_combat::apply(self, board, territory, kind)?;
+        combat::resolve::apply(self, board, territory, kind)?;
         if kind == BattleKind::StrategicBombing {
             return self.begin_sbr_raid(board);
         }
         let battle_stacks = self.active_battle_stacks_owned()?;
-        if casualties::roll_aaa(self, &battle_stacks)? {
+        if combat::casualties::roll_aaa(self, &battle_stacks)? {
             Ok(TurnPhase::CombatAaaCasualties)
         } else {
             self.begin_combat_round(board)
@@ -303,15 +304,15 @@ impl<'a> GameState<'a> {
     }
 
     fn begin_sbr_raid(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
-        match strategic_bombing::begin_raid(self)? {
-            strategic_bombing::SbrRaidStep::FacilityAaaCasualties => Ok(TurnPhase::CombatAaaCasualties),
-            strategic_bombing::SbrRaidStep::Complete => self.end_battle(board, None),
+        match combat::strategic_bombing::begin_raid(self)? {
+            combat::strategic_bombing::SbrRaidStep::FacilityAaaCasualties => Ok(TurnPhase::CombatAaaCasualties),
+            combat::strategic_bombing::SbrRaidStep::Complete => self.end_battle(board, None),
         }
     }
 
     fn attempt_submerge(&mut self, board: &BoardTopology, selection: &[UnitStack<'a>], side: BattleSide) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        submerge::apply(self, &battle_stacks, selection, side)?;
+        combat::submerge::apply(self, &battle_stacks, selection, side)?;
         match side {
             BattleSide::Attacker => self.determine_defender_submersibles(board),
             BattleSide::Defender => self.execute_first_strike(board),
@@ -322,28 +323,28 @@ impl<'a> GameState<'a> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let is_sbr = self.active_battle.as_ref().is_some_and(|battle| battle.kind == BattleKind::StrategicBombing);
         if is_sbr {
-            strategic_bombing::apply_aaa_casualties(self, &battle_stacks, casualties)?;
+            combat::strategic_bombing::apply_aaa_casualties(self, &battle_stacks, casualties)?;
             return self.end_battle(board, None);
         }
-        casualties::apply_attacker(self, &battle_stacks, casualties)?;
+        combat::casualties::apply_attacker(self, &battle_stacks, casualties)?;
         self.begin_combat_round(board)
     }
 
     fn attempt_defender_first_strike_casualties(&mut self, board: &BoardTopology, casualties: &[UnitStack<'a>]) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        casualties::apply_defender(self, &battle_stacks, casualties)?;
+        combat::casualties::apply_defender(self, &battle_stacks, casualties)?;
         self.enter_attacker_first_strike_casualties(board)
     }
 
     fn attempt_attacker_first_strike_casualties(&mut self, board: &BoardTopology, casualties: &[UnitStack<'a>]) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        casualties::apply_attacker(self, &battle_stacks, casualties)?;
+        combat::casualties::apply_attacker(self, &battle_stacks, casualties)?;
         self.execute_general_combat(board)
     }
 
     fn attempt_defender_casualties(&mut self, casualties: &[UnitStack<'a>]) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        casualties::apply_defender(self, &battle_stacks, casualties)?;
+        combat::casualties::apply_defender(self, &battle_stacks, casualties)?;
         Ok(TurnPhase::CombatAttackerDecision)
     }
 
@@ -354,7 +355,7 @@ impl<'a> GameState<'a> {
         order: AttackOrder<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        attacker_combat_decision::apply(self, board, &battle_stacks, casualties, order)?;
+        combat::decision::apply(self, board, &battle_stacks, casualties, order)?;
 
         let attackers_left = self.side_has_units_in_active_battle(BattleSide::Attacker);
         let defenders_left = self.side_has_units_in_active_battle(BattleSide::Defender);
@@ -365,7 +366,7 @@ impl<'a> GameState<'a> {
 
         match order {
             AttackOrder::Press => {
-                attacker_combat_decision::begin_next_round(self)?;
+                combat::decision::begin_next_round(self)?;
                 self.determine_attacker_submersibles(board)
             }
             AttackOrder::Retreat(destination) => self.end_battle(board, Some(destination)),
@@ -378,7 +379,7 @@ impl<'a> GameState<'a> {
     }
 
     fn determine_attacker_submersibles(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
-        let battle_stacks = self.active_battle_stacks().ok_or(NextPhaseError::NoActiveBattle)?;
+        let battle_stacks = self.active_battle_stacks().ok_or(CombatError::NoActiveBattle)?;
         let eligible = eligible_submerge(battle_stacks, self.current_power, BattleSide::Attacker);
         if !eligible.is_empty() {
             Ok(TurnPhase::CombatAttackerSubmerge)
@@ -388,7 +389,7 @@ impl<'a> GameState<'a> {
     }
 
     fn determine_defender_submersibles(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
-        let battle_stacks = self.active_battle_stacks().ok_or(NextPhaseError::NoActiveBattle)?;
+        let battle_stacks = self.active_battle_stacks().ok_or(CombatError::NoActiveBattle)?;
         let eligible = eligible_submerge(battle_stacks, self.current_power, BattleSide::Defender);
         if !eligible.is_empty() {
             Ok(TurnPhase::CombatDefenderSubmerge)
@@ -399,8 +400,8 @@ impl<'a> GameState<'a> {
 
     fn execute_first_strike(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        casualties::roll_and_store_hits(self, &battle_stacks, with_ability(UnitAbilityTag::FirstStrike))?;
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        combat::casualties::roll_and_store_hits(self, &battle_stacks, with_ability(UnitAbilityTag::FirstStrike))?;
+        let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderFirstStrikeCasualties)
         } else {
@@ -416,7 +417,7 @@ impl<'a> GameState<'a> {
     }
 
     fn enter_attacker_first_strike_casualties(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         if !battle.defender_hits.is_empty() {
             Ok(TurnPhase::CombatAttackerFirstStrikeCasualties)
         } else {
@@ -429,8 +430,8 @@ impl<'a> GameState<'a> {
             return self.end_battle(board, None);
         }
         let battle_stacks = self.active_battle_stacks_owned()?;
-        casualties::roll_and_store_hits(self, &battle_stacks, without_ability(UnitAbilityTag::FirstStrike))?;
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        combat::casualties::roll_and_store_hits(self, &battle_stacks, without_ability(UnitAbilityTag::FirstStrike))?;
+        let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderCasualties)
         } else {
@@ -440,10 +441,10 @@ impl<'a> GameState<'a> {
 
     fn end_battle(&mut self, board: &BoardTopology, retreat_to: Option<TerritoryDef<'a>>) -> Result<TurnPhase, NextPhaseError> {
         if let Some(destination) = retreat_to {
-            attacker_combat_decision::retreat_attackers(self, destination)?;
+            combat::decision::retreat_attackers(self, destination)?;
         }
 
-        let battle = self.active_battle.take().ok_or(NextPhaseError::NoActiveBattle)?;
+        let battle = self.active_battle.take().ok_or(CombatError::NoActiveBattle)?;
         let territory = battle.territory;
         let territory_id = territory.id;
         let kind = battle.kind;
@@ -455,14 +456,11 @@ impl<'a> GameState<'a> {
             let defenders_left = BattleSide::Defender.stacks_for_side(stacks, self.current_power).next().is_some();
             let land_attacker_left = BattleSide::Attacker.stacks_for_side(stacks, self.current_power).any(|stack| stack.unit.domain == UnitDomain::Land);
             if attackers_left && !defenders_left && land_attacker_left && kind != BattleKind::StrategicBombing {
-                attacker_combat_decision::capture_territory(self, territory)?;
+                combat::decision::capture_territory(self, territory)?;
             }
         }
 
         self.merge_submerged_after_battle(territory, kind, submerged)?;
-        if kind == BattleKind::StrategicBombing {
-            self.merge_airspace_to_stacks(territory_id)?;
-        }
 
         if self.pending_battles(board).is_empty() {
             self.assert_structure_airspace_empty();
@@ -533,7 +531,7 @@ impl<'a> GameState<'a> {
     }
 
     pub(crate) fn remove_matching_in_active_battle(&mut self, stack: &UnitStack<'a>) -> Result<(), NextPhaseError> {
-        let battle = self.active_battle.as_ref().ok_or(NextPhaseError::NoActiveBattle)?;
+        let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         let territory = battle.territory.id;
         if battle.kind == BattleKind::StrategicBombing {
             self.remove_matching_airspace(territory, stack)
@@ -544,7 +542,7 @@ impl<'a> GameState<'a> {
 
     pub(crate) fn move_to_submerged_in_active_battle(&mut self, stack: UnitStack<'a>) -> Result<(), NextPhaseError> {
         self.remove_matching_in_active_battle(&stack)?;
-        let battle = self.active_battle.as_mut().ok_or(NextPhaseError::NoActiveBattle)?;
+        let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
         battle.submerged.merge(stack);
         Ok(())
     }
@@ -604,19 +602,6 @@ impl<'a> GameState<'a> {
         Ok(())
     }
 
-    fn merge_airspace_to_stacks(&mut self, territory: TerritoryId) -> Result<(), NextPhaseError> {
-        let Some(territory_def) = self.structure_airspace.iter().find(|(t, _)| t.id == territory).map(|(t, _)| t) else {
-            return Ok(());
-        };
-        let Some(stacks) = self.structure_airspace.remove(&territory) else {
-            return Ok(());
-        };
-        for stack in stacks.iter().cloned() {
-            self.stacks.merge(territory_def, stack)?;
-        }
-        Ok(())
-    }
-
     /// Structure airspace must be clear before the combat phase ends.
     pub(crate) fn assert_structure_airspace_empty(&self) {
         if !self.structure_airspace.is_empty() {
@@ -625,9 +610,11 @@ impl<'a> GameState<'a> {
     }
 
     fn clear_structure_airspace(&mut self) -> Result<(), NextPhaseError> {
-        let territories: Vec<TerritoryId> = self.structure_airspace.iter().map(|(territory, _)| territory.id).collect();
-        for territory_id in territories {
-            self.merge_airspace_to_stacks(territory_id)?;
+        let airspace = std::mem::take(&mut self.structure_airspace);
+        for (territory, airspace_stacks) in airspace {
+            for stack in airspace_stacks {
+                self.stacks.merge(territory, stack)?;
+            }
         }
         Ok(())
     }

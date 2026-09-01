@@ -3,7 +3,7 @@ use std::ops::{Deref, DerefMut};
 
 use super::unit_stack::UnitStack;
 use super::unit_stacks::UnitStacks;
-use crate::action::error::NextPhaseError;
+use crate::action::{MobilizationError, NextPhaseError};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::catalog::{PowerDef, TerritoryDef};
 
@@ -69,11 +69,11 @@ impl<'a> PlacedUnitStacks<'a> {
     ///
     /// `owner` is the current controller of `territory`. Land units (and air
     /// units on land) may only be placed when that controller is the stack's power.
-    pub fn place(&mut self, territory: TerritoryDef<'a>, territory_owner: Option<PowerDef<'a>>, stack: UnitStack<'a>) -> Result<(), NextPhaseError> {
+    pub fn place(&mut self, territory: TerritoryDef<'a>, territory_owner: Option<PowerDef<'a>>, stack: UnitStack<'a>) -> Result<(), MobilizationError> {
         let territory_id = territory.id;
         let unit = stack.unit;
         if !unit.domain.allowed_on(territory.kind) {
-            return Err(NextPhaseError::DomainMismatch {
+            return Err(MobilizationError::DomainMismatch {
                 unit: unit.wire().clone(),
                 territory: territory.wire().clone(),
             });
@@ -82,17 +82,20 @@ impl<'a> PlacedUnitStacks<'a> {
         match unit.domain {
             UnitDomain::Land => {
                 if !territory_owned_by_stack {
-                    return Err(NextPhaseError::UnownedPlacement(territory_id));
+                    return Err(MobilizationError::UnownedPlacement(territory_id));
                 }
             }
             UnitDomain::Air => {
                 if territory.kind == TerritoryKind::Land && !territory_owned_by_stack {
-                    return Err(NextPhaseError::UnownedPlacement(territory_id));
+                    return Err(MobilizationError::UnownedPlacement(territory_id));
                 }
             }
             UnitDomain::Sea => {}
         }
-        self.merge(territory, stack)
+        self.merge(territory, stack).map_err(|err| match err {
+            NextPhaseError::DomainMismatch { unit, territory } => MobilizationError::DomainMismatch { unit, territory },
+            other => panic!("unexpected placement merge error: {other:?}"),
+        })
     }
 }
 
@@ -137,6 +140,7 @@ impl<'a> From<BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>> for PlacedUnitStacks<'
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::action::{MobilizationError, NextPhaseError};
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
 
@@ -159,7 +163,7 @@ mod tests {
         let red = loaded.catalogs.power_at(PowerId::new(0));
         let infantry = UnitStack::new(red, loaded.catalogs.unit_at(UnitId::new(0)), 1);
         let err = placed.place(sea, None, infantry).unwrap_err();
-        assert!(matches!(err, NextPhaseError::DomainMismatch { .. }));
+        assert!(matches!(err, MobilizationError::DomainMismatch { .. }));
     }
 
     #[test]
@@ -171,7 +175,7 @@ mod tests {
         let blue = loaded.catalogs.power_at(PowerId::new(1));
         let infantry = UnitStack::new(red, loaded.catalogs.unit_at(UnitId::new(0)), 1);
         let err = placed.place(eastland, Some(blue), infantry).unwrap_err();
-        assert_eq!(err, NextPhaseError::UnownedPlacement(TerritoryId::new(0)));
+        assert_eq!(err, MobilizationError::UnownedPlacement(TerritoryId::new(0)));
     }
 
     #[test]

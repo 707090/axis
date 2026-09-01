@@ -4,7 +4,7 @@ use std::fmt;
 use super::catalog::{Catalogs, PowerDef, StructureDef, StructureId, TerritoryDef, TerritoryId};
 use super::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 use super::ruleset::ValidateError;
-use crate::action::error::NextPhaseError;
+use crate::action::MobilizationError;
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::api::openapi_gen::{self, StructureCap};
 
@@ -118,21 +118,21 @@ pub fn validate_new_ic_placement<'a>(
     control_owner: Option<PowerDef<'a>>,
     territory: TerritoryDef<'a>,
     current_power: PowerDef<'a>,
-) -> Result<(), NextPhaseError> {
+) -> Result<(), MobilizationError> {
     if territory.kind != TerritoryKind::Land {
-        return Err(NextPhaseError::InvalidStructurePlacement {
+        return Err(MobilizationError::InvalidStructurePlacement {
             territory: territory.id,
             reason: StructurePlacementReason::NotLand.as_str().to_string(),
         });
     }
     if territory.ipc_value < 1 {
-        return Err(NextPhaseError::InvalidStructurePlacement {
+        return Err(MobilizationError::InvalidStructurePlacement {
             territory: territory.id,
             reason: StructurePlacementReason::InsufficientIpc.as_str().to_string(),
         });
     }
     if structures.get(territory.id).is_some() {
-        return Err(NextPhaseError::InvalidStructurePlacement {
+        return Err(MobilizationError::InvalidStructurePlacement {
             territory: territory.id,
             reason: StructurePlacementReason::AlreadyHasStructure.as_str().to_string(),
         });
@@ -140,7 +140,7 @@ pub fn validate_new_ic_placement<'a>(
     match control_owner {
         Some(owner) if owner.id == current_power.id => {}
         _ => {
-            return Err(NextPhaseError::InvalidStructurePlacement {
+            return Err(MobilizationError::InvalidStructurePlacement {
                 territory: territory.id,
                 reason: StructurePlacementReason::NotControlled.as_str().to_string(),
             });

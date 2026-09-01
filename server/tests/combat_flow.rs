@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use axis::action::{
-    BattleKind, MobilizationAction, MobilizationError, MovementError, NextPhaseError, PendingBattle, PurchaseAction, PurchaseError, TurnPhase,
+    BattleKind, CombatError, MobilizationAction, MobilizationError, MovementError, NextPhaseError, PendingBattle, PurchaseAction, PurchaseError, TurnPhase,
     check_battle_order,
 };
 use axis::domain::api::convert::{
@@ -117,7 +117,7 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
     assert_eq!(state.active_battle.as_ref().unwrap().defender_hits.total(), 1);
 
     let err = state.play_wire(catalogs, ruleset, &select_aaa_casualty(RED, INFANTRY, 1)).unwrap_err();
-    assert_eq!(err, NextPhaseError::BadCasualties);
+    assert_eq!(err, NextPhaseError::Combat(CombatError::BadCasualties));
 
     state.play_wire(catalogs, ruleset, &select_aaa_casualty(RED, FIGHTER, 1)).unwrap();
 

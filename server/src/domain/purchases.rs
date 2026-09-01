@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use super::catalog::{StructureDef, TerritoryDef};
 use super::stack::UnitStacks;
+use crate::action::PurchaseError;
 
 /// Combined purchase-phase orders: units, new structures, and structure repairs.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -20,13 +21,11 @@ impl<'a> Purchases<'a> {
         self.units.is_empty() && self.structures.is_empty() && self.repairs.is_empty()
     }
 
-    pub fn total_cost(&self) -> Result<u16, crate::action::error::NextPhaseError> {
-        let units = self.units.iter().try_fold(0u16, |acc, stack| {
-            acc.checked_add(stack.total_cost()?).ok_or(crate::action::error::NextPhaseError::UnitCountOverflow)
-        })?;
-        let structures = self.structures.total_cost().map_err(|_| crate::action::error::NextPhaseError::UnitCountOverflow)?;
-        let repairs = self.repairs.total_cost().map_err(|_| crate::action::error::NextPhaseError::UnitCountOverflow)?;
-        units.checked_add(structures).and_then(|sum| sum.checked_add(repairs)).ok_or(crate::action::error::NextPhaseError::UnitCountOverflow)
+    pub fn total_cost(&self) -> Result<u16, PurchaseError> {
+        let units = self.units.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.total_cost()?).ok_or(PurchaseError::UnitCountOverflow))?;
+        let structures = self.structures.total_cost().map_err(|_| PurchaseError::UnitCountOverflow)?;
+        let repairs = self.repairs.total_cost().map_err(|_| PurchaseError::UnitCountOverflow)?;
+        units.checked_add(structures).and_then(|sum| sum.checked_add(repairs)).ok_or(PurchaseError::UnitCountOverflow)
     }
 }
 

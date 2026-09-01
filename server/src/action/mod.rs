@@ -1,7 +1,6 @@
 pub mod air_carrier;
 pub mod air_landing;
-pub mod attacker_combat_decision;
-pub mod casualties;
+pub mod combat;
 pub mod combat_move;
 pub mod error;
 pub mod load;
@@ -9,22 +8,19 @@ pub mod mobilization;
 pub mod movement;
 pub mod phase;
 pub mod purchase;
-pub mod resolve_combat;
-pub mod strategic_bombing;
-pub mod submerge;
 
-pub use attacker_combat_decision::AttackOrder;
+use crate::domain::catalog::TerritoryDef;
+use crate::domain::stack::UnitMoves;
+
+pub use combat::{AttackOrder, CombatError, check_battle_order};
 pub use combat_move::CombatMoveOrders;
 pub use error::NextPhaseError;
 pub use mobilization::MobilizationAction;
 pub use mobilization::MobilizationError;
 pub use movement::MovementError;
-pub use phase::{BattleKind, PendingBattle, TurnPhase, check_battle_order};
+pub use phase::{BattleKind, PendingBattle, TurnPhase};
 pub use purchase::PurchaseAction;
 pub use purchase::PurchaseError;
-
-use crate::domain::catalog::TerritoryDef;
-use crate::domain::stack::UnitMoves;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PhaseAction<'a> {

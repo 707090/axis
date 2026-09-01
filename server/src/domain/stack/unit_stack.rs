@@ -2,7 +2,7 @@ use std::ops::{Add, Sub};
 
 use super::error::StackError;
 use super::unit_stacks::UnitStacks;
-use crate::action::{MovementError, NextPhaseError};
+use crate::action::{MovementError, PurchaseError};
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::{PowerDef, UnitDef};
 
@@ -90,9 +90,8 @@ impl<'a> UnitStack<'a> {
         }
     }
 
-    // TODO: Having PhaseError in this struct is not preferred. Make a it so that all overflows in the crate use a standard overflow error.
-    pub fn total_cost(&self) -> Result<u16, NextPhaseError> {
-        self.unit.stats.cost.checked_mul(self.count).ok_or(NextPhaseError::CostOverflow {
+    pub fn total_cost(&self) -> Result<u16, PurchaseError> {
+        self.unit.stats.cost.checked_mul(self.count).ok_or(PurchaseError::CostOverflow {
             unit: self.unit.wire().clone(),
             count: self.count,
         })

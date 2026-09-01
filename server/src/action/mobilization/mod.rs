@@ -27,18 +27,10 @@ impl<'a> MobilizationAction<'a> {
     }
 }
 
-fn map_placement_err(err: NextPhaseError) -> MobilizationError {
+fn map_merge_err(err: NextPhaseError) -> MobilizationError {
     match err {
         NextPhaseError::DomainMismatch { unit, territory } => MobilizationError::DomainMismatch { unit, territory },
-        NextPhaseError::UnownedPlacement(territory) => MobilizationError::UnownedPlacement(territory),
         other => panic!("unexpected placement error: {other:?}"),
-    }
-}
-
-fn map_structure_placement_err(err: NextPhaseError) -> MobilizationError {
-    match err {
-        NextPhaseError::InvalidStructurePlacement { territory, reason } => MobilizationError::InvalidStructurePlacement { territory, reason },
-        other => panic!("unexpected structure placement error: {other:?}"),
     }
 }
 
@@ -90,7 +82,7 @@ fn plan_unit_placements<'a>(state: &GameState<'a>, action: &MobilizationAction<'
         let owner = state.owner(territory.id);
         for stack in stacks.iter() {
             let taken = remaining.take(stack).map_err(|_| MobilizationError::PurchaseMismatch)?;
-            planned.place(territory, owner, taken).map_err(map_placement_err)?;
+            planned.place(territory, owner, taken)?;
         }
     }
     // Every pending unit purchase must be placed exactly once.
@@ -110,7 +102,7 @@ fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAct
     let mut planned = PlacedStructures::new();
     for (territory, placement) in action.structure_placements.iter() {
         remaining.take(placement.structure, 1).map_err(|StructureTakeError| MobilizationError::StructurePurchaseMismatch)?;
-        validate_new_ic_placement(&state.structures, state.owner(territory.id), *territory, state.current_power()).map_err(map_structure_placement_err)?;
+        validate_new_ic_placement(&state.structures, state.owner(territory.id), *territory, state.current_power())?;
         if state.structures.get(territory.id).is_some() || planned.get(territory.id).is_some() {
             return Err(MobilizationError::InvalidStructurePlacement {
                 territory: territory.id,
@@ -158,7 +150,7 @@ pub fn apply<'a>(state: &mut GameState<'a>, action: MobilizationAction<'a>) -> R
     // Commit planned stacks and structures onto the live board.
     for (territory, stacks) in unit_placements {
         for stack in stacks {
-            state.add_stack(territory, stack).map_err(map_placement_err)?;
+            state.add_stack(territory, stack).map_err(map_merge_err)?;
         }
     }
     for (territory, placement) in structure_placements.iter() {

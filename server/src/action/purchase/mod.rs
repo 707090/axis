@@ -5,8 +5,6 @@ use crate::domain::stack::from_power;
 use crate::domain::state::GameState;
 use crate::domain::structure::StructureRepairReason;
 
-use super::error::NextPhaseError;
-
 pub use error::PurchaseError;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -23,13 +21,6 @@ impl<'a> PurchaseAction<'a> {
 struct PlannedPurchase<'a> {
     ipc_cost: u16,
     pending: Purchases<'a>,
-}
-
-fn map_stack_cost_err(err: NextPhaseError) -> PurchaseError {
-    match err {
-        NextPhaseError::CostOverflow { unit, count } => PurchaseError::CostOverflow { unit, count },
-        other => panic!("unexpected stack cost error: {other:?}"),
-    }
 }
 
 fn plan_purchase<'a>(state: &GameState<'a>, action: &PurchaseAction<'a>) -> Result<PlannedPurchase<'a>, PurchaseError> {
@@ -87,10 +78,7 @@ fn plan_purchase<'a>(state: &GameState<'a>, action: &PurchaseAction<'a>) -> Resu
     }
 
     // Total IPC cost must fit in the wallet.
-    let ipc_cost = action.orders.total_cost().map_err(|err| match err {
-        NextPhaseError::UnitCountOverflow => PurchaseError::UnitCountOverflow,
-        other => map_stack_cost_err(other),
-    })?;
+    let ipc_cost = action.orders.total_cost()?;
     let have = state.ipc_of(state.current_power());
     if ipc_cost > have {
         return Err(PurchaseError::InsufficientIpc { need: ipc_cost, have });

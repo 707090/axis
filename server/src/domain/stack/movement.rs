@@ -86,8 +86,7 @@ impl<'a> UnitMoves<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::{MovementError, NextPhaseError};
-    use crate::domain::api::convert::{self, wire_move_with_actions, wire_stack_new, wire_travel, wire_unload};
+    use crate::domain::api::convert::{self, ConvertError, wire_move_with_actions, wire_stack_new, wire_travel, wire_unload};
     use crate::domain::catalog::{TerritoryId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
 
@@ -96,7 +95,7 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let mv = wire_move_with_actions(2u16, [wire_unload(0u16)], wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
-        assert_eq!(err, NextPhaseError::MovementError(MovementError::NonCarrierUnit { unit: UnitId::new(0) }));
+        assert_eq!(err, ConvertError::NonCarrierLoadUnload { unit: UnitId::new(0) });
     }
 
     #[test]
@@ -104,7 +103,7 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let mv = wire_move_with_actions(0u16, [], wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
-        assert_eq!(err, NextPhaseError::MovementError(MovementError::InvalidPath));
+        assert_eq!(err, ConvertError::InvalidWire("invalid movement path".to_string()));
     }
 
     #[test]
@@ -113,6 +112,6 @@ mod tests {
         let path = (0..=MAX_UNIT_MOVE_PATH_LEN).map(|_| wire_travel(TerritoryId::new(0))).collect::<Vec<_>>();
         let mv = wire_move_with_actions(0u16, path, wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
-        assert_eq!(err, NextPhaseError::MovementError(MovementError::InvalidPath));
+        assert_eq!(err, ConvertError::InvalidWire("invalid movement path".to_string()));
     }
 }
