@@ -14,6 +14,7 @@ export type {
   ErrorBody as ApiErrorBody,
   GameResponse,
   GameState,
+  GameStateDumpResponse,
   GameSummary,
   HitConstraint,
   MobilizationAction,

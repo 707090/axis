@@ -16,6 +16,7 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub fuel: i64,", "pub fuel: u16,"),
     ("pub round: i64,", "pub round: u16,"),
     ("pub ipc: Vec<i64>,", "pub ipc: Vec<u16>,"),
+    ("ipc: Vec<i64>,", "ipc: Vec<u16>,"),
     ("pub starting_ipc: i64,", "pub starting_ipc: u16,"),
     ("pub ipc_value: i64,", "pub ipc_value: u16,"),
     ("pub attack: i64,", "pub attack: u16,"),

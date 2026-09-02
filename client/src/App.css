@@ -72,6 +72,21 @@
   margin: 0;
 }
 
+.save-state {
+  width: 100%;
+  margin-top: 0.65rem;
+}
+
+.notice {
+  margin: 0.65rem 0 0;
+  padding: 0.5rem 0.65rem;
+  background: #e6efe0;
+  border: 1px solid #8aa06a;
+  color: #2f3d1f;
+  font-size: 0.85rem;
+  word-break: break-all;
+}
+
 .muted {
   margin: 0;
   color: #5c6652;

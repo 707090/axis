@@ -10,9 +10,10 @@ use async_trait::async_trait;
 use axis::domain::Session;
 use axis::domain::api::convert;
 use axis::domain::api::openapi_gen::server::{
-    CreateGameResponse, DeleteGameResponse, GamesApi, GetGameResponse, ListGamesServerResponse, PlayActionResponse, games_api_router,
+    CreateGameResponse, DebugApi, DeleteGameResponse, DumpGameStateResponse, GamesApi, GetGameResponse, ListGamesServerResponse, PlayActionResponse,
+    build_router,
 };
-use axis::domain::api::openapi_gen::{ErrorBody, GameSummary, PhaseAction};
+use axis::domain::api::openapi_gen::{ErrorBody, GameState, GameStateDumpResponse, GameSummary, PhaseAction};
 use axis::domain::loaded::LoadedRuleset;
 use axum::http::{HeaderValue, Method};
 use tokio::sync::RwLock;
@@ -41,6 +42,47 @@ fn parse_game_id(id: &str) -> Result<Uuid, ErrorBody> {
     Uuid::parse_str(id).map_err(|_| ErrorBody {
         error: "invalid game id".into(),
     })
+}
+
+fn debug_dump_dir() -> PathBuf {
+    env::var_os("AXIS_DEBUG_DUMP_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/debug-dumps"))
+}
+
+#[async_trait]
+impl DebugApi for ApiState {
+    async fn dump_game_state(&self, body: GameState) -> DumpGameStateResponse {
+        let id = Uuid::new_v4();
+        let dir = debug_dump_dir();
+        if let Err(err) = std::fs::create_dir_all(&dir) {
+            tracing::error!(error = %err, "failed to create debug dump directory");
+            return DumpGameStateResponse::InternalServerError(ErrorBody {
+                error: format!("failed to create dump directory: {err}"),
+            });
+        }
+
+        let path = dir.join(format!("{id}.json"));
+        let json = match serde_json::to_string_pretty(&body) {
+            Ok(json) => json,
+            Err(err) => {
+                return DumpGameStateResponse::InternalServerError(ErrorBody {
+                    error: format!("failed to serialize game state: {err}"),
+                });
+            }
+        };
+
+        if let Err(err) = std::fs::write(&path, json) {
+            tracing::error!(error = %err, path = %path.display(), "failed to write debug dump");
+            return DumpGameStateResponse::InternalServerError(ErrorBody {
+                error: format!("failed to write dump file: {err}"),
+            });
+        }
+
+        tracing::info!(%id, path = %path.display(), "saved game state dump");
+        DumpGameStateResponse::Created(GameStateDumpResponse {
+            id,
+            path: path.display().to_string(),
+        })
+    }
 }
 
 #[async_trait]
@@ -153,7 +195,7 @@ async fn main() {
         .allow_methods([Method::GET, Method::POST, Method::DELETE])
         .allow_headers([axum::http::header::CONTENT_TYPE]);
 
-    let app = games_api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors);
+    let app = build_router(app_state.clone(), app_state).layer(TraceLayer::new_for_http()).layer(cors);
 
     let addr = listen_addr();
     tracing::info!(%addr, "listening");

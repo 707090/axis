@@ -3,6 +3,7 @@ import {
   ApiError,
   createGame,
   deleteGame,
+  dumpGameState,
   getGame,
   listGames,
   playAction,
@@ -64,6 +65,7 @@ function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [game, setGame] = useState<GameResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [dumpNotice, setDumpNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
 
@@ -80,6 +82,7 @@ function App() {
 
   useEffect(() => {
     setSelectedTerritoryId(null)
+    setDumpNotice(null)
   }, [selectedId])
 
   useEffect(() => {
@@ -96,6 +99,7 @@ function App() {
   async function withBusy(run: () => Promise<void>) {
     setBusy(true)
     setError(null)
+    setDumpNotice(null)
     try {
       await run()
     } catch (err) {
@@ -142,6 +146,14 @@ function App() {
     await withBusy(async () => {
       await loadGame(selectedId)
       await refreshList()
+    })
+  }
+
+  async function onDumpState() {
+    if (!game) return
+    await withBusy(async () => {
+      const result = await dumpGameState(game.state)
+      setDumpNotice(`Saved to ${result.path}`)
     })
   }
 
@@ -223,6 +235,7 @@ function App() {
           {!game ? (
             <p className="muted">Select or create a game.</p>
           ) : (
+            <>
             <dl className="detail">
               <div>
                 <dt>ID</dt>
@@ -259,6 +272,16 @@ function App() {
                 <dd>{game.history_len}</dd>
               </div>
             </dl>
+            <button
+              type="button"
+              className="save-state"
+              disabled={busy}
+              onClick={() => void onDumpState()}
+            >
+              Save debug state
+            </button>
+            {dumpNotice ? <p className="notice">{dumpNotice}</p> : null}
+            </>
           )}
         </section>
 

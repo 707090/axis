@@ -9,7 +9,6 @@ required:
   - phase
   - pending_purchases
   - rng_seed
-  - active_battle
   - pending_battles
 properties:
   control:

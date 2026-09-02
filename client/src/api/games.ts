@@ -2,6 +2,7 @@ import { client } from './generated/client.gen'
 import {
   createGame as createGameSdk,
   deleteGame as deleteGameSdk,
+  dumpGameState as dumpGameStateSdk,
   getGame as getGameSdk,
   listGames as listGamesSdk,
   playAction as playActionSdk,
@@ -9,6 +10,8 @@ import {
 import type {
   ApiErrorBody,
   GameResponse,
+  GameState,
+  GameStateDumpResponse,
   GameSummary,
   PhaseAction,
 } from './types'
@@ -89,6 +92,14 @@ export async function playAction(
     await playActionSdk({
       path: { id },
       body: action,
+    }),
+  )
+}
+
+export async function dumpGameState(state: GameState): Promise<GameStateDumpResponse> {
+  return unwrap(
+    await dumpGameStateSdk({
+      body: state,
     }),
   )
 }

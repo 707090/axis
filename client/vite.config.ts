@@ -9,6 +9,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/games': 'http://127.0.0.1:3000',
+      '/debug': 'http://127.0.0.1:3000',
     },
   },
 })

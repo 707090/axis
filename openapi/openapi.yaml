@@ -8,6 +8,8 @@ servers:
 tags:
   - name: Games
     description: In-memory game session CRUD and phase actions
+  - name: Debug
+    description: Tools for inspecting and persisting game state snapshots
 paths:
   /games:
     get:
@@ -83,6 +85,29 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+  /debug/game-states:
+    post:
+      tags: [Debug]
+      operationId: dumpGameState
+      summary: Save a game state snapshot for investigation
+      description: >
+        Accepts a wire-format game state, pretty-prints it as JSON, and writes
+        it to a file under the server debug-dumps directory for later analysis.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/domain/GameState.yaml'
+      responses:
+        '201':
+          description: Game state saved
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/api/GameStateDumpResponse.yaml'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
 components:
   schemas:
@@ -130,6 +155,12 @@ components:
             $ref: './schemas/api/ErrorBody.yaml'
     BadRequest:
       description: Invalid action
+      content:
+        application/json:
+          schema:
+            $ref: './schemas/api/ErrorBody.yaml'
+    InternalError:
+      description: Server error
       content:
         application/json:
           schema:
