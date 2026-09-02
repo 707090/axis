@@ -8,6 +8,8 @@ use crate::domain::stack::PlacedUnitStacks;
 use crate::domain::state::GameState;
 use crate::domain::structure::{PlacedStructures, StructurePlacement, has_mobilize_ability, mobilize_capacity, validate_new_ic_placement};
 
+use crate::action::MovementError;
+
 use super::error::NextPhaseError;
 
 pub use error::MobilizationError;
@@ -27,9 +29,17 @@ impl<'a> MobilizationAction<'a> {
     }
 }
 
+fn map_placement_err(err: MovementError) -> MobilizationError {
+    match err {
+        MovementError::DomainMismatch { unit, territory } => MobilizationError::DomainMismatch { unit, territory },
+        other => panic!("unexpected placement error: {other:?}"),
+    }
+}
+
 fn map_merge_err(err: NextPhaseError) -> MobilizationError {
     match err {
         NextPhaseError::DomainMismatch { unit, territory } => MobilizationError::DomainMismatch { unit, territory },
+        NextPhaseError::MovementError(MovementError::DomainMismatch { unit, territory }) => MobilizationError::DomainMismatch { unit, territory },
         other => panic!("unexpected placement error: {other:?}"),
     }
 }
@@ -81,10 +91,9 @@ fn plan_unit_placements<'a>(state: &GameState<'a>, action: &MobilizationAction<'
     let mut remaining = state.pending_purchases.units.clone();
     let mut planned = PlacedUnitStacks::new();
     for (territory, stacks) in action.placements.iter() {
-        let owner = state.owner(territory.id);
         for stack in stacks.iter() {
             let taken = remaining.take(stack).map_err(|_| MobilizationError::PurchaseMismatch)?;
-            planned.place(territory, owner, taken)?;
+            planned.merge(territory, taken).map_err(map_placement_err)?;
         }
     }
     // Every pending unit purchase must be placed exactly once.
@@ -168,7 +177,8 @@ pub fn apply<'a>(state: &mut GameState<'a>, action: MobilizationAction<'a>) -> R
 mod tests {
     use std::collections::BTreeMap;
 
-    use crate::action::{MobilizationError, NextPhaseError, TurnPhase};
+    use super::MobilizationError;
+    use crate::action::NextPhaseError;
     use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
     use crate::domain::catalog::TerritoryId;
     use crate::domain::loaded::LoadedRuleset;

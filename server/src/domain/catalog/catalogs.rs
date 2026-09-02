@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use super::defs::{PowerDef, StructureDef, TerritoryDef, UnitDef};
 use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
 use super::validate;
+use crate::action::MovementError;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, TerritoryKind, Unit};
 use crate::domain::ruleset::ValidateError;
@@ -214,7 +215,7 @@ impl Catalogs {
                 let unit_id = unit.id;
                 let domain = unit.domain;
                 placed.merge(territory, stack).map_err(|err| match err {
-                    crate::action::error::NextPhaseError::DomainMismatch { .. } => ValidateError::DomainMismatch {
+                    MovementError::DomainMismatch { .. } => ValidateError::DomainMismatch {
                         unit: unit_id,
                         domain,
                         territory: *territory_id,

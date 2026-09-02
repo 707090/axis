@@ -17,6 +17,7 @@ pub(super) fn map_commit_err(err: NextPhaseError) -> MovementError {
 fn map_placement_err(err: NextPhaseError) -> MovementError {
     match err {
         NextPhaseError::DomainMismatch { unit, territory } => MovementError::DomainMismatch { unit, territory },
+        NextPhaseError::MovementError(MovementError::DomainMismatch { unit, territory }) => MovementError::DomainMismatch { unit, territory },
         other => panic!("unexpected stack placement during movement: {other:?}"),
     }
 }

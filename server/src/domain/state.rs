@@ -518,11 +518,11 @@ impl<'a> GameState<'a> {
     }
 
     pub(crate) fn add_stack(&mut self, destination: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), NextPhaseError> {
-        self.stacks.merge(destination, stack)
+        Ok(self.stacks.merge(destination, stack)?)
     }
 
     pub(crate) fn add_stack_to_airspace(&mut self, destination: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), NextPhaseError> {
-        self.structure_airspace.merge(destination, stack)
+        Ok(self.structure_airspace.merge(destination, stack)?)
     }
 
     pub(crate) fn remove_matching_in_active_battle(&mut self, stack: &UnitStack<'a>) -> Result<(), NextPhaseError> {
