@@ -1,9 +1,8 @@
-allOf:
-  - $ref: './PurchaseAction.yaml'
-  - type: object
-    required: [kind]
-    additionalProperties: false
-    properties:
-      kind:
-        type: string
-        enum: [Purchase]
+type: object
+required: [kind, orders]
+properties:
+  kind:
+    type: string
+    enum: [Purchase]
+  orders:
+    $ref: './Purchases.yaml'

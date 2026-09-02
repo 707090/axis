@@ -2,7 +2,6 @@ allOf:
   - $ref: './MobilizationAction.yaml'
   - type: object
     required: [kind]
-    additionalProperties: false
     properties:
       kind:
         type: string

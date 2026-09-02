@@ -10,6 +10,7 @@ import {
 import type { GameResponse, GameSummary, PhaseAction, TerritoryId } from './api/types'
 import { Board, BoardTerritoryDetail } from './board/Board'
 import { unitName } from './board/catalog'
+import { PurchasePanel } from './purchase/PurchasePanel'
 import './App.css'
 
 const INFANTRY_UNIT_ID = 0
@@ -34,7 +35,7 @@ const DEMO_ACTIONS: DemoAction[] = [
   },
   {
     label: 'Combat Move (empty)',
-    action: { kind: 'CombatMove', moves: [] },
+    action: { kind: 'CombatMove', moves: [], strategic_bombing_moves: [] },
   },
   {
     label: 'Noncombat Move (empty)',
@@ -256,6 +257,14 @@ function App() {
             </dl>
           )}
         </section>
+
+        {game ? (
+          <PurchasePanel
+            state={game.state}
+            busy={busy}
+            onPurchase={(action) => void onAction(action)}
+          />
+        ) : null}
 
         {game ? (
           <BoardTerritoryDetail state={game.state} selectedId={selectedTerritoryId} />

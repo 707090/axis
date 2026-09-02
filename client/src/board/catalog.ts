@@ -26,6 +26,10 @@ export function unitName(id: UnitId): string {
   return ruleset.catalogs.units[id]?.name ?? `Unit ${id}`
 }
 
+export function unitCost(id: UnitId): number {
+  return ruleset.catalogs.units[id]?.stats.cost ?? 0
+}
+
 export function getTerritory(id: TerritoryId): Territory | undefined {
   return ruleset.catalogs.territories[id]
 }
