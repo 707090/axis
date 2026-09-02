@@ -15,6 +15,16 @@
   line-height: 0;
   height: 100%;
   width: max-content;
+  touch-action: none;
+  cursor: grab;
+}
+
+.board-map--dragging {
+  cursor: grabbing;
+}
+
+.board-map--dragging .board-map-svg path.territory {
+  cursor: grabbing;
 }
 
 .board-map-bg {
@@ -26,6 +36,7 @@
 .board-map-svg {
   position: absolute;
   inset: 0;
+  will-change: transform;
 }
 
 .board-map-svg svg {
@@ -38,7 +49,7 @@
   fill-opacity: 0.58;
   stroke: #2a3324;
   stroke-width: 1.25;
-  cursor: pointer;
+  cursor: grab;
   pointer-events: visiblePainted;
   transition: stroke-width 120ms ease, filter 120ms ease, fill-opacity 120ms ease;
 }

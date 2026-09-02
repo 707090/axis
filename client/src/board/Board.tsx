@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { GameState, TerritoryId, UnitStacks } from '../api/types'
 import {
   controlFill,
@@ -24,6 +24,45 @@ type BoardTerritoryDetailProps = {
 
 /** Strip XML prolog so browsers parse the SVG cleanly via innerHTML. */
 const svgMarkup = boardSvg.replace(/^\s*<\?xml[^>]*>\s*/i, '')
+
+type SvgPoint = [number, number]
+
+type DragState = {
+  territoryId: TerritoryId | 'overlay'
+  pointerId: number
+  startClientX: number
+  startClientY: number
+  originOffset: SvgPoint
+}
+
+const DRAG_CLICK_THRESHOLD_PX = 5
+
+function clientDeltaToSvg(
+  svg: SVGSVGElement,
+  deltaX: number,
+  deltaY: number,
+): SvgPoint {
+  const rect = svg.getBoundingClientRect()
+  const viewBox = svg.viewBox.baseVal
+  const scaleX = viewBox.width / rect.width
+  const scaleY = viewBox.height / rect.height
+  return [deltaX * scaleX, deltaY * scaleY]
+}
+
+function svgOffsetToClient(
+  svg: SVGSVGElement,
+  offset: SvgPoint,
+): SvgPoint {
+  const rect = svg.getBoundingClientRect()
+  const viewBox = svg.viewBox.baseVal
+  const scaleX = rect.width / viewBox.width
+  const scaleY = rect.height / viewBox.height
+  return [offset[0] * scaleX, offset[1] * scaleY]
+}
+
+function roundSvgPoint([x, y]: SvgPoint): SvgPoint {
+  return [Math.round(x * 100) / 100, Math.round(y * 100) / 100]
+}
 
 function stacksFor(
   state: GameState | null,
@@ -119,13 +158,51 @@ export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetail
 export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<HTMLDivElement>(null)
+  const offsetsRef = useRef<Map<TerritoryId | 'overlay', SvgPoint>>(new Map())
+  const dragRef = useRef<DragState | null>(null)
+  const draggedRef = useRef(false)
+
+  const logOffsets = useCallback(() => {
+    const host = hostRef.current
+    if (!host) return
+
+    const offsets: Array<[TerritoryId | 'overlay', number, number]> = []
+    const paths = host.querySelectorAll<SVGPathElement>('[data-territory-id]')
+    paths.forEach((path) => {
+      const id = Number(path.getAttribute('data-territory-id')) as TerritoryId
+      const [dx, dy] = offsetsRef.current.get(id) ?? [0, 0]
+      offsets.push([id, dx, dy])
+    })
+
+    const [overlayDx, overlayDy] = offsetsRef.current.get('overlay') ?? [0, 0]
+    offsets.push(['overlay', overlayDx, overlayDy])
+    console.log('offsets', JSON.stringify(offsets))
+  }, [])
+
+  const applyPathOffset = useCallback((path: SVGPathElement, offset: SvgPoint) => {
+    const [dx, dy] = offset
+    if (dx === 0 && dy === 0) {
+      path.removeAttribute('transform')
+      return
+    }
+    path.setAttribute('transform', `translate(${dx} ${dy})`)
+  }, [])
+
+  const applyOverlayOffset = useCallback((offset: SvgPoint) => {
+    const host = hostRef.current
+    if (!host) return
+    const svg = host.querySelector('svg')
+    if (!svg) return
+    const [dx, dy] = svgOffsetToClient(svg, offset)
+    host.style.transform = dx === 0 && dy === 0 ? '' : `translate(${dx}px, ${dy}px)`
+  }, [])
 
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
 
     function onWheel(event: WheelEvent) {
-      console.log("wheel event")
       if (el.scrollWidth <= el.clientWidth) return
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
       event.preventDefault()
@@ -147,19 +224,116 @@ export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
       path.style.fill = controlFill(owner, info.kind)
       path.classList.toggle('selected', selectedId === id)
       path.setAttribute('data-kind', info.kind.toLowerCase())
+      applyPathOffset(path, offsetsRef.current.get(id) ?? [0, 0])
     })
-  }, [state, selectedId])
+    applyOverlayOffset(offsetsRef.current.get('overlay') ?? [0, 0])
+  }, [state, selectedId, applyPathOffset, applyOverlayOffset])
 
-  function onMapClick(event: React.MouseEvent<HTMLDivElement>) {
-    const id = territoryIdFromEventTarget(event.target)
-    if (id === null) return
-    onSelectTerritory(id)
-  }
+  useEffect(() => {
+    const map = mapRef.current
+    const host = hostRef.current
+    if (!map || !host) return
+
+    function svgElement(): SVGSVGElement | null {
+      return host.querySelector('svg')
+    }
+
+    function pathForTerritory(id: TerritoryId): SVGPathElement | null {
+      return host.querySelector<SVGPathElement>(
+        `[data-territory-id="${id}"]`,
+      )
+    }
+
+    function finishDrag(event: PointerEvent) {
+      const drag = dragRef.current
+      if (!drag || drag.pointerId !== event.pointerId) return
+
+      map.classList.remove('board-map--dragging')
+      if (map.hasPointerCapture(event.pointerId)) {
+        map.releasePointerCapture(event.pointerId)
+      }
+
+      if (draggedRef.current) {
+        logOffsets()
+      } else if (drag.territoryId !== 'overlay') {
+        onSelectTerritory(drag.territoryId)
+      }
+
+      dragRef.current = null
+      draggedRef.current = false
+    }
+
+    function onPointerDown(event: PointerEvent) {
+      if (event.button !== 0) return
+
+      const territoryId = territoryIdFromEventTarget(event.target)
+      const key: TerritoryId | 'overlay' = territoryId ?? 'overlay'
+      const originOffset = offsetsRef.current.get(key) ?? [0, 0]
+
+      dragRef.current = {
+        territoryId: key,
+        pointerId: event.pointerId,
+        startClientX: event.clientX,
+        startClientY: event.clientY,
+        originOffset,
+      }
+      draggedRef.current = false
+      map.setPointerCapture(event.pointerId)
+    }
+
+    function onPointerMove(event: PointerEvent) {
+      const drag = dragRef.current
+      if (!drag || drag.pointerId !== event.pointerId) return
+
+      const deltaX = event.clientX - drag.startClientX
+      const deltaY = event.clientY - drag.startClientY
+      if (
+        !draggedRef.current &&
+        Math.hypot(deltaX, deltaY) < DRAG_CLICK_THRESHOLD_PX
+      ) {
+        return
+      }
+
+      const svg = svgElement()
+      if (!svg) return
+
+      draggedRef.current = true
+      map.classList.add('board-map--dragging')
+
+      const [deltaSvgX, deltaSvgY] = clientDeltaToSvg(svg, deltaX, deltaY)
+      const nextOffset = roundSvgPoint([
+        drag.originOffset[0] + deltaSvgX,
+        drag.originOffset[1] + deltaSvgY,
+      ])
+      offsetsRef.current.set(drag.territoryId, nextOffset)
+
+      if (drag.territoryId === 'overlay') {
+        applyOverlayOffset(nextOffset)
+      } else {
+        const path = pathForTerritory(drag.territoryId)
+        if (path) applyPathOffset(path, nextOffset)
+      }
+
+      logOffsets()
+    }
+
+    map.addEventListener('pointerdown', onPointerDown)
+    map.addEventListener('pointermove', onPointerMove)
+    map.addEventListener('pointerup', finishDrag)
+    map.addEventListener('pointercancel', finishDrag)
+
+    return () => {
+      map.removeEventListener('pointerdown', onPointerDown)
+      map.removeEventListener('pointermove', onPointerMove)
+      map.removeEventListener('pointerup', finishDrag)
+      map.removeEventListener('pointercancel', finishDrag)
+    }
+  }, [applyOverlayOffset, applyPathOffset, logOffsets, onSelectTerritory])
 
   return (
     <div className="board">
       <div className="board-map-wrap" ref={scrollRef}>
-        <div className="board-map" onClick={onMapClick}>
+        <div className="board-map" ref={mapRef}>
           <img
             src={boardMap}
             alt="Axis & Allies 1942 board map"
