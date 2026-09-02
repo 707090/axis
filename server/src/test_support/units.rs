@@ -1,13 +1,12 @@
-use crate::domain::api::convert::{unit_stacks_single, wire_stack_aircraft, wire_stack_new};
+use crate::domain::api::convert::{unit_stacks_single, wire_stack_aircraft};
 use crate::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag,
-    UnitDomain,
+    CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude, CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
 };
-use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+use crate::domain::catalog::{PowerId, TerritoryId};
 use crate::domain::loaded::LoadedRuleset;
 use crate::domain::state::GameState;
 
-use super::ids::{ALLIES, AXIS, BLUE, FIGHTER, INFANTRY, RED};
+use super::ids::{DESTROYER, FIGHTER, INFANTRY, RED, TRANSPORT};
 
 pub fn cargo_layout_for_infantry() -> CargoLayout {
     CargoLayout {
@@ -41,6 +40,33 @@ pub fn infantry_unit() -> Unit {
     Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])
 }
 
+pub fn destroyer_unit() -> Unit {
+    Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, [])
+}
+
+pub fn bomber_unit() -> Unit {
+    Unit::new(
+        "Bomber",
+        UnitDomain::Air,
+        CombatStats::new(4, 1, 6, 12),
+        HitConstraint::Air,
+        [UnitAbilityTag::StrategicBomber.into()],
+    )
+}
+
+/// Standard test catalog units keyed by id constants in [`super::ids`].
+///
+/// Note: [`super::ids::BOMBER`] shares the same id as [`FIGHTER`]; pass a [`Unit`] for bombers.
+pub fn catalog_unit(id: u16) -> Unit {
+    match id {
+        INFANTRY => infantry_unit(),
+        FIGHTER => fighter_unit(),
+        TRANSPORT => transport(),
+        DESTROYER => destroyer_unit(),
+        other => panic!("unknown catalog unit id {other}"),
+    }
+}
+
 pub fn carrier_for_fighter(fighter_id: u16) -> Unit {
     Unit::new(
         "Carrier",
@@ -62,25 +88,19 @@ pub fn carrier_unit() -> Unit {
 }
 
 pub fn carrier_sea_setup_with_fighter_in_cargo(fuel: u16) -> LoadedRuleset {
-    const RED_HOME: u16 = 0;
-    const CHANNEL: u16 = 1;
+    use super::ruleset_builder::red_land_sea;
+
     const AIR_FIGHTER: u16 = 0;
     const CARRIER: u16 = 1;
-    LoadedRuleset::from_parts(
-        "carrier-fighter-cargo",
-        vec![Alliance::new("Axis")],
-        vec![Power::new("Red", AXIS, 20)],
-        vec![fighter_unit(), carrier_for_fighter(AIR_FIGHTER)],
-        vec![Territory::land("Red Home", 2, RED), Territory::sea("Channel")],
-        vec![],
-        vec![(RED_HOME, CHANNEL)],
-        vec![(
-            CHANNEL,
+    red_land_sea()
+        .name("carrier-fighter-cargo")
+        .unit(fighter_unit())
+        .unit(carrier_for_fighter(AIR_FIGHTER))
+        .stack(
+            1,
             crate::domain::api::convert::wire_stack_carrier(RED, CARRIER, unit_stacks_single(wire_stack_aircraft(RED, AIR_FIGHTER, 1, fuel))),
-        )],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("carrier-fighter-cargo ruleset")
+        )
+        .expect_build("carrier-fighter-cargo ruleset")
 }
 
 pub fn red_fighter_fuel(state: &GameState<'_>, territory: u16) -> Option<u16> {
