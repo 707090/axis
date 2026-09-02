@@ -405,7 +405,7 @@ pub fn unit_move_from_openapi<'a>(catalogs: &'a Catalogs, mv: &openapi_gen::Unit
     for step in &mv.path {
         path.push(move_action_from_openapi(catalogs, step)?);
     }
-    UnitMove::new(origin, path, stack).map_err(ConvertError::from_movement_wire)
+    UnitMove::new(origin, path, stack).map_err(|err| ConvertError::from_movement_wire(catalogs, err))
 }
 
 fn move_action_from_openapi<'a>(catalogs: &'a Catalogs, step: &openapi_gen::MoveAction) -> Result<MoveAction<'a>, ConvertError> {

@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::domain::api::openapi_gen::{Territory, Unit};
-use crate::domain::catalog::TerritoryId;
+use crate::domain::catalog::{Catalogs, TerritoryId, territory_name};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MobilizationError {
@@ -13,6 +13,31 @@ pub enum MobilizationError {
     UnownedPlacement(TerritoryId),
     DomainMismatch { unit: Unit, territory: Territory },
     UnitCountOverflow,
+}
+
+impl MobilizationError {
+    pub fn format_with_catalogs(&self, catalogs: &Catalogs) -> String {
+        match self {
+            Self::NoMobilizeStructure(territory) => format!(
+                "territory `{}` has no industrial complex for mobilization",
+                territory_name(catalogs, *territory)
+            ),
+            Self::ExceedsMobilizeCapacity { territory, count, cap } => format!(
+                "mobilization in `{}` places {count} units but cap is {cap}",
+                territory_name(catalogs, *territory)
+            ),
+            Self::PurchaseMismatch => "placements do not match pending purchases".to_string(),
+            Self::StructurePurchaseMismatch => "structure placements do not match pending structure purchases".to_string(),
+            Self::InvalidStructurePlacement { territory, reason } => {
+                format!("invalid structure placement in `{}`: {reason}", territory_name(catalogs, *territory))
+            }
+            Self::UnownedPlacement(territory) => {
+                format!("cannot place on unowned or foreign territory `{}`", territory_name(catalogs, *territory))
+            }
+            Self::DomainMismatch { unit, territory } => format!("unit `{}` cannot occupy territory `{}` due to domain mismatch", unit.name, territory.name()),
+            Self::UnitCountOverflow => "unit stack count overflow".to_string(),
+        }
+    }
 }
 
 impl fmt::Display for MobilizationError {

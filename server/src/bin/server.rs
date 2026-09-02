@@ -101,11 +101,15 @@ impl GamesApi for ApiState {
             return PlayActionResponse::NotFound(not_found());
         };
         if let Err(err) = session.play_wire(body) {
-            return PlayActionResponse::BadRequest(ErrorBody { error: err.to_string() });
+            return PlayActionResponse::BadRequest(ErrorBody {
+                error: err.format_with_catalogs(session.catalogs),
+            });
         }
         match convert::game_response(id, session) {
             Ok(body) => PlayActionResponse::Ok(body),
-            Err(err) => PlayActionResponse::BadRequest(ErrorBody { error: err.to_string() }),
+            Err(err) => PlayActionResponse::BadRequest(ErrorBody {
+                error: err.format_with_catalogs(session.catalogs),
+            }),
         }
     }
 }

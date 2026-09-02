@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::action::BattleKind;
-use crate::domain::catalog::TerritoryId;
+use crate::domain::catalog::{Catalogs, TerritoryId, territory_name};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CombatError {
@@ -20,6 +20,31 @@ pub enum CombatError {
         territory: TerritoryId,
         kind: BattleKind,
     },
+}
+
+impl CombatError {
+    pub fn format_with_catalogs(&self, catalogs: &Catalogs) -> String {
+        match self {
+            Self::BadCasualties => "invalid casualty selection".to_string(),
+            Self::TransportBeforeWarship => "transports must be taken as casualties after all other warships".to_string(),
+            Self::NoActiveBattle => "no active battle".to_string(),
+            Self::InvalidSubmerge => "invalid submerge selection".to_string(),
+            Self::InvalidRetreat(territory) => {
+                format!("invalid retreat destination `{}`", territory_name(catalogs, *territory))
+            }
+            Self::NotContested(territory) => {
+                format!("territory `{}` is not a pending battle", territory_name(catalogs, *territory))
+            }
+            Self::AmphibiousMustResolveFirst { territory, kind } => format!(
+                "cannot resolve {kind:?} battle in `{}` while amphibious assaults remain",
+                territory_name(catalogs, *territory)
+            ),
+            Self::SbrMustResolveFirst { territory, kind } => format!(
+                "cannot resolve {kind:?} battle in `{}` while strategic bombing raids remain",
+                territory_name(catalogs, *territory)
+            ),
+        }
+    }
 }
 
 impl fmt::Display for CombatError {

@@ -2,7 +2,7 @@ use std::fmt;
 
 use crate::domain::api::convert::ConvertError;
 use crate::domain::api::openapi_gen::{Territory, Unit};
-use crate::domain::catalog::{TerritoryId, UnitId};
+use crate::domain::catalog::{Catalogs, TerritoryId, UnitId, territory_name, unit_name};
 
 use super::combat::CombatError;
 use super::mobilization::MobilizationError;
@@ -65,6 +65,27 @@ impl From<CombatError> for NextPhaseError {
 impl From<ConvertError> for NextPhaseError {
     fn from(err: ConvertError) -> Self {
         Self::Convert(err)
+    }
+}
+
+impl NextPhaseError {
+    pub fn format_with_catalogs(&self, catalogs: &Catalogs) -> String {
+        match self {
+            Self::WrongPhase { expected, got } => format!("wrong phase action: expected {expected:?}, got {got:?}"),
+            Self::DomainMismatch { unit, territory } => format!("unit `{}` cannot occupy territory `{}` due to domain mismatch", unit.name, territory.name()),
+            Self::InsufficientUnits { territory, unit, need, have } => format!(
+                "insufficient `{}` in `{}`: need {need}, have {have}",
+                unit_name(catalogs, *unit),
+                territory_name(catalogs, *territory)
+            ),
+            Self::MovementError(err) => err.format_with_catalogs(catalogs),
+            Self::Mobilization(err) => err.format_with_catalogs(catalogs),
+            Self::Purchase(err) => err.format_with_catalogs(catalogs),
+            Self::UnitCountOverflow => "unit stack count overflow".to_string(),
+            Self::Combat(err) => err.format_with_catalogs(catalogs),
+            Self::Convert(err) => err.format_with_catalogs(catalogs),
+            Self::InvalidWire(message) => format!("invalid wire action: {message}"),
+        }
     }
 }
 

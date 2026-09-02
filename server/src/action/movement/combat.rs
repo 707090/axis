@@ -169,6 +169,7 @@ mod tests {
             err,
             NextPhaseError::MovementError(MovementError::AntiAircraftCombatMove { unit: UnitId::new(AAA) })
         );
+        assert_eq!(err.format_with_catalogs(catalogs), "unit `AAA` cannot move during combat move");
     }
 
     #[test]
