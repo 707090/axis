@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { GameState, TerritoryId, UnitStacks } from '../api/types'
 import {
   controlFill,
@@ -13,6 +13,13 @@ import './Board.css'
 
 type BoardProps = {
   state: GameState | null
+  selectedId: TerritoryId | null
+  onSelectTerritory: (id: TerritoryId | null) => void
+}
+
+type BoardTerritoryDetailProps = {
+  state: GameState | null
+  selectedId: TerritoryId | null
 }
 
 /** Strip XML prolog so browsers parse the SVG cleanly via innerHTML. */
@@ -39,9 +46,95 @@ function territoryIdFromEventTarget(target: EventTarget | null): TerritoryId | n
   return null
 }
 
-export function Board({ state }: BoardProps) {
+export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetailProps) {
+  const selected = selectedId === null ? null : describeTerritory(selectedId)
+  const selectedStacks =
+    selectedId === null ? [] : stacksFor(state, selectedId)
+  const selectedOwner =
+    selectedId === null || !state ? null : (state.control[selectedId] ?? null)
+
+  return (
+    <section className="panel board-detail-panel">
+      <h2>Territory</h2>
+      {selectedId === null || !selected ? (
+        <p className="muted">Click a territory on the map.</p>
+      ) : (
+        <dl className="board-detail-list">
+          <div>
+            <dt>Name</dt>
+            <dd>{selected.name}</dd>
+          </div>
+          <div>
+            <dt>Id</dt>
+            <dd>
+              <code>{selectedId}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>Kind</dt>
+            <dd>{selected.kind}</dd>
+          </div>
+          <div>
+            <dt>IPC</dt>
+            <dd>{selected.ipc}</dd>
+          </div>
+          <div>
+            <dt>Control</dt>
+            <dd>{powerName(selectedOwner)}</dd>
+          </div>
+          <div>
+            <dt>Stacks</dt>
+            <dd>
+              {selectedStacks.length === 0 ? (
+                '—'
+              ) : (
+                <ul className="stack-list">
+                  {selectedStacks.map((stack, index) => (
+                    <li key={index}>{formatStack(stack)}</li>
+                  ))}
+                </ul>
+              )}
+            </dd>
+          </div>
+        </dl>
+      )}
+      <div className="board-legend">
+        <h3>Powers</h3>
+        <ul>
+          {ruleset.catalogs.powers.map((power, id) => (
+            <li key={power.name}>
+              <span
+                className="swatch"
+                style={{ background: controlFill(id, 'Land') }}
+              />
+              {power.name}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  )
+}
+
+export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
   const hostRef = useRef<HTMLDivElement>(null)
-  const [selectedId, setSelectedId] = useState<TerritoryId | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+
+    function onWheel(event: WheelEvent) {
+      console.log("wheel event")
+      if (el.scrollWidth <= el.clientWidth) return
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+      event.preventDefault()
+      el.scrollLeft += event.deltaY
+    }
+
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
 
   useEffect(() => {
     const host = hostRef.current
@@ -60,18 +153,12 @@ export function Board({ state }: BoardProps) {
   function onMapClick(event: React.MouseEvent<HTMLDivElement>) {
     const id = territoryIdFromEventTarget(event.target)
     if (id === null) return
-    setSelectedId(id)
+    onSelectTerritory(id)
   }
-
-  const selected = selectedId === null ? null : describeTerritory(selectedId)
-  const selectedStacks =
-    selectedId === null ? [] : stacksFor(state, selectedId)
-  const selectedOwner =
-    selectedId === null || !state ? null : (state.control[selectedId] ?? null)
 
   return (
     <div className="board">
-      <div className="board-map-wrap">
+      <div className="board-map-wrap" ref={scrollRef}>
         <div className="board-map" onClick={onMapClick}>
           <img
             src={boardMap}
@@ -85,65 +172,6 @@ export function Board({ state }: BoardProps) {
           />
         </div>
       </div>
-      <aside className="board-detail">
-        <h3>Territory</h3>
-        {selectedId === null || !selected ? (
-          <p className="muted">Click a territory on the map.</p>
-        ) : (
-          <dl className="board-detail-list">
-            <div>
-              <dt>Name</dt>
-              <dd>{selected.name}</dd>
-            </div>
-            <div>
-              <dt>Id</dt>
-              <dd>
-                <code>{selectedId}</code>
-              </dd>
-            </div>
-            <div>
-              <dt>Kind</dt>
-              <dd>{selected.kind}</dd>
-            </div>
-            <div>
-              <dt>IPC</dt>
-              <dd>{selected.ipc}</dd>
-            </div>
-            <div>
-              <dt>Control</dt>
-              <dd>{powerName(selectedOwner)}</dd>
-            </div>
-            <div>
-              <dt>Stacks</dt>
-              <dd>
-                {selectedStacks.length === 0 ? (
-                  '—'
-                ) : (
-                  <ul className="stack-list">
-                    {selectedStacks.map((stack, index) => (
-                      <li key={index}>{formatStack(stack)}</li>
-                    ))}
-                  </ul>
-                )}
-              </dd>
-            </div>
-          </dl>
-        )}
-        <div className="board-legend">
-          <h4>Powers</h4>
-          <ul>
-            {ruleset.catalogs.powers.map((power, id) => (
-              <li key={power.name}>
-                <span
-                  className="swatch"
-                  style={{ background: controlFill(id, 'Land') }}
-                />
-                {power.name}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </aside>
     </div>
   )
 }

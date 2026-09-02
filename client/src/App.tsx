@@ -7,8 +7,8 @@ import {
   listGames,
   playAction,
 } from './api/games'
-import type { GameResponse, GameSummary, PhaseAction } from './api/types'
-import { Board } from './board/Board'
+import type { GameResponse, GameSummary, PhaseAction, TerritoryId } from './api/types'
+import { Board, BoardTerritoryDetail } from './board/Board'
 import { unitName } from './board/catalog'
 import './App.css'
 
@@ -60,6 +60,7 @@ function App() {
   const [game, setGame] = useState<GameResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
 
   const refreshList = useCallback(async () => {
     const next = await listGames()
@@ -71,6 +72,10 @@ function App() {
     setGame(next)
     setSelectedId(id)
   }, [])
+
+  useEffect(() => {
+    setSelectedTerritoryId(null)
+  }, [selectedId])
 
   useEffect(() => {
     void (async () => {
@@ -146,124 +151,135 @@ function App() {
 
   return (
     <div className="app">
-      <header className="header">
-        <h1>Axis</h1>
-        <p>Minimal client for <code>axis-server</code></p>
-      </header>
-
-      {error ? <div className="error" role="alert">{error}</div> : null}
-
-      <section className="panel">
-        <div className="panel-header">
-          <h2>Games</h2>
-          <button type="button" disabled={busy} onClick={() => void onCreate()}>
-            Create game
-          </button>
-        </div>
-        {games.length === 0 ? (
-          <p className="muted">No games yet.</p>
+      <main className="app-canvas">
+        {game ? (
+          <Board
+            state={game.state}
+            selectedId={selectedTerritoryId}
+            onSelectTerritory={setSelectedTerritoryId}
+          />
         ) : (
-          <ul className="game-list">
-            {games.map((g) => (
-              <li key={g.id} className={g.id === selectedId ? 'selected' : undefined}>
-                <button
-                  type="button"
-                  className="linkish"
-                  disabled={busy}
-                  onClick={() => void onSelect(g.id)}
-                >
-                  {g.id}
-                </button>
-                <button
-                  type="button"
-                  className="danger"
-                  disabled={busy}
-                  onClick={() => void onDelete(g.id)}
-                >
-                  Delete
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="app-canvas-empty">
+            <p className="muted">Select or create a game to view the board.</p>
+          </div>
         )}
-      </section>
+      </main>
 
-      <section className="panel">
-        <div className="panel-header">
-          <h2>Game detail</h2>
-          <button type="button" disabled={busy || !selectedId} onClick={() => void onRefresh()}>
-            Refresh
-          </button>
-        </div>
-        {!game ? (
-          <p className="muted">Select or create a game.</p>
-        ) : (
-          <dl className="detail">
-            <div>
-              <dt>ID</dt>
-              <dd>
-                <code>{game.id}</code>
-              </dd>
-            </div>
-            <div>
-              <dt>Phase</dt>
-              <dd>{game.state.phase}</dd>
-            </div>
-            <div>
-              <dt>Current power</dt>
-              <dd>{game.state.current_power}</dd>
-            </div>
-            <div>
-              <dt>IPC</dt>
-              <dd>{game.state.ipc.join(', ')}</dd>
-            </div>
-            <div>
-              <dt>Pending purchases</dt>
-              <dd>
-                {game.state.pending_purchases.units.length === 0
-                  ? '—'
-                  : game.state.pending_purchases.units
-                      .map((stack) => {
-                        return `${unitName(stack.unit)}×${stack.count}`
-                      })
-                      .join(', ')}
-              </dd>
-            </div>
-            <div>
-              <dt>History length</dt>
-              <dd>{game.history_len}</dd>
-            </div>
-          </dl>
-        )}
-      </section>
+      <aside className="app-sidebar">
+        <header className="header">
+          <h1>Axis</h1>
+          <p>Minimal client for <code>axis-server</code></p>
+        </header>
 
-      <section className="panel board-panel">
-        <h2>Board</h2>
-        {!game ? (
-          <p className="muted">Select or create a game to view the board.</p>
-        ) : (
-          <Board state={game.state} />
-        )}
-      </section>
+        {error ? <div className="error" role="alert">{error}</div> : null}
 
-      <section className="panel">
-        <h2>Demo actions</h2>
-        <p className="muted">
-          Mirrors the Postman demo turn (Purchase → empty moves → Mobilize on Russia).
-        </p>
-        <div className="actions">
-          {DEMO_ACTIONS.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              disabled={busy || !selectedId}
-              onClick={() => void onAction(item.action)}
-            >
-              {item.label}
+        <section className="panel">
+          <div className="panel-header">
+            <h2>Games</h2>
+            <button type="button" disabled={busy} onClick={() => void onCreate()}>
+              Create game
             </button>
-          ))}
-        </div>
-      </section>
+          </div>
+          {games.length === 0 ? (
+            <p className="muted">No games yet.</p>
+          ) : (
+            <ul className="game-list">
+              {games.map((g) => (
+                <li key={g.id} className={g.id === selectedId ? 'selected' : undefined}>
+                  <button
+                    type="button"
+                    className="linkish"
+                    disabled={busy}
+                    onClick={() => void onSelect(g.id)}
+                  >
+                    {g.id}
+                  </button>
+                  <button
+                    type="button"
+                    className="danger"
+                    disabled={busy}
+                    onClick={() => void onDelete(g.id)}
+                  >
+                    Delete
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="panel">
+          <div className="panel-header">
+            <h2>Game detail</h2>
+            <button type="button" disabled={busy || !selectedId} onClick={() => void onRefresh()}>
+              Refresh
+            </button>
+          </div>
+          {!game ? (
+            <p className="muted">Select or create a game.</p>
+          ) : (
+            <dl className="detail">
+              <div>
+                <dt>ID</dt>
+                <dd>
+                  <code>{game.id}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Phase</dt>
+                <dd>{game.state.phase}</dd>
+              </div>
+              <div>
+                <dt>Current power</dt>
+                <dd>{game.state.current_power}</dd>
+              </div>
+              <div>
+                <dt>IPC</dt>
+                <dd>{game.state.ipc.join(', ')}</dd>
+              </div>
+              <div>
+                <dt>Pending purchases</dt>
+                <dd>
+                  {game.state.pending_purchases.units.length === 0
+                    ? '—'
+                    : game.state.pending_purchases.units
+                        .map((stack) => {
+                          return `${unitName(stack.unit)}×${stack.count}`
+                        })
+                        .join(', ')}
+                </dd>
+              </div>
+              <div>
+                <dt>History length</dt>
+                <dd>{game.history_len}</dd>
+              </div>
+            </dl>
+          )}
+        </section>
+
+        {game ? (
+          <BoardTerritoryDetail state={game.state} selectedId={selectedTerritoryId} />
+        ) : null}
+
+        <section className="panel">
+          <h2>Demo actions</h2>
+          <p className="muted">
+            Mirrors the Postman demo turn (Purchase → empty moves → Mobilize on Russia).
+          </p>
+          <div className="actions">
+            {DEMO_ACTIONS.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                disabled={busy || !selectedId}
+                onClick={() => void onAction(item.action)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </section>
+      </aside>
     </div>
   )
 }

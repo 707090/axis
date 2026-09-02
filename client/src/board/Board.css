@@ -1,27 +1,26 @@
 .board {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 16rem;
-  gap: 1rem;
-  align-items: start;
+  width: 100%;
+  height: 100%;
 }
 
 .board-map-wrap {
-  border: 1px solid #c5ccb8;
-  background: #c5d4e0;
-  overflow: auto;
-  max-height: min(70vh, 56rem);
+  width: 100%;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .board-map {
   position: relative;
-  min-width: 40rem;
   line-height: 0;
+  height: 100%;
+  width: max-content;
 }
 
 .board-map-bg {
   display: block;
-  width: 100%;
-  height: auto;
+  height: 100%;
+  width: auto;
 }
 
 .board-map-svg {
@@ -57,28 +56,27 @@
   filter: brightness(1.12);
 }
 
-.board-detail {
-  background: #f7f8f4;
-  border: 1px solid #c5ccb8;
-  padding: 0.85rem 1rem 1rem;
-}
-
-.board-detail h3,
-.board-detail h4 {
+.board-detail-panel h2 {
   margin: 0 0 0.65rem;
   font-size: 1rem;
+}
+
+.board-detail-panel h3 {
+  margin: 0 0 0.55rem;
+  font-size: 0.95rem;
 }
 
 .board-detail-list {
   margin: 0;
   display: grid;
-  gap: 0.55rem;
+  gap: 0.45rem;
 }
 
 .board-detail-list > div {
   display: grid;
   grid-template-columns: 4.5rem 1fr;
-  gap: 0.5rem;
+  gap: 0.45rem;
+  font-size: 0.92rem;
 }
 
 .board-detail-list dt {
@@ -94,12 +92,12 @@
   margin: 0;
   padding-left: 1.1rem;
   display: grid;
-  gap: 0.25rem;
+  gap: 0.2rem;
 }
 
 .board-legend {
-  margin-top: 1.25rem;
-  padding-top: 0.85rem;
+  margin-top: 1rem;
+  padding-top: 0.75rem;
   border-top: 1px solid #c5ccb8;
 }
 
@@ -108,29 +106,19 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.35rem;
+  gap: 0.3rem;
 }
 
 .board-legend li {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  font-size: 0.92rem;
+  gap: 0.45rem;
+  font-size: 0.88rem;
 }
 
 .board-legend .swatch {
-  width: 0.85rem;
-  height: 0.85rem;
+  width: 0.8rem;
+  height: 0.8rem;
   border: 1px solid #2a3324;
   flex: 0 0 auto;
-}
-
-@media (max-width: 52rem) {
-  .board {
-    grid-template-columns: 1fr;
-  }
-
-  .board-map {
-    min-width: 0;
-  }
 }
