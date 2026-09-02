@@ -25,6 +25,12 @@ type BoardTerritoryDetailProps = {
 /** Strip XML prolog so browsers parse the SVG cleanly via innerHTML. */
 const svgMarkup = boardSvg.replace(/^\s*<\?xml[^>]*>\s*/i, '')
 
+/**
+ * Drag territories to calibrate overlay alignment, then apply offsets with
+ * `scripts/apply_board_offsets.py`. See that script for the full workflow.
+ */
+const TERRITORY_DRAG_CALIBRATION_ENABLED = false
+
 type SvgPoint = [number, number]
 
 type DragState = {
@@ -224,12 +230,18 @@ export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
       path.style.fill = controlFill(owner, info.kind)
       path.classList.toggle('selected', selectedId === id)
       path.setAttribute('data-kind', info.kind.toLowerCase())
-      applyPathOffset(path, offsetsRef.current.get(id) ?? [0, 0])
+      if (TERRITORY_DRAG_CALIBRATION_ENABLED) {
+        applyPathOffset(path, offsetsRef.current.get(id) ?? [0, 0])
+      }
     })
-    applyOverlayOffset(offsetsRef.current.get('overlay') ?? [0, 0])
+    if (TERRITORY_DRAG_CALIBRATION_ENABLED) {
+      applyOverlayOffset(offsetsRef.current.get('overlay') ?? [0, 0])
+    }
   }, [state, selectedId, applyPathOffset, applyOverlayOffset])
 
   useEffect(() => {
+    if (!TERRITORY_DRAG_CALIBRATION_ENABLED) return
+
     const map = mapRef.current
     const host = hostRef.current
     if (!map || !host) return
@@ -330,10 +342,25 @@ export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
     }
   }, [applyOverlayOffset, applyPathOffset, logOffsets, onSelectTerritory])
 
+  function onMapClick(event: React.MouseEvent<HTMLDivElement>) {
+    if (TERRITORY_DRAG_CALIBRATION_ENABLED) return
+    const id = territoryIdFromEventTarget(event.target)
+    if (id === null) return
+    onSelectTerritory(id)
+  }
+
   return (
     <div className="board">
       <div className="board-map-wrap" ref={scrollRef}>
-        <div className="board-map" ref={mapRef}>
+        <div
+          className={
+            TERRITORY_DRAG_CALIBRATION_ENABLED
+              ? 'board-map board-map--calibration'
+              : 'board-map'
+          }
+          ref={mapRef}
+          onClick={onMapClick}
+        >
           <img
             src={boardMap}
             alt="Axis & Allies 1942 board map"

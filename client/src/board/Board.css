@@ -15,15 +15,18 @@
   line-height: 0;
   height: 100%;
   width: max-content;
+}
+
+.board-map--calibration {
   touch-action: none;
   cursor: grab;
 }
 
-.board-map--dragging {
+.board-map--calibration.board-map--dragging {
   cursor: grabbing;
 }
 
-.board-map--dragging .board-map-svg path.territory {
+.board-map--calibration.board-map--dragging .board-map-svg path.territory {
   cursor: grabbing;
 }
 
@@ -49,7 +52,7 @@
   fill-opacity: 0.58;
   stroke: #2a3324;
   stroke-width: 1.25;
-  cursor: grab;
+  cursor: pointer;
   pointer-events: visiblePainted;
   transition: stroke-width 120ms ease, filter 120ms ease, fill-opacity 120ms ease;
 }
@@ -65,6 +68,10 @@
   stroke: #111;
   stroke-width: 3;
   filter: brightness(1.12);
+}
+
+.board-map--calibration .board-map-svg path.territory {
+  cursor: grab;
 }
 
 .board-detail-panel h2 {
