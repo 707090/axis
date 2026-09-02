@@ -6,9 +6,10 @@ use super::combat::{ActiveBattle, BattleSide, eligible_submerge};
 use super::ruleset::Ruleset;
 use super::stack::{PlacedUnitStacks, StackError, UnitMoves, UnitStack, UnitStacks, with_ability, without_ability};
 use super::structure::{PlacedStructures, StructurePlacement};
+use super::turn_history::TurnHistory;
 use crate::action::{
     AttackOrder, BattleKind, CombatError, CombatMoveOrders, MobilizationAction, MovementError, NextPhaseError, PendingBattle, PhaseAction, PurchaseAction,
-    TurnPhase, air_carrier, air_landing, combat, load, mobilization, movement, purchase,
+    TurnPhase, air_carrier, air_landing, combat, mobilization, movement, purchase,
 };
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen;
@@ -39,6 +40,7 @@ pub struct GameState<'a> {
     pub pending_purchases: Purchases<'a>,
     pub rng_seed: u64,
     pub active_battle: Option<ActiveBattle<'a>>,
+    pub turn_history: TurnHistory,
 }
 
 impl<'a> GameState<'a> {
@@ -71,6 +73,8 @@ impl<'a> GameState<'a> {
             structures.insert(territory, StructurePlacement { structure, damage: 0 });
         }
 
+        let turn_history = TurnHistory::begin_turn(&control);
+
         Self {
             control,
             stacks,
@@ -82,7 +86,24 @@ impl<'a> GameState<'a> {
             pending_purchases: Purchases::new(),
             rng_seed,
             active_battle: None,
+            turn_history,
         }
+    }
+
+    pub fn controlled_since_turn_start(&self, territory: TerritoryId, power: PowerDef<'a>) -> bool {
+        self.turn_history.controlled_since_turn_start(self.owner(territory), territory, power)
+    }
+
+    pub fn alliance_controlled_land_since_turn_start(&self, catalogs: &Catalogs, territory: TerritoryDef<'a>, power: PowerDef<'a>) -> bool {
+        self.turn_history.alliance_controlled_land_since_turn_start(catalogs, self.owner(territory.id), territory, power)
+    }
+
+    pub fn combat_unloaded_between(&self, sea: TerritoryId, land: TerritoryId) -> bool {
+        self.turn_history.combat_unloaded_between(sea, land)
+    }
+
+    pub fn valid_combat_retreat_destination(&self, battle_territory: TerritoryId, destination: TerritoryId) -> bool {
+        self.turn_history.valid_retreat_destination(battle_territory, destination)
     }
 
     pub fn owner(&self, territory: TerritoryId) -> Option<PowerDef<'a>> {
@@ -202,23 +223,12 @@ impl<'a> GameState<'a> {
         board.neighbors(land.id).iter().any(|sea_id| self.stacks.iter().any(|(sea, _)| sea.id == *sea_id && self.amphibious_unload_between(&sea, land, board)))
     }
 
-    // Heuristic only: empty transport cargo plus moved attacker land nearby does not prove
-    // this transport unloaded into `land` this turn (e.g. cargo may have been empty at
-    // setup, or land units may have walked in from elsewhere). Correct classification
-    // requires inspecting combat-move paths for MoveAction::Unload(land) on MoveLoading
-    // stacks — see docs/backlog/game-history-for-logic.md.
+    // Combat-move unload paths recorded in turn history classify amphibious assaults.
     fn amphibious_unload_between(&self, sea: &TerritoryDef<'a>, land: &TerritoryDef<'a>, board: &BoardTopology) -> bool {
         if sea.kind != TerritoryKind::Sea || land.kind != TerritoryKind::Land || !board.neighbors(sea.id).contains(&land.id) {
             return false;
         }
-        let unloading_transport = self.stacks_in(sea.id).iter().any(|stack| {
-            stack.power.id == self.current_power.id
-                && stack.unit.has_ability(UnitAbilityTag::MoveLoading)
-                && stack.abilities.cargo.as_ref().is_some_and(|cargo| cargo.is_empty())
-        });
-        unloading_transport
-            && !load::is_friendly_land(self, *land)
-            && self.stacks_in_side(land.id, BattleSide::Attacker, self.current_power).any(|stack| stack.unit.domain == UnitDomain::Land && stack.moved)
+        self.combat_unloaded_between(sea.id, land.id)
     }
 
     pub(crate) fn is_contested(&self, territory: TerritoryId) -> bool {
@@ -256,6 +266,7 @@ impl<'a> GameState<'a> {
             self.merge_up_moved(self.current_power);
             self.current_power = catalogs.next_power_after(self.current_power);
             self.refresh_air_fuel_for_power(self.current_power);
+            self.turn_history = TurnHistory::begin_turn(&self.control);
         }
         Ok(())
     }

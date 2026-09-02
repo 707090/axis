@@ -52,7 +52,9 @@ fn plan_unit_placements<'a>(state: &GameState<'a>, action: &MobilizationAction<'
             Some(owner) if owner.id == state.current_power().id => {}
             _ => return Err(MobilizationError::UnownedPlacement(territory.id)),
         }
-        // TODO(docs/backlog/game-history-for-logic.md): require IC controlled since turn start
+        if !state.controlled_since_turn_start(territory.id, state.current_power()) {
+            return Err(MobilizationError::NotControlledSinceTurnStart(territory.id));
+        }
         // TODO(docs/backlog/structure-sea-zone-mobilization.md): adjacent sea zones
 
         let unit_count = stacks.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.count).ok_or(MobilizationError::UnitCountOverflow))?;
@@ -102,7 +104,7 @@ fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAct
     let mut planned = PlacedStructures::new();
     for (territory, placement) in action.structure_placements.iter() {
         remaining.take(placement.structure, 1).map_err(|StructureTakeError| MobilizationError::StructurePurchaseMismatch)?;
-        validate_new_ic_placement(&state.structures, state.owner(territory.id), *territory, state.current_power())?;
+        validate_new_ic_placement(state, &state.structures, *territory)?;
         if state.structures.get(territory.id).is_some() || planned.get(territory.id).is_some() {
             return Err(MobilizationError::InvalidStructurePlacement {
                 territory: territory.id,

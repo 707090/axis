@@ -58,7 +58,6 @@ fn transport_load_and_unload_noncombat() {
 }
 
 #[test]
-#[ignore = "combat destination validation does not yet account for unload-only amphibious paths"]
 fn combat_amphibious_unload_classifies_battle() {
     let loaded = LoadedRuleset::from_parts(
         "amphibious",

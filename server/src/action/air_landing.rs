@@ -30,11 +30,8 @@ impl AccLandingCapacity {
     }
 }
 
-/// Ally-controlled land where the active power may land.
-///
-/// TODO(docs/backlog/game-history-for-logic.md): require control since turn start.
-pub fn is_ally_land_landing_zone(state: &GameState<'_>, power: PowerDef<'_>, territory: TerritoryDef<'_>) -> bool {
-    territory.kind == TerritoryKind::Land && state.owner(territory.id).is_some_and(|owner| owner.alliance == power.alliance)
+pub fn is_ally_land_landing_zone(state: &GameState<'_>, catalogs: &Catalogs, power: PowerDef<'_>, territory: TerritoryDef<'_>) -> bool {
+    territory.kind == TerritoryKind::Land && state.alliance_controlled_land_since_turn_start(catalogs, territory, power)
 }
 
 /// Friendly carrier present in a sea zone with cargo capacity for `unit`.
@@ -160,13 +157,14 @@ fn carrier_accepts_aircraft(stack: &UnitStack<'_>, power: PowerDef<'_>, unit: Un
 
 fn is_combat_landing_zone(
     state: &GameState<'_>,
+    catalogs: &Catalogs,
     power: PowerDef<'_>,
     unit: UnitDef<'_>,
     territory: TerritoryDef<'_>,
     count: u16,
     potential_acc: &AccLandingCapacity,
 ) -> bool {
-    is_ally_land_landing_zone(state, power, territory) || (territory.kind == TerritoryKind::Sea && potential_acc.covers(territory.id, count))
+    is_ally_land_landing_zone(state, catalogs, power, territory) || (territory.kind == TerritoryKind::Sea && potential_acc.covers(territory.id, count))
 }
 
 fn combat_landing_reachable_from(
@@ -180,7 +178,7 @@ fn combat_landing_reachable_from(
     count: u16,
     potential_acc: &AccLandingCapacity,
 ) -> bool {
-    if is_combat_landing_zone(state, power, unit, origin, count, potential_acc) {
+    if is_combat_landing_zone(state, catalogs, power, unit, origin, count, potential_acc) {
         return true;
     }
     if remaining == 0 {
@@ -192,7 +190,7 @@ fn combat_landing_reachable_from(
             continue;
         }
         let territory = catalogs.territory_at(territory_id);
-        if is_combat_landing_zone(state, power, unit, territory, count, potential_acc) {
+        if is_combat_landing_zone(state, catalogs, power, unit, territory, count, potential_acc) {
             return true;
         }
     }
@@ -245,7 +243,7 @@ pub fn check_air_noncombat_destination(
     let count = unit_move.stack.count;
 
     let actual_acc = compute_actual_acc_landing_capacity(state, board, catalogs, power, unit, noncombat_orders);
-    if is_ally_land_landing_zone(state, power, dest) || (dest.kind == TerritoryKind::Sea && actual_acc.covers(dest.id, count)) {
+    if is_ally_land_landing_zone(state, catalogs, power, dest) || (dest.kind == TerritoryKind::Sea && actual_acc.covers(dest.id, count)) {
         Ok(())
     } else {
         Err(MovementError::InvalidAirLandingDestination(dest.id))

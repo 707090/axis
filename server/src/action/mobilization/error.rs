@@ -11,6 +11,7 @@ pub enum MobilizationError {
     StructurePurchaseMismatch,
     InvalidStructurePlacement { territory: TerritoryId, reason: String },
     UnownedPlacement(TerritoryId),
+    NotControlledSinceTurnStart(TerritoryId),
     DomainMismatch { unit: Unit, territory: Territory },
     UnitCountOverflow,
 }
@@ -34,6 +35,12 @@ impl MobilizationError {
             Self::UnownedPlacement(territory) => {
                 format!("cannot place on unowned or foreign territory `{}`", territory_name(catalogs, *territory))
             }
+            Self::NotControlledSinceTurnStart(territory) => {
+                format!(
+                    "territory `{}` was not controlled by the active power since turn start",
+                    territory_name(catalogs, *territory)
+                )
+            }
             Self::DomainMismatch { unit, territory } => format!("unit `{}` cannot occupy territory `{}` due to domain mismatch", unit.name, territory.name()),
             Self::UnitCountOverflow => "unit stack count overflow".to_string(),
         }
@@ -54,6 +61,9 @@ impl fmt::Display for MobilizationError {
             }
             Self::UnownedPlacement(territory) => {
                 write!(f, "cannot place on unowned or foreign territory `{territory}`")
+            }
+            Self::NotControlledSinceTurnStart(territory) => {
+                write!(f, "territory `{territory}` was not controlled by the active power since turn start")
             }
             Self::DomainMismatch { unit, territory } => write!(
                 f,

@@ -12,6 +12,7 @@ pub mod stack;
 pub mod state;
 pub mod strategic_bombing;
 pub mod structure;
+pub mod turn_history;
 
 pub use board::BoardTopology;
 pub use cargo::{cargo_matches, counts_from_stacks, counts_from_wire, layout_matches, unit_matches_filter, wire_cargo_matches};
@@ -24,3 +25,4 @@ pub use session::Session;
 pub use stack::{AbilityState, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStack, UnitStacks};
 pub use state::GameState;
 pub use structure::{PlacedStructures, StructurePlacement};
+pub use turn_history::TurnHistory;

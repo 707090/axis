@@ -22,6 +22,9 @@ fn map_placement_err(err: NextPhaseError) -> MovementError {
 }
 
 fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology, unit_move: &UnitMove<'a>, phase: TurnPhase) -> Result<(), MovementError> {
+    if phase == TurnPhase::CombatMove {
+        state.turn_history.record_combat_unit_move(unit_move);
+    }
     let origin = unit_move.origin;
     let mut current = origin;
     let mut moving = unit_move.stack.clone();
@@ -64,9 +67,10 @@ pub(super) fn commit_relocation<'a>(state: &mut GameState<'a>, board: &BoardTopo
 pub(super) fn commit_sbr_relocation<'a>(state: &mut GameState<'a>, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         let origin = unit_move.origin;
+        let dest = unit_move.destination();
+        state.turn_history.record_attack_source(dest.id, origin.id);
         state.take_stack_for_move(origin.id, &unit_move.stack).map_err(map_commit_err)?;
         let placed = unit_move.stack.clone().spend_fuel(unit_move.hops())?;
-        let dest = unit_move.destination();
         state.add_stack_to_airspace(dest, placed).map_err(map_placement_err)?;
     }
     Ok(())

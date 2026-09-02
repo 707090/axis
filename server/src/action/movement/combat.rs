@@ -1,5 +1,6 @@
 use super::super::air_landing::check_air_combat_landing_reachable;
 use super::super::combat_move::CombatMoveOrders;
+use super::super::load;
 use super::super::phase::TurnPhase;
 use super::commit::map_commit_err;
 use super::error::MovementError;
@@ -8,7 +9,7 @@ use crate::domain::airspace::can_enter_structure_airspace;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{Catalogs, TerritoryDef};
-use crate::domain::stack::UnitMoves;
+use crate::domain::stack::{MoveAction, UnitMoves};
 use crate::domain::state::GameState;
 use crate::domain::structure::has_bombing_target;
 
@@ -23,13 +24,21 @@ fn plan_assault_moves(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardT
         check_path_intermediates_passable(state, unit_move, true)?;
         check_destination_passable(unit_move)?;
         // TODO: This currently allows airplanes to attack a sea zone with submarines only which is incorrect.
-        let valid_combat_destination = match unit_move.stack.unit.domain {
-            UnitDomain::Air => state.is_territory_attackable(unit_move.destination(), unit_move.stack.power),
-            UnitDomain::Land | UnitDomain::Sea => {
-                state.is_territory_hostile(unit_move.destination(), unit_move.stack.power)
-                    || state.is_territory_attackable(unit_move.destination(), unit_move.stack.power)
-            }
-        };
+        let amphibious_assault_from_sea = !unit_move.traveled()
+            && unit_move.path().iter().any(|step| {
+                let MoveAction::Unload(territory) = step else {
+                    return false;
+                };
+                !load::is_friendly_land(state, *territory)
+            });
+        let valid_combat_destination = amphibious_assault_from_sea
+            || match unit_move.stack.unit.domain {
+                UnitDomain::Air => state.is_territory_attackable(unit_move.destination(), unit_move.stack.power),
+                UnitDomain::Land | UnitDomain::Sea => {
+                    state.is_territory_hostile(unit_move.destination(), unit_move.stack.power)
+                        || state.is_territory_attackable(unit_move.destination(), unit_move.stack.power)
+                }
+            };
         // TODO: Right now, this does not account for a territory which contains a lone submarine as hostile. Becuase subs have the passive ability they dont make it hostile, but you should still be able to escape them during combat move.
         let valid_combat_origin = state.is_territory_hostile(unit_move.origin, unit_move.stack.power);
         if !valid_combat_destination && !valid_combat_origin {

@@ -28,6 +28,7 @@ pub fn validate(
     if let AttackOrder::Retreat(destination) = order {
         let territory = battle.territory.id;
         validate_retreat(
+            state,
             board,
             territory,
             destination,
@@ -37,14 +38,18 @@ pub fn validate(
     Ok(())
 }
 
-// TODO: Actually validating the destination for retreat requires knowing the paths of the units that attacked. Retreat is only possible to one of the territories in which one of the land or sea stacks attack from.
 fn validate_retreat<'a>(
+    state: &GameState<'_>,
     board: &BoardTopology,
     territory: TerritoryId,
     destination: TerritoryDef<'_>,
     attacker_stacks: impl Iterator<Item = &'a UnitStack<'a>>,
 ) -> Result<(), CombatError> {
     if !board.neighbors(territory).contains(&destination.id) {
+        return Err(CombatError::InvalidRetreat(destination.id));
+    }
+
+    if !state.valid_combat_retreat_destination(territory, destination.id) {
         return Err(CombatError::InvalidRetreat(destination.id));
     }
 

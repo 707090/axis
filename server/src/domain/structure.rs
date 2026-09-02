@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use super::catalog::{Catalogs, PowerDef, StructureDef, StructureId, TerritoryDef, TerritoryId};
+use super::catalog::{Catalogs, StructureDef, StructureId, TerritoryDef, TerritoryId};
 use super::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 use super::ruleset::ValidateError;
 use crate::action::MobilizationError;
@@ -20,6 +20,7 @@ pub enum StructurePlacementReason {
     InsufficientIpc,
     AlreadyHasStructure,
     NotControlled,
+    NotControlledSinceTurnStart,
 }
 
 impl StructurePlacementReason {
@@ -29,6 +30,7 @@ impl StructurePlacementReason {
             Self::InsufficientIpc => "territory IPC must be at least 1",
             Self::AlreadyHasStructure => "territory already has a structure",
             Self::NotControlled => "territory is not controlled by the active power",
+            Self::NotControlledSinceTurnStart => "territory was not controlled by the active power since turn start",
         }
     }
 }
@@ -114,10 +116,9 @@ pub fn mobilize_capacity(placement: StructurePlacement<'_>, territory_ipc: u16) 
 }
 
 pub fn validate_new_ic_placement<'a>(
+    state: &crate::domain::state::GameState<'a>,
     structures: &PlacedStructures<'a>,
-    control_owner: Option<PowerDef<'a>>,
     territory: TerritoryDef<'a>,
-    current_power: PowerDef<'a>,
 ) -> Result<(), MobilizationError> {
     if territory.kind != TerritoryKind::Land {
         return Err(MobilizationError::InvalidStructurePlacement {
@@ -137,8 +138,8 @@ pub fn validate_new_ic_placement<'a>(
             reason: StructurePlacementReason::AlreadyHasStructure.as_str().to_string(),
         });
     }
-    match control_owner {
-        Some(owner) if owner.id == current_power.id => {}
+    match state.owner(territory.id) {
+        Some(owner) if owner.id == state.current_power().id => {}
         _ => {
             return Err(MobilizationError::InvalidStructurePlacement {
                 territory: territory.id,
@@ -146,7 +147,12 @@ pub fn validate_new_ic_placement<'a>(
             });
         }
     }
-    // TODO(docs/backlog/game-history-for-logic.md): require control since turn start
+    if !state.controlled_since_turn_start(territory.id, state.current_power()) {
+        return Err(MobilizationError::InvalidStructurePlacement {
+            territory: territory.id,
+            reason: StructurePlacementReason::NotControlledSinceTurnStart.as_str().to_string(),
+        });
+    }
     Ok(())
 }
 

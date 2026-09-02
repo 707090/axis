@@ -322,12 +322,30 @@ fn air_only_win_does_not_capture_territory() {
 
 #[test]
 fn retreat_moves_attackers_to_adjacent_territory() {
-    let loaded = contested_land_loaded();
+    let loaded = LoadedRuleset::from_parts(
+        "retreat-combat-flow",
+        vec![Alliance::new("Axis"), Alliance::new("Allies")],
+        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
+        vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
+        vec![],
+        vec![(HOME_A, HOME_B)],
+        vec![(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("retreat-combat-flow ruleset");
     let catalogs = &loaded.catalogs;
     let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 99);
-    state.phase = TurnPhase::CombatSelectBattle;
-    state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A))).unwrap();
+    let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 1);
+    state.phase = TurnPhase::CombatMove;
+    state
+        .play_wire(
+            catalogs,
+            ruleset,
+            &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 3))]),
+        )
+        .unwrap();
+    state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_B))).unwrap();
 
     // Skip to attacker decision with empty hits if needed.
     if state.phase == TurnPhase::CombatDefenderCasualties {
@@ -342,11 +360,6 @@ fn retreat_moves_attackers_to_adjacent_territory() {
     }
     assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
     let def_hits = state.active_battle.as_ref().unwrap().defender_hits.total();
-    // Ensure both sides still present: if defender wiped, retreat path differs.
-    let blue_left: u16 = state.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
-    if blue_left == 0 {
-        return;
-    }
     state
         .play_wire(
             catalogs,
@@ -357,15 +370,15 @@ fn retreat_moves_attackers_to_adjacent_territory() {
                 } else {
                     Vec::new()
                 },
-                TerritoryId::new(HOME_B),
+                TerritoryId::new(HOME_A),
             ),
         )
         .unwrap();
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    let red_in_b: u16 = state.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
-    assert!(red_in_b > 0);
+    let red_in_a: u16 = state.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
+    assert!(red_in_a > 0);
 }
 
 #[test]

@@ -74,7 +74,6 @@ fn plan_purchase<'a>(state: &GameState<'a>, action: &PurchaseAction<'a>) -> Resu
                 reason: StructureRepairReason::OverRepair,
             });
         }
-        // TODO(docs/backlog/game-history-for-logic.md): require control since turn start
     }
 
     // Total IPC cost must fit in the wallet.
