@@ -12,6 +12,7 @@ import { Board, BoardTerritoryDetail } from './board/Board'
 import { unitName } from './board/catalog'
 import { PurchasePanel } from './purchase/PurchasePanel'
 import { MovementPanel } from './movement/MovementPanel'
+import { CombatPanel } from './combat/CombatPanel'
 import './App.css'
 
 const INFANTRY_UNIT_ID = 0
@@ -273,6 +274,15 @@ function App() {
             selectedTerritoryId={selectedTerritoryId}
             busy={busy}
             onMove={onAction}
+          />
+        ) : null}
+
+        {game ? (
+          <CombatPanel
+            state={game.state}
+            selectedTerritoryId={selectedTerritoryId}
+            busy={busy}
+            onResolveCombat={onAction}
           />
         ) : null}
 
