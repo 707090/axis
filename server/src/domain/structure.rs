@@ -147,7 +147,7 @@ pub fn validate_new_ic_placement<'a>(
             });
         }
     }
-    if !state.controlled_since_turn_start(territory.id, state.current_power()) {
+    if !state.turn_history.controlled_at_turn_start(territory.id, state.current_power()) {
         return Err(MobilizationError::InvalidStructurePlacement {
             territory: territory.id,
             reason: StructurePlacementReason::NotControlledSinceTurnStart.as_str().to_string(),

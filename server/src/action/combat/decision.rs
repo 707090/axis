@@ -49,7 +49,7 @@ fn validate_retreat<'a>(
         return Err(CombatError::InvalidRetreat(destination.id));
     }
 
-    if !state.valid_combat_retreat_destination(territory, destination.id) {
+    if !state.turn_history.valid_retreat_destination(territory, destination.id) {
         return Err(CombatError::InvalidRetreat(destination.id));
     }
 

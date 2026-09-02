@@ -52,7 +52,7 @@ fn plan_unit_placements<'a>(state: &GameState<'a>, action: &MobilizationAction<'
             Some(owner) if owner.id == state.current_power().id => {}
             _ => return Err(MobilizationError::UnownedPlacement(territory.id)),
         }
-        if !state.controlled_since_turn_start(territory.id, state.current_power()) {
+        if !state.turn_history.controlled_at_turn_start(territory.id, state.current_power()) {
             return Err(MobilizationError::NotControlledSinceTurnStart(territory.id));
         }
         // TODO(docs/backlog/structure-sea-zone-mobilization.md): adjacent sea zones

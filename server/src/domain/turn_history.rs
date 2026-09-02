@@ -1,29 +1,28 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::catalog::{Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
+use super::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::stack::{MoveAction, UnitMove};
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct TurnHistory {
-    control_at_turn_start: BTreeMap<TerritoryId, PowerId>,
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TurnHistory<'a> {
+    control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
     /// Sea zone → hostile land unloaded during combat move (amphibious assault classification).
     combat_unloads: Vec<(TerritoryId, TerritoryId)>,
     /// Battle territory → territories attackers entered from during combat move.
     combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
 }
 
-impl TurnHistory {
-    pub fn begin_turn(control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>) -> Self {
-        let control_at_turn_start = control.iter().map(|(territory, power)| (territory.id, power.id)).collect();
+impl<'a> TurnHistory<'a> {
+    pub fn begin_turn(control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>) -> Self {
         Self {
-            control_at_turn_start,
+            control_at_turn_start: control.clone(),
             combat_unloads: Vec::new(),
             combat_attack_sources: BTreeMap::new(),
         }
     }
 
-    pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'_>) {
+    pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'a>) {
         let mut current = unit_move.origin;
         for step in unit_move.path() {
             match step {
@@ -48,28 +47,15 @@ impl TurnHistory {
         self.combat_attack_sources.entry(battle_territory).or_default().insert(from_territory);
     }
 
-    pub fn controlled_since_turn_start(&self, current_owner: Option<PowerDef<'_>>, territory: TerritoryId, power: PowerDef<'_>) -> bool {
-        self.control_at_turn_start.get(&territory) == Some(&power.id) && current_owner == Some(power)
+    pub fn controlled_at_turn_start(&self, territory: TerritoryId, power: PowerDef<'a>) -> bool {
+        self.control_at_turn_start.get(&territory) == Some(&power)
     }
 
-    pub fn alliance_controlled_land_since_turn_start(
-        &self,
-        catalogs: &Catalogs,
-        current_owner: Option<PowerDef<'_>>,
-        territory: TerritoryDef<'_>,
-        power: PowerDef<'_>,
-    ) -> bool {
+    pub fn alliance_controlled_land_at_turn_start(&self, territory: TerritoryDef<'a>, power: PowerDef<'a>) -> bool {
         if territory.kind != TerritoryKind::Land {
             return false;
         }
-        let Some(start_owner_id) = self.control_at_turn_start.get(&territory.id) else {
-            return false;
-        };
-        let start_owner = catalogs.power_at(*start_owner_id);
-        let Some(current) = current_owner else {
-            return false;
-        };
-        start_owner.alliance == power.alliance && current.alliance == power.alliance
+        self.control_at_turn_start.get(&territory.id).is_some_and(|start_owner| start_owner.alliance == power.alliance)
     }
 
     pub fn combat_unloaded_between(&self, sea: TerritoryId, land: TerritoryId) -> bool {
@@ -101,13 +87,13 @@ mod tests {
 
         state.turn_history = TurnHistory::begin_turn(&state.control);
 
-        assert!(state.controlled_since_turn_start(TerritoryId::new(EASTLAND), catalogs.power_at(PowerId::new(RED))));
+        assert!(state.turn_history.controlled_at_turn_start(TerritoryId::new(EASTLAND), catalogs.power_at(PowerId::new(RED))));
         assert!(state.turn_history.combat_unloads.is_empty());
         assert!(state.turn_history.combat_attack_sources.is_empty());
     }
 
     #[test]
-    fn controlled_since_turn_start_requires_stable_owner() {
+    fn controlled_at_turn_start_reads_snapshot_only() {
         let loaded = LoadedRuleset::from_parts(
             "turn-history-control",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
@@ -125,13 +111,14 @@ mod tests {
         let state = GameState::from_loaded(catalogs, ruleset);
         let red = catalogs.power_at(PowerId::new(RED));
         let east = catalogs.territory_at(TerritoryId::new(EASTLAND));
+        let west = catalogs.territory_at(TerritoryId::new(WESTLAND));
 
-        assert!(state.controlled_since_turn_start(east.id, red));
+        assert!(state.turn_history.controlled_at_turn_start(east.id, red));
+        assert!(!state.turn_history.controlled_at_turn_start(west.id, red));
 
         let mut flipped = state.clone();
-        let west = catalogs.territory_at(TerritoryId::new(WESTLAND));
         flipped.control.insert(west, red);
-        assert!(!flipped.controlled_since_turn_start(west.id, red));
+        assert!(!flipped.turn_history.controlled_at_turn_start(west.id, red));
     }
 
     #[test]
@@ -145,7 +132,7 @@ mod tests {
         let stack = state.stacks_in(east.id)[0].clone();
         let unit_move = UnitMove::new(east, vec![MoveAction::Travel(west)], stack).expect("move");
 
-        let mut history = TurnHistory::default();
+        let mut history = TurnHistory::begin_turn(&state.control);
         history.record_combat_unit_move(&unit_move);
 
         assert!(history.valid_retreat_destination(west.id, east.id));

@@ -40,7 +40,7 @@ pub struct GameState<'a> {
     pub pending_purchases: Purchases<'a>,
     pub rng_seed: u64,
     pub active_battle: Option<ActiveBattle<'a>>,
-    pub turn_history: TurnHistory,
+    pub turn_history: TurnHistory<'a>,
 }
 
 impl<'a> GameState<'a> {
@@ -88,22 +88,6 @@ impl<'a> GameState<'a> {
             active_battle: None,
             turn_history,
         }
-    }
-
-    pub fn controlled_since_turn_start(&self, territory: TerritoryId, power: PowerDef<'a>) -> bool {
-        self.turn_history.controlled_since_turn_start(self.owner(territory), territory, power)
-    }
-
-    pub fn alliance_controlled_land_since_turn_start(&self, catalogs: &Catalogs, territory: TerritoryDef<'a>, power: PowerDef<'a>) -> bool {
-        self.turn_history.alliance_controlled_land_since_turn_start(catalogs, self.owner(territory.id), territory, power)
-    }
-
-    pub fn combat_unloaded_between(&self, sea: TerritoryId, land: TerritoryId) -> bool {
-        self.turn_history.combat_unloaded_between(sea, land)
-    }
-
-    pub fn valid_combat_retreat_destination(&self, battle_territory: TerritoryId, destination: TerritoryId) -> bool {
-        self.turn_history.valid_retreat_destination(battle_territory, destination)
     }
 
     pub fn owner(&self, territory: TerritoryId) -> Option<PowerDef<'a>> {
@@ -228,7 +212,7 @@ impl<'a> GameState<'a> {
         if sea.kind != TerritoryKind::Sea || land.kind != TerritoryKind::Land || !board.neighbors(sea.id).contains(&land.id) {
             return false;
         }
-        self.combat_unloaded_between(sea.id, land.id)
+        self.turn_history.combat_unloaded_between(sea.id, land.id)
     }
 
     pub(crate) fn is_contested(&self, territory: TerritoryId) -> bool {
