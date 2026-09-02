@@ -85,7 +85,10 @@ export function MovementPanel({
 
   const neighbors = useMemo(() => {
     if (selectedTerritoryId === null) return []
-    const adjacent = adjacentTerritories(selectedTerritoryId)
+    const sourceKind = describeTerritory(selectedTerritoryId).kind
+    const adjacent = adjacentTerritories(selectedTerritoryId).filter(
+      (territoryId) => describeTerritory(territoryId).kind === sourceKind,
+    )
     if (phase !== 'CombatMove') return adjacent
     return adjacent.filter((territoryId) =>
       isTerritoryHostile(state, territoryId, currentPower),
