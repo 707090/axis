@@ -1,0 +1,87 @@
+.movement-panel .panel-header {
+  margin-bottom: 0.5rem;
+}
+
+.movement-territory {
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.movement-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.movement-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.25rem 0;
+}
+
+.movement-unit-label {
+  font-size: 0.92rem;
+}
+
+.movement-select {
+  font: inherit;
+  font-size: 0.92rem;
+  border: 1px solid #6b7a4e;
+  background: #f7f8f4;
+  color: #1a1f16;
+  padding: 0.3rem 0.45rem;
+}
+
+.movement-select:disabled {
+  opacity: 0.55;
+}
+
+.movement-summary {
+  margin: 0.65rem 0 0;
+  font-size: 0.85rem;
+}
+
+.movement-queue {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #c5ccb8;
+}
+
+.movement-queue h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.movement-queue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.movement-queue-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+}
+
+.movement-queue-remove {
+  flex-shrink: 0;
+  min-width: 1.6rem;
+  padding: 0.1rem 0.35rem;
+  line-height: 1.2;
+}
+
+.movement-submit {
+  width: 100%;
+  margin-top: 0.65rem;
+}
