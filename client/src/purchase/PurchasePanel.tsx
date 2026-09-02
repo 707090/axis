@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { GameState, PhaseAction, UnitId } from '../api/types'
 import { powerName, ruleset, unitCost } from '../board/catalog'
+import { UnitCountStepperList } from '../units/UnitCountStepperList'
 import './PurchasePanel.css'
 
 type PurchasePanelProps = {
@@ -72,6 +73,20 @@ export function PurchasePanel({ state, busy, onPurchase }: PurchasePanelProps) {
     })
   }
 
+  const rows = ruleset.catalogs.units.map((unit, unitId) => {
+    const count = counts[unitId] ?? 0
+    const cost = unit.stats.cost
+    const maxAffordable = count + Math.floor(remainingIpc / cost)
+
+    return {
+      id: String(unitId),
+      name: unit.name,
+      detail: `${cost} IPC`,
+      count,
+      max: maxAffordable,
+    }
+  })
+
   return (
     <section className="panel purchase-panel">
       <div className="panel-header">
@@ -83,45 +98,11 @@ export function PurchasePanel({ state, busy, onPurchase }: PurchasePanelProps) {
         <p className="muted">Available during the Purchase phase.</p>
       ) : (
         <>
-          <ul className="purchase-list">
-            {ruleset.catalogs.units.map((unit, unitId) => {
-              const count = counts[unitId] ?? 0
-              const cost = unit.stats.cost
-              const canIncrease = remainingIpc >= cost
-
-              return (
-                <li key={unitId} className="purchase-row">
-                  <span className="purchase-unit-label">
-                    <span className="purchase-unit-name">{unit.name}</span>
-                    <span className="purchase-unit-cost muted">{cost} IPC</span>
-                  </span>
-                  <div className="purchase-stepper">
-                    <button
-                      type="button"
-                      className="purchase-step"
-                      aria-label={`Remove ${unit.name}`}
-                      disabled={busy || count === 0}
-                      onClick={() => adjustCount(unitId, -1)}
-                    >
-                      −
-                    </button>
-                    <span className="purchase-count" aria-label={`${unit.name} count`}>
-                      {count}
-                    </span>
-                    <button
-                      type="button"
-                      className="purchase-step"
-                      aria-label={`Add ${unit.name}`}
-                      disabled={busy || !canIncrease}
-                      onClick={() => adjustCount(unitId, 1)}
-                    >
-                      +
-                    </button>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
+          <UnitCountStepperList
+            rows={rows}
+            busy={busy}
+            onAdjust={(id, delta) => adjustCount(Number(id) as UnitId, delta)}
+          />
 
           <dl className="purchase-summary detail">
             <div>

@@ -6,60 +6,6 @@
   font-size: 0.85rem;
 }
 
-.purchase-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.purchase-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.2rem 0;
-}
-
-.purchase-unit-label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  min-width: 0;
-  flex: 1;
-}
-
-.purchase-unit-name {
-  font-size: 0.92rem;
-}
-
-.purchase-unit-cost {
-  font-size: 0.8rem;
-}
-
-.purchase-stepper {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  flex-shrink: 0;
-}
-
-.purchase-step {
-  min-width: 1.85rem;
-  padding: 0.2rem 0.35rem;
-  font-size: 1rem;
-  line-height: 1;
-}
-
-.purchase-count {
-  min-width: 1.5rem;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  font-size: 0.95rem;
-}
-
 .purchase-summary {
   margin-top: 0.75rem;
   padding-top: 0.65rem;

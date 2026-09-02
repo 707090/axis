@@ -1,0 +1,28 @@
+.casualty-panel .panel-header {
+  margin-bottom: 0.5rem;
+}
+
+.casualty-phase {
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.casualty-context {
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+}
+
+.casualty-summary {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid #c5ccb8;
+}
+
+.casualty-summary > div {
+  grid-template-columns: 6.5rem 1fr;
+}
+
+.casualty-confirm {
+  width: 100%;
+  margin-top: 0.65rem;
+}
