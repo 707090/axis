@@ -17,13 +17,17 @@ pub fn validate_only_one_unload_step<'a>(path: &[MoveAction<'a>]) -> Result<(), 
 }
 
 pub fn validate_unloading_to_hostile_land<'a>(state: &GameState<'a>, path: &[MoveAction<'a>]) -> Result<(), MovementError> {
-    let mut unloads = path.iter().filter(|step| matches!(step, MoveAction::Unload(_)));
-    while let Some(MoveAction::Unload(territory)) = unloads.next() {
-        if !state.is_territory_hostile(*territory, state.current_power()) {
-            return Err(MovementError::HostileUnloadRequired);
+    let unloads_to_hostile = path.iter().filter_map(|step| {
+        match step {
+            MoveAction::Unload(step) => Some(step),
+            _ => None
         }
+    }).any(|territory| state.is_territory_hostile(*territory, state.current_power()));
+    if unloads_to_hostile {
+        Ok(())
+    } else {
+        Err(MovementError::HostileUnloadRequired)
     }
-    Ok(())
 }
 
 /// During combat move, load/unload steps are only valid on an amphibious assault path
@@ -36,20 +40,8 @@ pub fn validate_combat_transport_path<'a>(state: &GameState<'a>, path: &[MoveAct
     if !has_transport_steps {
         return Ok(());
     }
-    let has_hostile_unload = path.iter().any(|step| {
-        let MoveAction::Unload(territory) = step else {
-            return false;
-        };
-        !is_friendly_land(state, *territory)
-    });
-    if !has_hostile_unload {
-        return Err(MovementError::HostileUnloadRequired);
-    }
+    validate_unloading_to_hostile_land(state, path)?;
     Ok(())
-}
-
-pub(crate) fn is_friendly_land(state: &GameState<'_>, territory: TerritoryDef<'_>) -> bool {
-    territory.kind == TerritoryKind::Land && state.owner(territory.id).is_some_and(|owner| owner.alliance == state.current_power().alliance)
 }
 
 pub fn validate_load_step<'a>(
@@ -73,7 +65,7 @@ pub fn validate_load_step<'a>(
     if !board.neighbors(at.id).contains(&land_from.id) {
         return Err(MovementError::LandNotAdjacent { at: at.id, land: land_from.id });
     }
-    if !is_friendly_land(state, land_from) {
+    if state.is_territory_hostile(land_from, state.current_power()) {
         return Err(MovementError::LoadFromNonFriendlyLand { territory: land_from.id });
     }
     if cargo.power.id != state.current_power().id {
@@ -136,20 +128,19 @@ pub fn validate_unload_step<'a>(
             return Err(MovementError::ForeignCargo);
         }
     }
-    match phase {
-        TurnPhase::CombatMove => {
-            if is_friendly_land(state, land_to) {
-                return Err(MovementError::UnloadToFriendlyInCombat { territory: land_to.id });
-            }
+    let is_hostile = state.is_territory_hostile(land_to, state.current_power());
+    match (phase, is_hostile) {
+        (TurnPhase::CombatMove, true) | (TurnPhase::NoncombatMove, false) => {
+            Ok(())
         }
-        TurnPhase::NoncombatMove => {
-            if !is_friendly_land(state, land_to) {
-                return Err(MovementError::UnloadToHostileInNoncombat { territory: land_to.id });
-            }
+        (TurnPhase::CombatMove, false) => {
+            Err(MovementError::UnloadToFriendlyInCombat { territory: land_to.id })
         }
-        _ => return Err(MovementError::InvalidLoadPhase),
+        (TurnPhase::NoncombatMove, true) => {
+            Err(MovementError::UnloadToHostileInNoncombat { territory: land_to.id })
+        }
+        _ => Err(MovementError::InvalidLoadPhase),
     }
-    Ok(())
 }
 
 pub fn apply_unload_step<'a>(state: &mut GameState<'a>, carrier: &mut UnitStack<'a>, land_to: TerritoryDef<'a>) -> Result<(), NextPhaseError> {
