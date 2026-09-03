@@ -63,6 +63,38 @@ pub enum ValidateError {
         a: TerritoryId,
         b: TerritoryId,
     },
+    EmptyCanalName,
+    CanalEndpointsNotDistinct {
+        name: String,
+    },
+    CanalEndpointsNotAdjacent {
+        name: String,
+        a: TerritoryId,
+        b: TerritoryId,
+    },
+    CanalEndpointNotSea {
+        name: String,
+        territory: TerritoryId,
+    },
+    CanalControllerNotLand {
+        name: String,
+        territory: TerritoryId,
+    },
+    EmptyCanalControllers {
+        name: String,
+    },
+    DuplicateCanal {
+        a: TerritoryId,
+        b: TerritoryId,
+    },
+    DuplicateCanalController {
+        name: String,
+        territory: TerritoryId,
+    },
+    CanalEndpointLength {
+        name: String,
+        len: usize,
+    },
     DomainMismatch {
         unit: UnitId,
         domain: UnitDomain,
@@ -164,6 +196,31 @@ impl fmt::Display for ValidateError {
             ValidateError::DuplicateConnection { a, b } => {
                 write!(f, "duplicate connection between `{a}` and `{b}`")
             }
+            ValidateError::EmptyCanalName => write!(f, "canal name must not be empty"),
+            ValidateError::CanalEndpointsNotDistinct { name } => {
+                write!(f, "canal `{name}` endpoints must be two distinct territories")
+            }
+            ValidateError::CanalEndpointsNotAdjacent { name, a, b } => {
+                write!(f, "canal `{name}` endpoints `{a}` and `{b}` are not adjacent")
+            }
+            ValidateError::CanalEndpointNotSea { name, territory } => {
+                write!(f, "canal `{name}` endpoint `{territory}` is not a sea zone")
+            }
+            ValidateError::CanalControllerNotLand { name, territory } => {
+                write!(f, "canal `{name}` controller `{territory}` is not land")
+            }
+            ValidateError::EmptyCanalControllers { name } => {
+                write!(f, "canal `{name}` has no controlling territories")
+            }
+            ValidateError::DuplicateCanal { a, b } => {
+                write!(f, "duplicate canal on connection `{a}`–`{b}`")
+            }
+            ValidateError::DuplicateCanalController { name, territory } => {
+                write!(f, "canal `{name}` lists controller `{territory}` more than once")
+            }
+            ValidateError::CanalEndpointLength { name, len } => {
+                write!(f, "canal `{name}` endpoints must be a pair, got {len} entries")
+            }
             ValidateError::DomainMismatch { unit, domain, territory, kind } => {
                 write!(f, "{domain:?} unit `{unit}` cannot be placed on {kind:?} territory `{territory}`")
             }
@@ -245,6 +302,7 @@ impl Ruleset {
         let mut errors = Vec::new();
         errors.extend(self.reference_errors(catalogs));
         errors.extend(self.geometry_errors(catalogs));
+        errors.extend(self.board.validate_canals(catalogs));
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
@@ -357,6 +415,7 @@ mod tests {
     };
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
     use crate::domain::loaded::LoadedRuleset;
+    use crate::test_support::RulesetBuilder;
     const AXIS: u16 = 0;
     const RED: u16 = 0;
     const INFANTRY: u16 = 0;
@@ -428,6 +487,14 @@ mod tests {
         assert_eq!(loaded.catalogs.powers[0].name, "Soviet Union");
         assert_eq!(loaded.catalogs.powers[0].starting_ipc, 24);
         assert!(loaded.catalogs.iter_territories().any(|t| t.name == "Germany" && t.has_trait(TerritoryTrait::Capital)));
+        let canals = loaded.ruleset.board.canals();
+        assert_eq!(canals.len(), 2);
+        assert_eq!(canals[0].name, "Panama Canal");
+        assert_eq!(canals[0].endpoints(), (TerritoryId::new(17), TerritoryId::new(18)));
+        assert_eq!(canals[0].controllers, [TerritoryId::new(82)]);
+        assert_eq!(canals[1].name, "Suez Canal");
+        assert_eq!(canals[1].endpoints(), (TerritoryId::new(16), TerritoryId::new(33)));
+        assert_eq!(canals[1].controllers, [TerritoryId::new(91), TerritoryId::new(146)]);
     }
 
     #[test]
@@ -575,6 +642,71 @@ mod tests {
         )
         .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::DuplicateConnection { .. })));
+    }
+
+    #[test]
+    fn rejects_canal_endpoints_not_adjacent() {
+        let errors = RulesetBuilder::new("bad")
+            .alliances_axis_only()
+            .power_red_only()
+            .unit(infantry())
+            .sea("West")
+            .sea("East")
+            .land("Bank", 1, RED)
+            .edges([(0, 2), (1, 2)])
+            .canal("Gap", (0, 1), [2])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::CanalEndpointsNotAdjacent { .. })));
+    }
+
+    #[test]
+    fn rejects_canal_land_endpoint() {
+        let errors = RulesetBuilder::new("bad")
+            .alliances_axis_only()
+            .power_red_only()
+            .unit(infantry())
+            .land("West", 1, RED)
+            .sea("East")
+            .land("Bank", 1, RED)
+            .edges([(0, 1), (0, 2), (1, 2)])
+            .canal("Wrong", (0, 1), [2])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::CanalEndpointNotSea { .. })));
+    }
+
+    #[test]
+    fn rejects_canal_sea_controller() {
+        let errors = RulesetBuilder::new("bad")
+            .alliances_axis_only()
+            .power_red_only()
+            .unit(infantry())
+            .sea("West")
+            .sea("East")
+            .sea("Bank")
+            .edges([(0, 1), (0, 2), (1, 2)])
+            .canal("Wrong", (0, 1), [2])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::CanalControllerNotLand { .. })));
+    }
+
+    #[test]
+    fn rejects_duplicate_canal_on_same_edge() {
+        let errors = RulesetBuilder::new("bad")
+            .alliances_axis_only()
+            .power_red_only()
+            .unit(infantry())
+            .sea("West")
+            .sea("East")
+            .land("Bank", 1, RED)
+            .edges([(0, 1), (0, 2), (1, 2)])
+            .canal("One", (0, 1), [2])
+            .canal("Two", (1, 0), [2])
+            .build()
+            .unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, ValidateError::DuplicateCanal { .. })));
     }
 
     #[test]

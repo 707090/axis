@@ -53,6 +53,10 @@ fn validate_retreat<'a>(
         return Err(CombatError::InvalidRetreat(destination.id));
     }
 
+    // Canal control is not re-checked here. Retreat destinations are combat-move attack
+    // sources, so a canal hop can appear only if that travel was already legal (friendly
+    // side control at turn start). Territory control does not change during combat.
+
     for stack in attacker_stacks {
         if !stack.unit.domain.allowed_on(destination.kind) {
             return Err(CombatError::InvalidRetreat(destination.id));

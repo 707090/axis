@@ -40,6 +40,34 @@ fn check_path_adjacency(board: &BoardTopology, unit_move: &UnitMove<'_>) -> Resu
     Ok(())
 }
 
+fn check_canal_passages(state: &GameState<'_>, board: &BoardTopology, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+    if unit_move.stack.unit.domain == UnitDomain::Air {
+        return Ok(());
+    }
+    let mut current = unit_move.origin;
+    for step in unit_move.path() {
+        let MoveAction::Travel(dest) = step else {
+            continue;
+        };
+        if dest.id != current.id {
+            if let Some(canal) = board.canal_between(current.id, dest.id) {
+                if let Some(blocker) =
+                    canal.controllers.iter().copied().find(|&id| !state.turn_history.alliance_controlled_at_turn_start(id, unit_move.stack.power))
+                {
+                    return Err(MovementError::CanalClosed {
+                        canal: canal.name.clone(),
+                        from: current.id,
+                        to: dest.id,
+                        blocker,
+                    });
+                }
+            }
+        }
+        current = *dest;
+    }
+    Ok(())
+}
+
 fn check_movement_limit(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let hops = unit_move.hops();
     let movement_limit = unit_move.stack.unit.stats.movement;
@@ -117,6 +145,7 @@ pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology, 
     load::validate_combat_transport_path(state, unit_move.path(), phase)?;
     check_unit_domain_on_path(unit_move)?;
     check_path_adjacency(board, unit_move)?;
+    check_canal_passages(state, board, unit_move)?;
     if unit_move.stack.spends_fuel() {
         check_air_fuel(unit_move.stack.unit.id, unit_move.stack.abilities.fuel, unit_move.hops())?;
     } else {
@@ -447,5 +476,177 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.stacks_in(TerritoryId::new(3))[0].count, 1);
+    }
+
+    fn two_sea_canal(controller_owner: Option<u16>) -> LoadedRuleset {
+        let builder = crate::test_support::RulesetBuilder::new("canal").alliances_axis_allies().powers_red_blue().sea("West Sea").sea("East Sea");
+        let builder = match controller_owner {
+            Some(owner) => builder.land("Bank", 1, owner),
+            None => builder.land_neutral("Bank", 1),
+        };
+        builder
+            .edges([(0, 1), (0, 2), (1, 2)])
+            .unit(crate::test_support::destroyer_unit())
+            .stack(0, wire_stack_new(RED, 0u16, 1))
+            .canal("Test Canal", (0, 1), [2])
+            .expect_build("canal")
+    }
+
+    #[test]
+    fn allows_sea_through_friendly_canal() {
+        let loaded = two_sea_canal(Some(RED));
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
+            )
+            .unwrap();
+
+        assert_eq!(state.stacks_in(TerritoryId::new(1))[0].count, 1);
+    }
+
+    #[test]
+    fn rejects_sea_through_enemy_canal() {
+        let loaded = two_sea_canal(Some(BLUE));
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::CanalClosed {
+                canal: "Test Canal".to_string(),
+                from: TerritoryId::new(0),
+                to: TerritoryId::new(1),
+                blocker: TerritoryId::new(2),
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_sea_through_unowned_canal() {
+        let loaded = two_sea_canal(None);
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
+            )
+            .unwrap_err();
+        assert!(matches!(err, NextPhaseError::MovementError(MovementError::CanalClosed { .. })));
+    }
+
+    #[test]
+    fn rejects_sea_when_one_of_two_controllers_is_hostile() {
+        let loaded = crate::test_support::RulesetBuilder::new("suez")
+            .alliances_axis_allies()
+            .powers_red_blue()
+            .sea("West Sea")
+            .sea("East Sea")
+            .land("Egypt", 1, RED)
+            .land("Jordan", 1, BLUE)
+            .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3)])
+            .unit(crate::test_support::destroyer_unit())
+            .stack(0, wire_stack_new(RED, 0u16, 1))
+            .canal("Suez", (0, 1), [2, 3])
+            .expect_build("suez");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
+            )
+            .unwrap_err();
+        assert!(matches!(err, NextPhaseError::MovementError(MovementError::CanalClosed { blocker, .. }) if blocker == TerritoryId::new(3)));
+    }
+
+    #[test]
+    fn allows_air_over_closed_canal() {
+        let loaded = crate::test_support::RulesetBuilder::new("air-canal")
+            .alliances_axis_allies()
+            .powers_red_blue()
+            .sea("West Sea")
+            .sea("East Sea")
+            .land("Bank", 1, BLUE)
+            .land("Home", 1, RED)
+            .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3)])
+            .unit(crate::test_support::fighter_unit())
+            .stack(3, wire_stack_aircraft(RED, 0u16, 1, 4))
+            .canal("Test Canal", (0, 1), [2])
+            .expect_build("air-canal");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new([3u16, 0u16, 1u16, 3u16], wire_stack_aircraft(RED, 0u16, 1, 4))]),
+            )
+            .unwrap();
+
+        assert_eq!(state.stacks_in(TerritoryId::new(3))[0].count, 1);
+    }
+
+    #[test]
+    fn sea_canal_uses_turn_start_control_not_current() {
+        use crate::domain::catalog::PowerId;
+
+        let loaded = two_sea_canal(Some(BLUE));
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let bank = catalogs.territory_at(TerritoryId::new(2));
+        let red = catalogs.power_at(PowerId::new(RED));
+        state.control.insert(bank, red);
+
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
+            )
+            .unwrap_err();
+        assert!(matches!(err, NextPhaseError::MovementError(MovementError::CanalClosed { .. })));
     }
 }

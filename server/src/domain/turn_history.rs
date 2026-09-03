@@ -51,6 +51,11 @@ impl<'a> TurnHistory<'a> {
         self.control_at_turn_start.get(&territory) == Some(&power)
     }
 
+    /// Whether `territory` was controlled by `power`'s alliance at the start of this turn.
+    pub fn alliance_controlled_at_turn_start(&self, territory: TerritoryId, power: PowerDef<'a>) -> bool {
+        self.control_at_turn_start.get(&territory).is_some_and(|start_owner| start_owner.alliance == power.alliance)
+    }
+
     pub fn alliance_controlled_land_at_turn_start(&self, territory: TerritoryDef<'a>, power: PowerDef<'a>) -> bool {
         if territory.kind != TerritoryKind::Land {
             return false;

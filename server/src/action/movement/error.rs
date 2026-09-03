@@ -14,6 +14,12 @@ pub enum MovementError {
         from: TerritoryId,
         to: TerritoryId,
     },
+    CanalClosed {
+        canal: String,
+        from: TerritoryId,
+        to: TerritoryId,
+        blocker: TerritoryId,
+    },
     PassedHostileTerritory(TerritoryId),
     InvalidMovementDestination(TerritoryId),
     ExceedsMovement {
@@ -107,6 +113,12 @@ impl MovementError {
                 territory_name(catalogs, *from),
                 territory_name(catalogs, *to)
             ),
+            Self::CanalClosed { canal, from, to, blocker } => format!(
+                "cannot transit `{canal}` from `{}` to `{}`: `{}` is not friendly-controlled",
+                territory_name(catalogs, *from),
+                territory_name(catalogs, *to),
+                territory_name(catalogs, *blocker)
+            ),
             Self::PassedHostileTerritory(territory) => format!("movement path passes through hostile territory `{}`", territory_name(catalogs, *territory)),
             Self::InvalidMovementDestination(territory) => format!("territory `{}` is not a valid movement destination", territory_name(catalogs, *territory)),
             Self::ExceedsMovement { unit, hops, movement_limit } => format!(
@@ -197,6 +209,9 @@ impl fmt::Display for MovementError {
             Self::InvalidPath => write!(f, "invalid movement path"),
             Self::NotAdjacent { from, to } => {
                 write!(f, "territories `{from}` and `{to}` are not adjacent")
+            }
+            Self::CanalClosed { canal, from, to, blocker } => {
+                write!(f, "cannot transit `{canal}` from `{from}` to `{to}`: `{blocker}` is not friendly-controlled")
             }
             Self::PassedHostileTerritory(territory) => write!(f, "movement path passes through hostile territory `{territory}`"),
             Self::InvalidMovementDestination(territory) => write!(f, "territory `{territory}` is not a valid movement destination"),

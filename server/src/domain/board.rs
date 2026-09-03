@@ -1,7 +1,8 @@
 use std::collections::{BTreeSet, HashSet, VecDeque};
 
-use super::catalog::TerritoryId;
+use super::catalog::{Catalogs, TerritoryId};
 use super::ruleset::ValidateError;
+use crate::domain::api::openapi_gen::TerritoryKind;
 
 /// BFS iterator over territories reachable within a hop limit from an origin.
 pub struct TerritoriesWithinRange<'a> {
@@ -27,11 +28,47 @@ impl Iterator for TerritoriesWithinRange<'_> {
     }
 }
 
-/// Adjacency-only board topology. Territory catalog data lives in [`Catalogs`](super::catalog::Catalogs).
+/// Control-gated sea passage overlaying an undirected adjacency edge.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Canal {
+    pub name: String,
+    a: TerritoryId,
+    b: TerritoryId,
+    pub controllers: Vec<TerritoryId>,
+}
+
+impl Canal {
+    pub fn new(
+        name: impl Into<String>,
+        a: impl Into<TerritoryId>,
+        b: impl Into<TerritoryId>,
+        controllers: impl IntoIterator<Item = impl Into<TerritoryId>>,
+    ) -> Self {
+        let a = a.into();
+        let b = b.into();
+        let (a, b) = if a <= b { (a, b) } else { (b, a) };
+        Self {
+            name: name.into(),
+            a,
+            b,
+            controllers: controllers.into_iter().map(Into::into).collect(),
+        }
+    }
+
+    pub fn endpoints(&self) -> (TerritoryId, TerritoryId) {
+        (self.a, self.b)
+    }
+
+    pub fn connects(&self, x: TerritoryId, y: TerritoryId) -> bool {
+        (self.a == x && self.b == y) || (self.a == y && self.b == x)
+    }
+}
+
+/// Board topology: undirected adjacency plus optional control-gated sea passages.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct BoardTopology {
     adjacency: Vec<Vec<TerritoryId>>,
-    // TODO: canal / strait movement restrictions as their own field (Suez, Panama, Gibraltar, etc.).
+    canals: Vec<Canal>,
 }
 
 impl BoardTopology {
@@ -52,7 +89,19 @@ impl BoardTopology {
                 adjacency[bi].push(a);
             }
         }
-        Self { adjacency }
+        Self { adjacency, canals: Vec::new() }
+    }
+
+    pub fn canals(&self) -> &[Canal] {
+        &self.canals
+    }
+
+    pub fn set_canals(&mut self, canals: Vec<Canal>) {
+        self.canals = canals;
+    }
+
+    pub fn canal_between(&self, a: TerritoryId, b: TerritoryId) -> Option<&Canal> {
+        self.canals.iter().find(|canal| canal.connects(a, b))
     }
 
     pub fn territory_count(&self) -> usize {
@@ -98,6 +147,68 @@ impl BoardTopology {
             let (a, b) = if a <= b { (a, b) } else { (b, a) };
             if !seen.insert((a, b)) {
                 errors.push(ValidateError::DuplicateConnection { a, b });
+            }
+        }
+        errors
+    }
+
+    pub(crate) fn validate_canals(&self, catalogs: &Catalogs) -> Vec<ValidateError> {
+        let mut errors = Vec::new();
+        let mut seen_edges = BTreeSet::new();
+        for canal in &self.canals {
+            if canal.name.is_empty() {
+                errors.push(ValidateError::EmptyCanalName);
+            }
+            if canal.a == canal.b {
+                errors.push(ValidateError::CanalEndpointsNotDistinct { name: canal.name.clone() });
+            }
+            if canal.controllers.is_empty() {
+                errors.push(ValidateError::EmptyCanalControllers { name: canal.name.clone() });
+            }
+
+            let mut seen_controllers = BTreeSet::new();
+            for &controller in &canal.controllers {
+                match catalogs.territory(controller) {
+                    Err(_) => errors.push(ValidateError::UnknownTerritory(controller)),
+                    Ok(territory) if territory.kind != TerritoryKind::Land => {
+                        errors.push(ValidateError::CanalControllerNotLand {
+                            name: canal.name.clone(),
+                            territory: controller,
+                        });
+                    }
+                    Ok(_) => {}
+                }
+                if !seen_controllers.insert(controller) {
+                    errors.push(ValidateError::DuplicateCanalController {
+                        name: canal.name.clone(),
+                        territory: controller,
+                    });
+                }
+            }
+
+            for endpoint in [canal.a, canal.b] {
+                match catalogs.territory(endpoint) {
+                    Err(_) => errors.push(ValidateError::UnknownTerritory(endpoint)),
+                    Ok(territory) if territory.kind != TerritoryKind::Sea => {
+                        errors.push(ValidateError::CanalEndpointNotSea {
+                            name: canal.name.clone(),
+                            territory: endpoint,
+                        });
+                    }
+                    Ok(_) => {}
+                }
+            }
+
+            if canal.a != canal.b && !self.neighbors(canal.a).contains(&canal.b) && catalogs.territory(canal.a).is_ok() && catalogs.territory(canal.b).is_ok() {
+                errors.push(ValidateError::CanalEndpointsNotAdjacent {
+                    name: canal.name.clone(),
+                    a: canal.a,
+                    b: canal.b,
+                });
+            }
+
+            if canal.a != canal.b && !seen_edges.insert((canal.a, canal.b)) {
+                errors.push(ValidateError::DuplicateCanal { a: canal.a, b: canal.b });
             }
         }
         errors

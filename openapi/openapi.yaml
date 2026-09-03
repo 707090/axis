@@ -121,6 +121,8 @@ components:
       $ref: './schemas/domain/RulesetFile.yaml'
     BoardTopology:
       $ref: './schemas/domain/BoardTopology.yaml'
+    Canal:
+      $ref: './schemas/domain/Canal.yaml'
     TerritoryKind:
       $ref: './schemas/domain/TerritoryKind.yaml'
     Structure:

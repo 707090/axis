@@ -3063,6 +3063,18 @@
           157,
           158
         ]
+      ],
+      "canals": [
+        {
+          "name": "Panama Canal",
+          "endpoints": [17, 18],
+          "controllers": [82]
+        },
+        {
+          "name": "Suez Canal",
+          "endpoints": [16, 33],
+          "controllers": [91, 146]
+        }
       ]
     },
     "unit_setup": {

@@ -1,4 +1,5 @@
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, Unit, UnitStack};
+use crate::domain::board::Canal;
 use crate::domain::loaded::LoadedRuleset;
 use crate::domain::ruleset::ValidateError;
 
@@ -17,6 +18,7 @@ pub struct RulesetBuilder {
     edges: Vec<(u16, u16)>,
     stacks: Vec<(u16, UnitStack)>,
     structure_setup: Vec<(u16, u16)>,
+    canals: Vec<Canal>,
 }
 
 impl RulesetBuilder {
@@ -28,7 +30,7 @@ impl RulesetBuilder {
     }
 
     pub fn build(self) -> Result<LoadedRuleset, Vec<ValidateError>> {
-        LoadedRuleset::from_parts(
+        let mut loaded = LoadedRuleset::from_parts(
             self.name,
             self.alliances,
             self.powers,
@@ -38,7 +40,12 @@ impl RulesetBuilder {
             self.edges,
             self.stacks,
             self.structure_setup,
-        )
+        )?;
+        if !self.canals.is_empty() {
+            loaded.ruleset.board.set_canals(self.canals);
+            loaded.validate()?;
+        }
+        Ok(loaded)
     }
 
     pub fn expect_build(self, context: &str) -> LoadedRuleset {
@@ -106,6 +113,11 @@ impl RulesetBuilder {
         self
     }
 
+    pub fn land_neutral(mut self, name: impl Into<String>, ipc: u16) -> Self {
+        self.territories.push(Territory::land_neutral(name, ipc));
+        self
+    }
+
     pub fn sea(mut self, name: impl Into<String>) -> Self {
         self.territories.push(Territory::sea(name));
         self
@@ -166,6 +178,11 @@ impl RulesetBuilder {
         for name in names {
             self.territories.push(Territory::sea(name));
         }
+        self
+    }
+
+    pub fn canal(mut self, name: impl Into<String>, endpoints: (u16, u16), controllers: impl IntoIterator<Item = u16>) -> Self {
+        self.canals.push(Canal::new(name, endpoints.0, endpoints.1, controllers));
         self
     }
 }

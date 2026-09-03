@@ -1,0 +1,22 @@
+type: object
+required: [name, endpoints, controllers]
+additionalProperties: false
+properties:
+  name:
+    type: string
+    minLength: 1
+  endpoints:
+    type: array
+    minItems: 2
+    maxItems: 2
+    items:
+      $ref: './TerritoryId.yaml'
+  controllers:
+    type: array
+    minItems: 1
+    items:
+      $ref: './TerritoryId.yaml'
+description: >
+  Control-gated sea passage overlaying an existing undirected adjacency edge.
+  Sea units may transit only if every controller is friendly-controlled at the
+  start of the moving power's turn. Air units ignore canals.
