@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::domain::api::openapi_gen::{Territory, Unit};
+use crate::domain::api::openapi_gen::Unit;
 use crate::domain::catalog::{Catalogs, StructureId, TerritoryId, structure_name, territory_name};
 use crate::domain::structure::StructureRepairReason;
 

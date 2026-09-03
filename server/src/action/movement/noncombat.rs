@@ -30,20 +30,18 @@ pub(super) fn plan_noncombat_moves(state: &GameState<'_>, catalogs: &Catalogs, b
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
 
-    use crate::action::{BattleKind, MovementError, NextPhaseError, TurnPhase};
+    use crate::action::{MovementError, NextPhaseError, TurnPhase};
     use crate::domain::api::convert::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
-    use crate::domain::stack::{UnitStack, UnitStacks};
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
     use crate::test_support::{
         air_fuel_in_carrier_cargo, air_fuel_on_map, air_fuel_red_vs_blue_loaded, air_sea_landing_loaded, carrier_for_fighter, combat_move, empty_combat_move,
-        empty_mobilization, empty_noncombat_move, fighter_unit, noncombat_move, purchase_orders, red_fighter_fuel, resolve_regular_battle_to_noncombat,
-        two_land_loaded, two_land_red_vs_blue_loaded,
+        empty_noncombat_move, fighter_unit, noncombat_move, purchase_orders, red_fighter_fuel, resolve_regular_battle_to_noncombat, two_land_loaded,
+        two_land_red_vs_blue_loaded,
     };
 
     #[test]

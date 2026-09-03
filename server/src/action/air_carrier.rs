@@ -150,8 +150,8 @@ mod tests {
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
     use crate::test_support::{
-        air_fuel_in_carrier_cargo, air_fuel_on_map, air_fuel_red_vs_blue_loaded, carrier_for_fighter, carrier_sea_setup_with_fighter_in_cargo, combat_move,
-        empty_combat_move, empty_noncombat_move, fighter_unit, noncombat_move, purchase_orders, resolve_combat_kind, resolve_regular_battle_to_noncombat,
+        air_fuel_in_carrier_cargo, air_fuel_on_map, carrier_for_fighter, carrier_sea_setup_with_fighter_in_cargo, empty_combat_move, empty_noncombat_move,
+        fighter_unit, purchase_orders, resolve_combat_kind,
     };
 
     #[test]

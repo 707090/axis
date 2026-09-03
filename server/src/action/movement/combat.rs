@@ -132,7 +132,7 @@ mod tests {
     use crate::action::{BattleKind, MovementError, NextPhaseError, PendingBattle, TurnPhase};
     use crate::domain::api::convert::{wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
-    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+    use crate::domain::catalog::{TerritoryId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
@@ -416,7 +416,7 @@ mod tests {
             )
             .unwrap_err();
         let NextPhaseError::MovementError(MovementError::ExceedsMovement { unit, hops, movement_limit }) = err else {
-            panic!("expected exceeds movement");
+            panic!("expected exceeds movement")
         };
         assert_eq!(unit, UnitId::new(INFANTRY));
         assert_eq!(hops, 2);
