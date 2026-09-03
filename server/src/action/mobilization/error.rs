@@ -13,6 +13,7 @@ pub enum MobilizationError {
     UnownedPlacement(TerritoryId),
     NotControlledSinceTurnStart(TerritoryId),
     DomainMismatch { unit: Unit, territory: Territory },
+    NoSeaLanding { territory: TerritoryId, unit: Unit },
     UnitCountOverflow,
 }
 
@@ -42,6 +43,11 @@ impl MobilizationError {
                 )
             }
             Self::DomainMismatch { unit, territory } => format!("unit `{}` cannot occupy territory `{}` due to domain mismatch", unit.name, territory.name()),
+            Self::NoSeaLanding { territory, unit } => format!(
+                "cannot mobilize `{}` into sea zone `{}` without carrier deck space",
+                unit.name,
+                territory_name(catalogs, *territory)
+            ),
             Self::UnitCountOverflow => "unit stack count overflow".to_string(),
         }
     }
@@ -71,6 +77,9 @@ impl fmt::Display for MobilizationError {
                 unit.name,
                 territory.name()
             ),
+            Self::NoSeaLanding { territory, unit } => {
+                write!(f, "cannot mobilize `{0}` into sea zone `{territory}` without carrier deck space", unit.name)
+            }
             Self::UnitCountOverflow => write!(f, "unit stack count overflow"),
         }
     }

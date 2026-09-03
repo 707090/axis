@@ -1,5 +1,5 @@
 use crate::domain::api::openapi_gen::UnitDomain;
-use crate::domain::cargo::{cargo_accepts_unit, cargo_has_capacity_for_unit};
+use crate::domain::cargo::{cargo_accepts_unit, cargo_has_capacity_for_unit, cargo_remaining_capacity_for_unit};
 use crate::domain::catalog::TerritoryId;
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::{UnitStack, UnitStacks};
@@ -92,17 +92,28 @@ pub fn launch_defender_aircraft_from_carriers(state: &mut GameState<'_>, territo
     }
 }
 
+fn allied_carrier_remaining<'a>(carrier: &UnitStack<'a>, aircraft: &UnitStack<'a>) -> u16 {
+    if carrier.power.alliance != aircraft.power.alliance {
+        return 0;
+    }
+    let Some(profile) = carrier.unit.cargo_profile() else {
+        return 0;
+    };
+    if !cargo_accepts_unit(profile, aircraft.unit.id) {
+        return 0;
+    }
+    let cargo = carrier.abilities.cargo.as_ref().map_or_else(UnitStacks::new, Clone::clone);
+    cargo_remaining_capacity_for_unit(profile, &cargo, aircraft.unit.id)
+}
+
 fn try_stow_on_carrier<'a>(stacks: &mut UnitStacks<'a>, aircraft: &UnitStack<'a>) -> bool {
     for carrier in stacks.iter_mut() {
-        if carrier.power.alliance != aircraft.power.alliance {
+        if allied_carrier_remaining(carrier, aircraft) < aircraft.count {
             continue;
         }
         let Some(profile) = carrier.unit.cargo_profile() else {
             continue;
         };
-        if !cargo_accepts_unit(profile, aircraft.unit.id) {
-            continue;
-        }
         let Some(cargo) = carrier.abilities.cargo.as_mut() else {
             continue;
         };
@@ -113,6 +124,55 @@ fn try_stow_on_carrier<'a>(stacks: &mut UnitStacks<'a>, aircraft: &UnitStack<'a>
         return true;
     }
     false
+}
+
+/// Split count>1 cargo units so each piece has its own hold.
+pub(crate) fn split_stacked_cargo_units(stacks: &mut UnitStacks<'_>) {
+    let old = std::mem::take(stacks);
+    let mut expanded = UnitStacks::new();
+    for stack in old {
+        if stack.unit.cargo_profile().is_none() || stack.count <= 1 {
+            expanded.push(stack);
+            continue;
+        }
+        let total = stack.count;
+        let mut one = stack.clone();
+        one.count = 1;
+        expanded.push(one.clone());
+        let mut empty = one;
+        empty.abilities.cargo = Some(UnitStacks::new());
+        for _ in 1..total {
+            expanded.push(empty.clone());
+        }
+    }
+    *stacks = expanded;
+}
+
+/// Stow as many of `aircraft` as will fit on allied carriers in `stacks`.
+///
+/// Returns leftover aircraft that could not be stowed.
+pub(crate) fn stow_aircraft_stack<'a>(stacks: &mut UnitStacks<'a>, mut aircraft: UnitStack<'a>) -> Option<UnitStack<'a>> {
+    if aircraft.count == 0 {
+        return None;
+    }
+    loop {
+        let Some(room) = stacks.iter().map(|carrier| allied_carrier_remaining(carrier, &aircraft)).max() else {
+            return Some(aircraft);
+        };
+        let n = room.min(aircraft.count);
+        if n == 0 {
+            return Some(aircraft);
+        }
+        let mut piece = aircraft.clone();
+        piece.count = n;
+        if !try_stow_on_carrier(stacks, &piece) {
+            return Some(aircraft);
+        }
+        aircraft.count -= n;
+        if aircraft.count == 0 {
+            return None;
+        }
+    }
 }
 
 /// After noncombat move: active power aircraft in sea zones stow on friendly carriers when possible.
@@ -131,11 +191,10 @@ pub fn stow_aircraft_on_carriers(state: &mut GameState<'_>) {
                 continue;
             }
             let aircraft = stacks.remove(index);
-            if try_stow_on_carrier(stacks, &aircraft) {
-                continue;
+            if let Some(leftover) = stow_aircraft_stack(stacks, aircraft) {
+                stacks.push(leftover);
+                index += 1;
             }
-            stacks.push(aircraft);
-            index += 1;
         }
     }
 }

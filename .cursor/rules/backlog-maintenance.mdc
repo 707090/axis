@@ -8,6 +8,7 @@ alwaysApply: true
 ## Scope
 
 - **`docs/backlog/`** — 1942 2e feature work and engine gaps for the current ruleset.
+- **`docs/backlog/backend/`** — server / rules engine only (`server/`). Completing an item here does not imply client or full-stack delivery.
 - **`docs/backlog/later_editions/`** — deferred items for other A&A editions or cross-edition infrastructure not required for 1942 2e. Prefer engine-generic designs so adding editions stays cheap.
 
 ## When to prompt
@@ -18,7 +19,7 @@ If a plan or discussion defines future work that is **out of scope** or not in c
 
 When the user says this (or equivalent) about in-scope plan content:
 
-1. Create a backlog file in the correct folder (`docs/backlog/` vs `docs/backlog/later_editions/`).
+1. Create a backlog file in the correct folder (`docs/backlog/backend/` for server-only, `docs/backlog/` for shared/uncategorized 1942 work, `docs/backlog/later_editions/` for later editions).
 2. **Remove that item from the current plan/todos**—do not leave it in both places.
 
 ## Backlog file format

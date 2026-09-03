@@ -67,7 +67,7 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
         PlacedUnitStacks::new(),
         BTreeMap::from([(eastland, StructurePlacement { structure: ic, damage: 0 })]),
     );
-    axis::action::mobilization::apply(&mut state, action).unwrap();
+    axis::action::mobilization::apply(&mut state, &loaded.ruleset.board, action).unwrap();
     assert!(state.pending_purchases.is_empty());
     let placement = state.structure_at(eastland.id).expect("IC placed");
     assert_eq!(placement.structure, ic);

@@ -242,7 +242,7 @@ impl<'a> GameState<'a> {
             PhaseAction::SelectDefenderCasualties(casualties) => self.attempt_defender_casualties(&casualties)?,
             PhaseAction::AttackerCombatDecision { casualties, order } => self.attempt_attacker_combat_decision(&ruleset.board, &casualties, order)?,
             PhaseAction::NoncombatMove(movement) => self.attempt_noncombat_move(catalogs, &ruleset.board, movement)?,
-            PhaseAction::Mobilization(action) => self.attempt_mobilization(action)?,
+            PhaseAction::Mobilization(action) => self.attempt_mobilization(&ruleset.board, action)?,
         };
 
         if leaving_mobilization {
@@ -368,8 +368,8 @@ impl<'a> GameState<'a> {
         }
     }
 
-    fn attempt_mobilization(&mut self, action: MobilizationAction<'a>) -> Result<TurnPhase, NextPhaseError> {
-        mobilization::apply(self, action)?;
+    fn attempt_mobilization(&mut self, board: &BoardTopology, action: MobilizationAction<'a>) -> Result<TurnPhase, NextPhaseError> {
+        mobilization::apply(self, board, action)?;
         Ok(TurnPhase::Purchase)
     }
 

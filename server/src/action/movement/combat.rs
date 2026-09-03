@@ -24,8 +24,7 @@ fn plan_assault_moves(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardT
         check_path_intermediates_passable(state, unit_move, true)?;
         check_destination_passable(unit_move)?;
         // TODO: This currently allows airplanes to attack a sea zone with submarines only which is incorrect.
-        let amphibious_assault_from_sea = !unit_move.traveled()
-            && validate_unloading_to_hostile_land(state, unit_move.path()).is_ok();
+        let amphibious_assault_from_sea = !unit_move.traveled() && validate_unloading_to_hostile_land(state, unit_move.path()).is_ok();
         let valid_combat_destination = amphibious_assault_from_sea
             || match unit_move.stack.unit.domain {
                 UnitDomain::Air => state.is_territory_attackable(unit_move.destination(), unit_move.stack.power),

@@ -17,12 +17,13 @@ pub fn validate_only_one_unload_step<'a>(path: &[MoveAction<'a>]) -> Result<(), 
 }
 
 pub fn validate_unloading_to_hostile_land<'a>(state: &GameState<'a>, path: &[MoveAction<'a>]) -> Result<(), MovementError> {
-    let unloads_to_hostile = path.iter().filter_map(|step| {
-        match step {
+    let unloads_to_hostile = path
+        .iter()
+        .filter_map(|step| match step {
             MoveAction::Unload(step) => Some(step),
-            _ => None
-        }
-    }).any(|territory| state.is_territory_hostile(*territory, state.current_power()));
+            _ => None,
+        })
+        .any(|territory| state.is_territory_hostile(*territory, state.current_power()));
     if unloads_to_hostile {
         Ok(())
     } else {
@@ -130,15 +131,9 @@ pub fn validate_unload_step<'a>(
     }
     let is_hostile = state.is_territory_hostile(land_to, state.current_power());
     match (phase, is_hostile) {
-        (TurnPhase::CombatMove, true) | (TurnPhase::NoncombatMove, false) => {
-            Ok(())
-        }
-        (TurnPhase::CombatMove, false) => {
-            Err(MovementError::UnloadToFriendlyInCombat { territory: land_to.id })
-        }
-        (TurnPhase::NoncombatMove, true) => {
-            Err(MovementError::UnloadToHostileInNoncombat { territory: land_to.id })
-        }
+        (TurnPhase::CombatMove, true) | (TurnPhase::NoncombatMove, false) => Ok(()),
+        (TurnPhase::CombatMove, false) => Err(MovementError::UnloadToFriendlyInCombat { territory: land_to.id }),
+        (TurnPhase::NoncombatMove, true) => Err(MovementError::UnloadToHostileInNoncombat { territory: land_to.id }),
         _ => Err(MovementError::InvalidLoadPhase),
     }
 }
