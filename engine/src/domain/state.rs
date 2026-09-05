@@ -91,6 +91,35 @@ impl<'a> GameState<'a> {
         }
     }
 
+    /// Rebuild live state from catalog-resolved components (OpenAPI wire decode).
+    pub fn from_parts(
+        control: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+        stacks: PlacedUnitStacks<'a>,
+        structure_airspace: PlacedUnitStacks<'a>,
+        structures: PlacedStructures<'a>,
+        ipc: Vec<u16>,
+        current_power: PowerDef<'a>,
+        phase: TurnPhase,
+        pending_purchases: Purchases<'a>,
+        rng_seed: u64,
+        active_battle: Option<ActiveBattle<'a>>,
+        turn_history: TurnHistory<'a>,
+    ) -> Self {
+        Self {
+            control,
+            stacks,
+            structure_airspace,
+            structures,
+            ipc,
+            current_power,
+            phase,
+            pending_purchases,
+            rng_seed,
+            active_battle,
+            turn_history,
+        }
+    }
+
     pub fn owner(&self, territory: TerritoryId) -> Option<PowerDef<'a>> {
         self.control.get(&territory).copied()
     }

@@ -15,6 +15,7 @@ use crate::domain::loaded::LoadedRuleset;
 use crate::domain::ruleset::{Ruleset, ValidateError};
 use crate::domain::stack::{MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStacks};
 use crate::domain::state::GameState;
+use crate::domain::structure::PlacedStructures;
 use crate::domain::turn_history::TurnHistory;
 
 mod error;
@@ -35,6 +36,23 @@ fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
         TurnPhase::CombatAttackerDecision => openapi_gen::TurnPhase::CombatAttackerDecision,
         TurnPhase::NoncombatMove => openapi_gen::TurnPhase::NoncombatMove,
         TurnPhase::Mobilization => openapi_gen::TurnPhase::Mobilization,
+    }
+}
+
+fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhase {
+    match phase {
+        openapi_gen::TurnPhase::Purchase => TurnPhase::Purchase,
+        openapi_gen::TurnPhase::CombatMove => TurnPhase::CombatMove,
+        openapi_gen::TurnPhase::CombatSelectBattle => TurnPhase::CombatSelectBattle,
+        openapi_gen::TurnPhase::CombatAaaCasualties => TurnPhase::CombatAaaCasualties,
+        openapi_gen::TurnPhase::CombatAttackerSubmerge => TurnPhase::CombatAttackerSubmerge,
+        openapi_gen::TurnPhase::CombatDefenderSubmerge => TurnPhase::CombatDefenderSubmerge,
+        openapi_gen::TurnPhase::CombatDefenderFirstStrikeCasualties => TurnPhase::CombatDefenderFirstStrikeCasualties,
+        openapi_gen::TurnPhase::CombatAttackerFirstStrikeCasualties => TurnPhase::CombatAttackerFirstStrikeCasualties,
+        openapi_gen::TurnPhase::CombatDefenderCasualties => TurnPhase::CombatDefenderCasualties,
+        openapi_gen::TurnPhase::CombatAttackerDecision => TurnPhase::CombatAttackerDecision,
+        openapi_gen::TurnPhase::NoncombatMove => TurnPhase::NoncombatMove,
+        openapi_gen::TurnPhase::Mobilization => TurnPhase::Mobilization,
     }
 }
 
@@ -182,6 +200,114 @@ pub fn game_state_to_openapi(catalogs: &Catalogs, board: &BoardTopology, state: 
         turn_history: turn_history_to_openapi(&state.turn_history),
         pending_battles: state.pending_battles(board).iter().map(pending_battle_to_openapi).collect(),
     })
+}
+
+fn control_from_openapi<'a>(
+    catalogs: &'a Catalogs,
+    control: &openapi_gen::GameStateControl,
+    context: TerritoryKeyContext,
+) -> Result<BTreeMap<TerritoryDef<'a>, PowerDef<'a>>, ConvertError> {
+    let mut out = BTreeMap::new();
+    for (key, power_id) in &control.additional_properties {
+        let territory_id = parse_territory_key(key, context)?;
+        let territory = catalogs.territory(territory_id).map_err(ConvertError::from_validate)?;
+        let power = catalogs.power(PowerId::new(*power_id)).map_err(ConvertError::from_validate)?;
+        out.insert(territory, power);
+    }
+    Ok(out)
+}
+
+fn game_state_stacks_from_openapi<'a>(
+    catalogs: &'a Catalogs,
+    stacks: &BTreeMap<String, Box<openapi_gen::UnitStacks>>,
+    context: TerritoryKeyContext,
+) -> Result<PlacedUnitStacks<'a>, ConvertError> {
+    let mut placements = BTreeMap::new();
+    for (key, unit_stacks) in stacks {
+        let territory = parse_territory_key(key, context)?;
+        catalogs.territory(territory).map_err(ConvertError::from_validate)?;
+        if !unit_stacks.is_empty() {
+            placements.insert(territory, unit_stacks.as_ref().clone());
+        }
+    }
+    catalogs.resolve_placed_stacks(&placements).map_err(ConvertError::from_validate)
+}
+
+fn structures_from_openapi<'a>(catalogs: &'a Catalogs, structures: &openapi_gen::GameStateStructures) -> Result<PlacedStructures<'a>, ConvertError> {
+    let mut placements = BTreeMap::new();
+    for (key, placement) in &structures.additional_properties {
+        let territory = parse_territory_key(key, TerritoryKeyContext::GameStateStructures)?;
+        catalogs.territory(territory).map_err(ConvertError::from_validate)?;
+        placements.insert(territory, placement.clone());
+    }
+    catalogs.resolve_placed_structures(&placements).map_err(ConvertError::from_validate)
+}
+
+fn hit_constraint_from_openapi(key: &str) -> Result<HitConstraint, ConvertError> {
+    match key {
+        "Any" => Ok(HitConstraint::Any),
+        "Air" => Ok(HitConstraint::Air),
+        "Sea" => Ok(HitConstraint::Sea),
+        "NonSubmersible" => Ok(HitConstraint::NonSubmersible),
+        _ => Err(ConvertError::InvalidWire(format!("unknown hit constraint `{key}`"))),
+    }
+}
+
+fn combat_hits_from_openapi(hits: &openapi_gen::CombatHits) -> Result<CombatHits, ConvertError> {
+    let mut by_constraint = BTreeMap::new();
+    for (key, count) in &hits.by_constraint.additional_properties {
+        by_constraint.insert(hit_constraint_from_openapi(key)?, *count);
+    }
+    Ok(CombatHits { by_constraint })
+}
+
+fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::ActiveBattle) -> Result<ActiveBattle<'a>, ConvertError> {
+    let territory = catalogs.territory(TerritoryId::new(battle.territory)).map_err(ConvertError::from_validate)?;
+    Ok(ActiveBattle {
+        territory,
+        kind: battle_kind_from_openapi(battle.kind.clone()),
+        round: battle.round,
+        attacker_hits: combat_hits_from_openapi(&battle.attacker_hits)?,
+        defender_hits: combat_hits_from_openapi(&battle.defender_hits)?,
+        submerged: catalogs.resolve_stacks(battle.submerged.as_ref()).map_err(ConvertError::from_validate)?,
+    })
+}
+
+/// Rebuild live [`GameState`] from an OpenAPI wire snapshot.
+///
+/// Derived `pending_battles` on the wire object is ignored; recompute via
+/// [`GameState::pending_battles`] after decode.
+pub fn game_state_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen::GameState) -> Result<GameState<'a>, ConvertError> {
+    if wire.ipc.len() != catalogs.powers.len() {
+        return Err(ConvertError::InvalidWire(format!(
+            "ipc length {} does not match power count {}",
+            wire.ipc.len(),
+            catalogs.powers.len()
+        )));
+    }
+
+    let control = control_from_openapi(catalogs, &wire.control, TerritoryKeyContext::GameStateControl)?;
+    let stacks = game_state_stacks_from_openapi(catalogs, &wire.stacks.additional_properties, TerritoryKeyContext::GameStateStacks)?;
+    let structure_airspace = game_state_stacks_from_openapi(catalogs, &wire.structure_airspace.additional_properties, TerritoryKeyContext::GameStateAirspace)?;
+    let structures = structures_from_openapi(catalogs, &wire.structures)?;
+    let current_power = catalogs.power(PowerId::new(wire.current_power)).map_err(ConvertError::from_validate)?;
+    let pending_purchases = catalogs.resolve_purchases(&wire.pending_purchases).map_err(ConvertError::from_validate)?;
+    let active_battle = wire.active_battle.as_ref().map(|battle| active_battle_from_openapi(catalogs, battle)).transpose()?;
+    let turn_history = turn_history_from_openapi(catalogs, &wire.turn_history)?;
+
+    Ok(GameState::from_parts(
+        control,
+        stacks,
+        structure_airspace,
+        structures,
+        wire.ipc.clone(),
+        current_power,
+        turn_phase_from_openapi(wire.phase.clone()),
+        pending_purchases,
+        wire.rng_seed,
+        active_battle,
+        turn_history,
+    ))
 }
 
 pub fn wire_stack_power(stack: &openapi_gen::UnitStack) -> PowerId {

@@ -2,7 +2,8 @@
 
 use axis_engine::action::{PhaseAction, TurnPhase};
 use axis_engine::domain::api::convert::{
-    ConvertError, TerritoryKeyContext, game_state_to_openapi, phase_action_from_openapi, turn_history_from_openapi, unit_stacks_single, wire_stack_new,
+    ConvertError, TerritoryKeyContext, game_state_from_openapi, game_state_to_openapi, phase_action_from_openapi, turn_history_from_openapi,
+    unit_stacks_single, wire_stack_new,
 };
 use axis_engine::domain::api::openapi_gen;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
@@ -148,6 +149,40 @@ fn turn_history_rejects_unknown_control_territory_key() {
             ..
         }
     ));
+}
+
+#[test]
+fn game_state_wire_round_trips_ignoring_pending_battles() {
+    let loaded = LoadedRuleset::example_tiny();
+    let catalogs = &loaded.catalogs;
+    let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 99);
+    state.phase = TurnPhase::CombatSelectBattle;
+    state.pending_purchases = Purchases {
+        units: catalogs.resolve_stacks(&unit_stacks_single(wire_stack_new(0u16, 0u16, 1))).unwrap(),
+        ..Purchases::new()
+    };
+
+    let wire = game_state_to_openapi(catalogs, &loaded.ruleset.board, &state).unwrap();
+    let mut mangled = wire;
+    mangled.pending_battles = vec![openapi_gen::PendingBattle {
+        territory: 0,
+        kind: openapi_gen::BattleKind::Regular,
+    }];
+
+    let restored = game_state_from_openapi(catalogs, &mangled).unwrap();
+    assert_eq!(restored, state);
+    assert_eq!(restored.pending_battles(&loaded.ruleset.board), state.pending_battles(&loaded.ruleset.board));
+}
+
+#[test]
+fn game_state_from_openapi_rejects_bad_ipc_len() {
+    let loaded = LoadedRuleset::example_tiny();
+    let catalogs = &loaded.catalogs;
+    let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+    let mut wire = game_state_to_openapi(catalogs, &loaded.ruleset.board, &state).unwrap();
+    wire.ipc.push(1);
+    let err = game_state_from_openapi(catalogs, &wire).unwrap_err();
+    assert!(matches!(err, ConvertError::InvalidWire(_)));
 }
 
 #[test]
