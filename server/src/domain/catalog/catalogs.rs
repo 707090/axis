@@ -229,10 +229,8 @@ impl Catalogs {
     }
 
     /// Encode lifetime-resolved territory placements as wire-format stacks.
-    pub fn placed_stacks_ids(&self, placed: &PlacedUnitStacks<'_>) -> openapi_gen::MobilizationActionPlacements {
-        crate::domain::api::convert::mobilization_placements_to_openapi(
-            &placed.iter().map(|(territory, stacks)| (territory.id, self.stacks_ids(stacks))).collect(),
-        )
+    pub fn placed_stacks_ids(&self, placed: &PlacedUnitStacks<'_>) -> openapi_gen::PlacedUnitStacks {
+        crate::domain::api::convert::placed_unit_stacks_to_openapi(&placed.iter().map(|(territory, stacks)| (territory.id, self.stacks_ids(stacks))).collect())
     }
 }
 

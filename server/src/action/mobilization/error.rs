@@ -7,6 +7,7 @@ use crate::domain::catalog::{Catalogs, TerritoryId, territory_name};
 pub enum MobilizationError {
     NoMobilizeStructure(TerritoryId),
     ExceedsMobilizeCapacity { territory: TerritoryId, count: u16, cap: u16 },
+    InvalidMobilizeDestination { factory: TerritoryId, destination: TerritoryId },
     PurchaseMismatch,
     StructurePurchaseMismatch,
     InvalidStructurePlacement { territory: TerritoryId, reason: String },
@@ -27,6 +28,11 @@ impl MobilizationError {
             Self::ExceedsMobilizeCapacity { territory, count, cap } => format!(
                 "mobilization in `{}` places {count} units but cap is {cap}",
                 territory_name(catalogs, *territory)
+            ),
+            Self::InvalidMobilizeDestination { factory, destination } => format!(
+                "cannot mobilize from `{}` into `{}`",
+                territory_name(catalogs, *factory),
+                territory_name(catalogs, *destination)
             ),
             Self::PurchaseMismatch => "placements do not match pending purchases".to_string(),
             Self::StructurePurchaseMismatch => "structure placements do not match pending structure purchases".to_string(),
@@ -58,6 +64,9 @@ impl fmt::Display for MobilizationError {
         match self {
             Self::NoMobilizeStructure(territory) => write!(f, "territory `{territory}` has no industrial complex for mobilization"),
             Self::ExceedsMobilizeCapacity { territory, count, cap } => write!(f, "mobilization in `{territory}` places {count} units but cap is {cap}"),
+            Self::InvalidMobilizeDestination { factory, destination } => {
+                write!(f, "cannot mobilize from `{factory}` into `{destination}`")
+            }
             Self::PurchaseMismatch => {
                 write!(f, "placements do not match pending purchases")
             }

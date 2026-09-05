@@ -83,8 +83,7 @@ mod tests {
     use crate::action::TurnPhase;
     use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
     use crate::domain::loaded::LoadedRuleset;
-    use crate::test_support::{empty_combat_move, empty_noncombat_move, mobilization, purchase_stack};
-    use std::collections::BTreeMap;
+    use crate::test_support::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack};
 
     const RED: u16 = 0;
     const BLUE: u16 = 1;
@@ -96,10 +95,7 @@ mod tests {
             purchase_stack(RED, INFANTRY, 1),
             empty_combat_move(),
             empty_noncombat_move(),
-            mobilization(BTreeMap::from([(
-                TerritoryId::new(EASTLAND),
-                unit_stacks_single(wire_stack_new(RED, INFANTRY, 1)),
-            )])),
+            mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 1))),
         ]
     }
 

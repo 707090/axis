@@ -5,11 +5,11 @@ use axis::domain::api::convert::{unit_stacks_single, wire_stack_new};
 use axis::domain::catalog::{PowerId, StructureId, TerritoryId, UnitId};
 use axis::domain::loaded::LoadedRuleset;
 use axis::domain::purchases::{Purchases, StructureOrder, StructureOrders};
-use axis::domain::stack::{PlacedUnitStacks, UnitStacks};
+use axis::domain::stack::UnitStacks;
 use axis::domain::state::GameState;
 use axis::domain::structure::{PlacedStructures, StructurePlacement};
 use axis::test_support::ids::*;
-use axis::test_support::{empty_combat_move, empty_noncombat_move, mobilization, purchase_stack};
+use axis::test_support::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack};
 
 #[test]
 fn full_turn_purchase_skip_moves_mobilize() {
@@ -26,10 +26,7 @@ fn full_turn_purchase_skip_moves_mobilize() {
         .play_wire(
             catalogs,
             ruleset,
-            &mobilization(BTreeMap::from([(
-                TerritoryId::new(EASTLAND),
-                unit_stacks_single(wire_stack_new(RED, INFANTRY, 1)),
-            )])),
+            &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 1))),
         )
         .unwrap();
 
@@ -63,10 +60,7 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
     assert_eq!(state.ipc_of(state.current_power()), 5);
 
     state.phase = TurnPhase::Mobilization;
-    let action = MobilizationAction::new(
-        PlacedUnitStacks::new(),
-        BTreeMap::from([(eastland, StructurePlacement { structure: ic, damage: 0 })]),
-    );
+    let action = MobilizationAction::new(BTreeMap::new(), BTreeMap::from([(eastland, StructurePlacement { structure: ic, damage: 0 })]));
     axis::action::mobilization::apply(&mut state, &loaded.ruleset.board, action).unwrap();
     assert!(state.pending_purchases.is_empty());
     let placement = state.structure_at(eastland.id).expect("IC placed");

@@ -51,9 +51,11 @@ const DEMO_ACTIONS: DemoAction[] = [
     action: {
       kind: 'Mobilization',
       placements: {
-        [String(RUSSIA_TERRITORY_ID)]: [
-          { power: 0, unit: INFANTRY_UNIT_ID, count: 2, abilities: {} },
-        ],
+        [String(RUSSIA_TERRITORY_ID)]: {
+          [String(RUSSIA_TERRITORY_ID)]: [
+            { power: 0, unit: INFANTRY_UNIT_ID, count: 2, abilities: {} },
+          ],
+        },
       },
       structure_placements: {},
     },

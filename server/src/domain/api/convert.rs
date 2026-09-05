@@ -365,10 +365,24 @@ pub fn ruleset_structure_setup_to_wire(setup: &BTreeMap<TerritoryId, StructureId
     openapi_gen::RulesetStructureSetup { additional_properties }
 }
 
-pub fn parse_mobilization_placements(
-    placements: &openapi_gen::MobilizationActionPlacements,
-) -> Result<BTreeMap<TerritoryId, openapi_gen::UnitStacks>, ConvertError> {
-    parse_territory_unit_stacks_wire(&placements.additional_properties)
+/// Wire mobilization placements: industrial-complex territory → destination territory → stacks.
+pub type WireMobilizationPlacements = BTreeMap<TerritoryId, BTreeMap<TerritoryId, openapi_gen::UnitStacks>>;
+
+pub fn parse_mobilization_placements(placements: &openapi_gen::MobilizationActionPlacements) -> Result<WireMobilizationPlacements, ConvertError> {
+    let mut out = BTreeMap::new();
+    for (key, destinations) in &placements.additional_properties {
+        let factory = parse_territory_key(key, TerritoryKeyContext::UnitStackPlacements)?;
+        let dest_map = parse_territory_unit_stacks_wire(&destinations.additional_properties)?;
+        if !dest_map.is_empty() {
+            out.insert(factory, dest_map);
+        }
+    }
+    Ok(out)
+}
+
+fn parse_territory_key(key: &str, context: TerritoryKeyContext) -> Result<TerritoryId, ConvertError> {
+    let territory = key.parse::<u16>().map_err(|_| ConvertError::InvalidTerritoryKey { key: key.to_string(), context })?;
+    Ok(TerritoryId::new(territory))
 }
 
 fn parse_territory_unit_stacks_wire(
@@ -376,22 +390,30 @@ fn parse_territory_unit_stacks_wire(
 ) -> Result<BTreeMap<TerritoryId, openapi_gen::UnitStacks>, ConvertError> {
     let mut out = BTreeMap::new();
     for (key, stacks) in placements {
-        let territory = key.parse::<u16>().map_err(|_| ConvertError::InvalidTerritoryKey {
-            key: key.clone(),
-            context: TerritoryKeyContext::UnitStackPlacements,
-        })?;
+        let territory = parse_territory_key(key, TerritoryKeyContext::UnitStackPlacements)?;
         if !stacks.is_empty() {
-            out.insert(TerritoryId::new(territory), stacks.as_ref().clone());
+            out.insert(territory, stacks.as_ref().clone());
         }
     }
     Ok(out)
 }
 
-pub fn mobilization_placements_to_openapi(placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>) -> openapi_gen::MobilizationActionPlacements {
+pub fn placed_unit_stacks_to_openapi(placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>) -> openapi_gen::PlacedUnitStacks {
     let mut additional_properties = BTreeMap::new();
     for (territory, stacks) in placements {
         if !stacks.is_empty() {
             additional_properties.insert(territory.get().to_string(), Box::new(stacks.clone()));
+        }
+    }
+    openapi_gen::PlacedUnitStacks { additional_properties }
+}
+
+pub fn mobilization_placements_to_openapi(placements: &WireMobilizationPlacements) -> openapi_gen::MobilizationActionPlacements {
+    let mut additional_properties = BTreeMap::new();
+    for (factory, destinations) in placements {
+        let inner = placed_unit_stacks_to_openapi(destinations);
+        if !inner.additional_properties.is_empty() {
+            additional_properties.insert(factory.get().to_string(), inner);
         }
     }
     openapi_gen::MobilizationActionPlacements { additional_properties }
@@ -447,10 +469,15 @@ pub fn purchase_action_from_openapi<'a>(catalogs: &'a Catalogs, orders: &openapi
 /// Resolve wire mobilization placements into catalog borrows from `catalogs`.
 pub fn mobilization_action_from_openapi<'a>(
     catalogs: &'a Catalogs,
-    placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+    placements: &WireMobilizationPlacements,
     structure_placements: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
 ) -> Result<MobilizationAction<'a>, ConvertError> {
-    let unit_placements = catalogs.resolve_placed_stacks(placements).map_err(ConvertError::from_validate)?;
+    let mut unit_placements = BTreeMap::new();
+    for (factory_id, destinations) in placements {
+        let factory = catalogs.territory(*factory_id).map_err(ConvertError::from_validate)?;
+        let placed = catalogs.resolve_placed_stacks(destinations).map_err(ConvertError::from_validate)?;
+        unit_placements.insert(factory, placed);
+    }
     let mut resolved_structures = BTreeMap::new();
     for (territory_id, placement) in structure_placements {
         let territory = catalogs.territory(*territory_id).map_err(ConvertError::from_validate)?;
@@ -640,7 +667,7 @@ pub fn phase_action_attacker_retreat(casualties: openapi_gen::UnitStacks, territ
 }
 
 pub fn phase_action_mobilization(
-    placements: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+    placements: WireMobilizationPlacements,
     structure_placements: BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
 ) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionMobilization(openapi_gen::PhaseActionMobilization {

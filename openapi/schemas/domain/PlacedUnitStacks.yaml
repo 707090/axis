@@ -1,0 +1,8 @@
+type: object
+additionalProperties:
+  $ref: './UnitStacks.yaml'
+propertyNames:
+  type: string
+  pattern: '^[0-9]+$'
+description: >
+  Units grouped by destination territory id (decimal string keys).

@@ -25,6 +25,7 @@ fn stack_err(territory: TerritoryId, unit: UnitDef<'_>, err: StackError) -> Next
             have,
         },
         StackError::Incompatible => NextPhaseError::MovementError(MovementError::NonGenericStack),
+        StackError::CountOverflow => NextPhaseError::UnitCountOverflow,
     }
 }
 
@@ -666,6 +667,7 @@ impl<'a> GameState<'a> {
                 need,
                 have,
             }),
+            Err(StackError::CountOverflow) => Err(NextPhaseError::UnitCountOverflow),
         }
     }
 

@@ -41,6 +41,11 @@ impl<'a> UnitStacks<'a> {
         self.inner.is_empty()
     }
 
+    /// Total unit count across all stacks.
+    pub fn total_stacks_count(&self) -> Result<u16, StackError> {
+        self.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.count).ok_or(StackError::CountOverflow))
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = &UnitStack<'a>> {
         self.inner.iter()
     }
@@ -81,6 +86,9 @@ impl<'a> UnitStacks<'a> {
                 Err(StackError::Incompatible) => {}
                 Err(StackError::Insufficient { .. }) => {
                     unreachable!("You cannot have an insufficient stack when merging. Those errors are only for subtracting.")
+                }
+                Err(StackError::CountOverflow) => {
+                    unreachable!("stack merge saturates count and cannot overflow")
                 }
             }
         }

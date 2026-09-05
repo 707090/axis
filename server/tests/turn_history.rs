@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use axis::action::{CombatError, MobilizationError, NextPhaseError, TurnPhase};
 use axis::domain::api::convert::{empty_purchases, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use axis::domain::api::openapi_gen::{
@@ -12,7 +10,7 @@ use axis::domain::state::GameState;
 use axis::domain::structure::StructurePlacement;
 use axis::test_support::ids::*;
 use axis::test_support::{
-    combat_move, empty_combat_move, empty_noncombat_move, mobilization, noncombat_move, purchase_orders, purchase_stack, resolve_combat, retreat,
+    combat_move, empty_combat_move, empty_noncombat_move, mobilization_on, noncombat_move, purchase_orders, purchase_stack, resolve_combat, retreat,
     select_defender_casualties,
 };
 
@@ -36,7 +34,7 @@ fn mobilization_rejects_ic_not_controlled_since_turn_start() {
         .play_wire(
             catalogs,
             ruleset,
-            &mobilization(BTreeMap::from([(westland.id, unit_stacks_single(wire_stack_new(RED, INFANTRY, 1)))])),
+            &mobilization_on(westland.id, unit_stacks_single(wire_stack_new(RED, INFANTRY, 1))),
         )
         .unwrap_err();
     assert_eq!(err, NextPhaseError::Mobilization(MobilizationError::NotControlledSinceTurnStart(westland.id)));

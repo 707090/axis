@@ -55,7 +55,10 @@ fn main() {
 
     session
         .play_wire(phase_action_mobilization(
-            BTreeMap::from([(TerritoryId::new(russia.get()), unit_stacks_single(wire_stack_new(0u16, INFANTRY, 2)))]),
+            BTreeMap::from([(
+                TerritoryId::new(russia.get()),
+                BTreeMap::from([(TerritoryId::new(russia.get()), unit_stacks_single(wire_stack_new(0u16, INFANTRY, 2)))]),
+            )]),
             BTreeMap::new(),
         ))
         .expect("mobilization");

@@ -21,6 +21,7 @@ export type {
   PendingBattle,
   PhaseAction,
   PhaseActionPurchase,
+  PlacedUnitStacks,
   Power,
   PowerId,
   Ruleset,

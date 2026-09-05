@@ -138,8 +138,8 @@ export function buildMobilizationPlacements(
   territories: MobilizeTerritory[],
   pending: PendingPurchaseUnit[],
   counts: Record<string, number>,
-): Record<string, UnitStacks> {
-  const placements: Record<string, UnitStacks> = {}
+): Record<string, Record<string, UnitStacks>> {
+  const placements: Record<string, Record<string, UnitStacks>> = {}
 
   for (const territory of territories) {
     const stacks = pending.flatMap((unit) => {
@@ -157,7 +157,8 @@ export function buildMobilizationPlacements(
     })
 
     if (stacks.length > 0) {
-      placements[String(territory.territoryId)] = stacks
+      const ic = String(territory.territoryId)
+      placements[ic] = { [ic]: stacks }
     }
   }
 

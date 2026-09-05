@@ -4,10 +4,14 @@ properties:
   placements:
     type: object
     additionalProperties:
-      $ref: './UnitStacks.yaml'
+      $ref: './PlacedUnitStacks.yaml'
     propertyNames:
       type: string
       pattern: '^[0-9]+$'
+    description: >
+      Units to mobilize, keyed by industrial-complex territory id. Each value maps
+      destination territory id to stacks produced by that complex. Land units go
+      in the complex territory; sea and carrier-based air go in an adjacent sea zone.
   structure_placements:
     type: object
     additionalProperties:

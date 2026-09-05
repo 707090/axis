@@ -6,9 +6,9 @@ use crate::action::MovementError;
 use crate::action::air_carrier;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::catalog::TerritoryDef;
 use crate::domain::purchases::{Purchases, StructureTakeError};
-use crate::domain::stack::{PlacedUnitStacks, UnitStacks};
+use crate::domain::stack::{PlacedUnitStacks, StackError, UnitStacks};
 use crate::domain::state::GameState;
 use crate::domain::structure::{PlacedStructures, StructurePlacement, has_mobilize_ability, mobilize_capacity, validate_new_ic_placement};
 
@@ -16,16 +16,22 @@ use super::error::NextPhaseError;
 
 pub use error::MobilizationError;
 
+/// Units to mobilize, keyed by the industrial complex that produces them.
+///
+/// Each value is destination territory → stacks. Land units go on the complex
+/// territory; sea and carrier-based air go in an adjacent sea zone.
+pub type MobilizationPlacements<'a> = BTreeMap<TerritoryDef<'a>, PlacedUnitStacks<'a>>;
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MobilizationAction<'a> {
-    pub placements: PlacedUnitStacks<'a>,
+    pub placements: MobilizationPlacements<'a>,
     pub structure_placements: BTreeMap<TerritoryDef<'a>, StructurePlacement<'a>>,
 }
 
 impl<'a> MobilizationAction<'a> {
-    pub fn new(placements: impl Into<PlacedUnitStacks<'a>>, structure_placements: BTreeMap<TerritoryDef<'a>, StructurePlacement<'a>>) -> Self {
+    pub fn new(placements: MobilizationPlacements<'a>, structure_placements: BTreeMap<TerritoryDef<'a>, StructurePlacement<'a>>) -> Self {
         Self {
-            placements: placements.into(),
+            placements,
             structure_placements,
         }
     }
@@ -46,8 +52,11 @@ fn map_merge_err(err: NextPhaseError) -> MobilizationError {
     }
 }
 
-fn stack_count(stacks: &UnitStacks<'_>) -> Result<u16, MobilizationError> {
-    stacks.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.count).ok_or(MobilizationError::UnitCountOverflow))
+fn map_stack_err(err: StackError) -> MobilizationError {
+    match err {
+        StackError::CountOverflow => MobilizationError::UnitCountOverflow,
+        other => panic!("unexpected stack error: {other:?}"),
+    }
 }
 
 fn land_mobilize_placement<'a>(state: &GameState<'a>, territory: TerritoryDef<'a>) -> Result<StructurePlacement<'a>, MobilizationError> {
@@ -67,83 +76,8 @@ fn land_mobilize_placement<'a>(state: &GameState<'a>, territory: TerritoryDef<'a
     Ok(placement)
 }
 
-fn is_eligible_mobilize_ic(state: &GameState<'_>, territory: TerritoryDef<'_>, placement: StructurePlacement<'_>) -> bool {
-    territory.kind == TerritoryKind::Land
-        && has_mobilize_ability(placement.structure)
-        && state.owner(territory.id).is_some_and(|owner| owner.id == state.current_power().id)
-        && state.turn_history.controlled_at_turn_start(territory.id, state.current_power())
-}
-
-fn supporting_mobilize_ics<'a>(state: &GameState<'a>, board: &BoardTopology, sea: TerritoryDef<'a>) -> Vec<(TerritoryDef<'a>, StructurePlacement<'a>)> {
-    let neighbors = board.neighbors(sea.id);
-    state.structures.iter().filter(|(land, placement)| neighbors.contains(&land.id) && is_eligible_mobilize_ic(state, *land, *placement)).collect()
-}
-
-fn remaining_cap_after_land<'a>(land: TerritoryDef<'a>, placement: StructurePlacement<'a>, land_counts: &BTreeMap<TerritoryDef<'a>, u16>) -> u16 {
-    mobilize_capacity(placement, land.ipc_value).saturating_sub(land_counts.get(&land).copied().unwrap_or(0))
-}
-
-/// Remaining IC production that can be assigned to `seas` without exceeding remaining caps.
-fn production_flow(ic_remaining: &BTreeMap<TerritoryId, u16>, seas: &[(TerritoryId, u16, Vec<TerritoryId>)]) -> u16 {
-    let ics: Vec<TerritoryId> = ic_remaining.keys().copied().collect();
-    let n_ic = ics.len();
-    let n_sea = seas.len();
-    let source = 0;
-    let sink = 1 + n_ic + n_sea;
-    let n = sink + 1;
-    let ic_node = |id: TerritoryId| ics.iter().position(|&ic| ic == id).map(|index| 1 + index);
-    let sea_node = |index: usize| 1 + n_ic + index;
-
-    let mut residual = vec![vec![0u16; n]; n];
-    for (index, id) in ics.iter().enumerate() {
-        residual[source][1 + index] = ic_remaining[id];
-    }
-    for (index, (_sea, demand, supporters)) in seas.iter().enumerate() {
-        residual[sea_node(index)][sink] = *demand;
-        for supporter in supporters {
-            let Some(from) = ic_node(*supporter) else {
-                continue;
-            };
-            residual[from][sea_node(index)] = *demand;
-        }
-    }
-
-    let mut flow = 0u16;
-    loop {
-        let mut seen = vec![false; n];
-        let pushed = dfs_augment(&mut residual, &mut seen, source, sink, u16::MAX);
-        if pushed == 0 {
-            break;
-        }
-        flow = flow.saturating_add(pushed);
-    }
-    flow
-}
-
-fn dfs_augment(residual: &mut [Vec<u16>], seen: &mut [bool], from: usize, sink: usize, incoming: u16) -> u16 {
-    if from == sink {
-        return incoming;
-    }
-    seen[from] = true;
-    for to in 0..residual.len() {
-        if seen[to] || residual[from][to] == 0 {
-            continue;
-        }
-        let pushed = dfs_augment(residual, seen, to, sink, incoming.min(residual[from][to]));
-        if pushed > 0 {
-            residual[from][to] -= pushed;
-            residual[to][from] = residual[to][from].saturating_add(pushed);
-            return pushed;
-        }
-    }
-    0
-}
-
-fn sea_units_fit_production(ic_remaining: &BTreeMap<TerritoryId, u16>, seas: &[(TerritoryId, u16, Vec<TerritoryId>)]) -> bool {
-    let Some(demand) = seas.iter().try_fold(0u16, |acc, (_, count, _)| acc.checked_add(*count)) else {
-        return false;
-    };
-    demand == 0 || production_flow(ic_remaining, seas) >= demand
+fn valid_mobilize_destination(board: &BoardTopology, factory: TerritoryDef<'_>, destination: TerritoryDef<'_>) -> bool {
+    destination.id == factory.id || (destination.kind == TerritoryKind::Sea && board.neighbors(factory.id).contains(&destination.id))
 }
 
 fn validate_sea_air_landing<'a>(state: &GameState<'a>, territory: TerritoryDef<'a>, planned: &UnitStacks<'a>) -> Result<(), MobilizationError> {
@@ -181,78 +115,32 @@ fn plan_unit_placements<'a>(state: &GameState<'a>, board: &BoardTopology, action
         return Ok(PlacedUnitStacks::new());
     }
 
-    let mut land_counts: BTreeMap<TerritoryDef<'a>, u16> = BTreeMap::new();
-    let mut sea_counts: BTreeMap<TerritoryDef<'a>, u16> = BTreeMap::new();
-    let mut sea_supporters: BTreeMap<TerritoryDef<'a>, Vec<(TerritoryDef<'a>, StructurePlacement<'a>)>> = BTreeMap::new();
-
-    for (territory, stacks) in action.placements.iter() {
-        let unit_count = stack_count(stacks)?;
-        match territory.kind {
-            TerritoryKind::Land => {
-                land_mobilize_placement(state, territory)?;
-                let count = land_counts.entry(territory).or_insert(0);
-                *count = count.checked_add(unit_count).ok_or(MobilizationError::UnitCountOverflow)?;
-            }
-            TerritoryKind::Sea => {
-                let supporters = supporting_mobilize_ics(state, board, territory);
-                if supporters.is_empty() {
-                    return Err(MobilizationError::NoMobilizeStructure(territory.id));
-                }
-                sea_supporters.insert(territory, supporters);
-                let count = sea_counts.entry(territory).or_insert(0);
-                *count = count.checked_add(unit_count).ok_or(MobilizationError::UnitCountOverflow)?;
-            }
-        }
-    }
-
-    for (territory, count) in &land_counts {
-        let placement = land_mobilize_placement(state, *territory)?;
-        let cap = mobilize_capacity(placement, territory.ipc_value);
-        if *count > cap {
-            return Err(MobilizationError::ExceedsMobilizeCapacity {
-                territory: territory.id,
-                count: *count,
-                cap,
-            });
-        }
-    }
-
-    let mut ic_remaining = BTreeMap::new();
-    let mut seas = Vec::new();
-    for (sea, count) in &sea_counts {
-        let supporters = sea_supporters.get(sea).cloned().unwrap_or_default();
-        let mut supporter_ids = Vec::new();
-        let mut local_remaining = 0u16;
-        for (land, placement) in supporters {
-            let remaining = ic_remaining.entry(land.id).or_insert_with(|| remaining_cap_after_land(land, placement, &land_counts));
-            local_remaining = local_remaining.saturating_add(*remaining);
-            supporter_ids.push(land.id);
-        }
-        if *count > local_remaining {
-            return Err(MobilizationError::ExceedsMobilizeCapacity {
-                territory: sea.id,
-                count: *count,
-                cap: local_remaining,
-            });
-        }
-        seas.push((sea.id, *count, supporter_ids));
-    }
-    if !sea_units_fit_production(&ic_remaining, &seas) {
-        let total_remaining = ic_remaining.values().copied().fold(0u16, u16::saturating_add);
-        let (territory, count) = seas.first().map(|(territory, count, _)| (*territory, *count)).unwrap_or((TerritoryId::new(0), 0));
-        return Err(MobilizationError::ExceedsMobilizeCapacity {
-            territory,
-            count,
-            cap: total_remaining,
-        });
-    }
-
     let mut remaining = state.pending_purchases.units.clone();
     let mut planned = PlacedUnitStacks::new();
-    for (territory, stacks) in action.placements.iter() {
-        for stack in stacks.iter() {
-            let taken = remaining.take(stack).map_err(|_| MobilizationError::PurchaseMismatch)?;
-            planned.merge(territory, taken).map_err(map_placement_err)?;
+    for (factory, destinations) in &action.placements {
+        let placement = land_mobilize_placement(state, *factory)?;
+        let cap = mobilize_capacity(placement, factory.ipc_value);
+        let mut count = 0u16;
+        for (destination, stacks) in destinations.iter() {
+            if !valid_mobilize_destination(board, *factory, destination) {
+                return Err(MobilizationError::InvalidMobilizeDestination {
+                    factory: factory.id,
+                    destination: destination.id,
+                });
+            }
+            let unit_count = stacks.total_stacks_count().map_err(map_stack_err)?;
+            count = count.checked_add(unit_count).ok_or(MobilizationError::UnitCountOverflow)?;
+            for stack in stacks.iter() {
+                let taken = remaining.take(stack).map_err(|_| MobilizationError::PurchaseMismatch)?;
+                planned.merge(destination, taken).map_err(map_placement_err)?;
+            }
+        }
+        if count > cap {
+            return Err(MobilizationError::ExceedsMobilizeCapacity {
+                territory: factory.id,
+                count,
+                cap,
+            });
         }
     }
     if !remaining.is_empty() {
@@ -304,11 +192,11 @@ fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAct
 /// resolves placements into scratch collections; commit merges those results
 /// into [`GameState`] only when both unit and structure plans succeed.
 ///
-/// Unit planning checks, per destination territory:
-/// - land: an industrial complex with mobilize ability, controlled since turn start
-/// - sea: at least one adjacent land IC owned by the active power since turn start
-/// - total units placed at an IC (land plus adjacent sea, allocated across ICs)
-///   do not exceed that IC's capacity (IPC minus bombing damage)
+/// Unit planning checks, per industrial complex (outer placement key):
+/// - the factory is a land industrial complex with mobilize ability, controlled since turn start
+/// - each destination is the factory territory itself, or an adjacent sea zone
+/// - total units produced by that factory (all destinations) do not exceed its capacity
+///   (IPC minus bombing damage)
 /// - sea-zone aircraft have allied carrier deck space (existing or newly placed)
 /// - every placed stack can be taken from pending unit purchases (exact match, no leftovers)
 /// - domain and ownership rules for each stack
@@ -362,8 +250,8 @@ mod tests {
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
     use crate::test_support::{
-        carrier_for_fighter, empty_combat_move, empty_noncombat_move, fighter_unit, industrial_complex, mobilization, purchase_stack, purchase_stacks,
-        red_land_sea,
+        carrier_for_fighter, destroyer_unit, empty_combat_move, empty_noncombat_move, fighter_unit, industrial_complex, mobilization, mobilization_from,
+        mobilization_on, purchase_stack, purchase_stacks, red_land_sea,
     };
 
     #[test]
@@ -380,10 +268,7 @@ mod tests {
             .play_wire(
                 catalogs,
                 ruleset,
-                &mobilization(BTreeMap::from([(
-                    TerritoryId::new(EASTLAND),
-                    unit_stacks_single(wire_stack_new(BLUE, INFANTRY, 1)),
-                )])),
+                &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(BLUE, INFANTRY, 1))),
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::Mobilization(MobilizationError::PurchaseMismatch));
@@ -402,10 +287,7 @@ mod tests {
             .play_wire(
                 catalogs,
                 ruleset,
-                &mobilization(BTreeMap::from([(
-                    TerritoryId::new(EASTLAND),
-                    unit_stacks_single(wire_stack_new(RED, INFANTRY, 4)),
-                )])),
+                &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 4))),
             )
             .unwrap_err();
         assert_eq!(
@@ -434,10 +316,7 @@ mod tests {
             .play_wire(
                 catalogs,
                 ruleset,
-                &mobilization(BTreeMap::from([(
-                    TerritoryId::new(EASTLAND),
-                    unit_stacks_single(wire_stack_new(RED, INFANTRY, 2)),
-                )])),
+                &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 2))),
             )
             .unwrap_err();
         assert_eq!(
@@ -463,10 +342,11 @@ mod tests {
             .play_wire(
                 catalogs,
                 ruleset,
-                &mobilization(BTreeMap::from([(
+                &mobilization_from(
+                    TerritoryId::new(EASTLAND),
                     TerritoryId::new(NARROW_SEA),
                     unit_stacks_single(wire_stack_new(RED, DESTROYER, 1)),
-                )])),
+                ),
             )
             .unwrap();
 
@@ -494,18 +374,21 @@ mod tests {
             .play_wire(
                 catalogs,
                 ruleset,
-                &mobilization(BTreeMap::from([
-                    (TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 3))),
-                    (TerritoryId::new(NARROW_SEA), unit_stacks_single(wire_stack_new(RED, DESTROYER, 1))),
-                ])),
+                &mobilization(BTreeMap::from([(
+                    TerritoryId::new(EASTLAND),
+                    BTreeMap::from([
+                        (TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 3))),
+                        (TerritoryId::new(NARROW_SEA), unit_stacks_single(wire_stack_new(RED, DESTROYER, 1))),
+                    ]),
+                )])),
             )
             .unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::Mobilization(MobilizationError::ExceedsMobilizeCapacity {
-                territory: TerritoryId::new(NARROW_SEA),
-                count: 1,
-                cap: 0,
+                territory: TerritoryId::new(EASTLAND),
+                count: 4,
+                cap: 3,
             })
         );
     }
@@ -535,10 +418,11 @@ mod tests {
             .play_wire(
                 catalogs,
                 ruleset,
-                &mobilization(BTreeMap::from([(
+                &mobilization_from(
+                    TerritoryId::new(0),
                     TerritoryId::new(1),
                     unit_stacks_single(wire_stack_aircraft(RED, 0u16, 1, 4)),
-                )])),
+                ),
             )
             .unwrap();
 
@@ -565,10 +449,11 @@ mod tests {
             .play_wire(
                 catalogs,
                 ruleset,
-                &mobilization(BTreeMap::from([(
+                &mobilization_from(
+                    TerritoryId::new(0),
                     TerritoryId::new(1),
                     unit_stacks_single(wire_stack_aircraft(RED, 0u16, 1, 4)),
-                )])),
+                ),
             )
             .unwrap_err();
         assert!(matches!(err, NextPhaseError::Mobilization(MobilizationError::NoSeaLanding { .. })));
@@ -599,14 +484,76 @@ mod tests {
             .play_wire(
                 catalogs,
                 ruleset,
-                &mobilization(BTreeMap::from([(
+                &mobilization_from(
+                    TerritoryId::new(HOME_A),
                     TerritoryId::new(1),
                     unit_stacks_from_wire([wire_stack_carrier(RED, 1u16, Vec::new()), wire_stack_aircraft(RED, 0u16, 1, 4)]),
-                )])),
+                ),
             )
             .unwrap();
 
         let cargo = state.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.abilities.cargo.as_ref()).expect("carrier cargo");
         assert!(cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
+    }
+
+    #[test]
+    fn rejects_land_placement_away_from_producing_ic() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 1)).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_noncombat_move()).unwrap();
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &mobilization_from(
+                    TerritoryId::new(EASTLAND),
+                    TerritoryId::new(WESTLAND),
+                    unit_stacks_single(wire_stack_new(RED, INFANTRY, 1)),
+                ),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::Mobilization(MobilizationError::InvalidMobilizeDestination {
+                factory: TerritoryId::new(EASTLAND),
+                destination: TerritoryId::new(WESTLAND),
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_sea_placement_not_adjacent_to_producing_ic() {
+        let loaded = red_land_sea()
+            .name("far-sea-mobilize")
+            .structure(industrial_complex())
+            .structure_at(HOME_A, 0)
+            .sea("Far Sea")
+            .unit(destroyer_unit())
+            .expect_build("far-sea-mobilize ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.play_wire(catalogs, ruleset, &purchase_stack(RED, 0u16, 1)).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_noncombat_move()).unwrap();
+        let far_sea = TerritoryId::new(2);
+        let err = state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &mobilization_from(TerritoryId::new(HOME_A), far_sea, unit_stacks_single(wire_stack_new(RED, 0u16, 1))),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::Mobilization(MobilizationError::InvalidMobilizeDestination {
+                factory: TerritoryId::new(HOME_A),
+                destination: far_sea,
+            })
+        );
     }
 }

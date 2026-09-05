@@ -7,7 +7,7 @@ use axis::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis::domain::loaded::LoadedRuleset;
 use axis::domain::purchases::Purchases;
 use axis::domain::state::GameState;
-use axis::test_support::{combat_move, mobilization, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty};
+use axis::test_support::{combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty};
 use std::collections::BTreeMap;
 
 #[test]
@@ -27,10 +27,7 @@ fn combat_and_decision_actions_resolve() {
         press(Vec::new()),
         retreat(Vec::new(), TerritoryId::new(1)),
         combat_move(Vec::new()),
-        mobilization(BTreeMap::from([(
-            TerritoryId::new(0),
-            unit_stacks_single(wire_stack_new(0u16, UnitId::new(0), 2)),
-        )])),
+        mobilization_on(TerritoryId::new(0), unit_stacks_single(wire_stack_new(0u16, UnitId::new(0), 2))),
     ];
     for wire in cases {
         phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset, &wire).expect("wire resolves");
@@ -41,7 +38,12 @@ fn combat_and_decision_actions_resolve() {
 fn invalid_mobilization_territory_key_is_rejected() {
     let loaded = LoadedRuleset::example_tiny();
     let mut additional_properties = BTreeMap::new();
-    additional_properties.insert("not-a-number".to_string(), Box::new(Vec::new()));
+    additional_properties.insert(
+        "not-a-number".to_string(),
+        openapi_gen::PlacedUnitStacks {
+            additional_properties: BTreeMap::new(),
+        },
+    );
     let wire = openapi_gen::PhaseAction::PhaseActionMobilization(openapi_gen::PhaseActionMobilization {
         placements: openapi_gen::MobilizationActionPlacements { additional_properties },
         structure_placements: openapi_gen::MobilizationActionStructurePlacements {

@@ -139,6 +139,8 @@ components:
       $ref: './schemas/domain/StructureId.yaml'
     StructurePlacement:
       $ref: './schemas/domain/StructurePlacement.yaml'
+    PlacedUnitStacks:
+      $ref: './schemas/domain/PlacedUnitStacks.yaml'
   parameters:
     GameId:
       name: id

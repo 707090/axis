@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use crate::action::BattleKind;
 use crate::domain::api::convert::{
-    phase_action_attacker_press, phase_action_attacker_retreat, phase_action_combat_move, phase_action_mobilization, phase_action_noncombat_move,
-    phase_action_purchase, phase_action_resolve_combat, phase_action_select_aaa_casualties, phase_action_select_attacker_submerge,
+    WireMobilizationPlacements, phase_action_attacker_press, phase_action_attacker_retreat, phase_action_combat_move, phase_action_mobilization,
+    phase_action_noncombat_move, phase_action_purchase, phase_action_resolve_combat, phase_action_select_aaa_casualties, phase_action_select_attacker_submerge,
     phase_action_select_defender_casualties, phase_action_select_defender_submerge, purchases_from_units, unit_stacks_from_wire, unit_stacks_single,
     wire_stack_new,
 };
@@ -90,12 +90,23 @@ pub fn retreat(casualties: openapi_gen::UnitStacks, territory: impl Into<Territo
     phase_action_attacker_retreat(casualties, territory.into())
 }
 
-pub fn mobilization(placements: BTreeMap<TerritoryId, openapi_gen::UnitStacks>) -> openapi_gen::PhaseAction {
+pub fn mobilization(placements: WireMobilizationPlacements) -> openapi_gen::PhaseAction {
     phase_action_mobilization(placements, BTreeMap::new())
 }
 
+/// Place `stacks` on `territory` from the industrial complex in that same territory.
+pub fn mobilization_on(territory: impl Into<TerritoryId>, stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
+    let territory = territory.into();
+    mobilization_from(territory, territory, stacks)
+}
+
+/// Place `stacks` at `destination` produced by the industrial complex in `factory`.
+pub fn mobilization_from(factory: impl Into<TerritoryId>, destination: impl Into<TerritoryId>, stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
+    mobilization(BTreeMap::from([(factory.into(), BTreeMap::from([(destination.into(), stacks)]))]))
+}
+
 pub fn mobilization_with_structures(
-    placements: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+    placements: WireMobilizationPlacements,
     structure_placements: BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
 ) -> openapi_gen::PhaseAction {
     phase_action_mobilization(placements, structure_placements)
