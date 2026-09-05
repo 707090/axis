@@ -19,50 +19,6 @@ import { CombatPanel } from './combat/CombatPanel'
 import { CasualtyPanel } from './combat/CasualtyPanel'
 import './App.css'
 
-const INFANTRY_UNIT_ID = 0
-const RUSSIA_TERRITORY_ID = 135
-
-type DemoAction = {
-  label: string
-  action: PhaseAction
-}
-
-const DEMO_ACTIONS: DemoAction[] = [
-  {
-    label: 'Purchase 2 Infantry',
-    action: {
-      kind: 'Purchase',
-      orders: {
-        units: [{ power: 0, unit: INFANTRY_UNIT_ID, count: 2, abilities: {} }],
-        structures: [],
-        repairs: {},
-      },
-    },
-  },
-  {
-    label: 'Combat Move (empty)',
-    action: { kind: 'CombatMove', moves: [], strategic_bombing_moves: [] },
-  },
-  {
-    label: 'Noncombat Move (empty)',
-    action: { kind: 'NoncombatMove', moves: [] },
-  },
-  {
-    label: 'Mobilize 2 Infantry in Russia',
-    action: {
-      kind: 'Mobilization',
-      placements: {
-        [String(RUSSIA_TERRITORY_ID)]: {
-          [String(RUSSIA_TERRITORY_ID)]: [
-            { power: 0, unit: INFANTRY_UNIT_ID, count: 2, abilities: {} },
-          ],
-        },
-      },
-      structure_placements: {},
-    },
-  },
-]
-
 function App() {
   const [games, setGames] = useState<GameSummary[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -338,25 +294,6 @@ function App() {
         {game ? (
           <BoardTerritoryDetail state={game.state} selectedId={selectedTerritoryId} />
         ) : null}
-
-        <section className="panel">
-          <h2>Demo actions</h2>
-          <p className="muted">
-            Mirrors the Postman demo turn (Purchase → empty moves → Mobilize on Russia).
-          </p>
-          <div className="actions">
-            {DEMO_ACTIONS.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                disabled={busy || !selectedId}
-                onClick={() => void onAction(item.action)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </section>
       </aside>
     </div>
   )
