@@ -31,6 +31,25 @@ export function combatHitsTotal(hits: CombatHits): number {
   )
 }
 
+/** Units available to assign; excess hits beyond this are wasted (overkill). */
+export function eligibleCasualtyCapacity(eligible: EligibleCasualtyStack[]): number {
+  return eligible.reduce((sum, stack) => sum + stack.max, 0)
+}
+
+/** Hits the player must assign: min(reported hits, eligible capacity). */
+export function requiredAssignableCasualties(
+  hitTotal: number,
+  eligible: EligibleCasualtyStack[],
+): number {
+  return Math.min(hitTotal, eligibleCasualtyCapacity(eligible))
+}
+
+export function maxCountsForEligible(
+  eligible: EligibleCasualtyStack[],
+): Record<string, number> {
+  return Object.fromEntries(eligible.map((stack) => [stack.key, stack.max]))
+}
+
 /** Mirrors server `required_casualty_selection`. */
 export function requiredCasualtySelection(
   state: GameState,

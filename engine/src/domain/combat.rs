@@ -145,6 +145,9 @@ pub(crate) fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], attacker: PowerD
 }
 
 /// Validate and confirm defender casualties can be assigned to attacker hits.
+///
+/// Excess hits beyond units that can absorb them are wasted (overkill): the player must still
+/// remove every remaining unit that could take an unassigned hit.
 pub fn validate_defender_casualties<'a>(
     stacks: &[UnitStack<'a>],
     attacker: PowerDef<'a>,
@@ -152,12 +155,8 @@ pub fn validate_defender_casualties<'a>(
     casualties: &[UnitStack<'a>],
 ) -> Result<(), CombatError> {
     let slots = expand_defender_casualties(casualties);
-    if slots.len() as u16 != hits.total() {
-        return Err(CombatError::BadCasualties);
-    }
-
     let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Defender).iter().cloned().collect();
-    let mut eligible = UnitStacks::from_vec(eligible_stacks.clone());
+    let mut eligible = UnitStacks::from_vec(eligible_stacks);
     for stack in casualties {
         if from_power(attacker)(stack) || stack.power.alliance == attacker.alliance {
             return Err(CombatError::BadCasualties);
@@ -165,9 +164,13 @@ pub fn validate_defender_casualties<'a>(
         eligible.take_unit(stack).map_err(|_| CombatError::BadCasualties)?;
     }
 
-    assign_hits_to_defender_slots(hits, &slots)
+    let remaining: Vec<UnitDef<'_>> = eligible.iter().flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize)).collect();
+    assign_hits_allowing_overkill(hits, &slots, &remaining)
 }
 
+/// Validate attacker casualties against defender hits (including AAA / first-strike).
+///
+/// Same overkill rule as [`validate_defender_casualties`].
 pub fn validate_attacker_casualties<'a>(
     stacks: &[UnitStack<'a>],
     attacker: PowerDef<'a>,
@@ -175,17 +178,14 @@ pub fn validate_attacker_casualties<'a>(
     casualties: &[UnitStack<'a>],
 ) -> Result<(), CombatError> {
     let slots = expand_attacker_casualties(casualties);
-    if slots.len() as u16 != hits.total() {
-        return Err(CombatError::BadCasualties);
-    }
-
     let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Attacker).iter().cloned().collect();
-    let mut eligible = UnitStacks::from_vec(eligible_stacks.clone());
+    let mut eligible = UnitStacks::from_vec(eligible_stacks);
     for stack in casualties {
         eligible.take_unit(stack).map_err(|_| CombatError::BadCasualties)?;
     }
 
-    assign_hits_to_attacker_slots(hits, &slots)
+    let remaining: Vec<UnitDef<'_>> = eligible.iter().flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize)).collect();
+    assign_hits_allowing_overkill(hits, &slots, &remaining)
 }
 
 fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
@@ -196,7 +196,7 @@ fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
     }
 }
 
-fn assign_hits_to_defender_slots(hits: &CombatHits, slots: &[UnitDef<'_>]) -> Result<(), CombatError> {
+fn expand_hits_by_priority(hits: &CombatHits) -> Vec<HitConstraint> {
     let mut remaining_hits: Vec<HitConstraint> = Vec::new();
     for (&constraint, &count) in &hits.by_constraint {
         for _ in 0..count {
@@ -204,39 +204,35 @@ fn assign_hits_to_defender_slots(hits: &CombatHits, slots: &[UnitDef<'_>]) -> Re
         }
     }
     remaining_hits.sort_by_key(|&c| constraint_assign_priority(c));
-
-    let mut remaining_slots: Vec<UnitDef<'_>> = slots.to_vec();
-    for constraint in remaining_hits {
-        let idx = remaining_slots.iter().position(|&unit| constraint.can_hit(unit));
-        match idx {
-            Some(i) => {
-                remaining_slots.swap_remove(i);
-            }
-            None => return Err(CombatError::BadCasualties),
-        }
-    }
-    Ok(())
+    remaining_hits
 }
 
-fn assign_hits_to_attacker_slots(hits: &CombatHits, slots: &[UnitDef<'_>]) -> Result<(), CombatError> {
-    let mut remaining_hits: Vec<HitConstraint> = Vec::new();
-    for (&constraint, &count) in &hits.by_constraint {
-        for _ in 0..count {
-            remaining_hits.push(constraint);
-        }
-    }
-    remaining_hits.sort_by_key(|&c| constraint_assign_priority(c));
-
+/// Assign hits to casualty slots. Leftover hits are allowed only when no remaining eligible unit
+/// could absorb them. Every casualty slot must receive a hit.
+fn assign_hits_allowing_overkill(hits: &CombatHits, slots: &[UnitDef<'_>], remaining_eligible: &[UnitDef<'_>]) -> Result<(), CombatError> {
     let mut remaining_slots: Vec<UnitDef<'_>> = slots.to_vec();
-    for constraint in remaining_hits {
+    let mut unassigned_hits: Vec<HitConstraint> = Vec::new();
+
+    for constraint in expand_hits_by_priority(hits) {
         let idx = remaining_slots.iter().position(|&unit| constraint.can_hit(unit));
         match idx {
             Some(i) => {
                 remaining_slots.swap_remove(i);
             }
-            None => return Err(CombatError::BadCasualties),
+            None => unassigned_hits.push(constraint),
         }
     }
+
+    if !remaining_slots.is_empty() {
+        return Err(CombatError::BadCasualties);
+    }
+
+    for constraint in unassigned_hits {
+        if remaining_eligible.iter().any(|&unit| constraint.can_hit(unit)) {
+            return Err(CombatError::BadCasualties);
+        }
+    }
+
     Ok(())
 }
 
@@ -437,5 +433,72 @@ mod tests {
 
         let err = validate_attacker(&stacks, attacker, &hits_any(1), &casualties).unwrap_err();
         assert_eq!(err, CombatError::TransportBeforeWarship);
+    }
+
+    #[test]
+    fn accepts_overkill_when_all_eligible_units_are_taken() {
+        let loaded = sea_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let stacks = mixed_sea_stacks(&loaded, 1, 0, 1, 0);
+        let attacker = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let destroyer = loaded.catalogs.unit_at(UnitId::new(DESTROYER));
+        let casualties = vec![UnitStack::new(blue, destroyer, 1)];
+
+        validate_defender(&stacks, attacker, &hits_any(3), &casualties).unwrap();
+    }
+
+    #[test]
+    fn rejects_under_assignment_while_hittable_units_remain() {
+        let loaded = sea_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let stacks = mixed_sea_stacks(&loaded, 1, 0, 2, 0);
+        let attacker = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let destroyer = loaded.catalogs.unit_at(UnitId::new(DESTROYER));
+        let casualties = vec![UnitStack::new(blue, destroyer, 1)];
+
+        let err = validate_defender(&stacks, attacker, &hits_any(3), &casualties).unwrap_err();
+        assert_eq!(err, CombatError::BadCasualties);
+    }
+
+    #[test]
+    fn accepts_empty_casualties_when_no_eligible_units_remain() {
+        let loaded = sea_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let stacks = mixed_sea_stacks(&loaded, 1, 0, 0, 0);
+        let attacker = catalogs.power_at(PowerId::new(RED));
+
+        validate_defender(&stacks, attacker, &hits_any(2), &[]).unwrap();
+    }
+
+    #[test]
+    fn air_hits_do_not_force_land_casualties() {
+        let loaded = LoadedRuleset::from_parts(
+            "air",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![
+                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
+                Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::NonSubmersible, []),
+            ],
+            vec![Territory::land("Territory", 2, BLUE)],
+            vec![],
+            Vec::<(u16, u16)>::new(),
+            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("air ruleset");
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let infantry = catalogs.unit_at(UnitId::new(0));
+        let fighter = catalogs.unit_at(UnitId::new(1));
+        let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, infantry, 2)];
+        let mut hits = CombatHits::default();
+        add_hits(&mut hits, HitConstraint::Air, 3);
+        let casualties = vec![UnitStack::new(red, fighter, 1)];
+
+        validate_attacker(&stacks, red, &hits, &casualties).unwrap();
     }
 }

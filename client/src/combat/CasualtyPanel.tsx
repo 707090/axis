@@ -7,6 +7,8 @@ import {
   buildCasualtyStacks,
   casualtyPhaseLabel,
   eligibleCasualtyStacks,
+  maxCountsForEligible,
+  requiredAssignableCasualties,
   requiredCasualtySelection,
 } from './casualties'
 import './CasualtyPanel.css'
@@ -34,14 +36,35 @@ export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
   }, [selection?.side, state.phase, state.current_power, battleTerritoryId, battleStacks])
 
   const eligibleKeys = eligible.map((stack) => stack.key).join('|')
+  const hitTotal = selection?.total ?? 0
+  const assignTotal = requiredAssignableCasualties(hitTotal, eligible)
+  const overkill = hitTotal > assignTotal
+  const mustTakeAll = overkill && assignTotal > 0
 
-  const [counts, setCounts] = useState<Record<string, number>>(() =>
-    emptyCounts(eligible.map((stack) => stack.key)),
-  )
+  const [counts, setCounts] = useState<Record<string, number>>(() => {
+    if (mustTakeAll) return maxCountsForEligible(eligible)
+    if (assignTotal === 0) return {}
+    return emptyCounts(eligible.map((stack) => stack.key))
+  })
 
   useEffect(() => {
+    if (mustTakeAll) {
+      setCounts(maxCountsForEligible(eligible))
+      return
+    }
+    if (assignTotal === 0) {
+      setCounts({})
+      return
+    }
     setCounts(emptyCounts(eligibleKeys.split('|').filter(Boolean)))
-  }, [state.phase, battleTerritoryId, state.active_battle?.round, eligibleKeys])
+  }, [
+    state.phase,
+    battleTerritoryId,
+    state.active_battle?.round,
+    eligibleKeys,
+    mustTakeAll,
+    assignTotal,
+  ])
 
   const selectedTotal = useMemo(() => {
     return Object.values(counts).reduce((sum, count) => sum + count, 0)
@@ -51,11 +74,11 @@ export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
     return null
   }
 
-  const requiredTotal = selection.total
-  const remaining = requiredTotal - selectedTotal
-  const canSubmit = selectedTotal === requiredTotal
+  const remaining = assignTotal - selectedTotal
+  const canSubmit = selectedTotal === assignTotal
   const battleTerritory = describeTerritory(state.active_battle.territory).name
   const sideLabel = selection.side === 'Attacker' ? 'attacker' : 'defender'
+  const wastedHits = hitTotal - assignTotal
 
   const rows = eligible.map((stack) => ({
     id: stack.key,
@@ -66,6 +89,7 @@ export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
   }))
 
   function adjustCount(id: string, delta: number) {
+    if (mustTakeAll) return
     setCounts((prev) => {
       const stack = eligible.find((entry) => entry.key === id)
       if (!stack) return prev
@@ -75,7 +99,7 @@ export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
       if (nextCount === current) return prev
 
       const currentTotal = Object.values(prev).reduce((sum, count) => sum + count, 0)
-      if (delta > 0 && currentTotal >= requiredTotal) {
+      if (delta > 0 && currentTotal >= assignTotal) {
         return prev
       }
 
@@ -101,24 +125,43 @@ export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
       </div>
 
       <p className="casualty-context">
-        Assign <strong>{requiredTotal}</strong> {requiredTotal === 1 ? 'hit' : 'hits'} to{' '}
-        {sideLabel} units in <strong>{battleTerritory}</strong>.
+        {assignTotal === 0 && hitTotal > 0 ? (
+          <>
+            No eligible {sideLabel} units remain in <strong>{battleTerritory}</strong> to take{' '}
+            {hitTotal === 1 ? 'the hit' : `${hitTotal} hits`}; excess hits are wasted.
+          </>
+        ) : overkill ? (
+          <>
+            Assign all <strong>{assignTotal}</strong> remaining {sideLabel}{' '}
+            {assignTotal === 1 ? 'unit' : 'units'} in <strong>{battleTerritory}</strong> (
+            {wastedHits} excess {wastedHits === 1 ? 'hit' : 'hits'} wasted).
+          </>
+        ) : (
+          <>
+            Assign <strong>{assignTotal}</strong> {assignTotal === 1 ? 'hit' : 'hits'} to{' '}
+            {sideLabel} units in <strong>{battleTerritory}</strong>.
+          </>
+        )}
       </p>
 
-      {requiredTotal === 0 ? (
-        <p className="muted">No casualties to assign.</p>
-      ) : eligible.length === 0 ? (
-        <p className="muted">No eligible units remain in this battle.</p>
+      {assignTotal === 0 ? (
+        <p className="muted">
+          {hitTotal === 0 ? 'No casualties to assign.' : 'Nothing left to remove.'}
+        </p>
       ) : (
         <UnitCountStepperList
-          rows={rows.map((row) => ({
-            ...row,
-            max: Math.min(
-              row.max,
-              row.count + Math.max(0, remaining),
-            ),
-          }))}
-          busy={busy}
+          rows={
+            mustTakeAll
+              ? rows
+              : rows.map((row) => ({
+                  ...row,
+                  max: Math.min(
+                    row.max,
+                    row.count + Math.max(0, remaining),
+                  ),
+                }))
+          }
+          busy={busy || mustTakeAll}
           onAdjust={adjustCount}
         />
       )}
@@ -127,10 +170,19 @@ export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
         <div>
           <dt>Assigned</dt>
           <dd>
-            {selectedTotal} / {requiredTotal}
+            {selectedTotal} / {assignTotal}
           </dd>
         </div>
-        {requiredTotal > 0 ? (
+        {hitTotal > 0 ? (
+          <div>
+            <dt>Hits</dt>
+            <dd>
+              {hitTotal}
+              {wastedHits > 0 ? ` (${wastedHits} wasted)` : ''}
+            </dd>
+          </div>
+        ) : null}
+        {assignTotal > 0 && !mustTakeAll ? (
           <div>
             <dt>Remaining</dt>
             <dd>{remaining}</dd>
@@ -144,7 +196,7 @@ export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
         disabled={busy || !canSubmit}
         onClick={() => void onConfirm()}
       >
-        {requiredTotal === 0 ? 'Continue' : 'Confirm casualties'}
+        {assignTotal === 0 ? 'Continue' : 'Confirm casualties'}
       </button>
     </section>
   )
