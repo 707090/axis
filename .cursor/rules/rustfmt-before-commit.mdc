@@ -16,18 +16,19 @@ Before presenting diffs for a commit (or when the user asks to commit), run rust
 
 ## Command
 
-From the repo root (Cargo workspace):
+From the repo root (Cargo workspace), so the root [`rustfmt.toml`](rustfmt.toml) applies:
 
 ```bash
 cargo fmt --all
 ```
 
-If only specific files changed, you may format just those files:
+If only specific files changed, you may format just those files from the repo root:
 
 ```bash
 rustfmt engine/src/path/to/file.rs
 ```
 
+Do not rely on per-crate `rustfmt.toml` files; formatting config lives at the workspace root.
 ## Workflow
 
 1. Finish Rust code changes

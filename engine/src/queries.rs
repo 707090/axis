@@ -1,7 +1,7 @@
 //! Client-facing query helpers over OpenAPI JSON (used by the WASM ABI).
 
 use crate::action::BattleKind;
-use crate::domain::api::convert::{game_state_from_openapi, ConvertError};
+use crate::domain::api::convert::{ConvertError, game_state_from_openapi};
 use crate::domain::api::openapi_gen;
 use crate::domain::loaded::{LoadedRuleset, RulesetLoadError};
 
