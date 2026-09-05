@@ -75,7 +75,7 @@ fn hit_constraint_to_openapi(constraint: HitConstraint) -> openapi_gen::HitConst
     constraint
 }
 
-fn combat_hits_to_openapi(hits: &CombatHits) -> openapi_gen::CombatHits {
+pub(crate) fn combat_hits_to_openapi(hits: &CombatHits) -> openapi_gen::CombatHits {
     let mut additional_properties = BTreeMap::new();
     for (constraint, count) in &hits.by_constraint {
         additional_properties.insert(hit_constraint_to_openapi(*constraint).as_str().to_string(), *count);

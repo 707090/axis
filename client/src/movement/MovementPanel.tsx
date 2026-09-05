@@ -10,9 +10,9 @@ import {
   adjacentTerritories,
   describeTerritory,
   formatStack,
-  isTerritoryHostile,
   unitName,
 } from '../board/catalog'
+import { isTerritoryHostile } from '../engine'
 import './MovementPanel.css'
 
 type MovementPanelProps = {

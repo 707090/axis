@@ -1,0 +1,10 @@
+# WASM query ABI (not on GameState wire); keep codegen for JSON casualty_selection.
+type: object
+required: [eligible]
+properties:
+  required:
+    oneOf:
+      - type: 'null'
+      - $ref: './RequiredCasualtySelection.yaml'
+  eligible:
+    $ref: './UnitStacks.yaml'

@@ -1,4 +1,4 @@
-import type { GameState, PowerId, TerritoryId, UnitId, UnitStackIds } from '../api/types'
+import type { PowerId, TerritoryId, UnitId, UnitStackIds } from '../api/types'
 import type { RulesetFile, Territory } from './types'
 import { territoryIpc, territoryKind, territoryName } from './types'
 import rulesetJson from '../data/aa_1942.json'
@@ -51,31 +51,6 @@ export function adjacentTerritories(id: TerritoryId): TerritoryId[] {
 
 export function powerAlliance(id: PowerId): number {
   return ruleset.catalogs.powers[id]?.alliance ?? -1
-}
-
-function unitIsPassive(unitId: UnitId): boolean {
-  const abilities = ruleset.catalogs.units[unitId]?.abilities ?? []
-  return abilities.some((ability) => ability === 'Passive')
-}
-
-/** Mirrors server `is_territory_hostile` for combat-move destination filtering. */
-export function isTerritoryHostile(
-  state: GameState,
-  territoryId: TerritoryId,
-  toPower: PowerId,
-): boolean {
-  const { kind } = describeTerritory(territoryId)
-  if (kind === 'Land') {
-    const owner = state.control[territoryId]
-    if (owner === undefined) return false
-    return powerAlliance(owner) !== powerAlliance(toPower)
-  }
-
-  const alliance = powerAlliance(toPower)
-  const stacks = state.stacks[String(territoryId)] ?? []
-  return stacks.some(
-    (stack) => powerAlliance(stack.power) !== alliance && !unitIsPassive(stack.unit),
-  )
 }
 
 export function getTerritory(id: TerritoryId): Territory | undefined {

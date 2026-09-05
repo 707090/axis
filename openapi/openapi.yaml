@@ -141,9 +141,17 @@ components:
       $ref: './schemas/domain/StructurePlacement.yaml'
     PlacedUnitStacks:
       $ref: './schemas/domain/PlacedUnitStacks.yaml'
-    # WASM query ABI (not on GameState wire); keep codegen for JSON pending_battles.
+    # WASM query ABI (not on GameState wire); keep codegen for JSON pending_battles / mobilization_sites / casualty_selection.
     PendingBattle:
       $ref: './schemas/domain/PendingBattle.yaml'
+    MobilizationSite:
+      $ref: './schemas/domain/MobilizationSite.yaml'
+    BattleSide:
+      $ref: './schemas/domain/BattleSide.yaml'
+    RequiredCasualtySelection:
+      $ref: './schemas/domain/RequiredCasualtySelection.yaml'
+    CasualtySelection:
+      $ref: './schemas/domain/CasualtySelection.yaml'
   parameters:
     GameId:
       name: id

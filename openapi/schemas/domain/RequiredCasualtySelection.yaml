@@ -1,0 +1,11 @@
+# WASM query ABI (not on GameState wire); keep codegen for JSON casualty_selection.
+type: object
+required: [side, hits, total]
+properties:
+  side:
+    $ref: './BattleSide.yaml'
+  hits:
+    $ref: './CombatHits.yaml'
+  total:
+    type: integer
+    format: uint16

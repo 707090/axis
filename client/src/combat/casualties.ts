@@ -3,19 +3,15 @@ import type {
   GameState,
   PhaseAction,
   PowerId,
+  RequiredCasualtySelection,
   TurnPhase,
   UnitStack,
   UnitStacks,
 } from '../api/types'
-import { powerAlliance, ruleset, unitName } from '../board/catalog'
+import { unitName } from '../board/catalog'
+import { casualtySelection } from '../engine'
 
-export type CasualtySide = 'Attacker' | 'Defender'
-
-export type RequiredCasualtySelection = {
-  side: CasualtySide
-  hits: CombatHits
-  total: number
-}
+export type CasualtySide = RequiredCasualtySelection['side']
 
 export type EligibleCasualtyStack = {
   key: string
@@ -50,32 +46,11 @@ export function maxCountsForEligible(
   return Object.fromEntries(eligible.map((stack) => [stack.key, stack.max]))
 }
 
-/** Mirrors server `required_casualty_selection`. */
+/** Engine-derived required casualty selection for the current phase. */
 export function requiredCasualtySelection(
   state: GameState,
 ): RequiredCasualtySelection | null {
-  const battle = state.active_battle
-  if (!battle) return null
-
-  switch (state.phase) {
-    case 'CombatAaaCasualties':
-      return selection('Attacker', battle.defender_hits)
-    case 'CombatDefenderFirstStrikeCasualties':
-      return selection('Defender', battle.attacker_hits)
-    case 'CombatAttackerFirstStrikeCasualties':
-      return selection('Attacker', battle.defender_hits)
-    case 'CombatDefenderCasualties':
-      return selection('Defender', battle.attacker_hits)
-    case 'CombatAttackerDecision':
-      if (combatHitsTotal(battle.defender_hits) === 0) return null
-      return selection('Attacker', battle.defender_hits)
-    default:
-      return null
-  }
-}
-
-function selection(side: CasualtySide, hits: CombatHits): RequiredCasualtySelection {
-  return { side, hits, total: combatHitsTotal(hits) }
+  return casualtySelection(state).required ?? null
 }
 
 export function casualtyPhaseLabel(phase: TurnPhase): string {
@@ -95,40 +70,13 @@ export function casualtyPhaseLabel(phase: TurnPhase): string {
   }
 }
 
-function stackOnSide(
-  stack: UnitStack,
-  attacker: PowerId,
-  side: CasualtySide,
-): boolean {
-  const attackerAlliance = powerAlliance(attacker)
-  const stackAlliance = powerAlliance(stack.power)
-  if (side === 'Attacker') {
-    return stack.power === attacker
-  }
-  return stackAlliance !== attackerAlliance
-}
-
-function unitDomain(unitId: UnitStack['unit']): string {
-  return ruleset.catalogs.units[unitId]?.domain ?? 'Land'
-}
-
-/** Eligible stacks in the battle territory for the side taking casualties. */
-export function eligibleCasualtyStacks(
-  state: GameState,
-  side: CasualtySide,
-): EligibleCasualtyStack[] {
-  const battle = state.active_battle
-  if (!battle) return []
-
-  const territoryStacks = state.stacks[String(battle.territory)] ?? []
-  const attacker = state.current_power
-  const airOnly = state.phase === 'CombatAaaCasualties'
+/** Eligible stacks for the current required casualty selection (engine query). */
+export function eligibleCasualtyStacks(state: GameState): EligibleCasualtyStack[] {
+  const selection = casualtySelection(state)
+  if (!selection.required) return []
 
   const totals = new Map<string, EligibleCasualtyStack>()
-  for (const stack of territoryStacks) {
-    if (!stackOnSide(stack, attacker, side)) continue
-    if (airOnly && unitDomain(stack.unit) !== 'Air') continue
-
+  for (const stack of selection.eligible) {
     const key = `${stack.power}:${stack.unit}`
     const existing = totals.get(key)
     if (existing) {

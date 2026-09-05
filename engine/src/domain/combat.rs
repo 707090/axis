@@ -140,8 +140,50 @@ fn expand_attacker_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<UnitDef<'
     casualties.iter().flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize)).collect()
 }
 
-pub(crate) fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide) -> UnitStacks<'a> {
+pub fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide) -> UnitStacks<'a> {
     UnitStacks::from_vec(side.stacks_for_side(stacks, attacker).cloned().collect())
+}
+
+/// Side and hit bucket the active power must assign in the current casualty phase.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RequiredCasualtySelection {
+    pub side: BattleSide,
+    pub hits: CombatHits,
+}
+
+/// Phase-driven required casualty assignment for the UI / WASM query ABI.
+pub fn required_casualty_selection(state: &crate::domain::state::GameState<'_>) -> Option<RequiredCasualtySelection> {
+    use crate::action::TurnPhase;
+
+    let battle = state.active_battle.as_ref()?;
+    let (side, hits) = match state.phase {
+        TurnPhase::CombatAaaCasualties => (BattleSide::Attacker, &battle.defender_hits),
+        TurnPhase::CombatDefenderFirstStrikeCasualties => (BattleSide::Defender, &battle.attacker_hits),
+        TurnPhase::CombatAttackerFirstStrikeCasualties => (BattleSide::Attacker, &battle.defender_hits),
+        TurnPhase::CombatDefenderCasualties => (BattleSide::Defender, &battle.attacker_hits),
+        TurnPhase::CombatAttackerDecision => {
+            if battle.defender_hits.is_empty() {
+                return None;
+            }
+            (BattleSide::Attacker, &battle.defender_hits)
+        }
+        _ => return None,
+    };
+    Some(RequiredCasualtySelection { side, hits: hits.clone() })
+}
+
+/// Eligible stacks for the current required casualty selection (empty when none required).
+///
+/// Filters to units that can absorb at least one hit in the required bucket (e.g. air for AAA).
+pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'a>) -> UnitStacks<'a> {
+    let Some(required) = required_casualty_selection(state) else {
+        return UnitStacks::new();
+    };
+    let Some(stacks) = state.active_battle_stacks() else {
+        return UnitStacks::new();
+    };
+    let eligible = eligible_casualties(stacks, state.current_power(), required.side);
+    UnitStacks::from_vec(eligible.iter().filter(|stack| required.hits.by_constraint.keys().any(|constraint| constraint.can_hit(stack.unit))).cloned().collect())
 }
 
 /// Validate and confirm defender casualties can be assigned to attacker hits.

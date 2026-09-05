@@ -23,6 +23,11 @@ pub fn check_battle_order(pending: &[PendingBattle], chosen: &PendingBattle) -> 
     Ok(())
 }
 
+/// Pending battles that may be resolved now (same membership set action validation uses).
+pub fn resolvable_battles(pending: &[PendingBattle]) -> Vec<PendingBattle> {
+    pending.iter().copied().filter(|battle| check_battle_order(pending, battle).is_ok()).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -70,6 +75,19 @@ mod tests {
     fn regular_allowed_when_no_sbr_or_amphibious_pending() {
         let pending = vec![PendingBattle::new(1u16, BattleKind::Regular)];
         assert!(check_battle_order(&pending, &pending[0]).is_ok());
+    }
+
+    #[test]
+    fn resolvable_battles_filters_by_order() {
+        let pending = vec![
+            PendingBattle::new(0u16, BattleKind::StrategicBombing),
+            PendingBattle::new(1u16, BattleKind::Amphibious),
+            PendingBattle::new(2u16, BattleKind::Regular),
+        ];
+        assert_eq!(resolvable_battles(&pending), vec![PendingBattle::new(0u16, BattleKind::StrategicBombing)]);
+
+        let pending = vec![PendingBattle::new(1u16, BattleKind::Amphibious), PendingBattle::new(2u16, BattleKind::Regular)];
+        assert_eq!(resolvable_battles(&pending), vec![PendingBattle::new(1u16, BattleKind::Amphibious)]);
     }
 
     #[test]

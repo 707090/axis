@@ -3,7 +3,10 @@
 use wasm_bindgen::prelude::*;
 
 use crate::domain::loaded::LoadedRuleset;
-use crate::queries::{load_ruleset_json, pending_battles_json};
+use crate::queries::{
+    casualty_selection_json, is_territory_attackable_json, is_territory_friendly_json, is_territory_hostile_json, load_ruleset_json, mobilization_sites_json,
+    pending_battles_json, resolvable_battles_json,
+};
 
 fn to_js_err(err: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&err.to_string())
@@ -31,5 +34,50 @@ impl WasmQueries {
     pub fn pending_battles(&self, state_json: &str) -> Result<String, JsValue> {
         let battles = pending_battles_json(&self.loaded, state_json).map_err(to_js_err)?;
         serde_json::to_string(&battles).map_err(to_js_err)
+    }
+
+    /// Pending battles that may be resolved now (battle-order filtered).
+    ///
+    /// Returns a JSON array of OpenAPI `PendingBattle` objects.
+    #[wasm_bindgen]
+    pub fn resolvable_battles(&self, state_json: &str) -> Result<String, JsValue> {
+        let battles = resolvable_battles_json(&self.loaded, state_json).map_err(to_js_err)?;
+        serde_json::to_string(&battles).map_err(to_js_err)
+    }
+
+    /// Eligible mobilization sites for an OpenAPI `GameState` JSON string.
+    ///
+    /// Returns a JSON array of OpenAPI `MobilizationSite` objects.
+    #[wasm_bindgen]
+    pub fn mobilization_sites(&self, state_json: &str) -> Result<String, JsValue> {
+        let sites = mobilization_sites_json(&self.loaded, state_json).map_err(to_js_err)?;
+        serde_json::to_string(&sites).map_err(to_js_err)
+    }
+
+    /// Whether `territory` is hostile to `power` for the given wire `GameState` JSON.
+    #[wasm_bindgen]
+    pub fn is_territory_hostile(&self, state_json: &str, territory: u16, power: u16) -> Result<bool, JsValue> {
+        is_territory_hostile_json(&self.loaded, state_json, territory, power).map_err(to_js_err)
+    }
+
+    /// Whether `territory` is friendly to `power` for the given wire `GameState` JSON.
+    #[wasm_bindgen]
+    pub fn is_territory_friendly(&self, state_json: &str, territory: u16, power: u16) -> Result<bool, JsValue> {
+        is_territory_friendly_json(&self.loaded, state_json, territory, power).map_err(to_js_err)
+    }
+
+    /// Whether `territory` is attackable by `power` for the given wire `GameState` JSON.
+    #[wasm_bindgen]
+    pub fn is_territory_attackable(&self, state_json: &str, territory: u16, power: u16) -> Result<bool, JsValue> {
+        is_territory_attackable_json(&self.loaded, state_json, territory, power).map_err(to_js_err)
+    }
+
+    /// Required casualty assignment plus eligible stacks for the current phase.
+    ///
+    /// Returns a JSON OpenAPI `CasualtySelection` object.
+    #[wasm_bindgen]
+    pub fn casualty_selection(&self, state_json: &str) -> Result<String, JsValue> {
+        let selection = casualty_selection_json(&self.loaded, state_json).map_err(to_js_err)?;
+        serde_json::to_string(&selection).map_err(to_js_err)
     }
 }

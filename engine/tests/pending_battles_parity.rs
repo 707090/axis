@@ -27,6 +27,11 @@ fn assert_pending_battles_parity(catalogs: &Catalogs, ruleset: &Ruleset, state: 
         live,
         "reconstructed state must recompute the same pending_battles"
     );
+    assert_eq!(
+        axis_engine::action::resolvable_battles(&restored.pending_battles(&ruleset.board)),
+        axis_engine::action::resolvable_battles(&live),
+        "reconstructed state must recompute the same resolvable_battles"
+    );
 }
 
 #[test]

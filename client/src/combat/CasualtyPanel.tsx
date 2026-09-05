@@ -32,8 +32,8 @@ export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
 
   const eligible = useMemo(() => {
     if (!selection) return []
-    return eligibleCasualtyStacks(state, selection.side)
-  }, [selection?.side, state.phase, state.current_power, battleTerritoryId, battleStacks])
+    return eligibleCasualtyStacks(state)
+  }, [selection?.side, state.phase, state.current_power, battleTerritoryId, battleStacks, state.active_battle])
 
   const eligibleKeys = eligible.map((stack) => stack.key).join('|')
   const hitTotal = selection?.total ?? 0

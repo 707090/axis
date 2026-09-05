@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId } from '../api/types'
 import { describeTerritory } from '../board/catalog'
-import { pendingBattles } from '../engine'
+import { pendingBattles, resolvableBattles } from '../engine'
 import './CombatPanel.css'
 
 type CombatPanelProps = {
@@ -26,19 +26,6 @@ function battleKey(battle: PendingBattle): string {
   return `${battle.territory}:${battle.kind}`
 }
 
-/** Mirrors server battle order: SBR first, then amphibious, then regular. */
-function canResolveBattle(pending: PendingBattle[], battle: PendingBattle): boolean {
-  const sbrPending = pending.some((b) => b.kind === 'StrategicBombing')
-  if (sbrPending) {
-    return battle.kind === 'StrategicBombing'
-  }
-  const amphibiousPending = pending.some((b) => b.kind === 'Amphibious')
-  if (amphibiousPending) {
-    return battle.kind === 'Amphibious'
-  }
-  return true
-}
-
 function resolveCombatAction(battle: PendingBattle): PhaseAction {
   return {
     kind: 'ResolveCombat',
@@ -49,6 +36,12 @@ function resolveCombatAction(battle: PendingBattle): PhaseAction {
   }
 }
 
+function isResolvable(resolvable: PendingBattle[], battle: PendingBattle): boolean {
+  return resolvable.some(
+    (entry) => entry.territory === battle.territory && entry.kind === battle.kind,
+  )
+}
+
 export function CombatPanel({
   state,
   selectedTerritoryId,
@@ -57,23 +50,24 @@ export function CombatPanel({
 }: CombatPanelProps) {
   const inCombatSelect = state.phase === 'CombatSelectBattle'
   const pending = useMemo(() => pendingBattles(state), [state])
+  const resolvable = useMemo(() => resolvableBattles(state), [state])
 
   const selectedBattles = useMemo(() => {
     if (selectedTerritoryId === null) return []
     return pending.filter((battle) => battle.territory === selectedTerritoryId)
   }, [pending, selectedTerritoryId])
 
-  const resolvableSelected = useMemo(
-    () => selectedBattles.filter((battle) => canResolveBattle(pending, battle)),
-    [pending, selectedBattles],
-  )
+  const resolvableSelected = useMemo(() => {
+    if (selectedTerritoryId === null) return []
+    return resolvable.filter((battle) => battle.territory === selectedTerritoryId)
+  }, [resolvable, selectedTerritoryId])
 
   if (!inCombatSelect) {
     return null
   }
 
   async function beginBattle(battle: PendingBattle) {
-    if (!canResolveBattle(pending, battle)) return
+    if (!isResolvable(resolvable, battle)) return
     await onResolveCombat(resolveCombatAction(battle))
   }
 
@@ -123,7 +117,7 @@ export function CombatPanel({
 
           <ul className="combat-list">
             {pending.map((battle) => {
-              const selectable = canResolveBattle(pending, battle)
+              const selectable = isResolvable(resolvable, battle)
               const isSelected = battle.territory === selectedTerritoryId
               return (
                 <li key={battleKey(battle)} className="combat-row">

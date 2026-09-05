@@ -7,8 +7,8 @@ import {
   assignedForUnit,
   buildMobilizationPlacements,
   mobilizationIsComplete,
-  mobilizeTerritories,
-  mobilizeTerritoriesSignature,
+  mobilizationTerritories,
+  mobilizationTerritoriesSignature,
   pendingPurchaseUnits,
   pendingUnitsSignature,
   placementKey,
@@ -22,7 +22,7 @@ type MobilizationPanelProps = {
 }
 
 function emptyPlacementCounts(
-  territories: ReturnType<typeof mobilizeTerritories>,
+  territories: ReturnType<typeof mobilizationTerritories>,
   pending: ReturnType<typeof pendingPurchaseUnits>,
 ): Record<string, number> {
   const counts: Record<string, number> = {}
@@ -37,11 +37,11 @@ function emptyPlacementCounts(
 export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanelProps) {
   const inMobilizationPhase = state.phase === 'Mobilization'
   const pendingSignature = pendingUnitsSignature(state)
-  const territorySignature = mobilizeTerritoriesSignature(state)
+  const territorySignature = mobilizationTerritoriesSignature(state)
   const placementSignature = `${pendingSignature}::${territorySignature}`
 
   const territories = useMemo(
-    () => mobilizeTerritories(state),
+    () => mobilizationTerritories(state),
     [state.current_power, state.structures, state.control, territorySignature],
   )
   const pending = useMemo(
