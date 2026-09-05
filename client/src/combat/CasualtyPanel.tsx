@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { GameState, PhaseAction } from '../api/types'
 import { describeTerritory, powerName, unitName } from '../board/catalog'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
@@ -26,14 +26,8 @@ function emptyCounts(keys: string[]): Record<string, number> {
 export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
   const selection = requiredCasualtySelection(state)
   const battleTerritoryId = state.active_battle?.territory
-  const battleStacks = battleTerritoryId
-    ? (state.stacks[String(battleTerritoryId)] ?? [])
-    : []
 
-  const eligible = useMemo(() => {
-    if (!selection) return []
-    return eligibleCasualtyStacks(state)
-  }, [selection?.side, state.phase, state.current_power, battleTerritoryId, battleStacks, state.active_battle])
+  const eligible = selection ? eligibleCasualtyStacks(state) : []
 
   const eligibleKeys = eligible.map((stack) => stack.key).join('|')
   const hitTotal = selection?.total ?? 0
@@ -66,9 +60,7 @@ export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
     assignTotal,
   ])
 
-  const selectedTotal = useMemo(() => {
-    return Object.values(counts).reduce((sum, count) => sum + count, 0)
-  }, [counts])
+  const selectedTotal = Object.values(counts).reduce((sum, count) => sum + count, 0)
 
   if (!selection || !state.active_battle) {
     return null

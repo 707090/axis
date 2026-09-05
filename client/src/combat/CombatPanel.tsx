@@ -52,15 +52,15 @@ export function CombatPanel({
   const pending = useMemo(() => pendingBattles(state), [state])
   const resolvable = useMemo(() => resolvableBattles(state), [state])
 
-  const selectedBattles = useMemo(() => {
-    if (selectedTerritoryId === null) return []
-    return pending.filter((battle) => battle.territory === selectedTerritoryId)
-  }, [pending, selectedTerritoryId])
+  const selectedBattles =
+    selectedTerritoryId === null
+      ? []
+      : pending.filter((battle) => battle.territory === selectedTerritoryId)
 
-  const resolvableSelected = useMemo(() => {
-    if (selectedTerritoryId === null) return []
-    return resolvable.filter((battle) => battle.territory === selectedTerritoryId)
-  }, [resolvable, selectedTerritoryId])
+  const resolvableSelected =
+    selectedTerritoryId === null
+      ? []
+      : resolvable.filter((battle) => battle.territory === selectedTerritoryId)
 
   if (!inCombatSelect) {
     return null

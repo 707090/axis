@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type {
   GameState,
   PhaseAction,
@@ -78,12 +78,12 @@ export function MovementPanel({
     setQueue({})
   }, [phase, currentPower])
 
-  const queuedMoves = useMemo(() => Object.values(queue), [queue])
+  const queuedMoves = Object.values(queue)
 
   const selectedTerritory =
     selectedTerritoryId === null ? null : describeTerritory(selectedTerritoryId)
 
-  const neighbors = useMemo(() => {
+  const neighbors = (() => {
     if (selectedTerritoryId === null) return []
     const sourceKind = describeTerritory(selectedTerritoryId).kind
     const adjacent = adjacentTerritories(selectedTerritoryId).filter(
@@ -93,14 +93,14 @@ export function MovementPanel({
     return adjacent.filter((territoryId) =>
       isTerritoryHostile(state, territoryId, currentPower),
     )
-  }, [selectedTerritoryId, phase, state, currentPower])
+  })()
 
-  const movableStacks = useMemo(() => {
-    if (selectedTerritoryId === null) return []
-    return stacksAt(state, selectedTerritoryId)
-      .map((stack, stackIndex) => ({ stack, stackIndex }))
-      .filter(({ stack }) => stack.power === currentPower)
-  }, [state, selectedTerritoryId, currentPower])
+  const movableStacks =
+    selectedTerritoryId === null
+      ? []
+      : stacksAt(state, selectedTerritoryId)
+          .map((stack, stackIndex) => ({ stack, stackIndex }))
+          .filter(({ stack }) => stack.power === currentPower)
 
   function setDestination(
     origin: TerritoryId,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { GameState, PhaseAction, UnitId } from '../api/types'
 import { powerName, ruleset, unitCost } from '../board/catalog'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
@@ -26,9 +26,7 @@ export function PurchasePanel({ state, busy, onPurchase }: PurchasePanelProps) {
     setCounts(emptyCounts())
   }, [currentPower, inPurchasePhase])
 
-  const totalCost = useMemo(() => {
-    return counts.reduce((sum, count, unitId) => sum + count * unitCost(unitId), 0)
-  }, [counts])
+  const totalCost = counts.reduce((sum, count, unitId) => sum + count * unitCost(unitId), 0)
 
   const remainingIpc = availableIpc - totalCost
   const hasOrders = counts.some((count) => count > 0)

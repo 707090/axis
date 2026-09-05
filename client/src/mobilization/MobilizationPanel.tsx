@@ -8,10 +8,9 @@ import {
   buildMobilizationPlacements,
   mobilizationIsComplete,
   mobilizationTerritories,
-  mobilizationTerritoriesSignature,
   pendingPurchaseUnits,
-  pendingUnitsSignature,
   placementKey,
+  unitKey,
 } from './mobilization'
 import './MobilizationPanel.css'
 
@@ -27,8 +26,8 @@ function emptyPlacementCounts(
 ): Record<string, number> {
   const counts: Record<string, number> = {}
   for (const territory of territories) {
-    for (const unit of pending) {
-      counts[placementKey(territory.territory, unit.power, unit.unit)] = 0
+    for (const stack of pending) {
+      counts[placementKey(territory.territory, stack)] = 0
     }
   }
   return counts
@@ -36,18 +35,16 @@ function emptyPlacementCounts(
 
 export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanelProps) {
   const inMobilizationPhase = state.phase === 'Mobilization'
-  const pendingSignature = pendingUnitsSignature(state)
-  const territorySignature = mobilizationTerritoriesSignature(state)
-  const placementSignature = `${pendingSignature}::${territorySignature}`
 
   const territories = useMemo(
     () => mobilizationTerritories(state),
-    [state.current_power, state.structures, state.control, territorySignature],
+    [state],
   )
   const pending = useMemo(
     () => pendingPurchaseUnits(state),
-    [pendingSignature, state.pending_purchases.units],
+    [state.pending_purchases.units],
   )
+
   const pendingStructures = state.pending_purchases.structures.length
 
   const [counts, setCounts] = useState<Record<string, number>>(() =>
@@ -56,15 +53,10 @@ export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanel
 
   useEffect(() => {
     setCounts(emptyPlacementCounts(territories, pending))
-  }, [inMobilizationPhase, placementSignature])
+  }, [inMobilizationPhase, territories, pending])
 
-  const assignedTotal = useMemo(() => {
-    return Object.values(counts).reduce((sum, count) => sum + count, 0)
-  }, [counts])
-
-  const pendingTotal = useMemo(() => {
-    return pending.reduce((sum, unit) => sum + unit.total, 0)
-  }, [pending])
+  const assignedTotal = Object.values(counts).reduce((sum, count) => sum + count, 0)
+  const pendingTotal = pending.reduce((sum, stack) => sum + stack.count, 0)
 
   const isComplete = mobilizationIsComplete(pending, counts)
   const canSubmit =
@@ -72,15 +64,15 @@ export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanel
     (pendingTotal === 0 || isComplete) &&
     assignedTotal === pendingTotal
 
-  function adjustCount(territoryId: TerritoryId, unitKey: string, delta: number) {
-    const unit = pending.find((entry) => entry.key === unitKey)
+  function adjustCount(territoryId: TerritoryId, stackKey: string, delta: number) {
+    const stack = pending.find((entry) => unitKey(entry) === stackKey)
     const territory = territories.find((entry) => entry.territory === territoryId)
-    if (!unit || !territory) return
+    if (!stack || !territory) return
 
-    const key = placementKey(territoryId, unit.power, unit.unit)
+    const key = placementKey(territoryId, stack)
     setCounts((prev) => {
       const current = prev[key] ?? 0
-      const nextCount = Math.max(0, Math.min(unit.total, current + delta))
+      const nextCount = Math.max(0, Math.min(stack.count, current + delta))
       if (nextCount === current) return prev
 
       const territoryAssigned = assignedAtTerritory(territoryId, prev) - current + nextCount
@@ -88,8 +80,8 @@ export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanel
         return prev
       }
 
-      const unitAssigned = assignedForUnit(unit.key, prev) - current + nextCount
-      if (unitAssigned > unit.total) {
+      const unitAssigned = assignedForUnit(stack, prev) - current + nextCount
+      if (unitAssigned > stack.count) {
         return prev
       }
 
@@ -142,16 +134,15 @@ export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanel
               const territoryRemaining = territory.capacity - territoryAssigned
               const territoryName = describeTerritory(territory.territory).name
 
-              const rows = pending.map((unit) => {
-                const count =
-                  counts[placementKey(territory.territory, unit.power, unit.unit)] ?? 0
-                const unitAssigned = assignedForUnit(unit.key, counts)
-                const unitRemaining = unit.total - unitAssigned
+              const rows = pending.map((stack) => {
+                const count = counts[placementKey(territory.territory, stack)] ?? 0
+                const unitAssigned = assignedForUnit(stack, counts)
+                const unitRemaining = stack.count - unitAssigned
 
                 return {
-                  id: unit.key,
-                  name: unitName(unit.unit),
-                  detail: `${unitAssigned} / ${unit.total} assigned globally`,
+                  id: unitKey(stack),
+                  name: unitName(stack.unit),
+                  detail: `${unitAssigned} / ${stack.count} assigned globally`,
                   count,
                   max: count + Math.min(territoryRemaining, unitRemaining),
                 }
@@ -173,8 +164,8 @@ export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanel
                     <UnitCountStepperList
                       rows={rows}
                       busy={busy}
-                      onAdjust={(unitKey, delta) =>
-                        adjustCount(territory.territory, unitKey, delta)
+                      onAdjust={(stackKey, delta) =>
+                        adjustCount(territory.territory, stackKey, delta)
                       }
                     />
                   )}
