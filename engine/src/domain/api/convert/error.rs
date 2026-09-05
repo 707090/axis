@@ -10,6 +10,8 @@ pub enum TerritoryKeyContext {
     StructureSetup,
     UnitStackPlacements,
     StructureMobilizationPlacements,
+    TurnHistoryControl,
+    TurnHistoryAttackSources,
 }
 
 impl fmt::Display for TerritoryKeyContext {
@@ -19,6 +21,8 @@ impl fmt::Display for TerritoryKeyContext {
             Self::StructureSetup => write!(f, "structure setup"),
             Self::UnitStackPlacements => write!(f, "unit stack placements"),
             Self::StructureMobilizationPlacements => write!(f, "structure mobilization placements"),
+            Self::TurnHistoryControl => write!(f, "turn history control_at_turn_start"),
+            Self::TurnHistoryAttackSources => write!(f, "turn history combat_attack_sources"),
         }
     }
 }

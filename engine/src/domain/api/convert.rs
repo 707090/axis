@@ -3,7 +3,7 @@
 //! Encoding maps borrowed [`GameState`] + ruleset → OpenAPI (no intermediate snapshot DTO).
 //! Catalog and ID-stack conversions are free functions (`*_from_openapi` / `*_to_openapi`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::openapi_gen;
 use super::openapi_gen::HitConstraint;
@@ -15,6 +15,7 @@ use crate::domain::loaded::LoadedRuleset;
 use crate::domain::ruleset::{Ruleset, ValidateError};
 use crate::domain::stack::{MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStacks};
 use crate::domain::state::GameState;
+use crate::domain::turn_history::TurnHistory;
 
 mod error;
 
@@ -105,6 +106,65 @@ fn active_battle_to_openapi(catalogs: &Catalogs, battle: &ActiveBattle<'_>) -> o
     }
 }
 
+fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistory {
+    let mut combat_attack_sources = BTreeMap::new();
+    for (battle, sources) in history.combat_attack_sources() {
+        let mut ids: Vec<u16> = sources.iter().map(|id| id.get()).collect();
+        ids.sort_unstable();
+        combat_attack_sources.insert(battle.get().to_string(), ids);
+    }
+    openapi_gen::TurnHistory {
+        control_at_turn_start: openapi_gen::TurnHistoryControlAtTurnStart {
+            additional_properties: control_to_openapi(history.control_at_turn_start()).additional_properties,
+        },
+        combat_unloads: history.combat_unloads().iter().map(|&(sea, land)| vec![sea.get(), land.get()]).collect(),
+        combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
+            additional_properties: combat_attack_sources,
+        },
+    }
+}
+
+/// Rebuild live [`TurnHistory`] from the OpenAPI wire snapshot.
+pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen::TurnHistory) -> Result<TurnHistory<'a>, ConvertError> {
+    let mut control_at_turn_start = BTreeMap::new();
+    for (key, power_id) in &wire.control_at_turn_start.additional_properties {
+        let territory_id = parse_territory_key(key, TerritoryKeyContext::TurnHistoryControl)?;
+        let territory = catalogs.territory(territory_id).map_err(ConvertError::from_validate)?;
+        let power = catalogs.power(PowerId::new(*power_id)).map_err(ConvertError::from_validate)?;
+        control_at_turn_start.insert(territory, power);
+    }
+
+    let mut combat_unloads = Vec::with_capacity(wire.combat_unloads.len());
+    for pair in &wire.combat_unloads {
+        if pair.len() != 2 {
+            return Err(ConvertError::InvalidWire(format!(
+                "combat_unloads entry must be [sea, land], got {} ids",
+                pair.len()
+            )));
+        }
+        let sea = TerritoryId::new(pair[0]);
+        let land = TerritoryId::new(pair[1]);
+        catalogs.territory(sea).map_err(ConvertError::from_validate)?;
+        catalogs.territory(land).map_err(ConvertError::from_validate)?;
+        combat_unloads.push((sea, land));
+    }
+
+    let mut combat_attack_sources = BTreeMap::new();
+    for (key, sources) in &wire.combat_attack_sources.additional_properties {
+        let battle = parse_territory_key(key, TerritoryKeyContext::TurnHistoryAttackSources)?;
+        catalogs.territory(battle).map_err(ConvertError::from_validate)?;
+        let mut set = BTreeSet::new();
+        for &source in sources {
+            let source_id = TerritoryId::new(source);
+            catalogs.territory(source_id).map_err(ConvertError::from_validate)?;
+            set.insert(source_id);
+        }
+        combat_attack_sources.insert(battle, set);
+    }
+
+    Ok(TurnHistory::from_parts(control_at_turn_start, combat_unloads, combat_attack_sources))
+}
+
 pub fn game_state_to_openapi(catalogs: &Catalogs, board: &BoardTopology, state: &GameState<'_>) -> Result<openapi_gen::GameState, ConvertError> {
     Ok(openapi_gen::GameState {
         control: control_to_openapi(&state.control),
@@ -119,6 +179,7 @@ pub fn game_state_to_openapi(catalogs: &Catalogs, board: &BoardTopology, state: 
         pending_purchases: catalogs.purchases_to_wire(&state.pending_purchases),
         rng_seed: state.rng_seed,
         active_battle: state.active_battle.as_ref().map(|battle| active_battle_to_openapi(catalogs, battle)),
+        turn_history: turn_history_to_openapi(&state.turn_history),
         pending_battles: state.pending_battles(board).iter().map(pending_battle_to_openapi).collect(),
     })
 }

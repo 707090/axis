@@ -1,0 +1,41 @@
+type: object
+required:
+  - control_at_turn_start
+  - combat_unloads
+  - combat_attack_sources
+properties:
+  control_at_turn_start:
+    type: object
+    additionalProperties:
+      $ref: './PowerId.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+    description: Territory control snapshot at the start of the active power's turn.
+  combat_unloads:
+    type: array
+    items:
+      type: array
+      minItems: 2
+      maxItems: 2
+      items:
+        $ref: './TerritoryId.yaml'
+    description: >
+      Sea zone → hostile land pairs unloaded during combat move
+      (amphibious assault classification). Each item is `[sea, land]`.
+  combat_attack_sources:
+    type: object
+    additionalProperties:
+      type: array
+      items:
+        $ref: './TerritoryId.yaml'
+      uniqueItems: true
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+    description: >
+      Battle territory id (string key) → territories attackers entered from
+      during combat move (retreat validation).
+description: >
+  Per-turn derived history used by rules that depend on combat-move paths and
+  start-of-turn control (amphibious battles, retreats, mobilization, canals).

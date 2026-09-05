@@ -2,15 +2,16 @@
 
 use axis_engine::action::{PhaseAction, TurnPhase};
 use axis_engine::domain::api::convert::{
-    ConvertError, TerritoryKeyContext, game_state_to_openapi, phase_action_from_openapi, unit_stacks_single, wire_stack_new,
+    ConvertError, TerritoryKeyContext, game_state_to_openapi, phase_action_from_openapi, turn_history_from_openapi, unit_stacks_single, wire_stack_new,
 };
 use axis_engine::domain::api::openapi_gen;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::purchases::Purchases;
 use axis_engine::domain::state::GameState;
+use axis_engine::domain::turn_history::TurnHistory;
 use axis_engine::test_support::{combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[test]
 fn purchase_action_resolves() {
@@ -85,6 +86,68 @@ fn game_state_with_null_control_converts_to_openapi() {
     assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
     assert_eq!(openapi.pending_purchases.units.len(), 1);
     assert!(openapi.active_battle.is_none());
+    // turn_history keeps the begin-turn snapshot from from_loaded, not the mutated control map.
+    assert!(!openapi.turn_history.control_at_turn_start.additional_properties.is_empty());
+    assert!(openapi.turn_history.combat_unloads.is_empty());
+    assert!(openapi.turn_history.combat_attack_sources.additional_properties.is_empty());
+}
+
+#[test]
+fn turn_history_wire_round_trips() {
+    let loaded = LoadedRuleset::example_tiny();
+    let catalogs = &loaded.catalogs;
+    let east = catalogs.territory_at(TerritoryId::new(0));
+    let west = catalogs.territory_at(TerritoryId::new(1));
+    let sea = catalogs.territory_at(TerritoryId::new(2));
+    let red = catalogs.power_at(PowerId::from_index(0));
+    let blue = catalogs.power_at(PowerId::from_index(1));
+
+    let mut control = BTreeMap::new();
+    control.insert(east, red);
+    control.insert(west, blue);
+
+    let mut sources = BTreeMap::new();
+    sources.insert(west.id, BTreeSet::from([east.id, sea.id]));
+
+    let history = TurnHistory::from_parts(control, vec![(sea.id, west.id)], sources);
+    let wire = game_state_to_openapi(catalogs, &loaded.ruleset.board, &{
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        state.turn_history = history.clone();
+        state
+    })
+    .unwrap()
+    .turn_history;
+
+    assert_eq!(wire.combat_unloads, vec![vec![sea.id.get(), west.id.get()]]);
+    assert_eq!(
+        wire.combat_attack_sources.additional_properties.get(&west.id.get().to_string()),
+        Some(&vec![east.id.get(), sea.id.get()])
+    );
+
+    let restored = turn_history_from_openapi(catalogs, &wire).unwrap();
+    assert_eq!(restored, history);
+}
+
+#[test]
+fn turn_history_rejects_unknown_control_territory_key() {
+    let loaded = LoadedRuleset::example_tiny();
+    let wire = openapi_gen::TurnHistory {
+        control_at_turn_start: openapi_gen::TurnHistoryControlAtTurnStart {
+            additional_properties: BTreeMap::from([("nope".to_string(), 0u16)]),
+        },
+        combat_unloads: Vec::new(),
+        combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
+            additional_properties: BTreeMap::new(),
+        },
+    };
+    let err = turn_history_from_openapi(&loaded.catalogs, &wire).unwrap_err();
+    assert!(matches!(
+        err,
+        ConvertError::InvalidTerritoryKey {
+            context: TerritoryKeyContext::TurnHistoryControl,
+            ..
+        }
+    ));
 }
 
 #[test]

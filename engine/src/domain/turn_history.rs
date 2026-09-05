@@ -22,6 +22,30 @@ impl<'a> TurnHistory<'a> {
         }
     }
 
+    pub fn from_parts(
+        control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+        combat_unloads: Vec<(TerritoryId, TerritoryId)>,
+        combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
+    ) -> Self {
+        Self {
+            control_at_turn_start,
+            combat_unloads,
+            combat_attack_sources,
+        }
+    }
+
+    pub fn control_at_turn_start(&self) -> &BTreeMap<TerritoryDef<'a>, PowerDef<'a>> {
+        &self.control_at_turn_start
+    }
+
+    pub fn combat_unloads(&self) -> &[(TerritoryId, TerritoryId)] {
+        &self.combat_unloads
+    }
+
+    pub fn combat_attack_sources(&self) -> &BTreeMap<TerritoryId, BTreeSet<TerritoryId>> {
+        &self.combat_attack_sources
+    }
+
     pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'a>) {
         let mut current = unit_move.origin;
         for step in unit_move.path() {
