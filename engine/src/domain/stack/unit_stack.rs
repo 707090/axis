@@ -2,7 +2,7 @@ use std::ops::{Add, Sub};
 
 use super::error::StackError;
 use super::unit_stacks::UnitStacks;
-use crate::action::{MovementError, PurchaseError};
+use crate::action::MovementError;
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::{PowerDef, UnitDef};
 
@@ -90,11 +90,9 @@ impl<'a> UnitStack<'a> {
         }
     }
 
-    pub fn total_cost(&self) -> Result<u16, PurchaseError> {
-        self.unit.stats.cost.checked_mul(self.count).ok_or(PurchaseError::CostOverflow {
-            unit: self.unit.wire().clone(),
-            count: self.count,
-        })
+    /// IPC cost for this stack (`cost * count`). `None` on `u16` overflow.
+    pub fn total_cost(&self) -> Option<u16> {
+        self.unit.stats.cost.checked_mul(self.count)
     }
 
     pub fn with_moved(mut self, moved: bool) -> Self {

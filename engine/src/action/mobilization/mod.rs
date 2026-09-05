@@ -12,8 +12,6 @@ use crate::domain::stack::{PlacedUnitStacks, StackError, UnitStacks};
 use crate::domain::state::GameState;
 use crate::domain::structure::{PlacedStructures, StructurePlacement, has_mobilize_ability, mobilize_capacity, validate_new_ic_placement};
 
-use super::error::NextPhaseError;
-
 pub use error::MobilizationError;
 
 /// Units to mobilize, keyed by the industrial complex that produces them.
@@ -40,14 +38,6 @@ impl<'a> MobilizationAction<'a> {
 fn map_placement_err(err: MovementError) -> MobilizationError {
     match err {
         MovementError::DomainMismatch { unit, territory } => MobilizationError::DomainMismatch { unit, territory },
-        other => panic!("unexpected placement error: {other:?}"),
-    }
-}
-
-fn map_merge_err(err: NextPhaseError) -> MobilizationError {
-    match err {
-        NextPhaseError::DomainMismatch { unit, territory } => MobilizationError::DomainMismatch { unit, territory },
-        NextPhaseError::MovementError(MovementError::DomainMismatch { unit, territory }) => MobilizationError::DomainMismatch { unit, territory },
         other => panic!("unexpected placement error: {other:?}"),
     }
 }
@@ -214,7 +204,7 @@ pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, action: Mobil
             if territory.kind == TerritoryKind::Sea && stack.unit.domain == UnitDomain::Air {
                 air.push(stack);
             } else {
-                state.add_stack(territory, stack).map_err(map_merge_err)?;
+                state.add_stack(territory, stack).map_err(map_placement_err)?;
             }
         }
         if air.is_empty() {

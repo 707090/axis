@@ -20,6 +20,8 @@ pub enum CombatError {
         territory: TerritoryId,
         kind: BattleKind,
     },
+    /// Active SBR battle has no bombable structure (invariant / bad state).
+    InvalidBombingTarget(TerritoryId),
 }
 
 impl CombatError {
@@ -43,6 +45,9 @@ impl CombatError {
                 "cannot resolve {kind:?} battle in `{}` while strategic bombing raids remain",
                 territory_name(catalogs, *territory)
             ),
+            Self::InvalidBombingTarget(territory) => {
+                format!("territory `{}` has no valid bombing target", territory_name(catalogs, *territory))
+            }
         }
     }
 }
@@ -62,6 +67,7 @@ impl fmt::Display for CombatError {
             Self::SbrMustResolveFirst { territory, kind } => {
                 write!(f, "cannot resolve {kind:?} battle in `{territory}` while strategic bombing raids remain")
             }
+            Self::InvalidBombingTarget(territory) => write!(f, "territory `{territory}` has no valid bombing target"),
         }
     }
 }

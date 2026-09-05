@@ -18,7 +18,10 @@ pub fn validate(battle_stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, se
 pub fn apply<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], selection: &[UnitStack<'a>], side: BattleSide) -> Result<(), CombatError> {
     validate(battle_stacks, state.current_power(), selection, side)?;
     for stack in selection {
-        state.move_to_submerged_in_active_battle(stack.clone()).map_err(|_| CombatError::InvalidSubmerge)?;
+        state.move_to_submerged_in_active_battle(stack.clone()).map_err(|err| match err {
+            CombatError::NoActiveBattle => CombatError::NoActiveBattle,
+            _ => CombatError::InvalidSubmerge,
+        })?;
     }
     Ok(())
 }

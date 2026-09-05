@@ -1,4 +1,3 @@
-use crate::action::error::NextPhaseError;
 use crate::domain::stack::UnitStack;
 use crate::domain::state::GameState;
 use crate::domain::strategic_bombing::{facility_aaa_can_fire, facility_aaa_hits_to_combat_hits, roll_bombing_damage, roll_facility_aaa};
@@ -13,8 +12,8 @@ pub enum SbrRaidStep {
 }
 
 /// Begin a strategic bombing raid: facility AA only (ground-stack AAA does not participate).
-pub fn begin_raid(state: &mut GameState<'_>) -> Result<SbrRaidStep, NextPhaseError> {
-    let battle_stacks = state.active_battle_stacks_owned().map_err(|_| CombatError::NoActiveBattle)?;
+pub fn begin_raid(state: &mut GameState<'_>) -> Result<SbrRaidStep, CombatError> {
+    let battle_stacks = state.active_battle_stacks_owned()?;
     let current_power = state.current_power();
     if facility_aaa_can_fire(&battle_stacks, current_power) {
         let hits = roll_facility_aaa(&battle_stacks, &mut state.rng_seed, current_power);
@@ -28,26 +27,23 @@ pub fn begin_raid(state: &mut GameState<'_>) -> Result<SbrRaidStep, NextPhaseErr
 }
 
 /// Apply bomber casualties from facility AA; caller ends the battle afterward.
-pub fn apply_aaa_casualties<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], casualties: &[UnitStack<'a>]) -> Result<(), NextPhaseError> {
+pub fn apply_aaa_casualties<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], casualties: &[UnitStack<'a>]) -> Result<(), CombatError> {
     casualties::apply_attacker(state, battle_stacks, casualties)?;
     apply_structure_damage(state)
 }
 
 /// Roll industrial damage from surviving raiders and write `StructurePlacement.damage`.
-pub fn apply_structure_damage(state: &mut GameState<'_>) -> Result<(), NextPhaseError> {
+pub fn apply_structure_damage(state: &mut GameState<'_>) -> Result<(), CombatError> {
     let (territory, battle_stacks) = {
         let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-        (battle.territory, state.active_battle_stacks_owned().map_err(|_| CombatError::NoActiveBattle)?)
+        (battle.territory, state.active_battle_stacks_owned()?)
     };
 
     let Some(mut placement) = state.structure_at(territory.id) else {
-        return Err(NextPhaseError::InvalidWire(format!("territory `{}` has no structure to bomb", territory.id)));
+        return Err(CombatError::InvalidBombingTarget(territory.id));
     };
     if !has_bombing_target(placement) {
-        return Err(NextPhaseError::InvalidWire(format!(
-            "structure at territory `{}` is not a bombing target",
-            territory.id
-        )));
+        return Err(CombatError::InvalidBombingTarget(territory.id));
     }
 
     let current_power = state.current_power();

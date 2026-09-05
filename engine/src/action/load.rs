@@ -1,4 +1,3 @@
-use crate::action::error::NextPhaseError;
 use crate::action::movement::MovementError;
 use crate::action::phase::TurnPhase;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
@@ -96,7 +95,7 @@ pub fn apply_load_step<'a>(
     carrier: &mut UnitStack<'a>,
     land_from: TerritoryDef<'a>,
     cargo: &UnitStack<'a>,
-) -> Result<(), NextPhaseError> {
+) -> Result<(), MovementError> {
     state.take_stack(land_from.id, cargo)?;
     let hold = carrier.abilities.cargo.as_mut().ok_or(MovementError::NonCarrierUnit { unit: carrier.unit.id })?;
     hold.merge(cargo.clone());
@@ -138,10 +137,10 @@ pub fn validate_unload_step<'a>(
     }
 }
 
-pub fn apply_unload_step<'a>(state: &mut GameState<'a>, carrier: &mut UnitStack<'a>, land_to: TerritoryDef<'a>) -> Result<(), NextPhaseError> {
+pub fn apply_unload_step<'a>(state: &mut GameState<'a>, carrier: &mut UnitStack<'a>, land_to: TerritoryDef<'a>) -> Result<(), MovementError> {
     let hold = carrier.abilities.cargo.as_mut().ok_or(MovementError::EmptyCargo)?;
     if hold.is_empty() {
-        return Err(MovementError::EmptyCargo.into());
+        return Err(MovementError::EmptyCargo);
     }
     let unloaded = std::mem::take(hold);
     for stack in unloaded.iter() {

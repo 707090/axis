@@ -95,7 +95,7 @@ pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: TerritoryDe
     }
 
     for stack in to_move {
-        state.remove_matching_in_active_battle(&stack).map_err(|_| CombatError::BadCasualties)?;
+        state.remove_matching_in_active_battle(&stack)?;
         state.add_stack(destination, stack).map_err(|_| CombatError::BadCasualties)?;
     }
     Ok(())

@@ -1,6 +1,5 @@
 use super::super::air_landing::check_air_noncombat_destination;
 use super::super::phase::TurnPhase;
-use super::commit::map_commit_err;
 use super::error::MovementError;
 use super::path::{check_destination_passable, check_path_intermediates_passable, plan_unit_move_path};
 use crate::domain::board::BoardTopology;
@@ -23,7 +22,7 @@ pub(super) fn plan_noncombat_moves(state: &GameState<'_>, catalogs: &Catalogs, b
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {
-        scratch.take_stack_for_move(unit_move.origin.id, &unit_move.stack).map_err(map_commit_err)?;
+        scratch.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
     }
     Ok(())
 }

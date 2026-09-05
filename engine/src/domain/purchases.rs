@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::catalog::{StructureDef, TerritoryDef};
 use super::stack::UnitStacks;
-use crate::action::PurchaseError;
+use crate::domain::api::openapi_gen::Unit;
 
 /// Combined purchase-phase orders: units, new structures, and structure repairs.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -21,16 +21,24 @@ impl<'a> Purchases<'a> {
         self.units.is_empty() && self.structures.is_empty() && self.repairs.is_empty()
     }
 
-    pub fn total_cost(&self) -> Result<u16, PurchaseError> {
-        let units = self.units.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.total_cost()?).ok_or(PurchaseError::UnitCountOverflow))?;
-        let structures = self.structures.total_cost().map_err(|_| PurchaseError::UnitCountOverflow)?;
-        let repairs = self.repairs.total_cost().map_err(|_| PurchaseError::UnitCountOverflow)?;
-        units.checked_add(structures).and_then(|sum| sum.checked_add(repairs)).ok_or(PurchaseError::UnitCountOverflow)
+    pub fn total_cost(&self) -> Result<u16, PurchaseCostError> {
+        let units = self.units.iter().try_fold(0u16, |acc, stack| {
+            let cost = stack.total_cost().ok_or_else(|| PurchaseCostError::UnitCostOverflow {
+                unit: stack.unit.wire().clone(),
+                count: stack.count,
+            })?;
+            acc.checked_add(cost).ok_or(PurchaseCostError::Overflow)
+        })?;
+        let structures = self.structures.total_cost()?;
+        let repairs = self.repairs.total_cost()?;
+        units.checked_add(structures).and_then(|sum| sum.checked_add(repairs)).ok_or(PurchaseCostError::Overflow)
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Domain-local cost arithmetic failure. Map to [`crate::action::PurchaseError`] at the purchase boundary.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PurchaseCostError {
+    UnitCostOverflow { unit: Unit, count: u16 },
     Overflow,
 }
 

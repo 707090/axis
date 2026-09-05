@@ -43,7 +43,7 @@ pub fn validate_defender(stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, 
 /// Remove validated casualties and clear the corresponding hit bucket.
 pub(crate) fn remove_casualties<'a>(state: &mut GameState<'a>, casualties: &[UnitStack<'a>], clear_defender_hits: bool) -> Result<(), CombatError> {
     for stack in casualties {
-        state.remove_matching_in_active_battle(stack).map_err(|_| CombatError::BadCasualties)?;
+        state.remove_matching_in_active_battle(stack)?;
     }
     if let Some(battle) = state.active_battle.as_mut() {
         if clear_defender_hits {

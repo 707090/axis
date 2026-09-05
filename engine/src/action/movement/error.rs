@@ -96,6 +96,7 @@ pub enum MovementError {
         need: u16,
         have: u16,
     },
+    UnitCountOverflow,
     MultipleUnloadSteps,
     AntiAircraftCombatMove {
         unit: UnitId,
@@ -188,6 +189,7 @@ impl MovementError {
                 territory_name(catalogs, *territory),
                 unit_name(catalogs, *unit)
             ),
+            Self::UnitCountOverflow => "unit stack count overflow".to_string(),
             Self::MultipleUnloadSteps => "movement path has more than one unload step".to_string(),
             Self::AntiAircraftCombatMove { unit } => {
                 format!("unit `{}` cannot move during combat move", unit_name(catalogs, *unit))
@@ -252,6 +254,7 @@ impl fmt::Display for MovementError {
             Self::ForeignCargo => write!(f, "cargo must belong to the active power"),
             Self::InvalidLoadPhase => write!(f, "load/unload not allowed in this phase"),
             Self::InsufficientUnits { territory, unit, need, have } => write!(f, "insufficient units in `{territory}`: need {need} of `{unit}`, have {have}"),
+            Self::UnitCountOverflow => write!(f, "unit stack count overflow"),
             Self::MultipleUnloadSteps => write!(f, "movement path has more than one unload step"),
             Self::AntiAircraftCombatMove { unit } => write!(f, "unit `{unit}` cannot move during combat move"),
             Self::ImpassableTerritory(territory) => write!(f, "territory `{territory}` is impassable"),

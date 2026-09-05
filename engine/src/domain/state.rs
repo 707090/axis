@@ -16,16 +16,16 @@ use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::purchases::Purchases;
 
-fn stack_err(territory: TerritoryId, unit: UnitDef<'_>, err: StackError) -> NextPhaseError {
+fn stack_to_movement(territory: TerritoryId, unit: UnitDef<'_>, err: StackError) -> MovementError {
     match err {
-        StackError::Insufficient { have, need } => NextPhaseError::InsufficientUnits {
+        StackError::Insufficient { have, need } => MovementError::InsufficientUnits {
             territory,
             unit: unit.id,
             need,
             have,
         },
-        StackError::Incompatible => NextPhaseError::MovementError(MovementError::NonGenericStack),
-        StackError::CountOverflow => NextPhaseError::UnitCountOverflow,
+        StackError::Incompatible => MovementError::NonGenericStack,
+        StackError::CountOverflow => MovementError::UnitCountOverflow,
     }
 }
 
@@ -183,7 +183,7 @@ impl<'a> GameState<'a> {
         })
     }
 
-    pub(crate) fn active_battle_stacks_owned(&self) -> Result<Vec<UnitStack<'a>>, NextPhaseError> {
+    pub(crate) fn active_battle_stacks_owned(&self) -> Result<Vec<UnitStack<'a>>, CombatError> {
         let stacks = self.active_battle_stacks().ok_or(CombatError::NoActiveBattle)?;
         Ok(stacks.to_vec())
     }
@@ -520,13 +520,13 @@ impl<'a> GameState<'a> {
         }
     }
 
-    pub(crate) fn remove_matching(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), NextPhaseError> {
+    pub(crate) fn remove_matching(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {
         let power = stack.power;
         let unit = stack.unit;
         let count = stack.count;
         let unit_id = unit.id;
         let Some(stacks) = self.stacks.get_mut(&territory) else {
-            return Err(NextPhaseError::InsufficientUnits {
+            return Err(MovementError::InsufficientUnits {
                 territory,
                 unit: unit_id,
                 need: count,
@@ -546,7 +546,7 @@ impl<'a> GameState<'a> {
                 remaining -= have;
                 stacks.remove(i);
             } else {
-                stacks.replace(i, (&stacks[i] - remaining).map_err(|err| stack_err(territory, unit, err))?);
+                stacks.replace(i, (&stacks[i] - remaining).map_err(|err| stack_to_movement(territory, unit, err))?);
                 remaining = 0;
             }
         }
@@ -554,7 +554,7 @@ impl<'a> GameState<'a> {
             self.stacks.remove(&territory);
         }
         if remaining > 0 {
-            return Err(NextPhaseError::InsufficientUnits {
+            return Err(MovementError::InsufficientUnits {
                 territory,
                 unit: unit_id,
                 need: count,
@@ -564,32 +564,33 @@ impl<'a> GameState<'a> {
         Ok(())
     }
 
-    pub(crate) fn add_stack(&mut self, destination: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), NextPhaseError> {
-        Ok(self.stacks.merge(destination, stack)?)
+    pub(crate) fn add_stack(&mut self, destination: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), MovementError> {
+        self.stacks.merge(destination, stack)
     }
 
-    pub(crate) fn add_stack_to_airspace(&mut self, destination: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), NextPhaseError> {
-        Ok(self.structure_airspace.merge(destination, stack)?)
+    pub(crate) fn add_stack_to_airspace(&mut self, destination: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), MovementError> {
+        self.structure_airspace.merge(destination, stack)
     }
 
-    pub(crate) fn remove_matching_in_active_battle(&mut self, stack: &UnitStack<'a>) -> Result<(), NextPhaseError> {
+    pub(crate) fn remove_matching_in_active_battle(&mut self, stack: &UnitStack<'a>) -> Result<(), CombatError> {
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         let territory = battle.territory.id;
-        if battle.kind == BattleKind::StrategicBombing {
+        let result = if battle.kind == BattleKind::StrategicBombing {
             self.remove_matching_airspace(territory, stack)
         } else {
             self.remove_matching(territory, stack)
-        }
+        };
+        result.map_err(|_| CombatError::BadCasualties)
     }
 
-    pub(crate) fn move_to_submerged_in_active_battle(&mut self, stack: UnitStack<'a>) -> Result<(), NextPhaseError> {
+    pub(crate) fn move_to_submerged_in_active_battle(&mut self, stack: UnitStack<'a>) -> Result<(), CombatError> {
         self.remove_matching_in_active_battle(&stack)?;
         let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
         battle.submerged.merge(stack);
         Ok(())
     }
 
-    fn merge_submerged_after_battle(&mut self, territory: TerritoryDef<'a>, kind: BattleKind, submerged: UnitStacks<'a>) -> Result<(), NextPhaseError> {
+    fn merge_submerged_after_battle(&mut self, territory: TerritoryDef<'a>, kind: BattleKind, submerged: UnitStacks<'a>) -> Result<(), MovementError> {
         for stack in submerged {
             if kind == BattleKind::StrategicBombing {
                 self.add_stack_to_airspace(territory, stack)?;
@@ -600,13 +601,13 @@ impl<'a> GameState<'a> {
         Ok(())
     }
 
-    fn remove_matching_airspace(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), NextPhaseError> {
+    fn remove_matching_airspace(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {
         let power = stack.power;
         let unit = stack.unit;
         let count = stack.count;
         let unit_id = unit.id;
         let Some(stacks) = self.structure_airspace.get_mut(&territory) else {
-            return Err(NextPhaseError::InsufficientUnits {
+            return Err(MovementError::InsufficientUnits {
                 territory,
                 unit: unit_id,
                 need: count,
@@ -626,7 +627,7 @@ impl<'a> GameState<'a> {
                 remaining -= have;
                 stacks.remove(i);
             } else {
-                stacks.replace(i, (&stacks[i] - remaining).map_err(|err| stack_err(territory, unit, err))?);
+                stacks.replace(i, (&stacks[i] - remaining).map_err(|err| stack_to_movement(territory, unit, err))?);
                 remaining = 0;
             }
         }
@@ -634,7 +635,7 @@ impl<'a> GameState<'a> {
             self.structure_airspace.remove(&territory);
         }
         if remaining > 0 {
-            return Err(NextPhaseError::InsufficientUnits {
+            return Err(MovementError::InsufficientUnits {
                 territory,
                 unit: unit_id,
                 need: count,
@@ -651,7 +652,7 @@ impl<'a> GameState<'a> {
         }
     }
 
-    fn clear_structure_airspace(&mut self) -> Result<(), NextPhaseError> {
+    fn clear_structure_airspace(&mut self) -> Result<(), MovementError> {
         let airspace = std::mem::take(&mut self.structure_airspace);
         for (territory, airspace_stacks) in airspace {
             for stack in airspace_stacks {
@@ -661,19 +662,19 @@ impl<'a> GameState<'a> {
         Ok(())
     }
 
-    pub(crate) fn take_stack(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), NextPhaseError> {
+    pub(crate) fn take_stack(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {
         self.take_stack_internal(territory, stack, false)
     }
 
-    pub(crate) fn take_stack_for_move(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), NextPhaseError> {
+    pub(crate) fn take_stack_for_move(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {
         self.take_stack_internal(territory, stack, true)
     }
 
-    fn take_stack_internal(&mut self, territory: TerritoryId, stack: &UnitStack<'a>, allow_fuel: bool) -> Result<(), NextPhaseError> {
+    fn take_stack_internal(&mut self, territory: TerritoryId, stack: &UnitStack<'a>, allow_fuel: bool) -> Result<(), MovementError> {
         let unit = stack.unit;
         let unit_id = unit.id;
         let Some(stacks) = self.stacks.get_mut(&territory) else {
-            return Err(NextPhaseError::InsufficientUnits {
+            return Err(MovementError::InsufficientUnits {
                 territory,
                 unit: unit_id,
                 need: stack.count,
@@ -685,7 +686,7 @@ impl<'a> GameState<'a> {
             Ok(taken) => {
                 if !allow_fuel && taken.abilities.fuel.is_some() {
                     stacks.merge(taken);
-                    return Err(MovementError::NonGenericStack.into());
+                    return Err(MovementError::NonGenericStack);
                 }
                 if stacks.is_empty() {
                     self.stacks.remove(&territory);
@@ -698,22 +699,22 @@ impl<'a> GameState<'a> {
                         existing.abilities.fuel.is_none() && existing.power.id == stack.power.id && existing.unit.id == unit.id && existing.moved
                     });
                 if has_already_moved {
-                    return Err(MovementError::AlreadyMoved { territory, unit: unit_id }.into());
+                    return Err(MovementError::AlreadyMoved { territory, unit: unit_id });
                 }
-                Err(NextPhaseError::InsufficientUnits {
+                Err(MovementError::InsufficientUnits {
                     territory,
                     unit: unit_id,
                     need: stack.count,
                     have: 0,
                 })
             }
-            Err(StackError::Insufficient { have, need }) => Err(NextPhaseError::InsufficientUnits {
+            Err(StackError::Insufficient { have, need }) => Err(MovementError::InsufficientUnits {
                 territory,
                 unit: unit_id,
                 need,
                 have,
             }),
-            Err(StackError::CountOverflow) => Err(NextPhaseError::UnitCountOverflow),
+            Err(StackError::CountOverflow) => Err(MovementError::UnitCountOverflow),
         }
     }
 

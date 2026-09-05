@@ -1,7 +1,6 @@
 use super::super::air_landing::check_air_combat_landing_reachable;
 use super::super::combat_move::CombatMoveOrders;
 use super::super::phase::TurnPhase;
-use super::commit::map_commit_err;
 use super::error::MovementError;
 use super::path::{check_destination_passable, check_path_intermediates_passable, plan_unit_move_path};
 use crate::action::load::validate_unloading_to_hostile_land;
@@ -112,10 +111,10 @@ pub(super) fn plan_combat_move_orders(
     validate_all_sbrs_contain_at_least_one_bomber(orders)?;
     let mut scratch = state.clone();
     for unit_move in &orders.strategic_bombing.moves {
-        scratch.take_stack_for_move(unit_move.origin.id, &unit_move.stack).map_err(map_commit_err)?;
+        scratch.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
     }
     for unit_move in &orders.assault.moves {
-        scratch.take_stack_for_move(unit_move.origin.id, &unit_move.stack).map_err(map_commit_err)?;
+        scratch.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
     }
     Ok(())
 }
@@ -301,12 +300,12 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            NextPhaseError::InsufficientUnits {
+            NextPhaseError::MovementError(MovementError::InsufficientUnits {
                 territory: TerritoryId::new(EASTLAND),
                 unit: UnitId::new(FIGHTER),
                 need: 1,
                 have: 0,
-            }
+            })
         );
     }
 
