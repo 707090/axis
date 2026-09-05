@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
     "name": "Axis Server",
-    "description": "Basic interaction with `axis-server`, mirroring the demo turn in `server/src/main.rs`:\n\n1. Create a game\n2. Purchase 2 Infantry\n3. Empty combat move\n4. Empty noncombat move\n5. Mobilize 2 Infantry onto Russia (territory id 135)\n\nEach move in a `CombatMove` / `NoncombatMove` action is a `UnitMove` with an `origin` territory, a `path` of travel/load/unload actions after that origin, and a full `stack` (`UnitStack`), not separate `unit` / `count` fields. Example entry:\n\n```json\n{\n  \"origin\": 135,\n  \"path\": [{\"kind\": \"Travel\", \"territory\": 136}],\n  \"stack\": {\n    \"kind\": \"Generic\",\n    \"power\": 0,\n    \"unit\": 0,\n    \"count\": 2\n  }\n}\n```\n\nStart the server first:\n\n```bash\ncargo run --manifest-path server/Cargo.toml --bin axis-server\n```\n\nSelect the **Axis Server Local** environment (`baseUrl` defaults to `http://127.0.0.1:3000`). Run the **Demo turn (like main.rs)** folder in order \u2014 Create Game saves `gameId` for later requests.",
+    "description": "Basic interaction with `axis-server`:\n\n1. Create a game\n2. Purchase 2 Infantry\n3. Empty combat move\n4. Empty noncombat move\n5. Mobilize 2 Infantry onto Russia (territory id 135)\n\nEach move in a `CombatMove` / `NoncombatMove` action is a `UnitMove` with an `origin` territory, a `path` of travel/load/unload actions after that origin, and a full `stack` (`UnitStack`), not separate `unit` / `count` fields. Example entry:\n\n```json\n{\n  \"origin\": 135,\n  \"path\": [{\"kind\": \"Travel\", \"territory\": 136}],\n  \"stack\": {\n    \"kind\": \"Generic\",\n    \"power\": 0,\n    \"unit\": 0,\n    \"count\": 2\n  }\n}\n```\n\nStart the server first (from the repo root):\n\n```bash\ncargo run -p axis-server\n```\n\nSelect the **Axis Server Local** environment (`baseUrl` defaults to `http://127.0.0.1:3000`). Run the **Demo turn** folder in order — Create Game saves `gameId` for later requests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -128,8 +128,8 @@
       ]
     },
     {
-      "name": "Demo turn (like main.rs)",
-      "description": "Same sequence as `src/main.rs`: buy 2 Infantry, skip combat/noncombat moves, mobilize them in Russia.",
+      "name": "Demo turn",
+      "description": "Buy 2 Infantry, skip combat/noncombat moves, mobilize them in Russia.",
       "item": [
         {
           "name": "0. Create Game",

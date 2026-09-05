@@ -1,13 +1,15 @@
 //! OpenAPI wire action resolve and GameState encoding checks.
 
-use axis::action::{PhaseAction, TurnPhase};
-use axis::domain::api::convert::{ConvertError, TerritoryKeyContext, game_state_to_openapi, phase_action_from_openapi, unit_stacks_single, wire_stack_new};
-use axis::domain::api::openapi_gen;
-use axis::domain::catalog::{PowerId, TerritoryId, UnitId};
-use axis::domain::loaded::LoadedRuleset;
-use axis::domain::purchases::Purchases;
-use axis::domain::state::GameState;
-use axis::test_support::{combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty};
+use axis_engine::action::{PhaseAction, TurnPhase};
+use axis_engine::domain::api::convert::{
+    ConvertError, TerritoryKeyContext, game_state_to_openapi, phase_action_from_openapi, unit_stacks_single, wire_stack_new,
+};
+use axis_engine::domain::api::openapi_gen;
+use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
+use axis_engine::domain::loaded::LoadedRuleset;
+use axis_engine::domain::purchases::Purchases;
+use axis_engine::domain::state::GameState;
+use axis_engine::test_support::{combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty};
 use std::collections::BTreeMap;
 
 #[test]

@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 use super::openapi_gen;
 use super::openapi_gen::HitConstraint;
 use crate::action::{AttackOrder, BattleKind, CombatMoveOrders, MobilizationAction, PendingBattle, PhaseAction, PurchaseAction, TurnPhase};
-use crate::domain::Session;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitId};
 use crate::domain::combat::{ActiveBattle, CombatHits};
@@ -121,14 +120,6 @@ pub fn game_state_to_openapi(catalogs: &Catalogs, board: &BoardTopology, state: 
         rng_seed: state.rng_seed,
         active_battle: state.active_battle.as_ref().map(|battle| active_battle_to_openapi(catalogs, battle)),
         pending_battles: state.pending_battles(board).iter().map(pending_battle_to_openapi).collect(),
-    })
-}
-
-pub fn game_response(id: uuid::Uuid, session: &Session<'_>) -> Result<openapi_gen::GameResponse, ConvertError> {
-    Ok(openapi_gen::GameResponse {
-        id,
-        state: game_state_to_openapi(session.catalogs, &session.ruleset.board, &session.state)?,
-        history_len: u64::try_from(session.history.len()).map_err(|_| ConvertError::HistoryLenOverflow)?,
     })
 }
 

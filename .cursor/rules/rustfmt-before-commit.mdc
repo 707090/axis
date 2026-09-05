@@ -6,7 +6,7 @@ alwaysApply: true
 
 # Rustfmt Before Commit Diffs
 
-Before presenting diffs for a commit (or when the user asks to commit), run rustfmt on the Rust crate so formatting is included in the diff.
+Before presenting diffs for a commit (or when the user asks to commit), run rustfmt on the Rust crates so formatting is included in the diff.
 
 ## When to Run
 
@@ -16,22 +16,22 @@ Before presenting diffs for a commit (or when the user asks to commit), run rust
 
 ## Command
 
-From the repo root, format the crate:
+From the repo root (Cargo workspace):
 
 ```bash
-cd server && cargo fmt --all
+cargo fmt --all
 ```
 
 If only specific files changed, you may format just those files:
 
 ```bash
-cd server && rustfmt path/to/file.rs
+rustfmt engine/src/path/to/file.rs
 ```
 
 ## Workflow
 
 1. Finish Rust code changes
-2. Run `cargo fmt --all` in `server/`
+2. Run `cargo fmt --all` from the repo root
 3. Include any formatting changes in the commit
 4. Then run `git diff` / `git status` and present the result
 

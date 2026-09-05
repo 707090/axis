@@ -8,7 +8,7 @@ alwaysApply: true
 ## Scope
 
 - **`docs/backlog/`** — 1942 2e feature work and engine gaps for the current ruleset.
-- **`docs/backlog/backend/`** — server / rules engine only (`server/`). Completing an item here does not imply client or full-stack delivery.
+- **`docs/backlog/backend/`** — server / rules engine only (`engine/`, and `server/` for HTTP). Completing an item here does not imply client or full-stack delivery.
 - **`docs/backlog/later_editions/`** — deferred items for other A&A editions or cross-edition infrastructure not required for 1942 2e. Prefer engine-generic designs so adding editions stays cheap.
 
 ## When to prompt

@@ -5,19 +5,22 @@ Rust game engine and HTTP server plus a React web client.
 ## Layout
 
 - `openapi/` — OpenAPI 3.1 source of truth (`openapi.yaml`) and Rust codegen config
-- `server/` — Rust crate (`axis` lib, `axis` CLI, `axis-server`); OpenAPI types/router generated in `build.rs`
+- `engine/` — `axis-engine` lib (rules engine, OpenAPI types/router generated in `build.rs`)
+- `server/` — `axis-server` HTTP binary (depends on `axis-engine`)
 - `client/` — React + Vite + TypeScript SPA; OpenAPI types/client generated on `predev`/`prebuild`
 - `postman/` — API collection for `axis-server`
 
 ## Run the server
 
+From the repo root (Cargo workspace):
+
 ```bash
-cargo run --manifest-path server/Cargo.toml --bin axis-server
+cargo run -p axis-server
 ```
 
-Listens on `0.0.0.0:3000` by default (`AXIS_PORT`, `AXIS_RULESET` optional).
+Listens on `0.0.0.0:3000` by default (`AXIS_PORT`, `AXIS_RULESET` optional). Default ruleset is `engine/config/aa_1942.json`.
 
-OpenAPI Rust models and Axum scaffolding are regenerated automatically during `cargo build` from `openapi/openapi.yaml` (not committed).
+OpenAPI Rust models and Axum scaffolding are regenerated automatically during `cargo build -p axis-engine` from `openapi/openapi.yaml` (not committed).
 
 ## Run the client
 

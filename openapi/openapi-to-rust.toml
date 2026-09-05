@@ -1,13 +1,19 @@
 [generator]
 spec_path = "openapi.yaml"
-# Overridden by server/build.rs to $OUT_DIR/openapi_gen
+# Overridden by engine/build.rs to $OUT_DIR/openapi_gen
 output_dir = "generated"
 module_name = "openapi_gen"
+
+# Keep engine free of the `uuid` crate; wire still uses format: uuid in JSON Schema.
+[generator.types]
+uuid = "string"
 
 [features]
 enable_async_client = false
 enable_sse_client = false
 
+# Axum scaffolding is only generated when axis-engine is built with the `http` feature
+# (see engine/build.rs). Kept here as the source of truth for that feature's codegen.
 [server]
 framework = "axum"
 operations = [

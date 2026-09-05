@@ -1,0 +1,55 @@
+[package]
+name = "axis-engine"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "axis_engine"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+# HTTP stack: only when OpenAPI Axum server scaffolding is generated (`http` feature).
+axum = { version = "0.8", optional = true }
+async-trait = { version = "0.1", optional = true }
+http-body-util = { version = "0.1", optional = true }
+mime = { version = "0.3", optional = true }
+jsonschema = { version = "0.49", default-features = false, optional = true }
+
+[build-dependencies]
+openapi-to-rust = "0.13"
+
+[features]
+default = []
+# Generate/include OpenAPI Axum server scaffolding (`openapi_gen::server`).
+http = ["dep:axum", "dep:async-trait", "dep:http-body-util", "dep:mime", "dep:jsonschema"]
+test-support = []
+
+[[test]]
+name = "combat_flow"
+required-features = ["test-support"]
+
+[[test]]
+name = "movement"
+required-features = ["test-support"]
+
+[[test]]
+name = "openapi_parity"
+required-features = ["test-support"]
+
+[[test]]
+name = "purchase_mobilization"
+required-features = ["test-support"]
+
+[[test]]
+name = "strategic_bombing"
+required-features = ["test-support"]
+
+[[test]]
+name = "transport_amphibious"
+required-features = ["test-support"]
+
+[[test]]
+name = "turn_history"
+required-features = ["test-support"]

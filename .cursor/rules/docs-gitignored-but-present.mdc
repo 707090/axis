@@ -1,0 +1,19 @@
+---
+description: docs/ is gitignored but present on disk; do not treat empty search as missing
+alwaysApply: true
+---
+
+# `docs/` exists despite gitignore
+
+[`docs/`](docs/) is listed in [`.gitignore`](.gitignore). Workspace Glob, Grep, and similar indexed searches often return **zero results** for that tree even when files are on disk.
+
+## Do
+
+- Treat `docs/`, `docs/backlog/`, and `docs/summary/` as **present** unless a direct path read fails.
+- Verify with `Read` on known paths (e.g. `docs/backlog/README.md`, `docs/summary/README.md`) or a shell `ls`, not with Glob alone.
+- When writing backlog or research notes, use those folders per `.cursor/rules/backlog-maintenance.mdc` and `research-summary-prompt.mdc`.
+
+## Do not
+
+- Conclude “docs does not exist” or “folder is missing” from empty Glob/Grep.
+- Recreate `docs/backlog/README.md` or `docs/summary/README.md` without checking via direct read first.

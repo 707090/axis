@@ -1,15 +1,15 @@
 use std::collections::BTreeMap;
 
-use axis::action::{MobilizationAction, TurnPhase};
-use axis::domain::api::convert::{unit_stacks_single, wire_stack_new};
-use axis::domain::catalog::{PowerId, StructureId, TerritoryId, UnitId};
-use axis::domain::loaded::LoadedRuleset;
-use axis::domain::purchases::{Purchases, StructureOrder, StructureOrders};
-use axis::domain::stack::UnitStacks;
-use axis::domain::state::GameState;
-use axis::domain::structure::{PlacedStructures, StructurePlacement};
-use axis::test_support::ids::*;
-use axis::test_support::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack};
+use axis_engine::action::{MobilizationAction, TurnPhase};
+use axis_engine::domain::api::convert::{unit_stacks_single, wire_stack_new};
+use axis_engine::domain::catalog::{PowerId, StructureId, TerritoryId, UnitId};
+use axis_engine::domain::loaded::LoadedRuleset;
+use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders};
+use axis_engine::domain::stack::UnitStacks;
+use axis_engine::domain::state::GameState;
+use axis_engine::domain::structure::{PlacedStructures, StructurePlacement};
+use axis_engine::test_support::ids::*;
+use axis_engine::test_support::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack};
 
 #[test]
 fn full_turn_purchase_skip_moves_mobilize() {
@@ -51,17 +51,17 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
     let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
     state.structures = PlacedStructures::new();
 
-    let purchase = axis::action::PurchaseAction::new(Purchases {
+    let purchase = axis_engine::action::PurchaseAction::new(Purchases {
         units: UnitStacks::new(),
         structures: StructureOrders::from_vec(vec![StructureOrder { structure: ic, count: 1 }]),
         repairs: Default::default(),
     });
-    axis::action::purchase::apply(&mut state, purchase).unwrap();
+    axis_engine::action::purchase::apply(&mut state, purchase).unwrap();
     assert_eq!(state.ipc_of(state.current_power()), 5);
 
     state.phase = TurnPhase::Mobilization;
     let action = MobilizationAction::new(BTreeMap::new(), BTreeMap::from([(eastland, StructurePlacement { structure: ic, damage: 0 })]));
-    axis::action::mobilization::apply(&mut state, &loaded.ruleset.board, action).unwrap();
+    axis_engine::action::mobilization::apply(&mut state, &loaded.ruleset.board, action).unwrap();
     assert!(state.pending_purchases.is_empty());
     let placement = state.structure_at(eastland.id).expect("IC placed");
     assert_eq!(placement.structure, ic);

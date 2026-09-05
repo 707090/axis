@@ -1,5 +1,6 @@
 /target
 /server/target
+/engine/target
 client/node_modules
 client/dist
 client/src/api/generated/

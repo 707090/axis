@@ -11,6 +11,7 @@ use std::process::Command;
 use openapi_to_rust::cli::load_spec;
 use openapi_to_rust::config::ConfigFile;
 use openapi_to_rust::spec_source::parse_spec;
+use openapi_to_rust::type_mapping::TypeMapper;
 use openapi_to_rust::{CodeGenerator, SchemaAnalyzer};
 
 #[path = "build/openapi_catalog_traits_patch.rs"]
@@ -21,9 +22,10 @@ mod openapi_uint16_patch;
 fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
-    let openapi_dir = manifest_dir.parent().expect("server crate is nested under repo root").join("openapi");
+    let openapi_dir = manifest_dir.parent().expect("engine crate is nested under repo root").join("openapi");
     let config_path = openapi_dir.join("openapi-to-rust.toml");
     let root_spec_path = openapi_dir.join("openapi.yaml");
+    let enable_http = env::var_os("CARGO_FEATURE_HTTP").is_some();
 
     // Directory paths are scanned recursively (see Cargo book: rerun-if-changed).
     // Do not watch `openapi/` itself — that includes `node_modules/`.
@@ -43,11 +45,18 @@ fn main() {
     config.spec_path = bundled_path.clone();
     config.enable_async_client = false;
     config.enable_sse_client = false;
+    if !enable_http {
+        // Types-only build (default / WASM): do not emit Axum server scaffolding.
+        config.server = None;
+    }
 
     let source = load_spec(&bundled_path.to_string_lossy()).unwrap_or_else(|err| panic!("failed to read {}: {err}", bundled_path.display()));
     let spec_value = parse_spec(&source, &bundled_path.to_string_lossy()).unwrap_or_else(|err| panic!("failed to parse OpenAPI spec: {err}"));
 
-    let mut analyzer = SchemaAnalyzer::new(spec_value).unwrap_or_else(|err| panic!("OpenAPI analyzer init failed: {err}"));
+    // SchemaAnalyzer defaults to TypeMapper::default() (uuid → uuid::Uuid). Pass the
+    // configured mapper so [generator.types] (e.g. uuid = "string") actually applies.
+    let type_mapper = TypeMapper::new(config.types.clone());
+    let mut analyzer = SchemaAnalyzer::with_type_mapper(spec_value, type_mapper).unwrap_or_else(|err| panic!("OpenAPI analyzer init failed: {err}"));
     let mut analysis = analyzer.analyze().unwrap_or_else(|err| panic!("OpenAPI analysis failed: {err}"));
 
     let generator = CodeGenerator::new(config).with_source_provenance(root_spec_path.display().to_string());
@@ -59,7 +68,7 @@ fn main() {
     let _ = openapi_uint16_patch::patch_uint16_fallbacks(&types_rs);
     openapi_catalog_traits_patch::patch_catalog_traits(&types_rs);
 
-    write_include_shim(&out_dir, &gen_dir);
+    write_include_shim(&out_dir, &gen_dir, enable_http);
     emit_required_deps_hint(&gen_dir);
 }
 
@@ -98,13 +107,16 @@ fn bundle_openapi(openapi_dir: &Path, root_spec: &Path, out_dir: &Path) -> PathB
 /// `include!` of a multi-file `mod.rs` does not resolve sibling modules from
 /// `OUT_DIR`, so emit a shim that mounts each top-level module via absolute
 /// `#[path]` attributes.
-fn write_include_shim(out_dir: &Path, gen_dir: &Path) {
+fn write_include_shim(out_dir: &Path, gen_dir: &Path, enable_http: bool) {
     let mut entries: Vec<(String, PathBuf)> = Vec::new();
     for entry in fs::read_dir(gen_dir).unwrap_or_else(|err| panic!("failed to read generated dir {}: {err}", gen_dir.display())) {
         let entry = entry.unwrap();
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
         if name == "mod.rs" || name == "REQUIRED_DEPS.toml" {
+            continue;
+        }
+        if name == "server" && !enable_http {
             continue;
         }
         if path.is_dir() {

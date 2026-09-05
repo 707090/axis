@@ -1,4 +1,4 @@
-//! Generated OpenAPI types and Axum server scaffolding.
+//! Generated OpenAPI types (and Axum server scaffolding when built with the `http` feature).
 //!
 //! Contents are produced by `build.rs` from `openapi/openapi.yaml`.
 
