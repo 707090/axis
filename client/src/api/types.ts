@@ -18,6 +18,7 @@ export type {
   GameSummary,
   HitConstraint,
   MobilizationAction,
+  MobilizationSite,
   PendingBattle,
   PhaseAction,
   PhaseActionPurchase,

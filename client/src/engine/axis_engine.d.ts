@@ -8,5 +8,6 @@ declare module '*axis_engine.js' {
   export class WasmQueries {
     constructor(ruleset_json: string)
     pending_battles(state_json: string): string
+    mobilization_sites(state_json: string): string
   }
 }

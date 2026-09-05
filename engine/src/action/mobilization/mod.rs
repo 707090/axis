@@ -10,7 +10,7 @@ use crate::domain::catalog::TerritoryDef;
 use crate::domain::purchases::{Purchases, StructureTakeError};
 use crate::domain::stack::{PlacedUnitStacks, StackError, UnitStacks};
 use crate::domain::state::GameState;
-use crate::domain::structure::{PlacedStructures, StructurePlacement, has_mobilize_ability, mobilize_capacity, validate_new_ic_placement};
+use crate::domain::structure::{PlacedStructures, StructurePlacement, mobilization_site, mobilization_sites, validate_new_ic_placement};
 
 pub use error::MobilizationError;
 
@@ -47,22 +47,6 @@ fn map_stack_err(err: StackError) -> MobilizationError {
         StackError::CountOverflow => MobilizationError::UnitCountOverflow,
         other => panic!("unexpected stack error: {other:?}"),
     }
-}
-
-fn land_mobilize_placement<'a>(state: &GameState<'a>, territory: TerritoryDef<'a>) -> Result<StructurePlacement<'a>, MobilizationError> {
-    let Some(placement) = state.structure_at(territory.id) else {
-        return Err(MobilizationError::NoMobilizeStructure(territory.id));
-    };
-    if !has_mobilize_ability(placement.structure) {
-        return Err(MobilizationError::NoMobilizeStructure(territory.id));
-    }
-    if !state.is_territory_owned_by(territory.id, state.current_power()) {
-        return Err(MobilizationError::UnownedPlacement(territory.id));
-    }
-    if !state.turn_history.controlled_at_turn_start(territory.id, state.current_power()) {
-        return Err(MobilizationError::NotControlledSinceTurnStart(territory.id));
-    }
-    Ok(placement)
 }
 
 fn valid_mobilize_destination(board: &BoardTopology, factory: TerritoryDef<'_>, destination: TerritoryDef<'_>) -> bool {
@@ -104,11 +88,14 @@ fn plan_unit_placements<'a>(state: &GameState<'a>, board: &BoardTopology, action
         return Ok(PlacedUnitStacks::new());
     }
 
+    let sites = mobilization_sites(state);
     let mut remaining = state.pending_purchases.units.clone();
     let mut planned = PlacedUnitStacks::new();
     for (factory, destinations) in &action.placements {
-        let placement = land_mobilize_placement(state, *factory)?;
-        let cap = mobilize_capacity(placement, factory.ipc_value);
+        let Some(site) = sites.iter().find(|site| site.territory.id == factory.id).copied() else {
+            // Same eligibility rules as `mobilization_sites`; typed error for the miss.
+            return Err(mobilization_site(state, *factory).expect_err("factory absent from mobilization_sites"));
+        };
         let mut count = 0u16;
         for (destination, stacks) in destinations.iter() {
             if !valid_mobilize_destination(board, *factory, destination) {
@@ -124,11 +111,11 @@ fn plan_unit_placements<'a>(state: &GameState<'a>, board: &BoardTopology, action
                 planned.merge(destination, taken).map_err(map_placement_err)?;
             }
         }
-        if count > cap {
+        if count > site.capacity {
             return Err(MobilizationError::ExceedsMobilizeCapacity {
                 territory: factory.id,
                 count,
-                cap,
+                cap: site.capacity,
             });
         }
     }
@@ -182,7 +169,7 @@ fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAct
 /// into [`GameState`] only when both unit and structure plans succeed.
 ///
 /// Unit planning checks, per industrial complex (outer placement key):
-/// - the factory is a land industrial complex with mobilize ability, controlled since turn start
+/// - the factory is in [`mobilization_sites`](crate::domain::structure::mobilization_sites) for the current power
 /// - each destination is the factory territory itself, or an adjacent sea zone
 /// - total units produced by that factory (all destinations) do not exceed its capacity
 ///   (IPC minus bombing damage)

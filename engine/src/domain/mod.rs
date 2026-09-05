@@ -24,5 +24,5 @@ pub use ruleset::{CatalogKind, Ruleset, ValidateError};
 pub use session::Session;
 pub use stack::{AbilityState, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStack, UnitStacks};
 pub use state::GameState;
-pub use structure::{PlacedStructures, StructurePlacement};
+pub use structure::{MobilizationSite, PlacedStructures, StructurePlacement, mobilization_site, mobilization_sites};
 pub use turn_history::TurnHistory;

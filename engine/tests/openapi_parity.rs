@@ -79,7 +79,7 @@ fn game_state_with_null_control_converts_to_openapi() {
         ..Purchases::new()
     };
 
-    let openapi = game_state_to_openapi(catalogs, &loaded.ruleset.board, &state).unwrap();
+    let openapi = game_state_to_openapi(catalogs, &state).unwrap();
     assert_eq!(openapi.current_power, 0);
     assert_eq!(openapi.rng_seed, 42u64);
     assert_eq!(openapi.control.additional_properties.get("0"), Some(&0));
@@ -111,7 +111,7 @@ fn turn_history_wire_round_trips() {
     sources.insert(west.id, BTreeSet::from([east.id, sea.id]));
 
     let history = TurnHistory::from_parts(control, vec![(sea.id, west.id)], sources);
-    let wire = game_state_to_openapi(catalogs, &loaded.ruleset.board, &{
+    let wire = game_state_to_openapi(catalogs, &{
         let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
         state.turn_history = history.clone();
         state
@@ -152,7 +152,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
 }
 
 #[test]
-fn game_state_wire_round_trips_ignoring_pending_battles() {
+fn game_state_wire_round_trips() {
     let loaded = LoadedRuleset::example_tiny();
     let catalogs = &loaded.catalogs;
     let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 99);
@@ -162,14 +162,8 @@ fn game_state_wire_round_trips_ignoring_pending_battles() {
         ..Purchases::new()
     };
 
-    let wire = game_state_to_openapi(catalogs, &loaded.ruleset.board, &state).unwrap();
-    let mut mangled = wire;
-    mangled.pending_battles = vec![openapi_gen::PendingBattle {
-        territory: 0,
-        kind: openapi_gen::BattleKind::Regular,
-    }];
-
-    let restored = game_state_from_openapi(catalogs, &mangled).unwrap();
+    let wire = game_state_to_openapi(catalogs, &state).unwrap();
+    let restored = game_state_from_openapi(catalogs, &wire).unwrap();
     assert_eq!(restored, state);
     assert_eq!(restored.pending_battles(&loaded.ruleset.board), state.pending_battles(&loaded.ruleset.board));
 }
@@ -179,7 +173,7 @@ fn game_state_from_openapi_rejects_bad_ipc_len() {
     let loaded = LoadedRuleset::example_tiny();
     let catalogs = &loaded.catalogs;
     let state = GameState::from_loaded(catalogs, &loaded.ruleset);
-    let mut wire = game_state_to_openapi(catalogs, &loaded.ruleset.board, &state).unwrap();
+    let mut wire = game_state_to_openapi(catalogs, &state).unwrap();
     wire.ipc.push(1);
     let err = game_state_from_openapi(catalogs, &wire).unwrap_err();
     assert!(matches!(err, ConvertError::InvalidWire(_)));

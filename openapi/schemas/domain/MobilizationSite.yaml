@@ -1,0 +1,12 @@
+# WASM query ABI (not on GameState wire); keep codegen for JSON mobilization_sites.
+type: object
+required: [territory, capacity, damage]
+properties:
+  territory:
+    $ref: './TerritoryId.yaml'
+  capacity:
+    type: integer
+    format: uint16
+  damage:
+    type: integer
+    format: uint16

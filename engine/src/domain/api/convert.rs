@@ -7,8 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::openapi_gen;
 use super::openapi_gen::HitConstraint;
-use crate::action::{AttackOrder, BattleKind, CombatMoveOrders, MobilizationAction, PendingBattle, PhaseAction, PurchaseAction, TurnPhase};
-use crate::domain::board::BoardTopology;
+use crate::action::{AttackOrder, BattleKind, CombatMoveOrders, MobilizationAction, PhaseAction, PurchaseAction, TurnPhase};
 use crate::domain::catalog::{Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitId};
 use crate::domain::combat::{ActiveBattle, CombatHits};
 use crate::domain::loaded::LoadedRuleset;
@@ -106,13 +105,6 @@ fn placed_stacks_to_game_state(catalogs: &Catalogs, stacks: &PlacedUnitStacks<'_
     openapi_gen::GameStateStacks { additional_properties }
 }
 
-fn pending_battle_to_openapi(battle: &PendingBattle) -> openapi_gen::PendingBattle {
-    openapi_gen::PendingBattle {
-        territory: battle.territory.get(),
-        kind: battle_kind_to_openapi(battle.kind),
-    }
-}
-
 fn active_battle_to_openapi(catalogs: &Catalogs, battle: &ActiveBattle<'_>) -> openapi_gen::ActiveBattle {
     openapi_gen::ActiveBattle {
         territory: battle.territory.id.get(),
@@ -183,7 +175,7 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
     Ok(TurnHistory::from_parts(control_at_turn_start, combat_unloads, combat_attack_sources))
 }
 
-pub fn game_state_to_openapi(catalogs: &Catalogs, board: &BoardTopology, state: &GameState<'_>) -> Result<openapi_gen::GameState, ConvertError> {
+pub fn game_state_to_openapi(catalogs: &Catalogs, state: &GameState<'_>) -> Result<openapi_gen::GameState, ConvertError> {
     Ok(openapi_gen::GameState {
         control: control_to_openapi(&state.control),
         stacks: placed_stacks_to_game_state(catalogs, &state.stacks),
@@ -198,7 +190,6 @@ pub fn game_state_to_openapi(catalogs: &Catalogs, board: &BoardTopology, state: 
         rng_seed: state.rng_seed,
         active_battle: state.active_battle.as_ref().map(|battle| active_battle_to_openapi(catalogs, battle)),
         turn_history: turn_history_to_openapi(&state.turn_history),
-        pending_battles: state.pending_battles(board).iter().map(pending_battle_to_openapi).collect(),
     })
 }
 
@@ -275,8 +266,7 @@ fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::
 
 /// Rebuild live [`GameState`] from an OpenAPI wire snapshot.
 ///
-/// Derived `pending_battles` on the wire object is ignored; recompute via
-/// [`GameState::pending_battles`] after decode.
+/// Derived pending battles are not on the wire; use [`GameState::pending_battles`] after decode.
 pub fn game_state_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen::GameState) -> Result<GameState<'a>, ConvertError> {
     if wire.ipc.len() != catalogs.powers.len() {
         return Err(ConvertError::InvalidWire(format!(
@@ -871,7 +861,7 @@ mod tests {
         state.control.insert(catalogs.territory_at(TerritoryId::new(2)), catalogs.power_at(PowerId::from_index(1)));
         state.phase = TurnPhase::CombatMove;
 
-        let openapi = game_state_to_openapi(catalogs, &loaded.ruleset.board, &state).unwrap();
+        let openapi = game_state_to_openapi(catalogs, &state).unwrap();
         assert_eq!(openapi.control.additional_properties.get("0"), Some(&0));
         assert!(!openapi.control.additional_properties.contains_key("1"));
         assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
@@ -891,7 +881,7 @@ mod tests {
             units: catalogs.resolve_stacks(&unit_stacks_single(wire_stack_new(0u16, 0u16, 2))).unwrap(),
             ..Purchases::new()
         };
-        let openapi = game_state_to_openapi(catalogs, &loaded.ruleset.board, &state).unwrap();
+        let openapi = game_state_to_openapi(catalogs, &state).unwrap();
         assert_eq!(openapi.pending_purchases.units.len(), 1);
     }
 

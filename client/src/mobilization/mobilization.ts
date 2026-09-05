@@ -1,5 +1,6 @@
-import type { GameState, PowerId, TerritoryId, UnitId, UnitStacks } from '../api/types'
-import { describeTerritory, ruleset } from '../board/catalog'
+import type { GameState, MobilizationSite, PowerId, TerritoryId, UnitId, UnitStacks } from '../api/types'
+import { describeTerritory } from '../board/catalog'
+import { mobilizationSites } from '../engine'
 
 export type PendingPurchaseUnit = {
   key: string
@@ -8,67 +9,30 @@ export type PendingPurchaseUnit = {
   total: number
 }
 
-export type MobilizeTerritory = {
+/** UI-facing mobilization site (engine `MobilizationSite` plus display-friendly id alias). */
+export type MobilizationTerritory = {
   territoryId: TerritoryId
   capacity: number
   damage: number
 }
 
-type StructureDef = (typeof ruleset.catalogs.structures)[number]
-
-function structureHasMobilize(structure: StructureDef): boolean {
-  return structure.abilities.some((ability) => {
-    if (typeof ability === 'string') {
-      return ability === 'Mobilize'
-    }
-    return ability.ability === 'Mobilize'
-  })
-}
-
-function mobilizeCapForStructure(structure: StructureDef, territoryIpc: number): number {
-  for (const ability of structure.abilities) {
-    if (typeof ability === 'object' && ability.ability === 'Mobilize') {
-      if (ability.cap === 'DoubleTerritoryIpc') {
-        return territoryIpc * 2
-      }
-      return territoryIpc
-    }
+function toMobilizationTerritory(site: MobilizationSite): MobilizationTerritory {
+  return {
+    territoryId: site.territory,
+    capacity: site.capacity,
+    damage: site.damage,
   }
-  return 0
 }
 
-export function mobilizeCapacity(
-  territoryId: TerritoryId,
-  damage: number,
-  structure: StructureDef,
-): number {
-  const territoryIpc = describeTerritory(territoryId).ipc
-  return Math.max(0, mobilizeCapForStructure(structure, territoryIpc) - damage)
-}
-
-export function mobilizeTerritories(state: GameState): MobilizeTerritory[] {
-  const currentPower = state.current_power
-  const territories: MobilizeTerritory[] = []
-
-  for (const [territoryKey, placement] of Object.entries(state.structures)) {
-    if (state.control[territoryKey] !== currentPower) continue
-
-    const structure = ruleset.catalogs.structures[placement.structure]
-    if (!structure || !structureHasMobilize(structure)) continue
-
-    const territoryId = Number(territoryKey) as TerritoryId
-    territories.push({
-      territoryId,
-      capacity: mobilizeCapacity(territoryId, placement.damage, structure),
-      damage: placement.damage,
-    })
-  }
-
-  return territories.sort((left, right) =>
-    describeTerritory(left.territoryId).name.localeCompare(
-      describeTerritory(right.territoryId).name,
-    ),
-  )
+/** Eligible mobilize factories from the shared engine query (same list action validation uses). */
+export function mobilizationTerritories(state: GameState): MobilizationTerritory[] {
+  return mobilizationSites(state)
+    .map(toMobilizationTerritory)
+    .sort((left, right) =>
+      describeTerritory(left.territoryId).name.localeCompare(
+        describeTerritory(right.territoryId).name,
+      ),
+    )
 }
 
 export function pendingPurchaseUnits(state: GameState): PendingPurchaseUnit[] {
@@ -106,8 +70,8 @@ export function pendingUnitsSignature(state: GameState): string {
     .join('|')
 }
 
-export function mobilizeTerritoriesSignature(state: GameState): string {
-  return mobilizeTerritories(state)
+export function mobilizationTerritoriesSignature(state: GameState): string {
+  return mobilizationTerritories(state)
     .map((entry) => `${entry.territoryId}:${entry.capacity}:${entry.damage}`)
     .join('|')
 }
@@ -135,7 +99,7 @@ export function assignedForUnit(
 }
 
 export function buildMobilizationPlacements(
-  territories: MobilizeTerritory[],
+  territories: MobilizationTerritory[],
   pending: PendingPurchaseUnit[],
   counts: Record<string, number>,
 ): Record<string, Record<string, UnitStacks>> {

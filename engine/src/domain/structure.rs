@@ -115,6 +115,40 @@ pub fn mobilize_capacity(placement: StructurePlacement<'_>, territory_ipc: u16) 
     base.saturating_sub(placement.damage)
 }
 
+/// Industrial complex eligible for the current power to mobilize from.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MobilizationSite<'a> {
+    pub territory: TerritoryDef<'a>,
+    pub placement: StructurePlacement<'a>,
+    pub capacity: u16,
+}
+
+/// Resolve a single factory into a mobilize site, or the same errors action validation uses.
+pub fn mobilization_site<'a>(state: &crate::domain::state::GameState<'a>, territory: TerritoryDef<'a>) -> Result<MobilizationSite<'a>, MobilizationError> {
+    let Some(placement) = state.structure_at(territory.id) else {
+        return Err(MobilizationError::NoMobilizeStructure(territory.id));
+    };
+    if !has_mobilize_ability(placement.structure) {
+        return Err(MobilizationError::NoMobilizeStructure(territory.id));
+    }
+    if !state.is_territory_owned_by(territory.id, state.current_power()) {
+        return Err(MobilizationError::UnownedPlacement(territory.id));
+    }
+    if !state.turn_history.controlled_at_turn_start(territory.id, state.current_power()) {
+        return Err(MobilizationError::NotControlledSinceTurnStart(territory.id));
+    }
+    Ok(MobilizationSite {
+        territory,
+        placement,
+        capacity: mobilize_capacity(placement, territory.ipc_value),
+    })
+}
+
+/// All factories the current power may mobilize from (shared by action validation and WASM queries).
+pub fn mobilization_sites<'a>(state: &crate::domain::state::GameState<'a>) -> Vec<MobilizationSite<'a>> {
+    state.structures.iter().filter_map(|(territory, _)| mobilization_site(state, territory).ok()).collect()
+}
+
 pub fn validate_new_ic_placement<'a>(
     state: &crate::domain::state::GameState<'a>,
     structures: &PlacedStructures<'a>,
