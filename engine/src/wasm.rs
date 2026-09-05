@@ -4,8 +4,8 @@ use wasm_bindgen::prelude::*;
 
 use crate::domain::loaded::LoadedRuleset;
 use crate::queries::{
-    is_territory_attackable_json, is_territory_friendly_json, is_territory_hostile_json, load_ruleset_json, mobilization_sites_json, pending_battles_json,
-    resolvable_battles_json,
+    casualty_selection_json, is_territory_attackable_json, is_territory_friendly_json, is_territory_hostile_json, load_ruleset_json, mobilization_sites_json,
+    pending_battles_json, resolvable_battles_json,
 };
 
 fn to_js_err(err: impl std::fmt::Display) -> JsValue {
@@ -70,5 +70,14 @@ impl WasmQueries {
     #[wasm_bindgen]
     pub fn is_territory_attackable(&self, state_json: &str, territory: u16, power: u16) -> Result<bool, JsValue> {
         is_territory_attackable_json(&self.loaded, state_json, territory, power).map_err(to_js_err)
+    }
+
+    /// Required casualty assignment plus eligible stacks for the current phase.
+    ///
+    /// Returns a JSON OpenAPI `CasualtySelection` object.
+    #[wasm_bindgen]
+    pub fn casualty_selection(&self, state_json: &str) -> Result<String, JsValue> {
+        let selection = casualty_selection_json(&self.loaded, state_json).map_err(to_js_err)?;
+        serde_json::to_string(&selection).map_err(to_js_err)
     }
 }

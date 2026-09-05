@@ -10,7 +10,7 @@ use crate::domain::catalog::TerritoryDef;
 use crate::domain::purchases::{Purchases, StructureTakeError};
 use crate::domain::stack::{PlacedUnitStacks, StackError, UnitStacks};
 use crate::domain::state::GameState;
-use crate::domain::structure::{PlacedStructures, StructurePlacement, mobilization_site, mobilization_sites, validate_new_ic_placement};
+use crate::domain::structure::{PlacedStructures, StructurePlacement, mobilization_site, validate_new_ic_placement};
 
 pub use error::MobilizationError;
 
@@ -88,14 +88,10 @@ fn plan_unit_placements<'a>(state: &GameState<'a>, board: &BoardTopology, action
         return Ok(PlacedUnitStacks::new());
     }
 
-    let sites = mobilization_sites(state);
     let mut remaining = state.pending_purchases.units.clone();
     let mut planned = PlacedUnitStacks::new();
     for (factory, destinations) in &action.placements {
-        let Some(site) = sites.iter().find(|site| site.territory.id == factory.id).copied() else {
-            // Same eligibility rules as `mobilization_sites`; typed error for the miss.
-            return Err(mobilization_site(state, *factory).expect_err("factory absent from mobilization_sites"));
-        };
+        let site = mobilization_site(state, *factory)?;
         let mut count = 0u16;
         for (destination, stacks) in destinations.iter() {
             if !valid_mobilize_destination(board, *factory, destination) {
@@ -169,7 +165,7 @@ fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAct
 /// into [`GameState`] only when both unit and structure plans succeed.
 ///
 /// Unit planning checks, per industrial complex (outer placement key):
-/// - the factory is in [`mobilization_sites`](crate::domain::structure::mobilization_sites) for the current power
+/// - the factory is a [`mobilization_site`](crate::domain::structure::mobilization_site) for the current power
 /// - each destination is the factory territory itself, or an adjacent sea zone
 /// - total units produced by that factory (all destinations) do not exceed its capacity
 ///   (IPC minus bombing damage)

@@ -174,7 +174,7 @@ impl<'a> GameState<'a> {
         self.structure_airspace.get(&territory).map_or(&[], UnitStacks::as_slice)
     }
 
-    fn active_battle_stacks(&self) -> Option<&[UnitStack<'a>]> {
+    pub fn active_battle_stacks(&self) -> Option<&[UnitStack<'a>]> {
         let battle = self.active_battle.as_ref()?;
         Some(if battle.kind == BattleKind::StrategicBombing {
             self.stacks_in_airspace(battle.territory.id)

@@ -13,5 +13,6 @@ declare module '*axis_engine.js' {
     is_territory_hostile(state_json: string, territory: number, power: number): boolean
     is_territory_friendly(state_json: string, territory: number, power: number): boolean
     is_territory_attackable(state_json: string, territory: number, power: number): boolean
+    casualty_selection(state_json: string): string
   }
 }

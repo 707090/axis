@@ -8,20 +8,16 @@ use crate::action::air_carrier;
 use crate::action::phase::PendingBattle;
 
 use super::CombatError;
-use super::battle_order::{check_battle_order, resolvable_battles};
+use super::battle_order::check_battle_order;
 
 /// Validates that `territory` and `kind` match a pending battle and battle order is respected.
 pub fn validate(state: &GameState<'_>, board: &BoardTopology, territory: TerritoryDef<'_>, kind: BattleKind) -> Result<PendingBattle, CombatError> {
     let territory_id = territory.id;
     let pending = state.pending_battles(board);
-    let resolvable = resolvable_battles(&pending);
-    if let Some(chosen) = resolvable.iter().find(|battle| battle.territory == territory_id && battle.kind == kind).copied() {
-        return Ok(chosen);
-    }
     let chosen =
         pending.iter().find(|battle| battle.territory == territory_id && battle.kind == kind).copied().ok_or(CombatError::NotContested(territory_id))?;
-    // Same eligibility as `resolvable_battles`; typed order error for the miss.
-    Err(check_battle_order(&pending, &chosen).expect_err("battle absent from resolvable_battles"))
+    check_battle_order(&pending, &chosen)?;
+    Ok(chosen)
 }
 
 /// Validate and start an active battle in the chosen territory.

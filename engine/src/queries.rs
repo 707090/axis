@@ -136,3 +136,28 @@ pub fn is_territory_attackable_json(loaded: &LoadedRuleset, state_json: &str, te
         state.is_territory_attackable(territory, power)
     })
 }
+
+fn battle_side_to_openapi(side: crate::domain::BattleSide) -> openapi_gen::BattleSide {
+    match side {
+        crate::domain::BattleSide::Attacker => openapi_gen::BattleSide::Attacker,
+        crate::domain::BattleSide::Defender => openapi_gen::BattleSide::Defender,
+    }
+}
+
+/// Required casualty side/hits plus eligible stacks for the current phase.
+pub fn casualty_selection_json(loaded: &LoadedRuleset, state_json: &str) -> Result<openapi_gen::CasualtySelection, QueryError> {
+    use crate::domain::api::convert::combat_hits_to_openapi;
+    use crate::domain::{eligible_casualty_stacks, required_casualty_selection};
+
+    let live = decode_live_state(loaded, state_json)?;
+    let required = required_casualty_selection(&live).map(|selection| openapi_gen::RequiredCasualtySelection {
+        side: battle_side_to_openapi(selection.side),
+        hits: combat_hits_to_openapi(&selection.hits),
+        total: selection.hits.total(),
+    });
+    let eligible = loaded.catalogs.stacks_ids(&eligible_casualty_stacks(&live));
+    Ok(openapi_gen::CasualtySelection {
+        required,
+        eligible: Box::new(eligible),
+    })
+}

@@ -1,6 +1,13 @@
 /** Thin TS wrapper around axis-engine WASM queries. React should import from here, not `./pkg`. */
 
-import type { GameState, MobilizationSite, PendingBattle, PowerId, TerritoryId } from '../api/types'
+import type {
+  CasualtySelection,
+  GameState,
+  MobilizationSite,
+  PendingBattle,
+  PowerId,
+  TerritoryId,
+} from '../api/types'
 import rulesetJson from '../data/aa_1942.json'
 
 type WasmQueriesCtor = new (rulesetJson: string) => {
@@ -10,6 +17,7 @@ type WasmQueriesCtor = new (rulesetJson: string) => {
   is_territory_hostile(stateJson: string, territory: number, power: number): boolean
   is_territory_friendly(stateJson: string, territory: number, power: number): boolean
   is_territory_attackable(stateJson: string, territory: number, power: number): boolean
+  casualty_selection(stateJson: string): string
 }
 
 type WasmModule = {
@@ -95,4 +103,12 @@ export function isTerritoryAttackable(
   power: PowerId,
 ): boolean {
   return requireQueries().is_territory_attackable(JSON.stringify(state), territory, power)
+}
+
+/**
+ * Engine-derived required casualty assignment and eligible stacks.
+ * Requires a prior successful [`ensureEngine`].
+ */
+export function casualtySelection(state: GameState): CasualtySelection {
+  return JSON.parse(requireQueries().casualty_selection(JSON.stringify(state))) as CasualtySelection
 }
