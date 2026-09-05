@@ -10,7 +10,6 @@ required:
   - pending_purchases
   - rng_seed
   - turn_history
-  - pending_battles
 properties:
   control:
     type: object
@@ -60,7 +59,3 @@ properties:
       - $ref: './ActiveBattle.yaml'
   turn_history:
     $ref: './TurnHistory.yaml'
-  pending_battles:
-    type: array
-    items:
-      $ref: './PendingBattle.yaml'

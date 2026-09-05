@@ -1,8 +1,7 @@
 //! Live vs wire-reconstructed `pending_battles` parity.
 //!
-//! Encoded `GameState.pending_battles` must match the live derivation, and
-//! `game_state_from_openapi` must recompute the same list even when the wire
-//! field is cleared (it is derived, not stored).
+//! `game_state_from_openapi` must recompute the same pending battles as the
+//! live state (derived field is not on the wire snapshot).
 
 use axis_engine::action::{BattleKind, PendingBattle, TurnPhase};
 use axis_engine::domain::api::convert::{
@@ -19,27 +18,10 @@ use axis_engine::domain::state::GameState;
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{combat_move, combat_move_with_sbr, contested_land_loaded, empty_combat_move, sbr_ruleset, split_bomber_ruleset};
 
-fn wire_pending_to_live(battle: &axis_engine::domain::api::openapi_gen::PendingBattle) -> PendingBattle {
-    PendingBattle::new(
-        TerritoryId::new(battle.territory),
-        match battle.kind {
-            axis_engine::domain::api::openapi_gen::BattleKind::Amphibious => BattleKind::Amphibious,
-            axis_engine::domain::api::openapi_gen::BattleKind::StrategicBombing => BattleKind::StrategicBombing,
-            axis_engine::domain::api::openapi_gen::BattleKind::Regular => BattleKind::Regular,
-        },
-    )
-}
-
 fn assert_pending_battles_parity(catalogs: &Catalogs, ruleset: &Ruleset, state: &GameState<'_>) {
     let live = state.pending_battles(&ruleset.board);
-    let wire = game_state_to_openapi(catalogs, &ruleset.board, state).expect("encode");
-
-    let encoded: Vec<PendingBattle> = wire.pending_battles.iter().map(wire_pending_to_live).collect();
-    assert_eq!(encoded, live, "encoded pending_battles must match live derivation");
-
-    let mut mangled = wire;
-    mangled.pending_battles.clear();
-    let restored = game_state_from_openapi(catalogs, &mangled).expect("decode");
+    let wire = game_state_to_openapi(catalogs, state).expect("encode");
+    let restored = game_state_from_openapi(catalogs, &wire).expect("decode");
     assert_eq!(
         restored.pending_battles(&ruleset.board),
         live,

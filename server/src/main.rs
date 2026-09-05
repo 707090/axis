@@ -47,7 +47,7 @@ fn parse_game_id(id: &str) -> Result<Uuid, ErrorBody> {
 fn game_response(id: Uuid, session: &Session<'_>) -> Result<GameResponse, ConvertError> {
     Ok(GameResponse {
         id: id.to_string(),
-        state: convert::game_state_to_openapi(session.catalogs, &session.ruleset.board, &session.state)?,
+        state: convert::game_state_to_openapi(session.catalogs, &session.state)?,
         history_len: u64::try_from(session.history.len()).map_err(|_| ConvertError::HistoryLenOverflow)?,
     })
 }

@@ -26,8 +26,7 @@ impl WasmQueries {
 
     /// Compute `pending_battles` for an OpenAPI `GameState` JSON string.
     ///
-    /// Returns a JSON array of OpenAPI `PendingBattle` objects. Wire
-    /// `pending_battles` on the input (if present) is ignored.
+    /// Returns a JSON array of OpenAPI `PendingBattle` objects.
     #[wasm_bindgen]
     pub fn pending_battles(&self, state_json: &str) -> Result<String, JsValue> {
         let battles = pending_battles_json(&self.loaded, state_json).map_err(to_js_err)?;
