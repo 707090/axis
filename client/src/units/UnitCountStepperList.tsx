@@ -1,63 +1,86 @@
+import { useState } from 'react'
 import './UnitCountStepperList.css'
 
-export type UnitCountRow = {
-  id: string
-  name: string
-  detail?: string
-  count: number
+export type UnitCountItem = {
+  readonly id: string
+  readonly name: string
+  readonly detail?: string
   max: number
+  initialCount?: number
 }
 
 type UnitCountStepperListProps = {
-  rows: UnitCountRow[]
+  items: readonly UnitCountItem[]
   busy?: boolean
-  onAdjust: (id: string, delta: number) => void
+  onChange?: (counts: Record<string, number>) => void
   className?: string
 }
 
 export function UnitCountStepperList({
-  rows,
+  items,
   busy = false,
-  onAdjust,
+  onChange,
   className,
 }: UnitCountStepperListProps) {
+  const [counts, setCounts] = useState<Record<string, number>>(() =>
+    Object.fromEntries(
+      items.map((item) => [item.id, item.initialCount ?? 0]),
+    ),
+  )
+
+  function adjust(id: string, delta: number) {
+    const item = items.find((entry) => entry.id === id)
+    if (!item) return
+
+    setCounts((prev) => {
+      const current = prev[id] ?? item.initialCount ?? 0
+      const nextCount = Math.max(0, Math.min(item.max, current + delta))
+      if (nextCount === current) return prev
+
+      const nextCounts = { ...prev, [id]: nextCount }
+      onChange?.(nextCounts)
+      return nextCounts
+    })
+  }
+
   const listClassName = className
     ? `unit-stepper-list ${className}`
     : 'unit-stepper-list'
 
   return (
     <ul className={listClassName}>
-      {rows.map((row) => {
-        const canDecrease = row.count > 0
-        const canIncrease = row.count < row.max
+      {items.map((item) => {
+        const count = counts[item.id] ?? item.initialCount ?? 0
+        const canDecrease = count > 0
+        const canIncrease = count < item.max
 
         return (
-          <li key={row.id} className="unit-stepper-row">
+          <li key={item.id} className="unit-stepper-row">
             <span className="unit-stepper-label">
-              <span className="unit-stepper-name">{row.name}</span>
-              {row.detail ? (
-                <span className="unit-stepper-detail muted">{row.detail}</span>
+              <span className="unit-stepper-name">{item.name}</span>
+              {item.detail ? (
+                <span className="unit-stepper-detail muted">{item.detail}</span>
               ) : null}
             </span>
             <div className="unit-stepper-controls">
               <button
                 type="button"
                 className="unit-stepper-step"
-                aria-label={`Remove ${row.name}`}
+                aria-label={`Remove ${item.name}`}
                 disabled={busy || !canDecrease}
-                onClick={() => onAdjust(row.id, -1)}
+                onClick={() => adjust(item.id, -1)}
               >
                 −
               </button>
-              <span className="unit-stepper-count" aria-label={`${row.name} count`}>
-                {row.count}
+              <span className="unit-stepper-count" aria-label={`${item.name} count`}>
+                {count}
               </span>
               <button
                 type="button"
                 className="unit-stepper-step"
-                aria-label={`Add ${row.name}`}
+                aria-label={`Add ${item.name}`}
                 disabled={busy || !canIncrease}
-                onClick={() => onAdjust(row.id, 1)}
+                onClick={() => adjust(item.id, 1)}
               >
                 +
               </button>

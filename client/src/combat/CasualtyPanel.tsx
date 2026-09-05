@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { GameState, PhaseAction } from '../api/types'
 import { describeTerritory, powerName, unitName } from '../board/catalog'
+import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
 import {
   buildCasualtyAction,
@@ -72,32 +73,20 @@ export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
   const sideLabel = selection.side === 'Attacker' ? 'attacker' : 'defender'
   const wastedHits = hitTotal - assignTotal
 
-  const rows = eligible.map((stack) => ({
-    id: stack.key,
-    name: unitName(stack.unit),
-    detail: `${powerName(stack.power)} · ${stack.max} available`,
-    count: counts[stack.key] ?? 0,
-    max: stack.max,
-  }))
+  const items: UnitCountItem[] = eligible.map((stack) => {
+    const currentCount = counts[stack.key] ?? 0
+    const maxAllowed = mustTakeAll
+      ? stack.max
+      : Math.min(stack.max, currentCount + Math.max(0, remaining))
 
-  function adjustCount(id: string, delta: number) {
-    if (mustTakeAll) return
-    setCounts((prev) => {
-      const stack = eligible.find((entry) => entry.key === id)
-      if (!stack) return prev
-
-      const current = prev[id] ?? 0
-      const nextCount = Math.max(0, Math.min(stack.max, current + delta))
-      if (nextCount === current) return prev
-
-      const currentTotal = Object.values(prev).reduce((sum, count) => sum + count, 0)
-      if (delta > 0 && currentTotal >= assignTotal) {
-        return prev
-      }
-
-      return { ...prev, [id]: nextCount }
-    })
-  }
+    return {
+      id: stack.key,
+      name: unitName(stack.unit),
+      detail: `${powerName(stack.power)} · ${stack.max} available`,
+      max: maxAllowed,
+      initialCount: currentCount,
+    }
+  })
 
   async function onConfirm() {
     if (!canSubmit) return
@@ -142,19 +131,10 @@ export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
         </p>
       ) : (
         <UnitCountStepperList
-          rows={
-            mustTakeAll
-              ? rows
-              : rows.map((row) => ({
-                  ...row,
-                  max: Math.min(
-                    row.max,
-                    row.count + Math.max(0, remaining),
-                  ),
-                }))
-          }
+          key={eligibleKeys}
+          items={items}
           busy={busy || mustTakeAll}
-          onAdjust={adjustCount}
+          onChange={(updatedCounts) => setCounts(updatedCounts)}
         />
       )}
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { GameState, PhaseAction, UnitId } from '../api/types'
+import type { GameState, PhaseAction } from '../api/types'
 import { powerName, ruleset, unitCost } from '../board/catalog'
+import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
 import './PurchasePanel.css'
 
@@ -31,24 +32,6 @@ export function PurchasePanel({ state, busy, onPurchase }: PurchasePanelProps) {
   const remainingIpc = availableIpc - totalCost
   const hasOrders = counts.some((count) => count > 0)
 
-  function adjustCount(unitId: UnitId, delta: number) {
-    setCounts((prev) => {
-      const next = [...prev]
-      const current = next[unitId] ?? 0
-      const updated = Math.max(0, current + delta)
-      if (delta > 0) {
-        const costDelta = unitCost(unitId)
-        const newTotal =
-          totalCost - current * costDelta + updated * costDelta
-        if (newTotal > availableIpc) {
-          return prev
-        }
-      }
-      next[unitId] = updated
-      return next
-    })
-  }
-
   function onConfirm() {
     if (!hasOrders || totalCost > availableIpc) return
     onPurchase({
@@ -71,7 +54,7 @@ export function PurchasePanel({ state, busy, onPurchase }: PurchasePanelProps) {
     })
   }
 
-  const rows = ruleset.catalogs.units.map((unit, unitId) => {
+  const items: UnitCountItem[] = ruleset.catalogs.units.map((unit, unitId) => {
     const count = counts[unitId] ?? 0
     const cost = unit.stats.cost
     const maxAffordable = count + Math.floor(remainingIpc / cost)
@@ -80,8 +63,8 @@ export function PurchasePanel({ state, busy, onPurchase }: PurchasePanelProps) {
       id: String(unitId),
       name: unit.name,
       detail: `${cost} IPC`,
-      count,
       max: maxAffordable,
+      initialCount: count,
     }
   })
 
@@ -97,9 +80,16 @@ export function PurchasePanel({ state, busy, onPurchase }: PurchasePanelProps) {
       ) : (
         <>
           <UnitCountStepperList
-            rows={rows}
+            key={`${currentPower}:${inPurchasePhase}`}
+            items={items}
             busy={busy}
-            onAdjust={(id, delta) => adjustCount(Number(id) as UnitId, delta)}
+            onChange={(updatedCounts) => {
+              const next = emptyCounts()
+              for (const [id, count] of Object.entries(updatedCounts)) {
+                next[Number(id)] = count
+              }
+              setCounts(next)
+            }}
           />
 
           <dl className="purchase-summary detail">

@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import type { MobilizationSite, PhaseAction, PowerId, TerritoryId, UnitStack } from '../api/types'
+import type { MobilizationSite, PhaseAction, PowerId, UnitStack } from '../api/types'
 import { describeTerritory, powerName, unitName } from '../board/catalog'
+import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
 import {
   assignedAtTerritory,
@@ -8,7 +9,6 @@ import {
   buildMobilizationPlacements,
   mobilizationIsComplete,
   placementKey,
-  unitKey,
 } from './mobilization'
 import './MobilizationPanel.css'
 
@@ -55,31 +55,6 @@ export function MobilizationPanel({
     (pendingTotal === 0 || isComplete) &&
     assignedTotal === pendingTotal
 
-  function adjustCount(territoryId: TerritoryId, stackKey: string, delta: number) {
-    const stack = pendingUnits.find((entry) => unitKey(entry) === stackKey)
-    const territory = territories.find((entry) => entry.territory === territoryId)
-    if (!stack || !territory) return
-
-    const key = placementKey(territoryId, stack)
-    setCounts((prev) => {
-      const current = prev[key] ?? 0
-      const nextCount = Math.max(0, Math.min(stack.count, current + delta))
-      if (nextCount === current) return prev
-
-      const territoryAssigned = assignedAtTerritory(territoryId, prev) - current + nextCount
-      if (territoryAssigned > territory.capacity) {
-        return prev
-      }
-
-      const unitAssigned = assignedForUnit(stack, prev) - current + nextCount
-      if (unitAssigned > stack.count) {
-        return prev
-      }
-
-      return { ...prev, [key]: nextCount }
-    })
-  }
-
   async function onConfirm() {
     if (!canSubmit) return
     await onMobilize({
@@ -123,17 +98,18 @@ export function MobilizationPanel({
               const territoryRemaining = territory.capacity - territoryAssigned
               const territoryName = describeTerritory(territory.territory).name
 
-              const rows = pendingUnits.map((stack) => {
-                const count = counts[placementKey(territory.territory, stack)] ?? 0
+              const items: UnitCountItem[] = pendingUnits.map((stack) => {
+                const key = placementKey(territory.territory, stack)
+                const count = counts[key] ?? 0
                 const unitAssigned = assignedForUnit(stack, counts)
                 const unitRemaining = stack.count - unitAssigned
 
                 return {
-                  id: unitKey(stack),
+                  id: key,
                   name: unitName(stack.unit),
                   detail: `${unitAssigned} / ${stack.count} assigned globally`,
-                  count,
                   max: count + Math.min(territoryRemaining, unitRemaining),
+                  initialCount: count,
                 }
               })
 
@@ -151,11 +127,15 @@ export function MobilizationPanel({
                     <p className="muted">No units to place.</p>
                   ) : (
                     <UnitCountStepperList
-                      rows={rows}
+                      key={territory.territory}
+                      items={items}
                       busy={busy}
-                      onAdjust={(stackKey, delta) =>
-                        adjustCount(territory.territory, stackKey, delta)
-                      }
+                      onChange={(territoryCounts) => {
+                        setCounts((prev) => ({
+                          ...prev,
+                          ...territoryCounts,
+                        }))
+                      }}
                     />
                   )}
                 </section>
