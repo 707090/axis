@@ -23,6 +23,15 @@ body {
   overflow: hidden;
 }
 
+.boot-status {
+  margin: 2rem;
+  color: #4a5240;
+}
+
+.boot-error {
+  color: #8b2e2e;
+}
+
 code {
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
   font-size: 0.9em;

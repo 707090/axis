@@ -4,6 +4,7 @@
 client/node_modules
 client/dist
 client/src/api/generated/
+client/src/engine/pkg/
 client/.openapi.bundled.yaml
 openapi/node_modules
 docs/

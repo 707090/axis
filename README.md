@@ -24,15 +24,17 @@ OpenAPI Rust models and Axum scaffolding are regenerated automatically during `c
 
 ## Run the client
 
-Requires **Node.js 18.18+** (Vite 5). OpenAPI TypeScript codegen uses `@hey-api/openapi-ts@0.73` (pinned for Node 18 compatibility).
+Requires **Node.js 18.18+** (Vite 5), **wasm-pack 0.13.x** (0.15 needs Rust ≥1.91), and the **`wasm32-unknown-unknown`** Rust target. OpenAPI TypeScript codegen uses `@hey-api/openapi-ts@0.73` (pinned for Node 18 compatibility).
 
 ```bash
-cd client
+rustup target add wasm32-unknown-unknown
+cargo install wasm-pack --version 0.13.1 --locked   # once
+cd openapi && npm install && cd ../client
 npm install
 npm run dev
 ```
 
-`npm run generate:api` (also hooked as `predev` / `prebuild`) bundles `../openapi/openapi.yaml` then regenerates `src/api/generated/` (gitignored).
+`npm run build:wasm` (also hooked as part of `predev` / `prebuild`) builds `axis-engine` with the `wasm` feature into `client/src/engine/pkg/` (gitignored). `npm run generate:api` bundles `../openapi/openapi.yaml` then regenerates `src/api/generated/` (gitignored).
 
 Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games` are proxied to `http://127.0.0.1:3000`.
 

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId } from '../api/types'
 import { describeTerritory } from '../board/catalog'
+import { pendingBattles } from '../engine'
 import './CombatPanel.css'
 
 type CombatPanelProps = {
@@ -55,7 +56,7 @@ export function CombatPanel({
   onResolveCombat,
 }: CombatPanelProps) {
   const inCombatSelect = state.phase === 'CombatSelectBattle'
-  const pending = state.pending_battles
+  const pending = useMemo(() => pendingBattles(state), [state])
 
   const selectedBattles = useMemo(() => {
     if (selectedTerritoryId === null) return []

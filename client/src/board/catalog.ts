@@ -3,7 +3,7 @@ import type { RulesetFile, Territory } from './types'
 import { territoryIpc, territoryKind, territoryName } from './types'
 import rulesetJson from '../data/aa_1942.json'
 
-export const ruleset = rulesetJson as RulesetFile
+export const ruleset = rulesetJson as unknown as RulesetFile
 
 export const POWER_COLORS: Record<number, string> = {
   0: '#c45c4a', // Soviet Union

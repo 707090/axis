@@ -1,0 +1,12 @@
+/** Ambient types for wasm-pack output (`npm run build:wasm`). */
+
+declare module '*axis_engine.js' {
+  export default function init(
+    module_or_path?: RequestInfo | URL | Response | BufferSource | WebAssembly.Module,
+  ): Promise<unknown>
+
+  export class WasmQueries {
+    constructor(ruleset_json: string)
+    pending_battles(state_json: string): string
+  }
+}
