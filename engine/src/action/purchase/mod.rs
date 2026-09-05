@@ -36,15 +36,12 @@ fn plan_purchase<'a>(state: &GameState<'a>, action: &PurchaseAction<'a>) -> Resu
 
     // Repairs must target an owned, damaged structure with a valid repair amount.
     for ((territory, structure), repair) in action.orders.repairs.iter() {
-        match state.owner(territory.id) {
-            Some(owner) if owner.id == state.current_power().id => {}
-            _ => {
-                return Err(PurchaseError::InvalidStructureRepair {
-                    territory: territory.id,
-                    structure: structure.id,
-                    reason: StructureRepairReason::NotControlled,
-                });
-            }
+        if !state.is_territory_owned_by(territory.id, state.current_power()) {
+            return Err(PurchaseError::InvalidStructureRepair {
+                territory: territory.id,
+                structure: structure.id,
+                reason: StructureRepairReason::NotControlled,
+            });
         }
         if repair == 0 {
             return Err(PurchaseError::InvalidStructureRepair {

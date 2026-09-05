@@ -138,14 +138,11 @@ pub fn validate_new_ic_placement<'a>(
             reason: StructurePlacementReason::AlreadyHasStructure.as_str().to_string(),
         });
     }
-    match state.owner(territory.id) {
-        Some(owner) if owner.id == state.current_power().id => {}
-        _ => {
-            return Err(MobilizationError::InvalidStructurePlacement {
-                territory: territory.id,
-                reason: StructurePlacementReason::NotControlled.as_str().to_string(),
-            });
-        }
+    if !state.is_territory_owned_by(territory.id, state.current_power()) {
+        return Err(MobilizationError::InvalidStructurePlacement {
+            territory: territory.id,
+            reason: StructurePlacementReason::NotControlled.as_str().to_string(),
+        });
     }
     if !state.turn_history.controlled_at_turn_start(territory.id, state.current_power()) {
         return Err(MobilizationError::InvalidStructurePlacement {

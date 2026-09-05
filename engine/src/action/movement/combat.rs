@@ -83,9 +83,8 @@ fn plan_strategic_bombing_moves(
             return Err(MovementError::NotBombingTarget(dest.id));
         }
 
-        match state.owner(dest.id) {
-            Some(owner) if owner.alliance != unit_move.stack.power.alliance => {}
-            _ => return Err(MovementError::NotBombingTarget(dest.id)),
+        if !state.is_territory_hostile(dest, unit_move.stack.power) {
+            return Err(MovementError::NotBombingTarget(dest.id));
         }
 
         let Some(placement) = state.structure_at(dest.id) else {

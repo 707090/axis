@@ -66,9 +66,8 @@ fn land_mobilize_placement<'a>(state: &GameState<'a>, territory: TerritoryDef<'a
     if !has_mobilize_ability(placement.structure) {
         return Err(MobilizationError::NoMobilizeStructure(territory.id));
     }
-    match state.owner(territory.id) {
-        Some(owner) if owner.id == state.current_power().id => {}
-        _ => return Err(MobilizationError::UnownedPlacement(territory.id)),
+    if !state.is_territory_owned_by(territory.id, state.current_power()) {
+        return Err(MobilizationError::UnownedPlacement(territory.id));
     }
     if !state.turn_history.controlled_at_turn_start(territory.id, state.current_power()) {
         return Err(MobilizationError::NotControlledSinceTurnStart(territory.id));

@@ -32,7 +32,7 @@ impl AccLandingCapacity {
 
 pub fn is_ally_land_landing_zone(state: &GameState<'_>, power: PowerDef<'_>, territory: TerritoryDef<'_>) -> bool {
     territory.kind == TerritoryKind::Land
-        && state.owner(territory.id).is_some_and(|owner| owner.alliance == power.alliance)
+        && state.is_territory_friendly(territory, power)
         && state.turn_history.alliance_controlled_land_at_turn_start(territory, power)
 }
 

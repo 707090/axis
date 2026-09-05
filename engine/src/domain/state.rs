@@ -124,6 +124,11 @@ impl<'a> GameState<'a> {
         self.control.get(&territory).copied()
     }
 
+    /// Whether `territory` is currently controlled by `power` (exact power, not merely same alliance).
+    pub fn is_territory_owned_by(&self, territory: TerritoryId, power: PowerDef<'a>) -> bool {
+        self.owner(territory).is_some_and(|owner| owner.id == power.id)
+    }
+
     /// Whether `territory` is hostile to `to_power`.
     ///
     /// On land, hostile means controlled by a power outside `to_power`'s alliance.
@@ -132,6 +137,18 @@ impl<'a> GameState<'a> {
         match territory.kind {
             TerritoryKind::Land => self.owner(territory.id).is_some_and(|owner| owner.alliance != to_power.alliance),
             TerritoryKind::Sea => self.stacks_in_side(territory.id, BattleSide::Defender, to_power).any(without_ability(UnitAbilityTag::Passive)),
+        }
+    }
+
+    /// Whether `territory` is friendly to `to_power`.
+    ///
+    /// On land, friendly means controlled by a power in `to_power`'s alliance.
+    /// On sea, friendly means the zone contains no enemy units (including
+    /// [`Passive`](UnitAbilityTag::Passive) ones).
+    pub fn is_territory_friendly(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
+        match territory.kind {
+            TerritoryKind::Land => self.owner(territory.id).is_some_and(|owner| owner.alliance == to_power.alliance),
+            TerritoryKind::Sea => self.stacks_in_side(territory.id, BattleSide::Defender, to_power).next().is_none(),
         }
     }
 
@@ -803,6 +820,51 @@ mod tests {
     }
 
     #[test]
+    fn is_territory_friendly_land_by_alliance_and_sea_by_no_enemy_units() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
+        let westland = catalogs.territory_at(TerritoryId::new(WESTLAND));
+        let narrow_sea = catalogs.territory_at(TerritoryId::new(NARROW_SEA));
+
+        assert!(state.is_territory_friendly(eastland, red));
+        assert!(!state.is_territory_friendly(westland, red));
+        // Blue's starting transport is Passive (not hostile to red) but still an enemy unit.
+        assert!(!state.is_territory_friendly(narrow_sea, red));
+        assert!(state.is_territory_friendly(narrow_sea, blue));
+
+        assert!(!state.is_territory_friendly(eastland, blue));
+        assert!(state.is_territory_friendly(westland, blue));
+
+        state.stacks.remove(&narrow_sea.id);
+        assert!(state.is_territory_friendly(narrow_sea, red));
+        assert!(state.is_territory_friendly(narrow_sea, blue));
+
+        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        state.add_stack(narrow_sea, UnitStack::new(blue, destroyer, 1)).unwrap();
+        assert!(!state.is_territory_friendly(narrow_sea, red));
+        assert!(state.is_territory_friendly(narrow_sea, blue));
+    }
+
+    #[test]
+    fn is_territory_owned_by_requires_exact_power() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+
+        assert!(state.is_territory_owned_by(TerritoryId::new(EASTLAND), red));
+        assert!(!state.is_territory_owned_by(TerritoryId::new(EASTLAND), blue));
+        assert!(!state.is_territory_owned_by(TerritoryId::new(WESTLAND), red));
+        assert!(state.is_territory_owned_by(TerritoryId::new(WESTLAND), blue));
+        assert!(!state.is_territory_owned_by(TerritoryId::new(NARROW_SEA), red));
+    }
+
+    #[test]
     fn is_territory_attackable_counts_passive_enemy_units() {
         const SUBMARINE_UNIT: u16 = 0;
         let loaded = LoadedRuleset::from_parts(
@@ -829,6 +891,7 @@ mod tests {
         let sea = catalogs.territory_at(TerritoryId::new(0));
 
         assert!(!state.is_territory_hostile(sea, red));
+        assert!(!state.is_territory_friendly(sea, red));
         assert!(state.is_territory_attackable(sea, red));
     }
 
