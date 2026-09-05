@@ -12,7 +12,7 @@ pub mod purchase;
 use crate::domain::catalog::TerritoryDef;
 use crate::domain::stack::UnitMoves;
 
-pub use combat::{AttackOrder, CombatError, check_battle_order};
+pub use combat::{AttackOrder, CombatError, check_battle_order, resolvable_battles};
 pub use combat_move::CombatMoveOrders;
 pub use error::NextPhaseError;
 pub use mobilization::{MobilizationAction, MobilizationError, MobilizationPlacements};

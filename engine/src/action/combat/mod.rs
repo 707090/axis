@@ -6,6 +6,6 @@ pub mod resolve;
 pub mod strategic_bombing;
 pub mod submerge;
 
-pub use battle_order::check_battle_order;
+pub use battle_order::{check_battle_order, resolvable_battles};
 pub use decision::AttackOrder;
 pub use error::CombatError;

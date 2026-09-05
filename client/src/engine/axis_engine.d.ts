@@ -8,6 +8,10 @@ declare module '*axis_engine.js' {
   export class WasmQueries {
     constructor(ruleset_json: string)
     pending_battles(state_json: string): string
+    resolvable_battles(state_json: string): string
     mobilization_sites(state_json: string): string
+    is_territory_hostile(state_json: string, territory: number, power: number): boolean
+    is_territory_friendly(state_json: string, territory: number, power: number): boolean
+    is_territory_attackable(state_json: string, territory: number, power: number): boolean
   }
 }

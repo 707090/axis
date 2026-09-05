@@ -48,6 +48,10 @@ name = "pending_battles_parity"
 required-features = ["test-support"]
 
 [[test]]
+name = "mobilization_sites_parity"
+required-features = ["test-support"]
+
+[[test]]
 name = "purchase_mobilization"
 required-features = ["test-support"]
 

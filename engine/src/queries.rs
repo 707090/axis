@@ -3,13 +3,16 @@
 use crate::action::BattleKind;
 use crate::domain::api::convert::{ConvertError, game_state_from_openapi};
 use crate::domain::api::openapi_gen;
+use crate::domain::catalog::{PowerId, TerritoryId};
 use crate::domain::loaded::{LoadedRuleset, RulesetLoadError};
+use crate::domain::ruleset::ValidateError;
 
 #[derive(Debug)]
 pub enum QueryError {
     Ruleset(RulesetLoadError),
     Json(serde_json::Error),
     Convert(ConvertError),
+    Validate(ValidateError),
 }
 
 impl std::fmt::Display for QueryError {
@@ -18,6 +21,7 @@ impl std::fmt::Display for QueryError {
             QueryError::Ruleset(err) => write!(f, "{err}"),
             QueryError::Json(err) => write!(f, "{err}"),
             QueryError::Convert(err) => write!(f, "{err}"),
+            QueryError::Validate(err) => write!(f, "{err}"),
         }
     }
 }
@@ -42,6 +46,12 @@ impl From<ConvertError> for QueryError {
     }
 }
 
+impl From<ValidateError> for QueryError {
+    fn from(err: ValidateError) -> Self {
+        Self::Validate(err)
+    }
+}
+
 fn battle_kind_to_openapi(kind: BattleKind) -> openapi_gen::BattleKind {
     match kind {
         BattleKind::Amphibious => openapi_gen::BattleKind::Amphibious,
@@ -60,17 +70,24 @@ fn decode_live_state<'a>(loaded: &'a LoadedRuleset, state_json: &str) -> Result<
     Ok(game_state_from_openapi(&loaded.catalogs, &wire)?)
 }
 
+fn pending_battle_to_openapi(battle: crate::action::PendingBattle) -> openapi_gen::PendingBattle {
+    openapi_gen::PendingBattle {
+        territory: battle.territory.get(),
+        kind: battle_kind_to_openapi(battle.kind),
+    }
+}
+
 /// Reconstruct live state from wire JSON and return OpenAPI `PendingBattle` values.
 pub fn pending_battles_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<openapi_gen::PendingBattle>, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
-    Ok(live
-        .pending_battles(&loaded.ruleset.board)
-        .into_iter()
-        .map(|battle| openapi_gen::PendingBattle {
-            territory: battle.territory.get(),
-            kind: battle_kind_to_openapi(battle.kind),
-        })
-        .collect())
+    Ok(live.pending_battles(&loaded.ruleset.board).into_iter().map(pending_battle_to_openapi).collect())
+}
+
+/// Pending battles that may be resolved now (battle-order filtered).
+pub fn resolvable_battles_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<openapi_gen::PendingBattle>, QueryError> {
+    let live = decode_live_state(loaded, state_json)?;
+    let pending = live.pending_battles(&loaded.ruleset.board);
+    Ok(crate::action::resolvable_battles(&pending).into_iter().map(pending_battle_to_openapi).collect())
 }
 
 /// Reconstruct live state from wire JSON and return OpenAPI `MobilizationSite` values.
@@ -84,4 +101,38 @@ pub fn mobilization_sites_json(loaded: &LoadedRuleset, state_json: &str) -> Resu
             damage: site.placement.damage,
         })
         .collect())
+}
+
+fn territory_relation(
+    loaded: &LoadedRuleset,
+    state_json: &str,
+    territory: u16,
+    power: u16,
+    predicate: impl FnOnce(&crate::domain::state::GameState<'_>, crate::domain::catalog::TerritoryDef<'_>, crate::domain::catalog::PowerDef<'_>) -> bool,
+) -> Result<bool, QueryError> {
+    let live = decode_live_state(loaded, state_json)?;
+    let territory = loaded.catalogs.territory(TerritoryId::new(territory))?;
+    let power = loaded.catalogs.power(PowerId::new(power))?;
+    Ok(predicate(&live, territory, power))
+}
+
+/// Whether `territory` is hostile to `power` in the reconstructed wire state.
+pub fn is_territory_hostile_json(loaded: &LoadedRuleset, state_json: &str, territory: u16, power: u16) -> Result<bool, QueryError> {
+    territory_relation(loaded, state_json, territory, power, |state, territory, power| {
+        state.is_territory_hostile(territory, power)
+    })
+}
+
+/// Whether `territory` is friendly to `power` in the reconstructed wire state.
+pub fn is_territory_friendly_json(loaded: &LoadedRuleset, state_json: &str, territory: u16, power: u16) -> Result<bool, QueryError> {
+    territory_relation(loaded, state_json, territory, power, |state, territory, power| {
+        state.is_territory_friendly(territory, power)
+    })
+}
+
+/// Whether `territory` is attackable by `power` in the reconstructed wire state.
+pub fn is_territory_attackable_json(loaded: &LoadedRuleset, state_json: &str, territory: u16, power: u16) -> Result<bool, QueryError> {
+    territory_relation(loaded, state_json, territory, power, |state, territory, power| {
+        state.is_territory_attackable(territory, power)
+    })
 }
