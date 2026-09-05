@@ -9,28 +9,12 @@ export type PendingPurchaseUnit = {
   total: number
 }
 
-/** UI-facing mobilization site (engine `MobilizationSite` plus display-friendly id alias). */
-export type MobilizationTerritory = {
-  territoryId: TerritoryId
-  capacity: number
-  damage: number
-}
-
-function toMobilizationTerritory(site: MobilizationSite): MobilizationTerritory {
-  return {
-    territoryId: site.territory,
-    capacity: site.capacity,
-    damage: site.damage,
-  }
-}
-
 /** Eligible mobilize factories from the shared engine query (same list action validation uses). */
-export function mobilizationTerritories(state: GameState): MobilizationTerritory[] {
+export function mobilizationTerritories(state: GameState): MobilizationSite[] {
   return mobilizationSites(state)
-    .map(toMobilizationTerritory)
     .sort((left, right) =>
-      describeTerritory(left.territoryId).name.localeCompare(
-        describeTerritory(right.territoryId).name,
+      describeTerritory(left.territory).name.localeCompare(
+        describeTerritory(right.territory).name,
       ),
     )
 }
@@ -72,7 +56,7 @@ export function pendingUnitsSignature(state: GameState): string {
 
 export function mobilizationTerritoriesSignature(state: GameState): string {
   return mobilizationTerritories(state)
-    .map((entry) => `${entry.territoryId}:${entry.capacity}:${entry.damage}`)
+    .map((entry) => `${entry.territory}:${entry.capacity}:${entry.damage}`)
     .join('|')
 }
 
@@ -99,7 +83,7 @@ export function assignedForUnit(
 }
 
 export function buildMobilizationPlacements(
-  territories: MobilizationTerritory[],
+  territories: MobilizationSite[],
   pending: PendingPurchaseUnit[],
   counts: Record<string, number>,
 ): Record<string, Record<string, UnitStacks>> {
@@ -108,7 +92,7 @@ export function buildMobilizationPlacements(
   for (const territory of territories) {
     const stacks = pending.flatMap((unit) => {
       const count =
-        counts[placementKey(territory.territoryId, unit.power, unit.unit)] ?? 0
+        counts[placementKey(territory.territory, unit.power, unit.unit)] ?? 0
       if (count === 0) return []
       return [
         {
@@ -121,7 +105,7 @@ export function buildMobilizationPlacements(
     })
 
     if (stacks.length > 0) {
-      const ic = String(territory.territoryId)
+      const ic = String(territory.territory)
       placements[ic] = { [ic]: stacks }
     }
   }

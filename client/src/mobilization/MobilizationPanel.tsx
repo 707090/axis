@@ -28,7 +28,7 @@ function emptyPlacementCounts(
   const counts: Record<string, number> = {}
   for (const territory of territories) {
     for (const unit of pending) {
-      counts[placementKey(territory.territoryId, unit.power, unit.unit)] = 0
+      counts[placementKey(territory.territory, unit.power, unit.unit)] = 0
     }
   }
   return counts
@@ -74,7 +74,7 @@ export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanel
 
   function adjustCount(territoryId: TerritoryId, unitKey: string, delta: number) {
     const unit = pending.find((entry) => entry.key === unitKey)
-    const territory = territories.find((entry) => entry.territoryId === territoryId)
+    const territory = territories.find((entry) => entry.territory === territoryId)
     if (!unit || !territory) return
 
     const key = placementKey(territoryId, unit.power, unit.unit)
@@ -138,13 +138,13 @@ export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanel
 
           <div className="mobilization-territories">
             {territories.map((territory) => {
-              const territoryAssigned = assignedAtTerritory(territory.territoryId, counts)
+              const territoryAssigned = assignedAtTerritory(territory.territory, counts)
               const territoryRemaining = territory.capacity - territoryAssigned
-              const territoryName = describeTerritory(territory.territoryId).name
+              const territoryName = describeTerritory(territory.territory).name
 
               const rows = pending.map((unit) => {
                 const count =
-                  counts[placementKey(territory.territoryId, unit.power, unit.unit)] ?? 0
+                  counts[placementKey(territory.territory, unit.power, unit.unit)] ?? 0
                 const unitAssigned = assignedForUnit(unit.key, counts)
                 const unitRemaining = unit.total - unitAssigned
 
@@ -158,7 +158,7 @@ export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanel
               })
 
               return (
-                <section key={territory.territoryId} className="mobilization-territory">
+                <section key={territory.territory} className="mobilization-territory">
                   <div className="mobilization-territory-header">
                     <h3>{territoryName}</h3>
                     <span className="muted">
@@ -174,7 +174,7 @@ export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanel
                       rows={rows}
                       busy={busy}
                       onAdjust={(unitKey, delta) =>
-                        adjustCount(territory.territoryId, unitKey, delta)
+                        adjustCount(territory.territory, unitKey, delta)
                       }
                     />
                   )}
