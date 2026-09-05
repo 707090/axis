@@ -129,7 +129,7 @@ export function MovementPanel({
   }
 
   async function onSubmit() {
-    if (!inMovePhase || queuedMoves.length === 0) return
+    if (!inMovePhase) return
     const moves = queuedMoves.map((queued) =>
       buildTravelMove(queued.origin, queued.destination, queued.stack),
     )
@@ -241,7 +241,7 @@ export function MovementPanel({
           <button
             type="button"
             className="movement-submit"
-            disabled={busy || queuedMoves.length === 0}
+            disabled={busy}
             onClick={() => void onSubmit()}
           >
             Submit {queuedMoves.length} queued{' '}

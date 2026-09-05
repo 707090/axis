@@ -30,10 +30,9 @@ export function PurchasePanel({ state, busy, onPurchase }: PurchasePanelProps) {
   const totalCost = counts.reduce((sum, count, unitId) => sum + count * unitCost(unitId), 0)
 
   const remainingIpc = availableIpc - totalCost
-  const hasOrders = counts.some((count) => count > 0)
 
   function onConfirm() {
-    if (!hasOrders || totalCost > availableIpc) return
+    if (totalCost > availableIpc) return
     onPurchase({
       kind: 'Purchase',
       orders: {
@@ -106,7 +105,7 @@ export function PurchasePanel({ state, busy, onPurchase }: PurchasePanelProps) {
           <button
             type="button"
             className="purchase-confirm"
-            disabled={busy || !hasOrders || totalCost > availableIpc}
+            disabled={busy || totalCost > availableIpc}
             onClick={onConfirm}
           >
             Confirm purchase

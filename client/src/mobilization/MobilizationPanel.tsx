@@ -153,17 +153,17 @@ export function MobilizationPanel({
               </div>
             </dl>
           ) : null}
-
-          <button
-            type="button"
-            className="mobilization-confirm"
-            disabled={busy || !canSubmit}
-            onClick={() => void onConfirm()}
-          >
-            Confirm mobilization
-          </button>
         </>
       )}
+
+      <button
+        type="button"
+        className="mobilization-confirm"
+        disabled={busy || !canSubmit}
+        onClick={() => void onConfirm()}
+      >
+        Confirm mobilization
+      </button>
     </section>
   )
 }
