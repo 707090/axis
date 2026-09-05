@@ -14,6 +14,7 @@ import { unitName } from './board/catalog'
 import { PurchasePanel } from './purchase/PurchasePanel'
 import { MovementPanel } from './movement/MovementPanel'
 import { MobilizationPanel } from './mobilization/MobilizationPanel'
+import { fetchMobilizationData } from './mobilization/mobilization'
 import { CombatPanel } from './combat/CombatPanel'
 import { CasualtyPanel } from './combat/CasualtyPanel'
 import './App.css'
@@ -168,6 +169,11 @@ function App() {
     })
   }
 
+  const mobilizationData =
+    game && game.state.phase === 'Mobilization'
+      ? fetchMobilizationData(game.state)
+      : null
+
   return (
     <div className="app">
       <main className="app-canvas">
@@ -317,9 +323,13 @@ function App() {
           <CasualtyPanel state={game.state} busy={busy} onSubmit={onAction} />
         ) : null}
 
-        {game ? (
+        {game && mobilizationData ? (
           <MobilizationPanel
-            state={game.state}
+            key={`${game.id}:${game.history_len}`}
+            currentPower={mobilizationData.currentPower}
+            territories={mobilizationData.territories}
+            pendingUnits={mobilizationData.pendingUnits}
+            pendingStructuresCount={mobilizationData.pendingStructuresCount}
             busy={busy}
             onMobilize={onAction}
           />

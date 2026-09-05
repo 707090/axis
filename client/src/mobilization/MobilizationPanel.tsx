@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { GameState, PhaseAction, TerritoryId } from '../api/types'
+import { useState } from 'react'
+import type { MobilizationSite, PhaseAction, PowerId, TerritoryId, UnitStack } from '../api/types'
 import { describeTerritory, powerName, unitName } from '../board/catalog'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
 import {
@@ -7,65 +7,56 @@ import {
   assignedForUnit,
   buildMobilizationPlacements,
   mobilizationIsComplete,
-  mobilizationTerritories,
-  pendingPurchaseUnits,
   placementKey,
   unitKey,
 } from './mobilization'
 import './MobilizationPanel.css'
 
 type MobilizationPanelProps = {
-  state: GameState
+  readonly currentPower: PowerId
+  readonly territories: readonly MobilizationSite[]
+  readonly pendingUnits: readonly UnitStack[]
+  readonly pendingStructuresCount: number
   busy: boolean
   onMobilize: (action: PhaseAction) => Promise<void>
 }
 
 function emptyPlacementCounts(
-  territories: ReturnType<typeof mobilizationTerritories>,
-  pending: ReturnType<typeof pendingPurchaseUnits>,
+  territories: readonly MobilizationSite[],
+  pendingUnits: readonly UnitStack[],
 ): Record<string, number> {
   const counts: Record<string, number> = {}
   for (const territory of territories) {
-    for (const stack of pending) {
+    for (const stack of pendingUnits) {
       counts[placementKey(territory.territory, stack)] = 0
     }
   }
   return counts
 }
 
-export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanelProps) {
-  const inMobilizationPhase = state.phase === 'Mobilization'
-
-  const territories = useMemo(
-    () => mobilizationTerritories(state),
-    [state],
-  )
-  const pending = useMemo(
-    () => pendingPurchaseUnits(state),
-    [state.pending_purchases.units],
-  )
-
-  const pendingStructures = state.pending_purchases.structures.length
-
+export function MobilizationPanel({
+  currentPower,
+  territories,
+  pendingUnits,
+  pendingStructuresCount,
+  busy,
+  onMobilize,
+}: MobilizationPanelProps) {
   const [counts, setCounts] = useState<Record<string, number>>(() =>
-    emptyPlacementCounts(territories, pending),
+    emptyPlacementCounts(territories, pendingUnits),
   )
-
-  useEffect(() => {
-    setCounts(emptyPlacementCounts(territories, pending))
-  }, [inMobilizationPhase, territories, pending])
 
   const assignedTotal = Object.values(counts).reduce((sum, count) => sum + count, 0)
-  const pendingTotal = pending.reduce((sum, stack) => sum + stack.count, 0)
+  const pendingTotal = pendingUnits.reduce((sum, stack) => sum + stack.count, 0)
 
-  const isComplete = mobilizationIsComplete(pending, counts)
+  const isComplete = mobilizationIsComplete(pendingUnits, counts)
   const canSubmit =
-    pendingStructures === 0 &&
+    pendingStructuresCount === 0 &&
     (pendingTotal === 0 || isComplete) &&
     assignedTotal === pendingTotal
 
   function adjustCount(territoryId: TerritoryId, stackKey: string, delta: number) {
-    const stack = pending.find((entry) => unitKey(entry) === stackKey)
+    const stack = pendingUnits.find((entry) => unitKey(entry) === stackKey)
     const territory = territories.find((entry) => entry.territory === territoryId)
     if (!stack || !territory) return
 
@@ -93,7 +84,7 @@ export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanel
     if (!canSubmit) return
     await onMobilize({
       kind: 'Mobilization',
-      placements: buildMobilizationPlacements(territories, pending, counts),
+      placements: buildMobilizationPlacements(territories, pendingUnits, counts),
       structure_placements: {},
     })
   }
@@ -102,26 +93,24 @@ export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanel
     <section className="panel mobilization-panel">
       <div className="panel-header">
         <h2>Mobilization</h2>
-        <span className="mobilization-power muted">{powerName(state.current_power)}</span>
+        <span className="mobilization-power muted">{powerName(currentPower)}</span>
       </div>
 
-      {!inMobilizationPhase ? (
-        <p className="muted">Available during the Mobilization phase.</p>
-      ) : territories.length === 0 ? (
+      {territories.length === 0 ? (
         <p className="muted">No industrial complexes are available to mobilize from.</p>
-      ) : pendingTotal === 0 && pendingStructures === 0 ? (
+      ) : pendingTotal === 0 && pendingStructuresCount === 0 ? (
         <p className="muted">No units or structures to place.</p>
       ) : (
         <>
-          {pendingStructures > 0 ? (
+          {pendingStructuresCount > 0 ? (
             <p className="mobilization-warning" role="status">
-              {pendingStructures} purchased structure
-              {pendingStructures === 1 ? '' : 's'} still need placement (not supported in this
+              {pendingStructuresCount} purchased structure
+              {pendingStructuresCount === 1 ? '' : 's'} still need placement (not supported in this
               panel yet).
             </p>
           ) : null}
 
-          {pending.length > 0 ? (
+          {pendingUnits.length > 0 ? (
             <p className="mobilization-summary-line">
               Place <strong>{pendingTotal}</strong> purchased{' '}
               {pendingTotal === 1 ? 'unit' : 'units'} across your industrial complexes.
@@ -134,7 +123,7 @@ export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanel
               const territoryRemaining = territory.capacity - territoryAssigned
               const territoryName = describeTerritory(territory.territory).name
 
-              const rows = pending.map((stack) => {
+              const rows = pendingUnits.map((stack) => {
                 const count = counts[placementKey(territory.territory, stack)] ?? 0
                 const unitAssigned = assignedForUnit(stack, counts)
                 const unitRemaining = stack.count - unitAssigned
@@ -158,7 +147,7 @@ export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanel
                     </span>
                   </div>
 
-                  {pending.length === 0 ? (
+                  {pendingUnits.length === 0 ? (
                     <p className="muted">No units to place.</p>
                   ) : (
                     <UnitCountStepperList
@@ -174,7 +163,7 @@ export function MobilizationPanel({ state, busy, onMobilize }: MobilizationPanel
             })}
           </div>
 
-          {pending.length > 0 ? (
+          {pendingUnits.length > 0 ? (
             <dl className="mobilization-totals detail">
               <div>
                 <dt>Placed</dt>
