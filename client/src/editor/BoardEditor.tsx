@@ -4,10 +4,23 @@ import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
   DOT_HIT_RADIUS,
+  EDITOR_STORAGE_KEY,
+  EMPTY_PATH_DRAFT,
+  type BorderSection,
+  type EditorExportPayload,
   type EditorMode,
   type IntersectionDot,
+  type PathDraft,
+  type Point2,
   type TerritoryDots,
 } from './editorTypes'
+import { PathPanel } from './PathPanel'
+import {
+  buildBorderSection,
+  nextSectionId,
+  pointsToCubicPath,
+  territoriesSharingDots,
+} from './pathUtils'
 import { TerritoryPanel } from './TerritoryPanel'
 import './BoardEditor.css'
 
@@ -80,13 +93,32 @@ function appendDotToTerritory(
   }
 }
 
+function loadStoredEditor(): Partial<EditorExportPayload> | null {
+  try {
+    const raw = localStorage.getItem(EDITOR_STORAGE_KEY)
+    if (!raw) return null
+    return JSON.parse(raw) as EditorExportPayload
+  } catch {
+    return null
+  }
+}
+
 export function BoardEditor() {
+  const stored = useMemo(() => loadStoredEditor(), [])
+
   const viewportRef = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<EditorMode>('create')
-  const [dots, setDots] = useState<IntersectionDot[]>([])
+  const [dots, setDots] = useState<IntersectionDot[]>(() => stored?.dots ?? [])
   const [selectedDotId, setSelectedDotId] = useState<string | null>(null)
   const [selectedTerritoryId, setSelectedTerritoryId] = useState(0)
-  const [territoryDots, setTerritoryDots] = useState<TerritoryDots>({})
+  const [territoryDots, setTerritoryDots] = useState<TerritoryDots>(
+    () => stored?.territoryDots ?? {},
+  )
+  const [borderSections, setBorderSections] = useState<
+    Record<string, BorderSection>
+  >(() => stored?.borderSections ?? {})
+  const [pathDraft, setPathDraft] = useState<PathDraft>(EMPTY_PATH_DRAFT)
+  const [selectedPathId, setSelectedPathId] = useState<string | null>(null)
 
   const [transform, setTransform] = useState<ViewTransform>({
     zoom: 1.0,
@@ -108,6 +140,18 @@ export function BoardEditor() {
   const selectedTerritoryIdRef = useRef(selectedTerritoryId)
   selectedTerritoryIdRef.current = selectedTerritoryId
 
+  const pathDraftRef = useRef(pathDraft)
+  pathDraftRef.current = pathDraft
+
+  const borderSectionsRef = useRef(borderSections)
+  borderSectionsRef.current = borderSections
+
+  const territoryDotsRef = useRef(territoryDots)
+  territoryDotsRef.current = territoryDots
+
+  const selectedPathIdRef = useRef(selectedPathId)
+  selectedPathIdRef.current = selectedPathId
+
   const isPanningRef = useRef(false)
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const panStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
@@ -127,6 +171,44 @@ export function BoardEditor() {
 
   const canAssignSelected =
     selectedDotId !== null && !activeTerritoryDotSet.has(selectedDotId)
+
+  const borderSectionList = useMemo(
+    () => Object.values(borderSections).sort((a, b) => a.id.localeCompare(b.id)),
+    [borderSections],
+  )
+
+  const draftPathD = useMemo(() => {
+    const { startDotId, endDotId, waypoints } = pathDraft
+    if (!startDotId) return null
+    const start = dotsById.get(startDotId)
+    if (!start) return null
+    const points: Point2[] = [[start.x, start.y]]
+    for (const wp of waypoints) points.push(wp)
+    if (endDotId) {
+      const end = dotsById.get(endDotId)
+      if (end) points.push([end.x, end.y])
+    }
+    if (points.length < 2) return null
+    return pointsToCubicPath(points)
+  }, [pathDraft, dotsById])
+
+  const canFinishPath =
+    pathDraft.startDotId !== null &&
+    pathDraft.endDotId !== null &&
+    pathDraft.territory1 !== null &&
+    pathDraft.territory2 !== null &&
+    pathDraft.territory1 !== pathDraft.territory2
+
+  // Persist editor state
+  useEffect(() => {
+    const payload: EditorExportPayload = {
+      version: 1,
+      dots,
+      territoryDots,
+      borderSections,
+    }
+    localStorage.setItem(EDITOR_STORAGE_KEY, JSON.stringify(payload))
+  }, [dots, territoryDots, borderSections])
 
   // Smooth wheel zoom centered on cursor
   useEffect(() => {
@@ -163,11 +245,49 @@ export function BoardEditor() {
     return () => viewport.removeEventListener('wheel', onWheel)
   }, [])
 
-  // Delete / Backspace removes the selected dot globally
+  const finishPathDraft = useCallback(() => {
+    const draft = pathDraftRef.current
+    if (
+      !draft.startDotId ||
+      !draft.endDotId ||
+      draft.territory1 === null ||
+      draft.territory2 === null ||
+      draft.territory1 === draft.territory2
+    ) {
+      return
+    }
+    const start = dotsRef.current.find((d) => d.id === draft.startDotId)
+    const end = dotsRef.current.find((d) => d.id === draft.endDotId)
+    if (!start || !end) return
+
+    const sectionId = nextSectionId(
+      borderSectionsRef.current,
+      draft.territory1,
+      draft.territory2,
+    )
+    const section = buildBorderSection({
+      territory1: draft.territory1,
+      territory2: draft.territory2,
+      sectionId,
+      startDotId: draft.startDotId,
+      endDotId: draft.endDotId,
+      start: [start.x, start.y],
+      end: [end.x, end.y],
+      waypoints: draft.waypoints,
+    })
+    setBorderSections((prev) => ({ ...prev, [section.id]: section }))
+    setSelectedPathId(section.id)
+    setPathDraft(EMPTY_PATH_DRAFT)
+    console.log('Border section created:', section.id, section)
+  }, [])
+
+  const cancelPathDraft = useCallback(() => {
+    setPathDraft(EMPTY_PATH_DRAFT)
+  }, [])
+
+  // Keyboard: path draft controls + delete selected
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key !== 'Delete' && e.key !== 'Backspace') return
-
       const target = e.target
       if (
         target instanceof HTMLInputElement ||
@@ -177,18 +297,97 @@ export function BoardEditor() {
         return
       }
 
+      if (modeRef.current === 'path') {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          finishPathDraft()
+          return
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          cancelPathDraft()
+          return
+        }
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+          const draft = pathDraftRef.current
+          if (draft.waypoints.length > 0) {
+            e.preventDefault()
+            setPathDraft((prev) => ({
+              ...prev,
+              waypoints: prev.waypoints.slice(0, -1),
+            }))
+            return
+          }
+          if (draft.endDotId) {
+            e.preventDefault()
+            setPathDraft((prev) => ({
+              ...prev,
+              endDotId: null,
+              waypoints: [],
+              territory1: null,
+              territory2: null,
+            }))
+            return
+          }
+          if (draft.startDotId) {
+            e.preventDefault()
+            setPathDraft(EMPTY_PATH_DRAFT)
+            return
+          }
+          const pathId = selectedPathIdRef.current
+          if (pathId) {
+            e.preventDefault()
+            setBorderSections((prev) => {
+              const next = { ...prev }
+              delete next[pathId]
+              return next
+            })
+            setSelectedPathId(null)
+          }
+          return
+        }
+      }
+
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return
+
+      if (selectedPathIdRef.current && modeRef.current !== 'path') {
+        const pathId = selectedPathIdRef.current
+        e.preventDefault()
+        setBorderSections((prev) => {
+          const next = { ...prev }
+          delete next[pathId]
+          return next
+        })
+        setSelectedPathId(null)
+        return
+      }
+
       const id = selectedDotIdRef.current
       if (!id) return
 
       e.preventDefault()
       setDots((prev) => prev.filter((d) => d.id !== id))
       setTerritoryDots((prev) => removeDotFromAllTerritories(prev, id))
+      setBorderSections((prev) => {
+        const next: Record<string, BorderSection> = {}
+        for (const [key, section] of Object.entries(prev)) {
+          if (section.startDotId === id || section.endDotId === id) continue
+          next[key] = section
+        }
+        return next
+      })
       setSelectedDotId(null)
+      setPathDraft((prev) => {
+        if (prev.startDotId === id || prev.endDotId === id) {
+          return EMPTY_PATH_DRAFT
+        }
+        return prev
+      })
     }
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [cancelPathDraft, finishPathDraft])
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (e.button === 2) {
@@ -226,6 +425,27 @@ export function BoardEditor() {
     }
   }
 
+  function applySharedTerritories(startDotId: string, endDotId: string) {
+    const shared = territoriesSharingDots(
+      territoryDotsRef.current,
+      startDotId,
+      endDotId,
+    )
+    if (shared.length >= 2) {
+      setPathDraft((prev) => ({
+        ...prev,
+        territory1: shared[0],
+        territory2: shared[1],
+      }))
+    } else if (shared.length === 1) {
+      setPathDraft((prev) => ({
+        ...prev,
+        territory1: shared[0],
+        territory2: prev.territory2 === shared[0] ? null : prev.territory2,
+      }))
+    }
+  }
+
   function handleCanvasClick(e: React.MouseEvent<HTMLDivElement>) {
     if (leftDownPosRef.current) {
       const dx = Math.abs(e.clientX - leftDownPosRef.current.x)
@@ -256,15 +476,51 @@ export function BoardEditor() {
         appendDotToTerritory(prev, territoryId, newDot.id),
       )
       setSelectedDotId(newDot.id)
-      console.log('Dot created for territory', territoryId, newDot)
       return
     }
 
+    if (currentMode === 'path') {
+      const draft = pathDraftRef.current
+      const hit = findNearestDot(x, y, dotsRef.current, DOT_HIT_RADIUS)
+
+      if (!draft.startDotId) {
+        if (!hit) return
+        setPathDraft({
+          ...EMPTY_PATH_DRAFT,
+          startDotId: hit.id,
+        })
+        setSelectedDotId(hit.id)
+        setSelectedPathId(null)
+        return
+      }
+
+      if (!draft.endDotId) {
+        if (!hit || hit.id === draft.startDotId) return
+        setPathDraft((prev) => ({
+          ...prev,
+          endDotId: hit.id,
+          waypoints: [],
+        }))
+        setSelectedDotId(hit.id)
+        applySharedTerritories(draft.startDotId, hit.id)
+        return
+      }
+
+      // Both endpoints set: add waypoint (skip if clicking an endpoint again)
+      if (hit && (hit.id === draft.startDotId || hit.id === draft.endDotId)) {
+        return
+      }
+      setPathDraft((prev) => ({
+        ...prev,
+        waypoints: [...prev.waypoints, [x, y]],
+      }))
+      return
+    }
+
+    // Select mode
     const hit = findNearestDot(x, y, dotsRef.current, DOT_HIT_RADIUS)
     setSelectedDotId(hit?.id ?? null)
-    if (hit) {
-      console.log('Dot selected:', hit)
-    }
+    setSelectedPathId(null)
   }
 
   const handleAssignSelectedDot = useCallback(() => {
@@ -309,6 +565,38 @@ export function BoardEditor() {
     [selectedTerritoryId],
   )
 
+  const handleExport = useCallback(() => {
+    const payload: EditorExportPayload = {
+      version: 1,
+      dots,
+      territoryDots,
+      borderSections,
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'aa_1942_border_sections.json'
+    a.click()
+    URL.revokeObjectURL(url)
+  }, [dots, territoryDots, borderSections])
+
+  const handleImportFile = useCallback(async (file: File) => {
+    const text = await file.text()
+    const data = JSON.parse(text) as EditorExportPayload
+    if (!data || data.version !== 1 || !Array.isArray(data.dots)) {
+      throw new Error('Invalid editor export file')
+    }
+    setDots(data.dots)
+    setTerritoryDots(data.territoryDots ?? {})
+    setBorderSections(data.borderSections ?? {})
+    setPathDraft(EMPTY_PATH_DRAFT)
+    setSelectedDotId(null)
+    setSelectedPathId(null)
+  }, [])
+
   const handleStepZoom = useCallback((factor: number) => {
     const viewport = viewportRef.current
     if (!viewport) return
@@ -340,19 +628,33 @@ export function BoardEditor() {
     ? (dots.find((d) => d.id === selectedDotId) ?? null)
     : null
 
+  const toolbarHint =
+    mode === 'path'
+      ? !pathDraft.startDotId
+        ? 'Path mode: click start intersection'
+        : !pathDraft.endDotId
+          ? 'Path mode: click end intersection'
+          : 'Path mode: click waypoints · Enter to finish · Esc to cancel'
+      : mode === 'create'
+        ? 'Create mode appends dots to the active territory'
+        : 'Select a dot, then Assign to add it to the territory'
+
   return (
     <div className="board-editor">
       <div className="board-editor-main">
         <div className="board-editor-toolbar">
           <div className="toolbar-left">
-            <h2>Vector Board Editor — Step 3</h2>
+            <h2>Vector Board Editor — Step 4</h2>
             <div className="mode-controls" role="group" aria-label="Editor mode">
               <button
                 type="button"
                 className={
                   mode === 'create' ? 'mode-btn mode-btn--active' : 'mode-btn'
                 }
-                onClick={() => setMode('create')}
+                onClick={() => {
+                  setMode('create')
+                  setPathDraft(EMPTY_PATH_DRAFT)
+                }}
               >
                 Create
               </button>
@@ -361,9 +663,21 @@ export function BoardEditor() {
                 className={
                   mode === 'select' ? 'mode-btn mode-btn--active' : 'mode-btn'
                 }
-                onClick={() => setMode('select')}
+                onClick={() => {
+                  setMode('select')
+                  setPathDraft(EMPTY_PATH_DRAFT)
+                }}
               >
                 Select
+              </button>
+              <button
+                type="button"
+                className={
+                  mode === 'path' ? 'mode-btn mode-btn--active' : 'mode-btn'
+                }
+                onClick={() => setMode('path')}
+              >
+                Path
               </button>
             </div>
             <div className="view-controls">
@@ -398,7 +712,7 @@ export function BoardEditor() {
           </div>
 
           <div className="toolbar-right">
-            {selectedDot ? (
+            {selectedDot && mode !== 'path' ? (
               <div className="coord-badge">
                 Selected:{' '}
                 <strong>
@@ -406,11 +720,7 @@ export function BoardEditor() {
                 </strong>
               </div>
             ) : (
-              <span className="muted">
-                {mode === 'create'
-                  ? 'Create mode appends dots to the active territory'
-                  : 'Select a dot, then Assign to add it to the territory'}
-              </span>
+              <span className="muted">{toolbarHint}</span>
             )}
           </div>
         </div>
@@ -449,14 +759,48 @@ export function BoardEditor() {
               height={BOARD_HEIGHT}
               aria-hidden
             >
+              {borderSectionList.map((section) => (
+                <path
+                  key={section.id}
+                  className={
+                    section.id === selectedPathId
+                      ? 'editor-border-path editor-border-path--selected'
+                      : 'editor-border-path'
+                  }
+                  d={section.pathD}
+                  fill="none"
+                />
+              ))}
+
+              {draftPathD ? (
+                <path
+                  className="editor-border-path editor-border-path--draft"
+                  d={draftPathD}
+                  fill="none"
+                />
+              ) : null}
+
+              {pathDraft.waypoints.map(([wx, wy], index) => (
+                <circle
+                  key={`wp-${index}`}
+                  className="editor-waypoint"
+                  cx={wx}
+                  cy={wy}
+                  r={2.5}
+                />
+              ))}
+
               {dots.map((dot) => {
                 const selected = dot.id === selectedDotId
+                const isStart = pathDraft.startDotId === dot.id
+                const isEnd = pathDraft.endDotId === dot.id
                 const inTerritory = activeTerritoryDotSet.has(dot.id)
                 const orderIndex = inTerritory
                   ? activeTerritoryDotIds.indexOf(dot.id)
                   : -1
                 let className = 'editor-dot'
-                if (selected) className += ' editor-dot--selected'
+                if (isStart || isEnd) className += ' editor-dot--endpoint'
+                else if (selected) className += ' editor-dot--selected'
                 else if (inTerritory) className += ' editor-dot--territory'
                 return (
                   <g key={dot.id}>
@@ -464,9 +808,9 @@ export function BoardEditor() {
                       className={className}
                       cx={dot.x}
                       cy={dot.y}
-                      r={selected ? 4.5 : inTerritory ? 4 : 3.5}
+                      r={isStart || isEnd || selected ? 4.5 : inTerritory ? 4 : 3.5}
                     />
-                    {orderIndex >= 0 ? (
+                    {orderIndex >= 0 && mode !== 'path' ? (
                       <text
                         className="editor-dot-label"
                         x={dot.x + 6}
@@ -484,59 +828,102 @@ export function BoardEditor() {
       </div>
 
       <aside className="board-editor-sidebar">
-        <TerritoryPanel
-          selectedTerritoryId={selectedTerritoryId}
-          onSelectTerritory={setSelectedTerritoryId}
-          territoryDotIds={activeTerritoryDotIds}
-          dotsById={dotsById}
-          selectedDotId={selectedDotId}
-          onSelectDot={(id) => {
-            setSelectedDotId(id)
-            setMode('select')
-          }}
-          onAssignSelectedDot={handleAssignSelectedDot}
-          onRemoveDotFromTerritory={handleRemoveDotFromTerritory}
-          onMoveDot={handleMoveDot}
-          canAssignSelected={canAssignSelected}
-        />
-
-        <div className="sidebar-divider" />
-
-        <h3>All dots ({dots.length})</h3>
-        <p className="muted">
-          Delete removes a map dot from every territory.
-        </p>
-        {dots.length === 0 ? (
-          <p className="muted empty-logs">No dots yet.</p>
+        {mode === 'path' ? (
+          <PathPanel
+            draft={pathDraft}
+            onSetTerritory1={(id) =>
+              setPathDraft((prev) => ({ ...prev, territory1: id }))
+            }
+            onSetTerritory2={(id) =>
+              setPathDraft((prev) => ({ ...prev, territory2: id }))
+            }
+            onFinishPath={finishPathDraft}
+            onCancelDraft={cancelPathDraft}
+            onUndoWaypoint={() =>
+              setPathDraft((prev) => ({
+                ...prev,
+                waypoints: prev.waypoints.slice(0, -1),
+              }))
+            }
+            canFinish={canFinishPath}
+            borderSections={borderSectionList}
+            selectedPathId={selectedPathId}
+            onSelectPath={setSelectedPathId}
+            onDeletePath={(id) => {
+              setBorderSections((prev) => {
+                const next = { ...prev }
+                delete next[id]
+                return next
+              })
+              if (selectedPathId === id) setSelectedPathId(null)
+            }}
+            onExport={handleExport}
+            onImportFile={(file) => {
+              void handleImportFile(file).catch((err) => {
+                console.error(err)
+                window.alert(
+                  err instanceof Error ? err.message : 'Failed to import JSON',
+                )
+              })
+            }}
+          />
         ) : (
-          <ul className="log-list">
-            {[...dots].reverse().map((dot) => (
-              <li
-                key={dot.id}
-                className={
-                  dot.id === selectedDotId
-                    ? 'log-item log-item--selected'
-                    : 'log-item'
-                }
-              >
-                <button
-                  type="button"
-                  className="log-item-btn"
-                  onClick={() => {
-                    setSelectedDotId(dot.id)
-                    setMode('select')
-                  }}
-                >
-                  <code className="log-coord">
-                    [{dot.x}, {dot.y}]
-                  </code>
-                  {activeTerritoryDotSet.has(dot.id) ? (
-                    <span className="dot-badge">T</span>
-                  ) : null}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <>
+            <TerritoryPanel
+              selectedTerritoryId={selectedTerritoryId}
+              onSelectTerritory={setSelectedTerritoryId}
+              territoryDotIds={activeTerritoryDotIds}
+              dotsById={dotsById}
+              selectedDotId={selectedDotId}
+              onSelectDot={(id) => {
+                setSelectedDotId(id)
+                setMode('select')
+              }}
+              onAssignSelectedDot={handleAssignSelectedDot}
+              onRemoveDotFromTerritory={handleRemoveDotFromTerritory}
+              onMoveDot={handleMoveDot}
+              canAssignSelected={canAssignSelected}
+            />
+
+            <div className="sidebar-divider" />
+
+            <h3>All dots ({dots.length})</h3>
+            <p className="muted">
+              Delete removes a map dot from every territory.
+            </p>
+            {dots.length === 0 ? (
+              <p className="muted empty-logs">No dots yet.</p>
+            ) : (
+              <ul className="log-list">
+                {[...dots].reverse().map((dot) => (
+                  <li
+                    key={dot.id}
+                    className={
+                      dot.id === selectedDotId
+                        ? 'log-item log-item--selected'
+                        : 'log-item'
+                    }
+                  >
+                    <button
+                      type="button"
+                      className="log-item-btn"
+                      onClick={() => {
+                        setSelectedDotId(dot.id)
+                        setMode('select')
+                      }}
+                    >
+                      <code className="log-coord">
+                        [{dot.x}, {dot.y}]
+                      </code>
+                      {activeTerritoryDotSet.has(dot.id) ? (
+                        <span className="dot-badge">T</span>
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </aside>
     </div>
