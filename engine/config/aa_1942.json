@@ -2913,6 +2913,10 @@
         ],
         [
           112,
+          135
+        ],
+        [
+          112,
           155
         ],
         [
@@ -2966,6 +2970,10 @@
         [
           119,
           158
+        ],
+        [
+          121,
+          128
         ],
         [
           121,
@@ -3067,13 +3075,24 @@
       "canals": [
         {
           "name": "Panama Canal",
-          "endpoints": [17, 18],
-          "controllers": [82]
+          "endpoints": [
+            17,
+            18
+          ],
+          "controllers": [
+            82
+          ]
         },
         {
           "name": "Suez Canal",
-          "endpoints": [16, 33],
-          "controllers": [91, 146]
+          "endpoints": [
+            16,
+            33
+          ],
+          "controllers": [
+            91,
+            146
+          ]
         }
       ]
     },

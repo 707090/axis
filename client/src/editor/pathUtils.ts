@@ -1,4 +1,99 @@
-import type { BorderSection, Point2 } from './editorTypes'
+import { adjacentTerritories } from '../board/catalog'
+import type { TerritoryId } from '../api/types'
+import type {
+  BorderSection,
+  EditorTerritoryRef,
+  PathDraft,
+  Point2,
+  TerritoryDots,
+} from './editorTypes'
+import { BOARD_EDGE_ID } from './editorTypes'
+
+function undirectedDotEdgeKey(a: string, b: string): string {
+  return a < b ? `${a}|${b}` : `${b}|${a}`
+}
+
+/** Board-edge is adjacent to every real territory. */
+export function arePathNeighbors(
+  a: EditorTerritoryRef,
+  b: EditorTerritoryRef,
+): boolean {
+  if (a === b) return false
+  if (a === BOARD_EDGE_ID || b === BOARD_EDGE_ID) return true
+  return adjacentTerritories(a as TerritoryId).includes(b as TerritoryId)
+}
+
+/** Canonical pair order: numeric ascending; `edge` always second when present. */
+export function canonicalizeTerritoryPair(
+  a: EditorTerritoryRef,
+  b: EditorTerritoryRef,
+): [EditorTerritoryRef, EditorTerritoryRef] {
+  if (a === BOARD_EDGE_ID && b === BOARD_EDGE_ID) {
+    return [BOARD_EDGE_ID, BOARD_EDGE_ID]
+  }
+  if (a === BOARD_EDGE_ID) return [b, BOARD_EDGE_ID]
+  if (b === BOARD_EDGE_ID) return [a, BOARD_EDGE_ID]
+  return a < b ? [a, b] : [b, a]
+}
+
+export function parseTerritorySelectValue(
+  value: string,
+): EditorTerritoryRef | null {
+  if (value === '' || value === 'Select…') return null
+  if (value === BOARD_EDGE_ID) return BOARD_EDGE_ID
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
+export function formatTerritoryRef(ref: EditorTerritoryRef): string {
+  if (ref === BOARD_EDGE_ID) return 'Board edge'
+  return String(ref)
+}
+
+/**
+ * True when the territory's ordered dots form a closed ring: every consecutive
+ * pair (including last→first) has a border path involving that territory.
+ */
+export function territoryHasClosedRing(
+  territoryId: number,
+  orderedDotIds: readonly string[],
+  borderSections: Iterable<BorderSection>,
+): boolean {
+  if (orderedDotIds.length < 3) return false
+
+  const edges = new Set<string>()
+  for (const section of borderSections) {
+    if (
+      section.territory1 !== territoryId &&
+      section.territory2 !== territoryId
+    ) {
+      continue
+    }
+    edges.add(undirectedDotEdgeKey(section.startDotId, section.endDotId))
+  }
+
+  for (let i = 0; i < orderedDotIds.length; i++) {
+    const a = orderedDotIds[i]!
+    const b = orderedDotIds[(i + 1) % orderedDotIds.length]!
+    if (!edges.has(undirectedDotEdgeKey(a, b))) return false
+  }
+  return true
+}
+
+/** Territory ids whose ordered dots + border paths form a closed loop. */
+export function closedRingTerritoryIds(
+  territoryDots: TerritoryDots,
+  borderSections: Iterable<BorderSection>,
+): Set<number> {
+  const closed = new Set<number>()
+  for (const [key, ordered] of Object.entries(territoryDots)) {
+    const id = Number(key)
+    if (territoryHasClosedRing(id, ordered, borderSections)) {
+      closed.add(id)
+    }
+  }
+  return closed
+}
 
 /** Convert an ordered point list into an SVG cubic Bezier path (Catmull-Rom). */
 export function pointsToCubicPath(points: Point2[]): string {
@@ -37,32 +132,33 @@ function fmt(n: number): string {
   return (Math.round(n * 100) / 100).toFixed(2)
 }
 
-/** Canonical key: smallerTerritoryId|largerTerritoryId|sectionId */
+function parseTerritoryRefToken(token: string): EditorTerritoryRef | null {
+  if (token === BOARD_EDGE_ID) return BOARD_EDGE_ID
+  const n = Number(token)
+  return Number.isFinite(n) ? n : null
+}
+
+/** Canonical key: orderedTerritoryRef|orderedTerritoryRef|sectionId */
 export function borderSectionKey(
-  territoryA: number,
-  territoryB: number,
+  territoryA: EditorTerritoryRef,
+  territoryB: EditorTerritoryRef,
   sectionId: number,
 ): string {
-  const t1 = Math.min(territoryA, territoryB)
-  const t2 = Math.max(territoryA, territoryB)
+  const [t1, t2] = canonicalizeTerritoryPair(territoryA, territoryB)
   return `${t1}|${t2}|${sectionId}`
 }
 
 export function parseBorderSectionKey(id: string): {
-  territory1: number
-  territory2: number
+  territory1: EditorTerritoryRef
+  territory2: EditorTerritoryRef
   sectionId: number
 } | null {
   const parts = id.split('|')
   if (parts.length !== 3) return null
-  const territory1 = Number(parts[0])
-  const territory2 = Number(parts[1])
+  const territory1 = parseTerritoryRefToken(parts[0]!)
+  const territory2 = parseTerritoryRefToken(parts[1]!)
   const sectionId = Number(parts[2])
-  if (
-    !Number.isFinite(territory1) ||
-    !Number.isFinite(territory2) ||
-    !Number.isFinite(sectionId)
-  ) {
+  if (territory1 === null || territory2 === null || !Number.isFinite(sectionId)) {
     return null
   }
   return { territory1, territory2, sectionId }
@@ -71,11 +167,10 @@ export function parseBorderSectionKey(id: string): {
 /** Next unused section index for a territory pair. */
 export function nextSectionId(
   sections: Record<string, BorderSection>,
-  territoryA: number,
-  territoryB: number,
+  territoryA: EditorTerritoryRef,
+  territoryB: EditorTerritoryRef,
 ): number {
-  const t1 = Math.min(territoryA, territoryB)
-  const t2 = Math.max(territoryA, territoryB)
+  const [t1, t2] = canonicalizeTerritoryPair(territoryA, territoryB)
   const prefix = `${t1}|${t2}|`
   let max = -1
   for (const id of Object.keys(sections)) {
@@ -100,9 +195,53 @@ export function territoriesSharingDots(
   return shared.sort((a, b) => a - b)
 }
 
+/** Find a committed border path whose endpoints match (either direction). */
+export function findSectionByEndpoints(
+  sections: Iterable<BorderSection>,
+  dotA: string,
+  dotB: string,
+): BorderSection | null {
+  for (const section of sections) {
+    if (
+      (section.startDotId === dotA && section.endDotId === dotB) ||
+      (section.startDotId === dotB && section.endDotId === dotA)
+    ) {
+      return section
+    }
+  }
+  return null
+}
+
+export function draftFromBorderSection(section: BorderSection): PathDraft {
+  return {
+    startDotId: section.startDotId,
+    endDotId: section.endDotId,
+    waypoints: section.waypoints.map(([x, y]) => [x, y] as Point2),
+    territory1: section.territory1,
+    territory2: section.territory2,
+    editingPathId: section.id,
+  }
+}
+
+/** True when draft already uses these two dots as endpoints (either order). */
+export function draftMatchesEndpoints(
+  draft: {
+    startDotId: string | null
+    endDotId: string | null
+  },
+  dotA: string,
+  dotB: string,
+): boolean {
+  if (!draft.startDotId || !draft.endDotId) return false
+  return (
+    (draft.startDotId === dotA && draft.endDotId === dotB) ||
+    (draft.startDotId === dotB && draft.endDotId === dotA)
+  )
+}
+
 export function buildBorderSection(params: {
-  territory1: number
-  territory2: number
+  territory1: EditorTerritoryRef
+  territory2: EditorTerritoryRef
   sectionId: number
   startDotId: string
   endDotId: string
@@ -110,8 +249,10 @@ export function buildBorderSection(params: {
   end: Point2
   waypoints: Point2[]
 }): BorderSection {
-  const t1 = Math.min(params.territory1, params.territory2)
-  const t2 = Math.max(params.territory1, params.territory2)
+  const [t1, t2] = canonicalizeTerritoryPair(
+    params.territory1,
+    params.territory2,
+  )
   const id = borderSectionKey(t1, t2, params.sectionId)
   const points: Point2[] = [params.start, ...params.waypoints, params.end]
   return {

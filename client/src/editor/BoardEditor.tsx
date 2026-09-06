@@ -9,6 +9,7 @@ import {
   type BorderSection,
   type EditorExportPayload,
   type EditorMode,
+  type EditorTerritoryRef,
   type IntersectionDot,
   type PathDraft,
   type Point2,
@@ -17,6 +18,11 @@ import {
 import { PathPanel } from './PathPanel'
 import {
   buildBorderSection,
+  closedRingTerritoryIds,
+  arePathNeighbors,
+  draftFromBorderSection,
+  draftMatchesEndpoints,
+  findSectionByEndpoints,
   nextSectionId,
   pointsToCubicPath,
   territoriesSharingDots,
@@ -177,6 +183,11 @@ export function BoardEditor() {
     [borderSections],
   )
 
+  const closedRings = useMemo(
+    () => closedRingTerritoryIds(territoryDots, borderSectionList),
+    [territoryDots, borderSectionList],
+  )
+
   const draftPathD = useMemo(() => {
     const { startDotId, endDotId, waypoints } = pathDraft
     if (!startDotId) return null
@@ -192,12 +203,18 @@ export function BoardEditor() {
     return pointsToCubicPath(points)
   }, [pathDraft, dotsById])
 
+  const territoriesAreNeighbors =
+    pathDraft.territory1 !== null &&
+    pathDraft.territory2 !== null &&
+    arePathNeighbors(pathDraft.territory1, pathDraft.territory2)
+
   const canFinishPath =
     pathDraft.startDotId !== null &&
     pathDraft.endDotId !== null &&
     pathDraft.territory1 !== null &&
     pathDraft.territory2 !== null &&
-    pathDraft.territory1 !== pathDraft.territory2
+    pathDraft.territory1 !== pathDraft.territory2 &&
+    territoriesAreNeighbors
 
   // Persist editor state
   useEffect(() => {
@@ -252,19 +269,46 @@ export function BoardEditor() {
       !draft.endDotId ||
       draft.territory1 === null ||
       draft.territory2 === null ||
-      draft.territory1 === draft.territory2
+      draft.territory1 === draft.territory2 ||
+      !arePathNeighbors(draft.territory1, draft.territory2)
     ) {
       return
     }
+
     const start = dotsRef.current.find((d) => d.id === draft.startDotId)
     const end = dotsRef.current.find((d) => d.id === draft.endDotId)
     if (!start || !end) return
 
-    const sectionId = nextSectionId(
-      borderSectionsRef.current,
-      draft.territory1,
-      draft.territory2,
-    )
+    const existing = draft.editingPathId
+      ? borderSectionsRef.current[draft.editingPathId]
+      : undefined
+
+    let sectionId: number
+    if (existing) {
+      const samePair =
+        (existing.territory1 === draft.territory1 &&
+          existing.territory2 === draft.territory2) ||
+        (existing.territory1 === draft.territory2 &&
+          existing.territory2 === draft.territory1)
+      if (samePair) {
+        sectionId = existing.sectionId
+      } else {
+        const withoutCurrent = { ...borderSectionsRef.current }
+        delete withoutCurrent[existing.id]
+        sectionId = nextSectionId(
+          withoutCurrent,
+          draft.territory1,
+          draft.territory2,
+        )
+      }
+    } else {
+      sectionId = nextSectionId(
+        borderSectionsRef.current,
+        draft.territory1,
+        draft.territory2,
+      )
+    }
+
     const section = buildBorderSection({
       territory1: draft.territory1,
       territory2: draft.territory2,
@@ -275,10 +319,22 @@ export function BoardEditor() {
       end: [end.x, end.y],
       waypoints: draft.waypoints,
     })
-    setBorderSections((prev) => ({ ...prev, [section.id]: section }))
+
+    setBorderSections((prev) => {
+      const next = { ...prev }
+      if (draft.editingPathId && draft.editingPathId !== section.id) {
+        delete next[draft.editingPathId]
+      }
+      next[section.id] = section
+      return next
+    })
     setSelectedPathId(section.id)
     setPathDraft(EMPTY_PATH_DRAFT)
-    console.log('Border section created:', section.id, section)
+    console.log(
+      draft.editingPathId ? 'Border section updated:' : 'Border section created:',
+      section.id,
+      section,
+    )
   }, [])
 
   const cancelPathDraft = useCallback(() => {
@@ -326,7 +382,9 @@ export function BoardEditor() {
               waypoints: [],
               territory1: null,
               territory2: null,
+              editingPathId: null,
             }))
+            setSelectedPathId(null)
             return
           }
           if (draft.startDotId) {
@@ -431,19 +489,50 @@ export function BoardEditor() {
       startDotId,
       endDotId,
     )
-    if (shared.length >= 2) {
+
+    // Prefer a pair that are neighbors in board topology.
+    for (let i = 0; i < shared.length; i++) {
+      const a = shared[i]!
+      for (let j = i + 1; j < shared.length; j++) {
+        const b = shared[j]!
+        if (arePathNeighbors(a, b)) {
+          setPathDraft((prev) => ({
+            ...prev,
+            territory1: a,
+            territory2: b,
+          }))
+          return
+        }
+      }
+    }
+
+    if (shared.length >= 1) {
       setPathDraft((prev) => ({
         ...prev,
-        territory1: shared[0],
-        territory2: shared[1],
-      }))
-    } else if (shared.length === 1) {
-      setPathDraft((prev) => ({
-        ...prev,
-        territory1: shared[0],
-        territory2: prev.territory2 === shared[0] ? null : prev.territory2,
+        territory1: shared[0]!,
+        territory2: null,
       }))
     }
+  }
+
+  function setPathTerritory1(id: EditorTerritoryRef) {
+    setPathDraft((prev) => {
+      const territory2 =
+        prev.territory2 !== null && arePathNeighbors(id, prev.territory2)
+          ? prev.territory2
+          : null
+      return { ...prev, territory1: id, territory2 }
+    })
+  }
+
+  function setPathTerritory2(id: EditorTerritoryRef) {
+    setPathDraft((prev) => {
+      const territory1 =
+        prev.territory1 !== null && arePathNeighbors(id, prev.territory1)
+          ? prev.territory1
+          : null
+      return { ...prev, territory2: id, territory1 }
+    })
   }
 
   function handleCanvasClick(e: React.MouseEvent<HTMLDivElement>) {
@@ -496,17 +585,40 @@ export function BoardEditor() {
 
       if (!draft.endDotId) {
         if (!hit || hit.id === draft.startDotId) return
+
+        // Re-open a committed path between these two dots.
+        const existing = findSectionByEndpoints(
+          Object.values(borderSectionsRef.current),
+          draft.startDotId,
+          hit.id,
+        )
+        if (existing) {
+          setPathDraft(draftFromBorderSection(existing))
+          setSelectedDotId(hit.id)
+          setSelectedPathId(existing.id)
+          console.log('Opened existing border path:', existing.id)
+          return
+        }
+
         setPathDraft((prev) => ({
           ...prev,
           endDotId: hit.id,
           waypoints: [],
+          editingPathId: null,
         }))
         setSelectedDotId(hit.id)
         applySharedTerritories(draft.startDotId, hit.id)
         return
       }
 
-      // Both endpoints set: add waypoint (skip if clicking an endpoint again)
+      // Both endpoints already set: selecting the same pair again keeps the draft.
+      if (hit && draftMatchesEndpoints(draft, draft.startDotId, hit.id)) {
+        setSelectedDotId(hit.id)
+        if (draft.editingPathId) setSelectedPathId(draft.editingPathId)
+        return
+      }
+
+      // Clicking either endpoint again does nothing; otherwise add a waypoint.
       if (hit && (hit.id === draft.startDotId || hit.id === draft.endDotId)) {
         return
       }
@@ -831,12 +943,8 @@ export function BoardEditor() {
         {mode === 'path' ? (
           <PathPanel
             draft={pathDraft}
-            onSetTerritory1={(id) =>
-              setPathDraft((prev) => ({ ...prev, territory1: id }))
-            }
-            onSetTerritory2={(id) =>
-              setPathDraft((prev) => ({ ...prev, territory2: id }))
-            }
+            onSetTerritory1={setPathTerritory1}
+            onSetTerritory2={setPathTerritory2}
             onFinishPath={finishPathDraft}
             onCancelDraft={cancelPathDraft}
             onUndoWaypoint={() =>
@@ -848,7 +956,20 @@ export function BoardEditor() {
             canFinish={canFinishPath}
             borderSections={borderSectionList}
             selectedPathId={selectedPathId}
-            onSelectPath={setSelectedPathId}
+            onSelectPath={(id) => {
+              if (!id) {
+                setSelectedPathId(null)
+                return
+              }
+              const section = borderSectionsRef.current[id]
+              if (!section) {
+                setSelectedPathId(id)
+                return
+              }
+              setPathDraft(draftFromBorderSection(section))
+              setSelectedPathId(id)
+              setSelectedDotId(section.endDotId)
+            }}
             onDeletePath={(id) => {
               setBorderSections((prev) => {
                 const next = { ...prev }
@@ -856,6 +977,9 @@ export function BoardEditor() {
                 return next
               })
               if (selectedPathId === id) setSelectedPathId(null)
+              setPathDraft((prev) =>
+                prev.editingPathId === id ? EMPTY_PATH_DRAFT : prev,
+              )
             }}
             onExport={handleExport}
             onImportFile={(file) => {
@@ -883,6 +1007,7 @@ export function BoardEditor() {
               onRemoveDotFromTerritory={handleRemoveDotFromTerritory}
               onMoveDot={handleMoveDot}
               canAssignSelected={canAssignSelected}
+              closedRingTerritoryIds={closedRings}
             />
 
             <div className="sidebar-divider" />

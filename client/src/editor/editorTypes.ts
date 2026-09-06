@@ -1,5 +1,10 @@
 export type Point2 = [number, number]
 
+/** Real territory index, or the synthetic board-edge partner. */
+export type EditorTerritoryRef = number | 'edge'
+
+export const BOARD_EDGE_ID = 'edge' as const
+
 export type IntersectionDot = {
   id: string
   x: number
@@ -13,12 +18,13 @@ export type TerritoryDots = Record<number, string[]>
 
 /**
  * One shared border arc between two territories, keyed as
- * `${territoryID1}|${territoryID2}|${bordersectionID}` with sorted territory ids.
+ * `${territoryID1}|${territoryID2}|${bordersectionID}` with sorted refs
+ * (numeric ids ascending; `edge` always last when present).
  */
 export type BorderSection = {
   id: string
-  territory1: number
-  territory2: number
+  territory1: EditorTerritoryRef
+  territory2: EditorTerritoryRef
   sectionId: number
   startDotId: string
   endDotId: string
@@ -30,8 +36,10 @@ export type PathDraft = {
   startDotId: string | null
   endDotId: string | null
   waypoints: Point2[]
-  territory1: number | null
-  territory2: number | null
+  territory1: EditorTerritoryRef | null
+  territory2: EditorTerritoryRef | null
+  /** When set, Finish updates this border section instead of creating a new one. */
+  editingPathId: string | null
 }
 
 export type EditorExportPayload = {
@@ -53,6 +61,7 @@ export const EMPTY_PATH_DRAFT: PathDraft = {
   waypoints: [],
   territory1: null,
   territory2: null,
+  editingPathId: null,
 }
 
 export const EDITOR_STORAGE_KEY = 'axis-board-editor-v1'

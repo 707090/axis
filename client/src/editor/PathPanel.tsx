@@ -1,11 +1,25 @@
+import { useMemo } from 'react'
 import { describeTerritory } from '../board/catalog'
-import { TERRITORY_OPTIONS } from './TerritoryPanel'
-import type { BorderSection, PathDraft } from './editorTypes'
+import {
+  sortOptionsByName,
+  TERRITORY_OPTIONS,
+  type TerritoryOption,
+} from './territoryOptions'
+import {
+  BOARD_EDGE_ID,
+  type BorderSection,
+  type EditorTerritoryRef,
+  type PathDraft,
+} from './editorTypes'
+import {
+  arePathNeighbors,
+  parseTerritorySelectValue,
+} from './pathUtils'
 
 type PathPanelProps = {
   draft: PathDraft
-  onSetTerritory1: (id: number) => void
-  onSetTerritory2: (id: number) => void
+  onSetTerritory1: (id: EditorTerritoryRef) => void
+  onSetTerritory2: (id: EditorTerritoryRef) => void
   onFinishPath: () => void
   onCancelDraft: () => void
   onUndoWaypoint: () => void
@@ -16,6 +30,82 @@ type PathPanelProps = {
   onDeletePath: (id: string) => void
   onExport: () => void
   onImportFile: (file: File) => void
+}
+
+type SelectOption = {
+  value: string
+  label: string
+}
+
+const EDGE_OPTION: SelectOption = {
+  value: BOARD_EDGE_ID,
+  label: 'edge: Board edge',
+}
+
+function territoryOptionsForSide(
+  otherTerritoryId: EditorTerritoryRef | null,
+): TerritoryOption[] {
+  if (otherTerritoryId === null || otherTerritoryId === BOARD_EDGE_ID) {
+    return TERRITORY_OPTIONS
+  }
+  return sortOptionsByName(
+    TERRITORY_OPTIONS.filter(
+      (opt) =>
+        opt.id !== otherTerritoryId &&
+        arePathNeighbors(otherTerritoryId, opt.id),
+    ),
+  )
+}
+
+function optionsForSide(
+  otherTerritoryId: EditorTerritoryRef | null,
+): SelectOption[] {
+  const territories = territoryOptionsForSide(otherTerritoryId).map((opt) => ({
+    value: String(opt.id),
+    label: opt.label,
+  }))
+  // Board edge is always available as an adjacent partner.
+  return [EDGE_OPTION, ...territories]
+}
+
+function labelForRef(ref: EditorTerritoryRef): string {
+  if (ref === BOARD_EDGE_ID) return EDGE_OPTION.label
+  return (
+    TERRITORY_OPTIONS.find((o) => o.id === ref)?.label ?? `Territory ${ref}`
+  )
+}
+
+function nameForRef(ref: EditorTerritoryRef): string {
+  if (ref === BOARD_EDGE_ID) return 'Board edge'
+  return describeTerritory(ref).name
+}
+
+function renderOptions(
+  options: SelectOption[],
+  selectedId: EditorTerritoryRef | null,
+) {
+  const selectedValue =
+    selectedId === null ? '' : selectedId === BOARD_EDGE_ID ? BOARD_EDGE_ID : String(selectedId)
+  const selectedMissing =
+    selectedId !== null && !options.some((opt) => opt.value === selectedValue)
+
+  return (
+    <>
+      <option value="" disabled>
+        Select…
+      </option>
+      {selectedMissing && selectedId !== null ? (
+        <option value={selectedValue}>
+          {labelForRef(selectedId)} (not a neighbor — pick another)
+        </option>
+      ) : null}
+      {options.map((opt) => (
+        <option key={opt.value} value={opt.value}>
+          {opt.label}
+        </option>
+      ))}
+    </>
+  )
 }
 
 export function PathPanel({
@@ -39,8 +129,18 @@ export function PathPanel({
       ? '2. Click an end intersection dot'
       : '3. Click waypoints along the border, then Finish (Enter)'
 
+  const optionsForA = useMemo(
+    () => optionsForSide(draft.territory2),
+    [draft.territory2],
+  )
+  const optionsForB = useMemo(
+    () => optionsForSide(draft.territory1),
+    [draft.territory1],
+  )
+
   return (
     <section className="path-panel">
+      <div className="path-panel-controls">
       <h3>Border paths ({borderSections.length})</h3>
       <p className="muted">{stepHint}</p>
 
@@ -56,6 +156,11 @@ export function PathPanel({
         <div>
           Waypoints: <strong>{draft.waypoints.length}</strong>
         </div>
+        {draft.editingPathId ? (
+          <div>
+            Editing: <code>{draft.editingPathId}</code>
+          </div>
+        ) : null}
       </div>
 
       <div className="path-territory-row">
@@ -63,37 +168,45 @@ export function PathPanel({
           Territory A
           <select
             className="territory-select"
-            value={draft.territory1 ?? ''}
-            onChange={(e) => onSetTerritory1(Number(e.target.value))}
+            value={
+              draft.territory1 === null
+                ? ''
+                : draft.territory1 === BOARD_EDGE_ID
+                  ? BOARD_EDGE_ID
+                  : String(draft.territory1)
+            }
+            onChange={(e) => {
+              const parsed = parseTerritorySelectValue(e.target.value)
+              if (parsed !== null) onSetTerritory1(parsed)
+            }}
           >
-            <option value="" disabled>
-              Select…
-            </option>
-            {TERRITORY_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
+            {renderOptions(optionsForA, draft.territory1)}
           </select>
         </label>
         <label>
           Territory B
           <select
             className="territory-select"
-            value={draft.territory2 ?? ''}
-            onChange={(e) => onSetTerritory2(Number(e.target.value))}
+            value={
+              draft.territory2 === null
+                ? ''
+                : draft.territory2 === BOARD_EDGE_ID
+                  ? BOARD_EDGE_ID
+                  : String(draft.territory2)
+            }
+            onChange={(e) => {
+              const parsed = parseTerritorySelectValue(e.target.value)
+              if (parsed !== null) onSetTerritory2(parsed)
+            }}
           >
-            <option value="" disabled>
-              Select…
-            </option>
-            {TERRITORY_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
+            {renderOptions(optionsForB, draft.territory2)}
           </select>
         </label>
       </div>
+      <p className="muted territory-hint">
+        After one side is chosen, the other lists board-topology neighbors.
+        <strong> edge</strong> (map border) is always available.
+      </p>
 
       <div className="path-actions">
         <button
@@ -102,7 +215,7 @@ export function PathPanel({
           disabled={!canFinish}
           onClick={onFinishPath}
         >
-          Finish path
+          {draft.editingPathId ? 'Update path' : 'Finish path'}
         </button>
         <button
           type="button"
@@ -135,14 +248,19 @@ export function PathPanel({
           />
         </label>
       </div>
+      </div>
 
+      <div className="path-list-section">
+      <h4 className="path-list-heading">
+        Saved paths ({borderSections.length})
+      </h4>
       {borderSections.length === 0 ? (
         <p className="muted empty-logs">No border sections yet.</p>
       ) : (
         <ul className="path-list">
           {borderSections.map((section) => {
-            const a = describeTerritory(section.territory1).name
-            const b = describeTerritory(section.territory2).name
+            const a = nameForRef(section.territory1)
+            const b = nameForRef(section.territory2)
             const selected = section.id === selectedPathId
             return (
               <li
@@ -178,6 +296,7 @@ export function PathPanel({
           })}
         </ul>
       )}
+      </div>
     </section>
   )
 }

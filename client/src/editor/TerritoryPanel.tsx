@@ -1,21 +1,8 @@
-import { describeTerritory, ruleset } from '../board/catalog'
 import type { IntersectionDot } from './editorTypes'
-
-export type TerritoryOption = {
-  id: number
-  label: string
-  kind: 'Land' | 'Sea'
-}
-
-export const TERRITORY_OPTIONS: TerritoryOption[] =
-  ruleset.catalogs.territories.map((_, id) => {
-    const info = describeTerritory(id)
-    return {
-      id,
-      label: `${id}: ${info.name}`,
-      kind: info.kind,
-    }
-  })
+import {
+  partitionTerritoryOptions,
+  type TerritoryOption,
+} from './territoryOptions'
 
 type TerritoryPanelProps = {
   selectedTerritoryId: number
@@ -28,6 +15,16 @@ type TerritoryPanelProps = {
   onRemoveDotFromTerritory: (dotId: string) => void
   onMoveDot: (dotId: string, direction: -1 | 1) => void
   canAssignSelected: boolean
+  /** Territories whose dots + paths form a closed ring. */
+  closedRingTerritoryIds: ReadonlySet<number>
+}
+
+function renderOption(opt: TerritoryOption) {
+  return (
+    <option key={opt.id} value={opt.id}>
+      {opt.label} ({opt.kind})
+    </option>
+  )
 }
 
 export function TerritoryPanel({
@@ -41,7 +38,12 @@ export function TerritoryPanel({
   onRemoveDotFromTerritory,
   onMoveDot,
   canAssignSelected,
+  closedRingTerritoryIds,
 }: TerritoryPanelProps) {
+  const { inProgress, completeRings } = partitionTerritoryOptions(
+    closedRingTerritoryIds,
+  )
+
   return (
     <section className="territory-panel">
       <h3>Territory</h3>
@@ -54,11 +56,14 @@ export function TerritoryPanel({
         value={selectedTerritoryId}
         onChange={(e) => onSelectTerritory(Number(e.target.value))}
       >
-        {TERRITORY_OPTIONS.map((opt) => (
-          <option key={opt.id} value={opt.id}>
-            {opt.label} ({opt.kind})
-          </option>
-        ))}
+        <optgroup label={`In progress (${inProgress.length})`}>
+          {inProgress.map(renderOption)}
+        </optgroup>
+        {completeRings.length > 0 ? (
+          <optgroup label={`Complete rings (${completeRings.length})`}>
+            {completeRings.map(renderOption)}
+          </optgroup>
+        ) : null}
       </select>
 
       <button
@@ -77,11 +82,15 @@ export function TerritoryPanel({
 
       <p className="muted territory-hint">
         New dots in Create mode are appended here. Use Assign to add an
-        existing selected dot.
+        existing selected dot. Territories with a closed path ring appear in
+        Complete rings (A–Z).
       </p>
 
       <h4 className="territory-dots-heading">
         Ordered dots ({territoryDotIds.length})
+        {closedRingTerritoryIds.has(selectedTerritoryId) ? (
+          <span className="ring-complete-badge"> ring complete</span>
+        ) : null}
       </h4>
       {territoryDotIds.length === 0 ? (
         <p className="muted empty-logs">No dots for this territory yet.</p>
