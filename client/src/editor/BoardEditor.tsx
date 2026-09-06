@@ -1,41 +1,85 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import boardMap from '../assets/aa_1942_board.jpg'
+import {
+  BOARD_HEIGHT,
+  BOARD_WIDTH,
+  DOT_HIT_RADIUS,
+  type EditorMode,
+  type IntersectionDot,
+} from './editorTypes'
 import './BoardEditor.css'
-
-export type ClickLogEntry = {
-  id: number
-  x: number
-  y: number
-  time: string
-}
 
 type ViewTransform = {
   zoom: number
   pan: { x: number; y: number }
 }
 
+function nextDotId(): string {
+  return `dot-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+function clientToBoard(
+  clientX: number,
+  clientY: number,
+  viewport: HTMLDivElement,
+  transform: ViewTransform,
+): [number, number] | null {
+  const rect = viewport.getBoundingClientRect()
+  const rawX = (clientX - rect.left - transform.pan.x) / transform.zoom
+  const rawY = (clientY - rect.top - transform.pan.y) / transform.zoom
+  if (rawX < 0 || rawX > BOARD_WIDTH || rawY < 0 || rawY > BOARD_HEIGHT) {
+    return null
+  }
+  return [Math.round(rawX * 100) / 100, Math.round(rawY * 100) / 100]
+}
+
+function findNearestDot(
+  x: number,
+  y: number,
+  dots: IntersectionDot[],
+  radius: number,
+): IntersectionDot | null {
+  let best: IntersectionDot | null = null
+  let bestDist = radius
+  for (const dot of dots) {
+    const dist = Math.hypot(dot.x - x, dot.y - y)
+    if (dist <= bestDist) {
+      best = dot
+      bestDist = dist
+    }
+  }
+  return best
+}
+
 export function BoardEditor() {
   const viewportRef = useRef<HTMLDivElement>(null)
-  const [clickLogs, setClickLogs] = useState<ClickLogEntry[]>([])
-  const [lastCoord, setLastCoord] = useState<[number, number] | null>(null)
+  const [mode, setMode] = useState<EditorMode>('create')
+  const [dots, setDots] = useState<IntersectionDot[]>([])
+  const [selectedDotId, setSelectedDotId] = useState<string | null>(null)
 
-  // Combined atomic ViewTransform state
   const [transform, setTransform] = useState<ViewTransform>({
     zoom: 1.0,
     pan: { x: 0, y: 0 },
   })
 
-  // Ref to hold current transform for event handlers without stale closures
   const transformRef = useRef<ViewTransform>(transform)
   transformRef.current = transform
 
-  // Drag panning state refs
+  const modeRef = useRef<EditorMode>(mode)
+  modeRef.current = mode
+
+  const dotsRef = useRef<IntersectionDot[]>(dots)
+  dotsRef.current = dots
+
+  const selectedDotIdRef = useRef<string | null>(selectedDotId)
+  selectedDotIdRef.current = selectedDotId
+
   const isPanningRef = useRef(false)
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const panStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
   const leftDownPosRef = useRef<{ x: number; y: number } | null>(null)
 
-  // Smooth wheel zoom centered precisely on cursor
+  // Smooth wheel zoom centered on cursor
   useEffect(() => {
     const viewport = viewportRef.current
     if (!viewport) return
@@ -50,7 +94,6 @@ export function BoardEditor() {
       const current = transformRef.current
       const oldZoom = current.zoom
 
-      // Smooth exponential zoom factor based on wheel delta
       const delta = -e.deltaY * 0.0025
       const rawFactor = Math.exp(delta)
       const clampedFactor = Math.min(Math.max(rawFactor, 0.75), 1.35)
@@ -58,8 +101,6 @@ export function BoardEditor() {
       const newZoom = Math.min(Math.max(oldZoom * clampedFactor, 0.4), 12.0)
       const actualFactor = newZoom / oldZoom
 
-      // Preserve point under cursor:
-      // cursorX = newPanX + (cursorX - oldPanX) * actualFactor
       const newPanX = cursorX - (cursorX - current.pan.x) * actualFactor
       const newPanY = cursorY - (cursorY - current.pan.y) * actualFactor
 
@@ -73,16 +114,39 @@ export function BoardEditor() {
     return () => viewport.removeEventListener('wheel', onWheel)
   }, [])
 
-  // Right-click pan handlers
+  // Delete / Backspace removes the selected dot
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return
+
+      const target = e.target
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement
+      ) {
+        return
+      }
+
+      const id = selectedDotIdRef.current
+      if (!id) return
+
+      e.preventDefault()
+      setDots((prev) => prev.filter((d) => d.id !== id))
+      setSelectedDotId(null)
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (e.button === 2) {
-      // Right click -> start pan
       isPanningRef.current = true
       dragStartRef.current = { x: e.clientX, y: e.clientY }
       panStartRef.current = { ...transformRef.current.pan }
       e.currentTarget.setPointerCapture(e.pointerId)
     } else if (e.button === 0) {
-      // Left click -> track press location for drag detection
       leftDownPosRef.current = { x: e.clientX, y: e.clientY }
     }
   }
@@ -112,46 +176,44 @@ export function BoardEditor() {
     }
   }
 
-  // Left-click map coordinate logger
   function handleCanvasClick(e: React.MouseEvent<HTMLDivElement>) {
     if (leftDownPosRef.current) {
       const dx = Math.abs(e.clientX - leftDownPosRef.current.x)
       const dy = Math.abs(e.clientY - leftDownPosRef.current.y)
       leftDownPosRef.current = null
-      if (dx > 5 || dy > 5) return // Ignore click on drag release
+      if (dx > 5 || dy > 5) return
     }
 
     const viewport = viewportRef.current
     if (!viewport) return
 
-    const rect = viewport.getBoundingClientRect()
-    const { zoom, pan } = transformRef.current
+    const coords = clientToBoard(
+      e.clientX,
+      e.clientY,
+      viewport,
+      transformRef.current,
+    )
+    if (!coords) return
 
-    // Calculate position in 1024x667 base image space
-    const rawX = (e.clientX - rect.left - pan.x) / zoom
-    const rawY = (e.clientY - rect.top - pan.y) / zoom
+    const [x, y] = coords
+    const currentMode = modeRef.current
 
-    // Bounds check
-    if (rawX < 0 || rawX > 1024 || rawY < 0 || rawY > 667) {
+    if (currentMode === 'create') {
+      const newDot: IntersectionDot = { id: nextDotId(), x, y }
+      setDots((prev) => [...prev, newDot])
+      setSelectedDotId(newDot.id)
+      console.log('Dot created:', newDot)
       return
     }
 
-    const x = Math.round(rawX * 100) / 100
-    const y = Math.round(rawY * 100) / 100
-
-    console.log('Board click:', [x, y], `(x: ${x}, y: ${y})`)
-
-    setLastCoord([x, y])
-    const newEntry: ClickLogEntry = {
-      id: Date.now(),
-      x,
-      y,
-      time: new Date().toLocaleTimeString(),
+    // Select mode: pick nearest existing dot, or clear selection
+    const hit = findNearestDot(x, y, dotsRef.current, DOT_HIT_RADIUS)
+    setSelectedDotId(hit?.id ?? null)
+    if (hit) {
+      console.log('Dot selected:', hit)
     }
-    setClickLogs((prev) => [newEntry, ...prev.slice(0, 49)])
   }
 
-  // Center-based zoom for toolbar buttons
   const handleStepZoom = useCallback((factor: number) => {
     const viewport = viewportRef.current
     if (!viewport) return
@@ -179,12 +241,36 @@ export function BoardEditor() {
     setTransform({ zoom: 1.0, pan: { x: 0, y: 0 } })
   }, [])
 
+  const selectedDot = selectedDotId
+    ? (dots.find((d) => d.id === selectedDotId) ?? null)
+    : null
+
   return (
     <div className="board-editor">
       <div className="board-editor-main">
         <div className="board-editor-toolbar">
           <div className="toolbar-left">
-            <h2>Vector Board Editor — Step 1</h2>
+            <h2>Vector Board Editor — Step 2</h2>
+            <div className="mode-controls" role="group" aria-label="Editor mode">
+              <button
+                type="button"
+                className={
+                  mode === 'create' ? 'mode-btn mode-btn--active' : 'mode-btn'
+                }
+                onClick={() => setMode('create')}
+              >
+                Create
+              </button>
+              <button
+                type="button"
+                className={
+                  mode === 'select' ? 'mode-btn mode-btn--active' : 'mode-btn'
+                }
+                onClick={() => setMode('select')}
+              >
+                Select
+              </button>
+            </div>
             <div className="view-controls">
               <button
                 type="button"
@@ -194,7 +280,9 @@ export function BoardEditor() {
               >
                 −
               </button>
-              <span className="zoom-label">{Math.round(transform.zoom * 100)}%</span>
+              <span className="zoom-label">
+                {Math.round(transform.zoom * 100)}%
+              </span>
               <button
                 type="button"
                 className="tool-btn"
@@ -215,13 +303,18 @@ export function BoardEditor() {
           </div>
 
           <div className="toolbar-right">
-            {lastCoord ? (
+            {selectedDot ? (
               <div className="coord-badge">
-                Last Click: <strong>[{lastCoord[0]}, {lastCoord[1]}]</strong>
+                Selected:{' '}
+                <strong>
+                  [{selectedDot.x}, {selectedDot.y}]
+                </strong>
               </div>
             ) : (
               <span className="muted">
-                Scroll to zoom • Right-click drag to pan • Left click to log coords
+                {mode === 'create'
+                  ? 'Create mode: left-click to place dots'
+                  : 'Select mode: click a dot, Delete to remove'}
               </span>
             )}
           </div>
@@ -229,7 +322,11 @@ export function BoardEditor() {
 
         <div
           ref={viewportRef}
-          className="board-editor-viewport"
+          className={
+            mode === 'select'
+              ? 'board-editor-viewport board-editor-viewport--select'
+              : 'board-editor-viewport'
+          }
           onContextMenu={(e) => e.preventDefault()}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -250,23 +347,66 @@ export function BoardEditor() {
               className="board-editor-bg"
               draggable={false}
             />
+            <svg
+              className="board-editor-overlay"
+              viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`}
+              width={BOARD_WIDTH}
+              height={BOARD_HEIGHT}
+              aria-hidden
+            >
+              {dots.map((dot) => {
+                const selected = dot.id === selectedDotId
+                return (
+                  <circle
+                    key={dot.id}
+                    className={
+                      selected
+                        ? 'editor-dot editor-dot--selected'
+                        : 'editor-dot'
+                    }
+                    cx={dot.x}
+                    cy={dot.y}
+                    r={selected ? 4.5 : 3.5}
+                  />
+                )
+              })}
+            </svg>
           </div>
         </div>
       </div>
 
       <aside className="board-editor-sidebar">
-        <h3>Click Logs</h3>
+        <h3>Dots ({dots.length})</h3>
         <p className="muted">
-          Displaying recent clicks (also sent to browser console.log)
+          {mode === 'create'
+            ? 'Create mode adds dots on click.'
+            : 'Select mode picks existing dots. Press Delete to remove.'}
         </p>
-        {clickLogs.length === 0 ? (
-          <p className="muted empty-logs">No clicks recorded yet.</p>
+        {dots.length === 0 ? (
+          <p className="muted empty-logs">No dots yet.</p>
         ) : (
           <ul className="log-list">
-            {clickLogs.map((log) => (
-              <li key={log.id} className="log-item">
-                <span className="log-time">{log.time}</span>
-                <code className="log-coord">[{log.x}, {log.y}]</code>
+            {[...dots].reverse().map((dot) => (
+              <li
+                key={dot.id}
+                className={
+                  dot.id === selectedDotId
+                    ? 'log-item log-item--selected'
+                    : 'log-item'
+                }
+              >
+                <button
+                  type="button"
+                  className="log-item-btn"
+                  onClick={() => {
+                    setSelectedDotId(dot.id)
+                    setMode('select')
+                  }}
+                >
+                  <code className="log-coord">
+                    [{dot.x}, {dot.y}]
+                  </code>
+                </button>
               </li>
             ))}
           </ul>

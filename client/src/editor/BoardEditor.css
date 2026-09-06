@@ -46,6 +46,44 @@
   white-space: nowrap;
 }
 
+.mode-controls {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid #3a3a3a;
+}
+
+.mode-btn {
+  background-color: #2a2a2a;
+  color: #ccc;
+  border: none;
+  border-right: 1px solid #3a3a3a;
+  padding: 4px 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mode-btn:last-child {
+  border-right: none;
+}
+
+.mode-btn:hover {
+  background-color: #383838;
+  color: #fff;
+}
+
+.mode-btn--active {
+  background-color: #2b4c7e;
+  color: #fff;
+}
+
+.mode-btn--active:hover {
+  background-color: #355a94;
+}
+
 .view-controls {
   display: flex;
   align-items: center;
@@ -110,6 +148,10 @@
   user-select: none;
 }
 
+.board-editor-viewport--select {
+  cursor: default;
+}
+
 .board-editor-canvas {
   position: absolute;
   top: 0;
@@ -125,6 +167,27 @@
   display: block;
   pointer-events: none;
   user-select: none;
+}
+
+.board-editor-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.editor-dot {
+  fill: #f6e05e;
+  stroke: #1a202c;
+  stroke-width: 1.25;
+}
+
+.editor-dot--selected {
+  fill: #fc8181;
+  stroke: #fff;
+  stroke-width: 1.75;
 }
 
 .board-editor-sidebar {
@@ -168,18 +231,35 @@
 
 .log-item {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 6px 10px;
+  align-items: stretch;
+  padding: 0;
   background-color: #2c2c2c;
   border-radius: 4px;
   font-size: 0.85rem;
   border-left: 3px solid #3182ce;
+  overflow: hidden;
 }
 
-.log-time {
-  color: #aaa;
-  font-size: 0.75rem;
+.log-item--selected {
+  border-left-color: #fc8181;
+  background-color: #3a2a2a;
+}
+
+.log-item-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 6px 10px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.log-item-btn:hover {
+  background-color: #383838;
 }
 
 .log-coord {
