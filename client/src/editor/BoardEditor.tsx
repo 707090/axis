@@ -72,6 +72,45 @@ function findNearestDot(
   return best
 }
 
+/** Snap mouse point to horizontal or vertical from an anchor (closer axis wins). */
+type OrthoAxis = 'horizontal' | 'vertical'
+
+function snapOrthogonal(
+  anchorX: number,
+  anchorY: number,
+  mouseX: number,
+  mouseY: number,
+): { point: Point2; axis: OrthoAxis } {
+  const dx = Math.abs(mouseX - anchorX)
+  const dy = Math.abs(mouseY - anchorY)
+  if (dx >= dy) {
+    // Closer to horizontal → lock Y
+    return {
+      point: [Math.round(mouseX * 100) / 100, anchorY],
+      axis: 'horizontal',
+    }
+  }
+  // Closer to vertical → lock X
+  return {
+    point: [anchorX, Math.round(mouseY * 100) / 100],
+    axis: 'vertical',
+  }
+}
+
+/** Complete a square corner: lock one axis to the anchor, take the other from `other`. */
+function squareCornerFromDot(
+  anchor: IntersectionDot,
+  other: IntersectionDot,
+  axis: OrthoAxis,
+): Point2 {
+  if (axis === 'horizontal') {
+    // Left-right mode: keep anchor Y, use other X
+    return [other.x, anchor.y]
+  }
+  // Up-down mode: keep anchor X, use other Y
+  return [anchor.x, other.y]
+}
+
 function removeDotFromAllTerritories(
   territoryDots: TerritoryDots,
   dotId: string,
@@ -125,6 +164,9 @@ export function BoardEditor() {
   >(() => stored?.borderSections ?? {})
   const [pathDraft, setPathDraft] = useState<PathDraft>(EMPTY_PATH_DRAFT)
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null)
+  /** Shift-ortho snap preview while placing dots in Create mode. */
+  const [orthoPreview, setOrthoPreview] = useState<Point2 | null>(null)
+  const orthoAxisRef = useRef<OrthoAxis | null>(null)
 
   const [transform, setTransform] = useState<ViewTransform>({
     zoom: 1.0,
@@ -447,8 +489,57 @@ export function BoardEditor() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [cancelPathDraft, finishPathDraft])
 
+  function placeCreateDot(x: number, y: number) {
+    const newDot: IntersectionDot = { id: nextDotId(), x, y }
+    const territoryId = selectedTerritoryIdRef.current
+    setDots((prev) => [...prev, newDot])
+    setTerritoryDots((prev) =>
+      appendDotToTerritory(prev, territoryId, newDot.id),
+    )
+    setSelectedDotId(newDot.id)
+    setOrthoPreview(null)
+    orthoAxisRef.current = null
+  }
+
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (e.button === 2) {
+      // Shift+right-click another dot in Create mode → square corner
+      if (modeRef.current === 'create' && e.shiftKey) {
+        const viewport = viewportRef.current
+        const anchorId = selectedDotIdRef.current
+        if (viewport && anchorId) {
+          const coords = clientToBoard(
+            e.clientX,
+            e.clientY,
+            viewport,
+            transformRef.current,
+          )
+          const anchor = dotsRef.current.find((d) => d.id === anchorId)
+          if (coords && anchor) {
+            const hit = findNearestDot(
+              coords[0],
+              coords[1],
+              dotsRef.current,
+              DOT_HIT_RADIUS,
+            )
+            if (hit && hit.id !== anchorId) {
+              let axis = orthoAxisRef.current
+              if (!axis) {
+                axis = snapOrthogonal(
+                  anchor.x,
+                  anchor.y,
+                  coords[0],
+                  coords[1],
+                ).axis
+              }
+              const [px, py] = squareCornerFromDot(anchor, hit, axis)
+              placeCreateDot(px, py)
+              return
+            }
+          }
+        }
+      }
+
       isPanningRef.current = true
       dragStartRef.current = { x: e.clientX, y: e.clientY }
       panStartRef.current = { ...transformRef.current.pan }
@@ -470,7 +561,44 @@ export function BoardEditor() {
           y: panStartRef.current.y + dy,
         },
       }))
+      setOrthoPreview(null)
+      orthoAxisRef.current = null
+      return
     }
+
+    if (modeRef.current !== 'create' || !e.shiftKey) {
+      setOrthoPreview(null)
+      orthoAxisRef.current = null
+      return
+    }
+
+    const anchorId = selectedDotIdRef.current
+    const viewport = viewportRef.current
+    if (!anchorId || !viewport) {
+      setOrthoPreview(null)
+      orthoAxisRef.current = null
+      return
+    }
+    const anchor = dotsRef.current.find((d) => d.id === anchorId)
+    if (!anchor) {
+      setOrthoPreview(null)
+      orthoAxisRef.current = null
+      return
+    }
+    const coords = clientToBoard(
+      e.clientX,
+      e.clientY,
+      viewport,
+      transformRef.current,
+    )
+    if (!coords) {
+      setOrthoPreview(null)
+      orthoAxisRef.current = null
+      return
+    }
+    const snapped = snapOrthogonal(anchor.x, anchor.y, coords[0], coords[1])
+    orthoAxisRef.current = snapped.axis
+    setOrthoPreview(snapped.point)
   }
 
   function handlePointerUp(e: React.PointerEvent<HTMLDivElement>) {
@@ -558,13 +686,19 @@ export function BoardEditor() {
     const currentMode = modeRef.current
 
     if (currentMode === 'create') {
-      const newDot: IntersectionDot = { id: nextDotId(), x, y }
-      const territoryId = selectedTerritoryIdRef.current
-      setDots((prev) => [...prev, newDot])
-      setTerritoryDots((prev) =>
-        appendDotToTerritory(prev, territoryId, newDot.id),
-      )
-      setSelectedDotId(newDot.id)
+      let placeX = x
+      let placeY = y
+      if (e.shiftKey && selectedDotIdRef.current) {
+        const anchor = dotsRef.current.find(
+          (d) => d.id === selectedDotIdRef.current,
+        )
+        if (anchor) {
+          const snapped = snapOrthogonal(anchor.x, anchor.y, x, y)
+          placeX = snapped.point[0]
+          placeY = snapped.point[1]
+        }
+      }
+      placeCreateDot(placeX, placeY)
       return
     }
 
@@ -748,7 +882,7 @@ export function BoardEditor() {
           ? 'Path mode: click end intersection'
           : 'Path mode: click waypoints · Enter to finish · Esc to cancel'
       : mode === 'create'
-        ? 'Create mode appends dots to the active territory'
+        ? 'Create: Shift+click H/V snap · Shift+right-click dot for square corner'
         : 'Select a dot, then Assign to add it to the territory'
 
   return (
@@ -778,6 +912,7 @@ export function BoardEditor() {
                 onClick={() => {
                   setMode('select')
                   setPathDraft(EMPTY_PATH_DRAFT)
+                  setOrthoPreview(null)
                 }}
               >
                 Select
@@ -787,7 +922,10 @@ export function BoardEditor() {
                 className={
                   mode === 'path' ? 'mode-btn mode-btn--active' : 'mode-btn'
                 }
-                onClick={() => setMode('path')}
+                onClick={() => {
+                  setMode('path')
+                  setOrthoPreview(null)
+                }}
               >
                 Path
               </button>
@@ -901,6 +1039,24 @@ export function BoardEditor() {
                   r={2.5}
                 />
               ))}
+
+              {orthoPreview && selectedDot ? (
+                <g className="editor-ortho-preview">
+                  <line
+                    className="editor-ortho-guide"
+                    x1={selectedDot.x}
+                    y1={selectedDot.y}
+                    x2={orthoPreview[0]}
+                    y2={orthoPreview[1]}
+                  />
+                  <circle
+                    className="editor-ortho-ghost"
+                    cx={orthoPreview[0]}
+                    cy={orthoPreview[1]}
+                    r={3.5}
+                  />
+                </g>
+              ) : null}
 
               {dots.map((dot) => {
                 const selected = dot.id === selectedDotId
