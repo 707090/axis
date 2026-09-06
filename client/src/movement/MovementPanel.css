@@ -23,6 +23,34 @@
   padding: 0.25rem 0;
 }
 
+.movement-row-selected {
+  padding: 0.35rem 0.4rem;
+  margin: 0 -0.4rem;
+  background: #e8ecdf;
+  outline: 1px solid #6b7a4e;
+}
+
+.movement-hint {
+  margin: 0 0 0.55rem;
+  font-size: 0.85rem;
+}
+
+.movement-unit-select {
+  font: inherit;
+  font-size: 0.92rem;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+
+.movement-unit-select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .movement-unit-label {
   font-size: 0.92rem;
 }

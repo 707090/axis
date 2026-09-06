@@ -1,99 +1,60 @@
-import { useEffect, useState } from 'react'
-import type {
-  GameState,
-  PhaseAction,
-  TerritoryId,
-  UnitMove,
-  UnitStack,
-} from '../api/types'
+import type { GameState, PhaseAction, TerritoryId } from '../api/types'
+import { describeTerritory, formatStack, unitName } from '../board/catalog'
 import {
-  adjacentTerritories,
-  describeTerritory,
-  formatStack,
-  unitName,
-} from '../board/catalog'
-import { isTerritoryHostile } from '../engine'
+  describeQueuedMove,
+  isMovePhase,
+  legalMoveDestinations,
+  queueKey,
+  stacksAt,
+  type QueuedMove,
+  type QueueKey,
+  type SelectedStack,
+  buildMoveAction,
+} from './moveQueue'
 import './MovementPanel.css'
 
 type MovementPanelProps = {
   state: GameState
   selectedTerritoryId: TerritoryId | null
+  selectedStack: SelectedStack | null
+  queue: Record<QueueKey, QueuedMove>
   busy: boolean
+  onSelectStack: (stack: SelectedStack | null) => void
+  onSetDestination: (
+    origin: TerritoryId,
+    stackIndex: number,
+    stack: QueuedMove['stack'],
+    destination: TerritoryId | '',
+  ) => void
+  onRemoveQueuedMove: (key: QueueKey) => void
+  onClearQueue: () => void
   onMove: (action: PhaseAction) => Promise<void>
-}
-
-type MovePhase = 'CombatMove' | 'NoncombatMove'
-
-type QueuedMove = {
-  origin: TerritoryId
-  stackIndex: number
-  destination: TerritoryId
-  stack: UnitStack
-}
-
-type QueueKey = `${TerritoryId}:${number}`
-
-function isMovePhase(phase: GameState['phase']): phase is MovePhase {
-  return phase === 'CombatMove' || phase === 'NoncombatMove'
-}
-
-function queueKey(origin: TerritoryId, stackIndex: number): QueueKey {
-  return `${origin}:${stackIndex}`
-}
-
-function stacksAt(state: GameState, territoryId: TerritoryId): UnitStack[] {
-  return state.stacks[String(territoryId)] ?? []
-}
-
-function buildTravelMove(
-  origin: TerritoryId,
-  destination: TerritoryId,
-  stack: UnitStack,
-): UnitMove {
-  return {
-    origin,
-    path: [{ kind: 'Travel', territory: destination }],
-    stack,
-  }
-}
-
-function describeQueuedMove(move: QueuedMove): string {
-  const origin = describeTerritory(move.origin)
-  const destination = describeTerritory(move.destination)
-  return `${origin.name}: ${formatStack(move.stack)} → ${destination.name}`
 }
 
 export function MovementPanel({
   state,
   selectedTerritoryId,
+  selectedStack,
+  queue,
   busy,
+  onSelectStack,
+  onSetDestination,
+  onRemoveQueuedMove,
+  onClearQueue,
   onMove,
 }: MovementPanelProps) {
   const phase = state.phase
   const inMovePhase = isMovePhase(phase)
   const currentPower = state.current_power
-  const [queue, setQueue] = useState<Record<QueueKey, QueuedMove>>({})
-
-  useEffect(() => {
-    setQueue({})
-  }, [phase, currentPower])
-
   const queuedMoves = Object.values(queue)
 
   const selectedTerritory =
     selectedTerritoryId === null ? null : describeTerritory(selectedTerritoryId)
 
-  const neighbors = (() => {
-    if (selectedTerritoryId === null) return []
-    const sourceKind = describeTerritory(selectedTerritoryId).kind
-    const adjacent = adjacentTerritories(selectedTerritoryId).filter(
-      (territoryId) => describeTerritory(territoryId).kind === sourceKind,
-    )
-    if (phase !== 'CombatMove') return adjacent
-    return adjacent.filter((territoryId) =>
-      isTerritoryHostile(state, territoryId, currentPower),
-    )
-  })()
+  const neighbors =
+    selectedTerritoryId === null
+      ? []
+      : legalMoveDestinations(state, selectedTerritoryId)
 
   const movableStacks =
     selectedTerritoryId === null
@@ -102,50 +63,10 @@ export function MovementPanel({
           .map((stack, stackIndex) => ({ stack, stackIndex }))
           .filter(({ stack }) => stack.power === currentPower)
 
-  function setDestination(
-    origin: TerritoryId,
-    stackIndex: number,
-    stack: UnitStack,
-    destination: TerritoryId | '',
-  ) {
-    const key = queueKey(origin, stackIndex)
-    setQueue((prev) => {
-      const next = { ...prev }
-      if (destination === '') {
-        delete next[key]
-      } else {
-        next[key] = { origin, stackIndex, destination, stack }
-      }
-      return next
-    })
-  }
-
-  function removeQueuedMove(key: QueueKey) {
-    setQueue((prev) => {
-      const next = { ...prev }
-      delete next[key]
-      return next
-    })
-  }
-
   async function onSubmit() {
     if (!inMovePhase) return
-    const moves = queuedMoves.map((queued) =>
-      buildTravelMove(queued.origin, queued.destination, queued.stack),
-    )
-    if (phase === 'CombatMove') {
-      await onMove({
-        kind: 'CombatMove',
-        moves,
-        strategic_bombing_moves: [],
-      })
-    } else {
-      await onMove({
-        kind: 'NoncombatMove',
-        moves,
-      })
-    }
-    setQueue({})
+    await onMove(buildMoveAction(phase, queuedMoves))
+    onClearQueue()
   }
 
   return (
@@ -161,6 +82,9 @@ export function MovementPanel({
         <p className="muted">Available during Combat Move and Noncombat Move.</p>
       ) : (
         <>
+          <p className="muted movement-hint">
+            Click a unit on the map, then right-click a destination to queue.
+          </p>
           {selectedTerritoryId === null ? (
             <p className="muted">Click a territory to plan moves from it.</p>
           ) : neighbors.length === 0 ? (
@@ -176,10 +100,32 @@ export function MovementPanel({
               {movableStacks.map(({ stack, stackIndex }) => {
                 const key = queueKey(selectedTerritoryId, stackIndex)
                 const queued = queue[key]
+                const isSelected =
+                  selectedStack?.territoryId === selectedTerritoryId &&
+                  selectedStack.stackIndex === stackIndex
 
                 return (
-                  <li key={stackIndex} className="movement-row">
-                    <span className="movement-unit-label">{formatStack(stack)}</span>
+                  <li
+                    key={stackIndex}
+                    className={
+                      isSelected ? 'movement-row movement-row-selected' : 'movement-row'
+                    }
+                  >
+                    <button
+                      type="button"
+                      className="movement-unit-select"
+                      disabled={busy}
+                      aria-pressed={isSelected}
+                      onClick={() =>
+                        onSelectStack(
+                          isSelected
+                            ? null
+                            : { territoryId: selectedTerritoryId, stackIndex },
+                        )
+                      }
+                    >
+                      {formatStack(stack)}
+                    </button>
                     <select
                       className="movement-select"
                       aria-label={`Destination for ${unitName(stack.unit)}`}
@@ -187,7 +133,7 @@ export function MovementPanel({
                       value={queued?.destination ?? ''}
                       onChange={(event) => {
                         const value = event.target.value
-                        setDestination(
+                        onSetDestination(
                           selectedTerritoryId,
                           stackIndex,
                           stack,
@@ -227,7 +173,7 @@ export function MovementPanel({
                         className="movement-queue-remove"
                         disabled={busy}
                         aria-label={`Remove ${describeQueuedMove(queued)}`}
-                        onClick={() => removeQueuedMove(key)}
+                        onClick={() => onRemoveQueuedMove(key)}
                       >
                         ×
                       </button>

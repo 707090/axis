@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ApiError,
   createGame,
@@ -13,6 +13,7 @@ import { Board, BoardTerritoryDetail } from './board/Board'
 import { unitName } from './board/catalog'
 import { PurchasePanel } from './purchase/PurchasePanel'
 import { MovementPanel } from './movement/MovementPanel'
+import { useMoveQueue } from './movement/moveQueue'
 import { MobilizationPanel } from './mobilization/MobilizationPanel'
 import { fetchMobilizationData } from './mobilization/mobilization'
 import { CombatPanel } from './combat/CombatPanel'
@@ -27,6 +28,12 @@ function App() {
   const [dumpNotice, setDumpNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
+  const moveQueue = useMoveQueue(game?.state ?? null)
+
+  const queuedKeySet = useMemo(
+    () => new Set(Object.keys(moveQueue.queue) as `${number}:${number}`[]),
+    [moveQueue.queue],
+  )
 
   const refreshList = useCallback(async () => {
     const next = await listGames()
@@ -41,8 +48,9 @@ function App() {
 
   useEffect(() => {
     setSelectedTerritoryId(null)
+    moveQueue.setSelectedStack(null)
     setDumpNotice(null)
-  }, [selectedId])
+  }, [selectedId, moveQueue.setSelectedStack])
 
   useEffect(() => {
     void (async () => {
@@ -137,7 +145,13 @@ function App() {
           <Board
             state={game.state}
             selectedId={selectedTerritoryId}
+            selectedStack={moveQueue.selectedStack}
+            queuedKeys={queuedKeySet}
             onSelectTerritory={setSelectedTerritoryId}
+            onSelectStack={moveQueue.selectStack}
+            onQueueMoveTo={(destination) => {
+              moveQueue.queueToDestination(destination)
+            }}
           />
         ) : (
           <div className="app-canvas-empty">
@@ -261,7 +275,16 @@ function App() {
           <MovementPanel
             state={game.state}
             selectedTerritoryId={selectedTerritoryId}
+            selectedStack={moveQueue.selectedStack}
+            queue={moveQueue.queue}
             busy={busy}
+            onSelectStack={(stack) => {
+              moveQueue.setSelectedStack(stack)
+              if (stack) setSelectedTerritoryId(stack.territoryId)
+            }}
+            onSetDestination={moveQueue.setDestination}
+            onRemoveQueuedMove={moveQueue.removeQueuedMove}
+            onClearQueue={moveQueue.clearQueue}
             onMove={onAction}
           />
         ) : null}

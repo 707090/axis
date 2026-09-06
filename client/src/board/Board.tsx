@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Application, type Container } from 'pixi.js'
 import type { GameState, TerritoryId, UnitStacks } from '../api/types'
+import type { QueueKey, SelectedStack } from '../movement/moveQueue'
 import {
   controlFill,
   describeTerritory,
@@ -24,7 +25,11 @@ import './Board.css'
 type BoardProps = {
   state: GameState | null
   selectedId: TerritoryId | null
+  selectedStack: SelectedStack | null
+  queuedKeys: ReadonlySet<QueueKey>
   onSelectTerritory: (id: TerritoryId | null) => void
+  onSelectStack: (stack: SelectedStack | null) => void
+  onQueueMoveTo: (destination: TerritoryId) => void
 }
 
 type BoardTerritoryDetailProps = {
@@ -116,6 +121,8 @@ type BoardRuntime = {
   tokenLayer: Container | null
   hoveredId: TerritoryId | null
   selectedId: TerritoryId | null
+  selectedStack: SelectedStack | null
+  queuedKeys: ReadonlySet<QueueKey>
   state: GameState | null
   ready: boolean
   /** Territory fill/hover only (safe during token pointer events). */
@@ -124,16 +131,32 @@ type BoardRuntime = {
   paint: () => void
 }
 
-export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
+export function Board({
+  state,
+  selectedId,
+  selectedStack,
+  queuedKeys,
+  onSelectTerritory,
+  onSelectStack,
+  onQueueMoveTo,
+}: BoardProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const runtimeRef = useRef<BoardRuntime | null>(null)
-  const onSelectRef = useRef(onSelectTerritory)
+  const onSelectTerritoryRef = useRef(onSelectTerritory)
+  const onSelectStackRef = useRef(onSelectStack)
+  const onQueueMoveToRef = useRef(onQueueMoveTo)
   const stateRef = useRef(state)
   const selectedRef = useRef(selectedId)
-  onSelectRef.current = onSelectTerritory
+  const selectedStackRef = useRef(selectedStack)
+  const queuedKeysRef = useRef(queuedKeys)
+  onSelectTerritoryRef.current = onSelectTerritory
+  onSelectStackRef.current = onSelectStack
+  onQueueMoveToRef.current = onQueueMoveTo
   stateRef.current = state
   selectedRef.current = selectedId
+  selectedStackRef.current = selectedStack
+  queuedKeysRef.current = queuedKeys
 
   useEffect(() => {
     const el = scrollRef.current
@@ -156,6 +179,7 @@ export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
 
     let cancelled = false
     let resizeObserver: ResizeObserver | null = null
+    let removeContextMenu: (() => void) | null = null
 
     const runtime: BoardRuntime = {
       app: new Application(),
@@ -163,6 +187,8 @@ export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
       tokenLayer: null,
       hoveredId: null,
       selectedId: selectedRef.current,
+      selectedStack: selectedStackRef.current,
+      queuedKeys: queuedKeysRef.current,
       state: stateRef.current,
       ready: false,
       paintFills() {
@@ -186,13 +212,20 @@ export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
         syncTokenLayer(
           this.tokenLayer,
           this.state,
-          this.selectedId,
-          (id) => onSelectRef.current(id),
-          (id) => {
-            const current = runtimeRef.current
-            if (!current) return
-            current.hoveredId = id
-            current.paintFills()
+          this.selectedStack,
+          this.queuedKeys,
+          {
+            onSelectStack: (territoryId, stackIndex) => {
+              onSelectTerritoryRef.current(territoryId)
+              onSelectStackRef.current({ territoryId, stackIndex })
+            },
+            onQueueMoveTo: (id) => onQueueMoveToRef.current(id),
+            onHover: (id) => {
+              const current = runtimeRef.current
+              if (!current) return
+              current.hoveredId = id
+              current.paintFills()
+            },
           },
         )
         this.app.render()
@@ -221,18 +254,22 @@ export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
 
       const { layer, graphics } = buildTerritoryLayer(
         parseTerritoryPaths(boardSvg),
-        (id) => onSelectRef.current(id),
+        (id) => {
+          onSelectTerritoryRef.current(id)
+          onSelectStackRef.current(null)
+        },
         (id) => {
           const current = runtimeRef.current
           if (!current) return
           current.hoveredId = id
           current.paintFills()
         },
+        (id) => onQueueMoveToRef.current(id),
       )
       runtime.graphics = graphics
       const tokenLayer = buildTokenLayer()
       runtime.tokenLayer = tokenLayer
-      // Territories under tokens: token hits take priority; both select territory.
+      // Territories under tokens: chip hits take priority for stack select.
       runtime.app.stage.addChild(layer, tokenLayer)
 
       if (cancelled) {
@@ -242,6 +279,13 @@ export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
 
       host.appendChild(runtime.app.canvas)
       runtime.app.canvas.classList.add('board-pixi-canvas')
+
+      function onContextMenu(event: Event) {
+        event.preventDefault()
+      }
+      runtime.app.canvas.addEventListener('contextmenu', onContextMenu)
+      removeContextMenu = () =>
+        runtime.app.canvas.removeEventListener('contextmenu', onContextMenu)
 
       function layout() {
         if (cancelled) return
@@ -258,6 +302,8 @@ export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
 
       runtime.state = stateRef.current
       runtime.selectedId = selectedRef.current
+      runtime.selectedStack = selectedStackRef.current
+      runtime.queuedKeys = queuedKeysRef.current
       runtime.ready = true
       layout()
       runtime.paint()
@@ -269,6 +315,7 @@ export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
     return () => {
       cancelled = true
       resizeObserver?.disconnect()
+      removeContextMenu?.()
       runtimeRef.current = null
       if (runtime.ready) {
         runtime.app.destroy(true)
@@ -281,8 +328,10 @@ export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
     if (!runtime) return
     runtime.state = state
     runtime.selectedId = selectedId
+    runtime.selectedStack = selectedStack
+    runtime.queuedKeys = queuedKeys
     runtime.paint()
-  }, [state, selectedId])
+  }, [state, selectedId, selectedStack, queuedKeys])
 
   return (
     <div className="board">

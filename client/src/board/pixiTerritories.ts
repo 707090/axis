@@ -74,6 +74,7 @@ export function buildTerritoryLayer(
   paths: TerritoryPath[],
   onSelect: (id: TerritoryId) => void,
   onHover: (id: TerritoryId | null) => void,
+  onRightClick?: (id: TerritoryId) => void,
 ): { layer: Container; graphics: TerritoryGraphic[] } {
   const layer = new Container()
   const graphics: TerritoryGraphic[] = []
@@ -86,6 +87,12 @@ export function buildTerritoryLayer(
     g.on('pointertap', () => onSelect(id))
     g.on('pointerover', () => onHover(id))
     g.on('pointerout', () => onHover(null))
+    if (onRightClick) {
+      g.on('rightclick', (event) => {
+        event.preventDefault()
+        onRightClick(id)
+      })
+    }
 
     const entry: TerritoryGraphic = { id, graphics: g, path }
     const info = describeTerritory(id)
