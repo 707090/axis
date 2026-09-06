@@ -8,4 +8,5 @@ client/src/engine/pkg/
 client/.openapi.bundled.yaml
 openapi/node_modules
 docs/
+tmp_processing/
 

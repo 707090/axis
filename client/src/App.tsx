@@ -17,9 +17,11 @@ import { MobilizationPanel } from './mobilization/MobilizationPanel'
 import { fetchMobilizationData } from './mobilization/mobilization'
 import { CombatPanel } from './combat/CombatPanel'
 import { CasualtyPanel } from './combat/CasualtyPanel'
+import { BoardEditor } from './editor/BoardEditor'
 import './App.css'
 
 function App() {
+  const [viewMode, setViewMode] = useState<'game' | 'editor'>('editor')
   const [games, setGames] = useState<GameSummary[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [game, setGame] = useState<GameResponse | null>(null)
@@ -133,7 +135,9 @@ function App() {
   return (
     <div className="app">
       <main className="app-canvas">
-        {game ? (
+        {viewMode === 'editor' ? (
+          <BoardEditor />
+        ) : game ? (
           <Board
             state={game.state}
             selectedId={selectedTerritoryId}
@@ -148,7 +152,16 @@ function App() {
 
       <aside className="app-sidebar">
         <header className="header">
-          <h1>Axis</h1>
+          <div className="header-top">
+            <h1>Axis</h1>
+            <button
+              type="button"
+              className="view-toggle-btn"
+              onClick={() => setViewMode((v) => (v === 'game' ? 'editor' : 'game'))}
+            >
+              {viewMode === 'editor' ? '🎮 Game View' : '✏️ Board Editor'}
+            </button>
+          </div>
           <p>Minimal client for <code>axis-server</code></p>
         </header>
 
