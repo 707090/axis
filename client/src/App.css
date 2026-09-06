@@ -37,6 +37,28 @@
   letter-spacing: 0.04em;
 }
 
+.header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.view-toggle-btn {
+  background: #2b4c7e;
+  color: #ffffff;
+  border: 1px solid #1a365d;
+  padding: 0.35rem 0.65rem;
+  border-radius: 4px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.view-toggle-btn:hover {
+  background: #1e3a8a;
+}
+
 .header p {
   margin: 0.25rem 0 0;
   color: #4a5240;
