@@ -26,8 +26,47 @@ export function unitName(id: UnitId): string {
   return ruleset.catalogs.units[id]?.name ?? `Unit ${id}`
 }
 
+/** Short map labels for stack tokens (Inf, DD, …). */
+const UNIT_ABBREV: Record<number, string> = {
+  0: 'Inf',
+  1: 'Art',
+  2: 'Tnk',
+  3: 'AAA',
+  4: 'Ftr',
+  5: 'Bmb',
+  6: 'Trn',
+  7: 'Sub',
+  8: 'DD',
+  9: 'CA',
+  10: 'CV',
+  11: 'BB',
+}
+
+export function unitAbbrev(id: UnitId): string {
+  return UNIT_ABBREV[id] ?? `U${id}`
+}
+
 export function unitCost(id: UnitId): number {
   return ruleset.catalogs.units[id]?.stats.cost ?? 0
+}
+
+/** Territory label centroid in board world space (1024×667), or null if missing. */
+export function labelPosition(id: TerritoryId): readonly [number, number] | null {
+  const labels = ruleset.ruleset.geometry?.labels
+  if (!labels || id < 0 || id >= labels.length) return null
+  return labels[id]
+}
+
+/** Readable text fill for a power (or other) hex background. */
+export function contrastInk(hex: string): number {
+  const raw = hex.startsWith('#') ? hex.slice(1) : hex
+  if (raw.length !== 6) return 0x111111
+  const r = Number.parseInt(raw.slice(0, 2), 16)
+  const g = Number.parseInt(raw.slice(2, 4), 16)
+  const b = Number.parseInt(raw.slice(4, 6), 16)
+  // Relative luminance (sRGB approx.)
+  const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+  return luminance > 0.55 ? 0x111111 : 0xffffff
 }
 
 const territoryAdjacency = buildAdjacency(ruleset.ruleset.board.edges)

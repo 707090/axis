@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Application } from 'pixi.js'
+import { Application, type Container } from 'pixi.js'
 import type { GameState, TerritoryId, UnitStacks } from '../api/types'
 import {
   controlFill,
@@ -16,6 +16,7 @@ import {
   syncTerritoryFills,
   type TerritoryGraphic,
 } from './pixiTerritories'
+import { buildTokenLayer, syncTokenLayer } from './pixiTokens'
 import boardMap from '../assets/aa_1942_board.jpg'
 import boardSvg from '../data/aa_1942.svg?raw'
 import './Board.css'
@@ -112,10 +113,14 @@ export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetail
 type BoardRuntime = {
   app: Application
   graphics: TerritoryGraphic[]
+  tokenLayer: Container | null
   hoveredId: TerritoryId | null
   selectedId: TerritoryId | null
   state: GameState | null
   ready: boolean
+  /** Territory fill/hover only (safe during token pointer events). */
+  paintFills: () => void
+  /** Full sync: fills + stack tokens. */
   paint: () => void
 }
 
@@ -155,17 +160,40 @@ export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
     const runtime: BoardRuntime = {
       app: new Application(),
       graphics: [],
+      tokenLayer: null,
       hoveredId: null,
       selectedId: selectedRef.current,
       state: stateRef.current,
       ready: false,
-      paint() {
+      paintFills() {
         if (!this.ready) return
         syncTerritoryFills(
           this.graphics,
           this.state,
           this.selectedId,
           this.hoveredId,
+        )
+        this.app.render()
+      },
+      paint() {
+        if (!this.ready || !this.tokenLayer) return
+        syncTerritoryFills(
+          this.graphics,
+          this.state,
+          this.selectedId,
+          this.hoveredId,
+        )
+        syncTokenLayer(
+          this.tokenLayer,
+          this.state,
+          this.selectedId,
+          (id) => onSelectRef.current(id),
+          (id) => {
+            const current = runtimeRef.current
+            if (!current) return
+            current.hoveredId = id
+            current.paintFills()
+          },
         )
         this.app.render()
       },
@@ -198,11 +226,14 @@ export function Board({ state, selectedId, onSelectTerritory }: BoardProps) {
           const current = runtimeRef.current
           if (!current) return
           current.hoveredId = id
-          current.paint()
+          current.paintFills()
         },
       )
       runtime.graphics = graphics
-      runtime.app.stage.addChild(layer)
+      const tokenLayer = buildTokenLayer()
+      runtime.tokenLayer = tokenLayer
+      // Territories under tokens: token hits take priority; both select territory.
+      runtime.app.stage.addChild(layer, tokenLayer)
 
       if (cancelled) {
         runtime.app.destroy(true)
