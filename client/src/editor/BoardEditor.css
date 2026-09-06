@@ -184,14 +184,31 @@
   stroke-width: 1.25;
 }
 
+.editor-dot--territory {
+  fill: #63b3ed;
+  stroke: #1a365d;
+  stroke-width: 1.35;
+}
+
 .editor-dot--selected {
   fill: #fc8181;
   stroke: #fff;
   stroke-width: 1.75;
 }
 
+.editor-dot-label {
+  fill: #ebf8ff;
+  font-size: 9px;
+  font-weight: 700;
+  font-family: system-ui, sans-serif;
+  paint-order: stroke;
+  stroke: #1a202c;
+  stroke-width: 2px;
+  pointer-events: none;
+}
+
 .board-editor-sidebar {
-  width: 280px;
+  width: 300px;
   background-color: #222;
   border-left: 1px solid #333;
   padding: 16px;
@@ -213,17 +230,173 @@
   margin-top: 0;
 }
 
+.sidebar-divider {
+  height: 1px;
+  background: #3a3a3a;
+  margin: 14px 0;
+  flex-shrink: 0;
+}
+
+.territory-panel {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  max-height: 55%;
+  overflow: hidden;
+}
+
+.territory-select-label {
+  font-size: 0.75rem;
+  color: #aaa;
+  margin-bottom: 4px;
+}
+
+.territory-select {
+  width: 100%;
+  background: #1a1a1a;
+  color: #e1e1e1;
+  border: 1px solid #444;
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 0.82rem;
+  margin-bottom: 8px;
+}
+
+.assign-btn {
+  width: 100%;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  background-color: #2b4c7e;
+  border-color: #3182ce;
+}
+
+.assign-btn:hover:not(:disabled) {
+  background-color: #355a94;
+}
+
+.assign-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.territory-hint {
+  margin-bottom: 8px;
+}
+
+.territory-dots-heading {
+  margin: 4px 0 6px;
+  font-size: 0.85rem;
+  color: #ccc;
+  font-weight: 600;
+}
+
+.territory-dot-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+}
+
+.territory-dot-item {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  background: #2c2c2c;
+  border-radius: 4px;
+  border-left: 3px solid #63b3ed;
+  overflow: hidden;
+}
+
+.territory-dot-item--selected {
+  border-left-color: #fc8181;
+  background: #3a2a2a;
+}
+
+.territory-dot-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+
+.territory-dot-main:hover {
+  background: #383838;
+}
+
+.territory-dot-index {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2b4c7e;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.territory-dot-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+}
+
+.tiny-btn {
+  padding: 2px 6px;
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+.tiny-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.danger-btn {
+  color: #feb2b2;
+  border-color: #744;
+}
+
+.danger-btn:hover:not(:disabled) {
+  background: #4a2020;
+}
+
+.dot-badge {
+  margin-left: auto;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #63b3ed;
+  border: 1px solid #2b4c7e;
+  border-radius: 3px;
+  padding: 1px 4px;
+}
+
 .empty-logs {
-  margin-top: 20px;
+  margin-top: 12px;
   font-style: italic;
 }
 
 .log-list {
   list-style: none;
   padding: 0;
-  margin: 12px 0 0 0;
+  margin: 8px 0 0 0;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -238,6 +411,7 @@
   font-size: 0.85rem;
   border-left: 3px solid #3182ce;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .log-item--selected {
@@ -249,6 +423,7 @@
   flex: 1;
   display: flex;
   align-items: center;
+  gap: 8px;
   justify-content: flex-start;
   padding: 6px 10px;
   background: transparent;

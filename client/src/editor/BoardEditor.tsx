@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import boardMap from '../assets/aa_1942_board.jpg'
 import {
   BOARD_HEIGHT,
@@ -6,7 +6,9 @@ import {
   DOT_HIT_RADIUS,
   type EditorMode,
   type IntersectionDot,
+  type TerritoryDots,
 } from './editorTypes'
+import { TerritoryPanel } from './TerritoryPanel'
 import './BoardEditor.css'
 
 type ViewTransform = {
@@ -51,11 +53,40 @@ function findNearestDot(
   return best
 }
 
+function removeDotFromAllTerritories(
+  territoryDots: TerritoryDots,
+  dotId: string,
+): TerritoryDots {
+  const next: TerritoryDots = {}
+  for (const [key, ids] of Object.entries(territoryDots)) {
+    const filtered = ids.filter((id) => id !== dotId)
+    if (filtered.length > 0) {
+      next[Number(key)] = filtered
+    }
+  }
+  return next
+}
+
+function appendDotToTerritory(
+  territoryDots: TerritoryDots,
+  territoryId: number,
+  dotId: string,
+): TerritoryDots {
+  const existing = territoryDots[territoryId] ?? []
+  if (existing.includes(dotId)) return territoryDots
+  return {
+    ...territoryDots,
+    [territoryId]: [...existing, dotId],
+  }
+}
+
 export function BoardEditor() {
   const viewportRef = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<EditorMode>('create')
   const [dots, setDots] = useState<IntersectionDot[]>([])
   const [selectedDotId, setSelectedDotId] = useState<string | null>(null)
+  const [selectedTerritoryId, setSelectedTerritoryId] = useState(0)
+  const [territoryDots, setTerritoryDots] = useState<TerritoryDots>({})
 
   const [transform, setTransform] = useState<ViewTransform>({
     zoom: 1.0,
@@ -74,10 +105,28 @@ export function BoardEditor() {
   const selectedDotIdRef = useRef<string | null>(selectedDotId)
   selectedDotIdRef.current = selectedDotId
 
+  const selectedTerritoryIdRef = useRef(selectedTerritoryId)
+  selectedTerritoryIdRef.current = selectedTerritoryId
+
   const isPanningRef = useRef(false)
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const panStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
   const leftDownPosRef = useRef<{ x: number; y: number } | null>(null)
+
+  const dotsById = useMemo(() => {
+    const map = new Map<string, IntersectionDot>()
+    for (const dot of dots) map.set(dot.id, dot)
+    return map
+  }, [dots])
+
+  const activeTerritoryDotIds = territoryDots[selectedTerritoryId] ?? []
+  const activeTerritoryDotSet = useMemo(
+    () => new Set(activeTerritoryDotIds),
+    [activeTerritoryDotIds],
+  )
+
+  const canAssignSelected =
+    selectedDotId !== null && !activeTerritoryDotSet.has(selectedDotId)
 
   // Smooth wheel zoom centered on cursor
   useEffect(() => {
@@ -114,7 +163,7 @@ export function BoardEditor() {
     return () => viewport.removeEventListener('wheel', onWheel)
   }, [])
 
-  // Delete / Backspace removes the selected dot
+  // Delete / Backspace removes the selected dot globally
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
@@ -133,6 +182,7 @@ export function BoardEditor() {
 
       e.preventDefault()
       setDots((prev) => prev.filter((d) => d.id !== id))
+      setTerritoryDots((prev) => removeDotFromAllTerritories(prev, id))
       setSelectedDotId(null)
     }
 
@@ -200,19 +250,64 @@ export function BoardEditor() {
 
     if (currentMode === 'create') {
       const newDot: IntersectionDot = { id: nextDotId(), x, y }
+      const territoryId = selectedTerritoryIdRef.current
       setDots((prev) => [...prev, newDot])
+      setTerritoryDots((prev) =>
+        appendDotToTerritory(prev, territoryId, newDot.id),
+      )
       setSelectedDotId(newDot.id)
-      console.log('Dot created:', newDot)
+      console.log('Dot created for territory', territoryId, newDot)
       return
     }
 
-    // Select mode: pick nearest existing dot, or clear selection
     const hit = findNearestDot(x, y, dotsRef.current, DOT_HIT_RADIUS)
     setSelectedDotId(hit?.id ?? null)
     if (hit) {
       console.log('Dot selected:', hit)
     }
   }
+
+  const handleAssignSelectedDot = useCallback(() => {
+    if (!selectedDotId) return
+    setTerritoryDots((prev) =>
+      appendDotToTerritory(prev, selectedTerritoryId, selectedDotId),
+    )
+  }, [selectedDotId, selectedTerritoryId])
+
+  const handleRemoveDotFromTerritory = useCallback(
+    (dotId: string) => {
+      setTerritoryDots((prev) => {
+        const existing = prev[selectedTerritoryId] ?? []
+        const filtered = existing.filter((id) => id !== dotId)
+        const next = { ...prev }
+        if (filtered.length === 0) {
+          delete next[selectedTerritoryId]
+        } else {
+          next[selectedTerritoryId] = filtered
+        }
+        return next
+      })
+    },
+    [selectedTerritoryId],
+  )
+
+  const handleMoveDot = useCallback(
+    (dotId: string, direction: -1 | 1) => {
+      setTerritoryDots((prev) => {
+        const existing = [...(prev[selectedTerritoryId] ?? [])]
+        const index = existing.indexOf(dotId)
+        if (index < 0) return prev
+        const target = index + direction
+        if (target < 0 || target >= existing.length) return prev
+        ;[existing[index], existing[target]] = [
+          existing[target],
+          existing[index],
+        ]
+        return { ...prev, [selectedTerritoryId]: existing }
+      })
+    },
+    [selectedTerritoryId],
+  )
 
   const handleStepZoom = useCallback((factor: number) => {
     const viewport = viewportRef.current
@@ -250,7 +345,7 @@ export function BoardEditor() {
       <div className="board-editor-main">
         <div className="board-editor-toolbar">
           <div className="toolbar-left">
-            <h2>Vector Board Editor — Step 2</h2>
+            <h2>Vector Board Editor — Step 3</h2>
             <div className="mode-controls" role="group" aria-label="Editor mode">
               <button
                 type="button"
@@ -313,8 +408,8 @@ export function BoardEditor() {
             ) : (
               <span className="muted">
                 {mode === 'create'
-                  ? 'Create mode: left-click to place dots'
-                  : 'Select mode: click a dot, Delete to remove'}
+                  ? 'Create mode appends dots to the active territory'
+                  : 'Select a dot, then Assign to add it to the territory'}
               </span>
             )}
           </div>
@@ -356,18 +451,31 @@ export function BoardEditor() {
             >
               {dots.map((dot) => {
                 const selected = dot.id === selectedDotId
+                const inTerritory = activeTerritoryDotSet.has(dot.id)
+                const orderIndex = inTerritory
+                  ? activeTerritoryDotIds.indexOf(dot.id)
+                  : -1
+                let className = 'editor-dot'
+                if (selected) className += ' editor-dot--selected'
+                else if (inTerritory) className += ' editor-dot--territory'
                 return (
-                  <circle
-                    key={dot.id}
-                    className={
-                      selected
-                        ? 'editor-dot editor-dot--selected'
-                        : 'editor-dot'
-                    }
-                    cx={dot.x}
-                    cy={dot.y}
-                    r={selected ? 4.5 : 3.5}
-                  />
+                  <g key={dot.id}>
+                    <circle
+                      className={className}
+                      cx={dot.x}
+                      cy={dot.y}
+                      r={selected ? 4.5 : inTerritory ? 4 : 3.5}
+                    />
+                    {orderIndex >= 0 ? (
+                      <text
+                        className="editor-dot-label"
+                        x={dot.x + 6}
+                        y={dot.y - 6}
+                      >
+                        {orderIndex + 1}
+                      </text>
+                    ) : null}
+                  </g>
                 )
               })}
             </svg>
@@ -376,11 +484,27 @@ export function BoardEditor() {
       </div>
 
       <aside className="board-editor-sidebar">
-        <h3>Dots ({dots.length})</h3>
+        <TerritoryPanel
+          selectedTerritoryId={selectedTerritoryId}
+          onSelectTerritory={setSelectedTerritoryId}
+          territoryDotIds={activeTerritoryDotIds}
+          dotsById={dotsById}
+          selectedDotId={selectedDotId}
+          onSelectDot={(id) => {
+            setSelectedDotId(id)
+            setMode('select')
+          }}
+          onAssignSelectedDot={handleAssignSelectedDot}
+          onRemoveDotFromTerritory={handleRemoveDotFromTerritory}
+          onMoveDot={handleMoveDot}
+          canAssignSelected={canAssignSelected}
+        />
+
+        <div className="sidebar-divider" />
+
+        <h3>All dots ({dots.length})</h3>
         <p className="muted">
-          {mode === 'create'
-            ? 'Create mode adds dots on click.'
-            : 'Select mode picks existing dots. Press Delete to remove.'}
+          Delete removes a map dot from every territory.
         </p>
         {dots.length === 0 ? (
           <p className="muted empty-logs">No dots yet.</p>
@@ -406,6 +530,9 @@ export function BoardEditor() {
                   <code className="log-coord">
                     [{dot.x}, {dot.y}]
                   </code>
+                  {activeTerritoryDotSet.has(dot.id) ? (
+                    <span className="dot-badge">T</span>
+                  ) : null}
                 </button>
               </li>
             ))}

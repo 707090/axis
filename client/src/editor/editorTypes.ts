@@ -6,6 +6,9 @@ export type IntersectionDot = {
 
 export type EditorMode = 'create' | 'select'
 
+/** Ordered intersection dots belonging to each territory. */
+export type TerritoryDots = Record<number, string[]>
+
 export const BOARD_WIDTH = 1024
 export const BOARD_HEIGHT = 667
 
