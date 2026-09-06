@@ -17,8 +17,13 @@ import {
   syncTerritoryFills,
   type TerritoryGraphic,
 } from './pixiTerritories'
+import {
+  buildTerritoryOutlines,
+  mergeTerritoryPaths,
+} from './territoryOutlines'
 import { buildTokenLayer, syncTokenLayer } from './pixiTokens'
 import boardMap from '../assets/aa_1942_board.jpg'
+import borderSections from '../data/aa_1942_border_sections.json'
 import boardSvg from '../data/aa_1942.svg?raw'
 import './Board.css'
 
@@ -252,8 +257,12 @@ export function Board({
       // pre-Pixi board). Avoids Pixi texture load issues with Vite asset URLs.
       runtime.app.ticker.stop()
 
-      const { layer, graphics } = buildTerritoryLayer(
+      const territoryPaths = mergeTerritoryPaths(
         parseTerritoryPaths(boardSvg),
+        buildTerritoryOutlines(borderSections),
+      )
+      const { layer, graphics } = buildTerritoryLayer(
+        territoryPaths,
         (id) => {
           onSelectTerritoryRef.current(id)
           onSelectStackRef.current(null)
