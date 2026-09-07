@@ -13,19 +13,16 @@ import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
   buildTerritoryLayer,
-  parseTerritoryPaths,
   syncTerritoryFills,
   type TerritoryGraphic,
+  type TerritoryPath,
 } from './pixiTerritories'
-import {
-  buildTerritoryOutlines,
-  mergeTerritoryPaths,
-} from './territoryOutlines'
 import { buildTokenLayer, syncTokenLayer } from './pixiTokens'
 import boardMap from '../assets/aa_1942_board.jpg'
-import borderSections from '../data/aa_1942_border_sections.json'
-import boardSvg from '../data/aa_1942.svg?raw'
+import bakedTerritoryPaths from '../data/aa_1942_territory_paths.json'
 import './Board.css'
+
+const territoryPaths = bakedTerritoryPaths.paths as TerritoryPath[]
 
 type BoardProps = {
   state: GameState | null
@@ -257,10 +254,6 @@ export function Board({
       // pre-Pixi board). Avoids Pixi texture load issues with Vite asset URLs.
       runtime.app.ticker.stop()
 
-      const territoryPaths = mergeTerritoryPaths(
-        parseTerritoryPaths(boardSvg),
-        buildTerritoryOutlines(borderSections),
-      )
       const { layer, graphics } = buildTerritoryLayer(
         territoryPaths,
         (id) => {

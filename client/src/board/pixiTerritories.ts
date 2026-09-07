@@ -25,22 +25,6 @@ export type TerritoryGraphic = {
   path: GraphicsPath
 }
 
-/** Parse territory path data from the ruleset SVG. */
-export function parseTerritoryPaths(svgRaw: string): TerritoryPath[] {
-  const doc = new DOMParser().parseFromString(svgRaw, 'image/svg+xml')
-  const nodes = doc.querySelectorAll('[data-territory-id]')
-  const out: TerritoryPath[] = []
-  nodes.forEach((node) => {
-    const rawId = node.getAttribute('data-territory-id')
-    const d = node.getAttribute('d')
-    if (rawId === null || !d) return
-    const id = Number(rawId)
-    if (!Number.isFinite(id)) return
-    out.push({ id: id as TerritoryId, d })
-  })
-  return out
-}
-
 function paintTerritory(
   graphic: TerritoryGraphic,
   fill: string,

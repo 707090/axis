@@ -5,6 +5,8 @@ client/node_modules
 client/dist
 client/src/api/generated/
 client/src/engine/pkg/
+client/src/data/aa_1942_territory_paths.json
+engine/config/aa_1942_territory_paths.json
 client/.openapi.bundled.yaml
 openapi/node_modules
 docs/

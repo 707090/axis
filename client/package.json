@@ -9,10 +9,11 @@
   "scripts": {
     "generate:api": "npm run bundle:api && openapi-ts -f openapi-ts.config.ts && node ./scripts/patch-generated.mjs",
     "bundle:api": "../openapi/node_modules/.bin/redocly bundle ../openapi/openapi.yaml --output .openapi.bundled.yaml",
+    "bake:territory-paths": "node ./scripts/bake-territory-outlines.mjs",
     "build:wasm": "wasm-pack build ../engine --target web --out-dir ../client/src/engine/pkg -- --features wasm",
-    "predev": "npm run build:wasm && npm run generate:api",
+    "predev": "npm run build:wasm && npm run generate:api && npm run bake:territory-paths",
     "dev": "vite",
-    "prebuild": "npm run build:wasm && npm run generate:api",
+    "prebuild": "npm run build:wasm && npm run generate:api && npm run bake:territory-paths",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },
