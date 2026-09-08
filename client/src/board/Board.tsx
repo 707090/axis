@@ -53,10 +53,10 @@ type ViewTransform = {
   pan: { x: number; y: number }
 }
 
-/** Largest zoom where the full board fits in the viewport (contain). */
+/** Zoom floor: stop zooming out once height or width first fills the viewport (cover). */
 function fitZoom(viewportW: number, viewportH: number): number {
   if (viewportW <= 0 || viewportH <= 0) return 1
-  return Math.min(viewportW / BOARD_WIDTH, viewportH / BOARD_HEIGHT)
+  return Math.max(viewportW / BOARD_WIDTH, viewportH / BOARD_HEIGHT)
 }
 
 function clampPan(
