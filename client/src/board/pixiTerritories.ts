@@ -10,9 +10,9 @@ const HOVER_ALPHA = 0.72
 const SELECTED_ALPHA = 0.78
 const STROKE = 0x2a3324
 const STROKE_SELECTED = 0x111111
-const STROKE_WIDTH = 1.25
-const STROKE_HOVER = 2.5
-const STROKE_SELECTED_WIDTH = 3
+const STROKE_WIDTH = .5
+const STROKE_HOVER = .8
+const STROKE_SELECTED_WIDTH = 1
 
 export type TerritoryPath = {
   id: TerritoryId
