@@ -1,6 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js'
 import type { GameState, TerritoryId, UnitStackIds } from '../api/types'
-import type { SelectedStack } from '../movement/moveQueue'
+import { isMovePhase, type SelectedStack } from '../movement/moveQueue'
 import {
   POWER_COLORS,
   contrastInk,
@@ -17,6 +17,7 @@ const CHIP_GAP = 1
 const CHIP_RADIUS = 2
 const FONT_SIZE = 8
 const DEFAULT_STROKE = 0x2a3324
+const UNSELECTABLE_STROKE = 0x9aa194
 const SELECTED_STROKE = 0xfff1a8
 const QUEUED_STROKE = 0x9fd4ff
 
@@ -62,10 +63,17 @@ function stackLabel(stack: UnitStackIds): string {
   return count > 1 ? `${abbrev}×${count}` : abbrev
 }
 
+function chipStroke(selected: boolean, queued: boolean, selectable: boolean): number {
+  if (selected) return SELECTED_STROKE
+  if (queued) return QUEUED_STROKE
+  return selectable ? DEFAULT_STROKE : UNSELECTABLE_STROKE
+}
+
 function buildChip(
   stack: UnitStackIds,
   selected: boolean,
   queued: boolean,
+  selectable: boolean,
 ): Container {
   const power = stackPower(stack)
   const fill = POWER_COLORS[power] ?? '#888888'
@@ -91,8 +99,8 @@ function buildChip(
   bg.fill({ color: fill, alpha: 0.92 })
   bg.stroke({
     width: selected ? 2 : queued ? 1.75 : 1,
-    color: selected ? SELECTED_STROKE : queued ? QUEUED_STROKE : DEFAULT_STROKE,
-    alpha: 1,
+    color: chipStroke(selected, queued, selectable),
+    alpha: selectable ? 1 : 0.7,
   })
 
   const chip = new Container()
@@ -111,7 +119,9 @@ export type TokenLayerHandlers = {
 
 /**
  * Pixi layer for on-map unit stack tokens at geometry label centroids.
- * Individual chips are clickable; group clicks fall through to territory select.
+ * Only current-power chips are interactive during combat/noncombat move;
+ * others use a muted border and pass hits through to territory inspect /
+ * destination queue.
  */
 export function buildTokenLayer(): Container {
   const layer = new Container()
@@ -132,6 +142,8 @@ export function syncTokenLayer(
   }
   if (!state) return
 
+  const currentPower = state.current_power
+  const unitsSelectable = isMovePhase(state.phase)
   for (const [key, stacks] of Object.entries(state.stacks)) {
     if (!stacks || stacks.length === 0) continue
     const id = Number(key) as TerritoryId
@@ -167,20 +179,27 @@ export function syncTokenLayer(
         selectedStack?.territoryId === id &&
         selectedStack.stackIndex === stackIndex
       const queued = queuedKeys.has(`${id}:${stackIndex}`)
-      const chip = buildChip(stack, selected, queued)
-      chip.eventMode = 'static'
-      chip.cursor = 'pointer'
-      chip.on('pointertap', (event) => {
-        event.stopPropagation()
-        handlers.onSelectStack(id, stackIndex)
-      })
-      chip.on('rightclick', (event) => {
-        event.preventDefault()
-        event.stopPropagation()
-        handlers.onQueueMoveTo(id)
-      })
-      chip.on('pointerover', () => handlers.onHover(id))
-      chip.on('pointerout', () => handlers.onHover(null))
+      const selectable =
+        unitsSelectable && stackPower(stack) === currentPower
+      const chip = buildChip(stack, selected, queued, selectable)
+      if (selectable) {
+        chip.eventMode = 'static'
+        chip.cursor = 'pointer'
+        chip.on('pointertap', (event) => {
+          event.stopPropagation()
+          handlers.onSelectStack(id, stackIndex)
+        })
+        chip.on('rightclick', (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          handlers.onQueueMoveTo(id)
+        })
+        chip.on('pointerover', () => handlers.onHover(id))
+        chip.on('pointerout', () => handlers.onHover(null))
+      } else {
+        // Let territory hit-testing handle inspect / destination queue.
+        chip.eventMode = 'none'
+      }
 
       const col = layoutIndex % cols
       const row = Math.floor(layoutIndex / cols)

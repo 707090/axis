@@ -23,7 +23,7 @@ import {
 import './App.css'
 
 function App() {
-  const [viewMode, setViewMode] = useState<'game' | 'editor'>('editor')
+  const [viewMode, setViewMode] = useState<'game' | 'editor'>('game')
   const [games, setGames] = useState<GameSummary[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [game, setGame] = useState<GameResponse | null>(null)
@@ -37,6 +37,7 @@ function App() {
   const refreshList = useCallback(async () => {
     const next = await listGames()
     setGames(next)
+    return next
   }, [])
 
   const loadGame = useCallback(async (id: string) => {
@@ -54,12 +55,14 @@ function App() {
     void (async () => {
       try {
         setError(null)
-        await refreshList()
+        const next = await refreshList()
+        const first = next[0]
+        if (first) await loadGame(first.id)
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))
       }
     })()
-  }, [refreshList])
+  }, [refreshList, loadGame])
 
   async function withBusy(run: () => Promise<void>) {
     setBusy(true)
@@ -106,11 +109,16 @@ function App() {
     await withBusy(async () => {
       await deleteGame(id)
       removeSeatKeys(id)
+      const next = await refreshList()
       if (selectedId === id) {
-        setSelectedId(null)
-        setGame(null)
+        const first = next[0]
+        if (first) {
+          await loadGame(first.id)
+        } else {
+          setSelectedId(null)
+          setGame(null)
+        }
       }
-      await refreshList()
     })
   }
 
