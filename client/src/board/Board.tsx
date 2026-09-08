@@ -30,7 +30,7 @@ import {
   type TerritoryGraphic,
   type TerritoryPath,
 } from './pixiTerritories'
-import { buildTokenLayer, syncTokenLayer } from './pixiTokens'
+import { buildTokenLayer, setTokenTextResolution, syncTokenLayer } from './pixiTokens'
 import {
   bindGlowFilter,
   clearGlowPointer,
@@ -469,6 +469,9 @@ export function Board({
         if (!this.ready || !this.world) return
         this.world.position.set(view.pan.x, view.pan.y)
         this.world.scale.set(view.zoom)
+        if (this.tokenLayer) {
+          setTokenTextResolution(this.tokenLayer, view.zoom)
+        }
         if (this.glowFilter) {
           // Halo size tracks board units on screen so it stays usable when zoomed.
           setGlowRadius(
