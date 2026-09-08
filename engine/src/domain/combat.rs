@@ -207,6 +207,8 @@ pub fn roll_side<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDe
 ///
 /// Supporters are processed in unit-id then side-stack order. Each physical unit on a
 /// target stack is claimed at most once; later supporters fill remaining unclaimed units.
+/// Target order is also by unit id — not bonus-maximizing. See
+/// `docs/backlog/backend/support-assignment-priority.md` for multi-Support preference.
 fn support_roll_segments<'a>(side_stacks: &[&UnitStack<'a>], all_stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide) -> Vec<Vec<(u16, u16)>> {
     use crate::domain::api::openapi_gen::{UnitAbilityBase, UnitAbilitySupportStat};
     use crate::domain::cargo::unit_matches_filter;
