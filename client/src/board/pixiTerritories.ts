@@ -47,7 +47,13 @@ function paintTerritory(
   graphics.clear()
   graphics.path(path)
   graphics.fill({ color: fill, alpha })
-  graphics.stroke({ width: strokeWidth, color: strokeColor, alpha: 1 })
+  // Keep stroke inside the territory so shared borders don't fight over outside pixels.
+  graphics.stroke({
+    width: strokeWidth,
+    color: strokeColor,
+    alpha: 1,
+    alignment: 1,
+  })
 }
 
 /**
