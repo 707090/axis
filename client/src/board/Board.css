@@ -18,25 +18,6 @@
   cursor: grabbing;
 }
 
-.board-map {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 1024px;
-  height: 667px;
-  line-height: 0;
-  transform-origin: 0 0;
-  will-change: transform;
-}
-
-.board-map-bg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  user-select: none;
-}
-
 .board-map-pixi {
   position: absolute;
   inset: 0;

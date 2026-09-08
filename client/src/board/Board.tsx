@@ -1,5 +1,18 @@
-import { useLayoutEffect, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { Application, type Container, type Filter, type Graphics } from 'pixi.js'
+import {
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
+import {
+  Application,
+  Assets,
+  Container,
+  Sprite,
+  type Filter,
+  type Graphics,
+} from 'pixi.js'
 import type { GameState, TerritoryId, UnitStacks } from '../api/types'
 import type { QueueKey, SelectedStack } from '../movement/moveQueue'
 import {
@@ -185,6 +198,7 @@ export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetail
 
 type BoardRuntime = {
   app: Application
+  world: Container | null
   graphics: TerritoryGraphic[]
   tokenLayer: Container | null
   glowFilter: Filter | null
@@ -200,6 +214,7 @@ type BoardRuntime = {
   /** Full sync: fills + stack tokens. */
   paint: () => void
   applyGlow: () => void
+  applyView: (transform: ViewTransform) => void
 }
 
 export function Board({
@@ -229,13 +244,12 @@ export function Board({
   selectedStackRef.current = selectedStack
   queuedKeysRef.current = queuedKeys
 
-  const [transform, setTransform] = useState<ViewTransform>({
+  const [, setTransform] = useState<ViewTransform>({
     zoom: 1,
     pan: { x: 0, y: 0 },
   })
   const [isPanning, setIsPanning] = useState(false)
-  const transformRef = useRef(transform)
-  transformRef.current = transform
+  const transformRef = useRef<ViewTransform>({ zoom: 1, pan: { x: 0, y: 0 } })
   const minZoomRef = useRef(1)
   const hasFittedRef = useRef(false)
   const suppressQueueRef = useRef(false)
@@ -243,6 +257,12 @@ export function Board({
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const panStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
   const panMovedRef = useRef(false)
+
+  function commitTransform(next: ViewTransform) {
+    transformRef.current = next
+    setTransform(next)
+    runtimeRef.current?.applyView(next)
+  }
 
   // Fit board to viewport; re-clamp when the available space changes.
   useLayoutEffect(() => {
@@ -258,21 +278,24 @@ export function Board({
       const prevMin = minZoomRef.current
       minZoomRef.current = nextMin
 
-      setTransform((prev) => {
-        if (!hasFittedRef.current) {
-          hasFittedRef.current = true
-          return centeredTransform(nextMin, vw, vh)
-        }
+      const prev = transformRef.current
+      let next: ViewTransform
+      if (!hasFittedRef.current) {
+        hasFittedRef.current = true
+        next = centeredTransform(nextMin, vw, vh)
+      } else if (
+        prev.zoom <= prevMin + 1e-6 &&
+        Math.abs(nextMin - prevMin) > 1e-6
+      ) {
+        next = centeredTransform(nextMin, vw, vh)
+      } else {
         const zoom = Math.min(MAX_ZOOM, Math.max(nextMin, prev.zoom))
-        // If we were at the old fit floor and the viewport changed, re-fit.
-        if (prev.zoom <= prevMin + 1e-6 && Math.abs(nextMin - prevMin) > 1e-6) {
-          return centeredTransform(nextMin, vw, vh)
-        }
-        return {
+        next = {
           zoom,
           pan: clampPan(prev.pan, zoom, vw, vh),
         }
-      })
+      }
+      commitTransform(next)
     }
 
     applyViewportSize()
@@ -309,17 +332,18 @@ export function Board({
       const actualFactor = newZoom / oldZoom
       if (actualFactor === 1) return
 
-      const newPan = clampPan(
-        {
-          x: cursorX - (cursorX - current.pan.x) * actualFactor,
-          y: cursorY - (cursorY - current.pan.y) * actualFactor,
-        },
-        newZoom,
-        vw,
-        vh,
-      )
-
-      setTransform({ zoom: newZoom, pan: newPan })
+      commitTransform({
+        zoom: newZoom,
+        pan: clampPan(
+          {
+            x: cursorX - (cursorX - current.pan.x) * actualFactor,
+            y: cursorY - (cursorY - current.pan.y) * actualFactor,
+          },
+          newZoom,
+          vw,
+          vh,
+        ),
+      })
     }
 
     viewport.addEventListener('wheel', onWheel, { passive: false })
@@ -375,7 +399,7 @@ export function Board({
     const viewport = viewportRef.current
     if (!viewport) return
     const zoom = transformRef.current.zoom
-    setTransform({
+    commitTransform({
       zoom,
       pan: clampPan(
         {
@@ -421,6 +445,7 @@ export function Board({
 
     const runtime: BoardRuntime = {
       app: new Application(),
+      world: null,
       graphics: [],
       tokenLayer: null,
       glowFilter: null,
@@ -439,6 +464,19 @@ export function Board({
             : (this.graphics.find((entry) => entry.id === this.hoveredId)
                 ?.graphics ?? null)
         this.glowTarget = bindGlowFilter(this.glowFilter, this.glowTarget, next)
+      },
+      applyView(view) {
+        if (!this.ready || !this.world) return
+        this.world.position.set(view.pan.x, view.pan.y)
+        this.world.scale.set(view.zoom)
+        if (this.glowFilter) {
+          // Halo size tracks board units on screen so it stays usable when zoomed.
+          setGlowRadius(
+            this.glowFilter,
+            glowRadiusForView(BOARD_WIDTH * view.zoom, BOARD_HEIGHT * view.zoom),
+          )
+        }
+        this.app.render()
       },
       paintFills() {
         if (!this.ready) return
@@ -488,9 +526,12 @@ export function Board({
     runtimeRef.current = runtime
 
     void (async () => {
+      const width = Math.max(1, host.clientWidth)
+      const height = Math.max(1, host.clientHeight)
+
       await runtime.app.init({
-        width: BOARD_WIDTH,
-        height: BOARD_HEIGHT,
+        width,
+        height,
         backgroundAlpha: 0,
         antialias: true,
         resolution: Math.min(window.devicePixelRatio || 1, 2),
@@ -502,9 +543,21 @@ export function Board({
         return
       }
 
-      // JPG stays as an HTML <img> under this transparent canvas (same as the
-      // pre-Pixi board). Avoids Pixi texture load issues with Vite asset URLs.
+      // Manual renders: pan/zoom and paint call app.render() explicitly.
       runtime.app.ticker.stop()
+
+      const world = new Container()
+      runtime.world = world
+
+      const boardTexture = await Assets.load(boardMap)
+      if (cancelled) {
+        runtime.app.destroy(true)
+        return
+      }
+      const background = new Sprite(boardTexture)
+      background.width = BOARD_WIDTH
+      background.height = BOARD_HEIGHT
+      background.eventMode = 'none'
 
       const { layer, graphics } = buildTerritoryLayer(
         territoryPaths,
@@ -528,8 +581,10 @@ export function Board({
       runtime.glowFilter = glowFilter
       const tokenLayer = buildTokenLayer()
       runtime.tokenLayer = tokenLayer
-      // Territories under tokens: chip hits take priority for stack select.
-      runtime.app.stage.addChild(layer, tokenLayer)
+
+      // Background under territories under tokens (chip hits win for stacks).
+      world.addChild(background, layer, tokenLayer)
+      runtime.app.stage.addChild(world)
 
       if (cancelled) {
         runtime.app.destroy(true)
@@ -546,6 +601,7 @@ export function Board({
         if (!runtime.ready || !runtime.glowFilter) return
         const bounds = runtime.app.canvas.getBoundingClientRect()
         if (bounds.width <= 0 || bounds.height <= 0) return
+        // Filter frames are in renderer buffer space (device pixels with autoDensity).
         const x =
           ((event.clientX - bounds.left) / bounds.width) *
           runtime.app.renderer.width
@@ -571,18 +627,11 @@ export function Board({
 
       function layout() {
         if (cancelled) return
-        const width = host.clientWidth
-        const height = host.clientHeight
-        if (width <= 0 || height <= 0) return
-        runtime.app.renderer.resize(width, height)
-        runtime.app.stage.scale.set(
-          width / BOARD_WIDTH,
-          height / BOARD_HEIGHT,
-        )
-        if (runtime.glowFilter) {
-          setGlowRadius(runtime.glowFilter, glowRadiusForView(width, height))
-        }
-        runtime.app.render()
+        const nextWidth = host.clientWidth
+        const nextHeight = host.clientHeight
+        if (nextWidth <= 0 || nextHeight <= 0) return
+        runtime.app.renderer.resize(nextWidth, nextHeight)
+        runtime.applyView(transformRef.current)
       }
 
       runtime.state = stateRef.current
@@ -631,20 +680,7 @@ export function Board({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
       >
-        <div
-          className="board-map"
-          style={{
-            transform: `translate(${transform.pan.x}px, ${transform.pan.y}px) scale(${transform.zoom})`,
-          }}
-        >
-          <img
-            src={boardMap}
-            alt="Axis & Allies 1942 board map"
-            className="board-map-bg"
-            draggable={false}
-          />
-          <div className="board-map-pixi" ref={hostRef} />
-        </div>
+        <div className="board-map-pixi" ref={hostRef} />
       </div>
     </div>
   )
