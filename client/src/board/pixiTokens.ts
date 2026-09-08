@@ -20,6 +20,42 @@ const DEFAULT_STROKE = 0x2a3324
 const SELECTED_STROKE = 0xfff1a8
 const QUEUED_STROKE = 0x9fd4ff
 
+/** Canvas text is raster; keep a stepped resolution so zoom stays sharp without thrashing. */
+const TEXT_RESOLUTION_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24] as const
+const TEXT_RESOLUTION_MAX = TEXT_RESOLUTION_STEPS[TEXT_RESOLUTION_STEPS.length - 1]!
+
+let tokenTextResolution = 2
+
+function quantizeTextResolution(value: number): number {
+  const capped = Math.min(TEXT_RESOLUTION_MAX, Math.max(1, value))
+  for (const step of TEXT_RESOLUTION_STEPS) {
+    if (step >= capped - 1e-6) return step
+  }
+  return TEXT_RESOLUTION_MAX
+}
+
+/**
+ * Match token label raster density to the board camera zoom.
+ * Pixi Text is canvas-baked (not SDF); raising resolution keeps glyphs crisp under world scale.
+ */
+export function setTokenTextResolution(
+  layer: Container,
+  zoom: number,
+  devicePixelRatio = window.devicePixelRatio || 1,
+): void {
+  const next = quantizeTextResolution(zoom * devicePixelRatio)
+  if (next === tokenTextResolution) return
+  tokenTextResolution = next
+  for (const group of layer.children) {
+    for (const chip of group.children) {
+      if (!(chip instanceof Container)) continue
+      for (const child of chip.children) {
+        if (child instanceof Text) child.resolution = next
+      }
+    }
+  }
+}
+
 function stackLabel(stack: UnitStackIds): string {
   const count = stackCount(stack)
   const abbrev = unitAbbrev(stackUnit(stack))
@@ -38,6 +74,7 @@ function buildChip(
 
   const text = new Text({
     text: label,
+    resolution: tokenTextResolution,
     style: {
       fontFamily: 'ui-sans-serif, system-ui, sans-serif',
       fontSize: FONT_SIZE,
