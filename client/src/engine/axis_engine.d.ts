@@ -14,5 +14,24 @@ declare module '*axis_engine.js' {
     is_territory_friendly(state_json: string, territory: number, power: number): boolean
     is_territory_attackable(state_json: string, territory: number, power: number): boolean
     casualty_selection(state_json: string): string
+    acting_power(state_json: string): number
+    action_signing_message(
+      game_id: string,
+      history_len: bigint,
+      action_json: string,
+    ): Uint8Array
+    legal_travel_destinations(
+      state_json: string,
+      origin: number,
+      stack_json: string,
+      phase_json: string,
+    ): string
+    shortest_travel_path(
+      state_json: string,
+      origin: number,
+      destination: number,
+      stack_json: string,
+      phase_json: string,
+    ): string
   }
 }

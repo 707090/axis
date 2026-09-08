@@ -8,8 +8,11 @@ import type {
   PhaseAction,
   PowerId,
   TerritoryId,
+  UnitStack,
 } from '../api/types'
 import rulesetJson from '../data/aa_1942.json'
+
+export type MovePhase = 'CombatMove' | 'NoncombatMove'
 
 type WasmQueriesCtor = new (rulesetJson: string) => {
   pending_battles(stateJson: string): string
@@ -21,6 +24,19 @@ type WasmQueriesCtor = new (rulesetJson: string) => {
   casualty_selection(stateJson: string): string
   acting_power(stateJson: string): number
   action_signing_message(gameId: string, historyLen: bigint, actionJson: string): Uint8Array
+  legal_travel_destinations(
+    stateJson: string,
+    origin: number,
+    stackJson: string,
+    phaseJson: string,
+  ): string
+  shortest_travel_path(
+    stateJson: string,
+    origin: number,
+    destination: number,
+    stackJson: string,
+    phaseJson: string,
+  ): string
 }
 
 type WasmModule = {
@@ -132,4 +148,46 @@ export function actionSigningMessage(
     BigInt(historyLen),
     JSON.stringify(action),
   )
+}
+
+/**
+ * Travel-only legal destinations for `origin` + `stack` in a move phase.
+ * Requires a prior successful [`ensureEngine`].
+ */
+export function legalTravelDestinations(
+  state: GameState,
+  origin: TerritoryId,
+  stack: UnitStack,
+  phase: MovePhase,
+): TerritoryId[] {
+  return JSON.parse(
+    requireQueries().legal_travel_destinations(
+      JSON.stringify(state),
+      origin,
+      JSON.stringify(stack),
+      JSON.stringify(phase),
+    ),
+  ) as TerritoryId[]
+}
+
+/**
+ * Shortest Travel-only path including `origin`, or `null` if unreachable.
+ * Client Travel hops are `path.slice(1)`. Requires [`ensureEngine`].
+ */
+export function shortestTravelPath(
+  state: GameState,
+  origin: TerritoryId,
+  destination: TerritoryId,
+  stack: UnitStack,
+  phase: MovePhase,
+): TerritoryId[] | null {
+  return JSON.parse(
+    requireQueries().shortest_travel_path(
+      JSON.stringify(state),
+      origin,
+      destination,
+      JSON.stringify(stack),
+      JSON.stringify(phase),
+    ),
+  ) as TerritoryId[] | null
 }

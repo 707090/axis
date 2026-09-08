@@ -13,8 +13,8 @@ import {
   type Filter,
   type Graphics,
 } from 'pixi.js'
-import type { GameState, TerritoryId, UnitStacks } from '../api/types'
-import type { QueuedMove, QueueKey, SelectedStack } from '../movement/moveQueue'
+import type { GameState, TerritoryId, UnitMove, UnitStacks } from '../api/types'
+import type { DraftSlotKey, SelectedStack } from '../movement/moveQueue'
 import {
   controlFill,
   describeTerritory,
@@ -118,8 +118,8 @@ type BoardProps = {
   state: GameState | null
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
-  queuedKeys: ReadonlySet<QueueKey>
-  queuedMoves: readonly QueuedMove[]
+  draftKeys: ReadonlySet<DraftSlotKey>
+  draftMoves: readonly UnitMove[]
   onSelectTerritory: (id: TerritoryId | null) => void
   onSelectStack: (stack: SelectedStack | null) => void
   onAdjustSelectedCount: (
@@ -224,8 +224,8 @@ type BoardRuntime = {
   hoveredId: TerritoryId | null
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
-  queuedKeys: ReadonlySet<QueueKey>
-  queuedMoves: readonly QueuedMove[]
+  draftKeys: ReadonlySet<DraftSlotKey>
+  draftMoves: readonly UnitMove[]
   state: GameState | null
   ready: boolean
   /** Territory fill/hover only (safe during token pointer events). */
@@ -240,8 +240,8 @@ export function Board({
   state,
   selectedId,
   selectedStack,
-  queuedKeys,
-  queuedMoves,
+  draftKeys,
+  draftMoves,
   onSelectTerritory,
   onSelectStack,
   onAdjustSelectedCount,
@@ -257,8 +257,8 @@ export function Board({
   const stateRef = useRef(state)
   const selectedRef = useRef(selectedId)
   const selectedStackRef = useRef(selectedStack)
-  const queuedKeysRef = useRef(queuedKeys)
-  const queuedMovesRef = useRef(queuedMoves)
+  const draftKeysRef = useRef(draftKeys)
+  const draftMovesRef = useRef(draftMoves)
   const hoveredStackRef = useRef<HoveredStack | null>(null)
   const suppressHoverStackClearRef = useRef(false)
   onSelectTerritoryRef.current = onSelectTerritory
@@ -268,8 +268,8 @@ export function Board({
   stateRef.current = state
   selectedRef.current = selectedId
   selectedStackRef.current = selectedStack
-  queuedKeysRef.current = queuedKeys
-  queuedMovesRef.current = queuedMoves
+  draftKeysRef.current = draftKeys
+  draftMovesRef.current = draftMoves
 
   const [, setTransform] = useState<ViewTransform>({
     zoom: 1,
@@ -494,8 +494,8 @@ export function Board({
       hoveredId: null,
       selectedId: selectedRef.current,
       selectedStack: selectedStackRef.current,
-      queuedKeys: queuedKeysRef.current,
-      queuedMoves: queuedMovesRef.current,
+      draftKeys: draftKeysRef.current,
+      draftMoves: draftMovesRef.current,
       state: stateRef.current,
       ready: false,
       applyGlow() {
@@ -552,7 +552,7 @@ export function Board({
           this.tokenLayer,
           this.state,
           this.selectedStack,
-          this.queuedKeys,
+          this.draftKeys,
           {
             onSelectStack: (territoryId, stackIndex) => {
               onSelectTerritoryRef.current(territoryId)
@@ -581,7 +581,7 @@ export function Board({
           },
         )
         suppressHoverStackClearRef.current = false
-        syncMovePathLayer(this.movePathLayer, this.queuedMoves)
+        syncMovePathLayer(this.movePathLayer, this.draftMoves)
         this.app.render()
       },
     }
@@ -702,8 +702,8 @@ export function Board({
       runtime.state = stateRef.current
       runtime.selectedId = selectedRef.current
       runtime.selectedStack = selectedStackRef.current
-      runtime.queuedKeys = queuedKeysRef.current
-      runtime.queuedMoves = queuedMovesRef.current
+      runtime.draftKeys = draftKeysRef.current
+      runtime.draftMoves = draftMovesRef.current
       runtime.ready = true
       layout()
       runtime.paint()
@@ -729,10 +729,10 @@ export function Board({
     runtime.state = state
     runtime.selectedId = selectedId
     runtime.selectedStack = selectedStack
-    runtime.queuedKeys = queuedKeys
-    runtime.queuedMoves = queuedMoves
+    runtime.draftKeys = draftKeys
+    runtime.draftMoves = draftMoves
     runtime.paint()
-  }, [state, selectedId, selectedStack, queuedKeys, queuedMoves])
+  }, [state, selectedId, selectedStack, draftKeys, draftMoves])
 
   return (
     <div className="board">

@@ -1,7 +1,8 @@
 //! Client-facing query helpers over OpenAPI JSON (used by the WASM ABI).
 
-use crate::action::BattleKind;
-use crate::domain::api::convert::{ConvertError, game_state_from_openapi};
+use crate::action::movement::{legal_travel_destinations, shortest_travel_path};
+use crate::action::{BattleKind, TurnPhase};
+use crate::domain::api::convert::{ConvertError, game_state_from_openapi, turn_phase_from_openapi};
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::{PowerId, TerritoryId};
 use crate::domain::loaded::{LoadedRuleset, RulesetLoadError};
@@ -172,4 +173,64 @@ pub fn acting_power_json(loaded: &LoadedRuleset, state_json: &str) -> Result<u16
 pub fn action_signing_message_json(game_id: &str, history_len: u64, action_json: &str) -> Result<Vec<u8>, QueryError> {
     let action: openapi_gen::PhaseAction = serde_json::from_str(action_json)?;
     Ok(crate::domain::api::action_signing::action_signing_message(game_id, history_len, &action)?)
+}
+
+fn decode_move_phase(phase_json: &str) -> Result<TurnPhase, QueryError> {
+    let wire: openapi_gen::TurnPhase = serde_json::from_str(phase_json)?;
+    Ok(turn_phase_from_openapi(wire))
+}
+
+fn decode_travel_search_inputs<'a>(
+    loaded: &'a LoadedRuleset,
+    state_json: &str,
+    origin: u16,
+    stack_json: &str,
+    phase_json: &str,
+) -> Result<(crate::domain::state::GameState<'a>, TerritoryId, crate::domain::stack::UnitStack<'a>, TurnPhase), QueryError> {
+    let live = decode_live_state(loaded, state_json)?;
+    let _ = loaded.catalogs.territory(TerritoryId::new(origin))?;
+    let wire_stack: openapi_gen::UnitStack = serde_json::from_str(stack_json)?;
+    let stack = loaded.catalogs.resolve_stack(&wire_stack)?;
+    let phase = decode_move_phase(phase_json)?;
+    Ok((live, TerritoryId::new(origin), stack, phase))
+}
+
+/// Travel-only legal destinations for `origin` + wire `UnitStack` in `phase`.
+///
+/// `phase_json` is an OpenAPI `TurnPhase` JSON string (e.g. `"CombatMove"`).
+/// Returns territory ids (excluding origin). Air landing across a batch is not checked.
+pub fn legal_travel_destinations_json(
+    loaded: &LoadedRuleset,
+    state_json: &str,
+    origin: u16,
+    stack_json: &str,
+    phase_json: &str,
+) -> Result<Vec<u16>, QueryError> {
+    let (live, origin, stack, phase) = decode_travel_search_inputs(loaded, state_json, origin, stack_json, phase_json)?;
+    Ok(legal_travel_destinations(&live, &loaded.catalogs, &loaded.ruleset.board, origin, &stack, phase).into_iter().map(|id| id.get()).collect())
+}
+
+/// Shortest Travel-only path including `origin`, or `None` if unreachable / invalid dest.
+///
+/// `phase_json` is an OpenAPI `TurnPhase` JSON string. Client Travel hops are `path[1..]`.
+pub fn shortest_travel_path_json(
+    loaded: &LoadedRuleset,
+    state_json: &str,
+    origin: u16,
+    destination: u16,
+    stack_json: &str,
+    phase_json: &str,
+) -> Result<Option<Vec<u16>>, QueryError> {
+    let (live, origin, stack, phase) = decode_travel_search_inputs(loaded, state_json, origin, stack_json, phase_json)?;
+    let _ = loaded.catalogs.territory(TerritoryId::new(destination))?;
+    Ok(shortest_travel_path(
+        &live,
+        &loaded.catalogs,
+        &loaded.ruleset.board,
+        origin,
+        TerritoryId::new(destination),
+        &stack,
+        phase,
+    )
+    .map(|path| path.into_iter().map(|id| id.get()).collect()))
 }

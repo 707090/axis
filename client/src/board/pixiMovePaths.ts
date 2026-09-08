@@ -1,6 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js'
-import type { TerritoryId } from '../api/types'
-import type { QueuedMove } from '../movement/moveQueue'
+import type { TerritoryId, UnitMove } from '../api/types'
 import { labelPosition } from './catalog'
 
 /** Match queued chip stroke so trails read as the same feedback channel. */
@@ -48,32 +47,38 @@ export function setMovePathTextResolution(
 }
 
 export type MoveTrail = {
-  origin: TerritoryId
-  destination: TerritoryId
-  /** Total units sharing this origin→destination leg. */
+  /** Territory vertices along the path, including origin. */
+  territories: TerritoryId[]
+  /** Total units sharing this full path. */
   count: number
 }
 
+function travelTerritories(move: UnitMove): TerritoryId[] {
+  const hops: TerritoryId[] = []
+  for (const step of move.path) {
+    if (step.kind === 'Travel') hops.push(step.territory)
+  }
+  return [move.origin, ...hops]
+}
+
 /**
- * Collapse queued stack moves that share the same origin and destination
- * into one trail with a summed unit count.
+ * Collapse drafted UnitMoves that share the same Travel path into one trail
+ * with a summed unit count.
  */
-export function groupMoveTrails(moves: readonly QueuedMove[]): MoveTrail[] {
-  const byLeg = new Map<string, MoveTrail>()
+export function groupMoveTrails(moves: readonly UnitMove[]): MoveTrail[] {
+  const byPath = new Map<string, MoveTrail>()
   for (const move of moves) {
-    const key = `${move.origin}:${move.destination}`
-    const existing = byLeg.get(key)
+    const territories = travelTerritories(move)
+    if (territories.length < 2) continue
+    const key = territories.join(':')
+    const existing = byPath.get(key)
     if (existing) {
       existing.count += move.stack.count
     } else {
-      byLeg.set(key, {
-        origin: move.origin,
-        destination: move.destination,
-        count: move.stack.count,
-      })
+      byPath.set(key, { territories, count: move.stack.count })
     }
   }
-  return [...byLeg.values()]
+  return [...byPath.values()]
 }
 
 export function buildMovePathLayer(): Container {
@@ -129,39 +134,98 @@ function drawArrow(
   g.fill({ color: TRAIL_COLOR, alpha: TRAIL_ALPHA })
 }
 
+function drawPolyline(
+  g: Graphics,
+  points: readonly (readonly [number, number])[],
+): void {
+  if (points.length < 2) return
+  const first = points[0]!
+  g.moveTo(first[0], first[1])
+  for (let i = 1; i < points.length - 1; i++) {
+    const p = points[i]!
+    g.lineTo(p[0], p[1])
+  }
+  const last = points[points.length - 1]!
+  const prev = points[points.length - 2]!
+  const [x0, y0] = prev
+  const [x1, y1] = last
+  const dx = x1 - x0
+  const dy = y1 - y0
+  const len = Math.hypot(dx, dy)
+  if (len < 1) {
+    g.stroke({ width: TRAIL_WIDTH, color: TRAIL_COLOR, alpha: TRAIL_ALPHA })
+    return
+  }
+  const ux = dx / len
+  const uy = dy / len
+  const baseX = x1 - ux * ARROW_LEN
+  const baseY = y1 - uy * ARROW_LEN
+  g.lineTo(baseX, baseY)
+  g.stroke({ width: TRAIL_WIDTH, color: TRAIL_COLOR, alpha: TRAIL_ALPHA })
+
+  const px = -uy * ARROW_HALF_WIDTH
+  const py = ux * ARROW_HALF_WIDTH
+  g.moveTo(x1, y1)
+  g.lineTo(baseX + px, baseY + py)
+  g.lineTo(baseX - px, baseY - py)
+  g.closePath()
+  g.fill({ color: TRAIL_COLOR, alpha: TRAIL_ALPHA })
+}
+
 /**
- * Rebuild origin→destination arrows for queued combat/noncombat moves.
+ * Rebuild multi-leg trails for drafted combat/noncombat UnitMoves.
  * Non-interactive: hits pass through to territories and tokens.
  */
 export function syncMovePathLayer(
   layer: Container,
-  queuedMoves: readonly QueuedMove[],
+  draftMoves: readonly UnitMove[],
 ): void {
   for (const child of layer.removeChildren()) {
     child.destroy({ children: true })
   }
 
-  const trails = groupMoveTrails(queuedMoves)
+  const trails = groupMoveTrails(draftMoves)
   for (const trail of trails) {
-    const from = labelPosition(trail.origin)
-    const to = labelPosition(trail.destination)
-    if (!from || !to) continue
+    const worldPoints: [number, number][] = []
+    for (const id of trail.territories) {
+      const pos = labelPosition(id)
+      if (!pos) {
+        worldPoints.length = 0
+        break
+      }
+      worldPoints.push([pos[0], pos[1]])
+    }
+    if (worldPoints.length < 2) continue
 
-    const [ox, oy] = from
-    const [dx, dy] = to
-    const [x0, y0] = insetPoint(ox, oy, dx, dy, END_INSET)
-    const [x1, y1] = insetPoint(dx, dy, ox, oy, END_INSET)
+    const first = worldPoints[0]!
+    const second = worldPoints[1]!
+    const last = worldPoints[worldPoints.length - 1]!
+    const prev = worldPoints[worldPoints.length - 2]!
+    const [x0, y0] = insetPoint(first[0], first[1], second[0], second[1], END_INSET)
+    const [x1, y1] = insetPoint(last[0], last[1], prev[0], prev[1], END_INSET)
+
+    const points: [number, number][] = [[x0, y0]]
+    for (let i = 1; i < worldPoints.length - 1; i++) {
+      points.push(worldPoints[i]!)
+    }
+    points.push([x1, y1])
 
     const group = new Container()
     group.eventMode = 'none'
 
-    const g = new Graphics()
-    drawArrow(g, x0, y0, x1, y1)
-    group.addChild(g)
+    const graphics = new Graphics()
+    if (points.length === 2) {
+      drawArrow(graphics, points[0]![0], points[0]![1], points[1]![0], points[1]![1])
+    } else {
+      drawPolyline(graphics, points)
+    }
+    group.addChild(graphics)
 
     if (trail.count > 1) {
-      const midX = (x0 + x1) / 2
-      const midY = (y0 + y1) / 2
+      const mid = points[Math.floor((points.length - 1) / 2)]!
+      const next = points[Math.floor((points.length - 1) / 2) + 1] ?? mid
+      const midX = (mid[0] + next[0]) / 2
+      const midY = (mid[1] + next[1]) / 2
       const label = new Text({
         text: String(trail.count),
         resolution: pathTextResolution,

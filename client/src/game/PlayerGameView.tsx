@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { GameResponse, PhaseAction, PowerId, TerritoryId } from '../api/types'
 import { Board, BoardTerritoryDetail } from '../board/Board'
 import { powerName, ruleset } from '../board/catalog'
 import { PurchasePanel } from '../purchase/PurchasePanel'
 import { MovementPanel } from '../movement/MovementPanel'
-import { useMoveQueue } from '../movement/moveQueue'
+import { useMoveDraft } from '../movement/moveQueue'
 import { MobilizationPanel } from '../mobilization/MobilizationPanel'
 import { fetchMobilizationData } from '../mobilization/mobilization'
 import { CombatPanel } from '../combat/CombatPanel'
@@ -37,16 +37,7 @@ export function PlayerGameView({
   onAction,
 }: PlayerGameViewProps) {
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
-  const moveQueue = useMoveQueue(game.state)
-
-  const queuedKeySet = useMemo(
-    () => new Set(Object.keys(moveQueue.queue) as `${number}:${number}`[]),
-    [moveQueue.queue],
-  )
-  const queuedMoves = useMemo(
-    () => Object.values(moveQueue.queue),
-    [moveQueue.queue],
-  )
+  const moveDraft = useMoveDraft(game.state)
 
   const acting = actingSeatPower(game.state)
   const canAct = perspectivePower === acting
@@ -91,18 +82,18 @@ export function PlayerGameView({
           <Board
             state={game.state}
             selectedId={selectedTerritoryId}
-            selectedStack={moveQueue.selectedStack}
-            queuedKeys={queuedKeySet}
-            queuedMoves={queuedMoves}
+            selectedStack={moveDraft.selectedStack}
+            draftKeys={moveDraft.draftKeys}
+            draftMoves={moveDraft.draftMoves}
             onSelectTerritory={setSelectedTerritoryId}
-            onSelectStack={moveQueue.selectStack}
+            onSelectStack={moveDraft.selectStack}
             onAdjustSelectedCount={(territoryId, stackIndex, delta) => {
               if (!canAct) return
-              moveQueue.adjustSelectedCount(territoryId, stackIndex, delta)
+              moveDraft.adjustSelectedCount(territoryId, stackIndex, delta)
             }}
             onQueueMoveTo={(destination) => {
               if (!canAct) return
-              moveQueue.queueToDestination(destination)
+              moveDraft.queueToDestination(destination)
             }}
           />
         </div>
@@ -140,18 +131,20 @@ export function PlayerGameView({
         <MovementPanel
           state={game.state}
           selectedTerritoryId={selectedTerritoryId}
-          selectedStack={moveQueue.selectedStack}
-          queue={moveQueue.queue}
+          selectedStack={moveDraft.selectedStack}
+          draft={moveDraft.draft}
+          draftEntries={moveDraft.draftEntries}
+          moveForSlot={moveDraft.moveForSlot}
           busy={busy}
           canAct={canAct}
           onSelectStack={(stack) => {
             if (!canAct) return
-            moveQueue.setSelectedStack(stack)
+            moveDraft.setSelectedStack(stack)
             if (stack) setSelectedTerritoryId(stack.territoryId)
           }}
-          onSetDestination={moveQueue.setDestination}
-          onRemoveQueuedMove={moveQueue.removeQueuedMove}
-          onClearQueue={moveQueue.clearQueue}
+          onSetDestination={moveDraft.setDestination}
+          onRemoveDraftMove={moveDraft.removeDraftMove}
+          onClearDraft={moveDraft.clearDraft}
           onMove={onAction}
         />
 

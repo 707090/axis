@@ -5,7 +5,8 @@ use wasm_bindgen::prelude::*;
 use crate::domain::loaded::LoadedRuleset;
 use crate::queries::{
     acting_power_json, action_signing_message_json, casualty_selection_json, is_territory_attackable_json, is_territory_friendly_json,
-    is_territory_hostile_json, load_ruleset_json, mobilization_sites_json, pending_battles_json, resolvable_battles_json,
+    is_territory_hostile_json, legal_travel_destinations_json, load_ruleset_json, mobilization_sites_json, pending_battles_json, resolvable_battles_json,
+    shortest_travel_path_json,
 };
 
 fn to_js_err(err: impl std::fmt::Display) -> JsValue {
@@ -94,5 +95,24 @@ impl WasmQueries {
     pub fn action_signing_message(&self, game_id: &str, history_len: u64, action_json: &str) -> Result<Vec<u8>, JsValue> {
         let _ = self;
         action_signing_message_json(game_id, history_len, action_json).map_err(to_js_err)
+    }
+
+    /// Travel-only legal destinations for `origin` + OpenAPI `UnitStack` JSON.
+    ///
+    /// `phase_json` is an OpenAPI `TurnPhase` JSON string (e.g. `"CombatMove"`).
+    /// Returns a JSON array of territory ids (excluding origin).
+    #[wasm_bindgen]
+    pub fn legal_travel_destinations(&self, state_json: &str, origin: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
+        let dests = legal_travel_destinations_json(&self.loaded, state_json, origin, stack_json, phase_json).map_err(to_js_err)?;
+        serde_json::to_string(&dests).map_err(to_js_err)
+    }
+
+    /// Shortest Travel-only path including `origin`, as JSON `null` or `number[]`.
+    ///
+    /// `phase_json` is an OpenAPI `TurnPhase` JSON string. Client Travel hops are `path[1..]`.
+    #[wasm_bindgen]
+    pub fn shortest_travel_path(&self, state_json: &str, origin: u16, destination: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
+        let path = shortest_travel_path_json(&self.loaded, state_json, origin, destination, stack_json, phase_json).map_err(to_js_err)?;
+        serde_json::to_string(&path).map_err(to_js_err)
     }
 }

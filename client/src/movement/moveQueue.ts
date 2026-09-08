@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type {
   GameState,
   PhaseAction,
@@ -6,15 +6,14 @@ import type {
   UnitMove,
   UnitStack,
 } from '../api/types'
+import { describeTerritory, formatStack, stackCount } from '../board/catalog'
 import {
-  adjacentTerritories,
-  describeTerritory,
-  formatStack,
-  stackCount,
-} from '../board/catalog'
-import { isTerritoryHostile } from '../engine'
+  legalTravelDestinations,
+  shortestTravelPath,
+  type MovePhase,
+} from '../engine'
 
-export type MovePhase = 'CombatMove' | 'NoncombatMove'
+export type { MovePhase }
 
 export type SelectedStack = {
   territoryId: TerritoryId
@@ -22,21 +21,26 @@ export type SelectedStack = {
   selectedCount: number
 }
 
-export type QueuedMove = {
-  origin: TerritoryId
-  stackIndex: number
-  destination: TerritoryId
-  stack: UnitStack
-}
+/** UI key tying a board stack slot to an entry in the draft PhaseAction. */
+export type DraftSlotKey = `${TerritoryId}:${number}`
 
-export type QueueKey = `${TerritoryId}:${number}`
+export type MoveDraftAction =
+  | Extract<PhaseAction, { kind: 'CombatMove' }>
+  | Extract<PhaseAction, { kind: 'NoncombatMove' }>
 
 export function isMovePhase(phase: GameState['phase']): phase is MovePhase {
   return phase === 'CombatMove' || phase === 'NoncombatMove'
 }
 
-export function queueKey(origin: TerritoryId, stackIndex: number): QueueKey {
+export function draftSlotKey(origin: TerritoryId, stackIndex: number): DraftSlotKey {
   return `${origin}:${stackIndex}`
+}
+
+export function emptyMoveDraft(phase: MovePhase): MoveDraftAction {
+  if (phase === 'CombatMove') {
+    return { kind: 'CombatMove', moves: [], strategic_bombing_moves: [] }
+  }
+  return { kind: 'NoncombatMove', moves: [] }
 }
 
 export function stacksAt(state: GameState, territoryId: TerritoryId): UnitStack[] {
@@ -45,40 +49,6 @@ export function stacksAt(state: GameState, territoryId: TerritoryId): UnitStack[
 
 export function stackWithCount(stack: UnitStack, count: number): UnitStack {
   return { ...stack, count }
-}
-
-export function buildTravelMove(
-  origin: TerritoryId,
-  destination: TerritoryId,
-  stack: UnitStack,
-): UnitMove {
-  return {
-    origin,
-    path: [{ kind: 'Travel', territory: destination }],
-    stack,
-  }
-}
-
-export function describeQueuedMove(move: QueuedMove): string {
-  const origin = describeTerritory(move.origin)
-  const destination = describeTerritory(move.destination)
-  return `${origin.name}: ${formatStack(move.stack)} → ${destination.name}`
-}
-
-/** Adjacent same-kind territories legal for the current move phase. */
-export function legalMoveDestinations(
-  state: GameState,
-  origin: TerritoryId,
-): TerritoryId[] {
-  if (!isMovePhase(state.phase)) return []
-  const sourceKind = describeTerritory(origin).kind
-  const adjacent = adjacentTerritories(origin).filter(
-    (territoryId) => describeTerritory(territoryId).kind === sourceKind,
-  )
-  if (state.phase !== 'CombatMove') return adjacent
-  return adjacent.filter((territoryId) =>
-    isTerritoryHostile(state, territoryId, state.current_power),
-  )
 }
 
 export function stackAtSelection(
@@ -100,64 +70,111 @@ export function isMovableStack(state: GameState, selected: SelectedStack): boole
   return true
 }
 
-/**
- * Queue (or re-target) a move for the selected stack to `destination`.
- * Returns null when the destination is not legal.
- */
-export function withQueuedDestination(
-  queue: Record<QueueKey, QueuedMove>,
+/** Destination territory of a Travel-only UnitMove (last Travel step). */
+export function unitMoveDestination(move: UnitMove): TerritoryId | null {
+  for (let i = move.path.length - 1; i >= 0; i--) {
+    const step = move.path[i]
+    if (step && step.kind === 'Travel') return step.territory
+  }
+  return null
+}
+
+export function describeUnitMove(move: UnitMove): string {
+  const origin = describeTerritory(move.origin)
+  const destId = unitMoveDestination(move)
+  const destination = destId === null ? '—' : describeTerritory(destId).name
+  return `${origin.name}: ${formatStack(move.stack)} → ${destination}`
+}
+
+/** Engine-backed Travel destinations for this stack in the current move phase. */
+export function legalMoveDestinations(
   state: GameState,
-  selected: SelectedStack,
+  origin: TerritoryId,
+  stack: UnitStack,
+): TerritoryId[] {
+  if (!isMovePhase(state.phase)) return []
+  return legalTravelDestinations(state, origin, stack, state.phase)
+}
+
+/** Build a wire UnitMove from an engine path that includes `origin`. */
+export function unitMoveFromTravelPath(
+  origin: TerritoryId,
+  pathIncludingOrigin: TerritoryId[],
+  stack: UnitStack,
+): UnitMove | null {
+  if (pathIncludingOrigin.length < 2 || pathIncludingOrigin[0] !== origin) return null
+  const hops = pathIncludingOrigin.slice(1)
+  if (hops.length === 0) return null
+  return {
+    origin,
+    path: hops.map((territory) => ({ kind: 'Travel' as const, territory })),
+    stack,
+  }
+}
+
+function upsertDraftMove(
+  action: MoveDraftAction,
+  slots: Record<DraftSlotKey, number>,
+  key: DraftSlotKey,
+  move: UnitMove,
+): { action: MoveDraftAction; slots: Record<DraftSlotKey, number> } {
+  const moves = [...action.moves]
+  const existing = slots[key]
+  const nextSlots = { ...slots }
+  if (existing !== undefined) {
+    moves[existing] = move
+  } else {
+    nextSlots[key] = moves.length
+    moves.push(move)
+  }
+  return {
+    action: { ...action, moves },
+    slots: nextSlots,
+  }
+}
+
+function removeDraftSlot(
+  action: MoveDraftAction,
+  slots: Record<DraftSlotKey, number>,
+  key: DraftSlotKey,
+): { action: MoveDraftAction; slots: Record<DraftSlotKey, number> } {
+  const index = slots[key]
+  if (index === undefined) return { action, slots }
+  const moves = action.moves.filter((_, i) => i !== index)
+  const nextSlots: Record<DraftSlotKey, number> = {}
+  for (const [slotKey, slotIndex] of Object.entries(slots) as [DraftSlotKey, number][]) {
+    if (slotKey === key) continue
+    nextSlots[slotKey] = slotIndex > index ? slotIndex - 1 : slotIndex
+  }
+  return { action: { ...action, moves }, slots: nextSlots }
+}
+
+function draftMoveForDestination(
+  state: GameState,
+  origin: TerritoryId,
+  stack: UnitStack,
   destination: TerritoryId,
-): Record<QueueKey, QueuedMove> | null {
-  if (destination === selected.territoryId) return null
-  if (!isMovableStack(state, selected)) return null
-  const stack = stackAtSelection(state, selected)
-  if (!stack) return null
-  if (!legalMoveDestinations(state, selected.territoryId).includes(destination)) {
-    return null
-  }
-  const key = queueKey(selected.territoryId, selected.stackIndex)
-  const count = Math.max(1, Math.min(selected.selectedCount, stackCount(stack)))
-  return {
-    ...queue,
-    [key]: {
-      origin: selected.territoryId,
-      stackIndex: selected.stackIndex,
-      destination,
-      stack: stackWithCount(stack, count),
-    },
-  }
+): UnitMove | null {
+  if (!isMovePhase(state.phase) || destination === origin) return null
+  const path = shortestTravelPath(state, origin, destination, stack, state.phase)
+  if (!path) return null
+  return unitMoveFromTravelPath(origin, path, stack)
 }
 
-export function buildMoveAction(
-  phase: MovePhase,
-  queuedMoves: QueuedMove[],
-): PhaseAction {
-  const moves = queuedMoves.map((queued) =>
-    buildTravelMove(queued.origin, queued.destination, queued.stack),
-  )
-  if (phase === 'CombatMove') {
-    return {
-      kind: 'CombatMove',
-      moves,
-      strategic_bombing_moves: [],
-    }
-  }
-  return {
-    kind: 'NoncombatMove',
-    moves,
-  }
-}
-
-export function useMoveQueue(state: GameState | null) {
+export function useMoveDraft(state: GameState | null) {
   const phase = state?.phase
   const currentPower = state?.current_power
-  const [queue, setQueue] = useState<Record<QueueKey, QueuedMove>>({})
+  const [action, setAction] = useState<MoveDraftAction | null>(null)
+  const [slots, setSlots] = useState<Record<DraftSlotKey, number>>({})
   const [selectedStack, setSelectedStack] = useState<SelectedStack | null>(null)
 
   useEffect(() => {
-    setQueue({})
+    if (phase && isMovePhase(phase)) {
+      setAction(emptyMoveDraft(phase))
+    } else {
+      setAction(null)
+    }
+    setSlots({})
     setSelectedStack(null)
   }, [phase, currentPower])
 
@@ -194,7 +211,7 @@ export function useMoveQueue(state: GameState | null) {
     stackIndex: number,
     delta: number,
   ) => {
-    if (!state || delta === 0) return
+    if (!state || delta === 0 || action === null) return
     const stack = stacksAt(state, territoryId)[stackIndex]
     if (
       !stack ||
@@ -202,7 +219,6 @@ export function useMoveQueue(state: GameState | null) {
     ) {
       return
     }
-    if (!isMovePhase(state.phase)) return
 
     const max = stackCount(stack)
     const same =
@@ -214,19 +230,18 @@ export function useMoveQueue(state: GameState | null) {
 
     setSelectedStack({ territoryId, stackIndex, selectedCount: nextCount })
 
-    const key = queueKey(territoryId, stackIndex)
-    setQueue((prev) => {
-      const queued = prev[key]
-      if (!queued || queued.stack.count === nextCount) return prev
-      return {
-        ...prev,
-        [key]: {
-          ...queued,
-          stack: stackWithCount(queued.stack, nextCount),
-        },
-      }
-    })
-  }, [state, selectedStack])
+    const key = draftSlotKey(territoryId, stackIndex)
+    const index = slots[key]
+    if (index === undefined) return
+    const existing = action.moves[index]
+    if (!existing || existing.stack.count === nextCount) return
+    const moves = [...action.moves]
+    moves[index] = {
+      ...existing,
+      stack: stackWithCount(existing.stack, nextCount),
+    }
+    setAction({ ...action, moves })
+  }, [state, selectedStack, action, slots])
 
   const setDestination = useCallback((
     origin: TerritoryId,
@@ -234,48 +249,96 @@ export function useMoveQueue(state: GameState | null) {
     stack: UnitStack,
     destination: TerritoryId | '',
   ) => {
-    const key = queueKey(origin, stackIndex)
-    setQueue((prev) => {
-      const next = { ...prev }
-      if (destination === '') {
-        delete next[key]
-      } else {
-        next[key] = { origin, stackIndex, destination, stack }
-      }
-      return next
-    })
-  }, [])
+    if (!state || action === null || !isMovePhase(state.phase)) return
+    const key = draftSlotKey(origin, stackIndex)
+    if (destination === '') {
+      const next = removeDraftSlot(action, slots, key)
+      setAction(next.action)
+      setSlots(next.slots)
+      return
+    }
+    const move = draftMoveForDestination(state, origin, stack, destination)
+    if (!move) return
+    const next = upsertDraftMove(action, slots, key, move)
+    setAction(next.action)
+    setSlots(next.slots)
+  }, [state, action, slots])
 
   const queueToDestination = useCallback((destination: TerritoryId): boolean => {
-    if (!state || selectedStack === null) return false
-    const next = withQueuedDestination(queue, state, selectedStack, destination)
-    if (!next) return false
-    setQueue(next)
+    if (!state || selectedStack === null || action === null) return false
+    if (!isMovableStack(state, selectedStack)) return false
+    const stack = stackAtSelection(state, selectedStack)
+    if (!stack) return false
+    const count = Math.max(1, Math.min(selectedStack.selectedCount, stackCount(stack)))
+    const moveStack = stackWithCount(stack, count)
+    const move = draftMoveForDestination(
+      state,
+      selectedStack.territoryId,
+      moveStack,
+      destination,
+    )
+    if (!move) return false
+    const key = draftSlotKey(selectedStack.territoryId, selectedStack.stackIndex)
+    const next = upsertDraftMove(action, slots, key, move)
+    setAction(next.action)
+    setSlots(next.slots)
     return true
-  }, [state, selectedStack, queue])
+  }, [state, selectedStack, action, slots])
 
-  const removeQueuedMove = useCallback((key: QueueKey) => {
-    setQueue((prev) => {
-      const next = { ...prev }
-      delete next[key]
-      return next
-    })
-  }, [])
+  const removeDraftMove = useCallback((key: DraftSlotKey) => {
+    if (action === null) return
+    const next = removeDraftSlot(action, slots, key)
+    setAction(next.action)
+    setSlots(next.slots)
+  }, [action, slots])
 
-  const clearQueue = useCallback(() => {
-    setQueue({})
-  }, [])
+  const clearDraft = useCallback(() => {
+    if (phase && isMovePhase(phase)) {
+      setAction(emptyMoveDraft(phase))
+    } else {
+      setAction(null)
+    }
+    setSlots({})
+  }, [phase])
+
+  const draftKeys = useMemo(
+    () => new Set(Object.keys(slots) as DraftSlotKey[]),
+    [slots],
+  )
+
+  const draftMoves = action?.moves ?? []
+
+  const draftEntries = useMemo(() => {
+    if (action === null) return [] as { key: DraftSlotKey; move: UnitMove }[]
+    return (Object.entries(slots) as [DraftSlotKey, number][])
+      .map(([key, index]) => {
+        const move = action.moves[index]
+        return move ? { key, move } : null
+      })
+      .filter((entry): entry is { key: DraftSlotKey; move: UnitMove } => entry !== null)
+  }, [action, slots])
+
+  const moveForSlot = useCallback((key: DraftSlotKey): UnitMove | undefined => {
+    if (action === null) return undefined
+    const index = slots[key]
+    if (index === undefined) return undefined
+    return action.moves[index]
+  }, [action, slots])
 
   return {
-    queue,
-    queuedMoves: Object.values(queue),
+    draft: action,
+    draftMoves,
+    draftEntries,
+    draftKeys,
+    slots,
+    moveForSlot,
     selectedStack,
     selectStack,
     setSelectedStack,
     adjustSelectedCount,
     setDestination,
     queueToDestination,
-    removeQueuedMove,
-    clearQueue,
+    removeDraftMove,
+    clearDraft,
   }
 }

@@ -1,4 +1,4 @@
-import type { GameState, PhaseAction, TerritoryId } from '../api/types'
+import type { GameState, PhaseAction, TerritoryId, UnitMove, UnitStack } from '../api/types'
 import {
   describeTerritory,
   formatStack,
@@ -6,17 +6,17 @@ import {
   unitName,
 } from '../board/catalog'
 import {
-  describeQueuedMove,
+  describeUnitMove,
+  draftSlotKey,
   isMovePhase,
   isMovableStack,
   legalMoveDestinations,
-  queueKey,
   stacksAt,
   stackWithCount,
-  type QueuedMove,
-  type QueueKey,
+  unitMoveDestination,
+  type DraftSlotKey,
+  type MoveDraftAction,
   type SelectedStack,
-  buildMoveAction,
 } from './moveQueue'
 import './MovementPanel.css'
 
@@ -24,7 +24,9 @@ type MovementPanelProps = {
   state: GameState
   selectedTerritoryId: TerritoryId | null
   selectedStack: SelectedStack | null
-  queue: Record<QueueKey, QueuedMove>
+  draft: MoveDraftAction | null
+  draftEntries: readonly { key: DraftSlotKey; move: UnitMove }[]
+  moveForSlot: (key: DraftSlotKey) => UnitMove | undefined
   busy: boolean
   /** False when the UI perspective is not the seat entitled to act. */
   canAct: boolean
@@ -32,11 +34,11 @@ type MovementPanelProps = {
   onSetDestination: (
     origin: TerritoryId,
     stackIndex: number,
-    stack: QueuedMove['stack'],
+    stack: UnitStack,
     destination: TerritoryId | '',
   ) => void
-  onRemoveQueuedMove: (key: QueueKey) => void
-  onClearQueue: () => void
+  onRemoveDraftMove: (key: DraftSlotKey) => void
+  onClearDraft: () => void
   onMove: (action: PhaseAction) => void | Promise<void>
 }
 
@@ -44,26 +46,23 @@ export function MovementPanel({
   state,
   selectedTerritoryId,
   selectedStack,
-  queue,
+  draft,
+  draftEntries,
+  moveForSlot,
   busy,
   canAct,
   onSelectStack,
   onSetDestination,
-  onRemoveQueuedMove,
-  onClearQueue,
+  onRemoveDraftMove,
+  onClearDraft,
   onMove,
 }: MovementPanelProps) {
   const phase = state.phase
   const inMovePhase = isMovePhase(phase)
-  const queuedMoves = Object.values(queue)
+  const draftMoves = draft?.moves ?? []
 
   const selectedTerritory =
     selectedTerritoryId === null ? null : describeTerritory(selectedTerritoryId)
-
-  const neighbors =
-    selectedTerritoryId === null
-      ? []
-      : legalMoveDestinations(state, selectedTerritoryId)
 
   const movableStacks =
     selectedTerritoryId === null
@@ -79,9 +78,9 @@ export function MovementPanel({
           )
 
   async function onSubmit() {
-    if (!canAct || !inMovePhase) return
-    await onMove(buildMoveAction(phase, queuedMoves))
-    onClearQueue()
+    if (!canAct || !inMovePhase || !draft) return
+    await onMove(draft)
+    onClearDraft()
   }
 
   return (
@@ -101,23 +100,22 @@ export function MovementPanel({
         <>
           <p className="muted movement-hint">
             Click a unit on the map, scroll the wheel over it to peel count, then
-            right-click a destination to queue.
+            right-click a destination within movement range to queue.
           </p>
           {selectedTerritoryId === null ? (
             <p className="muted">Click a territory to plan moves from it.</p>
-          ) : neighbors.length === 0 ? (
-            <p className="muted">
-              {phase === 'CombatMove'
-                ? 'No adjacent enemy territories from here.'
-                : 'No adjacent territories from here.'}
-            </p>
           ) : movableStacks.length === 0 ? (
-            <p className="muted">No units of yours in this territory.</p>
+            <p className="muted">No units of yours to move in this territory.</p>
           ) : (
             <ul className="movement-list">
               {movableStacks.map(({ stack, stackIndex }) => {
-                const key = queueKey(selectedTerritoryId, stackIndex)
-                const queued = queue[key]
+                const key = draftSlotKey(selectedTerritoryId, stackIndex)
+                const drafted = moveForSlot(key)
+                const destinations = legalMoveDestinations(
+                  state,
+                  selectedTerritoryId,
+                  stack,
+                )
                 const isSelected =
                   selectedStack?.territoryId === selectedTerritoryId &&
                   selectedStack.stackIndex === stackIndex
@@ -125,6 +123,7 @@ export function MovementPanel({
                   isSelected && selectedStack.selectedCount < stackCount(stack)
                     ? stackWithCount(stack, selectedStack.selectedCount)
                     : stack
+                const draftedDest = drafted ? unitMoveDestination(drafted) : null
 
                 return (
                   <li
@@ -155,8 +154,8 @@ export function MovementPanel({
                     <select
                       className="movement-select"
                       aria-label={`Destination for ${unitName(stack.unit)}`}
-                      disabled={busy}
-                      value={queued?.destination ?? ''}
+                      disabled={busy || destinations.length === 0}
+                      value={draftedDest ?? ''}
                       onChange={(event) => {
                         const value = event.target.value
                         const moveStack =
@@ -172,11 +171,11 @@ export function MovementPanel({
                       }}
                     >
                       <option value="">—</option>
-                      {neighbors.map((neighborId) => {
-                        const neighbor = describeTerritory(neighborId)
+                      {destinations.map((destId) => {
+                        const dest = describeTerritory(destId)
                         return (
-                          <option key={neighborId} value={neighborId}>
-                            {neighbor.name}
+                          <option key={destId} value={destId}>
+                            {dest.name}
                           </option>
                         )
                       })}
@@ -189,27 +188,24 @@ export function MovementPanel({
 
           <div className="movement-queue">
             <h3>Queued moves</h3>
-            {queuedMoves.length === 0 ? (
+            {draftEntries.length === 0 ? (
               <p className="muted">No moves queued yet.</p>
             ) : (
               <ul className="movement-queue-list">
-                {queuedMoves.map((queued) => {
-                  const key = queueKey(queued.origin, queued.stackIndex)
-                  return (
-                    <li key={key} className="movement-queue-item">
-                      <span>{describeQueuedMove(queued)}</span>
-                      <button
-                        type="button"
-                        className="movement-queue-remove"
-                        disabled={busy}
-                        aria-label={`Remove ${describeQueuedMove(queued)}`}
-                        onClick={() => onRemoveQueuedMove(key)}
-                      >
-                        ×
-                      </button>
-                    </li>
-                  )
-                })}
+                {draftEntries.map(({ key, move }) => (
+                  <li key={key} className="movement-queue-item">
+                    <span>{describeUnitMove(move)}</span>
+                    <button
+                      type="button"
+                      className="movement-queue-remove"
+                      disabled={busy}
+                      aria-label={`Remove ${describeUnitMove(move)}`}
+                      onClick={() => onRemoveDraftMove(key)}
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
               </ul>
             )}
           </div>
@@ -217,11 +213,11 @@ export function MovementPanel({
           <button
             type="button"
             className="movement-submit"
-            disabled={busy}
+            disabled={busy || draftMoves.length === 0}
             onClick={() => void onSubmit()}
           >
-            Submit {queuedMoves.length} queued{' '}
-            {queuedMoves.length === 1 ? 'move' : 'moves'}
+            Submit {draftMoves.length} queued{' '}
+            {draftMoves.length === 1 ? 'move' : 'moves'}
           </button>
         </>
       )}

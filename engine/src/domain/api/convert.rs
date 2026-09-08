@@ -38,7 +38,7 @@ fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
     }
 }
 
-fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhase {
+pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhase {
     match phase {
         openapi_gen::TurnPhase::Purchase => TurnPhase::Purchase,
         openapi_gen::TurnPhase::CombatMove => TurnPhase::CombatMove,
