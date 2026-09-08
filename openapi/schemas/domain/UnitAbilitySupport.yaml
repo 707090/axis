@@ -1,0 +1,27 @@
+type: object
+required: [ability, stat, bonus, capacity_per_supporter, targets]
+additionalProperties: false
+properties:
+  ability:
+    type: string
+    enum: [Support]
+  stat:
+    $ref: './UnitAbilitySupportStat.yaml'
+  bonus:
+    type: integer
+    format: uint16
+    description: Added to the target's base combat stat while supported.
+  capacity_per_supporter:
+    type: integer
+    format: uint16
+    minimum: 1
+    description: How many friendly units each supporter can boost.
+  targets:
+    $ref: './UnitFilter.yaml'
+description: >
+  Friendly-side combat support (e.g. artillery boosting infantry attack).
+  Distinct from sea Bombard. Each supporter assigns up to
+  capacity_per_supporter matching targets on the same battle side;
+  supported units roll at base + bonus for the chosen stat.
+  Example: {"ability":"Support","stat":"Attack","bonus":1,
+  "capacity_per_supporter":2,"targets":{"Include":[0]}}.

@@ -1,0 +1,7 @@
+type: string
+enum:
+  - Attack
+  - Defense
+description: >
+  Which combat roll Support modifies. Attack applies when the holder is
+  attacking; Defense when defending.

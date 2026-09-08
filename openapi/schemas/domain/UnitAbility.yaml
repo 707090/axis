@@ -13,3 +13,5 @@ description: >
   Example suppressed: {"ability":{"ability":"FirstStrike"},"suppressed_by":"AntiSubmarine"}.
   Example immunity: {"ability":{"ability":"Immunity","from":{"Include":[4,5]}},
   "suppressed_by":"AntiSubmarine"}.
+  Example support: {"ability":{"ability":"Support","stat":"Attack","bonus":1,
+  "capacity_per_supporter":2,"targets":{"Include":[0]}}}.

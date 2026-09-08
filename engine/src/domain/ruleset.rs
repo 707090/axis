@@ -151,6 +151,17 @@ pub enum ValidateError {
         unit: UnitId,
         filter_unit: UnitId,
     },
+    EmptySupportIncludeFilter {
+        unit: UnitId,
+    },
+    UnknownSupportFilterUnit {
+        unit: UnitId,
+        filter_unit: UnitId,
+    },
+    InvalidSupportCapacity {
+        unit: UnitId,
+        capacity_per_supporter: u16,
+    },
     InvalidSetupCargo {
         territory: TerritoryId,
         carrier_unit: UnitId,
@@ -269,6 +280,15 @@ impl fmt::Display for ValidateError {
             }
             ValidateError::UnknownCargoFilterUnit { unit, filter_unit } => {
                 write!(f, "unit `{unit}` Cargo filter references unknown unit `{filter_unit}`")
+            }
+            ValidateError::EmptySupportIncludeFilter { unit } => {
+                write!(f, "unit `{unit}` Support ability has empty Include filter")
+            }
+            ValidateError::UnknownSupportFilterUnit { unit, filter_unit } => {
+                write!(f, "unit `{unit}` Support filter references unknown unit `{filter_unit}`")
+            }
+            ValidateError::InvalidSupportCapacity { unit, capacity_per_supporter } => {
+                write!(f, "unit `{unit}` Support capacity_per_supporter must be >= 1, got {capacity_per_supporter}")
             }
             ValidateError::InvalidSetupCargo { territory, carrier_unit } => {
                 write!(

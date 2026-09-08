@@ -25,6 +25,8 @@ const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub cost: i64,", "pub cost: u16,"),
     ("pub damage: i64,", "pub damage: u16,"),
     ("pub capacity: i64,", "pub capacity: u16,"),
+    ("pub capacity_per_supporter: i64,", "pub capacity_per_supporter: u16,"),
+    ("pub bonus: i64,", "pub bonus: u16,"),
     ("pub total: i64,", "pub total: u16,"),
     ("pub min: i64,", "pub min: u16,"),
     ("pub max: i64,", "pub max: u16,"),
@@ -113,6 +115,8 @@ pub ipc: Vec<i64>,
     pub cost: i64,
     pub damage: i64,
     pub capacity: i64,
+    pub capacity_per_supporter: i64,
+    pub bonus: i64,
     pub total: i64,
     pub min: i64,
     pub max: i64,
@@ -130,6 +134,8 @@ pub ipc: Vec<i64>,
         assert!(out.contains("pub attack: u16,"));
         assert!(out.contains("pub damage: u16,"));
         assert!(out.contains("pub capacity: u16,"));
+        assert!(out.contains("pub capacity_per_supporter: u16,"));
+        assert!(out.contains("pub bonus: u16,"));
         assert!(out.contains("pub total: u16,"));
         assert!(out.contains("pub min: u16,"));
         assert!(out.contains("pub max: u16,"));

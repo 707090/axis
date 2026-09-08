@@ -2,7 +2,9 @@ use std::collections::BTreeSet;
 
 use super::catalogs::Catalogs;
 use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
-use crate::domain::api::openapi_gen::{CargoSlot, StructureAbility, Territory, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude};
+use crate::domain::api::openapi_gen::{
+    CargoSlot, StructureAbility, Territory, UnitAbilityBase, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude,
+};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
 pub(super) fn validate(catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
@@ -34,6 +36,7 @@ pub(super) fn validate(catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
     );
     errors.extend(reference_errors(catalogs));
     errors.extend(cargo_profile_errors(catalogs));
+    errors.extend(support_ability_errors(catalogs));
     errors.extend(structure_ability_errors(catalogs));
     if errors.is_empty() { Ok(()) } else { Err(errors) }
 }
@@ -83,6 +86,50 @@ fn cargo_profile_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     for unit in catalogs.iter_units() {
         if let Some(profile) = unit.cargo_profile() {
             errors.extend(validate_cargo_profile(unit.id, profile, unit_count));
+        }
+    }
+    errors
+}
+
+fn support_ability_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
+    let mut errors = Vec::new();
+    let unit_count = catalogs.units.len();
+    for unit in catalogs.iter_units() {
+        for entry in unit.abilities {
+            let UnitAbilityBase::UnitAbilitySupport(support) = entry.base() else {
+                continue;
+            };
+            if support.capacity_per_supporter == 0 {
+                errors.push(ValidateError::InvalidSupportCapacity {
+                    unit: unit.id,
+                    capacity_per_supporter: 0,
+                });
+            }
+            match &support.targets {
+                UnitFilter::UnitFilterInclude(UnitFilterInclude { include }) => {
+                    if include.is_empty() {
+                        errors.push(ValidateError::EmptySupportIncludeFilter { unit: unit.id });
+                    }
+                    for id in include {
+                        if (*id as usize) >= unit_count {
+                            errors.push(ValidateError::UnknownSupportFilterUnit {
+                                unit: unit.id,
+                                filter_unit: UnitId::new(*id),
+                            });
+                        }
+                    }
+                }
+                UnitFilter::UnitFilterExclude(UnitFilterExclude { exclude }) => {
+                    for id in exclude {
+                        if (*id as usize) >= unit_count {
+                            errors.push(ValidateError::UnknownSupportFilterUnit {
+                                unit: unit.id,
+                                filter_unit: UnitId::new(*id),
+                            });
+                        }
+                    }
+                }
+            }
         }
     }
     errors

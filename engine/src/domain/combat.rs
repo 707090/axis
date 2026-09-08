@@ -183,17 +183,80 @@ fn add_unit_hits(hits: &mut CombatHits, unit: UnitId, count: u16) {
 
 pub fn roll_side<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDef<'a>, side: BattleSide) -> CombatHits {
     let mut hits = CombatHits::default();
+    let side_stacks: Vec<&UnitStack<'a>> = side.stacks_for_side(stacks, attacker).collect();
+    let roll_segments = support_roll_segments(&side_stacks, stacks, attacker, side);
 
-    for stack in side.stacks_for_side(stacks, attacker) {
+    for (stack_idx, stack) in side_stacks.iter().enumerate() {
         let unit = stack.unit;
-        let count = stack.count;
-        let threshold = match side {
+        let base = match side {
             BattleSide::Attacker => unit.stats.attack,
             BattleSide::Defender => unit.stats.defense,
         };
-        add_unit_hits(&mut hits, unit.id, roll_hits(seed, count, threshold));
+        let mut rolled = 0u16;
+        for &(count, bonus) in &roll_segments[stack_idx] {
+            add_unit_hits(&mut hits, unit.id, roll_hits(seed, count, base.saturating_add(bonus)));
+            rolled = rolled.saturating_add(count);
+        }
+        let unsupported = stack.count.saturating_sub(rolled);
+        add_unit_hits(&mut hits, unit.id, roll_hits(seed, unsupported, base));
     }
     hits
+}
+
+/// Per side-stack index: `(count, bonus)` segments assigned by active Support abilities.
+///
+/// Supporters are processed in unit-id then side-stack order. Each physical unit on a
+/// target stack is claimed at most once; later supporters fill remaining unclaimed units.
+fn support_roll_segments<'a>(side_stacks: &[&UnitStack<'a>], all_stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide) -> Vec<Vec<(u16, u16)>> {
+    use crate::domain::api::openapi_gen::{UnitAbilityBase, UnitAbilitySupportStat};
+    use crate::domain::cargo::unit_matches_filter;
+
+    let want_stat = match side {
+        BattleSide::Attacker => UnitAbilitySupportStat::Attack,
+        BattleSide::Defender => UnitAbilitySupportStat::Defense,
+    };
+    let enemy_has = enemy_has_suppressor(all_stacks, attacker, side);
+    let mut segments: Vec<Vec<(u16, u16)>> = vec![Vec::new(); side_stacks.len()];
+    let mut claimed: Vec<u16> = vec![0; side_stacks.len()];
+
+    let mut supporters: Vec<(UnitId, usize, u16, &crate::domain::api::openapi_gen::UnitAbilitySupport)> = Vec::new();
+    for (idx, stack) in side_stacks.iter().enumerate() {
+        for entry in stack.unit.abilities {
+            let UnitAbilityBase::UnitAbilitySupport(support) = entry.base() else {
+                continue;
+            };
+            if support.stat != want_stat || !entry.is_active(&enemy_has) {
+                continue;
+            }
+            supporters.push((stack.unit.id, idx, stack.count, support));
+        }
+    }
+    supporters.sort_by_key(|(unit_id, idx, _, _)| (*unit_id, *idx));
+
+    for (_, _, count, support) in supporters {
+        let mut capacity = count.saturating_mul(support.capacity_per_supporter);
+        if capacity == 0 {
+            continue;
+        }
+        let mut targets: Vec<usize> = (0..side_stacks.len()).filter(|&i| unit_matches_filter(side_stacks[i].unit.id, &support.targets)).collect();
+        targets.sort_by_key(|&i| (side_stacks[i].unit.id, i));
+
+        for i in targets {
+            if capacity == 0 {
+                break;
+            }
+            let available = side_stacks[i].count.saturating_sub(claimed[i]);
+            if available == 0 {
+                continue;
+            }
+            let take = available.min(capacity);
+            segments[i].push((take, support.bonus));
+            claimed[i] = claimed[i].saturating_add(take);
+            capacity -= take;
+        }
+    }
+
+    segments
 }
 
 fn expand_defender_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<UnitDef<'a>> {
@@ -889,5 +952,113 @@ mod tests {
         let casualties = vec![UnitStack::new(blue, sub, 1)];
 
         validate_defender(&stacks, red, &hits, &casualties).unwrap();
+    }
+
+    const INFANTRY: u16 = 0;
+    const ARTILLERY: u16 = 1;
+
+    fn infantry_unit() -> Unit {
+        Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])
+    }
+
+    fn artillery_unit() -> Unit {
+        Unit::new(
+            "Artillery",
+            UnitDomain::Land,
+            CombatStats::new(2, 2, 1, 4),
+            HitConstraint::Any,
+            [UnitAbility::support(
+                crate::domain::api::openapi_gen::UnitAbilitySupportStat::Attack,
+                1,
+                1,
+                UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
+            )],
+        )
+    }
+
+    fn support_battle_loaded() -> LoadedRuleset {
+        LoadedRuleset::from_parts(
+            "support",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![infantry_unit(), artillery_unit()],
+            vec![Territory::land("Territory", 2, BLUE)],
+            vec![],
+            Vec::<(u16, u16)>::new(),
+            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("support battle ruleset")
+    }
+
+    #[test]
+    fn artillery_supports_one_infantry_on_attack() {
+        let loaded = support_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let infantry = catalogs.unit_at(UnitId::new(INFANTRY));
+        let artillery = catalogs.unit_at(UnitId::new(ARTILLERY));
+        let stacks = vec![
+            UnitStack::new(red, infantry, 3),
+            UnitStack::new(red, artillery, 1),
+            UnitStack::new(blue, infantry, 1),
+        ];
+        let side: Vec<_> = BattleSide::Attacker.stacks_for_side(&stacks, red).collect();
+        let segments = support_roll_segments(&side, &stacks, red, BattleSide::Attacker);
+
+        assert_eq!(segments[0], vec![(1, 1)]);
+        assert!(segments[1].is_empty());
+    }
+
+    #[test]
+    fn support_does_not_apply_on_defense() {
+        let loaded = support_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let infantry = catalogs.unit_at(UnitId::new(INFANTRY));
+        let artillery = catalogs.unit_at(UnitId::new(ARTILLERY));
+        let stacks = vec![
+            UnitStack::new(red, infantry, 1),
+            UnitStack::new(blue, infantry, 3),
+            UnitStack::new(blue, artillery, 1),
+        ];
+        let side: Vec<_> = BattleSide::Defender.stacks_for_side(&stacks, red).collect();
+        let segments = support_roll_segments(&side, &stacks, red, BattleSide::Defender);
+
+        assert!(segments.iter().all(|seg| seg.is_empty()));
+    }
+
+    #[test]
+    fn two_artillery_support_two_infantry() {
+        let loaded = support_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let infantry = catalogs.unit_at(UnitId::new(INFANTRY));
+        let artillery = catalogs.unit_at(UnitId::new(ARTILLERY));
+        let stacks = vec![
+            UnitStack::new(red, infantry, 5),
+            UnitStack::new(red, artillery, 2),
+            UnitStack::new(blue, infantry, 1),
+        ];
+        let side: Vec<_> = BattleSide::Attacker.stacks_for_side(&stacks, red).collect();
+        let segments = support_roll_segments(&side, &stacks, red, BattleSide::Attacker);
+
+        assert_eq!(segments[0], vec![(2, 1)]);
+        assert!(segments[1].is_empty());
+    }
+
+    #[test]
+    fn aa_1942_artillery_declares_support() {
+        let loaded = crate::domain::loaded::LoadedRuleset::from_json(include_str!("../../config/aa_1942.json")).expect("aa_1942");
+        let artillery = loaded.catalogs.unit_at(UnitId::new(1));
+        assert!(artillery.has_ability(UnitAbility::support(
+            crate::domain::api::openapi_gen::UnitAbilitySupportStat::Attack,
+            1,
+            1,
+            UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![0] }),
+        )));
     }
 }

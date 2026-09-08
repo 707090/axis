@@ -3,8 +3,11 @@ oneOf:
   - $ref: './UnitAbilityCargo.yaml'
   - $ref: './UnitAbilityBombard.yaml'
   - $ref: './UnitAbilityImmunity.yaml'
+  - $ref: './UnitAbilitySupport.yaml'
 description: >
   Concrete ability payloads (no suppression). Marker tags use
   {"ability":"FirstStrike"}. Cargo uses {"ability":"Cargo","layouts":[...]}.
   Bombard uses {"ability":"Bombard","attack":N}. Immunity uses
-  {"ability":"Immunity","from":<UnitFilter>}.
+  {"ability":"Immunity","from":<UnitFilter>}. Support uses
+  {"ability":"Support","stat":"Attack","bonus":1,"capacity_per_supporter":2,
+  "targets":{"Include":[0]}}.

@@ -58,7 +58,21 @@
           "cost": 4
         },
         "hit_constraint": "Any",
-        "abilities": []
+        "abilities": [
+          {
+            "ability": {
+              "ability": "Support",
+              "stat": "Attack",
+              "bonus": 1,
+              "capacity_per_supporter": 1,
+              "targets": {
+                "Include": [
+                  0
+                ]
+              }
+            }
+          }
+        ]
       },
       {
         "name": "Tank",

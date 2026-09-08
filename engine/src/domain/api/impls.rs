@@ -3,7 +3,8 @@
 use super::openapi_gen::{
     Alliance, CargoLayout, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory, Structure, StructureAbility, Territory, TerritoryKind,
     TerritoryLand, TerritorySea, TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityBombard, UnitAbilityBombardAbility, UnitAbilityCargo,
-    UnitAbilityCargoAbility, UnitAbilityImmunity, UnitAbilityImmunityAbility, UnitAbilityTag, UnitAbilityTagged, UnitDomain,
+    UnitAbilityCargoAbility, UnitAbilityImmunity, UnitAbilityImmunityAbility, UnitAbilitySupport, UnitAbilitySupportAbility, UnitAbilitySupportStat,
+    UnitAbilityTag, UnitAbilityTagged, UnitDomain,
 };
 use crate::domain::catalog::{PowerId, UnitDef};
 
@@ -220,6 +221,19 @@ impl UnitAbility {
         }
     }
 
+    pub fn support(stat: UnitAbilitySupportStat, bonus: u16, capacity_per_supporter: u16, targets: crate::domain::api::openapi_gen::UnitFilter) -> Self {
+        Self {
+            ability: UnitAbilityBase::UnitAbilitySupport(UnitAbilitySupport {
+                ability: UnitAbilitySupportAbility::Support,
+                stat,
+                bonus,
+                capacity_per_supporter,
+                targets,
+            }),
+            suppressed_by: None,
+        }
+    }
+
     pub fn suppressed(mut self, suppressed_by: UnitAbilityTag) -> Self {
         self.suppressed_by = Some(suppressed_by);
         self
@@ -250,6 +264,7 @@ impl UnitAbility {
             (UnitAbilityBase::UnitAbilityCargo(ability), UnitAbilityBase::UnitAbilityCargo(query)) => ability == query,
             (UnitAbilityBase::UnitAbilityBombard(ability), UnitAbilityBase::UnitAbilityBombard(query)) => ability == query,
             (UnitAbilityBase::UnitAbilityImmunity(ability), UnitAbilityBase::UnitAbilityImmunity(query)) => ability == query,
+            (UnitAbilityBase::UnitAbilitySupport(ability), UnitAbilityBase::UnitAbilitySupport(query)) => ability == query,
             _ => false,
         }
     }
@@ -282,6 +297,15 @@ mod tests {
         let ability = UnitAbility::bombard(3);
         assert!(ability.matches(&UnitAbility::bombard(3)));
         assert!(!ability.matches(&UnitAbility::bombard(4)));
+        assert!(!ability.matches(&UnitAbilityTag::FirstStrike.into()));
+    }
+
+    #[test]
+    fn matches_support_by_params() {
+        let targets = crate::domain::api::openapi_gen::UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![0] });
+        let ability = UnitAbility::support(UnitAbilitySupportStat::Attack, 1, 2, targets.clone());
+        assert!(ability.matches(&UnitAbility::support(UnitAbilitySupportStat::Attack, 1, 2, targets.clone())));
+        assert!(!ability.matches(&UnitAbility::support(UnitAbilitySupportStat::Attack, 1, 1, targets)));
         assert!(!ability.matches(&UnitAbilityTag::FirstStrike.into()));
     }
 
