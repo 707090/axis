@@ -57,10 +57,9 @@ export function setTokenTextResolution(
   }
 }
 
-function stackLabel(stack: UnitStackIds): string {
-  const count = stackCount(stack)
+function stackLabel(stack: UnitStackIds, displayCount: number): string {
   const abbrev = unitAbbrev(stackUnit(stack))
-  return count > 1 ? `${abbrev}×${count}` : abbrev
+  return displayCount > 1 ? `${abbrev}×${displayCount}` : abbrev
 }
 
 function chipStroke(selected: boolean, queued: boolean, selectable: boolean): number {
@@ -74,11 +73,12 @@ function buildChip(
   selected: boolean,
   queued: boolean,
   selectable: boolean,
+  displayCount: number,
 ): Container {
   const power = stackPower(stack)
   const fill = POWER_COLORS[power] ?? '#888888'
   const ink = contrastInk(fill)
-  const label = stackLabel(stack)
+  const label = stackLabel(stack, displayCount)
 
   const text = new Text({
     text: label,
@@ -111,10 +111,16 @@ function buildChip(
   return chip
 }
 
+export type HoveredStack = {
+  territoryId: TerritoryId
+  stackIndex: number
+}
+
 export type TokenLayerHandlers = {
   onSelectStack: (territoryId: TerritoryId, stackIndex: number) => void
   onQueueMoveTo: (territoryId: TerritoryId) => void
   onHover: (id: TerritoryId | null) => void
+  onHoverStack: (stack: HoveredStack | null) => void
 }
 
 /**
@@ -181,7 +187,10 @@ export function syncTokenLayer(
       const queued = queuedKeys.has(`${id}:${stackIndex}`)
       const selectable =
         unitsSelectable && stackPower(stack) === currentPower
-      const chip = buildChip(stack, selected, queued, selectable)
+      const displayCount = selected
+        ? selectedStack.selectedCount
+        : stackCount(stack)
+      const chip = buildChip(stack, selected, queued, selectable, displayCount)
       if (selectable) {
         chip.eventMode = 'static'
         chip.cursor = 'pointer'
@@ -194,8 +203,14 @@ export function syncTokenLayer(
           event.stopPropagation()
           handlers.onQueueMoveTo(id)
         })
-        chip.on('pointerover', () => handlers.onHover(id))
-        chip.on('pointerout', () => handlers.onHover(null))
+        chip.on('pointerover', () => {
+          handlers.onHover(id)
+          handlers.onHoverStack({ territoryId: id, stackIndex })
+        })
+        chip.on('pointerout', () => {
+          handlers.onHover(null)
+          handlers.onHoverStack(null)
+        })
       } else {
         // Let territory hit-testing handle inspect / destination queue.
         chip.eventMode = 'none'

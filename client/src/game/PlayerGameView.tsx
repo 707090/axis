@@ -91,6 +91,10 @@ export function PlayerGameView({
             queuedKeys={queuedKeySet}
             onSelectTerritory={setSelectedTerritoryId}
             onSelectStack={moveQueue.selectStack}
+            onAdjustSelectedCount={(territoryId, stackIndex, delta) => {
+              if (!canAct) return
+              moveQueue.adjustSelectedCount(territoryId, stackIndex, delta)
+            }}
             onQueueMoveTo={(destination) => {
               if (!canAct) return
               moveQueue.queueToDestination(destination)

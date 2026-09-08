@@ -1,11 +1,17 @@
 import type { GameState, PhaseAction, TerritoryId } from '../api/types'
-import { describeTerritory, formatStack, unitName } from '../board/catalog'
+import {
+  describeTerritory,
+  formatStack,
+  stackCount,
+  unitName,
+} from '../board/catalog'
 import {
   describeQueuedMove,
   isMovePhase,
   legalMoveDestinations,
   queueKey,
   stacksAt,
+  stackWithCount,
   type QueuedMove,
   type QueueKey,
   type SelectedStack,
@@ -88,7 +94,8 @@ export function MovementPanel({
       ) : (
         <>
           <p className="muted movement-hint">
-            Click a unit on the map, then right-click a destination to queue.
+            Click a unit on the map, scroll the wheel over it to peel count, then
+            right-click a destination to queue.
           </p>
           {selectedTerritoryId === null ? (
             <p className="muted">Click a territory to plan moves from it.</p>
@@ -108,6 +115,10 @@ export function MovementPanel({
                 const isSelected =
                   selectedStack?.territoryId === selectedTerritoryId &&
                   selectedStack.stackIndex === stackIndex
+                const labelStack =
+                  isSelected && selectedStack.selectedCount < stackCount(stack)
+                    ? stackWithCount(stack, selectedStack.selectedCount)
+                    : stack
 
                 return (
                   <li
@@ -125,11 +136,15 @@ export function MovementPanel({
                         onSelectStack(
                           isSelected
                             ? null
-                            : { territoryId: selectedTerritoryId, stackIndex },
+                            : {
+                                territoryId: selectedTerritoryId,
+                                stackIndex,
+                                selectedCount: stackCount(stack),
+                              },
                         )
                       }
                     >
-                      {formatStack(stack)}
+                      {formatStack(labelStack)}
                     </button>
                     <select
                       className="movement-select"
@@ -138,10 +153,14 @@ export function MovementPanel({
                       value={queued?.destination ?? ''}
                       onChange={(event) => {
                         const value = event.target.value
+                        const moveStack =
+                          isSelected && selectedStack
+                            ? stackWithCount(stack, selectedStack.selectedCount)
+                            : stack
                         onSetDestination(
                           selectedTerritoryId,
                           stackIndex,
-                          stack,
+                          moveStack,
                           value === '' ? '' : Number(value),
                         )
                       }}

@@ -10,6 +10,7 @@ import {
   adjacentTerritories,
   describeTerritory,
   formatStack,
+  stackCount,
 } from '../board/catalog'
 import { isTerritoryHostile } from '../engine'
 
@@ -18,6 +19,7 @@ export type MovePhase = 'CombatMove' | 'NoncombatMove'
 export type SelectedStack = {
   territoryId: TerritoryId
   stackIndex: number
+  selectedCount: number
 }
 
 export type QueuedMove = {
@@ -39,6 +41,10 @@ export function queueKey(origin: TerritoryId, stackIndex: number): QueueKey {
 
 export function stacksAt(state: GameState, territoryId: TerritoryId): UnitStack[] {
   return state.stacks[String(territoryId)] ?? []
+}
+
+export function stackWithCount(stack: UnitStack, count: number): UnitStack {
+  return { ...stack, count }
 }
 
 export function buildTravelMove(
@@ -107,13 +113,14 @@ export function withQueuedDestination(
     return null
   }
   const key = queueKey(selected.territoryId, selected.stackIndex)
+  const count = Math.max(1, Math.min(selected.selectedCount, stackCount(stack)))
   return {
     ...queue,
     [key]: {
       origin: selected.territoryId,
       stackIndex: selected.stackIndex,
       destination,
-      stack,
+      stack: stackWithCount(stack, count),
     },
   }
 }
@@ -149,11 +156,18 @@ export function useMoveQueue(state: GameState | null) {
     setSelectedStack(null)
   }, [phase, currentPower])
 
-  // Drop selection if the stack vanished after a server update.
+  // Drop or clamp selection when the live stack changes after a server update.
   useEffect(() => {
     if (!state || selectedStack === null) return
     const stack = stackAtSelection(state, selectedStack)
-    if (!stack) setSelectedStack(null)
+    if (!stack) {
+      setSelectedStack(null)
+      return
+    }
+    const max = stackCount(stack)
+    if (selectedStack.selectedCount > max) {
+      setSelectedStack({ ...selectedStack, selectedCount: max })
+    }
   }, [state, selectedStack])
 
   const selectStack = useCallback((next: SelectedStack | null) => {
@@ -169,6 +183,40 @@ export function useMoveQueue(state: GameState | null) {
       return next
     })
   }, [])
+
+  const adjustSelectedCount = useCallback((
+    territoryId: TerritoryId,
+    stackIndex: number,
+    delta: number,
+  ) => {
+    if (!state || delta === 0) return
+    const stack = stacksAt(state, territoryId)[stackIndex]
+    if (!stack || stack.power !== state.current_power) return
+    if (!isMovePhase(state.phase)) return
+
+    const max = stackCount(stack)
+    const same =
+      selectedStack &&
+      selectedStack.territoryId === territoryId &&
+      selectedStack.stackIndex === stackIndex
+    const base = same ? selectedStack.selectedCount : max
+    const nextCount = Math.max(1, Math.min(max, base + delta))
+
+    setSelectedStack({ territoryId, stackIndex, selectedCount: nextCount })
+
+    const key = queueKey(territoryId, stackIndex)
+    setQueue((prev) => {
+      const queued = prev[key]
+      if (!queued || queued.stack.count === nextCount) return prev
+      return {
+        ...prev,
+        [key]: {
+          ...queued,
+          stack: stackWithCount(queued.stack, nextCount),
+        },
+      }
+    })
+  }, [state, selectedStack])
 
   const setDestination = useCallback((
     origin: TerritoryId,
@@ -214,6 +262,7 @@ export function useMoveQueue(state: GameState | null) {
     selectedStack,
     selectStack,
     setSelectedStack,
+    adjustSelectedCount,
     setDestination,
     queueToDestination,
     removeQueuedMove,

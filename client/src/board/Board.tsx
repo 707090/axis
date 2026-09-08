@@ -21,6 +21,7 @@ import {
   formatStack,
   powerName,
   ruleset,
+  stackCount,
 } from './catalog'
 import {
   BOARD_HEIGHT,
@@ -30,7 +31,12 @@ import {
   type TerritoryGraphic,
   type TerritoryPath,
 } from './pixiTerritories'
-import { buildTokenLayer, setTokenTextResolution, syncTokenLayer } from './pixiTokens'
+import {
+  buildTokenLayer,
+  setTokenTextResolution,
+  syncTokenLayer,
+  type HoveredStack,
+} from './pixiTokens'
 import {
   bindGlowFilter,
   clearGlowPointer,
@@ -110,6 +116,11 @@ type BoardProps = {
   queuedKeys: ReadonlySet<QueueKey>
   onSelectTerritory: (id: TerritoryId | null) => void
   onSelectStack: (stack: SelectedStack | null) => void
+  onAdjustSelectedCount: (
+    territoryId: TerritoryId,
+    stackIndex: number,
+    delta: number,
+  ) => void
   onQueueMoveTo: (destination: TerritoryId) => void
 }
 
@@ -224,6 +235,7 @@ export function Board({
   queuedKeys,
   onSelectTerritory,
   onSelectStack,
+  onAdjustSelectedCount,
   onQueueMoveTo,
 }: BoardProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
@@ -231,13 +243,17 @@ export function Board({
   const runtimeRef = useRef<BoardRuntime | null>(null)
   const onSelectTerritoryRef = useRef(onSelectTerritory)
   const onSelectStackRef = useRef(onSelectStack)
+  const onAdjustSelectedCountRef = useRef(onAdjustSelectedCount)
   const onQueueMoveToRef = useRef(onQueueMoveTo)
   const stateRef = useRef(state)
   const selectedRef = useRef(selectedId)
   const selectedStackRef = useRef(selectedStack)
   const queuedKeysRef = useRef(queuedKeys)
+  const hoveredStackRef = useRef<HoveredStack | null>(null)
+  const suppressHoverStackClearRef = useRef(false)
   onSelectTerritoryRef.current = onSelectTerritory
   onSelectStackRef.current = onSelectStack
+  onAdjustSelectedCountRef.current = onAdjustSelectedCount
   onQueueMoveToRef.current = onQueueMoveTo
   stateRef.current = state
   selectedRef.current = selectedId
@@ -311,6 +327,19 @@ export function Board({
 
     function onWheel(event: WheelEvent) {
       event.preventDefault()
+
+      const hovered = hoveredStackRef.current
+      if (hovered) {
+        const countDelta = event.deltaY < 0 ? 1 : event.deltaY > 0 ? -1 : 0
+        if (countDelta !== 0) {
+          onAdjustSelectedCountRef.current(
+            hovered.territoryId,
+            hovered.stackIndex,
+            countDelta,
+          )
+        }
+        return
+      }
 
       const rect = viewport!.getBoundingClientRect()
       const cursorX = event.clientX - rect.left
@@ -501,6 +530,8 @@ export function Board({
           this.hoveredId,
         )
         this.applyGlow()
+        // Chip destroy fires pointerout; keep hover across rebuild so wheel peel stays active.
+        suppressHoverStackClearRef.current = true
         syncTokenLayer(
           this.tokenLayer,
           this.state,
@@ -509,7 +540,13 @@ export function Board({
           {
             onSelectStack: (territoryId, stackIndex) => {
               onSelectTerritoryRef.current(territoryId)
-              onSelectStackRef.current({ territoryId, stackIndex })
+              const stacks = stateRef.current?.stacks[String(territoryId)]
+              const stack = stacks?.[stackIndex]
+              onSelectStackRef.current({
+                territoryId,
+                stackIndex,
+                selectedCount: stack ? stackCount(stack) : 1,
+              })
             },
             onQueueMoveTo: (id) => {
               if (suppressQueueRef.current) return
@@ -521,8 +558,13 @@ export function Board({
               current.hoveredId = id
               current.paintFills()
             },
+            onHoverStack: (stack) => {
+              if (stack === null && suppressHoverStackClearRef.current) return
+              hoveredStackRef.current = stack
+            },
           },
         )
+        suppressHoverStackClearRef.current = false
         this.app.render()
       },
     }
@@ -617,6 +659,7 @@ export function Board({
       function onPointerLeave() {
         if (!runtime.ready || !runtime.glowFilter) return
         clearGlowPointer(runtime.glowFilter)
+        hoveredStackRef.current = null
         runtime.app.render()
       }
       runtime.app.canvas.addEventListener('contextmenu', onContextMenu)
