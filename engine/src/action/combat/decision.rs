@@ -1,7 +1,7 @@
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleSide;
-use crate::domain::stack::{UnitStack, UnitStacks};
+use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
 use super::CombatError;
@@ -18,12 +18,13 @@ pub fn validate(
     state: &GameState<'_>,
     board: &BoardTopology,
     battle_stacks: &[UnitStack<'_>],
-    casualties: &[UnitStack<'_>],
+    casualties: &LayeredUnitStacks<'_>,
     order: AttackOrder<'_>,
 ) -> Result<(), CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
     let hits = battle.defender_hits.clone();
-    casualties::validate_attacker(battle_stacks, state.current_power(), &hits, casualties)?;
+    let flat = casualties.flattened();
+    casualties::validate_attacker(battle_stacks, state.current_power(), &hits, &flat)?;
 
     if let AttackOrder::Retreat(destination) = order {
         let territory = battle.territory.id;
@@ -70,11 +71,11 @@ pub fn apply<'a>(
     state: &mut GameState<'a>,
     board: &BoardTopology,
     battle_stacks: &[UnitStack<'a>],
-    casualties: &[UnitStack<'a>],
+    casualties: &LayeredUnitStacks<'a>,
     order: AttackOrder<'_>,
 ) -> Result<(), CombatError> {
     validate(state, board, battle_stacks, casualties, order)?;
-    casualties::remove_casualties(state, casualties, true)?;
+    casualties::remove_casualties(state, casualties, BattleSide::Attacker)?;
     Ok(())
 }
 

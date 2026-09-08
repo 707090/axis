@@ -4,7 +4,7 @@ use crate::domain::combat::{
     BattleSide, CombatHits, aaa_can_fire, eligible_casualties, roll_aaa as combat_roll_aaa, roll_side, validate_aaa_casualties, validate_attacker_casualties,
     validate_defender_casualties,
 };
-use crate::domain::stack::{UnitStack, UnitStacks};
+use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
 use super::CombatError;
@@ -51,16 +51,17 @@ pub fn validate_defender(stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, 
     validate_last_casualties_last(&eligible, casualties)
 }
 
-/// Remove validated casualties and clear the corresponding hit bucket.
-pub(crate) fn remove_casualties<'a>(state: &mut GameState<'a>, casualties: &[UnitStack<'a>], clear_defender_hits: bool) -> Result<(), CombatError> {
-    for stack in casualties {
-        state.remove_matching_in_active_battle(stack)?;
+/// Remove validated casualties and clear hits scored against `side`.
+pub(crate) fn remove_casualties<'a>(state: &mut GameState<'a>, casualties: &LayeredUnitStacks<'a>, side: BattleSide) -> Result<(), CombatError> {
+    for (layer, stacks) in casualties.iter() {
+        for stack in stacks.iter() {
+            state.remove_matching_in_active_battle_at_layer(layer, stack)?;
+        }
     }
     if let Some(battle) = state.active_battle.as_mut() {
-        if clear_defender_hits {
-            battle.defender_hits.clear();
-        } else {
-            battle.attacker_hits.clear();
+        match side {
+            BattleSide::Attacker => battle.defender_hits.clear(),
+            BattleSide::Defender => battle.attacker_hits.clear(),
         }
     }
     Ok(())
@@ -69,26 +70,29 @@ pub(crate) fn remove_casualties<'a>(state: &mut GameState<'a>, casualties: &[Uni
 /// Validate and remove attacker casualties; clear defender hit bucket.
 ///
 /// Caller must ensure an active battle exists.
-pub fn apply_attacker<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], casualties: &[UnitStack<'a>]) -> Result<(), CombatError> {
+pub fn apply_attacker<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], casualties: &LayeredUnitStacks<'a>) -> Result<(), CombatError> {
     let hits = state.active_battle.as_ref().expect("apply_attacker requires active battle").defender_hits.clone();
-    validate_attacker(battle_stacks, state.current_power(), &hits, casualties)?;
-    remove_casualties(state, casualties, true)
+    let flat = casualties.flattened();
+    validate_attacker(battle_stacks, state.current_power(), &hits, &flat)?;
+    remove_casualties(state, casualties, BattleSide::Attacker)
 }
 
 /// Validate and remove AAA-phase air casualties; clear defender hit bucket.
-pub fn apply_aaa<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], casualties: &[UnitStack<'a>]) -> Result<(), CombatError> {
+pub fn apply_aaa<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], casualties: &LayeredUnitStacks<'a>) -> Result<(), CombatError> {
     let hits = state.active_battle.as_ref().expect("apply_aaa requires active battle").defender_hits.clone();
-    validate_aaa(battle_stacks, state.current_power(), &hits, casualties)?;
-    remove_casualties(state, casualties, true)
+    let flat = casualties.flattened();
+    validate_aaa(battle_stacks, state.current_power(), &hits, &flat)?;
+    remove_casualties(state, casualties, BattleSide::Attacker)
 }
 
 /// Validate and remove defender casualties; clear attacker hit bucket.
 ///
 /// Caller must ensure an active battle exists.
-pub fn apply_defender<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], casualties: &[UnitStack<'a>]) -> Result<(), CombatError> {
+pub fn apply_defender<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], casualties: &LayeredUnitStacks<'a>) -> Result<(), CombatError> {
     let hits = state.active_battle.as_ref().expect("apply_defender requires active battle").attacker_hits.clone();
-    validate_defender(battle_stacks, state.current_power(), &hits, casualties)?;
-    remove_casualties(state, casualties, false)
+    let flat = casualties.flattened();
+    validate_defender(battle_stacks, state.current_power(), &hits, &flat)?;
+    remove_casualties(state, casualties, BattleSide::Defender)
 }
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.

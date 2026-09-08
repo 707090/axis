@@ -67,7 +67,7 @@ pub fn compute_potential_acc_landing_capacity(
     }
 
     let mut by_territory = BTreeMap::new();
-    for (at, stacks) in scratch.stacks.iter() {
+    for (at, stacks) in scratch.stacks().iter() {
         if at.kind != TerritoryKind::Sea {
             continue;
         }
@@ -112,7 +112,7 @@ pub fn compute_actual_acc_landing_capacity(
     }
 
     let mut by_territory = BTreeMap::new();
-    for (territory, stacks) in scratch.stacks.iter() {
+    for (territory, stacks) in scratch.stacks().iter() {
         if territory.kind != TerritoryKind::Sea {
             continue;
         }
@@ -250,7 +250,7 @@ pub fn check_air_noncombat_destination(
 pub fn check_active_power_aircraft_landed(state: &GameState<'_>) -> Result<(), MovementError> {
     let power = state.current_power();
 
-    for (territory, stacks) in state.stacks.iter() {
+    for (territory, stacks) in state.stacks().iter() {
         if territory.kind != TerritoryKind::Sea {
             continue;
         }

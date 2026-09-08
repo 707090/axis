@@ -34,8 +34,6 @@ pub struct ActiveBattle<'a> {
     pub round: u16,
     pub attacker_hits: CombatHits,
     pub defender_hits: CombatHits,
-    /// Units temporarily removed from the territory while submerged.
-    pub submerged: UnitStacks<'a>,
     /// Sole defending seat for defender-controlled phases of this battle.
     pub defender_actor: PowerDef<'a>,
 }
@@ -48,7 +46,6 @@ impl<'a> ActiveBattle<'a> {
             round: 1,
             attacker_hits: CombatHits::default(),
             defender_hits: CombatHits::default(),
-            submerged: UnitStacks::new(),
             defender_actor,
         }
     }
@@ -324,17 +321,21 @@ fn hit_can_apply(
 ///
 /// Filters to units that can absorb at least one hit in the required bucket.
 /// AAA casualty phases further restrict to air units (phase-enforced, not firer constraint).
-pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'a>) -> UnitStacks<'a> {
+/// Eligible stacks are keyed under the active battle's fighting layer (SBR → structure_airspace, else default).
+pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'a>) -> crate::domain::stack::LayeredUnitStacks<'a> {
+    use crate::domain::board_layer::BoardLayer;
+    use crate::domain::stack::LayeredUnitStacks;
+
     let Some(required) = required_casualty_selection(state) else {
-        return UnitStacks::new();
+        return LayeredUnitStacks::new();
     };
     let Some(stacks) = state.active_battle_stacks() else {
-        return UnitStacks::new();
+        return LayeredUnitStacks::new();
     };
     let attacker = state.current_power();
     let aaa_phase = matches!(state.phase, crate::action::TurnPhase::CombatAaaCasualties);
     let eligible = eligible_casualties(stacks, attacker, required.side);
-    UnitStacks::from_vec(
+    let flat = UnitStacks::from_vec(
         eligible
             .iter()
             .filter(|stack| {
@@ -348,7 +349,13 @@ pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'
             })
             .cloned()
             .collect(),
-    )
+    );
+    let layer = if state.active_battle.as_ref().is_some_and(|b| b.kind == crate::action::BattleKind::StrategicBombing) {
+        BoardLayer::StructureAirspace
+    } else {
+        BoardLayer::Default
+    };
+    LayeredUnitStacks::from_layer(layer, flat)
 }
 
 /// Validate and confirm defender casualties can be assigned to attacker hits.

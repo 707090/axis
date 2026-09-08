@@ -13,8 +13,10 @@ pub enum TerritoryKeyContext {
     TurnHistoryControl,
     TurnHistoryAttackSources,
     GameStateControl,
-    GameStateStacks,
-    GameStateAirspace,
+    GameStateBoardDefault,
+    GameStateBoardAirspace,
+    GameStateBoardBeaches,
+    GameStateBoardSubmerged,
     GameStateStructures,
 }
 
@@ -28,8 +30,10 @@ impl fmt::Display for TerritoryKeyContext {
             Self::TurnHistoryControl => write!(f, "turn history control_at_turn_start"),
             Self::TurnHistoryAttackSources => write!(f, "turn history combat_attack_sources"),
             Self::GameStateControl => write!(f, "game state control"),
-            Self::GameStateStacks => write!(f, "game state stacks"),
-            Self::GameStateAirspace => write!(f, "game state structure_airspace"),
+            Self::GameStateBoardDefault => write!(f, "game state board.default"),
+            Self::GameStateBoardAirspace => write!(f, "game state board.structure_airspace"),
+            Self::GameStateBoardBeaches => write!(f, "game state board.beaches"),
+            Self::GameStateBoardSubmerged => write!(f, "game state board.submerged"),
             Self::GameStateStructures => write!(f, "game state structures"),
         }
     }

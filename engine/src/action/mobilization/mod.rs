@@ -67,7 +67,7 @@ fn validate_sea_air_landing<'a>(state: &GameState<'a>, territory: TerritoryDef<'
         return Ok(());
     }
 
-    let mut scratch = state.stacks.get(&territory.id).cloned().unwrap_or_default();
+    let mut scratch = state.stacks().get(&territory.id).cloned().unwrap_or_default();
     for stack in rest {
         scratch.merge(stack);
     }
@@ -193,7 +193,7 @@ pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, action: Mobil
         if air.is_empty() {
             continue;
         }
-        let dest = state.stacks.or_default_stacks(territory);
+        let dest = state.stacks_mut().or_default_stacks(territory);
         air_carrier::split_stacked_cargo_units(dest);
         for aircraft in air {
             if air_carrier::stow_aircraft_stack(dest, aircraft).is_some() {

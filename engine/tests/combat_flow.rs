@@ -424,7 +424,7 @@ fn seeded_combat_path_is_deterministic() {
     let ruleset = &loaded.ruleset;
     let a = run_combat(catalogs, ruleset, 42);
     let b = run_combat(catalogs, ruleset, 42);
-    assert_eq!(a.stacks, b.stacks);
+    assert_eq!(a.board, b.board);
     assert_eq!(a.control, b.control);
     assert_eq!(a.rng_seed, b.rng_seed);
     assert_eq!(a.ipc, b.ipc);

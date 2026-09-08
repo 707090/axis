@@ -1,0 +1,6 @@
+# Board layer → unit stacks (casualty / submerge selections at the active battle territory).
+type: object
+additionalProperties:
+  $ref: './UnitStacks.yaml'
+propertyNames:
+  $ref: './BoardLayer.yaml'

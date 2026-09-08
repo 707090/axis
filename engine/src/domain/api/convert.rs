@@ -7,11 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::openapi_gen;
 use crate::action::{AttackOrder, BattleKind, CombatMoveOrders, MobilizationAction, PhaseAction, PurchaseAction, TurnPhase};
+use crate::domain::board_layer::{BoardLayer, BoardPlacements, empty_board_placements};
 use crate::domain::catalog::{Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitId};
 use crate::domain::combat::{ActiveBattle, CombatHits};
 use crate::domain::loaded::LoadedRuleset;
 use crate::domain::ruleset::{Ruleset, ValidateError};
-use crate::domain::stack::{MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStacks};
+use crate::domain::stack::{LayeredUnitStacks, MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStacks};
 use crate::domain::state::GameState;
 use crate::domain::structure::PlacedStructures;
 use crate::domain::turn_history::TurnHistory;
@@ -92,22 +93,31 @@ fn control_to_openapi(control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>) -> ope
     openapi_gen::GameStateControl { additional_properties }
 }
 
-fn placed_stacks_to_game_state(catalogs: &Catalogs, stacks: &PlacedUnitStacks<'_>) -> openapi_gen::GameStateStacks {
+fn placed_stacks_to_territory_unit_stacks(catalogs: &Catalogs, stacks: &PlacedUnitStacks<'_>) -> openapi_gen::TerritoryUnitStacks {
     let mut additional_properties = BTreeMap::new();
     for (territory, unit_stacks) in stacks.iter() {
         additional_properties.insert(territory.id.get().to_string(), Box::new(borrowed_unit_stacks_to_openapi(catalogs, unit_stacks)));
     }
-    openapi_gen::GameStateStacks { additional_properties }
+    openapi_gen::TerritoryUnitStacks { additional_properties }
+}
+
+fn board_to_openapi(catalogs: &Catalogs, board: &BoardPlacements<'_>) -> openapi_gen::GameStateBoard {
+    openapi_gen::GameStateBoard {
+        default: placed_stacks_to_territory_unit_stacks(catalogs, &board[BoardLayer::Default]),
+        structure_airspace: placed_stacks_to_territory_unit_stacks(catalogs, &board[BoardLayer::StructureAirspace]),
+        beaches: placed_stacks_to_territory_unit_stacks(catalogs, &board[BoardLayer::Beaches]),
+        submerged: placed_stacks_to_territory_unit_stacks(catalogs, &board[BoardLayer::Submerged]),
+    }
 }
 
 fn active_battle_to_openapi(catalogs: &Catalogs, battle: &ActiveBattle<'_>) -> openapi_gen::ActiveBattle {
+    let _ = catalogs;
     openapi_gen::ActiveBattle {
         territory: battle.territory.id.get(),
         kind: battle_kind_to_openapi(battle.kind),
         round: battle.round,
         attacker_hits: combat_hits_to_openapi(&battle.attacker_hits),
         defender_hits: combat_hits_to_openapi(&battle.defender_hits),
-        submerged: Box::new(borrowed_unit_stacks_to_openapi(catalogs, &battle.submerged)),
         defender_actor: battle.defender_actor.id.get(),
     }
 }
@@ -174,10 +184,7 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
 pub fn game_state_to_openapi(catalogs: &Catalogs, state: &GameState<'_>) -> Result<openapi_gen::GameState, ConvertError> {
     Ok(openapi_gen::GameState {
         control: control_to_openapi(&state.control),
-        stacks: placed_stacks_to_game_state(catalogs, &state.stacks),
-        structure_airspace: openapi_gen::GameStateStructureAirspace {
-            additional_properties: placed_stacks_to_game_state(catalogs, &state.structure_airspace).additional_properties,
-        },
+        board: board_to_openapi(catalogs, &state.board),
         structures: catalogs.placed_structures_to_wire(&state.structures),
         ipc: state.ipc.clone(),
         current_power: state.current_power().id.get(),
@@ -220,6 +227,20 @@ fn game_state_stacks_from_openapi<'a>(
     catalogs.resolve_placed_stacks(&placements).map_err(ConvertError::from_validate)
 }
 
+fn board_from_openapi<'a>(catalogs: &'a Catalogs, board: &openapi_gen::GameStateBoard) -> Result<BoardPlacements<'a>, ConvertError> {
+    let mut out = empty_board_placements();
+    out[BoardLayer::Default] = game_state_stacks_from_openapi(catalogs, &board.default.additional_properties, TerritoryKeyContext::GameStateBoardDefault)?;
+    out[BoardLayer::StructureAirspace] = game_state_stacks_from_openapi(
+        catalogs,
+        &board.structure_airspace.additional_properties,
+        TerritoryKeyContext::GameStateBoardAirspace,
+    )?;
+    out[BoardLayer::Beaches] = game_state_stacks_from_openapi(catalogs, &board.beaches.additional_properties, TerritoryKeyContext::GameStateBoardBeaches)?;
+    out[BoardLayer::Submerged] =
+        game_state_stacks_from_openapi(catalogs, &board.submerged.additional_properties, TerritoryKeyContext::GameStateBoardSubmerged)?;
+    Ok(out)
+}
+
 fn structures_from_openapi<'a>(catalogs: &'a Catalogs, structures: &openapi_gen::GameStateStructures) -> Result<PlacedStructures<'a>, ConvertError> {
     let mut placements = BTreeMap::new();
     for (key, placement) in &structures.additional_properties {
@@ -248,7 +269,6 @@ fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::
         round: battle.round,
         attacker_hits: combat_hits_from_openapi(&battle.attacker_hits)?,
         defender_hits: combat_hits_from_openapi(&battle.defender_hits)?,
-        submerged: catalogs.resolve_stacks(battle.submerged.as_ref()).map_err(ConvertError::from_validate)?,
         defender_actor,
     })
 }
@@ -266,8 +286,7 @@ pub fn game_state_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen::G
     }
 
     let control = control_from_openapi(catalogs, &wire.control, TerritoryKeyContext::GameStateControl)?;
-    let stacks = game_state_stacks_from_openapi(catalogs, &wire.stacks.additional_properties, TerritoryKeyContext::GameStateStacks)?;
-    let structure_airspace = game_state_stacks_from_openapi(catalogs, &wire.structure_airspace.additional_properties, TerritoryKeyContext::GameStateAirspace)?;
+    let board = board_from_openapi(catalogs, &wire.board)?;
     let structures = structures_from_openapi(catalogs, &wire.structures)?;
     let current_power = catalogs.power(PowerId::new(wire.current_power)).map_err(ConvertError::from_validate)?;
     let pending_purchases = catalogs.resolve_purchases(&wire.pending_purchases).map_err(ConvertError::from_validate)?;
@@ -276,8 +295,7 @@ pub fn game_state_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen::G
 
     Ok(GameState::from_parts(
         control,
-        stacks,
-        structure_airspace,
+        board,
         structures,
         wire.ipc.clone(),
         current_power,
@@ -676,25 +694,25 @@ pub fn phase_action_from_openapi<'a>(
             kind: battle_kind_from_openapi(action.resolve_combat.kind.clone()),
         },
         openapi_gen::PhaseAction::PhaseActionSelectAaaCasualties(action) => {
-            PhaseAction::SelectAaaCasualties(catalogs.resolve_stacks(&action.select_aaa_casualties).map_err(ConvertError::from_validate)?)
+            PhaseAction::SelectAaaCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_aaa_casualties)?)
         }
         openapi_gen::PhaseAction::PhaseActionSelectAttackerSubmerge(action) => {
-            PhaseAction::SelectAttackerSubmerge(catalogs.resolve_stacks(&action.select_attacker_submerge).map_err(ConvertError::from_validate)?)
+            PhaseAction::SelectAttackerSubmerge(layered_unit_stacks_from_openapi(catalogs, &action.select_attacker_submerge)?)
         }
         openapi_gen::PhaseAction::PhaseActionSelectDefenderSubmerge(action) => {
-            PhaseAction::SelectDefenderSubmerge(catalogs.resolve_stacks(&action.select_defender_submerge).map_err(ConvertError::from_validate)?)
+            PhaseAction::SelectDefenderSubmerge(layered_unit_stacks_from_openapi(catalogs, &action.select_defender_submerge)?)
         }
-        openapi_gen::PhaseAction::PhaseActionSelectDefenderFirstStrikeCasualties(action) => PhaseAction::SelectDefenderFirstStrikeCasualties(
-            catalogs.resolve_stacks(&action.select_defender_first_strike_casualties).map_err(ConvertError::from_validate)?,
-        ),
-        openapi_gen::PhaseAction::PhaseActionSelectAttackerFirstStrikeCasualties(action) => PhaseAction::SelectAttackerFirstStrikeCasualties(
-            catalogs.resolve_stacks(&action.select_attacker_first_strike_casualties).map_err(ConvertError::from_validate)?,
-        ),
+        openapi_gen::PhaseAction::PhaseActionSelectDefenderFirstStrikeCasualties(action) => {
+            PhaseAction::SelectDefenderFirstStrikeCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_defender_first_strike_casualties)?)
+        }
+        openapi_gen::PhaseAction::PhaseActionSelectAttackerFirstStrikeCasualties(action) => {
+            PhaseAction::SelectAttackerFirstStrikeCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_attacker_first_strike_casualties)?)
+        }
         openapi_gen::PhaseAction::PhaseActionSelectDefenderCasualties(action) => {
-            PhaseAction::SelectDefenderCasualties(catalogs.resolve_stacks(&action.select_defender_casualties).map_err(ConvertError::from_validate)?)
+            PhaseAction::SelectDefenderCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_defender_casualties)?)
         }
         openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(action) => PhaseAction::AttackerCombatDecision {
-            casualties: catalogs.resolve_stacks(&action.casualties).map_err(ConvertError::from_validate)?,
+            casualties: layered_unit_stacks_from_openapi(catalogs, &action.casualties)?,
             order: attack_order_from_openapi(catalogs, &action.order)?,
         },
         openapi_gen::PhaseAction::PhaseActionNoncombatMove(action) => {
@@ -785,40 +803,91 @@ pub fn phase_action_resolve_combat(territory: TerritoryId, kind: BattleKind) -> 
     })
 }
 
-pub fn phase_action_select_aaa_casualties(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectAaaCasualties(openapi_gen::PhaseActionSelectAaaCasualties {
-        select_aaa_casualties: Box::new(stacks),
-    })
+/// Wrap `stacks` under a single board-layer key for casualty / submerge wire payloads.
+pub fn layered_unit_stacks_on(layer: impl IntoBoardLayerKey, stacks: openapi_gen::UnitStacks) -> openapi_gen::LayeredUnitStacks {
+    let mut additional_properties = BTreeMap::new();
+    if !stacks.is_empty() {
+        additional_properties.insert(layer.into_board_layer_key(), Box::new(stacks));
+    }
+    openapi_gen::LayeredUnitStacks { additional_properties }
 }
 
-pub fn phase_action_select_attacker_submerge(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
+pub trait IntoBoardLayerKey {
+    fn into_board_layer_key(self) -> String;
+}
+
+impl IntoBoardLayerKey for BoardLayer {
+    fn into_board_layer_key(self) -> String {
+        self.as_str().to_string()
+    }
+}
+
+impl IntoBoardLayerKey for &str {
+    fn into_board_layer_key(self) -> String {
+        self.to_string()
+    }
+}
+
+impl IntoBoardLayerKey for String {
+    fn into_board_layer_key(self) -> String {
+        self
+    }
+}
+
+pub fn layered_unit_stacks_to_openapi(catalogs: &Catalogs, layered: &LayeredUnitStacks<'_>) -> openapi_gen::LayeredUnitStacks {
+    let mut additional_properties = BTreeMap::new();
+    for (layer, stacks) in layered.iter() {
+        if !stacks.is_empty() {
+            additional_properties.insert(layer.as_str().to_string(), Box::new(borrowed_unit_stacks_to_openapi(catalogs, stacks)));
+        }
+    }
+    openapi_gen::LayeredUnitStacks { additional_properties }
+}
+
+pub fn layered_unit_stacks_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen::LayeredUnitStacks) -> Result<LayeredUnitStacks<'a>, ConvertError> {
+    let mut out = LayeredUnitStacks::new();
+    for (key, stacks) in &wire.additional_properties {
+        let layer = BoardLayer::parse(key).ok_or_else(|| ConvertError::InvalidWire(format!("invalid board layer `{key}`")))?;
+        let resolved = catalogs.resolve_stacks(stacks.as_ref()).map_err(ConvertError::from_validate)?;
+        if !resolved.is_empty() {
+            out.insert(layer, resolved);
+        }
+    }
+    Ok(out)
+}
+
+pub fn phase_action_select_aaa_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionSelectAaaCasualties(openapi_gen::PhaseActionSelectAaaCasualties { select_aaa_casualties: stacks })
+}
+
+pub fn phase_action_select_attacker_submerge(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionSelectAttackerSubmerge(openapi_gen::PhaseActionSelectAttackerSubmerge {
-        select_attacker_submerge: Box::new(stacks),
+        select_attacker_submerge: stacks,
     })
 }
 
-pub fn phase_action_select_defender_submerge(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
+pub fn phase_action_select_defender_submerge(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionSelectDefenderSubmerge(openapi_gen::PhaseActionSelectDefenderSubmerge {
-        select_defender_submerge: Box::new(stacks),
+        select_defender_submerge: stacks,
     })
 }
 
-pub fn phase_action_select_defender_casualties(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
+pub fn phase_action_select_defender_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionSelectDefenderCasualties(openapi_gen::PhaseActionSelectDefenderCasualties {
-        select_defender_casualties: Box::new(stacks),
+        select_defender_casualties: stacks,
     })
 }
 
-pub fn phase_action_attacker_press(casualties: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
+pub fn phase_action_attacker_press(casualties: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(openapi_gen::PhaseActionAttackerCombatDecision {
-        casualties: Box::new(casualties),
+        casualties,
         order: openapi_gen::AttackOrder::AttackOrderPress(openapi_gen::AttackOrderPress {}),
     })
 }
 
-pub fn phase_action_attacker_retreat(casualties: openapi_gen::UnitStacks, territory: TerritoryId) -> openapi_gen::PhaseAction {
+pub fn phase_action_attacker_retreat(casualties: openapi_gen::LayeredUnitStacks, territory: TerritoryId) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(openapi_gen::PhaseActionAttackerCombatDecision {
-        casualties: Box::new(casualties),
+        casualties,
         order: openapi_gen::AttackOrder::AttackOrderRetreat(openapi_gen::AttackOrderRetreat { territory: territory.get() }),
     })
 }
@@ -858,7 +927,7 @@ mod tests {
         assert_eq!(openapi.rng_seed, 42u64);
         assert_eq!(openapi.phase, openapi_gen::TurnPhase::CombatMove);
         assert!(openapi.active_battle.is_none());
-        assert!(!openapi.stacks.additional_properties.is_empty());
+        assert!(!openapi.board.default.additional_properties.is_empty());
     }
 
     #[test]

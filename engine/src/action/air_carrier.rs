@@ -55,9 +55,9 @@ fn launch_from_territory_carriers<'a>(
 /// At combat-move phase start: active power aircraft leave allied carrier cargo for the sea zone.
 pub fn launch_active_power_aircraft_from_carriers(state: &mut GameState<'_>) {
     let power = state.current_power();
-    let territories: Vec<TerritoryId> = state.stacks.keys().map(|t| t.id).collect();
+    let territories: Vec<TerritoryId> = state.stacks().keys().map(|t| t.id).collect();
     for territory_id in territories {
-        let Some(stacks) = state.stacks.get_mut(&territory_id) else {
+        let Some(stacks) = state.stacks_mut().get_mut(&territory_id) else {
             continue;
         };
         let launched = launch_from_territory_carriers(
@@ -75,7 +75,7 @@ pub fn launch_active_power_aircraft_from_carriers(state: &mut GameState<'_>) {
 /// When a battle begins: defender aircraft on carriers in the battle zone take off with 1 fuel.
 pub fn launch_defender_aircraft_from_carriers(state: &mut GameState<'_>, territory: TerritoryId) {
     let attacker = state.current_power();
-    let Some(stacks) = state.stacks.get_mut(&territory) else {
+    let Some(stacks) = state.stacks_mut().get_mut(&territory) else {
         return;
     };
     let launched = launch_from_territory_carriers(
@@ -178,9 +178,9 @@ pub(crate) fn stow_aircraft_stack<'a>(stacks: &mut UnitStacks<'a>, mut aircraft:
 /// After noncombat move: active power aircraft in sea zones stow on friendly carriers when possible.
 pub fn stow_aircraft_on_carriers(state: &mut GameState<'_>) {
     let power = state.current_power();
-    let territories: Vec<TerritoryId> = state.stacks.keys().map(|t| t.id).collect();
+    let territories: Vec<TerritoryId> = state.stacks().keys().map(|t| t.id).collect();
     for territory_id in territories {
-        let Some(stacks) = state.stacks.get_mut(&territory_id) else {
+        let Some(stacks) = state.stacks_mut().get_mut(&territory_id) else {
             continue;
         };
         let mut index = 0;

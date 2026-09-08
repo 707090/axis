@@ -1,0 +1,16 @@
+# Unit placements keyed by board layer. Overlay layers flatten into `default` on combat phase exit.
+type: object
+required:
+  - default
+  - structure_airspace
+  - beaches
+  - submerged
+properties:
+  default:
+    $ref: './TerritoryUnitStacks.yaml'
+  structure_airspace:
+    $ref: './TerritoryUnitStacks.yaml'
+  beaches:
+    $ref: './TerritoryUnitStacks.yaml'
+  submerged:
+    $ref: './TerritoryUnitStacks.yaml'

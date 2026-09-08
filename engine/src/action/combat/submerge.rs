@@ -1,27 +1,30 @@
 use crate::domain::catalog::PowerDef;
 use crate::domain::combat::{BattleSide, eligible_submerge};
-use crate::domain::stack::UnitStack;
+use crate::domain::stack::{LayeredUnitStacks, UnitStack};
 use crate::domain::state::GameState;
 
 use super::CombatError;
 
 /// Validates that every stack in `selection` can be taken from the eligible submerge set.
-pub fn validate(battle_stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, selection: &[UnitStack<'_>], side: BattleSide) -> Result<(), CombatError> {
+pub fn validate(battle_stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, selection: &LayeredUnitStacks<'_>, side: BattleSide) -> Result<(), CombatError> {
+    let flat = selection.flattened();
     let mut eligible = eligible_submerge(battle_stacks, current_power, side);
-    for stack in selection {
+    for stack in flat.iter() {
         eligible.take_unit(stack).map_err(|_| CombatError::InvalidSubmerge)?;
     }
     Ok(())
 }
 
-/// Validate and move selected stacks into the battle's submerged pool.
-pub fn apply<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], selection: &[UnitStack<'a>], side: BattleSide) -> Result<(), CombatError> {
+/// Validate and move selected stacks from their source layers into the Submerged board layer.
+pub fn apply<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], selection: &LayeredUnitStacks<'a>, side: BattleSide) -> Result<(), CombatError> {
     validate(battle_stacks, state.current_power(), selection, side)?;
-    for stack in selection {
-        state.move_to_submerged_in_active_battle(stack.clone()).map_err(|err| match err {
-            CombatError::NoActiveBattle => CombatError::NoActiveBattle,
-            _ => CombatError::InvalidSubmerge,
-        })?;
+    for (layer, stacks) in selection.iter() {
+        for stack in stacks.iter() {
+            state.move_to_submerged_in_active_battle(layer, stack.clone()).map_err(|err| match err {
+                CombatError::NoActiveBattle => CombatError::NoActiveBattle,
+                _ => CombatError::InvalidSubmerge,
+            })?;
+        }
     }
     Ok(())
 }
@@ -31,6 +34,7 @@ mod tests {
     use crate::action::TurnPhase;
     use crate::domain::api::convert::wire_stack_new;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+    use crate::domain::board_layer::BoardLayer;
     use crate::domain::catalog::{PowerId, TerritoryId};
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::state::GameState;
@@ -38,7 +42,7 @@ mod tests {
     use crate::test_support::{resolve_combat, select_attacker_submerge_stack, select_defender_submerge_stack};
 
     #[test]
-    fn submerge_moves_units_to_battle_zone_and_restores_them() {
+    fn submerge_moves_units_to_submerged_layer_and_restores_them() {
         const SUB: u16 = 0;
         const SEA: u16 = 0;
         const SHORE: u16 = 1;
@@ -71,11 +75,16 @@ mod tests {
 
         state.play_wire(catalogs, ruleset, &select_attacker_submerge_stack(RED, SUB, 2)).unwrap();
         assert!(state.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power.id != PowerId::new(RED)));
-        assert_eq!(state.active_battle.as_ref().unwrap().submerged.iter().map(|s| s.count).sum::<u16>(), 2);
+        assert_eq!(
+            state.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(SEA)).iter().map(|s| s.count).sum::<u16>(),
+            2
+        );
 
         state.play_wire(catalogs, ruleset, &select_defender_submerge_stack(BLUE, SUB, 1)).unwrap();
 
+        // Sole pending battle ended → clear_combat_overlays merges Submerged into Default.
         assert!(state.active_battle.is_none());
+        assert!(state.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(SEA)).is_empty());
         let red_total: u16 = state.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
         let blue_total: u16 = state.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
         assert_eq!(red_total, 2);

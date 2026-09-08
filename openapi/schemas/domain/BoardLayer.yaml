@@ -1,0 +1,6 @@
+type: string
+enum:
+  - default
+  - structure_airspace
+  - beaches
+  - submerged

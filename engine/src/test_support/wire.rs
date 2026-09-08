@@ -4,12 +4,13 @@ use std::collections::BTreeMap;
 
 use crate::action::BattleKind;
 use crate::domain::api::convert::{
-    WireMobilizationPlacements, phase_action_attacker_press, phase_action_attacker_retreat, phase_action_combat_move, phase_action_mobilization,
-    phase_action_noncombat_move, phase_action_purchase, phase_action_resolve_combat, phase_action_select_aaa_casualties, phase_action_select_attacker_submerge,
-    phase_action_select_defender_casualties, phase_action_select_defender_submerge, purchases_from_units, unit_stacks_from_wire, unit_stacks_single,
-    wire_stack_new,
+    WireMobilizationPlacements, layered_unit_stacks_on, phase_action_attacker_press, phase_action_attacker_retreat, phase_action_combat_move,
+    phase_action_mobilization, phase_action_noncombat_move, phase_action_purchase, phase_action_resolve_combat, phase_action_select_aaa_casualties,
+    phase_action_select_attacker_submerge, phase_action_select_defender_casualties, phase_action_select_defender_submerge, purchases_from_units,
+    unit_stacks_from_wire, unit_stacks_single, wire_stack_new,
 };
 use crate::domain::api::openapi_gen;
+use crate::domain::board_layer::BoardLayer;
 use crate::domain::catalog::TerritoryId;
 
 pub use crate::domain::api::convert::{wire_stack_aircraft, wire_stack_carrier, wire_stack_new as wire_stack};
@@ -51,15 +52,23 @@ pub fn resolve_combat_kind(territory: impl Into<TerritoryId>, kind: BattleKind) 
 }
 
 pub fn select_aaa_casualties(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
-    phase_action_select_aaa_casualties(stacks)
+    phase_action_select_aaa_casualties(layered_unit_stacks_on(BoardLayer::Default, stacks))
+}
+
+pub fn select_aaa_casualties_on(layer: BoardLayer, stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
+    phase_action_select_aaa_casualties(layered_unit_stacks_on(layer, stacks))
 }
 
 pub fn select_aaa_casualty(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
     select_aaa_casualties(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
+pub fn select_aaa_casualty_on(layer: BoardLayer, power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+    select_aaa_casualties_on(layer, unit_stacks_single(wire_stack_new(power, unit, count)))
+}
+
 pub fn select_attacker_submerge(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
-    phase_action_select_attacker_submerge(stacks)
+    phase_action_select_attacker_submerge(layered_unit_stacks_on(BoardLayer::Default, stacks))
 }
 
 pub fn select_attacker_submerge_stack(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
@@ -67,7 +76,7 @@ pub fn select_attacker_submerge_stack(power: u16, unit: u16, count: u16) -> open
 }
 
 pub fn select_defender_submerge(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
-    phase_action_select_defender_submerge(stacks)
+    phase_action_select_defender_submerge(layered_unit_stacks_on(BoardLayer::Default, stacks))
 }
 
 pub fn select_defender_submerge_stack(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
@@ -75,7 +84,7 @@ pub fn select_defender_submerge_stack(power: u16, unit: u16, count: u16) -> open
 }
 
 pub fn select_defender_casualties(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
-    phase_action_select_defender_casualties(stacks)
+    phase_action_select_defender_casualties(layered_unit_stacks_on(BoardLayer::Default, stacks))
 }
 
 pub fn select_defender_casualty(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
@@ -83,11 +92,11 @@ pub fn select_defender_casualty(power: u16, unit: u16, count: u16) -> openapi_ge
 }
 
 pub fn press(casualties: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
-    phase_action_attacker_press(casualties)
+    phase_action_attacker_press(layered_unit_stacks_on(BoardLayer::Default, casualties))
 }
 
 pub fn retreat(casualties: openapi_gen::UnitStacks, territory: impl Into<TerritoryId>) -> openapi_gen::PhaseAction {
-    phase_action_attacker_retreat(casualties, territory.into())
+    phase_action_attacker_retreat(layered_unit_stacks_on(BoardLayer::Default, casualties), territory.into())
 }
 
 pub fn mobilization(placements: WireMobilizationPlacements) -> openapi_gen::PhaseAction {

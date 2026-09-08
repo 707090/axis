@@ -136,7 +136,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
     let home_a_territory = catalogs.territory_at(home_a);
 
     // Simulate: 2 attacked and retreated (moved), 1 never left (unmoved).
-    state.stacks.insert(
+    state.stacks_mut().insert(
         home_a_territory,
         UnitStacks::from_vec(vec![UnitStack::new(red, infantry, 1), UnitStack::new(red, infantry, 2).with_moved(true)]),
     );
@@ -173,7 +173,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
     );
 
     // Restore a moved/unmoved split and finish the turn to merge-up.
-    state.stacks.insert(
+    state.stacks_mut().insert(
         home_a_territory,
         UnitStacks::from_vec(vec![UnitStack::new(red, infantry, 1), UnitStack::new(red, infantry, 2).with_moved(true)]),
     );

@@ -6,4 +6,4 @@ properties:
     type: string
     enum: [SelectAaaCasualties]
   SelectAaaCasualties:
-    $ref: './UnitStacks.yaml'
+    $ref: './LayeredUnitStacks.yaml'

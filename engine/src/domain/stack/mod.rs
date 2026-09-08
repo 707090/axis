@@ -1,10 +1,12 @@
 mod error;
+mod layered;
 mod movement;
 mod placed;
 mod unit_stack;
 mod unit_stacks;
 
 pub use error::StackError;
+pub use layered::LayeredUnitStacks;
 pub(crate) use movement::MAX_UNIT_MOVE_PATH_LEN;
 pub use movement::{MoveAction, UnitMove, UnitMoves};
 pub use placed::PlacedUnitStacks;
