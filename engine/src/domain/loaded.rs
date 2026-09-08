@@ -189,7 +189,7 @@ impl LoadedRuleset {
 
     /// Tiny fictional board for examples and tests — not an official map.
     pub fn example_tiny() -> Self {
-        use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
+        use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
         use crate::domain::api::openapi_gen::{
             CombatStats, HitConstraint, Structure, StructureAbility, StructureAbilityBombingTarget, StructureAbilityBombingTargetAbility,
             StructureAbilityMobilize, StructureAbilityMobilizeAbility, StructureCap, TerritoryTrait, UnitAbility, UnitAbilityTag, UnitDomain,
@@ -212,7 +212,7 @@ impl LoadedRuleset {
             vec![Power::new("Red Empire", AXIS, 20), Power::new("Blue Republic", ALLIES, 18)],
             vec![
                 Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-                Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::NonSubmersible, []),
+                Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
                 Unit::new(
                     "Transport",
                     UnitDomain::Sea,
@@ -227,12 +227,12 @@ impl LoadedRuleset {
                                 CargoSlot {
                                     min: 0,
                                     max: 1,
-                                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![INFANTRY] }),
+                                    filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
                                 },
                                 CargoSlot {
                                     min: 0,
                                     max: 1,
-                                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![INFANTRY] }),
+                                    filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
                                 },
                             ],
                         }]),

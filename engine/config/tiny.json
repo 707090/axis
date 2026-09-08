@@ -42,7 +42,7 @@
           "movement": 4,
           "cost": 10
         },
-        "hit_constraint": "NonSubmersible",
+        "hit_constraint": "Any",
         "abilities": []
       },
       {
@@ -56,35 +56,49 @@
         },
         "hit_constraint": "Any",
         "abilities": [
-          "LastCasualty",
-          "MoveLoading",
-          "Passive",
           {
-            "ability": "Cargo",
-            "layouts": [
-              {
-                "slots": [
-                  {
-                    "min": 0,
-                    "max": 1,
-                    "filter": {
-                      "Include": [
-                        0
-                      ]
+            "ability": {
+              "ability": "LastCasualty"
+            }
+          },
+          {
+            "ability": {
+              "ability": "MoveLoading"
+            }
+          },
+          {
+            "ability": {
+              "ability": "Passive"
+            }
+          },
+          {
+            "ability": {
+              "ability": "Cargo",
+              "layouts": [
+                {
+                  "slots": [
+                    {
+                      "min": 0,
+                      "max": 1,
+                      "filter": {
+                        "Include": [
+                          0
+                        ]
+                      }
+                    },
+                    {
+                      "min": 0,
+                      "max": 1,
+                      "filter": {
+                        "Include": [
+                          0
+                        ]
+                      }
                     }
-                  },
-                  {
-                    "min": 0,
-                    "max": 1,
-                    "filter": {
-                      "Include": [
-                        0
-                      ]
-                    }
-                  }
-                ]
-              }
-            ]
+                  ]
+                }
+              ]
+            }
           }
         ]
       },

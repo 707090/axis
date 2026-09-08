@@ -20,7 +20,7 @@ pub fn air_fuel_red_vs_blue_loaded() -> LoadedRuleset {
         .name("air-fuel-red-blue")
         .clear_units()
         .units([
-            Unit::new("Fighter", UnitDomain::Air, CombatStats::new(6, 4, 4, 10), HitConstraint::NonSubmersible, []),
+            Unit::new("Fighter", UnitDomain::Air, CombatStats::new(6, 4, 4, 10), HitConstraint::Any, []),
             Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 0, 1, 3), HitConstraint::Any, []),
         ])
         .stack(HOME_A, wire_stack_aircraft(RED, 0u16, 1, 4))
@@ -32,13 +32,7 @@ pub fn air_fuel_empty_enemy_b_loaded() -> LoadedRuleset {
     red_blue()
         .name("air-fuel-empty-enemy-b")
         .clear_units()
-        .unit(Unit::new(
-            "Fighter",
-            UnitDomain::Air,
-            CombatStats::new(3, 4, 4, 10),
-            HitConstraint::NonSubmersible,
-            [],
-        ))
+        .unit(Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []))
         .stack(HOME_A, wire_stack_aircraft(RED, 0u16, 1, 4))
         .expect_build("air-fuel-empty-enemy-b ruleset")
 }
@@ -47,13 +41,7 @@ pub fn air_fuel_loaded() -> LoadedRuleset {
     red_solo()
         .name("air-fuel")
         .clear_units()
-        .unit(Unit::new(
-            "Fighter",
-            UnitDomain::Air,
-            CombatStats::new(3, 4, 4, 10),
-            HitConstraint::NonSubmersible,
-            [],
-        ))
+        .unit(Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []))
         .stack(HOME_A, wire_stack_aircraft(RED, 0u16, 1, 4))
         .expect_build("air-fuel ruleset")
 }

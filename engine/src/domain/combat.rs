@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::catalog::{PowerDef, TerritoryDef, UnitDef};
+use super::catalog::{PowerDef, TerritoryDef, UnitDef, UnitId};
 use super::stack::{UnitStack, UnitStacks, from_power, not_in_alliance_with, with_ability};
 use crate::action::CombatError;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
@@ -9,12 +9,13 @@ use crate::random::roll_hits;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CombatHits {
-    pub by_constraint: BTreeMap<HitConstraint, u16>,
+    /// Hits keyed by firer unit id.
+    pub by_unit: BTreeMap<UnitId, u16>,
 }
 
 impl CombatHits {
     pub fn total(&self) -> u16 {
-        self.by_constraint.values().copied().sum()
+        self.by_unit.values().copied().sum()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -22,7 +23,7 @@ impl CombatHits {
     }
 
     pub fn clear(&mut self) {
-        self.by_constraint.clear();
+        self.by_unit.clear();
     }
 }
 
@@ -125,26 +126,36 @@ pub fn aaa_can_fire<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, round:
 
 /// AAA opening fire: each gun rolls up to 3 dice, total dice capped by attacking air.
 ///
-/// Hits are recorded as defender hits (against the attacker) and must be assigned to air units.
+/// Hits are recorded per AAA firer unit id as defender hits (against the attacker).
+/// AAA casualty phases restrict assignment to air units; do not rely on firer hit_constraint.
 pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDef<'a>) -> CombatHits {
     let attacking_aircraft: u16 = stacks.iter().filter(|s| from_power(attacker)(s)).filter(|s| s.unit.domain == UnitDomain::Air).map(|s| s.count).sum();
-    let defending_aaa_units: u16 =
-        stacks.iter().filter(|s| not_in_alliance_with(attacker)(s)).filter(|s| with_ability(UnitAbilityTag::AntiAircraft)(s)).map(|s| s.count).sum();
-    let mut hits = CombatHits::default();
+    let aaa_stacks: Vec<_> =
+        stacks.iter().filter(|s| not_in_alliance_with(attacker)(s)).filter(|s| with_ability(UnitAbilityTag::AntiAircraft)(s)).cloned().collect();
 
-    let max_dice = attacking_aircraft.min(defending_aaa_units * 3);
-    add_hits(&mut hits, HitConstraint::Air, roll_hits(seed, max_dice, 1));
+    let mut hits = CombatHits::default();
+    let mut remaining_dice_cap = attacking_aircraft;
+    for stack in aaa_stacks {
+        for _ in 0..stack.count {
+            if remaining_dice_cap == 0 {
+                return hits;
+            }
+            let dice = 3u16.min(remaining_dice_cap);
+            add_unit_hits(&mut hits, stack.unit.id, roll_hits(seed, dice, 1));
+            remaining_dice_cap -= dice;
+        }
+    }
     hits
 }
 
-fn add_hits(hits: &mut CombatHits, constraint: HitConstraint, count: u16) {
+fn add_unit_hits(hits: &mut CombatHits, unit: UnitId, count: u16) {
     if count == 0 {
         return;
     }
-    *hits.by_constraint.entry(constraint).or_insert(0) += count;
+    *hits.by_unit.entry(unit).or_insert(0) += count;
 }
 
-pub fn roll_side<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDef<'a>, side: BattleSide, firer_side_has_asw: bool) -> CombatHits {
+pub fn roll_side<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDef<'a>, side: BattleSide) -> CombatHits {
     let mut hits = CombatHits::default();
 
     for stack in side.stacks_for_side(stacks, attacker) {
@@ -154,12 +165,7 @@ pub fn roll_side<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDe
             BattleSide::Attacker => unit.stats.attack,
             BattleSide::Defender => unit.stats.defense,
         };
-        let constraint = if firer_side_has_asw {
-            unit.hit_constraint.with_antisubmarine_support()
-        } else {
-            unit.hit_constraint
-        };
-        add_hits(&mut hits, constraint, roll_hits(seed, count, threshold));
+        add_unit_hits(&mut hits, unit.id, roll_hits(seed, count, threshold));
     }
     hits
 }
@@ -204,9 +210,19 @@ pub fn required_casualty_selection(state: &crate::domain::state::GameState<'_>) 
     Some(RequiredCasualtySelection { side, hits: hits.clone() })
 }
 
+fn lookup_firer<'a>(stacks: &'a [UnitStack<'_>], unit_id: UnitId) -> Option<UnitDef<'a>> {
+    stacks.iter().find(|s| s.unit.id == unit_id).map(|s| s.unit)
+}
+
+fn hit_applies_to(firer: Option<UnitDef<'_>>, target: UnitDef<'_>) -> bool {
+    let constraint = firer.map(|u| u.hit_constraint).unwrap_or(HitConstraint::Any);
+    constraint.can_hit(target)
+}
+
 /// Eligible stacks for the current required casualty selection (empty when none required).
 ///
-/// Filters to units that can absorb at least one hit in the required bucket (e.g. air for AAA).
+/// Filters to units that can absorb at least one hit in the required bucket.
+/// AAA casualty phases further restrict to air units (phase-enforced, not firer constraint).
 pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'a>) -> UnitStacks<'a> {
     let Some(required) = required_casualty_selection(state) else {
         return UnitStacks::new();
@@ -214,8 +230,20 @@ pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'
     let Some(stacks) = state.active_battle_stacks() else {
         return UnitStacks::new();
     };
+    let aaa_phase = matches!(state.phase, crate::action::TurnPhase::CombatAaaCasualties);
     let eligible = eligible_casualties(stacks, state.current_power(), required.side);
-    UnitStacks::from_vec(eligible.iter().filter(|stack| required.hits.by_constraint.keys().any(|constraint| constraint.can_hit(stack.unit))).cloned().collect())
+    UnitStacks::from_vec(
+        eligible
+            .iter()
+            .filter(|stack| {
+                if aaa_phase && stack.unit.domain != UnitDomain::Air {
+                    return false;
+                }
+                required.hits.by_unit.keys().any(|&firer_id| hit_applies_to(lookup_firer(stacks, firer_id), stack.unit))
+            })
+            .cloned()
+            .collect(),
+    )
 }
 
 /// Validate and confirm defender casualties can be assigned to attacker hits.
@@ -239,7 +267,7 @@ pub fn validate_defender_casualties<'a>(
     }
 
     let remaining: Vec<UnitDef<'_>> = eligible.iter().flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize)).collect();
-    assign_hits_allowing_overkill(hits, &slots, &remaining)
+    assign_hits_allowing_overkill(hits, stacks, &slots, &remaining)
 }
 
 /// Validate attacker casualties against defender hits (including AAA / first-strike).
@@ -251,43 +279,75 @@ pub fn validate_attacker_casualties<'a>(
     hits: &CombatHits,
     casualties: &[UnitStack<'a>],
 ) -> Result<(), CombatError> {
+    validate_attacker_casualties_in_domain(stacks, attacker, hits, casualties, None)
+}
+
+/// AAA casualty selection: only air units may be taken (phase-enforced, not firer hit_constraint).
+pub fn validate_aaa_casualties<'a>(
+    stacks: &[UnitStack<'a>],
+    attacker: PowerDef<'a>,
+    hits: &CombatHits,
+    casualties: &[UnitStack<'a>],
+) -> Result<(), CombatError> {
+    if casualties.iter().any(|stack| stack.unit.domain != UnitDomain::Air) {
+        return Err(CombatError::BadCasualties);
+    }
+    validate_attacker_casualties_in_domain(stacks, attacker, hits, casualties, Some(UnitDomain::Air))
+}
+
+fn validate_attacker_casualties_in_domain<'a>(
+    stacks: &[UnitStack<'a>],
+    attacker: PowerDef<'a>,
+    hits: &CombatHits,
+    casualties: &[UnitStack<'a>],
+    restrict_domain: Option<UnitDomain>,
+) -> Result<(), CombatError> {
     let slots = expand_attacker_casualties(casualties);
-    let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Attacker).iter().cloned().collect();
+    let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Attacker)
+        .iter()
+        .filter(|stack| restrict_domain.is_none_or(|domain| stack.unit.domain == domain))
+        .cloned()
+        .collect();
     let mut eligible = UnitStacks::from_vec(eligible_stacks);
     for stack in casualties {
         eligible.take_unit(stack).map_err(|_| CombatError::BadCasualties)?;
     }
 
     let remaining: Vec<UnitDef<'_>> = eligible.iter().flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize)).collect();
-    assign_hits_allowing_overkill(hits, &slots, &remaining)
+    assign_hits_allowing_overkill(hits, stacks, &slots, &remaining)
 }
 
 fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
     match constraint {
         HitConstraint::Air | HitConstraint::Sea => 0,
-        HitConstraint::NonSubmersible => 1,
-        HitConstraint::Any => 2,
+        HitConstraint::Any => 1,
     }
 }
 
-fn expand_hits_by_priority(hits: &CombatHits) -> Vec<HitConstraint> {
-    let mut remaining_hits: Vec<HitConstraint> = Vec::new();
-    for (&constraint, &count) in &hits.by_constraint {
+fn expand_hits_by_priority<'a>(hits: &CombatHits, stacks: &'a [UnitStack<'a>]) -> Vec<(UnitId, HitConstraint)> {
+    let mut remaining_hits: Vec<(UnitId, HitConstraint)> = Vec::new();
+    for (&unit_id, &count) in &hits.by_unit {
+        let constraint = lookup_firer(stacks, unit_id).map(|u| u.hit_constraint).unwrap_or(HitConstraint::Any);
         for _ in 0..count {
-            remaining_hits.push(constraint);
+            remaining_hits.push((unit_id, constraint));
         }
     }
-    remaining_hits.sort_by_key(|&c| constraint_assign_priority(c));
+    remaining_hits.sort_by_key(|&(_, c)| constraint_assign_priority(c));
     remaining_hits
 }
 
 /// Assign hits to casualty slots. Leftover hits are allowed only when no remaining eligible unit
 /// could absorb them. Every casualty slot must receive a hit.
-fn assign_hits_allowing_overkill(hits: &CombatHits, slots: &[UnitDef<'_>], remaining_eligible: &[UnitDef<'_>]) -> Result<(), CombatError> {
+fn assign_hits_allowing_overkill(
+    hits: &CombatHits,
+    stacks: &[UnitStack<'_>],
+    slots: &[UnitDef<'_>],
+    remaining_eligible: &[UnitDef<'_>],
+) -> Result<(), CombatError> {
     let mut remaining_slots: Vec<UnitDef<'_>> = slots.to_vec();
     let mut unassigned_hits: Vec<HitConstraint> = Vec::new();
 
-    for constraint in expand_hits_by_priority(hits) {
+    for (_firer_id, constraint) in expand_hits_by_priority(hits, stacks) {
         let idx = remaining_slots.iter().position(|&unit| constraint.can_hit(unit));
         match idx {
             Some(i) => {
@@ -313,9 +373,9 @@ fn assign_hits_allowing_overkill(hits: &CombatHits, slots: &[UnitDef<'_>], remai
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::combat::casualties::{validate_attacker, validate_defender};
+    use crate::action::combat::casualties::{validate_aaa, validate_attacker, validate_defender};
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, Power, Territory, Unit, UnitAbility, UnitAbilityTag};
-    use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
+    use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
     use crate::domain::catalog::{PowerId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
 
@@ -341,7 +401,7 @@ mod tests {
                     slots: vec![CargoSlot {
                         min: 0,
                         max: 2,
-                        filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![0] }),
+                        filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![0] }),
                     }],
                 }]),
             ],
@@ -368,14 +428,14 @@ mod tests {
                 slots: vec![CargoSlot {
                     min: 0,
                     max: 2,
-                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![2] }),
+                    filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![2] }),
                 }],
             }])],
         )
     }
 
     fn fighter_unit() -> Unit {
-        Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::NonSubmersible, [])
+        Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, [])
     }
 
     fn sea_battle_loaded() -> LoadedRuleset {
@@ -417,7 +477,7 @@ mod tests {
 
     fn hits_any(count: u16) -> CombatHits {
         let mut hits = CombatHits::default();
-        add_hits(&mut hits, HitConstraint::Any, count);
+        add_unit_hits(&mut hits, UnitId::new(DESTROYER), count);
         hits
     }
 
@@ -554,7 +614,7 @@ mod tests {
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
             vec![
                 Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-                Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::NonSubmersible, []),
+                Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
             ],
             vec![Territory::land("Territory", 2, BLUE)],
             vec![],
@@ -570,10 +630,10 @@ mod tests {
         let fighter = catalogs.unit_at(UnitId::new(1));
         let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, infantry, 2)];
         let mut hits = CombatHits::default();
-        add_hits(&mut hits, HitConstraint::Air, 3);
+        add_unit_hits(&mut hits, UnitId::new(0), 3);
         let casualties = vec![UnitStack::new(red, fighter, 1)];
 
-        validate_attacker(&stacks, red, &hits, &casualties).unwrap();
+        validate_aaa(&stacks, red, &hits, &casualties).unwrap();
     }
 
     #[test]

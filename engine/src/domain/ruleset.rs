@@ -413,7 +413,7 @@ mod tests {
     use crate::domain::api::openapi_gen::{
         Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
     };
-    use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude};
+    use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
     use crate::domain::loaded::LoadedRuleset;
     use crate::test_support::RulesetBuilder;
     const AXIS: u16 = 0;
@@ -440,7 +440,7 @@ mod tests {
                     slots: vec![CargoSlot {
                         min: 0,
                         max: 2,
-                        filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![INFANTRY] }),
+                        filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
                     }],
                 }]),
             ],
@@ -448,7 +448,7 @@ mod tests {
     }
 
     fn fighter() -> Unit {
-        Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::NonSubmersible, [])
+        Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, [])
     }
 
     #[test]

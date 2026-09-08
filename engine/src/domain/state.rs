@@ -382,7 +382,7 @@ impl<'a> GameState<'a> {
             combat::strategic_bombing::apply_aaa_casualties(self, &battle_stacks, casualties)?;
             return self.end_battle(board, None);
         }
-        combat::casualties::apply_attacker(self, &battle_stacks, casualties)?;
+        combat::casualties::apply_aaa(self, &battle_stacks, casualties)?;
         self.begin_combat_round(board)
     }
 

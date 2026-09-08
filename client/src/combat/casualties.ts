@@ -21,7 +21,7 @@ export type EligibleCasualtyStack = {
 }
 
 export function combatHitsTotal(hits: CombatHits): number {
-  return Object.values(hits.by_constraint).reduce<number>(
+  return Object.values(hits.by_unit).reduce<number>(
     (sum, count) => sum + Number(count),
     0,
   )

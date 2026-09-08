@@ -6,7 +6,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::openapi_gen;
-use super::openapi_gen::HitConstraint;
 use crate::action::{AttackOrder, BattleKind, CombatMoveOrders, MobilizationAction, PhaseAction, PurchaseAction, TurnPhase};
 use crate::domain::catalog::{Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitId};
 use crate::domain::combat::{ActiveBattle, CombatHits};
@@ -71,17 +70,13 @@ fn battle_kind_to_openapi(kind: BattleKind) -> openapi_gen::BattleKind {
     }
 }
 
-fn hit_constraint_to_openapi(constraint: HitConstraint) -> openapi_gen::HitConstraint {
-    constraint
-}
-
 pub(crate) fn combat_hits_to_openapi(hits: &CombatHits) -> openapi_gen::CombatHits {
     let mut additional_properties = BTreeMap::new();
-    for (constraint, count) in &hits.by_constraint {
-        additional_properties.insert(hit_constraint_to_openapi(*constraint).as_str().to_string(), *count);
+    for (unit_id, count) in &hits.by_unit {
+        additional_properties.insert(unit_id.get().to_string(), *count);
     }
     openapi_gen::CombatHits {
-        by_constraint: openapi_gen::CombatHitsByConstraint { additional_properties },
+        by_unit: openapi_gen::CombatHitsByUnit { additional_properties },
     }
 }
 
@@ -235,22 +230,13 @@ fn structures_from_openapi<'a>(catalogs: &'a Catalogs, structures: &openapi_gen:
     catalogs.resolve_placed_structures(&placements).map_err(ConvertError::from_validate)
 }
 
-fn hit_constraint_from_openapi(key: &str) -> Result<HitConstraint, ConvertError> {
-    match key {
-        "Any" => Ok(HitConstraint::Any),
-        "Air" => Ok(HitConstraint::Air),
-        "Sea" => Ok(HitConstraint::Sea),
-        "NonSubmersible" => Ok(HitConstraint::NonSubmersible),
-        _ => Err(ConvertError::InvalidWire(format!("unknown hit constraint `{key}`"))),
-    }
-}
-
 fn combat_hits_from_openapi(hits: &openapi_gen::CombatHits) -> Result<CombatHits, ConvertError> {
-    let mut by_constraint = BTreeMap::new();
-    for (key, count) in &hits.by_constraint.additional_properties {
-        by_constraint.insert(hit_constraint_from_openapi(key)?, *count);
+    let mut by_unit = BTreeMap::new();
+    for (key, count) in &hits.by_unit.additional_properties {
+        let unit_id = key.parse::<u16>().map(UnitId::new).map_err(|_| ConvertError::InvalidWire(format!("invalid combat hit unit id `{key}`")))?;
+        by_unit.insert(unit_id, *count);
     }
-    Ok(CombatHits { by_constraint })
+    Ok(CombatHits { by_unit })
 }
 
 fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::ActiveBattle) -> Result<ActiveBattle<'a>, ConvertError> {

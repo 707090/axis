@@ -1,8 +1,8 @@
 use axis_engine::action::{CombatError, MobilizationError, NextPhaseError, TurnPhase};
 use axis_engine::domain::api::convert::{empty_purchases, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag,
-    UnitDomain,
+    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
+    UnitFilterInclude,
 };
 use axis_engine::domain::catalog::{StructureId, TerritoryId};
 use axis_engine::domain::loaded::LoadedRuleset;
@@ -49,13 +49,7 @@ fn air_landing_rejects_ally_territory_lost_since_turn_start() {
         "ally-landing-turn-history",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
         vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![Unit::new(
-            "Fighter",
-            UnitDomain::Air,
-            CombatStats::new(6, 4, 4, 10),
-            HitConstraint::NonSubmersible,
-            [],
-        )],
+        vec![Unit::new("Fighter", UnitDomain::Air, CombatStats::new(6, 4, 4, 10), HitConstraint::Any, [])],
         vec![Territory::land("Red Home", 2, RED), Territory::land("Blue Home", 2, BLUE)],
         vec![],
         vec![(RED_HOME, BLUE_HOME)],
@@ -108,7 +102,7 @@ fn land_combat_without_combat_unload_is_not_amphibious_sea_battle() {
                         slots: vec![CargoSlot {
                             min: 0,
                             max: 2,
-                            filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![INFANTRY] }),
+                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
                         }],
                     }]),
                 ],

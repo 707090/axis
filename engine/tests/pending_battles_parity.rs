@@ -8,8 +8,8 @@ use axis_engine::domain::api::convert::{
     game_state_from_openapi, game_state_to_openapi, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload,
 };
 use axis_engine::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag,
-    UnitDomain,
+    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
+    UnitFilterInclude,
 };
 use axis_engine::domain::catalog::{Catalogs, TerritoryId};
 use axis_engine::domain::loaded::LoadedRuleset;
@@ -67,7 +67,7 @@ fn amphibious_pending_survives_wire_round_trip() {
                         slots: vec![CargoSlot {
                             min: 0,
                             max: 2,
-                            filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![0] }),
+                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![0] }),
                         }],
                     }]),
                 ],
@@ -180,7 +180,7 @@ fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip
                         slots: vec![CargoSlot {
                             min: 0,
                             max: 2,
-                            filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![INFANTRY] }),
+                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
                         }],
                     }]),
                 ],

@@ -11,6 +11,7 @@ const COPY_ORD_HASH_ENUMS: &[&str] = &[
     "UnitDomain",
     "HitConstraint",
     "UnitAbilityTag",
+    "UnitAbilityImmunityAbility",
     "UnitAbilityCargoAbility",
     "UnitAbilityBombardAbility",
     "StructureAbilityMobilizeAbility",
@@ -23,7 +24,7 @@ const COPY_ORD_HASH_ENUMS: &[&str] = &[
     "MoveActionUnloadKind",
 ];
 
-const EQ_UNTAGGED_ENUMS: &[&str] = &["Territory", "UnitAbility", "CargoUnitFilter", "StructureAbility", "MoveAction"];
+const EQ_UNTAGGED_ENUMS: &[&str] = &["Territory", "UnitAbilityBase", "UnitFilter", "StructureAbility", "MoveAction"];
 
 const EQ_STRUCTS: &[&str] = &[
     "Unit",
@@ -35,15 +36,18 @@ const EQ_STRUCTS: &[&str] = &[
     "SeaTerritory",
     "TerritoryLand",
     "TerritorySea",
+    "UnitAbility",
     "UnitAbilityCargo",
     "UnitAbilityBombard",
+    "UnitAbilityImmunity",
+    "UnitAbilityTagged",
     "StructureAbilityMobilize",
     "StructureAbilityBombingTarget",
     "StructurePlacement",
     "CargoSlot",
     "CargoLayout",
-    "CargoUnitFilterInclude",
-    "CargoUnitFilterExclude",
+    "UnitFilterInclude",
+    "UnitFilterExclude",
     "AbilityState",
     "UnitStack",
     "UnitMove",

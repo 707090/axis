@@ -1,10 +1,14 @@
 type: object
-required: [by_constraint]
+required: [by_unit]
+additionalProperties: false
 properties:
-  by_constraint:
+  by_unit:
     type: object
     additionalProperties:
       type: integer
       format: uint16
     propertyNames:
-      $ref: './HitConstraint.yaml'
+      $ref: './UnitId.yaml'
+description: >
+  Combat hits keyed by firer unit id. Assignment uses each firer's catalog
+  hit_constraint (AAA phases force Air) and target Immunity filters.

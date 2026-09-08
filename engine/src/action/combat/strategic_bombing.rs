@@ -28,7 +28,7 @@ pub fn begin_raid(state: &mut GameState<'_>) -> Result<SbrRaidStep, CombatError>
 
 /// Apply bomber casualties from facility AA; caller ends the battle afterward.
 pub fn apply_aaa_casualties<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], casualties: &[UnitStack<'a>]) -> Result<(), CombatError> {
-    casualties::apply_attacker(state, battle_stacks, casualties)?;
+    casualties::apply_aaa(state, battle_stacks, casualties)?;
     apply_structure_damage(state)
 }
 

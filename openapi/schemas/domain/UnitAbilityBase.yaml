@@ -1,0 +1,10 @@
+oneOf:
+  - $ref: './UnitAbilityTagged.yaml'
+  - $ref: './UnitAbilityCargo.yaml'
+  - $ref: './UnitAbilityBombard.yaml'
+  - $ref: './UnitAbilityImmunity.yaml'
+description: >
+  Concrete ability payloads (no suppression). Marker tags use
+  {"ability":"FirstStrike"}. Cargo uses {"ability":"Cargo","layouts":[...]}.
+  Bombard uses {"ability":"Bombard","attack":N}. Immunity uses
+  {"ability":"Immunity","from":<UnitFilter>}.

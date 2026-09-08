@@ -9,4 +9,4 @@ properties:
     type: integer
     format: uint16
   filter:
-    $ref: './CargoUnitFilter.yaml'
+    $ref: './UnitFilter.yaml'

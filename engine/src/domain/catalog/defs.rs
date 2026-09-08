@@ -4,7 +4,7 @@ use std::hash::{Hash, Hasher};
 
 use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
 use crate::domain::api::openapi_gen::{
-    CombatStats, HitConstraint, Structure, Territory, TerritoryKind, TerritoryTrait, Unit, UnitAbility, UnitAbilityCargo, UnitDomain,
+    CombatStats, HitConstraint, Structure, Territory, TerritoryKind, TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitDomain,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -106,8 +106,8 @@ impl<'a> UnitDef<'a> {
     }
 
     pub fn cargo_profile(self) -> Option<&'a UnitAbilityCargo> {
-        self.abilities.iter().find_map(|entry| match entry {
-            UnitAbility::UnitAbilityCargo(profile) => Some(profile),
+        self.abilities.iter().find_map(|entry| match entry.base() {
+            UnitAbilityBase::UnitAbilityCargo(profile) => Some(profile),
             _ => None,
         })
     }

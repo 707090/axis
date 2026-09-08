@@ -1,6 +1,6 @@
 use super::catalog::PowerDef;
 use super::stack::{UnitStack, with_ability};
-use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag};
+use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::random::roll_hits;
 
 /// 1942 Second Edition: each bomber scores industrial damage on a roll of 1 or 2.
@@ -32,11 +32,15 @@ pub fn roll_bombing_damage(stacks: &[UnitStack<'_>], seed: &mut u64, attacker: P
     hits
 }
 
-/// Hits from facility AA apply only to raiding air units.
+/// Hits from facility AA apply only to raiding air units (AAA casualty phase).
+///
+/// TODO(docs/backlog/backend/facility-aaa-combat-hits.md): replace UnitId(0) sentinel with an
+/// explicit non-unit CombatHits source for industrial AA.
 pub fn facility_aaa_hits_to_combat_hits(hits: u16) -> super::combat::CombatHits {
     let mut combat_hits = super::combat::CombatHits::default();
     if hits > 0 {
-        *combat_hits.by_constraint.entry(HitConstraint::Air).or_insert(0) += hits;
+        // No firer unit for industrial AA; assignment is air-only via AAA phase validation.
+        *combat_hits.by_unit.entry(crate::domain::catalog::UnitId::new(0)).or_insert(0) += hits;
     }
     combat_hits
 }

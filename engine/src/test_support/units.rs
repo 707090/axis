@@ -1,6 +1,6 @@
 use crate::domain::api::convert::{unit_stacks_single, wire_stack_aircraft};
 use crate::domain::api::openapi_gen::{
-    CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterInclude, CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
+    CargoLayout, CargoSlot, CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
 };
 use crate::domain::catalog::{PowerId, TerritoryId};
 use crate::domain::loaded::LoadedRuleset;
@@ -13,7 +13,7 @@ pub fn cargo_layout_for_infantry() -> CargoLayout {
         slots: vec![CargoSlot {
             min: 0,
             max: 2,
-            filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![INFANTRY] }),
+            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
         }],
     }
 }
@@ -33,7 +33,7 @@ pub fn transport() -> Unit {
 }
 
 pub fn fighter_unit() -> Unit {
-    Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::NonSubmersible, [])
+    Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, [])
 }
 
 pub fn infantry_unit() -> Unit {
@@ -77,7 +77,7 @@ pub fn carrier_for_fighter(fighter_id: u16) -> Unit {
             slots: vec![CargoSlot {
                 min: 0,
                 max: 2,
-                filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![fighter_id] }),
+                filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![fighter_id] }),
             }],
         }])],
     )

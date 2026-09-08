@@ -2,8 +2,8 @@
 
 use super::openapi_gen::{
     Alliance, CargoLayout, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory, Structure, StructureAbility, Territory, TerritoryKind,
-    TerritoryLand, TerritorySea, TerritoryTrait, Unit, UnitAbility, UnitAbilityBombard, UnitAbilityBombardAbility, UnitAbilityCargo, UnitAbilityCargoAbility,
-    UnitAbilityTag, UnitDomain,
+    TerritoryLand, TerritorySea, TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityBombard, UnitAbilityBombardAbility, UnitAbilityCargo,
+    UnitAbilityCargoAbility, UnitAbilityImmunity, UnitAbilityImmunityAbility, UnitAbilityTag, UnitAbilityTagged, UnitDomain,
 };
 use crate::domain::catalog::{PowerId, UnitDef};
 
@@ -137,15 +137,6 @@ impl HitConstraint {
             HitConstraint::Any => true,
             HitConstraint::Air => target.domain == UnitDomain::Air,
             HitConstraint::Sea => target.domain == UnitDomain::Sea,
-            HitConstraint::NonSubmersible => !target.has_ability(UnitAbilityTag::Submersible),
-        }
-    }
-
-    /// Upgrade NonSubmersible to Any when the firer's side has anti-submarine support.
-    pub fn with_antisubmarine_support(self) -> Self {
-        match self {
-            HitConstraint::NonSubmersible => HitConstraint::Any,
-            other => other,
         }
     }
 }
@@ -179,30 +170,72 @@ impl From<UnitAbilityTag> for UnitAbility {
     }
 }
 
+impl From<UnitAbilityBase> for UnitAbility {
+    fn from(ability: UnitAbilityBase) -> Self {
+        Self { ability, suppressed_by: None }
+    }
+}
+
 impl UnitAbility {
     pub fn named(name: UnitAbilityTag) -> Self {
-        Self::UnitAbilityTag(name)
+        Self {
+            ability: UnitAbilityBase::UnitAbilityTagged(UnitAbilityTagged { ability: name }),
+            suppressed_by: None,
+        }
     }
 
     pub fn cargo(layouts: impl Into<Vec<CargoLayout>>) -> Self {
-        Self::UnitAbilityCargo(UnitAbilityCargo {
-            ability: UnitAbilityCargoAbility::Cargo,
-            layouts: layouts.into(),
-        })
+        Self {
+            ability: UnitAbilityBase::UnitAbilityCargo(UnitAbilityCargo {
+                ability: UnitAbilityCargoAbility::Cargo,
+                layouts: layouts.into(),
+            }),
+            suppressed_by: None,
+        }
     }
 
     pub fn bombard(attack: u16) -> Self {
-        Self::UnitAbilityBombard(UnitAbilityBombard {
-            ability: UnitAbilityBombardAbility::Bombard,
-            attack,
-        })
+        Self {
+            ability: UnitAbilityBase::UnitAbilityBombard(UnitAbilityBombard {
+                ability: UnitAbilityBombardAbility::Bombard,
+                attack,
+            }),
+            suppressed_by: None,
+        }
+    }
+
+    pub fn immunity(from: crate::domain::api::openapi_gen::UnitFilter) -> Self {
+        Self {
+            ability: UnitAbilityBase::UnitAbilityImmunity(UnitAbilityImmunity {
+                ability: UnitAbilityImmunityAbility::Immunity,
+                from,
+            }),
+            suppressed_by: None,
+        }
+    }
+
+    pub fn suppressed(mut self, suppressed_by: UnitAbilityTag) -> Self {
+        self.suppressed_by = Some(suppressed_by);
+        self
+    }
+
+    pub fn base(&self) -> &UnitAbilityBase {
+        &self.ability
+    }
+
+    pub fn tag(&self) -> Option<UnitAbilityTag> {
+        match &self.ability {
+            UnitAbilityBase::UnitAbilityTagged(tagged) => Some(tagged.ability),
+            _ => None,
+        }
     }
 
     pub fn matches(&self, query: &UnitAbility) -> bool {
-        match (self, query) {
-            (Self::UnitAbilityTag(ability), Self::UnitAbilityTag(query)) => ability == query,
-            (Self::UnitAbilityCargo(ability), Self::UnitAbilityCargo(query)) => ability == query,
-            (Self::UnitAbilityBombard(ability), Self::UnitAbilityBombard(query)) => ability == query,
+        match (&self.ability, &query.ability) {
+            (UnitAbilityBase::UnitAbilityTagged(ability), UnitAbilityBase::UnitAbilityTagged(query)) => ability.ability == query.ability,
+            (UnitAbilityBase::UnitAbilityCargo(ability), UnitAbilityBase::UnitAbilityCargo(query)) => ability == query,
+            (UnitAbilityBase::UnitAbilityBombard(ability), UnitAbilityBase::UnitAbilityBombard(query)) => ability == query,
+            (UnitAbilityBase::UnitAbilityImmunity(ability), UnitAbilityBase::UnitAbilityImmunity(query)) => ability == query,
             _ => false,
         }
     }
@@ -211,14 +244,14 @@ impl UnitAbility {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::{CargoSlot, CargoUnitFilterInclude};
+    use crate::domain::api::openapi_gen::{CargoSlot, UnitFilterInclude};
 
     fn carrier_cargo() -> UnitAbility {
         UnitAbility::cargo([CargoLayout {
             slots: vec![CargoSlot {
                 min: 0,
                 max: 2,
-                filter: crate::domain::api::openapi_gen::CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![4] }),
+                filter: crate::domain::api::openapi_gen::UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![4] }),
             }],
         }])
     }
@@ -246,10 +279,33 @@ mod tests {
             slots: vec![CargoSlot {
                 min: 0,
                 max: 1,
-                filter: crate::domain::api::openapi_gen::CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![4] },),
+                filter: crate::domain::api::openapi_gen::UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![4] },),
             }],
         }])));
         assert!(!ability.matches(&UnitAbilityTag::FirstStrike.into()));
+    }
+
+    #[test]
+    fn nested_suppressed_first_strike_round_trips() {
+        let json = r#"{"ability":{"ability":"FirstStrike"},"suppressed_by":"AntiSubmarine"}"#;
+        let ability: UnitAbility = serde_json::from_str(json).expect("deserialize");
+        assert_eq!(ability.suppressed_by, Some(UnitAbilityTag::AntiSubmarine));
+        assert!(ability.matches(&UnitAbilityTag::FirstStrike.into()));
+        let encoded = serde_json::to_value(&ability).expect("serialize");
+        assert_eq!(encoded["ability"]["ability"], "FirstStrike");
+        assert_eq!(encoded["suppressed_by"], "AntiSubmarine");
+    }
+
+    #[test]
+    fn nested_suppressed_immunity_round_trips() {
+        let json = r#"{"ability":{"ability":"Immunity","from":{"Include":[4,5]}},"suppressed_by":"AntiSubmarine"}"#;
+        let ability: UnitAbility = serde_json::from_str(json).expect("deserialize");
+        assert_eq!(ability.suppressed_by, Some(UnitAbilityTag::AntiSubmarine));
+        assert!(matches!(ability.base(), UnitAbilityBase::UnitAbilityImmunity(_)));
+        let encoded = serde_json::to_value(&ability).expect("serialize");
+        assert_eq!(encoded["ability"]["ability"], "Immunity");
+        assert_eq!(encoded["suppressed_by"], "AntiSubmarine");
+        assert_eq!(encoded["ability"]["from"]["Include"], serde_json::json!([4, 5]));
     }
 
     #[test]

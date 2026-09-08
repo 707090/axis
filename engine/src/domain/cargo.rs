@@ -3,14 +3,14 @@ use std::collections::BTreeMap;
 use super::catalog::UnitId;
 use super::stack::UnitStacks;
 use crate::domain::api::openapi_gen::{
-    CargoLayout, CargoSlot, CargoUnitFilter, CargoUnitFilterExclude, CargoUnitFilterInclude, UnitAbilityCargo, UnitStacks as WireUnitStacks,
+    CargoLayout, CargoSlot, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude, UnitStacks as WireUnitStacks,
 };
 
-pub fn unit_matches_filter(unit_id: UnitId, filter: &CargoUnitFilter) -> bool {
+pub fn unit_matches_filter(unit_id: UnitId, filter: &UnitFilter) -> bool {
     let id = unit_id.get();
     match filter {
-        CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include }) => include.contains(&id),
-        CargoUnitFilter::CargoUnitFilterExclude(CargoUnitFilterExclude { exclude }) => !exclude.contains(&id),
+        UnitFilter::UnitFilterInclude(UnitFilterInclude { include }) => include.contains(&id),
+        UnitFilter::UnitFilterExclude(UnitFilterExclude { exclude }) => !exclude.contains(&id),
     }
 }
 
@@ -130,7 +130,7 @@ fn try_slots(slots: &[CargoSlot], slot_idx: usize, remaining: &BTreeMap<UnitId, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilterInclude, UnitAbilityCargo, UnitAbilityCargoAbility};
+    use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitAbilityCargo, UnitAbilityCargoAbility, UnitFilterInclude};
     use crate::domain::loaded::LoadedRuleset;
 
     const INF: u16 = 0;
@@ -146,12 +146,12 @@ mod tests {
                     CargoSlot {
                         min: 0,
                         max: 1,
-                        filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![INF] }),
+                        filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INF] }),
                     },
                     CargoSlot {
                         min: 0,
                         max: 1,
-                        filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude {
+                        filter: UnitFilter::UnitFilterInclude(UnitFilterInclude {
                             include: vec![INF, ART, TANK, AAA],
                         }),
                     },
@@ -167,7 +167,7 @@ mod tests {
                 slots: vec![CargoSlot {
                     min: 0,
                     max: 2,
-                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![4] }),
+                    filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![4] }),
                 }],
             }],
         }
@@ -216,7 +216,7 @@ mod tests {
             slots: vec![CargoSlot {
                 min: 0,
                 max: 2,
-                filter: CargoUnitFilter::CargoUnitFilterExclude(CargoUnitFilterExclude { exclude: vec![] }),
+                filter: UnitFilter::UnitFilterExclude(UnitFilterExclude { exclude: vec![] }),
             }],
         };
         let counts = BTreeMap::from([(UnitId::new(TANK), 2)]);
@@ -229,7 +229,7 @@ mod tests {
             slots: vec![CargoSlot {
                 min: 0,
                 max: 1,
-                filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![] }),
+                filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![] }),
             }],
         };
         let counts = BTreeMap::from([(UnitId::new(INF), 1)]);

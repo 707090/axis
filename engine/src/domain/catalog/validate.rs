@@ -2,9 +2,7 @@ use std::collections::BTreeSet;
 
 use super::catalogs::Catalogs;
 use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
-use crate::domain::api::openapi_gen::{
-    CargoSlot, CargoUnitFilter, CargoUnitFilterExclude, CargoUnitFilterInclude, StructureAbility, Territory, UnitAbilityCargo,
-};
+use crate::domain::api::openapi_gen::{CargoSlot, StructureAbility, Territory, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
 pub(super) fn validate(catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
@@ -123,7 +121,7 @@ fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &Car
         });
     }
     match &slot_def.filter {
-        CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include }) => {
+        UnitFilter::UnitFilterInclude(UnitFilterInclude { include }) => {
             if include.is_empty() {
                 errors.push(ValidateError::EmptyIncludeFilter { unit: owner, layout, slot });
             }
@@ -136,7 +134,7 @@ fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &Car
                 }
             }
         }
-        CargoUnitFilter::CargoUnitFilterExclude(CargoUnitFilterExclude { exclude }) => {
+        UnitFilter::UnitFilterExclude(UnitFilterExclude { exclude }) => {
             for id in exclude {
                 if (*id as usize) >= unit_count {
                     errors.push(ValidateError::UnknownCargoFilterUnit {
@@ -198,7 +196,7 @@ fn has_structure(catalogs: &Catalogs, id: StructureId) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, CargoUnitFilterInclude, UnitAbilityCargo, UnitAbilityCargoAbility};
+    use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitAbilityCargo, UnitAbilityCargoAbility, UnitFilterInclude};
 
     #[test]
     fn rejects_empty_include_in_profile_validation() {
@@ -208,7 +206,7 @@ mod tests {
                 slots: vec![CargoSlot {
                     min: 0,
                     max: 1,
-                    filter: CargoUnitFilter::CargoUnitFilterInclude(CargoUnitFilterInclude { include: vec![] }),
+                    filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![] }),
                 }],
             }],
         };

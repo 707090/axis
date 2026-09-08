@@ -1,0 +1,12 @@
+type: object
+required: [ability, from]
+additionalProperties: false
+properties:
+  ability:
+    type: string
+    enum: [Immunity]
+  from:
+    $ref: './UnitFilter.yaml'
+description: >
+  Immunity from units matching the filter. Suppress with a flat sibling
+  suppressed_by on the wire; custom serde lifts that into UnitAbilitySuppressed.

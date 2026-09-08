@@ -71,7 +71,11 @@
         },
         "hit_constraint": "Any",
         "abilities": [
-          "Blitz"
+          {
+            "ability": {
+              "ability": "Blitz"
+            }
+          }
         ]
       },
       {
@@ -85,7 +89,11 @@
         },
         "hit_constraint": "Any",
         "abilities": [
-          "AntiAircraft"
+          {
+            "ability": {
+              "ability": "AntiAircraft"
+            }
+          }
         ]
       },
       {
@@ -97,7 +105,7 @@
           "movement": 4,
           "cost": 10
         },
-        "hit_constraint": "NonSubmersible",
+        "hit_constraint": "Any",
         "abilities": []
       },
       {
@@ -109,9 +117,13 @@
           "movement": 6,
           "cost": 12
         },
-        "hit_constraint": "NonSubmersible",
+        "hit_constraint": "Any",
         "abilities": [
-          "StrategicBomber"
+          {
+            "ability": {
+              "ability": "StrategicBomber"
+            }
+          }
         ]
       },
       {
@@ -125,38 +137,52 @@
         },
         "hit_constraint": "Any",
         "abilities": [
-          "LastCasualty",
-          "MoveLoading",
-          "Passive",
           {
-            "ability": "Cargo",
-            "layouts": [
-              {
-                "slots": [
-                  {
-                    "min": 0,
-                    "max": 1,
-                    "filter": {
-                      "Include": [
-                        0
-                      ]
+            "ability": {
+              "ability": "LastCasualty"
+            }
+          },
+          {
+            "ability": {
+              "ability": "MoveLoading"
+            }
+          },
+          {
+            "ability": {
+              "ability": "Passive"
+            }
+          },
+          {
+            "ability": {
+              "ability": "Cargo",
+              "layouts": [
+                {
+                  "slots": [
+                    {
+                      "min": 0,
+                      "max": 1,
+                      "filter": {
+                        "Include": [
+                          0
+                        ]
+                      }
+                    },
+                    {
+                      "min": 0,
+                      "max": 1,
+                      "filter": {
+                        "Include": [
+                          0,
+                          1,
+                          2,
+                          3
+                        ]
+                      }
                     }
-                  },
-                  {
-                    "min": 0,
-                    "max": 1,
-                    "filter": {
-                      "Include": [
-                        0,
-                        1,
-                        2,
-                        3
-                      ]
-                    }
-                  }
-                ]
-              }
-            ]
+                  ]
+                }
+              ]
+            }
           }
         ]
       },
@@ -171,9 +197,21 @@
         },
         "hit_constraint": "Sea",
         "abilities": [
-          "Submersible",
-          "FirstStrike",
-          "Passive"
+          {
+            "ability": {
+              "ability": "Submersible"
+            }
+          },
+          {
+            "ability": {
+              "ability": "FirstStrike"
+            }
+          },
+          {
+            "ability": {
+              "ability": "Passive"
+            }
+          }
         ]
       },
       {
@@ -187,7 +225,11 @@
         },
         "hit_constraint": "Any",
         "abilities": [
-          "AntiSubmarine"
+          {
+            "ability": {
+              "ability": "AntiSubmarine"
+            }
+          }
         ]
       },
       {
@@ -202,8 +244,10 @@
         "hit_constraint": "Any",
         "abilities": [
           {
-            "ability": "Bombard",
-            "attack": 3
+            "ability": {
+              "ability": "Bombard",
+              "attack": 3
+            }
           }
         ]
       },
@@ -219,22 +263,24 @@
         "hit_constraint": "Any",
         "abilities": [
           {
-            "ability": "Cargo",
-            "layouts": [
-              {
-                "slots": [
-                  {
-                    "min": 0,
-                    "max": 2,
-                    "filter": {
-                      "Include": [
-                        4
-                      ]
+            "ability": {
+              "ability": "Cargo",
+              "layouts": [
+                {
+                  "slots": [
+                    {
+                      "min": 0,
+                      "max": 2,
+                      "filter": {
+                        "Include": [
+                          4
+                        ]
+                      }
                     }
-                  }
-                ]
-              }
-            ]
+                  ]
+                }
+              ]
+            }
           }
         ]
       },
@@ -250,8 +296,10 @@
         "hit_constraint": "Any",
         "abilities": [
           {
-            "ability": "Bombard",
-            "attack": 4
+            "ability": {
+              "ability": "Bombard",
+              "attack": 4
+            }
           }
         ]
       }

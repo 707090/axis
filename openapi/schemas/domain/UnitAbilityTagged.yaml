@@ -1,0 +1,8 @@
+type: object
+required: [ability]
+additionalProperties: false
+properties:
+  ability:
+    $ref: './UnitAbilityTag.yaml'
+description: >
+  Marker ability tag as an object (e.g. {"ability":"FirstStrike"}).
