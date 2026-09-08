@@ -1,7 +1,7 @@
 use super::super::air_landing::check_air_noncombat_destination;
 use super::super::phase::TurnPhase;
 use super::error::MovementError;
-use super::path::{check_destination_passable, check_path_intermediates_passable, plan_unit_move_path};
+use super::path::{check_destination_passable, check_path_intermediates_passable, is_valid_travel_destination, plan_unit_move_path};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::Catalogs;
 use crate::domain::stack::UnitMoves;
@@ -13,7 +13,7 @@ pub(super) fn plan_noncombat_moves(state: &GameState<'_>, catalogs: &Catalogs, b
         check_path_intermediates_passable(state, unit_move, false)?;
         check_destination_passable(unit_move)?;
         // TODO: This currently allows noncombat into enemy transport. Is that actually allowed?
-        if state.is_territory_hostile(unit_move.destination(), unit_move.stack.power) {
+        if !is_valid_travel_destination(state, unit_move.origin, unit_move.destination(), &unit_move.stack, TurnPhase::NoncombatMove) {
             return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
         }
         if unit_move.stack.spends_fuel() {

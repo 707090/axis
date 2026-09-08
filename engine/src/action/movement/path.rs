@@ -3,25 +3,61 @@ use super::super::phase::TurnPhase;
 use super::error::MovementError;
 use crate::domain::api::openapi_gen::{TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{PowerDef, TerritoryDef, UnitDef, UnitId};
-use crate::domain::stack::{MoveAction, UnitMove};
+use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use crate::domain::stack::{MoveAction, UnitMove, UnitStack};
 use crate::domain::state::GameState;
+
+/// Hop budget for Travel search/validation: remaining fuel, else catalog movement.
+pub(super) fn travel_budget(stack: &UnitStack<'_>) -> u16 {
+    if stack.spends_fuel() {
+        stack.abilities.fuel.unwrap_or(0)
+    } else {
+        stack.unit.stats.movement
+    }
+}
+
+/// Whether `unit` may occupy `territory` by domain.
+pub(super) fn check_domain_on_territory(unit: UnitDef<'_>, territory: TerritoryDef<'_>) -> Result<(), MovementError> {
+    if unit.domain.allowed_on(territory.kind) {
+        Ok(())
+    } else {
+        Err(MovementError::DomainMismatch {
+            unit: unit.wire().clone(),
+            territory: territory.wire().clone(),
+        })
+    }
+}
+
+/// Canal gate for a single Travel edge. Air ignores canals; same-territory hops are free.
+pub(super) fn check_canal_edge(
+    state: &GameState<'_>,
+    board: &BoardTopology,
+    from: TerritoryId,
+    to: TerritoryId,
+    unit: UnitDef<'_>,
+    power: PowerDef<'_>,
+) -> Result<(), MovementError> {
+    if unit.domain == UnitDomain::Air || from == to {
+        return Ok(());
+    }
+    if let Some(canal) = board.canal_between(from, to) {
+        if let Some(blocker) = canal.controllers.iter().copied().find(|&id| !state.turn_history.alliance_controlled_at_turn_start(id, power)) {
+            return Err(MovementError::CanalClosed {
+                canal: canal.name.clone(),
+                from,
+                to,
+                blocker,
+            });
+        }
+    }
+    Ok(())
+}
 
 fn check_unit_domain_on_path(unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let unit = unit_move.stack.unit;
-    if !unit.domain.allowed_on(unit_move.origin.kind) {
-        return Err(MovementError::DomainMismatch {
-            unit: unit.wire().clone(),
-            territory: unit_move.origin.wire().clone(),
-        });
-    }
+    check_domain_on_territory(unit, unit_move.origin)?;
     for territory in unit_move.travel_steps() {
-        if !unit.domain.allowed_on(territory.kind) {
-            return Err(MovementError::DomainMismatch {
-                unit: unit.wire().clone(),
-                territory: territory.wire().clone(),
-            });
-        }
+        check_domain_on_territory(unit, territory)?;
     }
     Ok(())
 }
@@ -41,28 +77,12 @@ fn check_path_adjacency(board: &BoardTopology, unit_move: &UnitMove<'_>) -> Resu
 }
 
 fn check_canal_passages(state: &GameState<'_>, board: &BoardTopology, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
-    if unit_move.stack.unit.domain == UnitDomain::Air {
-        return Ok(());
-    }
     let mut current = unit_move.origin;
     for step in unit_move.path() {
         let MoveAction::Travel(dest) = step else {
             continue;
         };
-        if dest.id != current.id {
-            if let Some(canal) = board.canal_between(current.id, dest.id) {
-                if let Some(blocker) =
-                    canal.controllers.iter().copied().find(|&id| !state.turn_history.alliance_controlled_at_turn_start(id, unit_move.stack.power))
-                {
-                    return Err(MovementError::CanalClosed {
-                        canal: canal.name.clone(),
-                        from: current.id,
-                        to: dest.id,
-                        blocker,
-                    });
-                }
-            }
-        }
+        check_canal_edge(state, board, current.id, dest.id, unit_move.stack.unit, unit_move.stack.power)?;
         current = *dest;
     }
     Ok(())
@@ -92,7 +112,7 @@ fn check_air_fuel(unit: UnitId, fuel: Option<u16>, hops: u16) -> Result<(), Move
 }
 
 /// Whether `territory` may be traversed by a unit of `unit`'s domain.
-fn check_territory_passable(
+pub(super) fn check_territory_passable(
     state: &GameState<'_>,
     territory: TerritoryDef<'_>,
     power: PowerDef<'_>,
@@ -116,6 +136,37 @@ fn check_territory_passable(
                 Ok(())
             }
         }
+    }
+}
+
+/// Phase destination filter for Travel-only assault / noncombat moves (no unload / SBR).
+pub(super) fn is_valid_travel_destination(
+    state: &GameState<'_>,
+    origin: TerritoryDef<'_>,
+    dest: TerritoryDef<'_>,
+    stack: &UnitStack<'_>,
+    phase: TurnPhase,
+) -> bool {
+    if dest.has_trait(TerritoryTrait::Impassable) {
+        return false;
+    }
+    if check_domain_on_territory(stack.unit, dest).is_err() {
+        return false;
+    }
+    match phase {
+        TurnPhase::CombatMove => {
+            if stack.unit.has_ability(UnitAbilityTag::AntiAircraft) {
+                return false;
+            }
+            let valid_combat_destination = match stack.unit.domain {
+                UnitDomain::Air => state.is_territory_attackable(dest, stack.power),
+                UnitDomain::Land | UnitDomain::Sea => state.is_territory_hostile(dest, stack.power) || state.is_territory_attackable(dest, stack.power),
+            };
+            let valid_combat_origin = state.is_territory_hostile(origin, stack.power);
+            valid_combat_destination || valid_combat_origin
+        }
+        TurnPhase::NoncombatMove => !state.is_territory_hostile(dest, stack.power),
+        _ => false,
     }
 }
 

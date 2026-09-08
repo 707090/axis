@@ -2,10 +2,10 @@ use super::super::air_landing::check_air_combat_landing_reachable;
 use super::super::combat_move::CombatMoveOrders;
 use super::super::phase::TurnPhase;
 use super::error::MovementError;
-use super::path::{check_destination_passable, check_path_intermediates_passable, plan_unit_move_path};
+use super::path::{check_destination_passable, check_path_intermediates_passable, is_valid_travel_destination, plan_unit_move_path};
 use crate::action::load::validate_unloading_to_hostile_land;
 use crate::domain::airspace::can_enter_structure_airspace;
-use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{Catalogs, TerritoryDef};
 use crate::domain::stack::UnitMoves;
@@ -23,18 +23,11 @@ fn plan_assault_moves(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardT
         check_path_intermediates_passable(state, unit_move, true)?;
         check_destination_passable(unit_move)?;
         // TODO: This currently allows airplanes to attack a sea zone with submarines only which is incorrect.
-        let amphibious_assault_from_sea = !unit_move.traveled() && validate_unloading_to_hostile_land(state, unit_move.path()).is_ok();
-        let valid_combat_destination = amphibious_assault_from_sea
-            || match unit_move.stack.unit.domain {
-                UnitDomain::Air => state.is_territory_attackable(unit_move.destination(), unit_move.stack.power),
-                UnitDomain::Land | UnitDomain::Sea => {
-                    state.is_territory_hostile(unit_move.destination(), unit_move.stack.power)
-                        || state.is_territory_attackable(unit_move.destination(), unit_move.stack.power)
-                }
-            };
         // TODO: Right now, this does not account for a territory which contains a lone submarine as hostile. Becuase subs have the passive ability they dont make it hostile, but you should still be able to escape them during combat move.
-        let valid_combat_origin = state.is_territory_hostile(unit_move.origin, unit_move.stack.power);
-        if !valid_combat_destination && !valid_combat_origin {
+        let amphibious_assault_from_sea = !unit_move.traveled() && validate_unloading_to_hostile_land(state, unit_move.path()).is_ok();
+        if !amphibious_assault_from_sea
+            && !is_valid_travel_destination(state, unit_move.origin, unit_move.destination(), &unit_move.stack, TurnPhase::CombatMove)
+        {
             return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
         }
         if unit_move.stack.spends_fuel() {

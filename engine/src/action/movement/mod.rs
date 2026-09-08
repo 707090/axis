@@ -3,8 +3,10 @@ mod commit;
 mod error;
 mod noncombat;
 mod path;
+mod travel_search;
 
 pub use error::MovementError;
+pub use travel_search::{legal_travel_destinations, shortest_travel_path};
 
 use super::combat_move::CombatMoveOrders;
 use super::phase::TurnPhase;
