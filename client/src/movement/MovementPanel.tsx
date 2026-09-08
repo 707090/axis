@@ -8,6 +8,7 @@ import {
 import {
   describeQueuedMove,
   isMovePhase,
+  isMovableStack,
   legalMoveDestinations,
   queueKey,
   stacksAt,
@@ -54,7 +55,6 @@ export function MovementPanel({
 }: MovementPanelProps) {
   const phase = state.phase
   const inMovePhase = isMovePhase(phase)
-  const currentPower = state.current_power
   const queuedMoves = Object.values(queue)
 
   const selectedTerritory =
@@ -70,7 +70,13 @@ export function MovementPanel({
       ? []
       : stacksAt(state, selectedTerritoryId)
           .map((stack, stackIndex) => ({ stack, stackIndex }))
-          .filter(({ stack }) => stack.power === currentPower)
+          .filter(({ stackIndex }) =>
+            isMovableStack(state, {
+              territoryId: selectedTerritoryId,
+              stackIndex,
+              selectedCount: 1,
+            }),
+          )
 
   async function onSubmit() {
     if (!canAct || !inMovePhase) return

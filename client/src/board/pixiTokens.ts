@@ -1,6 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js'
 import type { GameState, TerritoryId, UnitStackIds } from '../api/types'
-import { isMovePhase, type SelectedStack } from '../movement/moveQueue'
+import { isMovableStack, type SelectedStack } from '../movement/moveQueue'
 import {
   POWER_COLORS,
   contrastInk,
@@ -148,8 +148,6 @@ export function syncTokenLayer(
   }
   if (!state) return
 
-  const currentPower = state.current_power
-  const unitsSelectable = isMovePhase(state.phase)
   for (const [key, stacks] of Object.entries(state.stacks)) {
     if (!stacks || stacks.length === 0) continue
     const id = Number(key) as TerritoryId
@@ -185,8 +183,11 @@ export function syncTokenLayer(
         selectedStack?.territoryId === id &&
         selectedStack.stackIndex === stackIndex
       const queued = queuedKeys.has(`${id}:${stackIndex}`)
-      const selectable =
-        unitsSelectable && stackPower(stack) === currentPower
+      const selectable = isMovableStack(state, {
+        territoryId: id,
+        stackIndex,
+        selectedCount: 1,
+      })
       const displayCount = selected
         ? selectedStack.selectedCount
         : stackCount(stack)

@@ -702,6 +702,12 @@ impl<'a> GameState<'a> {
                     stacks.merge(taken);
                     return Err(MovementError::NonGenericStack);
                 }
+                // Clients echo board `moved: true` on noncombat orders; reject those stacks
+                // even when take identity matches. Aircraft use fuel instead of `moved`.
+                if allow_fuel && taken.moved && !taken.spends_fuel() {
+                    stacks.merge(taken);
+                    return Err(MovementError::AlreadyMoved { territory, unit: unit_id });
+                }
                 if stacks.is_empty() {
                     self.stacks.remove(&territory);
                 }

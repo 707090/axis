@@ -327,6 +327,34 @@ mod tests {
         );
     }
 
+    /// UI copies board stacks into move orders, including `moved: true` after combat move.
+    #[test]
+    fn noncombat_rejects_already_moved_when_order_echoes_moved_flag() {
+        let loaded = two_land_red_vs_blue_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded(catalogs, ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state
+            .play_wire(
+                catalogs,
+                ruleset,
+                &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2))]),
+            )
+            .unwrap();
+
+        let mut echoed = wire_stack_new(RED, INFANTRY, 1);
+        echoed.moved = Some(true);
+        let err = state.play_wire(catalogs, ruleset, &noncombat_move(vec![wire_move_new([HOME_B, HOME_A], echoed)])).unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::AlreadyMoved {
+                territory: TerritoryId::new(HOME_B),
+                unit: UnitId::new(INFANTRY),
+            })
+        );
+    }
+
     #[test]
     fn rejects_non_adjacent_path() {
         let loaded = LoadedRuleset::from_parts(

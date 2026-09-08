@@ -92,7 +92,12 @@ export function stackAtSelection(
 export function isMovableStack(state: GameState, selected: SelectedStack): boolean {
   if (!isMovePhase(state.phase)) return false
   const stack = stackAtSelection(state, selected)
-  return stack !== undefined && stack.power === state.current_power
+  if (stack === undefined || stack.power !== state.current_power) return false
+  // Land/sea units that already combat-moved cannot noncombat-move; aircraft use fuel.
+  if (state.phase === 'NoncombatMove' && stack.moved === true && stack.abilities?.fuel == null) {
+    return false
+  }
+  return true
 }
 
 /**
@@ -191,7 +196,12 @@ export function useMoveQueue(state: GameState | null) {
   ) => {
     if (!state || delta === 0) return
     const stack = stacksAt(state, territoryId)[stackIndex]
-    if (!stack || stack.power !== state.current_power) return
+    if (
+      !stack ||
+      !isMovableStack(state, { territoryId, stackIndex, selectedCount: 1 })
+    ) {
+      return
+    }
     if (!isMovePhase(state.phase)) return
 
     const max = stackCount(stack)
