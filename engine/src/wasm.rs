@@ -4,8 +4,8 @@ use wasm_bindgen::prelude::*;
 
 use crate::domain::loaded::LoadedRuleset;
 use crate::queries::{
-    casualty_selection_json, is_territory_attackable_json, is_territory_friendly_json, is_territory_hostile_json, load_ruleset_json, mobilization_sites_json,
-    pending_battles_json, resolvable_battles_json,
+    acting_power_json, action_signing_message_json, casualty_selection_json, is_territory_attackable_json, is_territory_friendly_json,
+    is_territory_hostile_json, load_ruleset_json, mobilization_sites_json, pending_battles_json, resolvable_battles_json,
 };
 
 fn to_js_err(err: impl std::fmt::Display) -> JsValue {
@@ -79,5 +79,20 @@ impl WasmQueries {
     pub fn casualty_selection(&self, state_json: &str) -> Result<String, JsValue> {
         let selection = casualty_selection_json(&self.loaded, state_json).map_err(to_js_err)?;
         serde_json::to_string(&selection).map_err(to_js_err)
+    }
+
+    /// PowerId of the seat that must sign the next `playAction`.
+    #[wasm_bindgen]
+    pub fn acting_power(&self, state_json: &str) -> Result<u16, JsValue> {
+        acting_power_json(&self.loaded, state_json).map_err(to_js_err)
+    }
+
+    /// Canonical signing message bytes for a phase action (for Ed25519).
+    ///
+    /// Returns a `Uint8Array`-compatible `Vec<u8>` via wasm-bindgen.
+    #[wasm_bindgen]
+    pub fn action_signing_message(&self, game_id: &str, history_len: u64, action_json: &str) -> Result<Vec<u8>, JsValue> {
+        let _ = self;
+        action_signing_message_json(game_id, history_len, action_json).map_err(to_js_err)
     }
 }

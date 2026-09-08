@@ -9,11 +9,13 @@ import {
 } from './generated/sdk.gen'
 import type {
   ApiErrorBody,
+  CreateGameRequest,
   GameResponse,
   GameState,
   GameStateDumpResponse,
   GameSummary,
   PhaseAction,
+  SignedPhaseAction,
 } from './types'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
@@ -72,8 +74,8 @@ export async function listGames(): Promise<GameSummary[]> {
   return unwrap(await listGamesSdk())
 }
 
-export async function createGame(): Promise<GameResponse> {
-  return unwrapGame(await createGameSdk())
+export async function createGame(body: CreateGameRequest): Promise<GameResponse> {
+  return unwrapGame(await createGameSdk({ body }))
 }
 
 export async function getGame(id: string): Promise<GameResponse> {
@@ -86,14 +88,28 @@ export async function deleteGame(id: string): Promise<void> {
 
 export async function playAction(
   id: string,
-  action: PhaseAction,
+  body: SignedPhaseAction,
 ): Promise<GameResponse> {
   return unwrapGame(
     await playActionSdk({
       path: { id },
-      body: action,
+      body,
     }),
   )
+}
+
+/** Convenience: sign and submit a phase action using the given private key. */
+export async function playSignedAction(
+  id: string,
+  historyLen: number,
+  action: PhaseAction,
+  signature: string,
+): Promise<GameResponse> {
+  return playAction(id, {
+    action,
+    history_len: historyLen,
+    signature,
+  })
 }
 
 export async function dumpGameState(state: GameState): Promise<GameStateDumpResponse> {

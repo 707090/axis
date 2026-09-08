@@ -17,3 +17,10 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 async-trait = "0.1"
 serde_json = "1.0.151"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+base64 = "0.22"
+rand = "0.8"
+
+[dev-dependencies]
+axis-engine = { path = "../engine", features = ["http", "test-support"] }
+

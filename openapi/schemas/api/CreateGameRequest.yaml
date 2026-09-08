@@ -1,0 +1,11 @@
+type: object
+required: [seat_keys]
+properties:
+  seat_keys:
+    type: array
+    description: >
+      Ed25519 public keys (unpadded base64, 32 raw bytes each), one per catalog
+      power in catalog index order. Length must equal the loaded ruleset power count.
+    items:
+      type: string
+      minLength: 1

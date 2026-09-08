@@ -35,10 +35,12 @@ pub struct ActiveBattle<'a> {
     pub defender_hits: CombatHits,
     /// Units temporarily removed from the territory while submerged.
     pub submerged: UnitStacks<'a>,
+    /// Sole defending seat for defender-controlled phases of this battle.
+    pub defender_actor: PowerDef<'a>,
 }
 
 impl<'a> ActiveBattle<'a> {
-    pub fn new(territory: TerritoryDef<'a>, kind: crate::action::BattleKind) -> Self {
+    pub fn new(territory: TerritoryDef<'a>, kind: crate::action::BattleKind, defender_actor: PowerDef<'a>) -> Self {
         Self {
             territory,
             kind,
@@ -46,8 +48,38 @@ impl<'a> ActiveBattle<'a> {
             attacker_hits: CombatHits::default(),
             defender_hits: CombatHits::default(),
             submerged: UnitStacks::new(),
+            defender_actor,
         }
     }
+}
+
+/// Pick the sole defending seat for a newly opened battle.
+///
+/// - [`BattleKind::StrategicBombing`]: the current territory controller (owner).
+/// - Other kinds: lowest [`PowerId`](super::catalog::PowerId) among powers with defending stacks present.
+pub fn choose_defender_actor<'a>(
+    kind: crate::action::BattleKind,
+    territory_owner: Option<PowerDef<'a>>,
+    stacks: &[UnitStack<'a>],
+    attacker: PowerDef<'a>,
+) -> Result<PowerDef<'a>, CombatError> {
+    if kind == crate::action::BattleKind::StrategicBombing {
+        return territory_owner.ok_or(CombatError::NoDefenderActor);
+    }
+    choose_defender_actor_from_stacks(stacks, attacker)
+}
+
+/// Among powers with defending stacks present, pick the lowest [`PowerId`](super::catalog::PowerId).
+pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>) -> Result<PowerDef<'a>, CombatError> {
+    let mut best: Option<PowerDef<'a>> = None;
+    for stack in BattleSide::Defender.stacks_for_side(stacks, attacker) {
+        match best {
+            None => best = Some(stack.power),
+            Some(current) if stack.power.id < current.id => best = Some(stack.power),
+            Some(_) => {}
+        }
+    }
+    best.ok_or(CombatError::NoDefenderActor)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -542,5 +574,54 @@ mod tests {
         let casualties = vec![UnitStack::new(red, fighter, 1)];
 
         validate_attacker(&stacks, red, &hits, &casualties).unwrap();
+    }
+
+    #[test]
+    fn choose_defender_actor_picks_lowest_power_id_among_defenders() {
+        let loaded = sea_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, destroyer, 2)];
+        let actor = choose_defender_actor(crate::action::BattleKind::Regular, None, &stacks, red).unwrap();
+        assert_eq!(actor.id, blue.id);
+    }
+
+    #[test]
+    fn choose_defender_actor_errors_when_no_defenders() {
+        let loaded = sea_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        let stacks = vec![UnitStack::new(red, destroyer, 1)];
+        assert_eq!(
+            choose_defender_actor(crate::action::BattleKind::Regular, None, &stacks, red).unwrap_err(),
+            CombatError::NoDefenderActor
+        );
+    }
+
+    #[test]
+    fn strategic_bombing_defender_actor_is_territory_owner() {
+        let loaded = sea_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        // Stacks include only the attacker — SBR still uses the owner, not stack presence.
+        let stacks = vec![UnitStack::new(red, destroyer, 1)];
+        let actor = choose_defender_actor(crate::action::BattleKind::StrategicBombing, Some(blue), &stacks, red).unwrap();
+        assert_eq!(actor.id, blue.id);
+    }
+
+    #[test]
+    fn strategic_bombing_defender_actor_errors_without_owner() {
+        let loaded = sea_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        assert_eq!(
+            choose_defender_actor(crate::action::BattleKind::StrategicBombing, None, &[], red).unwrap_err(),
+            CombatError::NoDefenderActor
+        );
     }
 }

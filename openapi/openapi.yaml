@@ -29,6 +29,12 @@ paths:
       tags: [Games]
       operationId: createGame
       summary: Create a new game session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/api/CreateGameRequest.yaml'
       responses:
         '200':
           description: Created game
@@ -36,6 +42,8 @@ paths:
             application/json:
               schema:
                 $ref: './schemas/api/GameResponse.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
   /games/{id}:
     parameters:
       - $ref: '#/components/parameters/GameId'
@@ -68,12 +76,17 @@ paths:
       tags: [Games]
       operationId: playAction
       summary: Apply a phase action to a game
+      description: >
+        Requires an Ed25519 signature from the seat entitled to act
+        (`current_power`, or `active_battle.defender_actor` in defender combat phases).
+        The signing message is `axis-action-v1` NUL `game_id` NUL `history_len` NUL
+        followed by the canonical JSON encoding of `action` (serde_json field order).
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: './schemas/domain/PhaseAction.yaml'
+              $ref: './schemas/api/SignedPhaseAction.yaml'
       responses:
         '200':
           description: Updated game
@@ -83,6 +96,12 @@ paths:
                 $ref: './schemas/api/GameResponse.yaml'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Missing or invalid seat signature
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/api/ErrorBody.yaml'
         '404':
           $ref: '#/components/responses/NotFound'
   /debug/game-states:

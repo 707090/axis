@@ -113,6 +113,7 @@ fn active_battle_to_openapi(catalogs: &Catalogs, battle: &ActiveBattle<'_>) -> o
         attacker_hits: combat_hits_to_openapi(&battle.attacker_hits),
         defender_hits: combat_hits_to_openapi(&battle.defender_hits),
         submerged: Box::new(borrowed_unit_stacks_to_openapi(catalogs, &battle.submerged)),
+        defender_actor: battle.defender_actor.id.get(),
     }
 }
 
@@ -254,6 +255,7 @@ fn combat_hits_from_openapi(hits: &openapi_gen::CombatHits) -> Result<CombatHits
 
 fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::ActiveBattle) -> Result<ActiveBattle<'a>, ConvertError> {
     let territory = catalogs.territory(TerritoryId::new(battle.territory)).map_err(ConvertError::from_validate)?;
+    let defender_actor = catalogs.power(PowerId::new(battle.defender_actor)).map_err(ConvertError::from_validate)?;
     Ok(ActiveBattle {
         territory,
         kind: battle_kind_from_openapi(battle.kind.clone()),
@@ -261,6 +263,7 @@ fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::
         attacker_hits: combat_hits_from_openapi(&battle.attacker_hits)?,
         defender_hits: combat_hits_from_openapi(&battle.defender_hits)?,
         submerged: catalogs.resolve_stacks(battle.submerged.as_ref()).map_err(ConvertError::from_validate)?,
+        defender_actor,
     })
 }
 

@@ -161,3 +161,15 @@ pub fn casualty_selection_json(loaded: &LoadedRuleset, state_json: &str) -> Resu
         eligible: Box::new(eligible),
     })
 }
+
+/// PowerId of the seat entitled to submit the next action.
+pub fn acting_power_json(loaded: &LoadedRuleset, state_json: &str) -> Result<u16, QueryError> {
+    let live = decode_live_state(loaded, state_json)?;
+    Ok(live.acting_power().id.get())
+}
+
+/// Canonical bytes to Ed25519-sign for `playAction`.
+pub fn action_signing_message_json(game_id: &str, history_len: u64, action_json: &str) -> Result<Vec<u8>, QueryError> {
+    let action: openapi_gen::PhaseAction = serde_json::from_str(action_json)?;
+    Ok(crate::domain::api::action_signing::action_signing_message(game_id, history_len, &action)?)
+}

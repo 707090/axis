@@ -18,7 +18,9 @@ type MobilizationPanelProps = {
   readonly pendingUnits: readonly UnitStack[]
   readonly pendingStructuresCount: number
   busy: boolean
-  onMobilize: (action: PhaseAction) => Promise<void>
+  /** False when the UI perspective is not the seat entitled to act. */
+  canAct: boolean
+  onMobilize: (action: PhaseAction) => void | Promise<void>
 }
 
 function emptyPlacementCounts(
@@ -40,6 +42,7 @@ export function MobilizationPanel({
   pendingUnits,
   pendingStructuresCount,
   busy,
+  canAct,
   onMobilize,
 }: MobilizationPanelProps) {
   const [counts, setCounts] = useState<Record<string, number>>(() =>
@@ -51,6 +54,7 @@ export function MobilizationPanel({
 
   const isComplete = mobilizationIsComplete(pendingUnits, counts)
   const canSubmit =
+    canAct &&
     pendingStructuresCount === 0 &&
     (pendingTotal === 0 || isComplete) &&
     assignedTotal === pendingTotal
@@ -71,7 +75,9 @@ export function MobilizationPanel({
         <span className="mobilization-power muted">{powerName(currentPower)}</span>
       </div>
 
-      {territories.length === 0 ? (
+      {!canAct ? (
+        <p className="muted">It&apos;s not your turn.</p>
+      ) : territories.length === 0 ? (
         <p className="muted">No industrial complexes are available to mobilize from.</p>
       ) : pendingTotal === 0 && pendingStructuresCount === 0 ? (
         <p className="muted">No units or structures to place.</p>
@@ -153,17 +159,17 @@ export function MobilizationPanel({
               </div>
             </dl>
           ) : null}
+
+          <button
+            type="button"
+            className="mobilization-confirm"
+            disabled={busy || !canSubmit}
+            onClick={() => void onConfirm()}
+          >
+            Confirm mobilization
+          </button>
         </>
       )}
-
-      <button
-        type="button"
-        className="mobilization-confirm"
-        disabled={busy || !canSubmit}
-        onClick={() => void onConfirm()}
-      >
-        Confirm mobilization
-      </button>
     </section>
   )
 }

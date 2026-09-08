@@ -1,7 +1,7 @@
 use crate::action::BattleKind;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::TerritoryDef;
-use crate::domain::combat::ActiveBattle;
+use crate::domain::combat::{ActiveBattle, choose_defender_actor};
 use crate::domain::state::GameState;
 
 use crate::action::air_carrier;
@@ -24,14 +24,20 @@ pub fn validate(state: &GameState<'_>, board: &BoardTopology, territory: Territo
 pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, territory: TerritoryDef<'a>, kind: BattleKind) -> Result<(), CombatError> {
     validate(state, board, territory, kind)?;
     air_carrier::launch_defender_aircraft_from_carriers(state, territory.id);
-    state.active_battle = Some(ActiveBattle::new(territory, kind));
+    let stacks = if kind == BattleKind::StrategicBombing {
+        state.stacks_in_airspace(territory.id)
+    } else {
+        state.stacks_in(territory.id)
+    };
+    let defender_actor = choose_defender_actor(kind, state.owner(territory.id), stacks, state.current_power())?;
+    state.active_battle = Some(ActiveBattle::new(territory, kind, defender_actor));
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use crate::action::{BattleKind, NextPhaseError, TurnPhase};
-    use crate::domain::catalog::TerritoryId;
+    use crate::domain::catalog::{PowerId, TerritoryId};
     use crate::domain::combat::ActiveBattle;
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
@@ -58,7 +64,12 @@ mod tests {
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatAttackerDecision;
-        state.active_battle = Some(ActiveBattle::new(catalogs.territory_at(TerritoryId::new(HOME_A)), BattleKind::Regular));
+        let defender = catalogs.power_at(PowerId::new(BLUE));
+        state.active_battle = Some(ActiveBattle::new(
+            catalogs.territory_at(TerritoryId::new(HOME_A)),
+            BattleKind::Regular,
+            defender,
+        ));
 
         let err = state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A))).unwrap_err();
         assert_eq!(

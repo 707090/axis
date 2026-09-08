@@ -19,6 +19,8 @@ type MovementPanelProps = {
   selectedStack: SelectedStack | null
   queue: Record<QueueKey, QueuedMove>
   busy: boolean
+  /** False when the UI perspective is not the seat entitled to act. */
+  canAct: boolean
   onSelectStack: (stack: SelectedStack | null) => void
   onSetDestination: (
     origin: TerritoryId,
@@ -28,7 +30,7 @@ type MovementPanelProps = {
   ) => void
   onRemoveQueuedMove: (key: QueueKey) => void
   onClearQueue: () => void
-  onMove: (action: PhaseAction) => Promise<void>
+  onMove: (action: PhaseAction) => void | Promise<void>
 }
 
 export function MovementPanel({
@@ -37,6 +39,7 @@ export function MovementPanel({
   selectedStack,
   queue,
   busy,
+  canAct,
   onSelectStack,
   onSetDestination,
   onRemoveQueuedMove,
@@ -64,7 +67,7 @@ export function MovementPanel({
           .filter(({ stack }) => stack.power === currentPower)
 
   async function onSubmit() {
-    if (!inMovePhase) return
+    if (!canAct || !inMovePhase) return
     await onMove(buildMoveAction(phase, queuedMoves))
     onClearQueue()
   }
@@ -78,7 +81,9 @@ export function MovementPanel({
         ) : null}
       </div>
 
-      {!inMovePhase ? (
+      {!canAct ? (
+        <p className="muted">It&apos;s not your turn.</p>
+      ) : !inMovePhase ? (
         <p className="muted">Available during Combat Move and Noncombat Move.</p>
       ) : (
         <>

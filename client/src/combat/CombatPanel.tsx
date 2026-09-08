@@ -8,7 +8,9 @@ type CombatPanelProps = {
   state: GameState
   selectedTerritoryId: TerritoryId | null
   busy: boolean
-  onResolveCombat: (action: PhaseAction) => Promise<void>
+  /** False when the UI perspective is not the seat entitled to act. */
+  canAct: boolean
+  onResolveCombat: (action: PhaseAction) => void | Promise<void>
 }
 
 function battleKindLabel(kind: BattleKind): string {
@@ -46,6 +48,7 @@ export function CombatPanel({
   state,
   selectedTerritoryId,
   busy,
+  canAct,
   onResolveCombat,
 }: CombatPanelProps) {
   const inCombatSelect = state.phase === 'CombatSelectBattle'
@@ -67,7 +70,7 @@ export function CombatPanel({
   }
 
   async function beginBattle(battle: PendingBattle) {
-    if (!isResolvable(resolvable, battle)) return
+    if (!canAct || !isResolvable(resolvable, battle)) return
     await onResolveCombat(resolveCombatAction(battle))
   }
 
@@ -78,7 +81,9 @@ export function CombatPanel({
         <p className="combat-phase muted">Select battle</p>
       </div>
 
-      {pending.length === 0 ? (
+      {!canAct ? (
+        <p className="muted">It&apos;s not your turn.</p>
+      ) : pending.length === 0 ? (
         <p className="muted">No pending battles.</p>
       ) : (
         <>

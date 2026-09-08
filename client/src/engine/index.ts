@@ -5,6 +5,7 @@ import type {
   GameState,
   MobilizationSite,
   PendingBattle,
+  PhaseAction,
   PowerId,
   TerritoryId,
 } from '../api/types'
@@ -18,6 +19,8 @@ type WasmQueriesCtor = new (rulesetJson: string) => {
   is_territory_friendly(stateJson: string, territory: number, power: number): boolean
   is_territory_attackable(stateJson: string, territory: number, power: number): boolean
   casualty_selection(stateJson: string): string
+  acting_power(stateJson: string): number
+  action_signing_message(gameId: string, historyLen: bigint, actionJson: string): Uint8Array
 }
 
 type WasmModule = {
@@ -111,4 +114,22 @@ export function isTerritoryAttackable(
  */
 export function casualtySelection(state: GameState): CasualtySelection {
   return JSON.parse(requireQueries().casualty_selection(JSON.stringify(state))) as CasualtySelection
+}
+
+/** Engine `GameState::acting_power` for the given wire state. */
+export function actingPower(state: GameState): PowerId {
+  return requireQueries().acting_power(JSON.stringify(state)) as PowerId
+}
+
+/** Canonical Ed25519 signing message bytes for `playAction`. */
+export function actionSigningMessage(
+  gameId: string,
+  historyLen: number,
+  action: PhaseAction,
+): Uint8Array {
+  return requireQueries().action_signing_message(
+    gameId,
+    BigInt(historyLen),
+    JSON.stringify(action),
+  )
 }

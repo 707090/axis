@@ -17,14 +17,16 @@ import './CasualtyPanel.css'
 type CasualtyPanelProps = {
   state: GameState
   busy: boolean
-  onSubmit: (action: PhaseAction) => Promise<void>
+  /** False when the UI perspective is not the seat entitled to act. */
+  canAct: boolean
+  onSubmit: (action: PhaseAction) => void | Promise<void>
 }
 
 function emptyCounts(keys: string[]): Record<string, number> {
   return Object.fromEntries(keys.map((key) => [key, 0]))
 }
 
-export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
+export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelProps) {
   const selection = requiredCasualtySelection(state)
   const battleTerritoryId = state.active_battle?.territory
 
@@ -89,11 +91,8 @@ export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
   })
 
   async function onConfirm() {
-    if (!canSubmit) return
-    const action = buildCasualtyAction(
-      state.phase,
-      buildCasualtyStacks(eligible, counts),
-    )
+    if (!canAct || !canSubmit) return
+    const action = buildCasualtyAction(state.phase, buildCasualtyStacks(eligible, counts))
     if (!action) return
     await onSubmit(action)
   }
@@ -105,71 +104,77 @@ export function CasualtyPanel({ state, busy, onSubmit }: CasualtyPanelProps) {
         <span className="casualty-phase muted">{casualtyPhaseLabel(state.phase)}</span>
       </div>
 
-      <p className="casualty-context">
-        {assignTotal === 0 && hitTotal > 0 ? (
-          <>
-            No eligible {sideLabel} units remain in <strong>{battleTerritory}</strong> to take{' '}
-            {hitTotal === 1 ? 'the hit' : `${hitTotal} hits`}; excess hits are wasted.
-          </>
-        ) : overkill ? (
-          <>
-            Assign all <strong>{assignTotal}</strong> remaining {sideLabel}{' '}
-            {assignTotal === 1 ? 'unit' : 'units'} in <strong>{battleTerritory}</strong> (
-            {wastedHits} excess {wastedHits === 1 ? 'hit' : 'hits'} wasted).
-          </>
-        ) : (
-          <>
-            Assign <strong>{assignTotal}</strong> {assignTotal === 1 ? 'hit' : 'hits'} to{' '}
-            {sideLabel} units in <strong>{battleTerritory}</strong>.
-          </>
-        )}
-      </p>
-
-      {assignTotal === 0 ? (
-        <p className="muted">
-          {hitTotal === 0 ? 'No casualties to assign.' : 'Nothing left to remove.'}
-        </p>
+      {!canAct ? (
+        <p className="muted">It&apos;s not your turn.</p>
       ) : (
-        <UnitCountStepperList
-          key={eligibleKeys}
-          items={items}
-          busy={busy || mustTakeAll}
-          onChange={(updatedCounts) => setCounts(updatedCounts)}
-        />
+        <>
+          <p className="casualty-context">
+            {assignTotal === 0 && hitTotal > 0 ? (
+              <>
+                No eligible {sideLabel} units remain in <strong>{battleTerritory}</strong> to take{' '}
+                {hitTotal === 1 ? 'the hit' : `${hitTotal} hits`}; excess hits are wasted.
+              </>
+            ) : overkill ? (
+              <>
+                Assign all <strong>{assignTotal}</strong> remaining {sideLabel}{' '}
+                {assignTotal === 1 ? 'unit' : 'units'} in <strong>{battleTerritory}</strong> (
+                {wastedHits} excess {wastedHits === 1 ? 'hit' : 'hits'} wasted).
+              </>
+            ) : (
+              <>
+                Assign <strong>{assignTotal}</strong> {assignTotal === 1 ? 'hit' : 'hits'} to{' '}
+                {sideLabel} units in <strong>{battleTerritory}</strong>.
+              </>
+            )}
+          </p>
+
+          {assignTotal === 0 ? (
+            <p className="muted">
+              {hitTotal === 0 ? 'No casualties to assign.' : 'Nothing left to remove.'}
+            </p>
+          ) : (
+            <UnitCountStepperList
+              key={eligibleKeys}
+              items={items}
+              busy={busy || mustTakeAll}
+              onChange={(updatedCounts) => setCounts(updatedCounts)}
+            />
+          )}
+
+          <dl className="casualty-summary detail">
+            <div>
+              <dt>Assigned</dt>
+              <dd>
+                {selectedTotal} / {assignTotal}
+              </dd>
+            </div>
+            {hitTotal > 0 ? (
+              <div>
+                <dt>Hits</dt>
+                <dd>
+                  {hitTotal}
+                  {wastedHits > 0 ? ` (${wastedHits} wasted)` : ''}
+                </dd>
+              </div>
+            ) : null}
+            {assignTotal > 0 && !mustTakeAll ? (
+              <div>
+                <dt>Remaining</dt>
+                <dd>{remaining}</dd>
+              </div>
+            ) : null}
+          </dl>
+
+          <button
+            type="button"
+            className="casualty-confirm"
+            disabled={busy || !canSubmit}
+            onClick={() => void onConfirm()}
+          >
+            {assignTotal === 0 ? 'Continue' : 'Confirm casualties'}
+          </button>
+        </>
       )}
-
-      <dl className="casualty-summary detail">
-        <div>
-          <dt>Assigned</dt>
-          <dd>
-            {selectedTotal} / {assignTotal}
-          </dd>
-        </div>
-        {hitTotal > 0 ? (
-          <div>
-            <dt>Hits</dt>
-            <dd>
-              {hitTotal}
-              {wastedHits > 0 ? ` (${wastedHits} wasted)` : ''}
-            </dd>
-          </div>
-        ) : null}
-        {assignTotal > 0 && !mustTakeAll ? (
-          <div>
-            <dt>Remaining</dt>
-            <dd>{remaining}</dd>
-          </div>
-        ) : null}
-      </dl>
-
-      <button
-        type="button"
-        className="casualty-confirm"
-        disabled={busy || !canSubmit}
-        onClick={() => void onConfirm()}
-      >
-        {assignTotal === 0 ? 'Continue' : 'Confirm casualties'}
-      </button>
     </section>
   )
 }

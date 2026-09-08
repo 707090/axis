@@ -9,6 +9,8 @@ pub enum CombatError {
     /// A transport was chosen as a casualty while other warships could still absorb hits.
     TransportBeforeWarship,
     NoActiveBattle,
+    /// No defending power present when starting or authorizing a battle.
+    NoDefenderActor,
     InvalidSubmerge,
     InvalidRetreat(TerritoryId),
     NotContested(TerritoryId),
@@ -30,6 +32,7 @@ impl CombatError {
             Self::BadCasualties => "invalid casualty selection".to_string(),
             Self::TransportBeforeWarship => "transports must be taken as casualties after all other warships".to_string(),
             Self::NoActiveBattle => "no active battle".to_string(),
+            Self::NoDefenderActor => "no defending power present for battle".to_string(),
             Self::InvalidSubmerge => "invalid submerge selection".to_string(),
             Self::InvalidRetreat(territory) => {
                 format!("invalid retreat destination `{}`", territory_name(catalogs, *territory))
@@ -58,6 +61,7 @@ impl fmt::Display for CombatError {
             Self::BadCasualties => write!(f, "invalid casualty selection"),
             Self::TransportBeforeWarship => write!(f, "transports must be taken as casualties after all other warships"),
             Self::NoActiveBattle => write!(f, "no active battle"),
+            Self::NoDefenderActor => write!(f, "no defending power present for battle"),
             Self::InvalidSubmerge => write!(f, "invalid submerge selection"),
             Self::InvalidRetreat(territory) => write!(f, "invalid retreat destination `{territory}`"),
             Self::NotContested(territory) => write!(f, "territory `{territory}` is not a pending battle"),

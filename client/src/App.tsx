@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   ApiError,
   createGame,
@@ -8,17 +8,18 @@ import {
   listGames,
   playAction,
 } from './api/games'
-import type { GameResponse, GameSummary, PhaseAction, TerritoryId } from './api/types'
-import { Board, BoardTerritoryDetail } from './board/Board'
-import { unitName } from './board/catalog'
-import { PurchasePanel } from './purchase/PurchasePanel'
-import { MovementPanel } from './movement/MovementPanel'
-import { useMoveQueue } from './movement/moveQueue'
-import { MobilizationPanel } from './mobilization/MobilizationPanel'
-import { fetchMobilizationData } from './mobilization/mobilization'
-import { CombatPanel } from './combat/CombatPanel'
-import { CasualtyPanel } from './combat/CasualtyPanel'
+import type { GameResponse, GameSummary, PhaseAction, PowerId } from './api/types'
+import { powerName, ruleset, unitName } from './board/catalog'
 import { BoardEditor } from './editor/BoardEditor'
+import { PlayerGameView } from './game/PlayerGameView'
+import {
+  actingSeatPower,
+  generateSeatKeypairs,
+  loadSeatKeys,
+  removeSeatKeys,
+  signPhaseAction,
+  storeSeatKeys,
+} from './auth/seatKeys'
 import './App.css'
 
 function App() {
@@ -29,13 +30,9 @@ function App() {
   const [error, setError] = useState<string | null>(null)
   const [dumpNotice, setDumpNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
-  const moveQueue = useMoveQueue(game?.state ?? null)
+  const [perspectivePower, setPerspectivePower] = useState<PowerId>(0)
 
-  const queuedKeySet = useMemo(
-    () => new Set(Object.keys(moveQueue.queue) as `${number}:${number}`[]),
-    [moveQueue.queue],
-  )
+  const powerCount = ruleset.catalogs.powers.length
 
   const refreshList = useCallback(async () => {
     const next = await listGames()
@@ -46,13 +43,12 @@ function App() {
     const next = await getGame(id)
     setGame(next)
     setSelectedId(id)
+    setPerspectivePower(next.state.current_power)
   }, [])
 
   useEffect(() => {
-    setSelectedTerritoryId(null)
-    moveQueue.setSelectedStack(null)
     setDumpNotice(null)
-  }, [selectedId, moveQueue.setSelectedStack])
+  }, [selectedId])
 
   useEffect(() => {
     void (async () => {
@@ -86,9 +82,15 @@ function App() {
 
   async function onCreate() {
     await withBusy(async () => {
-      const created = await createGame()
+      const seats = await generateSeatKeypairs(powerCount)
+      const created = await createGame({
+        seat_keys: seats.map((s) => s.publicKey),
+      })
+      storeSeatKeys(created.id, seats)
       setGame(created)
       setSelectedId(created.id)
+      setPerspectivePower(created.state.current_power)
+      setViewMode('game')
       await refreshList()
     })
   }
@@ -96,12 +98,14 @@ function App() {
   async function onSelect(id: string) {
     await withBusy(async () => {
       await loadGame(id)
+      setViewMode('game')
     })
   }
 
   async function onDelete(id: string) {
     await withBusy(async () => {
       await deleteGame(id)
+      removeSeatKeys(id)
       if (selectedId === id) {
         setSelectedId(null)
         setGame(null)
@@ -127,44 +131,38 @@ function App() {
   }
 
   async function onAction(action: PhaseAction) {
-    if (!selectedId) return
+    if (!selectedId || !game) return
     await withBusy(async () => {
-      const next = await playAction(selectedId, action)
+      const seats = loadSeatKeys(selectedId)
+      if (!seats) {
+        throw new Error(
+          'No seat keys in this browser for this game (create the game here, or restore keys).',
+        )
+      }
+      const acting = actingSeatPower(game.state)
+      const seat = seats[acting]
+      if (!seat) {
+        throw new Error(`Missing seat key for acting power ${acting}`)
+      }
+      const signature = await signPhaseAction(
+        selectedId,
+        game.history_len,
+        action,
+        seat.privateKey,
+      )
+      const next = await playAction(selectedId, {
+        action,
+        history_len: game.history_len,
+        signature,
+      })
       setGame(next)
       await refreshList()
     })
   }
 
-  const mobilizationData =
-    game && game.state.phase === 'Mobilization'
-      ? fetchMobilizationData(game.state)
-      : null
-
   return (
     <div className="app">
-      <main className="app-canvas">
-        {viewMode === 'editor' ? (
-          <BoardEditor />
-        ) : game ? (
-          <Board
-            state={game.state}
-            selectedId={selectedTerritoryId}
-            selectedStack={moveQueue.selectedStack}
-            queuedKeys={queuedKeySet}
-            onSelectTerritory={setSelectedTerritoryId}
-            onSelectStack={moveQueue.selectStack}
-            onQueueMoveTo={(destination) => {
-              moveQueue.queueToDestination(destination)
-            }}
-          />
-        ) : (
-          <div className="app-canvas-empty">
-            <p className="muted">Select or create a game to view the board.</p>
-          </div>
-        )}
-      </main>
-
-      <aside className="app-sidebar">
+      <aside className="app-admin">
         <header className="header">
           <div className="header-top">
             <h1>Axis</h1>
@@ -173,7 +171,7 @@ function App() {
               className="view-toggle-btn"
               onClick={() => setViewMode((v) => (v === 'game' ? 'editor' : 'game'))}
             >
-              {viewMode === 'editor' ? '🎮 Game View' : '✏️ Board Editor'}
+              {viewMode === 'editor' ? 'Game View' : 'Board Editor'}
             </button>
           </div>
           <p>Minimal client for <code>axis-server</code></p>
@@ -218,7 +216,7 @@ function App() {
 
         <section className="panel">
           <div className="panel-header">
-            <h2>Game detail</h2>
+            <h2>Session</h2>
             <button type="button" disabled={busy || !selectedId} onClick={() => void onRefresh()}>
               Refresh
             </button>
@@ -227,110 +225,71 @@ function App() {
             <p className="muted">Select or create a game.</p>
           ) : (
             <>
-            <dl className="detail">
-              <div>
-                <dt>ID</dt>
-                <dd>
-                  <code>{game.id}</code>
-                </dd>
-              </div>
-              <div>
-                <dt>Phase</dt>
-                <dd>{game.state.phase}</dd>
-              </div>
-              <div>
-                <dt>Current power</dt>
-                <dd>{game.state.current_power}</dd>
-              </div>
-              <div>
-                <dt>IPC</dt>
-                <dd>{game.state.ipc.join(', ')}</dd>
-              </div>
-              <div>
-                <dt>Pending purchases</dt>
-                <dd>
-                  {game.state.pending_purchases.units.length === 0
-                    ? '—'
-                    : game.state.pending_purchases.units
-                        .map((stack) => {
-                          return `${unitName(stack.unit)}×${stack.count}`
-                        })
-                        .join(', ')}
-                </dd>
-              </div>
-              <div>
-                <dt>History length</dt>
-                <dd>{game.history_len}</dd>
-              </div>
-            </dl>
-            <button
-              type="button"
-              className="save-state"
-              disabled={busy}
-              onClick={() => void onDumpState()}
-            >
-              Save debug state
-            </button>
-            {dumpNotice ? <p className="notice">{dumpNotice}</p> : null}
+              <dl className="detail">
+                <div>
+                  <dt>ID</dt>
+                  <dd>
+                    <code>{game.id}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt>History length</dt>
+                  <dd>{game.history_len}</dd>
+                </div>
+                <div>
+                  <dt>Local seat keys</dt>
+                  <dd>{selectedId && loadSeatKeys(selectedId) ? 'present' : 'missing'}</dd>
+                </div>
+                <div>
+                  <dt>All IPC</dt>
+                  <dd>
+                    {game.state.ipc
+                      .map((ipc, id) => `${powerName(id as PowerId)} ${ipc}`)
+                      .join(', ')}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Pending purchases</dt>
+                  <dd>
+                    {game.state.pending_purchases.units.length === 0
+                      ? '—'
+                      : game.state.pending_purchases.units
+                          .map((stack) => `${unitName(stack.unit)}×${stack.count}`)
+                          .join(', ')}
+                  </dd>
+                </div>
+              </dl>
+              <button
+                type="button"
+                className="save-state"
+                disabled={busy}
+                onClick={() => void onDumpState()}
+              >
+                Save debug state
+              </button>
+              {dumpNotice ? <p className="notice">{dumpNotice}</p> : null}
             </>
           )}
         </section>
-
-        {game ? (
-          <PurchasePanel
-            state={game.state}
-            busy={busy}
-            onPurchase={(action) => void onAction(action)}
-          />
-        ) : null}
-
-        {game ? (
-          <MovementPanel
-            state={game.state}
-            selectedTerritoryId={selectedTerritoryId}
-            selectedStack={moveQueue.selectedStack}
-            queue={moveQueue.queue}
-            busy={busy}
-            onSelectStack={(stack) => {
-              moveQueue.setSelectedStack(stack)
-              if (stack) setSelectedTerritoryId(stack.territoryId)
-            }}
-            onSetDestination={moveQueue.setDestination}
-            onRemoveQueuedMove={moveQueue.removeQueuedMove}
-            onClearQueue={moveQueue.clearQueue}
-            onMove={onAction}
-          />
-        ) : null}
-
-        {game ? (
-          <CombatPanel
-            state={game.state}
-            selectedTerritoryId={selectedTerritoryId}
-            busy={busy}
-            onResolveCombat={onAction}
-          />
-        ) : null}
-
-        {game ? (
-          <CasualtyPanel state={game.state} busy={busy} onSubmit={onAction} />
-        ) : null}
-
-        {game && mobilizationData ? (
-          <MobilizationPanel
-            key={`${game.id}:${game.history_len}`}
-            currentPower={mobilizationData.currentPower}
-            territories={mobilizationData.territories}
-            pendingUnits={mobilizationData.pendingUnits}
-            pendingStructuresCount={mobilizationData.pendingStructuresCount}
-            busy={busy}
-            onMobilize={onAction}
-          />
-        ) : null}
-
-        {game ? (
-          <BoardTerritoryDetail state={game.state} selectedId={selectedTerritoryId} />
-        ) : null}
       </aside>
+
+      <div className="app-stage">
+        {viewMode === 'editor' ? (
+          <BoardEditor />
+        ) : game ? (
+          <PlayerGameView
+            game={game}
+            perspectivePower={perspectivePower}
+            onPerspectiveChange={setPerspectivePower}
+            busy={busy}
+            onAction={onAction}
+          />
+        ) : (
+          <div className="app-canvas-empty">
+            <p className="muted">Select or create a game to open the player view.</p>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

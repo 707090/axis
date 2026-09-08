@@ -1,0 +1,176 @@
+import { useMemo, useState } from 'react'
+import type { GameResponse, PhaseAction, PowerId, TerritoryId } from '../api/types'
+import { Board, BoardTerritoryDetail } from '../board/Board'
+import { powerName, ruleset } from '../board/catalog'
+import { PurchasePanel } from '../purchase/PurchasePanel'
+import { MovementPanel } from '../movement/MovementPanel'
+import { useMoveQueue } from '../movement/moveQueue'
+import { MobilizationPanel } from '../mobilization/MobilizationPanel'
+import { fetchMobilizationData } from '../mobilization/mobilization'
+import { CombatPanel } from '../combat/CombatPanel'
+import { CasualtyPanel } from '../combat/CasualtyPanel'
+import { actingSeatPower } from '../auth/seatKeys'
+import './PlayerGameView.css'
+
+export type PlayerGameViewProps = {
+  game: GameResponse
+  /** Whose UI this is (eventually fixed per connected player). */
+  perspectivePower: PowerId
+  /**
+   * When set (hotseat), show a perspective dropdown.
+   * Omit for a fixed single-player seat UI.
+   */
+  onPerspectiveChange?: (power: PowerId) => void
+  busy: boolean
+  onAction: (action: PhaseAction) => void | Promise<void>
+}
+
+/**
+ * Full player-facing game chrome: perspective header, board, and action panels.
+ * Auth signing stays in the parent; this only gates UI on `perspectivePower === acting seat`.
+ */
+export function PlayerGameView({
+  game,
+  perspectivePower,
+  onPerspectiveChange,
+  busy,
+  onAction,
+}: PlayerGameViewProps) {
+  const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
+  const moveQueue = useMoveQueue(game.state)
+
+  const queuedKeySet = useMemo(
+    () => new Set(Object.keys(moveQueue.queue) as `${number}:${number}`[]),
+    [moveQueue.queue],
+  )
+
+  const acting = actingSeatPower(game.state)
+  const canAct = perspectivePower === acting
+  const perspectiveIpc = game.state.ipc[perspectivePower] ?? 0
+
+  const mobilizationData =
+    game.state.phase === 'Mobilization' ? fetchMobilizationData(game.state) : null
+
+  return (
+    <div className="player-game-view">
+      <div className="player-game-main">
+        <div className="perspective-bar">
+          {onPerspectiveChange ? (
+            <label className="perspective-label">
+              Perspective
+              <select
+                value={perspectivePower}
+                disabled={busy}
+                onChange={(e) => onPerspectiveChange(Number(e.target.value) as PowerId)}
+              >
+                {ruleset.catalogs.powers.map((power, id) => (
+                  <option key={id} value={id}>
+                    {power.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <span className="perspective-label">{powerName(perspectivePower)}</span>
+          )}
+          <span className="perspective-ipc">
+            Bank: {perspectiveIpc} IPC
+            {!canAct ? (
+              <span className="perspective-waiting">
+                {' '}
+                · waiting on {powerName(acting)}
+              </span>
+            ) : null}
+          </span>
+        </div>
+        <div className="perspective-board">
+          <Board
+            state={game.state}
+            selectedId={selectedTerritoryId}
+            selectedStack={moveQueue.selectedStack}
+            queuedKeys={queuedKeySet}
+            onSelectTerritory={setSelectedTerritoryId}
+            onSelectStack={moveQueue.selectStack}
+            onQueueMoveTo={(destination) => {
+              if (!canAct) return
+              moveQueue.queueToDestination(destination)
+            }}
+          />
+        </div>
+      </div>
+
+      <aside className="player-game-sidebar">
+        <section className="panel">
+          <div className="panel-header">
+            <h2>Your turn</h2>
+          </div>
+          <dl className="detail">
+            <div>
+              <dt>Phase</dt>
+              <dd>{game.state.phase}</dd>
+            </div>
+            <div>
+              <dt>Acting seat</dt>
+              <dd>{powerName(acting)}</dd>
+            </div>
+            <div>
+              <dt>You are</dt>
+              <dd>{powerName(perspectivePower)}</dd>
+            </div>
+          </dl>
+          {!canAct ? <p className="muted">It&apos;s not your turn.</p> : null}
+        </section>
+
+        <PurchasePanel
+          state={game.state}
+          busy={busy}
+          canAct={canAct}
+          onPurchase={(action) => void onAction(action)}
+        />
+
+        <MovementPanel
+          state={game.state}
+          selectedTerritoryId={selectedTerritoryId}
+          selectedStack={moveQueue.selectedStack}
+          queue={moveQueue.queue}
+          busy={busy}
+          canAct={canAct}
+          onSelectStack={(stack) => {
+            if (!canAct) return
+            moveQueue.setSelectedStack(stack)
+            if (stack) setSelectedTerritoryId(stack.territoryId)
+          }}
+          onSetDestination={moveQueue.setDestination}
+          onRemoveQueuedMove={moveQueue.removeQueuedMove}
+          onClearQueue={moveQueue.clearQueue}
+          onMove={onAction}
+        />
+
+        <CombatPanel
+          state={game.state}
+          selectedTerritoryId={selectedTerritoryId}
+          busy={busy}
+          canAct={canAct}
+          onResolveCombat={onAction}
+        />
+
+        <CasualtyPanel state={game.state} busy={busy} canAct={canAct} onSubmit={onAction} />
+
+        {mobilizationData ? (
+          <MobilizationPanel
+            key={`${game.id}:${game.history_len}`}
+            currentPower={mobilizationData.currentPower}
+            territories={mobilizationData.territories}
+            pendingUnits={mobilizationData.pendingUnits}
+            pendingStructuresCount={mobilizationData.pendingStructuresCount}
+            busy={busy}
+            canAct={canAct}
+            onMobilize={onAction}
+          />
+        ) : null}
+
+        <BoardTerritoryDetail state={game.state} selectedId={selectedTerritoryId} />
+      </aside>
+    </div>
+  )
+}

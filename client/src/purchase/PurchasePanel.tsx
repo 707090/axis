@@ -8,6 +8,8 @@ import './PurchasePanel.css'
 type PurchasePanelProps = {
   state: GameState
   busy: boolean
+  /** False when the UI perspective is not the seat entitled to act. */
+  canAct: boolean
   onPurchase: (action: PhaseAction) => void
 }
 
@@ -17,7 +19,7 @@ function emptyCounts(): number[] {
   return Array(UNIT_COUNT).fill(0)
 }
 
-export function PurchasePanel({ state, busy, onPurchase }: PurchasePanelProps) {
+export function PurchasePanel({ state, busy, canAct, onPurchase }: PurchasePanelProps) {
   const [counts, setCounts] = useState(emptyCounts)
   const inPurchasePhase = state.phase === 'Purchase'
   const currentPower = state.current_power
@@ -32,7 +34,7 @@ export function PurchasePanel({ state, busy, onPurchase }: PurchasePanelProps) {
   const remainingIpc = availableIpc - totalCost
 
   function onConfirm() {
-    if (totalCost > availableIpc) return
+    if (!canAct || totalCost > availableIpc) return
     onPurchase({
       kind: 'Purchase',
       orders: {
@@ -74,7 +76,9 @@ export function PurchasePanel({ state, busy, onPurchase }: PurchasePanelProps) {
         <span className="purchase-power muted">{powerName(currentPower)}</span>
       </div>
 
-      {!inPurchasePhase ? (
+      {!canAct ? (
+        <p className="muted">It&apos;s not your turn.</p>
+      ) : !inPurchasePhase ? (
         <p className="muted">Available during the Purchase phase.</p>
       ) : (
         <>

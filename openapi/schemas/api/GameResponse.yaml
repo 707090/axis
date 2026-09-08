@@ -1,5 +1,5 @@
 type: object
-required: [id, state, history_len]
+required: [id, state, history_len, seat_keys]
 properties:
   id:
     type: string
@@ -9,3 +9,8 @@ properties:
   history_len:
     type: integer
     format: uint64
+  seat_keys:
+    type: array
+    description: Ed25519 public keys (unpadded base64) bound to each catalog power at create.
+    items:
+      type: string

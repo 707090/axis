@@ -1,0 +1,12 @@
+type: object
+required: [action, signature, history_len]
+properties:
+  action:
+    $ref: '../domain/PhaseAction.yaml'
+  signature:
+    type: string
+    description: Unpadded base64 Ed25519 signature (64 raw bytes) over the action signing message.
+  history_len:
+    type: integer
+    format: uint64
+    description: Must equal the game's current history length (anti-replay).

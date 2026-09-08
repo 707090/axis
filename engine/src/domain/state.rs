@@ -166,6 +166,20 @@ impl<'a> GameState<'a> {
         self.current_power
     }
 
+    /// Seat entitled to submit the next phase action (for auth / client signing).
+    ///
+    /// Defender-controlled combat phases use [`ActiveBattle::defender_actor`]; all other
+    /// phases use [`Self::current_power`].
+    pub fn acting_power(&self) -> PowerDef<'a> {
+        use crate::action::TurnPhase;
+        match self.phase {
+            TurnPhase::CombatDefenderSubmerge | TurnPhase::CombatDefenderFirstStrikeCasualties | TurnPhase::CombatDefenderCasualties => {
+                self.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(self.current_power)
+            }
+            _ => self.current_power,
+        }
+    }
+
     pub fn stacks_in(&self, territory: TerritoryId) -> &[UnitStack<'a>] {
         self.stacks.get(&territory).map_or(&[], UnitStacks::as_slice)
     }
