@@ -43,6 +43,10 @@ import {
   syncMovePathLayer,
 } from './pixiMovePaths'
 import {
+  buildTerritoryLabelLayer,
+  setTerritoryLabelView,
+} from './pixiTerritoryLabels'
+import {
   bindGlowFilter,
   clearGlowPointer,
   createTerritoryGlowFilter,
@@ -217,6 +221,7 @@ type BoardRuntime = {
   app: Application
   world: Container | null
   graphics: TerritoryGraphic[]
+  labelLayer: Container | null
   tokenLayer: Container | null
   movePathLayer: Container | null
   glowFilter: Filter | null
@@ -487,6 +492,7 @@ export function Board({
       app: new Application(),
       world: null,
       graphics: [],
+      labelLayer: null,
       tokenLayer: null,
       movePathLayer: null,
       glowFilter: null,
@@ -511,6 +517,9 @@ export function Board({
         if (!this.ready || !this.world) return
         this.world.position.set(view.pan.x, view.pan.y)
         this.world.scale.set(view.zoom)
+        if (this.labelLayer) {
+          setTerritoryLabelView(this.labelLayer, view.zoom)
+        }
         if (this.tokenLayer) {
           setTokenTextResolution(this.tokenLayer, view.zoom)
         }
@@ -641,13 +650,15 @@ export function Board({
       runtime.graphics = graphics
       const glowFilter = createTerritoryGlowFilter()
       runtime.glowFilter = glowFilter
+      const labelLayer = buildTerritoryLabelLayer()
+      runtime.labelLayer = labelLayer
       const tokenLayer = buildTokenLayer()
       runtime.tokenLayer = tokenLayer
       const movePathLayer = buildMovePathLayer()
       runtime.movePathLayer = movePathLayer
 
-      // Background → territories → tokens → move trails (trails are non-interactive).
-      world.addChild(background, layer, tokenLayer, movePathLayer)
+      // Background → territories → name/IPC → tokens → move trails.
+      world.addChild(background, layer, labelLayer, tokenLayer, movePathLayer)
       runtime.app.stage.addChild(world)
 
       if (cancelled) {
