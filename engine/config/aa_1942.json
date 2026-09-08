@@ -200,17 +200,31 @@
           {
             "ability": {
               "ability": "Submersible"
-            }
+            },
+            "suppressed_by": "AntiSubmarine"
           },
           {
             "ability": {
               "ability": "FirstStrike"
-            }
+            },
+            "suppressed_by": "AntiSubmarine"
           },
           {
             "ability": {
               "ability": "Passive"
             }
+          },
+          {
+            "ability": {
+              "ability": "Immunity",
+              "from": {
+                "Include": [
+                  4,
+                  5
+                ]
+              }
+            },
+            "suppressed_by": "AntiSubmarine"
           }
         ]
       },
