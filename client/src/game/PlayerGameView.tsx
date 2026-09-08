@@ -43,6 +43,10 @@ export function PlayerGameView({
     () => new Set(Object.keys(moveQueue.queue) as `${number}:${number}`[]),
     [moveQueue.queue],
   )
+  const queuedMoves = useMemo(
+    () => Object.values(moveQueue.queue),
+    [moveQueue.queue],
+  )
 
   const acting = actingSeatPower(game.state)
   const canAct = perspectivePower === acting
@@ -89,6 +93,7 @@ export function PlayerGameView({
             selectedId={selectedTerritoryId}
             selectedStack={moveQueue.selectedStack}
             queuedKeys={queuedKeySet}
+            queuedMoves={queuedMoves}
             onSelectTerritory={setSelectedTerritoryId}
             onSelectStack={moveQueue.selectStack}
             onAdjustSelectedCount={(territoryId, stackIndex, delta) => {

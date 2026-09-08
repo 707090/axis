@@ -14,7 +14,7 @@ import {
   type Graphics,
 } from 'pixi.js'
 import type { GameState, TerritoryId, UnitStacks } from '../api/types'
-import type { QueueKey, SelectedStack } from '../movement/moveQueue'
+import type { QueuedMove, QueueKey, SelectedStack } from '../movement/moveQueue'
 import {
   controlFill,
   describeTerritory,
@@ -37,6 +37,11 @@ import {
   syncTokenLayer,
   type HoveredStack,
 } from './pixiTokens'
+import {
+  buildMovePathLayer,
+  setMovePathTextResolution,
+  syncMovePathLayer,
+} from './pixiMovePaths'
 import {
   bindGlowFilter,
   clearGlowPointer,
@@ -114,6 +119,7 @@ type BoardProps = {
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
   queuedKeys: ReadonlySet<QueueKey>
+  queuedMoves: readonly QueuedMove[]
   onSelectTerritory: (id: TerritoryId | null) => void
   onSelectStack: (stack: SelectedStack | null) => void
   onAdjustSelectedCount: (
@@ -212,17 +218,19 @@ type BoardRuntime = {
   world: Container | null
   graphics: TerritoryGraphic[]
   tokenLayer: Container | null
+  movePathLayer: Container | null
   glowFilter: Filter | null
   glowTarget: Graphics | null
   hoveredId: TerritoryId | null
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
   queuedKeys: ReadonlySet<QueueKey>
+  queuedMoves: readonly QueuedMove[]
   state: GameState | null
   ready: boolean
   /** Territory fill/hover only (safe during token pointer events). */
   paintFills: () => void
-  /** Full sync: fills + stack tokens. */
+  /** Full sync: fills + stack tokens + move trails. */
   paint: () => void
   applyGlow: () => void
   applyView: (transform: ViewTransform) => void
@@ -233,6 +241,7 @@ export function Board({
   selectedId,
   selectedStack,
   queuedKeys,
+  queuedMoves,
   onSelectTerritory,
   onSelectStack,
   onAdjustSelectedCount,
@@ -249,6 +258,7 @@ export function Board({
   const selectedRef = useRef(selectedId)
   const selectedStackRef = useRef(selectedStack)
   const queuedKeysRef = useRef(queuedKeys)
+  const queuedMovesRef = useRef(queuedMoves)
   const hoveredStackRef = useRef<HoveredStack | null>(null)
   const suppressHoverStackClearRef = useRef(false)
   onSelectTerritoryRef.current = onSelectTerritory
@@ -259,6 +269,7 @@ export function Board({
   selectedRef.current = selectedId
   selectedStackRef.current = selectedStack
   queuedKeysRef.current = queuedKeys
+  queuedMovesRef.current = queuedMoves
 
   const [, setTransform] = useState<ViewTransform>({
     zoom: 1,
@@ -477,12 +488,14 @@ export function Board({
       world: null,
       graphics: [],
       tokenLayer: null,
+      movePathLayer: null,
       glowFilter: null,
       glowTarget: null,
       hoveredId: null,
       selectedId: selectedRef.current,
       selectedStack: selectedStackRef.current,
       queuedKeys: queuedKeysRef.current,
+      queuedMoves: queuedMovesRef.current,
       state: stateRef.current,
       ready: false,
       applyGlow() {
@@ -500,6 +513,9 @@ export function Board({
         this.world.scale.set(view.zoom)
         if (this.tokenLayer) {
           setTokenTextResolution(this.tokenLayer, view.zoom)
+        }
+        if (this.movePathLayer) {
+          setMovePathTextResolution(this.movePathLayer, view.zoom)
         }
         if (this.glowFilter) {
           // Halo size tracks board units on screen so it stays usable when zoomed.
@@ -522,7 +538,7 @@ export function Board({
         this.app.render()
       },
       paint() {
-        if (!this.ready || !this.tokenLayer) return
+        if (!this.ready || !this.tokenLayer || !this.movePathLayer) return
         syncTerritoryFills(
           this.graphics,
           this.state,
@@ -565,6 +581,7 @@ export function Board({
           },
         )
         suppressHoverStackClearRef.current = false
+        syncMovePathLayer(this.movePathLayer, this.queuedMoves)
         this.app.render()
       },
     }
@@ -626,9 +643,11 @@ export function Board({
       runtime.glowFilter = glowFilter
       const tokenLayer = buildTokenLayer()
       runtime.tokenLayer = tokenLayer
+      const movePathLayer = buildMovePathLayer()
+      runtime.movePathLayer = movePathLayer
 
-      // Background under territories under tokens (chip hits win for stacks).
-      world.addChild(background, layer, tokenLayer)
+      // Background → territories → tokens → move trails (trails are non-interactive).
+      world.addChild(background, layer, tokenLayer, movePathLayer)
       runtime.app.stage.addChild(world)
 
       if (cancelled) {
@@ -684,6 +703,7 @@ export function Board({
       runtime.selectedId = selectedRef.current
       runtime.selectedStack = selectedStackRef.current
       runtime.queuedKeys = queuedKeysRef.current
+      runtime.queuedMoves = queuedMovesRef.current
       runtime.ready = true
       layout()
       runtime.paint()
@@ -710,8 +730,9 @@ export function Board({
     runtime.selectedId = selectedId
     runtime.selectedStack = selectedStack
     runtime.queuedKeys = queuedKeys
+    runtime.queuedMoves = queuedMoves
     runtime.paint()
-  }, [state, selectedId, selectedStack, queuedKeys])
+  }, [state, selectedId, selectedStack, queuedKeys, queuedMoves])
 
   return (
     <div className="board">
