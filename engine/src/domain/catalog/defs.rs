@@ -4,8 +4,10 @@ use std::hash::{Hash, Hasher};
 
 use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
 use crate::domain::api::openapi_gen::{
-    CombatStats, HitConstraint, Structure, Territory, TerritoryKind, TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitDomain,
+    CombatStats, HitConstraint, Structure, Territory, TerritoryKind, TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag,
+    UnitDomain,
 };
+use crate::domain::cargo::unit_matches_filter;
 
 #[derive(Clone, Copy, Debug)]
 pub struct AllianceDef<'a> {
@@ -103,6 +105,20 @@ impl<'a> UnitDef<'a> {
 
     pub fn has_ability(self, ability: impl Into<UnitAbility>) -> bool {
         self.wire.has_ability(ability)
+    }
+
+    pub fn ability_active(self, ability: impl Into<UnitAbility>, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool) -> bool {
+        self.wire.ability_active(ability, enemy_has_suppressor)
+    }
+
+    /// Active Immunity whose `from` filter matches `firer`.
+    pub fn active_immunity_blocks(self, firer: UnitId, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool) -> bool {
+        self.abilities.iter().any(|entry| {
+            let UnitAbilityBase::UnitAbilityImmunity(immunity) = entry.base() else {
+                return false;
+            };
+            entry.is_active(&enemy_has_suppressor) && unit_matches_filter(firer, &immunity.from)
+        })
     }
 
     pub fn cargo_profile(self) -> Option<&'a UnitAbilityCargo> {

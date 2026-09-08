@@ -162,6 +162,12 @@ impl Unit {
         let ability = ability.into();
         self.abilities.iter().any(|entry| entry.matches(&ability))
     }
+
+    /// Presence plus suppression: inactive when the opposing side holds `suppressed_by`.
+    pub fn ability_active(&self, ability: impl Into<UnitAbility>, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool) -> bool {
+        let query = ability.into();
+        self.abilities.iter().any(|entry| entry.matches(&query) && entry.is_active(&enemy_has_suppressor))
+    }
 }
 
 impl From<UnitAbilityTag> for UnitAbility {
@@ -227,6 +233,14 @@ impl UnitAbility {
         match &self.ability {
             UnitAbilityBase::UnitAbilityTagged(tagged) => Some(tagged.ability),
             _ => None,
+        }
+    }
+
+    /// True when this entry is not suppressed by an enemy-held tag.
+    pub fn is_active(&self, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool) -> bool {
+        match self.suppressed_by {
+            None => true,
+            Some(tag) => !enemy_has_suppressor(tag),
         }
     }
 

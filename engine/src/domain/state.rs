@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use super::board::BoardTopology;
 use super::catalog::{Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef};
-use super::combat::{ActiveBattle, BattleSide, eligible_submerge};
+use super::combat::{ActiveBattle, BattleSide, eligible_submerge, with_active_first_strike, without_active_first_strike};
 use super::ruleset::Ruleset;
-use super::stack::{PlacedUnitStacks, StackError, UnitMoves, UnitStack, UnitStacks, with_ability, without_ability};
+use super::stack::{PlacedUnitStacks, StackError, UnitMoves, UnitStack, UnitStacks, without_ability};
 use super::structure::{PlacedStructures, StructurePlacement};
 use super::turn_history::TurnHistory;
 use crate::action::{
@@ -456,7 +456,8 @@ impl<'a> GameState<'a> {
 
     fn execute_first_strike(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        combat::casualties::roll_and_store_hits(self, &battle_stacks, with_ability(UnitAbilityTag::FirstStrike))?;
+        let attacker = self.current_power();
+        combat::casualties::roll_and_store_hits(self, &battle_stacks, with_active_first_strike(&battle_stacks, attacker))?;
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderFirstStrikeCasualties)
@@ -486,7 +487,8 @@ impl<'a> GameState<'a> {
             return self.end_battle(board, None);
         }
         let battle_stacks = self.active_battle_stacks_owned()?;
-        combat::casualties::roll_and_store_hits(self, &battle_stacks, without_ability(UnitAbilityTag::FirstStrike))?;
+        let attacker = self.current_power();
+        combat::casualties::roll_and_store_hits(self, &battle_stacks, without_active_first_strike(&battle_stacks, attacker))?;
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderCasualties)

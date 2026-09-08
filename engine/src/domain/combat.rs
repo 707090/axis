@@ -109,12 +109,38 @@ impl BattleSide {
     }
 }
 
-/// Eligible submersible stacks for `side` (empty when the enemy has ASW).
+/// True when any stack on `side` has the given ability tag (catalog presence).
+pub fn side_has_ability_tag<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide, tag: UnitAbilityTag) -> bool {
+    side.stacks_for_side(stacks, attacker).any(|s| s.unit.has_ability(tag))
+}
+
+fn enemy_has_suppressor<'a>(stacks: &'a [UnitStack<'_>], attacker: PowerDef<'a>, holder_side: BattleSide) -> impl Fn(UnitAbilityTag) -> bool + 'a {
+    move |tag| side_has_ability_tag(stacks, attacker, holder_side.enemy(), tag)
+}
+
+/// Eligible submersible stacks for `side` when Submersible is active (not suppressed by enemy ASW).
 pub fn eligible_submerge<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide) -> UnitStacks<'a> {
-    if side.enemy().stacks_for_side(stacks, attacker).any(|s| with_ability(UnitAbilityTag::AntiSubmarine)(s)) {
-        return UnitStacks::new();
+    let enemy_has = enemy_has_suppressor(stacks, attacker, side);
+    UnitStacks::from_vec(side.stacks_for_side(stacks, attacker).filter(|s| s.unit.ability_active(UnitAbilityTag::Submersible, &enemy_has)).cloned().collect())
+}
+
+/// Stacks whose FirstStrike ability is currently active against the enemy side.
+pub fn with_active_first_strike<'a>(stacks: &'a [UnitStack<'_>], attacker: PowerDef<'a>) -> impl Fn(&UnitStack<'_>) -> bool + 'a {
+    move |stack| {
+        let holder_side = if BattleSide::Attacker.includes(stack, attacker) {
+            BattleSide::Attacker
+        } else {
+            BattleSide::Defender
+        };
+        let enemy_has = enemy_has_suppressor(stacks, attacker, holder_side);
+        stack.unit.ability_active(UnitAbilityTag::FirstStrike, &enemy_has)
     }
-    UnitStacks::from_vec(side.stacks_for_side(stacks, attacker).filter(|s| with_ability(UnitAbilityTag::Submersible)(s)).cloned().collect())
+}
+
+/// Stacks that should fire in general combat (FirstStrike absent or currently suppressed).
+pub fn without_active_first_strike<'a>(stacks: &'a [UnitStack<'_>], attacker: PowerDef<'a>) -> impl Fn(&UnitStack<'_>) -> bool + 'a {
+    let active = with_active_first_strike(stacks, attacker);
+    move |stack| !active(stack)
 }
 
 /// True when defending AAA can fire: before round-1 combat, AAA present, and attacking air present.
@@ -214,9 +240,19 @@ fn lookup_firer<'a>(stacks: &'a [UnitStack<'_>], unit_id: UnitId) -> Option<Unit
     stacks.iter().find(|s| s.unit.id == unit_id).map(|s| s.unit)
 }
 
-fn hit_applies_to(firer: Option<UnitDef<'_>>, target: UnitDef<'_>) -> bool {
-    let constraint = firer.map(|u| u.hit_constraint).unwrap_or(HitConstraint::Any);
-    constraint.can_hit(target)
+fn hit_can_apply(
+    constraint: HitConstraint,
+    firer_id: UnitId,
+    target: UnitDef<'_>,
+    stacks: &[UnitStack<'_>],
+    attacker: PowerDef<'_>,
+    target_side: BattleSide,
+) -> bool {
+    if !constraint.can_hit(target) {
+        return false;
+    }
+    let enemy_has = enemy_has_suppressor(stacks, attacker, target_side);
+    !target.active_immunity_blocks(firer_id, &enemy_has)
 }
 
 /// Eligible stacks for the current required casualty selection (empty when none required).
@@ -230,8 +266,9 @@ pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'
     let Some(stacks) = state.active_battle_stacks() else {
         return UnitStacks::new();
     };
+    let attacker = state.current_power();
     let aaa_phase = matches!(state.phase, crate::action::TurnPhase::CombatAaaCasualties);
-    let eligible = eligible_casualties(stacks, state.current_power(), required.side);
+    let eligible = eligible_casualties(stacks, attacker, required.side);
     UnitStacks::from_vec(
         eligible
             .iter()
@@ -239,7 +276,10 @@ pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'
                 if aaa_phase && stack.unit.domain != UnitDomain::Air {
                     return false;
                 }
-                required.hits.by_unit.keys().any(|&firer_id| hit_applies_to(lookup_firer(stacks, firer_id), stack.unit))
+                required.hits.by_unit.keys().any(|&firer_id| {
+                    let constraint = lookup_firer(stacks, firer_id).map(|u| u.hit_constraint).unwrap_or(HitConstraint::Any);
+                    hit_can_apply(constraint, firer_id, stack.unit, stacks, attacker, required.side)
+                })
             })
             .cloned()
             .collect(),
@@ -267,7 +307,7 @@ pub fn validate_defender_casualties<'a>(
     }
 
     let remaining: Vec<UnitDef<'_>> = eligible.iter().flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize)).collect();
-    assign_hits_allowing_overkill(hits, stacks, &slots, &remaining)
+    assign_hits_allowing_overkill(hits, stacks, attacker, BattleSide::Defender, &slots, &remaining)
 }
 
 /// Validate attacker casualties against defender hits (including AAA / first-strike).
@@ -314,7 +354,7 @@ fn validate_attacker_casualties_in_domain<'a>(
     }
 
     let remaining: Vec<UnitDef<'_>> = eligible.iter().flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize)).collect();
-    assign_hits_allowing_overkill(hits, stacks, &slots, &remaining)
+    assign_hits_allowing_overkill(hits, stacks, attacker, BattleSide::Attacker, &slots, &remaining)
 }
 
 fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
@@ -341,19 +381,21 @@ fn expand_hits_by_priority<'a>(hits: &CombatHits, stacks: &'a [UnitStack<'a>]) -
 fn assign_hits_allowing_overkill(
     hits: &CombatHits,
     stacks: &[UnitStack<'_>],
+    attacker: PowerDef<'_>,
+    target_side: BattleSide,
     slots: &[UnitDef<'_>],
     remaining_eligible: &[UnitDef<'_>],
 ) -> Result<(), CombatError> {
     let mut remaining_slots: Vec<UnitDef<'_>> = slots.to_vec();
-    let mut unassigned_hits: Vec<HitConstraint> = Vec::new();
+    let mut unassigned_hits: Vec<(UnitId, HitConstraint)> = Vec::new();
 
-    for (_firer_id, constraint) in expand_hits_by_priority(hits, stacks) {
-        let idx = remaining_slots.iter().position(|&unit| constraint.can_hit(unit));
+    for (firer_id, constraint) in expand_hits_by_priority(hits, stacks) {
+        let idx = remaining_slots.iter().position(|&unit| hit_can_apply(constraint, firer_id, unit, stacks, attacker, target_side));
         match idx {
             Some(i) => {
                 remaining_slots.swap_remove(i);
             }
-            None => unassigned_hits.push(constraint),
+            None => unassigned_hits.push((firer_id, constraint)),
         }
     }
 
@@ -361,8 +403,8 @@ fn assign_hits_allowing_overkill(
         return Err(CombatError::BadCasualties);
     }
 
-    for constraint in unassigned_hits {
-        if remaining_eligible.iter().any(|&unit| constraint.can_hit(unit)) {
+    for (firer_id, constraint) in unassigned_hits {
+        if remaining_eligible.iter().any(|&unit| hit_can_apply(constraint, firer_id, unit, stacks, attacker, target_side)) {
             return Err(CombatError::BadCasualties);
         }
     }
@@ -683,5 +725,169 @@ mod tests {
             choose_defender_actor(crate::action::BattleKind::StrategicBombing, None, &[], red).unwrap_err(),
             CombatError::NoDefenderActor
         );
+    }
+
+    const SUB: u16 = 1;
+    const FIGHTER: u16 = 2;
+    const STRIKE_BOAT: u16 = 3;
+
+    fn submarine_unit() -> Unit {
+        Unit::new(
+            "Submarine",
+            UnitDomain::Sea,
+            CombatStats::new(2, 1, 2, 6),
+            HitConstraint::Any,
+            [
+                UnitAbility::named(UnitAbilityTag::Submersible).suppressed(UnitAbilityTag::AntiSubmarine),
+                UnitAbility::named(UnitAbilityTag::FirstStrike).suppressed(UnitAbilityTag::AntiSubmarine),
+                UnitAbility::named(UnitAbilityTag::Passive),
+                UnitAbility::immunity(UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![FIGHTER] })).suppressed(UnitAbilityTag::AntiSubmarine),
+            ],
+        )
+    }
+
+    fn strike_boat_unit() -> Unit {
+        Unit::new(
+            "StrikeBoat",
+            UnitDomain::Sea,
+            CombatStats::new(2, 2, 2, 8),
+            HitConstraint::Any,
+            [UnitAbility::named(UnitAbilityTag::FirstStrike)],
+        )
+    }
+
+    fn asw_battle_loaded() -> LoadedRuleset {
+        LoadedRuleset::from_parts(
+            "asw",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![destroyer_unit(), submarine_unit(), fighter_unit(), strike_boat_unit()],
+            vec![Territory::sea("Sea Zone")],
+            vec![],
+            Vec::<(u16, u16)>::new(),
+            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("asw battle ruleset")
+    }
+
+    #[test]
+    fn eligible_submerge_without_enemy_asw() {
+        let loaded = asw_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let sub = catalogs.unit_at(UnitId::new(SUB));
+        let fighter = catalogs.unit_at(UnitId::new(FIGHTER));
+        let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, sub, 1)];
+
+        let eligible = eligible_submerge(&stacks, red, BattleSide::Defender);
+        assert_eq!(eligible.len(), 1);
+        assert_eq!(eligible.iter().next().unwrap().unit.id, UnitId::new(SUB));
+    }
+
+    #[test]
+    fn eligible_submerge_blocked_by_enemy_asw() {
+        let loaded = asw_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        let sub = catalogs.unit_at(UnitId::new(SUB));
+        let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, sub, 1)];
+
+        assert!(eligible_submerge(&stacks, red, BattleSide::Defender).is_empty());
+    }
+
+    #[test]
+    fn suppressed_first_strike_excluded_from_first_strike_filter() {
+        let loaded = asw_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        let sub = catalogs.unit_at(UnitId::new(SUB));
+        let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, sub, 1)];
+
+        assert!(!with_active_first_strike(&stacks, red)(&stacks[1]));
+        assert!(without_active_first_strike(&stacks, red)(&stacks[1]));
+    }
+
+    #[test]
+    fn active_first_strike_without_enemy_asw() {
+        let loaded = asw_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let fighter = catalogs.unit_at(UnitId::new(FIGHTER));
+        let sub = catalogs.unit_at(UnitId::new(SUB));
+        let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, sub, 1)];
+
+        assert!(with_active_first_strike(&stacks, red)(&stacks[1]));
+        assert!(!without_active_first_strike(&stacks, red)(&stacks[1]));
+    }
+
+    #[test]
+    fn ungated_first_strike_unaffected_by_enemy_asw() {
+        let loaded = asw_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        let strike = catalogs.unit_at(UnitId::new(STRIKE_BOAT));
+        let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, strike, 1)];
+
+        assert!(with_active_first_strike(&stacks, red)(&stacks[1]));
+        assert!(!without_active_first_strike(&stacks, red)(&stacks[1]));
+    }
+
+    #[test]
+    fn air_hits_blocked_by_sub_immunity_without_asw() {
+        let loaded = asw_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let fighter = catalogs.unit_at(UnitId::new(FIGHTER));
+        let sub = catalogs.unit_at(UnitId::new(SUB));
+        let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, sub, 1)];
+        let mut hits = CombatHits::default();
+        add_unit_hits(&mut hits, UnitId::new(FIGHTER), 1);
+        let casualties = vec![UnitStack::new(blue, sub, 1)];
+
+        assert_eq!(validate_defender(&stacks, red, &hits, &casualties).unwrap_err(), CombatError::BadCasualties);
+        validate_defender(&stacks, red, &hits, &[]).unwrap();
+    }
+
+    #[test]
+    fn air_hits_assign_to_sub_when_enemy_asw_present() {
+        let loaded = asw_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        let fighter = catalogs.unit_at(UnitId::new(FIGHTER));
+        let sub = catalogs.unit_at(UnitId::new(SUB));
+        let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(red, fighter, 1), UnitStack::new(blue, sub, 1)];
+        let mut hits = CombatHits::default();
+        add_unit_hits(&mut hits, UnitId::new(FIGHTER), 1);
+        let casualties = vec![UnitStack::new(blue, sub, 1)];
+
+        validate_defender(&stacks, red, &hits, &casualties).unwrap();
+    }
+
+    #[test]
+    fn surface_hits_assign_to_sub_without_asw() {
+        let loaded = asw_battle_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = catalogs.power_at(PowerId::new(RED));
+        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let strike = catalogs.unit_at(UnitId::new(STRIKE_BOAT));
+        let sub = catalogs.unit_at(UnitId::new(SUB));
+        let stacks = vec![UnitStack::new(red, strike, 1), UnitStack::new(blue, sub, 1)];
+        let mut hits = CombatHits::default();
+        add_unit_hits(&mut hits, UnitId::new(STRIKE_BOAT), 1);
+        let casualties = vec![UnitStack::new(blue, sub, 1)];
+
+        validate_defender(&stacks, red, &hits, &casualties).unwrap();
     }
 }
