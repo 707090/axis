@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use super::board::BoardTopology;
 use super::board_layer::{BoardLayer, BoardPlacements, empty_board_placements};
 use super::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef};
-use super::combat::{ActiveBattle, eligible_submerge, with_active_first_strike};
+use super::combat::{ActiveBattle, with_active_first_strike, with_active_submersible};
 use super::ruleset::Ruleset;
 use super::stack::{BattleSide, LayeredUnitStacks, PlacedUnitStacks, StackError, UnitMoves, UnitPred, UnitStack, UnitStackSlice, UnitStacks};
 use super::structure::{PlacedStructures, StructurePlacement};
@@ -521,8 +521,8 @@ impl<'a> GameState<'a> {
 
     fn determine_attacker_submersibles(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks().ok_or(CombatError::NoActiveBattle)?;
-        let eligible = eligible_submerge(battle_stacks, BattleSide::attacking(self.current_power));
-        if !eligible.is_empty() {
+        let attacker = self.current_power();
+        if battle_stacks.filter_units(BattleSide::attacking(attacker) & with_active_submersible(battle_stacks, attacker)).has_any() {
             Ok(TurnPhase::CombatAttackerSubmerge)
         } else {
             self.determine_defender_submersibles(board)
@@ -531,8 +531,8 @@ impl<'a> GameState<'a> {
 
     fn determine_defender_submersibles(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks().ok_or(CombatError::NoActiveBattle)?;
-        let eligible = eligible_submerge(battle_stacks, BattleSide::defending(self.current_power));
-        if !eligible.is_empty() {
+        let attacker = self.current_power();
+        if battle_stacks.filter_units(BattleSide::defending(attacker) & with_active_submersible(battle_stacks, attacker)).has_any() {
             Ok(TurnPhase::CombatDefenderSubmerge)
         } else {
             self.execute_first_strike(board)

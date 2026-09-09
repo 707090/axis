@@ -224,6 +224,11 @@ pub fn with_active_first_strike<'a>(stacks: &'a [UnitStack<'a>], attacker: Power
     ActiveAbilityPred::new(stacks, attacker, UnitAbilityTag::FirstStrike)
 }
 
+/// Submersible present and not suppressed by the enemy side (e.g. ASW).
+pub fn with_active_submersible<'a>(stacks: &'a [UnitStack<'a>], attacker: PowerDef<'a>) -> ActiveAbilityPred<'a> {
+    ActiveAbilityPred::new(stacks, attacker, UnitAbilityTag::Submersible)
+}
+
 impl UnitPred for ActiveAbilityPred<'_> {
     fn matches(&self, stack: &UnitStack<'_>) -> bool {
         let holder_side = if BattleSide::attacking(self.attacker).matches(stack) {

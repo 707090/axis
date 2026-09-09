@@ -1,6 +1,6 @@
 use crate::domain::catalog::PowerDef;
-use crate::domain::combat::{BattleSide, eligible_submerge};
-use crate::domain::stack::{LayeredUnitStacks, UnitStack};
+use crate::domain::combat::{BattleSide, with_active_submersible};
+use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 
 use super::CombatError;
@@ -8,7 +8,7 @@ use super::CombatError;
 /// Validates that every stack in `selection` can be taken from the eligible submerge set.
 pub fn validate(battle_stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, selection: &LayeredUnitStacks<'_>, side: BattleSide) -> Result<(), CombatError> {
     let flat = selection.flattened();
-    let mut eligible = eligible_submerge(battle_stacks, side.relative_to(current_power));
+    let mut eligible = battle_stacks.filter_units(side.relative_to(current_power) & with_active_submersible(battle_stacks, current_power)).collect_stacks();
     for stack in flat.iter() {
         eligible.take_unit(stack).map_err(|_| CombatError::InvalidSubmerge)?;
     }

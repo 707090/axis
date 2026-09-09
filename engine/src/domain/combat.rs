@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
 use super::catalog::{PowerDef, TerritoryDef, UnitDef, UnitId};
-use super::stack::{ActiveAbilityPred, UnitPred, UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
+use super::stack::{UnitPred, UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
 use crate::action::CombatError;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
 
 use crate::random::roll_hits;
 
-pub use super::stack::{BattleSide, BattleSidePred, with_active_first_strike};
+pub use super::stack::{BattleSide, BattleSidePred, with_active_first_strike, with_active_submersible};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CombatHits {
@@ -82,11 +82,6 @@ pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker:
     best.ok_or(CombatError::NoDefenderActor)
 }
 
-/// Eligible submersible stacks for `side` when Submersible is active (not suppressed by enemy ASW).
-pub fn eligible_submerge<'a>(stacks: &'a [UnitStack<'a>], side: BattleSidePred<'a>) -> UnitStacks<'a> {
-    stacks.filter_units(side & ActiveAbilityPred::new(stacks, side.attacker(), UnitAbilityTag::Submersible)).collect_stacks()
-}
-
 /// Eligible submerge selection for the current attacker/defender submerge phase (Default layer).
 ///
 /// Empty outside submerge phases or when no active battle / no eligible subs.
@@ -103,7 +98,10 @@ pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState<'
     let Some(battle_stacks) = state.active_battle_stacks() else {
         return LayeredUnitStacks::new();
     };
-    LayeredUnitStacks::from_layer(BoardLayer::Default, eligible_submerge(battle_stacks, side))
+    LayeredUnitStacks::from_layer(
+        BoardLayer::Default,
+        battle_stacks.filter_units(side & with_active_submersible(battle_stacks, side.attacker())).collect_stacks(),
+    )
 }
 
 /// True when defending AAA can fire: before round-1 combat, AAA present, and attacking air present.
@@ -853,7 +851,7 @@ mod tests {
     }
 
     #[test]
-    fn eligible_submerge_without_enemy_asw() {
+    fn active_submersible_without_enemy_asw() {
         let loaded = asw_battle_loaded();
         let catalogs = &loaded.catalogs;
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
@@ -862,13 +860,11 @@ mod tests {
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(FIGHTER)));
         let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, sub, 1)];
 
-        let eligible = eligible_submerge(&stacks, BattleSide::defending(red));
-        assert_eq!(eligible.len(), 1);
-        assert_eq!(eligible.iter().next().unwrap().unit.id, UnitId::new(SUB));
+        assert!(with_active_submersible(&stacks, red).matches(&stacks[1]));
     }
 
     #[test]
-    fn eligible_submerge_blocked_by_enemy_asw() {
+    fn active_submersible_blocked_by_enemy_asw() {
         let loaded = asw_battle_loaded();
         let catalogs = &loaded.catalogs;
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
@@ -877,7 +873,7 @@ mod tests {
         let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(SUB)));
         let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, sub, 1)];
 
-        assert!(eligible_submerge(&stacks, BattleSide::defending(red)).is_empty());
+        assert!(!with_active_submersible(&stacks, red).matches(&stacks[1]));
     }
 
     #[test]
