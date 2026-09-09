@@ -12,7 +12,8 @@ pub(crate) use movement::MAX_UNIT_MOVE_PATH_LEN;
 pub use movement::{MoveAction, UnitMove, UnitMoves};
 pub use placed::PlacedUnitStacks;
 pub use unit_predicate::{
-    AndPredicate, NotPredicate, OrPredicate, UnitFilter, UnitPred, UnitPredicate, UnitStackSlice, from_power, in_alliance_with, in_domain, with_ability,
+    AndPredicate, BattleSide, BattleSidePred, NotPredicate, OrPredicate, UnitFilter, UnitPred, UnitPredicate, UnitStackSlice, from_power, in_alliance_with,
+    in_domain, with_ability,
 };
 pub use unit_stack::{AbilityState, UnitStack};
 pub use unit_stacks::UnitStacks;

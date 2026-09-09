@@ -22,14 +22,15 @@ pub use catalog::{
     AllianceDef, AllianceId, CatalogResolved, Catalogs, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId,
 };
 pub use combat::{
-    ActiveBattle, BattleSide, CombatHits, RequiredCasualtySelection, choose_defender_actor, eligible_casualties, eligible_casualty_stacks,
-    eligible_submerge_stacks, required_casualty_selection,
+    ActiveBattle, CombatHits, RequiredCasualtySelection, choose_defender_actor, eligible_casualties, eligible_casualty_stacks, eligible_submerge_stacks,
+    required_casualty_selection,
 };
 pub use loaded::{LoadedRuleset, RulesetLoadError};
 pub use purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 pub use ruleset::{CatalogKind, Ruleset, ValidateError};
 pub use session::Session;
 pub use stack::{AbilityState, LayeredUnitStacks, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStack, UnitStacks};
+pub use stack::{BattleSide, BattleSidePred};
 pub use state::GameState;
 pub use structure::{MobilizationSite, PlacedStructures, StructurePlacement, mobilization_site, mobilization_sites};
 pub use turn_history::TurnHistory;

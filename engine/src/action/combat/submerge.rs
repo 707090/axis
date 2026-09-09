@@ -8,7 +8,7 @@ use super::CombatError;
 /// Validates that every stack in `selection` can be taken from the eligible submerge set.
 pub fn validate(battle_stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, selection: &LayeredUnitStacks<'_>, side: BattleSide) -> Result<(), CombatError> {
     let flat = selection.flattened();
-    let mut eligible = eligible_submerge(battle_stacks, current_power, side);
+    let mut eligible = eligible_submerge(battle_stacks, side.relative_to(current_power));
     for stack in flat.iter() {
         eligible.take_unit(stack).map_err(|_| CombatError::InvalidSubmerge)?;
     }

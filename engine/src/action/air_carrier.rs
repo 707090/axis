@@ -2,6 +2,7 @@ use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::cargo::{cargo_accepts_unit, cargo_has_capacity_for_unit, cargo_remaining_capacity_for_unit};
 use crate::domain::catalog::TerritoryId;
 use crate::domain::combat::BattleSide;
+use crate::domain::stack::UnitPred;
 use crate::domain::stack::{UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
@@ -80,8 +81,8 @@ pub fn launch_defender_aircraft_from_carriers(state: &mut GameState<'_>, territo
     };
     let launched = launch_from_territory_carriers(
         stacks,
-        |carrier| BattleSide::Defender.includes(carrier, attacker),
-        |aircraft| BattleSide::Defender.includes(aircraft, attacker),
+        |carrier| BattleSide::defending(attacker).matches(carrier),
+        |aircraft| BattleSide::defending(attacker).matches(aircraft),
         |mut aircraft| {
             aircraft.abilities.fuel = Some(DEFENDER_COMBAT_TAKEOFF_FUEL);
             aircraft

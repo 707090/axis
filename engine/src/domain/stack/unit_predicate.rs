@@ -40,27 +40,6 @@ impl UnitPred for UnitPredicate {
     }
 }
 
-impl Not for UnitPredicate {
-    type Output = NotPredicate<UnitPredicate>;
-    fn not(self) -> Self::Output {
-        NotPredicate { inner: self }
-    }
-}
-
-impl<Rhs: UnitPred> BitAnd<Rhs> for UnitPredicate {
-    type Output = AndPredicate<UnitPredicate, Rhs>;
-    fn bitand(self, rhs: Rhs) -> Self::Output {
-        AndPredicate { left: self, right: rhs }
-    }
-}
-
-impl<Rhs: UnitPred> BitOr<Rhs> for UnitPredicate {
-    type Output = OrPredicate<UnitPredicate, Rhs>;
-    fn bitor(self, rhs: Rhs) -> Self::Output {
-        OrPredicate { left: self, right: rhs }
-    }
-}
-
 impl<'a> From<PowerDef<'a>> for UnitPredicate {
     fn from(power: PowerDef<'a>) -> Self {
         UnitPredicate {
@@ -105,51 +84,9 @@ impl<'a> UnitPred for PowerDef<'a> {
     }
 }
 
-impl<'a, Rhs: UnitPred> BitAnd<Rhs> for PowerDef<'a> {
-    type Output = AndPredicate<PowerDef<'a>, Rhs>;
-    fn bitand(self, rhs: Rhs) -> Self::Output {
-        AndPredicate { left: self, right: rhs }
-    }
-}
-
-impl<'a, Rhs: UnitPred> BitOr<Rhs> for PowerDef<'a> {
-    type Output = OrPredicate<PowerDef<'a>, Rhs>;
-    fn bitor(self, rhs: Rhs) -> Self::Output {
-        OrPredicate { left: self, right: rhs }
-    }
-}
-
-impl<'a> Not for PowerDef<'a> {
-    type Output = NotPredicate<PowerDef<'a>>;
-    fn not(self) -> Self::Output {
-        NotPredicate { inner: self }
-    }
-}
-
 impl UnitPred for AllianceId {
     fn matches(&self, stack: &UnitStack<'_>) -> bool {
         stack.power.alliance == *self
-    }
-}
-
-impl<Rhs: UnitPred> BitAnd<Rhs> for AllianceId {
-    type Output = AndPredicate<AllianceId, Rhs>;
-    fn bitand(self, rhs: Rhs) -> Self::Output {
-        AndPredicate { left: self, right: rhs }
-    }
-}
-
-impl<Rhs: UnitPred> BitOr<Rhs> for AllianceId {
-    type Output = OrPredicate<AllianceId, Rhs>;
-    fn bitor(self, rhs: Rhs) -> Self::Output {
-        OrPredicate { left: self, right: rhs }
-    }
-}
-
-impl Not for AllianceId {
-    type Output = NotPredicate<AllianceId>;
-    fn not(self) -> Self::Output {
-        NotPredicate { inner: self }
     }
 }
 
@@ -191,6 +128,72 @@ pub fn in_domain(domain: UnitDomain) -> UnitPredicate {
     UnitPredicate::from(domain)
 }
 
+/// Attacker or defender role in a battle (relative to the attacking power).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BattleSide {
+    Attacker,
+    Defender,
+}
+
+/// [`BattleSide`] bound to the battle attacker for [`UnitPred`] filtering.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BattleSidePred<'a> {
+    side: BattleSide,
+    attacker: PowerDef<'a>,
+}
+
+impl BattleSide {
+    pub fn enemy(self) -> Self {
+        match self {
+            BattleSide::Attacker => BattleSide::Defender,
+            BattleSide::Defender => BattleSide::Attacker,
+        }
+    }
+
+    /// Stacks fighting as the attacker (`power`).
+    pub fn attacking(power: PowerDef<'_>) -> BattleSidePred<'_> {
+        BattleSidePred {
+            side: BattleSide::Attacker,
+            attacker: power,
+        }
+    }
+
+    /// Stacks fighting as defenders against `power`.
+    pub fn defending(power: PowerDef<'_>) -> BattleSidePred<'_> {
+        BattleSidePred {
+            side: BattleSide::Defender,
+            attacker: power,
+        }
+    }
+
+    /// Bind this side to `attacker` for filtering.
+    pub fn relative_to(self, attacker: PowerDef<'_>) -> BattleSidePred<'_> {
+        match self {
+            BattleSide::Attacker => Self::attacking(attacker),
+            BattleSide::Defender => Self::defending(attacker),
+        }
+    }
+}
+
+impl<'a> BattleSidePred<'a> {
+    pub fn side(self) -> BattleSide {
+        self.side
+    }
+
+    pub fn attacker(self) -> PowerDef<'a> {
+        self.attacker
+    }
+}
+
+impl UnitPred for BattleSidePred<'_> {
+    fn matches(&self, stack: &UnitStack<'_>) -> bool {
+        match self.side {
+            BattleSide::Attacker => self.attacker.matches(stack),
+            BattleSide::Defender => !self.attacker.alliance.matches(stack),
+        }
+    }
+}
+
 /// Negation of an inner [`UnitPred`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NotPredicate<P> {
@@ -202,6 +205,35 @@ impl<P: UnitPred> UnitPred for NotPredicate<P> {
         !self.inner.matches(stack)
     }
 }
+
+/// Conjunction of two [`UnitPred`]s.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AndPredicate<L, R> {
+    pub(crate) left: L,
+    pub(crate) right: R,
+}
+
+impl<L: UnitPred, R: UnitPred> UnitPred for AndPredicate<L, R> {
+    fn matches(&self, stack: &UnitStack<'_>) -> bool {
+        self.left.matches(stack) && self.right.matches(stack)
+    }
+}
+
+/// Disjunction of two [`UnitPred`]s.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OrPredicate<L, R> {
+    pub(crate) left: L,
+    pub(crate) right: R,
+}
+
+impl<L: UnitPred, R: UnitPred> UnitPred for OrPredicate<L, R> {
+    fn matches(&self, stack: &UnitStack<'_>) -> bool {
+        self.left.matches(stack) || self.right.matches(stack)
+    }
+}
+
+// Orphan rules forbid `impl<T: UnitPred> Not/BitAnd/BitOr for T`. Ops are implemented as
+// blankets over the local wrapper types, plus an explicit list of other UnitPred LHS types.
 
 impl<P: UnitPred> Not for NotPredicate<P> {
     type Output = NotPredicate<NotPredicate<P>>;
@@ -221,19 +253,6 @@ impl<P: UnitPred, Rhs: UnitPred> BitOr<Rhs> for NotPredicate<P> {
     type Output = OrPredicate<NotPredicate<P>, Rhs>;
     fn bitor(self, rhs: Rhs) -> Self::Output {
         OrPredicate { left: self, right: rhs }
-    }
-}
-
-/// Conjunction of two [`UnitPred`]s.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AndPredicate<L, R> {
-    pub(crate) left: L,
-    pub(crate) right: R,
-}
-
-impl<L: UnitPred, R: UnitPred> UnitPred for AndPredicate<L, R> {
-    fn matches(&self, stack: &UnitStack<'_>) -> bool {
-        self.left.matches(stack) && self.right.matches(stack)
     }
 }
 
@@ -258,19 +277,6 @@ impl<L: UnitPred, R: UnitPred, Rhs: UnitPred> BitOr<Rhs> for AndPredicate<L, R> 
     }
 }
 
-/// Disjunction of two [`UnitPred`]s.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct OrPredicate<L, R> {
-    pub(crate) left: L,
-    pub(crate) right: R,
-}
-
-impl<L: UnitPred, R: UnitPred> UnitPred for OrPredicate<L, R> {
-    fn matches(&self, stack: &UnitStack<'_>) -> bool {
-        self.left.matches(stack) || self.right.matches(stack)
-    }
-}
-
 impl<L: UnitPred, R: UnitPred> Not for OrPredicate<L, R> {
     type Output = NotPredicate<OrPredicate<L, R>>;
     fn not(self) -> Self::Output {
@@ -291,6 +297,61 @@ impl<L: UnitPred, R: UnitPred, Rhs: UnitPred> BitOr<Rhs> for OrPredicate<L, R> {
         OrPredicate { left: self, right: rhs }
     }
 }
+
+macro_rules! impl_unit_pred_bitops {
+    ($ty:ty) => {
+        impl Not for $ty {
+            type Output = NotPredicate<$ty>;
+            fn not(self) -> Self::Output {
+                NotPredicate { inner: self }
+            }
+        }
+
+        impl<Rhs: UnitPred> BitAnd<Rhs> for $ty {
+            type Output = AndPredicate<$ty, Rhs>;
+            fn bitand(self, rhs: Rhs) -> Self::Output {
+                AndPredicate { left: self, right: rhs }
+            }
+        }
+
+        impl<Rhs: UnitPred> BitOr<Rhs> for $ty {
+            type Output = OrPredicate<$ty, Rhs>;
+            fn bitor(self, rhs: Rhs) -> Self::Output {
+                OrPredicate { left: self, right: rhs }
+            }
+        }
+    };
+}
+
+macro_rules! impl_unit_pred_bitops_lt {
+    ($ty:ident) => {
+        impl<'a> Not for $ty<'a> {
+            type Output = NotPredicate<$ty<'a>>;
+            fn not(self) -> Self::Output {
+                NotPredicate { inner: self }
+            }
+        }
+
+        impl<'a, Rhs: UnitPred> BitAnd<Rhs> for $ty<'a> {
+            type Output = AndPredicate<$ty<'a>, Rhs>;
+            fn bitand(self, rhs: Rhs) -> Self::Output {
+                AndPredicate { left: self, right: rhs }
+            }
+        }
+
+        impl<'a, Rhs: UnitPred> BitOr<Rhs> for $ty<'a> {
+            type Output = OrPredicate<$ty<'a>, Rhs>;
+            fn bitor(self, rhs: Rhs) -> Self::Output {
+                OrPredicate { left: self, right: rhs }
+            }
+        }
+    };
+}
+
+impl_unit_pred_bitops!(UnitPredicate);
+impl_unit_pred_bitops!(AllianceId);
+impl_unit_pred_bitops_lt!(PowerDef);
+impl_unit_pred_bitops_lt!(BattleSidePred);
 
 /// Filtered view of stacks matching a [`UnitPred`].
 pub struct UnitFilter<'a, 's, P: UnitPred> {

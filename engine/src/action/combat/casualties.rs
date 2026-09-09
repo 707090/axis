@@ -31,14 +31,14 @@ fn validate_last_casualties_last<'a>(eligible: &[UnitStack<'a>], casualties: &[U
 /// Validate attacker-side casualties against the given hits (AAA, attacker first-strike, decision).
 pub fn validate_attacker(stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, hits: &CombatHits, casualties: &[UnitStack<'_>]) -> Result<(), CombatError> {
     validate_attacker_casualties(stacks, current_power, hits, casualties)?;
-    let eligible: Vec<_> = eligible_casualties(stacks, current_power, BattleSide::Attacker).iter().cloned().collect();
+    let eligible: Vec<_> = eligible_casualties(stacks, BattleSide::attacking(current_power)).iter().cloned().collect();
     validate_last_casualties_last(&eligible, casualties)
 }
 
 /// Validate AAA-phase attacker casualties (air units only).
 pub fn validate_aaa(stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, hits: &CombatHits, casualties: &[UnitStack<'_>]) -> Result<(), CombatError> {
     validate_aaa_casualties(stacks, current_power, hits, casualties)?;
-    let eligible: Vec<_> = eligible_casualties(stacks, current_power, BattleSide::Attacker)
+    let eligible: Vec<_> = eligible_casualties(stacks, BattleSide::attacking(current_power))
         .iter()
         .filter(|stack| stack.unit.domain == crate::domain::api::openapi_gen::UnitDomain::Air)
         .cloned()
@@ -49,7 +49,7 @@ pub fn validate_aaa(stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, hits:
 /// Validate defender-side casualties against the given hits (defender first-strike, general).
 pub fn validate_defender(stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, hits: &CombatHits, casualties: &[UnitStack<'_>]) -> Result<(), CombatError> {
     validate_defender_casualties(stacks, current_power, hits, casualties)?;
-    let eligible: Vec<_> = eligible_casualties(stacks, current_power, BattleSide::Defender).iter().cloned().collect();
+    let eligible: Vec<_> = eligible_casualties(stacks, BattleSide::defending(current_power)).iter().cloned().collect();
     validate_last_casualties_last(&eligible, casualties)
 }
 
