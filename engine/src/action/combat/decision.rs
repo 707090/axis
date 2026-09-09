@@ -28,13 +28,11 @@ pub fn validate(
 
     if let AttackOrder::Retreat(destination) = order {
         let territory = battle.territory.id;
-        validate_retreat(
-            state,
-            board,
-            territory,
-            destination,
-            BattleSide::Attacker.stacks_for_side(battle_stacks, state.current_power()),
-        )?;
+        let overland: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
+        if overland.is_empty() {
+            return Err(CombatError::InvalidRetreat(destination.id));
+        }
+        validate_retreat(state, board, territory, destination, overland.iter())?;
     }
     Ok(())
 }
@@ -88,13 +86,16 @@ pub fn begin_next_round(state: &mut GameState<'_>) -> Result<(), CombatError> {
     Ok(())
 }
 
-/// Move surface attackers from the active battle map to an adjacent retreat destination.
+/// Move Default-layer (overland) attackers from the active battle territory to an adjacent retreat destination.
+/// Beached attackers on [`crate::domain::BoardLayer::Beaches`] stay in place.
 pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: TerritoryDef<'a>) -> Result<(), CombatError> {
     let mut to_move = UnitStacks::new();
-    for stack in state.active_battle_attacker_stacks() {
+    for stack in state.active_battle_default_attacker_stacks() {
         to_move.push(stack.clone());
     }
-
+    if to_move.is_empty() {
+        return Err(CombatError::InvalidRetreat(destination.id));
+    }
     for stack in to_move {
         state.remove_matching_in_active_battle(&stack)?;
         state.add_stack(destination, stack).map_err(|_| CombatError::BadCasualties)?;

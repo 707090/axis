@@ -72,6 +72,7 @@ fn amphibious_pending_survives_wire_round_trip() {
                     }]),
                 ],
             ),
+            Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(3, 3, 2, 8), HitConstraint::Any, []),
         ],
         vec![
             Territory::land("Red Shore", 1, RED),
@@ -83,6 +84,7 @@ fn amphibious_pending_survives_wire_round_trip() {
         vec![
             (0u16, wire_stack_new(RED, 0u16, 2)),
             (1u16, wire_stack_carrier(RED, 1u16, Vec::new())),
+            (1u16, wire_stack_new(BLUE, 2u16, 1)),
             (2u16, wire_stack_new(BLUE, 0u16, 1)),
         ],
         Vec::<(u16, u16)>::new(),
@@ -106,6 +108,10 @@ fn amphibious_pending_survives_wire_round_trip() {
 
     let pending = state.pending_battles(&ruleset.board);
     assert!(pending.iter().any(|b| b.territory == TerritoryId::new(1) && b.kind == BattleKind::Amphibious));
+    assert!(
+        !pending.iter().any(|b| b.territory == TerritoryId::new(2)),
+        "land assault is deferred while contested amphibious sea battle is pending"
+    );
     assert_pending_battles_parity(catalogs, ruleset, &state);
 }
 

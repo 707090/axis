@@ -137,14 +137,19 @@ pub fn validate_unload_step<'a>(
     }
 }
 
-pub fn apply_unload_step<'a>(state: &mut GameState<'a>, carrier: &mut UnitStack<'a>, land_to: TerritoryDef<'a>) -> Result<(), MovementError> {
+pub fn apply_unload_step<'a>(state: &mut GameState<'a>, carrier: &mut UnitStack<'a>, land_to: TerritoryDef<'a>, phase: TurnPhase) -> Result<(), MovementError> {
     let hold = carrier.abilities.cargo.as_mut().ok_or(MovementError::EmptyCargo)?;
     if hold.is_empty() {
         return Err(MovementError::EmptyCargo);
     }
     let unloaded = std::mem::take(hold);
+    let layer = match phase {
+        TurnPhase::CombatMove => crate::domain::BoardLayer::Beaches,
+        TurnPhase::NoncombatMove => crate::domain::BoardLayer::Default,
+        _ => return Err(MovementError::InvalidLoadPhase),
+    };
     for stack in unloaded.iter() {
-        state.add_stack(land_to, stack.clone().with_moved(true))?;
+        state.add_stack_to_layer(layer, land_to, stack.clone().with_moved(true))?;
     }
     Ok(())
 }

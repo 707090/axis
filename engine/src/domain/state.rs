@@ -207,26 +207,54 @@ impl<'a> GameState<'a> {
         self.stacks_in_layer(BoardLayer::StructureAirspace, territory)
     }
 
+    pub fn stacks_in_beaches(&self, territory: TerritoryId) -> &[UnitStack<'a>] {
+        self.stacks_in_layer(BoardLayer::Beaches, territory)
+    }
+
+    /// Fighting stacks for an active non-SBR battle: Default ∪ Beaches at the battle territory.
+    fn fighting_stacks_at(&self, territory: TerritoryId) -> Vec<UnitStack<'a>> {
+        let mut combined = UnitStacks::new();
+        for stack in self.stacks_in(territory) {
+            combined.merge(stack.clone());
+        }
+        for stack in self.stacks_in_beaches(territory) {
+            combined.merge(stack.clone());
+        }
+        combined.as_slice().to_vec()
+    }
+
     pub fn active_battle_stacks(&self) -> Option<&[UnitStack<'a>]> {
         let battle = self.active_battle.as_ref()?;
         Some(if battle.kind == BattleKind::StrategicBombing {
             self.stacks_in_airspace(battle.territory.id)
         } else {
+            // Prefer owned merge via active_battle_stacks_owned for Default∪Beaches.
+            // Borrowed view is Default-only; callers that need beaches must use owned.
             self.stacks_in(battle.territory.id)
         })
     }
 
     pub(crate) fn active_battle_stacks_owned(&self) -> Result<Vec<UnitStack<'a>>, CombatError> {
-        let stacks = self.active_battle_stacks().ok_or(CombatError::NoActiveBattle)?;
-        Ok(stacks.to_vec())
+        let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
+        Ok(if battle.kind == BattleKind::StrategicBombing {
+            self.stacks_in_airspace(battle.territory.id).to_vec()
+        } else {
+            self.fighting_stacks_at(battle.territory.id)
+        })
     }
 
     fn side_has_units_in_active_battle(&self, side: BattleSide) -> bool {
-        self.active_battle_stacks().map(|stacks| side.stacks_for_side(stacks, self.current_power).next().is_some()).unwrap_or(false)
+        self.active_battle_stacks_owned().ok().map(|stacks| side.stacks_for_side(&stacks, self.current_power).next().is_some()).unwrap_or(false)
     }
 
     pub(crate) fn active_battle_attacker_stacks(&self) -> impl Iterator<Item = &UnitStack<'a>> + '_ {
         self.active_battle_stacks().into_iter().flat_map(|stacks| BattleSide::Attacker.stacks_for_side(stacks, self.current_power))
+    }
+
+    /// Overland (Default-layer) attackers in the active battle territory.
+    pub(crate) fn active_battle_default_attacker_stacks(&self) -> impl Iterator<Item = &UnitStack<'a>> + '_ {
+        let territory = self.active_battle.as_ref().map(|battle| battle.territory.id);
+        territory.into_iter().flat_map(|territory| BattleSide::Attacker.stacks_for_side(self.stacks_in(territory), self.current_power))
     }
 
     pub fn has_sbr_threat(&self, territory: TerritoryId) -> bool {
@@ -258,11 +286,17 @@ impl<'a> GameState<'a> {
                 battles.push(PendingBattle::new(territory.id, BattleKind::StrategicBombing));
             }
         }
-        for (territory, _) in self.stacks().iter() {
-            if self.is_amphibious_assault_sea_zone(&territory, board) {
-                battles.push(PendingBattle::new(territory.id, BattleKind::Amphibious));
-            } else if self.is_contested(territory.id) && !self.is_deferred_amphibious_land_battle(&territory, board) {
-                battles.push(PendingBattle::new(territory.id, BattleKind::Regular));
+        let mut seen_land_or_sea = std::collections::BTreeSet::new();
+        for layer in [BoardLayer::Default, BoardLayer::Beaches] {
+            for (territory, _) in self.layer(layer).iter() {
+                if !seen_land_or_sea.insert(territory.id) {
+                    continue;
+                }
+                if self.is_amphibious_assault_sea_zone(&territory, board) {
+                    battles.push(PendingBattle::new(territory.id, BattleKind::Amphibious));
+                } else if self.is_contested(territory.id) && !self.is_deferred_amphibious_land_battle(&territory, board) {
+                    battles.push(PendingBattle::new(territory.id, BattleKind::Regular));
+                }
             }
         }
         battles
@@ -270,13 +304,10 @@ impl<'a> GameState<'a> {
 
     /// Sea zone where the active power has transports that unloaded into hostile adjacent land.
     fn is_amphibious_assault_sea_zone(&self, sea: &TerritoryDef<'a>, board: &BoardTopology) -> bool {
-        if sea.kind != TerritoryKind::Sea {
+        if sea.kind != TerritoryKind::Sea || !self.is_contested(sea.id) {
             return false;
         }
-        board
-            .neighbors(sea.id)
-            .iter()
-            .any(|land_id| self.stacks().iter().any(|(land, _)| land.id == *land_id && self.amphibious_unload_between(sea, &land, board)))
+        board.neighbors(sea.id).iter().any(|land_id| self.territory_def_on_map(*land_id).is_some_and(|land| self.amphibious_unload_between(sea, &land, board)))
     }
 
     /// Hostile land unloaded into during an amphibious assault; land combat follows sea combat.
@@ -284,10 +315,16 @@ impl<'a> GameState<'a> {
         if land.kind != TerritoryKind::Land {
             return false;
         }
-        board
-            .neighbors(land.id)
-            .iter()
-            .any(|sea_id| self.stacks().iter().any(|(sea, _)| sea.id == *sea_id && self.amphibious_unload_between(&sea, land, board)))
+        board.neighbors(land.id).iter().any(|sea_id| self.territory_def_on_map(*sea_id).is_some_and(|sea| self.is_amphibious_assault_sea_zone(&sea, board)))
+    }
+
+    fn territory_def_on_map(&self, id: TerritoryId) -> Option<TerritoryDef<'a>> {
+        for layer in [BoardLayer::Default, BoardLayer::Beaches] {
+            if let Some((territory, _)) = self.layer(layer).iter().find(|(territory, _)| territory.id == id) {
+                return Some(territory);
+            }
+        }
+        None
     }
 
     // Combat-move unload paths recorded in turn history classify amphibious assaults.
@@ -299,8 +336,10 @@ impl<'a> GameState<'a> {
     }
 
     pub(crate) fn is_contested(&self, territory: TerritoryId) -> bool {
-        self.stacks_in_side(territory, BattleSide::Attacker, self.current_power).next().is_some()
-            && self.stacks_in_side(territory, BattleSide::Defender, self.current_power).next().is_some()
+        let attackers_on_default = self.stacks_in_side(territory, BattleSide::Attacker, self.current_power).next().is_some();
+        let attackers_on_beaches = BattleSide::Attacker.stacks_for_side(self.stacks_in_beaches(territory), self.current_power).next().is_some();
+        let defenders = self.stacks_in_side(territory, BattleSide::Defender, self.current_power).next().is_some();
+        (attackers_on_default || attackers_on_beaches) && defenders
     }
 
     pub fn next_phase(&mut self, catalogs: &'a Catalogs, ruleset: &'a Ruleset, action: PhaseAction<'a>) -> Result<(), NextPhaseError> {
@@ -447,7 +486,17 @@ impl<'a> GameState<'a> {
                 combat::decision::begin_next_round(self)?;
                 self.determine_attacker_submersibles(board)
             }
-            AttackOrder::Retreat(destination) => self.end_battle(board, Some(destination)),
+            AttackOrder::Retreat(destination) => {
+                combat::decision::retreat_attackers(self, destination)?;
+                let attackers_left = self.side_has_units_in_active_battle(BattleSide::Attacker);
+                let defenders_left = self.side_has_units_in_active_battle(BattleSide::Defender);
+                if attackers_left && defenders_left {
+                    combat::decision::begin_next_round(self)?;
+                    self.determine_attacker_submersibles(board)
+                } else {
+                    self.end_battle(board, None)
+                }
+            }
         }
     }
 
@@ -530,10 +579,14 @@ impl<'a> GameState<'a> {
         let kind = battle.kind;
 
         if retreat_to.is_none() {
-            let stacks = self.stacks_for_ended_battle(territory_id, kind);
-            let attackers_left = BattleSide::Attacker.stacks_for_side(stacks, self.current_power).next().is_some();
-            let defenders_left = BattleSide::Defender.stacks_for_side(stacks, self.current_power).next().is_some();
-            let land_attacker_left = BattleSide::Attacker.stacks_for_side(stacks, self.current_power).any(|stack| stack.unit.domain == UnitDomain::Land);
+            let stacks = if kind == BattleKind::StrategicBombing {
+                self.stacks_in_airspace(territory_id).to_vec()
+            } else {
+                self.fighting_stacks_at(territory_id)
+            };
+            let attackers_left = BattleSide::Attacker.stacks_for_side(&stacks, self.current_power).next().is_some();
+            let defenders_left = BattleSide::Defender.stacks_for_side(&stacks, self.current_power).next().is_some();
+            let land_attacker_left = BattleSide::Attacker.stacks_for_side(&stacks, self.current_power).any(|stack| stack.unit.domain == UnitDomain::Land);
             if attackers_left && !defenders_left && land_attacker_left && kind != BattleKind::StrategicBombing {
                 combat::decision::capture_territory(self, territory)?;
             }
@@ -544,14 +597,6 @@ impl<'a> GameState<'a> {
             Ok(TurnPhase::NoncombatMove)
         } else {
             Ok(TurnPhase::CombatSelectBattle)
-        }
-    }
-
-    fn stacks_for_ended_battle(&self, territory: TerritoryId, kind: BattleKind) -> &[UnitStack<'a>] {
-        if kind == BattleKind::StrategicBombing {
-            self.stacks_in_airspace(territory)
-        } else {
-            self.stacks_in(territory)
         }
     }
 

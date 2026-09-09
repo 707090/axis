@@ -99,6 +99,10 @@ pub fn retreat(casualties: openapi_gen::UnitStacks, territory: impl Into<Territo
     phase_action_attacker_retreat(layered_unit_stacks_on(BoardLayer::Default, casualties), territory.into())
 }
 
+pub fn retreat_on(layer: BoardLayer, casualties: openapi_gen::UnitStacks, territory: impl Into<TerritoryId>) -> openapi_gen::PhaseAction {
+    phase_action_attacker_retreat(layered_unit_stacks_on(layer, casualties), territory.into())
+}
+
 pub fn mobilization(placements: WireMobilizationPlacements) -> openapi_gen::PhaseAction {
     phase_action_mobilization(placements, BTreeMap::new())
 }
