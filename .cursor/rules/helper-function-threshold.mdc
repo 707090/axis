@@ -1,0 +1,34 @@
+---
+description: When to extract helper functions vs keep code inline
+alwaysApply: true
+---
+
+# Helper Function Threshold
+
+Do not extract tiny helper functions. Prefer inlining short expressions at the call site.
+
+## Extract a helper only when
+
+- It will be called from **more than one** call site, **or**
+- The body is **substantial** enough to deserve a name (**about 5+ lines**)
+
+## Do not extract
+
+- 1–2 line wrappers (a single `match`, field access, or thin `map`/`filter`)
+- One-off naming of an expression used at a single call site
+
+```rust
+// BAD — trivial wrapper
+fn unit_filter_ids(filter: &UnitFilter) -> &[u16] {
+    match filter {
+        UnitFilter::UnitFilterInclude(f) => &f.include,
+        UnitFilter::UnitFilterExclude(f) => &f.exclude,
+    }
+}
+
+// GOOD — inline at the call site
+let ids = match &filter {
+    UnitFilter::UnitFilterInclude(f) => f.include.as_slice(),
+    UnitFilter::UnitFilterExclude(f) => f.exclude.as_slice(),
+};
+```

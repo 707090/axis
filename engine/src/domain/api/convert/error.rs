@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::action::MovementError;
-use crate::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, UnitId, power_name, structure_name, territory_name, unit_name};
+use crate::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, UnitId};
 use crate::domain::ruleset::ValidateError;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -78,17 +78,11 @@ impl ConvertError {
 impl ConvertError {
     pub fn format_with_catalogs(&self, catalogs: &Catalogs) -> String {
         match self {
-            Self::UnknownPower(id) => format!("unknown power `{}`", power_name(catalogs, *id)),
-            Self::UnknownUnit(id) => format!("unknown unit type `{}`", unit_name(catalogs, *id)),
-            Self::UnknownTerritory(id) => format!("unknown territory `{}`", territory_name(catalogs, *id)),
-            Self::UnknownStructure(id) => format!("unknown structure `{}`", structure_name(catalogs, *id)),
-            Self::InvalidStructureRepairKey(key) => format!("invalid structure repair key `{key}`"),
-            Self::EmptyMovementPath => "movement path must include at least one action".to_string(),
-            Self::MovementPathTooLong => "movement path is too long".to_string(),
-            Self::InvalidTerritoryKey { key, context } => format!("invalid territory id key `{key}` in {context}"),
-            Self::HistoryLenOverflow => "history_len exceeds u64".to_string(),
-            Self::NonCarrierLoadUnload { unit } => format!("unit `{}` is not a cargo carrier", unit_name(catalogs, *unit)),
-            Self::InvalidWire(message) => format!("invalid wire action: {message}"),
+            Self::NonCarrierLoadUnload { unit } => {
+                let name = catalogs.unit(*unit).map(|unit| unit.name.to_string()).unwrap_or_else(|_| format!("unit {unit}"));
+                format!("unit `{name}` is not a cargo carrier")
+            }
+            other => other.to_string(),
         }
     }
 }

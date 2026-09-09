@@ -30,6 +30,15 @@ fn stack_to_movement(territory: TerritoryId, unit: UnitDef<'_>, err: StackError)
     }
 }
 
+/// How [`GameState::take_stack_internal`] interprets stack identity when removing units.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum TakeMode {
+    /// Reject stacks that carry fuel (generic takes such as load).
+    Generic,
+    /// Allow fuel-bearing stacks; reject already-moved non-aircraft.
+    ForMove,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GameState<'a> {
     pub control: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
@@ -698,14 +707,14 @@ impl<'a> GameState<'a> {
     }
 
     pub(crate) fn take_stack(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {
-        self.take_stack_internal(territory, stack, false)
+        self.take_stack_internal(territory, stack, TakeMode::Generic)
     }
 
     pub(crate) fn take_stack_for_move(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {
-        self.take_stack_internal(territory, stack, true)
+        self.take_stack_internal(territory, stack, TakeMode::ForMove)
     }
 
-    fn take_stack_internal(&mut self, territory: TerritoryId, stack: &UnitStack<'a>, allow_fuel: bool) -> Result<(), MovementError> {
+    fn take_stack_internal(&mut self, territory: TerritoryId, stack: &UnitStack<'a>, mode: TakeMode) -> Result<(), MovementError> {
         let unit = stack.unit;
         let unit_id = unit.id;
         let Some(stacks) = self.stacks_mut().get_mut(&territory) else {
@@ -719,13 +728,13 @@ impl<'a> GameState<'a> {
 
         match stacks.take(stack) {
             Ok(taken) => {
-                if !allow_fuel && taken.abilities.fuel.is_some() {
+                if mode == TakeMode::Generic && taken.abilities.fuel.is_some() {
                     stacks.merge(taken);
                     return Err(MovementError::NonGenericStack);
                 }
                 // Clients echo board `moved: true` on noncombat orders; reject those stacks
                 // even when take identity matches. Aircraft use fuel instead of `moved`.
-                if allow_fuel && taken.moved && !taken.spends_fuel() {
+                if mode == TakeMode::ForMove && taken.moved && !taken.spends_fuel() {
                     stacks.merge(taken);
                     return Err(MovementError::AlreadyMoved { territory, unit: unit_id });
                 }

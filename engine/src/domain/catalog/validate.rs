@@ -1,7 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
+use std::mem::{Discriminant, discriminant};
 
 use super::catalogs::Catalogs;
-use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
+use super::ids::{StructureId, TerritoryId, UnitId};
 use crate::domain::api::openapi_gen::{
     CargoSlot, StructureAbility, Territory, UnitAbilityBase, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude,
 };
@@ -9,36 +10,44 @@ use crate::domain::ruleset::{CatalogKind, ValidateError};
 
 pub(super) fn validate(catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
     let mut errors = Vec::new();
-    if catalogs.alliances.is_empty() {
-        errors.push(ValidateError::NoValues { kind: CatalogKind::Alliance });
-    }
-    if catalogs.powers.is_empty() {
-        errors.push(ValidateError::NoValues { kind: CatalogKind::Power });
-    }
-    if catalogs.units.is_empty() {
-        errors.push(ValidateError::NoValues { kind: CatalogKind::Unit });
-    }
-    if catalogs.territories.is_empty() {
-        errors.push(ValidateError::NoValues { kind: CatalogKind::Territory });
-    }
-    check_unique_names(
-        CatalogKind::Alliance,
-        catalogs.alliances.iter().map(|alliance| alliance.name.as_str()),
-        &mut errors,
-    );
-    check_unique_names(CatalogKind::Power, catalogs.powers.iter().map(|power| power.name.as_str()), &mut errors);
-    check_unique_names(CatalogKind::Unit, catalogs.units.iter().map(|unit| unit.name.as_str()), &mut errors);
-    check_unique_names(CatalogKind::Territory, catalogs.territories.iter().map(Territory::name), &mut errors);
-    check_unique_names(
-        CatalogKind::Structure,
-        catalogs.structures.iter().map(|structure| structure.name.as_str()),
-        &mut errors,
-    );
+    errors.extend(nonempty_catalog_errors(catalogs));
+    check_unique_catalog_names(catalogs, &mut errors);
     errors.extend(reference_errors(catalogs));
     errors.extend(cargo_profile_errors(catalogs));
     errors.extend(support_ability_errors(catalogs));
     errors.extend(structure_ability_errors(catalogs));
     if errors.is_empty() { Ok(()) } else { Err(errors) }
+}
+
+// ---------------------------------------------------------------------------
+// Catalog shape: non-empty collections and unique names
+// ---------------------------------------------------------------------------
+
+fn nonempty_catalog_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
+    let mut errors = Vec::new();
+    for (kind, is_empty) in [
+        (CatalogKind::Alliance, catalogs.alliances.is_empty()),
+        (CatalogKind::Power, catalogs.powers.is_empty()),
+        (CatalogKind::Unit, catalogs.units.is_empty()),
+        (CatalogKind::Territory, catalogs.territories.is_empty()),
+    ] {
+        if is_empty {
+            errors.push(ValidateError::NoValues { kind });
+        }
+    }
+    errors
+}
+
+fn check_unique_catalog_names(catalogs: &Catalogs, errors: &mut Vec<ValidateError>) {
+    check_unique_names(CatalogKind::Alliance, catalogs.alliances.iter().map(|alliance| alliance.name.as_str()), errors);
+    check_unique_names(CatalogKind::Power, catalogs.powers.iter().map(|power| power.name.as_str()), errors);
+    check_unique_names(CatalogKind::Unit, catalogs.units.iter().map(|unit| unit.name.as_str()), errors);
+    check_unique_names(CatalogKind::Territory, catalogs.territories.iter().map(Territory::name), errors);
+    check_unique_names(
+        CatalogKind::Structure,
+        catalogs.structures.iter().map(|structure| structure.name.as_str()),
+        errors,
+    );
 }
 
 fn check_unique_names<'a>(kind: CatalogKind, names: impl Iterator<Item = &'a str>, errors: &mut Vec<ValidateError>) {
@@ -53,11 +62,15 @@ fn check_unique_names<'a>(kind: CatalogKind, names: impl Iterator<Item = &'a str
     }
 }
 
+// ---------------------------------------------------------------------------
+// Cross-catalog references
+// ---------------------------------------------------------------------------
+
 fn reference_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
 
     for power in catalogs.iter_powers() {
-        if !has_alliance(catalogs, power.alliance) {
+        if catalogs.alliance(power.alliance).is_err() {
             errors.push(ValidateError::UnknownAlliance {
                 power: power.id,
                 alliance: power.alliance,
@@ -66,12 +79,11 @@ fn reference_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     }
 
     for (index, territory) in catalogs.territories.iter().enumerate() {
-        let territory_id = TerritoryId::from_index(index);
-        if let Some(owner) = territory.original_owner() {
-            if !has_power(catalogs, owner) {
+        if let Some(power) = territory.original_owner() {
+            if catalogs.power(power).is_err() {
                 errors.push(ValidateError::UnknownOriginalOwner {
-                    territory: territory_id,
-                    power: owner,
+                    territory: TerritoryId::from_index(index),
+                    power,
                 });
             }
         }
@@ -79,6 +91,10 @@ fn reference_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
 
     errors
 }
+
+// ---------------------------------------------------------------------------
+// Unit abilities: cargo + support
+// ---------------------------------------------------------------------------
 
 fn cargo_profile_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
@@ -86,50 +102,6 @@ fn cargo_profile_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     for unit in catalogs.iter_units() {
         if let Some(profile) = unit.cargo_profile() {
             errors.extend(validate_cargo_profile(unit.id, profile, unit_count));
-        }
-    }
-    errors
-}
-
-fn support_ability_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
-    let mut errors = Vec::new();
-    let unit_count = catalogs.units.len();
-    for unit in catalogs.iter_units() {
-        for entry in unit.abilities {
-            let UnitAbilityBase::UnitAbilitySupport(support) = entry.base() else {
-                continue;
-            };
-            if support.capacity_per_supporter == 0 {
-                errors.push(ValidateError::InvalidSupportCapacity {
-                    unit: unit.id,
-                    capacity_per_supporter: 0,
-                });
-            }
-            match &support.targets {
-                UnitFilter::UnitFilterInclude(UnitFilterInclude { include }) => {
-                    if include.is_empty() {
-                        errors.push(ValidateError::EmptySupportIncludeFilter { unit: unit.id });
-                    }
-                    for id in include {
-                        if (*id as usize) >= unit_count {
-                            errors.push(ValidateError::UnknownSupportFilterUnit {
-                                unit: unit.id,
-                                filter_unit: UnitId::new(*id),
-                            });
-                        }
-                    }
-                }
-                UnitFilter::UnitFilterExclude(UnitFilterExclude { exclude }) => {
-                    for id in exclude {
-                        if (*id as usize) >= unit_count {
-                            errors.push(ValidateError::UnknownSupportFilterUnit {
-                                unit: unit.id,
-                                filter_unit: UnitId::new(*id),
-                            });
-                        }
-                    }
-                }
-            }
         }
     }
     errors
@@ -167,83 +139,122 @@ fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &Car
             max: slot_def.max,
         });
     }
-    match &slot_def.filter {
-        UnitFilter::UnitFilterInclude(UnitFilterInclude { include }) => {
-            if include.is_empty() {
-                errors.push(ValidateError::EmptyIncludeFilter { unit: owner, layout, slot });
-            }
-            for id in include {
-                if (*id as usize) >= unit_count {
-                    errors.push(ValidateError::UnknownCargoFilterUnit {
-                        unit: owner,
-                        filter_unit: UnitId::new(*id),
-                    });
-                }
-            }
+    if let UnitFilter::UnitFilterInclude(UnitFilterInclude { include }) = &slot_def.filter {
+        if include.is_empty() {
+            errors.push(ValidateError::EmptyIncludeFilter { unit: owner, layout, slot });
         }
-        UnitFilter::UnitFilterExclude(UnitFilterExclude { exclude }) => {
-            for id in exclude {
-                if (*id as usize) >= unit_count {
-                    errors.push(ValidateError::UnknownCargoFilterUnit {
-                        unit: owner,
-                        filter_unit: UnitId::new(*id),
-                    });
-                }
+    }
+    errors.extend(
+        out_of_bounds_unit_ids(
+            match &slot_def.filter {
+                UnitFilter::UnitFilterInclude(UnitFilterInclude { include }) => include.as_slice(),
+                UnitFilter::UnitFilterExclude(UnitFilterExclude { exclude }) => exclude.as_slice(),
+            },
+            unit_count,
+        )
+        .map(|filter_unit| ValidateError::UnknownCargoFilterUnit { unit: owner, filter_unit }),
+    );
+    errors
+}
+
+fn support_ability_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
+    let mut errors = Vec::new();
+    let unit_count = catalogs.units.len();
+    for unit in catalogs.iter_units() {
+        for entry in unit.abilities {
+            let UnitAbilityBase::UnitAbilitySupport(support) = entry.base() else {
+                continue;
+            };
+            if support.capacity_per_supporter == 0 {
+                errors.push(ValidateError::InvalidSupportCapacity {
+                    unit: unit.id,
+                    capacity_per_supporter: 0,
+                });
             }
+            if let UnitFilter::UnitFilterInclude(UnitFilterInclude { include }) = &support.targets
+                && include.is_empty()
+            {
+                errors.push(ValidateError::EmptySupportIncludeFilter { unit: unit.id });
+            }
+            errors.extend(
+                out_of_bounds_unit_ids(
+                    match &support.targets {
+                        UnitFilter::UnitFilterInclude(UnitFilterInclude { include }) => include.as_slice(),
+                        UnitFilter::UnitFilterExclude(UnitFilterExclude { exclude }) => exclude.as_slice(),
+                    },
+                    unit_count,
+                )
+                .map(|filter_unit| ValidateError::UnknownSupportFilterUnit { unit: unit.id, filter_unit }),
+            );
         }
     }
     errors
 }
+
+// ---------------------------------------------------------------------------
+// Structure abilities
+// ---------------------------------------------------------------------------
 
 fn structure_ability_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     for (index, structure) in catalogs.structures.iter().enumerate() {
         let structure_id = StructureId::from_index(index);
-        let mut mobilize = 0u8;
-        let mut bombing_target = 0u8;
-        for ability in &structure.abilities {
-            match ability {
-                StructureAbility::StructureAbilityMobilize(_) => {
-                    mobilize += 1;
-                }
-                StructureAbility::StructureAbilityBombingTarget(_) => {
-                    bombing_target += 1;
-                }
-            }
-        }
-        if mobilize > 1 {
+        for ability in duplicate_discriminants(&structure.abilities) {
             errors.push(ValidateError::DuplicateStructureAbility {
                 structure: structure_id,
-                ability: "Mobilize",
-            });
-        }
-        if bombing_target > 1 {
-            errors.push(ValidateError::DuplicateStructureAbility {
-                structure: structure_id,
-                ability: "BombingTarget",
+                ability: structure_ability_label(ability),
             });
         }
     }
     errors
 }
 
-fn has_alliance(catalogs: &Catalogs, id: AllianceId) -> bool {
-    catalogs.alliance(id).is_ok()
+fn structure_ability_label(ability: &StructureAbility) -> &'static str {
+    match ability {
+        StructureAbility::StructureAbilityMobilize(_) => "Mobilize",
+        StructureAbility::StructureAbilityBombingTarget(_) => "BombingTarget",
+    }
 }
 
-fn has_power(catalogs: &Catalogs, id: PowerId) -> bool {
-    catalogs.power(id).is_ok()
+// ---------------------------------------------------------------------------
+// Shared helpers
+// ---------------------------------------------------------------------------
+
+/// Catalog unit ids in `ids` that are outside `0..unit_count`.
+fn out_of_bounds_unit_ids(ids: &[u16], unit_count: usize) -> impl Iterator<Item = UnitId> + '_ {
+    ids.iter().copied().filter_map(move |id| ((id as usize) >= unit_count).then(|| UnitId::new(id)))
 }
 
-#[allow(dead_code)]
-fn has_structure(catalogs: &Catalogs, id: StructureId) -> bool {
-    catalogs.structure(id).is_ok()
+/// Enum variants (by discriminant) that appear more than once in `items`.
+///
+/// Yields one representative item per duplicated variant — useful for catalog
+/// lists that must not repeat the same ability/kind with different payloads.
+fn duplicate_discriminants<'a, T>(items: impl IntoIterator<Item = &'a T>) -> Vec<&'a T> {
+    let mut seen: HashSet<Discriminant<T>> = HashSet::new();
+    let mut reported: HashSet<Discriminant<T>> = HashSet::new();
+    let mut duplicates = Vec::new();
+    for item in items {
+        let kind = discriminant(item);
+        if !seen.insert(kind) && reported.insert(kind) {
+            duplicates.push(item);
+        }
+    }
+    duplicates
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitAbilityCargo, UnitAbilityCargoAbility, UnitFilterInclude};
+    use crate::domain::api::openapi_gen::{
+        CargoLayout, CargoSlot, StructureAbilityBombingTarget, StructureAbilityBombingTargetAbility, StructureAbilityMobilize, StructureAbilityMobilizeAbility,
+        StructureCap, UnitAbilityCargo, UnitAbilityCargoAbility, UnitFilterInclude,
+    };
+
+    #[test]
+    fn out_of_bounds_unit_ids_skips_in_range() {
+        let bad: Vec<_> = out_of_bounds_unit_ids(&[0, 4, 2, 5], 4).collect();
+        assert_eq!(bad, vec![UnitId::new(4), UnitId::new(5)]);
+    }
 
     #[test]
     fn rejects_empty_include_in_profile_validation() {
@@ -259,5 +270,57 @@ mod tests {
         };
         let errors = validate_cargo_profile(UnitId::new(0), &profile, 5);
         assert!(errors.iter().any(|err| matches!(err, ValidateError::EmptyIncludeFilter { .. })));
+    }
+
+    #[test]
+    fn duplicate_discriminants_reports_each_repeated_variant_once() {
+        #[derive(Debug)]
+        enum Sample {
+            A(u8),
+            B(u8),
+        }
+        let items = [Sample::A(1), Sample::B(2), Sample::A(3), Sample::A(4), Sample::B(5)];
+        let dupes = duplicate_discriminants(&items);
+        assert_eq!(dupes.len(), 2);
+        assert!(matches!(dupes[0], Sample::A(3)));
+        assert!(matches!(dupes[1], Sample::B(5)));
+    }
+
+    #[test]
+    fn structure_ability_errors_rejects_duplicate_kinds() {
+        let structure = crate::domain::api::openapi_gen::Structure::new(
+            "Factory",
+            15,
+            [
+                StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
+                    ability: StructureAbilityMobilizeAbility::Mobilize,
+                    cap: StructureCap::TerritoryIpc,
+                }),
+                StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
+                    ability: StructureAbilityMobilizeAbility::Mobilize,
+                    cap: StructureCap::DoubleTerritoryIpc,
+                }),
+                StructureAbility::StructureAbilityBombingTarget(StructureAbilityBombingTarget {
+                    ability: StructureAbilityBombingTargetAbility::BombingTarget,
+                    max_damage: StructureCap::DoubleTerritoryIpc,
+                }),
+            ],
+        );
+        let catalogs = Catalogs {
+            alliances: vec![],
+            powers: vec![],
+            units: vec![],
+            territories: vec![],
+            structures: vec![structure],
+        };
+        let errors = structure_ability_errors(&catalogs);
+        assert_eq!(errors.len(), 1);
+        assert!(matches!(
+            &errors[0],
+            ValidateError::DuplicateStructureAbility {
+                structure,
+                ability: "Mobilize"
+            } if *structure == StructureId::from_index(0)
+        ));
     }
 }
