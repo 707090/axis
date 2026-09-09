@@ -29,8 +29,8 @@ fn combat_and_decision_actions_resolve() {
     let cases = [
         resolve_combat(TerritoryId::new(0)),
         select_aaa_casualty(0u16, 1u16, 2),
-        press(Vec::new()),
-        retreat(Vec::new(), TerritoryId::new(1)),
+        press(),
+        retreat(TerritoryId::new(1)),
         combat_move(Vec::new()),
         mobilization_on(TerritoryId::new(0), unit_stacks_single(wire_stack_new(0u16, UnitId::new(0), 2))),
     ];

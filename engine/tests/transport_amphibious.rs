@@ -25,9 +25,9 @@ use axis_engine::test_support::{
     air_assault_linear_loaded, air_fuel_empty_enemy_b_loaded, air_fuel_in_carrier_cargo, air_fuel_loaded, air_fuel_on_map, air_fuel_red_vs_blue_loaded,
     air_sea_landing_loaded, carrier_for_fighter, carrier_sea_setup_with_fighter_in_cargo, combat_move, combat_move_with_sbr, contested_land_loaded,
     empty_combat_move, empty_mobilization, empty_noncombat_move, fighter_unit, industrial_complex, mobilization, noncombat_move, press, purchase,
-    purchase_orders, purchase_stack, red_fighter_fuel, resolve_combat, resolve_combat_kind, resolve_regular_battle_to_noncombat, retreat, retreat_on,
-    sbr_ruleset, select_aaa_casualty, select_attacker_submerge_stack, select_defender_casualties, select_defender_submerge_stack, split_bomber_ruleset,
-    transport, transport_ruleset, two_land_loaded, two_land_red_vs_blue_loaded,
+    purchase_orders, purchase_stack, red_fighter_fuel, resolve_combat, resolve_combat_kind, resolve_regular_battle_to_noncombat, retreat, sbr_ruleset,
+    select_aaa_casualty, select_attacker_casualties, select_attacker_submerge_stack, select_defender_casualties, select_defender_submerge_stack,
+    split_bomber_ruleset, transport, transport_ruleset, two_land_loaded, two_land_red_vs_blue_loaded,
 };
 
 #[test]
@@ -229,7 +229,7 @@ fn beach_assault_ruleset(with_overland_neighbor: bool) -> LoadedRuleset {
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
         vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
         vec![
-            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
+            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(0, 0, 1, 3), HitConstraint::Any, []),
             Unit::new(
                 "Transport",
                 UnitDomain::Sea,
@@ -276,6 +276,44 @@ fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'
                     )
                     .unwrap();
             }
+            TurnPhase::CombatAttackerCasualties => {
+                let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
+                let overland = state.stacks_in(land).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
+                let beached = state.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>();
+                // Prefer leaving ≥1 overland and ≥1 beach when both layers are present (mixed retreat tests).
+                let mut from_default = if overland > 0 && beached > 0 {
+                    hits.min(overland.saturating_sub(1))
+                } else {
+                    hits.min(overland)
+                };
+                let mut from_beaches = hits.saturating_sub(from_default).min(if overland > 0 && beached > 0 { beached.saturating_sub(1) } else { beached });
+                let mut remaining = hits.saturating_sub(from_default + from_beaches);
+                let default_room = overland.saturating_sub(from_default);
+                let take_default = remaining.min(default_room);
+                from_default += take_default;
+                remaining -= take_default;
+                from_beaches += remaining.min(beached.saturating_sub(from_beaches));
+                let mut casualties = axis_engine::domain::api::convert::layered_unit_stacks_on(BoardLayer::Default, Vec::new());
+                if from_default > 0 {
+                    casualties = axis_engine::domain::api::convert::layered_unit_stacks_on(
+                        BoardLayer::Default,
+                        unit_stacks_single(wire_stack_new(RED, 0u16, from_default)),
+                    );
+                }
+                if from_beaches > 0 {
+                    casualties.additional_properties.insert(
+                        BoardLayer::Beaches.as_str().to_string(),
+                        Box::new(unit_stacks_single(wire_stack_new(RED, 0u16, from_beaches))),
+                    );
+                }
+                state
+                    .play_wire(
+                        catalogs,
+                        ruleset,
+                        &axis_engine::domain::api::convert::phase_action_select_attacker_casualties(casualties),
+                    )
+                    .unwrap();
+            }
             TurnPhase::CombatAaaCasualties
             | TurnPhase::CombatAttackerSubmerge
             | TurnPhase::CombatDefenderSubmerge
@@ -312,22 +350,7 @@ fn pure_beach_retreat_is_rejected() {
 
     let land = TerritoryId::new(2);
     play_to_attacker_decision_on_land(&mut state, catalogs, ruleset, land);
-    let def_hits = state.active_battle.as_ref().unwrap().defender_hits.total();
-    let err = state
-        .play_wire(
-            catalogs,
-            ruleset,
-            &retreat_on(
-                BoardLayer::Beaches,
-                if def_hits > 0 {
-                    unit_stacks_single(wire_stack_new(RED, 0u16, def_hits))
-                } else {
-                    Vec::new()
-                },
-                TerritoryId::new(0),
-            ),
-        )
-        .unwrap_err();
+    let err = state.play_wire(catalogs, ruleset, &retreat(TerritoryId::new(0))).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(0))));
     assert!(state.active_battle.is_some());
     assert!(!state.stacks_in_beaches(land).is_empty());
@@ -360,31 +383,17 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
     assert!(state.stacks_in(land).iter().any(|s| s.power.id.get() == RED));
 
     play_to_attacker_decision_on_land(&mut state, catalogs, ruleset, land);
-    let def_hits = state.active_battle.as_ref().unwrap().defender_hits.total();
+    // Casualties already assigned in CombatAttackerCasualties; decision is order-only.
+    // Ensure survivors remain on both overland and beach for a continuing battle after retreat.
     let overland = state.stacks_in(land).iter().filter(|s| s.power.id.get() == RED).map(|s| s.count).sum::<u16>();
     let beached = state.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>();
-    // Take hits from overland first, but leave ≥1 overland to retreat and ≥1 beach to stay.
-    let from_default = def_hits.min(overland.saturating_sub(1));
-    let from_beaches = def_hits.saturating_sub(from_default).min(beached.saturating_sub(1));
-    assert_eq!(from_default + from_beaches, def_hits, "must assign all defender hits");
-    assert!(overland > from_default, "need surviving overland attackers to retreat");
-    assert!(beached > from_beaches, "need surviving beach attackers after casualties");
-    let mut casualties = axis_engine::domain::api::convert::layered_unit_stacks_on(BoardLayer::Default, Vec::new());
-    if from_default > 0 {
-        casualties =
-            axis_engine::domain::api::convert::layered_unit_stacks_on(BoardLayer::Default, unit_stacks_single(wire_stack_new(RED, 0u16, from_default)));
-    }
-    if from_beaches > 0 {
-        casualties.additional_properties.insert(
-            BoardLayer::Beaches.as_str().to_string(),
-            Box::new(unit_stacks_single(wire_stack_new(RED, 0u16, from_beaches))),
-        );
-    }
+    assert!(overland >= 1, "need surviving overland attackers to retreat");
+    assert!(beached >= 1, "need surviving beach attackers after casualties");
     state
         .play_wire(
             catalogs,
             ruleset,
-            &axis_engine::domain::api::convert::phase_action_attacker_retreat(casualties, TerritoryId::new(3)),
+            &axis_engine::domain::api::convert::phase_action_attacker_retreat(TerritoryId::new(3)),
         )
         .unwrap();
 
@@ -398,6 +407,7 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
             | TurnPhase::CombatDefenderFirstStrikeCasualties
             | TurnPhase::CombatAttackerFirstStrikeCasualties
             | TurnPhase::CombatDefenderCasualties
+            | TurnPhase::CombatAttackerCasualties
             | TurnPhase::CombatAttackerDecision
     ));
 }

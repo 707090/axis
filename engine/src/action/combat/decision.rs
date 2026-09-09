@@ -1,12 +1,10 @@
 use crate::action::TurnPhase;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{CatalogResolved, Catalogs, TerritoryDef, TerritoryId};
-use crate::domain::combat::BattleSide;
-use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
+use crate::domain::stack::{UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
 use super::CombatError;
-use super::casualties;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AttackOrder<'a> {
@@ -14,18 +12,9 @@ pub enum AttackOrder<'a> {
     Retreat(TerritoryDef<'a>),
 }
 
-/// Validate attacker casualties against defender hits, and retreat destination if retreating.
-pub fn validate(
-    state: &GameState<'_>,
-    board: &BoardTopology,
-    battle_stacks: &[UnitStack<'_>],
-    casualties: &LayeredUnitStacks<'_>,
-    order: AttackOrder<'_>,
-) -> Result<(), CombatError> {
+/// Validate press/retreat order (no casualty assignment — that is a prior phase).
+pub fn validate(state: &GameState<'_>, board: &BoardTopology, order: AttackOrder<'_>) -> Result<(), CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-    let hits = battle.defender_hits.clone();
-    let flat = casualties.flattened();
-    casualties::validate_attacker(battle_stacks, state.current_power(), &hits, &flat)?;
 
     if let AttackOrder::Retreat(destination) = order {
         let territory = battle.territory.id;
@@ -92,19 +81,6 @@ pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology, 
         }
     }
     destinations
-}
-
-/// Validate and apply attacker casualties for the decision step.
-pub fn apply<'a>(
-    state: &mut GameState<'a>,
-    board: &BoardTopology,
-    battle_stacks: &[UnitStack<'a>],
-    casualties: &LayeredUnitStacks<'a>,
-    order: AttackOrder<'_>,
-) -> Result<(), CombatError> {
-    validate(state, board, battle_stacks, casualties, order)?;
-    casualties::remove_casualties(state, casualties, BattleSide::Attacker)?;
-    Ok(())
 }
 
 /// Bump the battle round and clear hit buckets before the next combat round.

@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::api::openapi_gen::TerritoryKind;
+use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::stack::{MoveAction, UnitMove};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -47,6 +48,10 @@ impl<'a> TurnHistory<'a> {
     }
 
     pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'a>) {
+        // Air origins are not legal retreat destinations — only land/sea attack sources count.
+        if unit_move.stack.unit.domain == UnitDomain::Air {
+            return;
+        }
         let mut current = unit_move.origin;
         for step in unit_move.path() {
             match step {

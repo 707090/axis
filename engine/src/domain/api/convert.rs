@@ -33,6 +33,7 @@ fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
         TurnPhase::CombatDefenderFirstStrikeCasualties => openapi_gen::TurnPhase::CombatDefenderFirstStrikeCasualties,
         TurnPhase::CombatAttackerFirstStrikeCasualties => openapi_gen::TurnPhase::CombatAttackerFirstStrikeCasualties,
         TurnPhase::CombatDefenderCasualties => openapi_gen::TurnPhase::CombatDefenderCasualties,
+        TurnPhase::CombatAttackerCasualties => openapi_gen::TurnPhase::CombatAttackerCasualties,
         TurnPhase::CombatAttackerDecision => openapi_gen::TurnPhase::CombatAttackerDecision,
         TurnPhase::NoncombatMove => openapi_gen::TurnPhase::NoncombatMove,
         TurnPhase::Mobilization => openapi_gen::TurnPhase::Mobilization,
@@ -50,6 +51,7 @@ pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhas
         openapi_gen::TurnPhase::CombatDefenderFirstStrikeCasualties => TurnPhase::CombatDefenderFirstStrikeCasualties,
         openapi_gen::TurnPhase::CombatAttackerFirstStrikeCasualties => TurnPhase::CombatAttackerFirstStrikeCasualties,
         openapi_gen::TurnPhase::CombatDefenderCasualties => TurnPhase::CombatDefenderCasualties,
+        openapi_gen::TurnPhase::CombatAttackerCasualties => TurnPhase::CombatAttackerCasualties,
         openapi_gen::TurnPhase::CombatAttackerDecision => TurnPhase::CombatAttackerDecision,
         openapi_gen::TurnPhase::NoncombatMove => TurnPhase::NoncombatMove,
         openapi_gen::TurnPhase::Mobilization => TurnPhase::Mobilization,
@@ -722,8 +724,10 @@ pub fn phase_action_from_openapi<'a>(
         openapi_gen::PhaseAction::PhaseActionSelectDefenderCasualties(action) => {
             PhaseAction::SelectDefenderCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_defender_casualties)?)
         }
+        openapi_gen::PhaseAction::PhaseActionSelectAttackerCasualties(action) => {
+            PhaseAction::SelectAttackerCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_attacker_casualties)?)
+        }
         openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(action) => PhaseAction::AttackerCombatDecision {
-            casualties: layered_unit_stacks_from_openapi(catalogs, &action.casualties)?,
             order: attack_order_from_openapi(catalogs, &action.order)?,
         },
         openapi_gen::PhaseAction::PhaseActionNoncombatMove(action) => {
@@ -889,16 +893,20 @@ pub fn phase_action_select_defender_casualties(stacks: openapi_gen::LayeredUnitS
     })
 }
 
-pub fn phase_action_attacker_press(casualties: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
+pub fn phase_action_select_attacker_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionSelectAttackerCasualties(openapi_gen::PhaseActionSelectAttackerCasualties {
+        select_attacker_casualties: stacks,
+    })
+}
+
+pub fn phase_action_attacker_press() -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(openapi_gen::PhaseActionAttackerCombatDecision {
-        casualties,
         order: openapi_gen::AttackOrder::AttackOrderPress(openapi_gen::AttackOrderPress {}),
     })
 }
 
-pub fn phase_action_attacker_retreat(casualties: openapi_gen::LayeredUnitStacks, territory: TerritoryId) -> openapi_gen::PhaseAction {
+pub fn phase_action_attacker_retreat(territory: TerritoryId) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(openapi_gen::PhaseActionAttackerCombatDecision {
-        casualties,
         order: openapi_gen::AttackOrder::AttackOrderRetreat(openapi_gen::AttackOrderRetreat { territory: territory.get() }),
     })
 }

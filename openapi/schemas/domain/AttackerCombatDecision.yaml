@@ -1,7 +1,5 @@
 type: object
-required: [casualties, order]
+required: [order]
 properties:
-  casualties:
-    $ref: './LayeredUnitStacks.yaml'
   order:
     $ref: './AttackOrder.yaml'

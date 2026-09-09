@@ -25,20 +25,15 @@ pub use purchase::PurchaseError;
 pub enum PhaseAction<'a> {
     Purchase(PurchaseAction<'a>),
     CombatMove(CombatMoveOrders<'a>),
-    ResolveCombat {
-        territory: TerritoryDef<'a>,
-        kind: BattleKind,
-    },
+    ResolveCombat { territory: TerritoryDef<'a>, kind: BattleKind },
     SelectAaaCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
     SelectAttackerSubmerge(crate::domain::stack::LayeredUnitStacks<'a>),
     SelectDefenderSubmerge(crate::domain::stack::LayeredUnitStacks<'a>),
     SelectDefenderFirstStrikeCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
     SelectAttackerFirstStrikeCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
     SelectDefenderCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
-    AttackerCombatDecision {
-        casualties: crate::domain::stack::LayeredUnitStacks<'a>,
-        order: AttackOrder<'a>,
-    },
+    SelectAttackerCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
+    AttackerCombatDecision { order: AttackOrder<'a> },
     NoncombatMove(UnitMoves<'a>),
     Mobilization(MobilizationAction<'a>),
 }
@@ -55,6 +50,7 @@ impl<'a> PhaseAction<'a> {
             Self::SelectDefenderFirstStrikeCasualties(_) => TurnPhase::CombatDefenderFirstStrikeCasualties,
             Self::SelectAttackerFirstStrikeCasualties(_) => TurnPhase::CombatAttackerFirstStrikeCasualties,
             Self::SelectDefenderCasualties(_) => TurnPhase::CombatDefenderCasualties,
+            Self::SelectAttackerCasualties(_) => TurnPhase::CombatAttackerCasualties,
             Self::AttackerCombatDecision { .. } => TurnPhase::CombatAttackerDecision,
             Self::NoncombatMove(_) => TurnPhase::NoncombatMove,
             Self::Mobilization(_) => TurnPhase::Mobilization,

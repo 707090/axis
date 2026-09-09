@@ -12,6 +12,9 @@ pub enum TurnPhase {
     CombatDefenderFirstStrikeCasualties,
     CombatAttackerFirstStrikeCasualties,
     CombatDefenderCasualties,
+    /// Attacker assigns general-combat casualties (before press/retreat when both sides remain).
+    CombatAttackerCasualties,
+    /// Attacker chooses press or retreat after casualties; only reached while both sides remain.
     CombatAttackerDecision,
     NoncombatMove,
     Mobilization,

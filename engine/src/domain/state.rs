@@ -370,8 +370,9 @@ impl<'a> GameState<'a> {
             PhaseAction::SelectDefenderSubmerge(selection) => self.attempt_submerge(&ruleset.board, &selection, BattleSide::Defender)?,
             PhaseAction::SelectDefenderFirstStrikeCasualties(casualties) => self.attempt_defender_first_strike_casualties(&ruleset.board, &casualties)?,
             PhaseAction::SelectAttackerFirstStrikeCasualties(casualties) => self.attempt_attacker_first_strike_casualties(&ruleset.board, &casualties)?,
-            PhaseAction::SelectDefenderCasualties(casualties) => self.attempt_defender_casualties(&casualties)?,
-            PhaseAction::AttackerCombatDecision { casualties, order } => self.attempt_attacker_combat_decision(&ruleset.board, &casualties, order)?,
+            PhaseAction::SelectDefenderCasualties(casualties) => self.attempt_defender_casualties(&ruleset.board, &casualties)?,
+            PhaseAction::SelectAttackerCasualties(casualties) => self.attempt_attacker_casualties(&ruleset.board, &casualties)?,
+            PhaseAction::AttackerCombatDecision { order } => self.attempt_attacker_combat_decision(&ruleset.board, order)?,
             PhaseAction::NoncombatMove(movement) => self.attempt_noncombat_move(catalogs, &ruleset.board, movement)?,
             PhaseAction::Mobilization(action) => self.attempt_mobilization(&ruleset.board, action)?,
         };
@@ -468,27 +469,20 @@ impl<'a> GameState<'a> {
         self.execute_general_combat(board)
     }
 
-    fn attempt_defender_casualties(&mut self, casualties: &LayeredUnitStacks<'a>) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_defender_casualties(&mut self, board: &BoardTopology, casualties: &LayeredUnitStacks<'a>) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         combat::casualties::apply_defender(self, &battle_stacks, casualties)?;
-        Ok(TurnPhase::CombatAttackerDecision)
+        self.enter_attacker_casualties_or_order(board)
     }
 
-    fn attempt_attacker_combat_decision(
-        &mut self,
-        board: &BoardTopology,
-        casualties: &LayeredUnitStacks<'a>,
-        order: AttackOrder<'a>,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_attacker_casualties(&mut self, board: &BoardTopology, casualties: &LayeredUnitStacks<'a>) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        combat::decision::apply(self, board, &battle_stacks, casualties, order)?;
+        combat::casualties::apply_attacker(self, &battle_stacks, casualties)?;
+        self.enter_attacker_order_or_end(board)
+    }
 
-        let attackers_left = self.side_has_units_in_active_battle(BattleSide::Attacker);
-        let defenders_left = self.side_has_units_in_active_battle(BattleSide::Defender);
-
-        if !attackers_left || !defenders_left {
-            return self.end_battle(board, None);
-        }
+    fn attempt_attacker_combat_decision(&mut self, board: &BoardTopology, order: AttackOrder<'a>) -> Result<TurnPhase, NextPhaseError> {
+        combat::decision::validate(self, board, order)?;
 
         match order {
             AttackOrder::Press => {
@@ -506,6 +500,25 @@ impl<'a> GameState<'a> {
                     self.end_battle(board, None)
                 }
             }
+        }
+    }
+
+    /// After defender casualties: assign attacker hits if any, else press/retreat or end.
+    fn enter_attacker_casualties_or_order(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
+        let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
+        if !battle.defender_hits.is_empty() {
+            Ok(TurnPhase::CombatAttackerCasualties)
+        } else {
+            self.enter_attacker_order_or_end(board)
+        }
+    }
+
+    /// Press/retreat only while both sides remain; otherwise the battle ends automatically.
+    fn enter_attacker_order_or_end(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
+        if !self.side_has_units_in_active_battle(BattleSide::Attacker) || !self.side_has_units_in_active_battle(BattleSide::Defender) {
+            self.end_battle(board, None)
+        } else {
+            Ok(TurnPhase::CombatAttackerDecision)
         }
     }
 
@@ -573,7 +586,7 @@ impl<'a> GameState<'a> {
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderCasualties)
         } else {
-            Ok(TurnPhase::CombatAttackerDecision)
+            self.enter_attacker_casualties_or_order(board)
         }
     }
 

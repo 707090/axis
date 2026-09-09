@@ -4,7 +4,7 @@ use crate::domain::catalog::{Catalogs, PowerId, TerritoryId};
 use crate::domain::ruleset::Ruleset;
 use crate::domain::state::GameState;
 
-use super::wire::{press, resolve_combat, select_defender_casualties};
+use super::wire::{press, resolve_combat, select_attacker_casualties, select_defender_casualties};
 
 pub fn resolve_regular_battle_to_noncombat<'a>(
     state: &mut GameState<'a>,
@@ -38,20 +38,23 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
                     )
                     .unwrap();
             }
-            TurnPhase::CombatAttackerDecision => {
+            TurnPhase::CombatAttackerCasualties => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 let red_left = state.stacks_in(territory).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
                 state
                     .play_wire(
                         catalogs,
                         ruleset,
-                        &press(if hits > 0 && red_left > 0 {
+                        &select_attacker_casualties(if hits > 0 && red_left > 0 {
                             unit_stacks_single(wire_stack_new(RED, red_unit, hits.min(red_left)))
                         } else {
                             Vec::new()
                         }),
                     )
                     .unwrap();
+            }
+            TurnPhase::CombatAttackerDecision => {
+                state.play_wire(catalogs, ruleset, &press()).unwrap();
             }
             other => panic!("unexpected battle phase {other:?}"),
         }

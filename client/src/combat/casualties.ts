@@ -68,6 +68,8 @@ export function casualtyPhaseLabel(phase: TurnPhase): string {
       return 'Attacker first-strike casualties'
     case 'CombatDefenderCasualties':
       return 'Defender casualties'
+    case 'CombatAttackerCasualties':
+      return 'Attacker casualties'
     case 'CombatAttackerDecision':
       return 'Attacker decision'
     default:
@@ -165,10 +167,11 @@ export function buildCasualtyAction(
       }
     case 'CombatDefenderCasualties':
       return { kind: 'SelectDefenderCasualties', SelectDefenderCasualties: stacks }
+    case 'CombatAttackerCasualties':
+      return { kind: 'SelectAttackerCasualties', SelectAttackerCasualties: stacks }
     case 'CombatAttackerDecision':
       return {
         kind: 'AttackerCombatDecision',
-        casualties: stacks,
         order,
       }
     default:

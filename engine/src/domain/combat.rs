@@ -306,12 +306,7 @@ pub fn required_casualty_selection(state: &crate::domain::state::GameState<'_>) 
         TurnPhase::CombatDefenderFirstStrikeCasualties => (BattleSide::Defender, &battle.attacker_hits),
         TurnPhase::CombatAttackerFirstStrikeCasualties => (BattleSide::Attacker, &battle.defender_hits),
         TurnPhase::CombatDefenderCasualties => (BattleSide::Defender, &battle.attacker_hits),
-        TurnPhase::CombatAttackerDecision => {
-            if battle.defender_hits.is_empty() {
-                return None;
-            }
-            (BattleSide::Attacker, &battle.defender_hits)
-        }
+        TurnPhase::CombatAttackerCasualties => (BattleSide::Attacker, &battle.defender_hits),
         _ => return None,
     };
     Some(RequiredCasualtySelection { side, hits: hits.clone() })

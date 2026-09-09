@@ -25,8 +25,8 @@ use axis_engine::test_support::{
     air_sea_landing_loaded, carrier_for_fighter, carrier_sea_setup_with_fighter_in_cargo, combat_move, combat_move_with_sbr, contested_land_loaded,
     empty_combat_move, empty_mobilization, empty_noncombat_move, fighter_unit, industrial_complex, mobilization, noncombat_move, press, purchase,
     purchase_orders, purchase_stack, red_fighter_fuel, resolve_combat, resolve_combat_kind, resolve_regular_battle_to_noncombat, retreat, sbr_ruleset,
-    select_aaa_casualty, select_attacker_submerge_stack, select_defender_casualties, select_defender_submerge_stack, split_bomber_ruleset, transport,
-    transport_ruleset, two_land_loaded, two_land_red_vs_blue_loaded,
+    select_aaa_casualty, select_attacker_casualties, select_attacker_submerge_stack, select_defender_casualties, select_defender_submerge_stack,
+    split_bomber_ruleset, transport, transport_ruleset, two_land_loaded, two_land_red_vs_blue_loaded,
 };
 
 #[test]
@@ -66,7 +66,11 @@ fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
     state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A))).unwrap();
 
     // Infantry has no FirstStrike; with seed 1 general combat may or may not score hits.
-    assert!(state.phase == TurnPhase::CombatDefenderCasualties || state.phase == TurnPhase::CombatAttackerDecision);
+    assert!(
+        state.phase == TurnPhase::CombatDefenderCasualties
+            || state.phase == TurnPhase::CombatAttackerCasualties
+            || state.phase == TurnPhase::CombatAttackerDecision
+    );
     assert!(state.active_battle.is_some());
     assert_eq!(state.active_battle.as_ref().unwrap().territory.id, TerritoryId::new(HOME_A));
 }
@@ -182,19 +186,22 @@ fn aaa_skipped_on_later_rounds() {
                     )
                     .unwrap();
             }
-            TurnPhase::CombatAttackerDecision => {
+            TurnPhase::CombatAttackerCasualties => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 state
                     .play_wire(
                         catalogs,
                         ruleset,
-                        &press(if hits > 0 {
+                        &select_attacker_casualties(if hits > 0 {
                             unit_stacks_single(wire_stack_new(RED, FIGHTER, hits))
                         } else {
                             Vec::new()
                         }),
                     )
                     .unwrap();
+            }
+            TurnPhase::CombatAttackerDecision => {
+                state.play_wire(catalogs, ruleset, &press()).unwrap();
                 break;
             }
             TurnPhase::CombatAaaCasualties => {
@@ -248,14 +255,17 @@ fn attacker_win_captures_territory_and_capital_wallet() {
                 };
                 state.play_wire(catalogs, ruleset, &select_defender_casualties(casualties)).unwrap();
             }
-            TurnPhase::CombatAttackerDecision => {
+            TurnPhase::CombatAttackerCasualties => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 let casualties = if hits > 0 {
                     unit_stacks_single(wire_stack_new(RED, INFANTRY, hits))
                 } else {
                     Vec::new()
                 };
-                state.play_wire(catalogs, ruleset, &press(casualties)).unwrap();
+                state.play_wire(catalogs, ruleset, &select_attacker_casualties(casualties)).unwrap();
+            }
+            TurnPhase::CombatAttackerDecision => {
+                state.play_wire(catalogs, ruleset, &press()).unwrap();
                 if state.phase == TurnPhase::NoncombatMove || state.phase == TurnPhase::CombatSelectBattle {
                     break;
                 }
@@ -274,6 +284,7 @@ fn attacker_win_captures_territory_and_capital_wallet() {
                 | TurnPhase::CombatDefenderFirstStrikeCasualties
                 | TurnPhase::CombatAttackerFirstStrikeCasualties
                 | TurnPhase::CombatDefenderCasualties
+                | TurnPhase::CombatAttackerCasualties
         ) {
             continue;
         }
@@ -326,7 +337,8 @@ fn retreat_moves_attackers_to_adjacent_territory() {
         "retreat-combat-flow",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
         vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
+        // Zero combat values so the first round reaches press/retreat with both sides intact.
+        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(0, 0, 1, 3), HitConstraint::Any, [])],
         vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
         vec![],
         vec![(HOME_A, HOME_B)],
@@ -347,38 +359,76 @@ fn retreat_moves_attackers_to_adjacent_territory() {
         .unwrap();
     state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_B))).unwrap();
 
-    // Skip to attacker decision with empty hits if needed.
-    if state.phase == TurnPhase::CombatDefenderCasualties {
-        let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
-        state
-            .play_wire(
-                catalogs,
-                ruleset,
-                &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, INFANTRY, hits))),
-            )
-            .unwrap();
-    }
     assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
-    let def_hits = state.active_battle.as_ref().unwrap().defender_hits.total();
-    state
-        .play_wire(
-            catalogs,
-            ruleset,
-            &retreat(
-                if def_hits > 0 {
-                    unit_stacks_single(wire_stack_new(RED, INFANTRY, def_hits))
-                } else {
-                    Vec::new()
-                },
-                TerritoryId::new(HOME_A),
-            ),
-        )
-        .unwrap();
+    state.play_wire(catalogs, ruleset, &retreat(TerritoryId::new(HOME_A))).unwrap();
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     let red_in_a: u16 = state.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
     assert!(red_in_a > 0);
+}
+
+#[test]
+fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
+    let loaded = LoadedRuleset::from_parts(
+        "no-retreat-when-won",
+        vec![Alliance::new("Axis"), Alliance::new("Allies")],
+        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(6, 6, 1, 3), HitConstraint::Any, [])],
+        vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
+        vec![],
+        vec![(HOME_A, HOME_B)],
+        vec![(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = &loaded.ruleset;
+    let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
+    state.phase = TurnPhase::CombatMove;
+    state
+        .play_wire(
+            catalogs,
+            ruleset,
+            &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 3))]),
+        )
+        .unwrap();
+    state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_B))).unwrap();
+
+    assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties);
+    let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
+    assert!(hits >= 1);
+    state
+        .play_wire(
+            catalogs,
+            ruleset,
+            &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, INFANTRY, 1))),
+        )
+        .unwrap();
+
+    match state.phase {
+        TurnPhase::CombatAttackerCasualties => {
+            let def_hits = state.active_battle.as_ref().unwrap().defender_hits.total();
+            state
+                .play_wire(
+                    catalogs,
+                    ruleset,
+                    &select_attacker_casualties(if def_hits > 0 {
+                        unit_stacks_single(wire_stack_new(RED, INFANTRY, def_hits.min(3)))
+                    } else {
+                        Vec::new()
+                    }),
+                )
+                .unwrap();
+        }
+        TurnPhase::NoncombatMove | TurnPhase::CombatSelectBattle => {}
+        TurnPhase::CombatAttackerDecision => panic!("press/retreat must not be offered after defenders are wiped"),
+        other => panic!("unexpected phase {other:?}"),
+    }
+
+    assert!(state.active_battle.is_none());
+    assert_ne!(state.phase, TurnPhase::CombatAttackerDecision);
+    assert_eq!(state.owner(TerritoryId::new(HOME_B)).unwrap().id, PowerId::new(RED));
 }
 
 #[test]
@@ -399,19 +449,22 @@ fn seeded_combat_path_is_deterministic() {
                         )
                         .unwrap();
                 }
-                TurnPhase::CombatAttackerDecision => {
+                TurnPhase::CombatAttackerCasualties => {
                     let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                     state
                         .play_wire(
                             catalogs,
                             ruleset,
-                            &press(if hits > 0 {
+                            &select_attacker_casualties(if hits > 0 {
                                 unit_stacks_single(wire_stack_new(RED, INFANTRY, hits))
                             } else {
                                 Vec::new()
                             }),
                         )
                         .unwrap();
+                }
+                TurnPhase::CombatAttackerDecision => {
+                    state.play_wire(catalogs, ruleset, &press()).unwrap();
                 }
                 other => panic!("unexpected phase {other:?}"),
             }

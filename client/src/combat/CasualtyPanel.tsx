@@ -91,7 +91,7 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
   }
 
   const remaining = assignTotal - selectedTotal
-  const casualtiesReady = selectedTotal === assignTotal
+  const casualtiesReady = isDecision || selectedTotal === assignTotal
   const orderReady =
     !isDecision ||
     orderKind === 'Press' ||
@@ -127,7 +127,7 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
     if (!canAct || !canSubmit) return
     const action = buildCasualtyAction(
       state.phase,
-      buildCasualtyStacks(eligible, counts),
+      isDecision ? {} : buildCasualtyStacks(eligible, counts),
       isDecision ? chosenOrder() : pressOrder(),
     )
     if (!action) return
@@ -154,9 +154,9 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
         <p className="muted">It&apos;s not your turn.</p>
       ) : (
         <>
-          {assignTotal === 0 && hitTotal === 0 && !isDecision ? (
+          {!isDecision && assignTotal === 0 && hitTotal === 0 ? (
             <p className="muted">No casualties to assign.</p>
-          ) : assignTotal === 0 && hitTotal === 0 && isDecision ? null : (
+          ) : !isDecision ? (
             <p className="casualty-context">
               {assignTotal === 0 && hitTotal > 0 ? (
                 <>
@@ -177,22 +177,26 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
                 </>
               ) : null}
             </p>
+          ) : (
+            <p className="casualty-context">
+              Choose whether to press the attack in <strong>{battleTerritory}</strong> or retreat.
+            </p>
           )}
 
-          {assignTotal === 0 ? (
+          {!isDecision && assignTotal === 0 ? (
             hitTotal > 0 ? (
               <p className="muted">Nothing left to remove.</p>
             ) : null
-          ) : (
+          ) : !isDecision ? (
             <UnitCountStepperList
               key={eligibleKeys}
               items={items}
               busy={busy || mustTakeAll}
               onChange={(updatedCounts) => setCounts(updatedCounts)}
             />
-          )}
+          ) : null}
 
-          {assignTotal > 0 || hitTotal > 0 ? (
+          {!isDecision && (assignTotal > 0 || hitTotal > 0) ? (
             <dl className="casualty-summary detail">
               <div>
                 <dt>Assigned</dt>
