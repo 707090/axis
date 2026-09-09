@@ -67,7 +67,7 @@ fn validate_sea_air_landing<'a>(state: &GameState<'a>, territory: TerritoryDef<'
         return Ok(());
     }
 
-    let mut scratch = state.stacks().get(&territory.id).cloned().unwrap_or_default();
+    let mut scratch = state.board.stacks().get(&territory.id).cloned().unwrap_or_default();
     for stack in rest {
         scratch.merge(stack);
     }
@@ -187,13 +187,13 @@ pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, action: Mobil
             if territory.kind == TerritoryKind::Sea && stack.unit.domain == UnitDomain::Air {
                 air.push(stack);
             } else {
-                state.add_stack(territory, stack).map_err(map_placement_err)?;
+                state.board.add_stack(territory, stack).map_err(map_placement_err)?;
             }
         }
         if air.is_empty() {
             continue;
         }
-        let dest = state.stacks_mut().or_default_stacks(territory);
+        let dest = state.board.stacks_mut().or_default_stacks(territory);
         air_carrier::split_stacked_cargo_units(dest);
         for aircraft in air {
             if air_carrier::stow_aircraft_stack(dest, aircraft).is_some() {
@@ -322,7 +322,7 @@ mod tests {
             )
             .unwrap();
 
-        let sea = state.stacks_in(TerritoryId::new(NARROW_SEA));
+        let sea = state.board.stacks_in(TerritoryId::new(NARROW_SEA));
         let destroyer = sea.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(DESTROYER)).expect("red destroyer in Narrow Sea");
         assert_eq!(destroyer.count, 1);
     }
@@ -398,9 +398,9 @@ mod tests {
             )
             .unwrap();
 
-        let cargo = state.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.abilities.cargo.as_ref()).expect("carrier cargo");
+        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.abilities.cargo.as_ref()).expect("carrier cargo");
         assert!(cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
-        assert!(!state.stacks_in(TerritoryId::new(1)).iter().any(|stack| stack.unit.domain == UnitDomain::Air));
+        assert!(!state.board.stacks_in(TerritoryId::new(1)).iter().any(|stack| stack.unit.domain == UnitDomain::Air));
     }
 
     #[test]
@@ -464,7 +464,7 @@ mod tests {
             )
             .unwrap();
 
-        let cargo = state.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.abilities.cargo.as_ref()).expect("carrier cargo");
+        let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.abilities.cargo.as_ref()).expect("carrier cargo");
         assert!(cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
     }
 

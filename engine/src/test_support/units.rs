@@ -105,6 +105,7 @@ pub fn carrier_sea_setup_with_fighter_in_cargo(fuel: u16) -> LoadedRuleset {
 
 pub fn red_fighter_fuel(state: &GameState<'_>, territory: u16) -> Option<u16> {
     state
+        .board
         .stacks_in(TerritoryId::new(territory))
         .iter()
         .find(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air)
@@ -112,11 +113,11 @@ pub fn red_fighter_fuel(state: &GameState<'_>, territory: u16) -> Option<u16> {
 }
 
 pub fn air_fuel_in_carrier_cargo(state: &GameState<'_>, territory: u16) -> Option<u16> {
-    state.stacks_in(TerritoryId::new(territory)).iter().find_map(|stack| {
+    state.board.stacks_in(TerritoryId::new(territory)).iter().find_map(|stack| {
         stack.abilities.cargo.as_ref().and_then(|cargo| cargo.iter().find(|unit| unit.unit.domain == UnitDomain::Air).and_then(|unit| unit.abilities.fuel))
     })
 }
 
 pub fn air_fuel_on_map(state: &GameState<'_>, territory: u16) -> Option<u16> {
-    state.stacks_in(TerritoryId::new(territory)).iter().find(|stack| stack.unit.domain == UnitDomain::Air).and_then(|stack| stack.abilities.fuel)
+    state.board.stacks_in(TerritoryId::new(territory)).iter().find(|stack| stack.unit.domain == UnitDomain::Air).and_then(|stack| stack.abilities.fuel)
 }

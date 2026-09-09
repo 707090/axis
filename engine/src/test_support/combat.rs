@@ -25,7 +25,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
         match state.phase {
             TurnPhase::CombatDefenderCasualties => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
-                let blue_left = state.stacks_in(territory).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
+                let blue_left = state.board.stacks_in(territory).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
                 state
                     .play_wire(
                         catalogs,
@@ -40,7 +40,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
             }
             TurnPhase::CombatAttackerCasualties => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
-                let red_left = state.stacks_in(territory).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
+                let red_left = state.board.stacks_in(territory).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
                 state
                     .play_wire(
                         catalogs,

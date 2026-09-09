@@ -104,10 +104,10 @@ pub(super) fn plan_combat_move_orders(
     validate_all_sbrs_contain_at_least_one_bomber(orders)?;
     let mut scratch = state.clone();
     for unit_move in &orders.strategic_bombing.moves {
-        scratch.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
+        scratch.board.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
     }
     for unit_move in &orders.assault.moves {
-        scratch.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
+        scratch.board.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
     }
     Ok(())
 }

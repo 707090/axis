@@ -128,7 +128,7 @@ pub(super) fn check_territory_passable(
             if state.is_territory_hostile(territory, power)
                 && !(allow_blitz
                     && unit.has_ability(UnitAbilityTag::Blitz)
-                    && state.stacks_in(territory.id).is_empty()
+                    && state.board.stacks_in(territory.id).is_empty()
                     && state.structure_at(territory.id).is_none())
             {
                 Err(MovementError::PassedHostileTerritory(territory.id))
@@ -398,7 +398,7 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(state.stacks_in(TerritoryId::new(2))[0].count, 1);
+        assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].count, 1);
     }
 
     #[test]
@@ -526,7 +526,7 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(state.stacks_in(TerritoryId::new(3))[0].count, 1);
+        assert_eq!(state.board.stacks_in(TerritoryId::new(3))[0].count, 1);
     }
 
     fn two_sea_canal(controller_owner: Option<u16>) -> LoadedRuleset {
@@ -561,7 +561,7 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(state.stacks_in(TerritoryId::new(1))[0].count, 1);
+        assert_eq!(state.board.stacks_in(TerritoryId::new(1))[0].count, 1);
     }
 
     #[test]
@@ -672,7 +672,7 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(state.stacks_in(TerritoryId::new(3))[0].count, 1);
+        assert_eq!(state.board.stacks_in(TerritoryId::new(3))[0].count, 1);
     }
 
     #[test]

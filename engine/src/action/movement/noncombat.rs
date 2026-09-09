@@ -22,7 +22,7 @@ pub(super) fn plan_noncombat_moves(state: &GameState<'_>, catalogs: &Catalogs, b
     }
     let mut scratch = state.clone();
     for unit_move in &movement.moves {
-        scratch.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
+        scratch.board.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
     }
     Ok(())
 }
@@ -60,11 +60,11 @@ mod tests {
             )
             .unwrap();
 
-        let a = state.stacks_in(TerritoryId::new(HOME_A));
+        let a = state.board.stacks_in(TerritoryId::new(HOME_A));
         assert_eq!(a.len(), 1);
         assert_eq!(a[0].count, 1);
         assert!(!a[0].moved);
-        let b = state.stacks_in(TerritoryId::new(HOME_B));
+        let b = state.board.stacks_in(TerritoryId::new(HOME_B));
         assert_eq!(b.len(), 1);
         assert_eq!(b[0].count, 2);
         assert!(b[0].moved);
@@ -448,8 +448,8 @@ mod tests {
             )
             .unwrap();
 
-        assert!(state.stacks_in(TerritoryId::new(0)).is_empty());
-        assert_eq!(state.stacks_in(TerritoryId::new(2))[0].count, 1);
+        assert!(state.board.stacks_in(TerritoryId::new(0)).is_empty());
+        assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].count, 1);
     }
 
     #[test]

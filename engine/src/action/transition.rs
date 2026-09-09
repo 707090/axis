@@ -1,16 +1,15 @@
 use crate::action::{
-    AttackOrder, BattleKind, CombatError, CombatMoveOrders, MobilizationAction, MovementError, NextPhaseError, PhaseAction, PurchaseAction, TurnPhase,
-    air_carrier, air_landing, combat, mobilization, movement, purchase,
+    AttackOrder, BattleKind, CombatError, CombatMoveOrders, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, TurnPhase, air_carrier,
+    air_landing, combat, mobilization, movement, purchase,
 };
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::board::BoardTopology;
-use crate::domain::board_layer::BoardLayer;
 use crate::domain::catalog::{Catalogs, TerritoryDef};
 use crate::domain::combat::{with_active_first_strike, with_active_submersible};
 use crate::domain::ruleset::Ruleset;
-use crate::domain::stack::{BattleSide, LayeredUnitStacks, UnitMoves, UnitPred, UnitStackSlice};
+use crate::domain::stack::{BattleSide, LayeredUnitStacks, UnitMoves, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::turn_history::TurnHistory;
 
@@ -43,9 +42,9 @@ impl<'a> GameState<'a> {
 
         if leaving_mobilization {
             self.collect_income();
-            self.merge_up_moved(self.current_power);
+            self.board.merge_up_moved(self.current_power);
             self.current_power = catalogs.next_power_after(self.current_power);
-            self.refresh_air_fuel_for_power(self.current_power);
+            self.board.refresh_air_fuel_for_power(self.current_power);
             self.turn_history = TurnHistory::begin_turn(&self.control);
         }
         Ok(())
@@ -66,7 +65,7 @@ impl<'a> GameState<'a> {
         air_carrier::launch_active_power_aircraft_from_carriers(self);
         movement::apply_combat_move_orders(self, catalogs, board, &orders)?;
         if self.pending_battles(board).is_empty() {
-            self.clear_combat_overlays()?;
+            self.board.flatten_overlays_to_default()?;
             Ok(TurnPhase::NoncombatMove)
         } else {
             Ok(TurnPhase::CombatSelectBattle)
@@ -74,7 +73,7 @@ impl<'a> GameState<'a> {
     }
 
     fn attempt_noncombat_move(&mut self, catalogs: &Catalogs, board: &BoardTopology, movement: UnitMoves<'a>) -> Result<TurnPhase, NextPhaseError> {
-        self.clear_combat_overlays()?;
+        self.board.flatten_overlays_to_default()?;
         movement::apply_noncombat_move(self, catalogs, board, &movement)?;
         air_carrier::stow_aircraft_on_carriers(self);
         air_landing::check_active_power_aircraft_landed(self)?;
@@ -265,9 +264,9 @@ impl<'a> GameState<'a> {
 
         if retreat_to.is_none() {
             let stacks = if kind == BattleKind::StrategicBombing {
-                self.stacks_in_airspace(territory_id).to_vec()
+                self.board.stacks_in_airspace(territory_id).to_vec()
             } else {
-                self.fighting_stacks_at(territory_id)
+                self.board.fighting_stacks_at(territory_id)
             };
             let attackers_left = stacks.filter_units(BattleSide::attacking(self.current_power)).has_any();
             let defenders_left = stacks.filter_units(BattleSide::defending(self.current_power)).has_any();
@@ -278,7 +277,7 @@ impl<'a> GameState<'a> {
         }
 
         if self.pending_battles(board).is_empty() {
-            self.clear_combat_overlays()?;
+            self.board.flatten_overlays_to_default()?;
             Ok(TurnPhase::NoncombatMove)
         } else {
             Ok(TurnPhase::CombatSelectBattle)
@@ -287,19 +286,5 @@ impl<'a> GameState<'a> {
 
     fn side_has_units_in_active_battle(&self, side: BattleSide) -> bool {
         self.active_battle_stacks_owned().ok().map(|stacks| stacks.filter_units(side.relative_to(self.current_power)).has_any()).unwrap_or(false)
-    }
-
-    /// Merge all overlay layers into Default (combat phase exit), then repair sustained damage.
-    fn clear_combat_overlays(&mut self) -> Result<(), MovementError> {
-        for overlay in BoardLayer::OVERLAYS {
-            let overlay_stacks = std::mem::take(self.layer_mut(overlay));
-            for (territory, stacks) in overlay_stacks {
-                for stack in stacks {
-                    self.stacks_mut().merge(territory, stack)?;
-                }
-            }
-        }
-        self.repair_sustained_damage();
-        Ok(())
     }
 }

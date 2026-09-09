@@ -5,34 +5,12 @@ use super::board_layer::{BoardLayer, BoardPlacements, empty_board_placements};
 use super::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef};
 use super::combat::ActiveBattle;
 use super::ruleset::Ruleset;
-use super::stack::{BattleSide, PlacedUnitStacks, StackError, UnitPred, UnitStack, UnitStackSlice, UnitStacks};
+use super::stack::{BattleSide, UnitPred, UnitStack, UnitStackSlice, UnitStacks};
 use super::structure::{PlacedStructures, StructurePlacement};
 use super::turn_history::TurnHistory;
-use crate::action::{BattleKind, CombatError, MovementError, PendingBattle, TurnPhase};
+use crate::action::{BattleKind, CombatError, PendingBattle, TurnPhase};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::purchases::Purchases;
-
-fn stack_to_movement(territory: TerritoryId, unit: UnitDef<'_>, err: StackError) -> MovementError {
-    match err {
-        StackError::Insufficient { have, need } => MovementError::InsufficientUnits {
-            territory,
-            unit: unit.id,
-            need,
-            have,
-        },
-        StackError::Incompatible => MovementError::NonGenericStack,
-        StackError::CountOverflow => MovementError::UnitCountOverflow,
-    }
-}
-
-/// How [`GameState::take_stack_internal`] interprets stack identity when removing units.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum TakeMode {
-    /// Reject stacks that carry fuel (generic takes such as load).
-    Generic,
-    /// Allow fuel-bearing stacks; reject already-moved non-aircraft.
-    ForMove,
-}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GameState<'a> {
@@ -122,23 +100,6 @@ impl<'a> GameState<'a> {
         }
     }
 
-    pub fn layer(&self, layer: BoardLayer) -> &PlacedUnitStacks<'a> {
-        &self.board[layer]
-    }
-
-    pub fn layer_mut(&mut self, layer: BoardLayer) -> &mut PlacedUnitStacks<'a> {
-        &mut self.board[layer]
-    }
-
-    /// Default layer (compat).
-    pub fn stacks(&self) -> &PlacedUnitStacks<'a> {
-        self.layer(BoardLayer::Default)
-    }
-
-    pub fn stacks_mut(&mut self) -> &mut PlacedUnitStacks<'a> {
-        self.layer_mut(BoardLayer::Default)
-    }
-
     pub fn owner(&self, territory: TerritoryId) -> Option<PowerDef<'a>> {
         self.control.get(&territory).copied()
     }
@@ -155,7 +116,7 @@ impl<'a> GameState<'a> {
     pub fn is_territory_hostile(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
         match territory.kind {
             TerritoryKind::Land => self.owner(territory.id).is_some_and(|owner| owner.alliance != to_power.alliance),
-            TerritoryKind::Sea => self.stacks_in(territory.id).filter_units(BattleSide::defending(to_power)).any(|s| !UnitAbilityTag::Passive.matches(s)),
+            TerritoryKind::Sea => self.board.stacks_in(territory.id).filter_units(BattleSide::defending(to_power)).any(|s| !UnitAbilityTag::Passive.matches(s)),
         }
     }
 
@@ -167,7 +128,7 @@ impl<'a> GameState<'a> {
     pub fn is_territory_friendly(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
         match territory.kind {
             TerritoryKind::Land => self.owner(territory.id).is_some_and(|owner| owner.alliance == to_power.alliance),
-            TerritoryKind::Sea => self.stacks_in(territory.id).filter_units(BattleSide::defending(to_power)).next().is_none(),
+            TerritoryKind::Sea => self.board.stacks_in(territory.id).filter_units(BattleSide::defending(to_power)).next().is_none(),
         }
     }
 
@@ -177,7 +138,7 @@ impl<'a> GameState<'a> {
     /// considers units present in the territory, including
     /// [`Passive`](UnitAbilityTag::Passive) enemy units.
     pub fn is_territory_attackable(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
-        self.stacks_in(territory.id).filter_units(BattleSide::defending(to_power)).next().is_some()
+        self.board.stacks_in(territory.id).filter_units(BattleSide::defending(to_power)).next().is_some()
     }
 
     /// Active power for this turn. Always a valid catalog power with an IPC wallet.
@@ -199,67 +160,34 @@ impl<'a> GameState<'a> {
         }
     }
 
-    pub fn stacks_in(&self, territory: TerritoryId) -> &[UnitStack<'a>] {
-        self.stacks_in_layer(BoardLayer::Default, territory)
-    }
-
-    pub fn stacks_in_layer(&self, layer: BoardLayer, territory: TerritoryId) -> &[UnitStack<'a>] {
-        self.layer(layer).get(&territory).map_or(&[], UnitStacks::as_slice)
-    }
-
-    pub fn stacks_in_airspace(&self, territory: TerritoryId) -> &[UnitStack<'a>] {
-        self.stacks_in_layer(BoardLayer::StructureAirspace, territory)
-    }
-
-    pub fn stacks_in_beaches(&self, territory: TerritoryId) -> &[UnitStack<'a>] {
-        self.stacks_in_layer(BoardLayer::Beaches, territory)
-    }
-
-    /// Fighting stacks for an active non-SBR battle: Default ∪ Beaches at the battle territory.
-    pub(crate) fn fighting_stacks_at(&self, territory: TerritoryId) -> Vec<UnitStack<'a>> {
-        let mut combined = UnitStacks::new();
-        for stack in self.stacks_in(territory) {
-            combined.merge(stack.clone());
-        }
-        for stack in self.stacks_in_beaches(territory) {
-            combined.merge(stack.clone());
-        }
-        combined.as_slice().to_vec()
-    }
-
     pub fn active_battle_stacks(&self) -> Option<&[UnitStack<'a>]> {
         let battle = self.active_battle.as_ref()?;
         Some(if battle.kind == BattleKind::StrategicBombing {
-            self.stacks_in_airspace(battle.territory.id)
+            self.board.stacks_in_airspace(battle.territory.id)
         } else {
             // Prefer owned merge via active_battle_stacks_owned for Default∪Beaches.
             // Borrowed view is Default-only; callers that need beaches must use owned.
-            self.stacks_in(battle.territory.id)
+            self.board.stacks_in(battle.territory.id)
         })
     }
 
     pub(crate) fn active_battle_stacks_owned(&self) -> Result<Vec<UnitStack<'a>>, CombatError> {
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         Ok(if battle.kind == BattleKind::StrategicBombing {
-            self.stacks_in_airspace(battle.territory.id).to_vec()
+            self.board.stacks_in_airspace(battle.territory.id).to_vec()
         } else {
-            self.fighting_stacks_at(battle.territory.id)
+            self.board.fighting_stacks_at(battle.territory.id)
         })
     }
 
     /// Overland (Default-layer) attackers in the active battle territory.
     pub(crate) fn active_battle_default_attacker_stacks(&self) -> impl Iterator<Item = &UnitStack<'a>> + '_ {
         let territory = self.active_battle.as_ref().map(|battle| battle.territory.id);
-        territory.into_iter().flat_map(|territory| self.stacks_in(territory).filter_units(BattleSide::attacking(self.current_power)))
+        territory.into_iter().flat_map(|territory| self.board.stacks_in(territory).filter_units(BattleSide::attacking(self.current_power)))
     }
 
     pub fn structure_at(&self, territory: TerritoryId) -> Option<StructurePlacement<'a>> {
         self.structures.get(&territory).copied()
-    }
-
-    /// Stacks in `territory` belonging to `side`, relative to `current_power` as the attacker.
-    pub fn stacks_in_side<'b>(&'b self, territory: TerritoryId, side: BattleSide, current_power: PowerDef<'b>) -> impl Iterator<Item = &'b UnitStack<'a>> + 'b {
-        self.stacks_in(territory).filter_units(side.relative_to(current_power))
     }
 
     pub fn ipc_of(&self, power: PowerDef<'a>) -> u16 {
@@ -273,14 +201,14 @@ impl<'a> GameState<'a> {
     /// Pending battles for the current power.
     pub fn pending_battles(&self, board: &BoardTopology) -> Vec<PendingBattle> {
         let mut battles = Vec::new();
-        for (territory, stacks) in self.layer(BoardLayer::StructureAirspace).iter() {
+        for (territory, stacks) in self.board.layer(BoardLayer::StructureAirspace).iter() {
             if stacks.filter_units(BattleSide::attacking(self.current_power)).has_any() {
                 battles.push(PendingBattle::new(territory.id, BattleKind::StrategicBombing));
             }
         }
         let mut seen_land_or_sea = std::collections::BTreeSet::new();
         for layer in [BoardLayer::Default, BoardLayer::Beaches] {
-            for (territory, _) in self.layer(layer).iter() {
+            for (territory, _) in self.board.layer(layer).iter() {
                 if !seen_land_or_sea.insert(territory.id) {
                     continue;
                 }
@@ -312,7 +240,7 @@ impl<'a> GameState<'a> {
 
     fn territory_def_on_map(&self, id: TerritoryId) -> Option<TerritoryDef<'a>> {
         for layer in [BoardLayer::Default, BoardLayer::Beaches] {
-            if let Some((territory, _)) = self.layer(layer).iter().find(|(territory, _)| territory.id == id) {
+            if let Some((territory, _)) = self.board.layer(layer).iter().find(|(territory, _)| territory.id == id) {
                 return Some(*territory);
             }
         }
@@ -328,66 +256,10 @@ impl<'a> GameState<'a> {
     }
 
     pub(crate) fn is_contested(&self, territory: TerritoryId) -> bool {
-        let attackers_on_default = self.stacks_in_side(territory, BattleSide::Attacker, self.current_power).next().is_some();
-        let attackers_on_beaches = self.stacks_in_beaches(territory).filter_units(BattleSide::attacking(self.current_power)).has_any();
-        let defenders = self.stacks_in_side(territory, BattleSide::Defender, self.current_power).next().is_some();
+        let attackers_on_default = self.board.stacks_in(territory).filter_units(BattleSide::attacking(self.current_power)).has_any();
+        let attackers_on_beaches = self.board.stacks_in_beaches(territory).filter_units(BattleSide::attacking(self.current_power)).has_any();
+        let defenders = self.board.stacks_in(territory).filter_units(BattleSide::defending(self.current_power)).has_any();
         (attackers_on_default || attackers_on_beaches) && defenders
-    }
-
-    pub(crate) fn remove_matching_in_layer(&mut self, layer: BoardLayer, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {
-        let power = stack.power;
-        let unit = stack.unit;
-        let count = stack.count;
-        let unit_id = unit.id;
-        let Some(stacks) = self.layer_mut(layer).get_mut(&territory) else {
-            return Err(MovementError::InsufficientUnits {
-                territory,
-                unit: unit_id,
-                need: count,
-                have: 0,
-            });
-        };
-        let mut remaining = count;
-        let mut i = 0;
-        while i < stacks.len() && remaining > 0 {
-            let existing = &stacks[i];
-            if existing.power.id != power.id || existing.unit.id != unit.id {
-                i += 1;
-                continue;
-            }
-            let have = existing.count;
-            if have <= remaining {
-                remaining -= have;
-                stacks.remove(i);
-            } else {
-                stacks.replace(i, (&stacks[i] - remaining).map_err(|err| stack_to_movement(territory, unit, err))?);
-                remaining = 0;
-            }
-        }
-        if stacks.is_empty() {
-            self.layer_mut(layer).remove(&territory);
-        }
-        if remaining > 0 {
-            return Err(MovementError::InsufficientUnits {
-                territory,
-                unit: unit_id,
-                need: count,
-                have: count - remaining,
-            });
-        }
-        Ok(())
-    }
-
-    pub(crate) fn add_stack(&mut self, destination: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), MovementError> {
-        self.add_stack_to_layer(BoardLayer::Default, destination, stack)
-    }
-
-    pub(crate) fn add_stack_to_layer(&mut self, layer: BoardLayer, destination: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), MovementError> {
-        self.layer_mut(layer).merge(destination, stack)
-    }
-
-    pub(crate) fn add_stack_to_airspace(&mut self, destination: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), MovementError> {
-        self.add_stack_to_layer(BoardLayer::StructureAirspace, destination, stack)
     }
 
     pub(crate) fn remove_matching_in_active_battle(&mut self, stack: &UnitStack<'a>) -> Result<(), CombatError> {
@@ -404,7 +276,7 @@ impl<'a> GameState<'a> {
     pub(crate) fn remove_matching_in_active_battle_at_layer(&mut self, layer: BoardLayer, stack: &UnitStack<'a>) -> Result<(), CombatError> {
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         let territory = battle.territory.id;
-        self.remove_matching_in_layer(layer, territory, stack).map_err(|_| CombatError::BadCasualties)
+        self.board.remove_matching_in_layer(layer, territory, stack).map_err(|_| CombatError::BadCasualties)
     }
 
     /// Apply one casualty stack in the active battle: damage sustain units or destroy.
@@ -416,7 +288,7 @@ impl<'a> GameState<'a> {
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         let territory = battle.territory;
         let territory_id = territory.id;
-        let Some(stacks) = self.layer_mut(layer).get_mut(&territory_id) else {
+        let Some(stacks) = self.board.layer_mut(layer).get_mut(&territory_id) else {
             return Err(CombatError::BadCasualties);
         };
 
@@ -437,126 +309,9 @@ impl<'a> GameState<'a> {
 
         let empty = stacks.is_empty();
         if empty {
-            self.layer_mut(layer).remove(&territory_id);
+            self.board.layer_mut(layer).remove(&territory_id);
         }
         Ok(())
-    }
-
-    /// Take `stack` from `from_layer` at `territory` and merge it into `to_layer`.
-    pub(crate) fn transfer_board_layer(
-        board: &mut BoardPlacements<'a>,
-        territory: TerritoryDef<'a>,
-        from_layer: BoardLayer,
-        to_layer: BoardLayer,
-        stack: UnitStack<'a>,
-    ) -> Result<(), MovementError> {
-        let taken = {
-            let from = &mut board[from_layer];
-            let Some(stacks) = from.get_mut(&territory.id) else {
-                return Err(MovementError::InsufficientUnits {
-                    territory: territory.id,
-                    unit: stack.unit.id,
-                    need: stack.count,
-                    have: 0,
-                });
-            };
-            let taken = stacks.take_unit(&stack).map_err(|err| stack_to_movement(territory.id, stack.unit, err))?;
-            if stacks.is_empty() {
-                from.remove(&territory.id);
-            }
-            taken
-        };
-        board[to_layer].merge(territory, taken)
-    }
-
-    /// Clear damaged markers on all SustainDamage units (end of combat phase).
-    pub(crate) fn repair_sustained_damage(&mut self) {
-        for layer in BoardLayer::ALL {
-            for stacks in self.layer_mut(layer).values_mut() {
-                for stack in stacks.iter_mut() {
-                    if stack.abilities.sustain_damage == Some(true) {
-                        stack.abilities.sustain_damage = Some(false);
-                    }
-                }
-                stacks.consolidate();
-            }
-        }
-    }
-
-    pub(crate) fn take_stack(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {
-        self.take_stack_internal(territory, stack, TakeMode::Generic)
-    }
-
-    pub(crate) fn take_stack_for_move(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {
-        self.take_stack_internal(territory, stack, TakeMode::ForMove)
-    }
-
-    fn take_stack_internal(&mut self, territory: TerritoryId, stack: &UnitStack<'a>, mode: TakeMode) -> Result<(), MovementError> {
-        let unit = stack.unit;
-        let unit_id = unit.id;
-        let Some(stacks) = self.stacks_mut().get_mut(&territory) else {
-            return Err(MovementError::InsufficientUnits {
-                territory,
-                unit: unit_id,
-                need: stack.count,
-                have: 0,
-            });
-        };
-
-        match stacks.take(stack) {
-            Ok(taken) => {
-                if mode == TakeMode::Generic && taken.abilities.fuel.is_some() {
-                    stacks.merge(taken);
-                    return Err(MovementError::NonGenericStack);
-                }
-                // Clients echo board `moved: true` on noncombat orders; reject those stacks
-                // even when take identity matches. Aircraft use fuel instead of `moved`.
-                if mode == TakeMode::ForMove && taken.moved && !taken.spends_fuel() {
-                    stacks.merge(taken);
-                    return Err(MovementError::AlreadyMoved { territory, unit: unit_id });
-                }
-                if stacks.is_empty() {
-                    self.stacks_mut().remove(&territory);
-                }
-                Ok(())
-            }
-            Err(StackError::Incompatible) => {
-                let has_already_moved = !stack.moved
-                    && stacks.iter().any(|existing| {
-                        existing.abilities.fuel.is_none() && existing.power.id == stack.power.id && existing.unit.id == unit.id && existing.moved
-                    });
-                if has_already_moved {
-                    return Err(MovementError::AlreadyMoved { territory, unit: unit_id });
-                }
-                Err(MovementError::InsufficientUnits {
-                    territory,
-                    unit: unit_id,
-                    need: stack.count,
-                    have: 0,
-                })
-            }
-            Err(StackError::Insufficient { have, need }) => Err(MovementError::InsufficientUnits {
-                territory,
-                unit: unit_id,
-                need,
-                have,
-            }),
-            Err(StackError::CountOverflow) => Err(MovementError::UnitCountOverflow),
-        }
-    }
-
-    /// Clear spent-movement flags for `power` and merge stacks that only differed by `moved`.
-    pub(crate) fn merge_up_moved(&mut self, power: PowerDef<'a>) {
-        for stacks in self.stacks_mut().values_mut() {
-            stacks.merge_up_for(power);
-        }
-    }
-
-    /// Reset remaining movement fuel for the active power's aircraft at turn start.
-    pub(crate) fn refresh_air_fuel_for_power(&mut self, power: PowerDef<'a>) {
-        for stacks in self.stacks_mut().values_mut() {
-            stacks.refresh_fuel_for(power);
-        }
     }
 
     pub(crate) fn collect_income(&mut self) {
@@ -595,19 +350,19 @@ mod tests {
         assert_eq!(state.owner(TerritoryId::new(WESTLAND)).unwrap().id, PowerId::new(BLUE));
         assert_eq!(state.owner(TerritoryId::new(NARROW_SEA)), None);
 
-        let east = state.stacks_in(TerritoryId::new(EASTLAND));
+        let east = state.board.stacks_in(TerritoryId::new(EASTLAND));
         assert_eq!(east.len(), 2);
         assert!(east.iter().any(|s| { s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(INFANTRY) && s.count == 3 }));
         assert!(east.iter().any(|s| { s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(FIGHTER) && s.count == 1 }));
 
-        let west = state.stacks_in(TerritoryId::new(WESTLAND));
+        let west = state.board.stacks_in(TerritoryId::new(WESTLAND));
         assert_eq!(west.len(), 1);
         assert_eq!(west[0].power.id, PowerId::new(BLUE));
         assert_eq!(west[0].unit.id, UnitId::new(INFANTRY));
         assert_eq!(west[0].count, 2);
         assert!(west[0].abilities.fuel.is_none());
 
-        let sea = state.stacks_in(TerritoryId::new(NARROW_SEA));
+        let sea = state.board.stacks_in(TerritoryId::new(NARROW_SEA));
         assert_eq!(sea.len(), 1);
         assert_eq!(sea[0].power.id, PowerId::new(BLUE));
         assert_eq!(sea[0].unit.id, UnitId::new(TRANSPORT));
@@ -640,7 +395,7 @@ mod tests {
         assert!(!state.is_territory_hostile(narrow_sea, blue));
 
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
-        state.add_stack(narrow_sea, UnitStack::new(blue, destroyer, 1)).unwrap();
+        state.board.add_stack(narrow_sea, UnitStack::new(blue, destroyer, 1)).unwrap();
         assert!(state.is_territory_hostile(narrow_sea, red));
         assert!(state.is_territory_attackable(narrow_sea, red));
         assert!(!state.is_territory_attackable(eastland, red));
@@ -667,12 +422,12 @@ mod tests {
         assert!(!state.is_territory_friendly(eastland, blue));
         assert!(state.is_territory_friendly(westland, blue));
 
-        state.stacks_mut().remove(&narrow_sea.id);
+        state.board.stacks_mut().remove(&narrow_sea.id);
         assert!(state.is_territory_friendly(narrow_sea, red));
         assert!(state.is_territory_friendly(narrow_sea, blue));
 
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
-        state.add_stack(narrow_sea, UnitStack::new(blue, destroyer, 1)).unwrap();
+        state.board.add_stack(narrow_sea, UnitStack::new(blue, destroyer, 1)).unwrap();
         assert!(!state.is_territory_friendly(narrow_sea, red));
         assert!(state.is_territory_friendly(narrow_sea, blue));
     }
@@ -763,10 +518,10 @@ mod tests {
         let ruleset = &loaded.ruleset;
 
         let state = GameState::from_loaded(catalogs, ruleset);
-        assert_eq!(state.stacks_in(TerritoryId::new(0)).len(), 1);
-        assert_eq!(state.stacks_in(TerritoryId::new(1)).len(), 1);
-        assert!(state.stacks_in(TerritoryId::new(0))[0].abilities.fuel.is_none());
-        assert!(state.stacks_in(TerritoryId::new(1))[0].abilities.cargo.is_some());
+        assert_eq!(state.board.stacks_in(TerritoryId::new(0)).len(), 1);
+        assert_eq!(state.board.stacks_in(TerritoryId::new(1)).len(), 1);
+        assert!(state.board.stacks_in(TerritoryId::new(0))[0].abilities.fuel.is_none());
+        assert!(state.board.stacks_in(TerritoryId::new(1))[0].abilities.cargo.is_some());
     }
 
     #[test]
@@ -796,12 +551,12 @@ mod tests {
         let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
 
         // Leave one undamaged and one damaged of the same identity after repair merge.
-        state.add_stack(sea, UnitStack::new(red, battleship, 1).with_sustain_damage(true)).unwrap();
-        assert_eq!(state.stacks_in(TerritoryId::new(0)).len(), 2);
+        state.board.add_stack(sea, UnitStack::new(red, battleship, 1).with_sustain_damage(true)).unwrap();
+        assert_eq!(state.board.stacks_in(TerritoryId::new(0)).len(), 2);
 
-        state.repair_sustained_damage();
+        state.board.repair_sustained_damage();
 
-        let stacks = state.stacks_in(TerritoryId::new(0));
+        let stacks = state.board.stacks_in(TerritoryId::new(0));
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count, 2);
         assert_eq!(stacks[0].abilities.sustain_damage, Some(false));

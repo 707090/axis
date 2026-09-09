@@ -339,7 +339,7 @@ pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'
 
     let mut out = LayeredUnitStacks::new();
     for &layer in layers {
-        let layer_stacks = state.stacks_in_layer(layer, battle.territory.id);
+        let layer_stacks = state.board.stacks_in_layer(layer, battle.territory.id);
         let eligible = eligible_casualties(layer_stacks, required.side.relative_to(attacker));
         let flat = UnitStacks::from_vec(
             eligible
@@ -1181,8 +1181,8 @@ mod tests {
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
 
-        state.add_stack(sea, UnitStack::new(red, battleship, 1)).unwrap();
-        state.add_stack(sea, UnitStack::new(blue, battleship, 1)).unwrap();
+        state.board.add_stack(sea, UnitStack::new(red, battleship, 1)).unwrap();
+        state.board.add_stack(sea, UnitStack::new(blue, battleship, 1)).unwrap();
         let mut battle = ActiveBattle::new(sea, BattleKind::Regular, blue);
         battle.attacker_hits = hits_any(1);
         state.active_battle = Some(battle);
@@ -1191,7 +1191,7 @@ mod tests {
         let stacks = state.active_battle_stacks_owned().unwrap();
         crate::action::combat::casualties::apply_defender(&mut state, &stacks, &damage).unwrap();
 
-        let after_damage: Vec<_> = state.stacks_in(sea.id).iter().filter(|s| s.power.id == blue.id).cloned().collect();
+        let after_damage: Vec<_> = state.board.stacks_in(sea.id).iter().filter(|s| s.power.id == blue.id).cloned().collect();
         assert_eq!(after_damage.len(), 1);
         assert_eq!(after_damage[0].abilities.sustain_damage, Some(true));
         assert_eq!(after_damage[0].count, 1);
@@ -1204,6 +1204,6 @@ mod tests {
         let stacks = state.active_battle_stacks_owned().unwrap();
         crate::action::combat::casualties::apply_defender(&mut state, &stacks, &destroy).unwrap();
 
-        assert!(!state.stacks_in(sea.id).iter().any(|s| s.power.id == blue.id));
+        assert!(!state.board.stacks_in(sea.id).iter().any(|s| s.power.id == blue.id));
     }
 }

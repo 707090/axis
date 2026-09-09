@@ -15,13 +15,12 @@ pub fn apply<'a>(state: &mut GameState<'a>, selection: &LayeredUnitStacks<'a>, s
     };
     let territory = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?.territory;
     let current_power = state.current_power();
-    let battle_stacks = state.stacks_in_layer(BoardLayer::Default, territory.id);
+    let battle_stacks = state.board.stacks_in_layer(BoardLayer::Default, territory.id);
     let mut submersibles: UnitStacks<'_> =
         battle_stacks.filter_units(side.relative_to(current_power) & with_active_submersible(battle_stacks, current_power)).collect_stacks();
     for stack in default_layer_selection.iter() {
         submersibles.take_unit(stack).map_err(|_| CombatError::InvalidSubmerge)?;
-        GameState::transfer_board_layer(&mut state.board, territory, BoardLayer::Default, BoardLayer::Submerged, stack.clone())
-            .map_err(|_| CombatError::InvalidSubmerge)?;
+        state.board.transfer_board_layer(territory, BoardLayer::Default, BoardLayer::Submerged, stack.clone()).map_err(|_| CombatError::InvalidSubmerge)?;
     }
     Ok(())
 }
@@ -111,19 +110,19 @@ mod tests {
         assert_eq!(state.phase, TurnPhase::CombatAttackerSubmerge);
 
         state.play_wire(catalogs, ruleset, &select_attacker_submerge_stack(RED, SUB, 2)).unwrap();
-        assert!(state.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power.id != PowerId::new(RED)));
+        assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power.id != PowerId::new(RED)));
         assert_eq!(
-            state.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(SEA)).iter().map(|s| s.count).sum::<u16>(),
+            state.board.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(SEA)).iter().map(|s| s.count).sum::<u16>(),
             2
         );
 
         state.play_wire(catalogs, ruleset, &select_defender_submerge_stack(BLUE, SUB, 1)).unwrap();
 
-        // Sole pending battle ended → clear_combat_overlays merges Submerged into Default.
+        // Sole pending battle ended → flatten_overlays_to_default merges Submerged into Default.
         assert!(state.active_battle.is_none());
-        assert!(state.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(SEA)).is_empty());
-        let red_total: u16 = state.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
-        let blue_total: u16 = state.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
+        assert!(state.board.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(SEA)).is_empty());
+        let red_total: u16 = state.board.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
+        let blue_total: u16 = state.board.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
         assert_eq!(red_total, 2);
         assert_eq!(blue_total, 1);
     }

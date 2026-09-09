@@ -74,7 +74,7 @@ pub fn validate_load_step<'a>(
     if cargo.moved {
         return Err(MovementError::UnitAlreadyMoved { unit: cargo.unit.id });
     }
-    let land_stacks = state.stacks_in(land_from.id);
+    let land_stacks = state.board.stacks_in(land_from.id);
     if !land_stacks.iter().any(|existing| existing.same_identity(cargo)) {
         return Err(MovementError::CargoNotPresent {
             territory: land_from.id,
@@ -96,7 +96,7 @@ pub fn apply_load_step<'a>(
     land_from: TerritoryDef<'a>,
     cargo: &UnitStack<'a>,
 ) -> Result<(), MovementError> {
-    state.take_stack(land_from.id, cargo)?;
+    state.board.take_stack(land_from.id, cargo)?;
     let hold = carrier.abilities.cargo.as_mut().ok_or(MovementError::NonCarrierUnit { unit: carrier.unit.id })?;
     hold.merge(cargo.clone());
     Ok(())
@@ -149,7 +149,7 @@ pub fn apply_unload_step<'a>(state: &mut GameState<'a>, carrier: &mut UnitStack<
         _ => return Err(MovementError::InvalidLoadPhase),
     };
     for stack in unloaded.iter() {
-        state.add_stack_to_layer(layer, land_to, stack.clone().with_moved(true))?;
+        state.board.add_stack_to_layer(layer, land_to, stack.clone().with_moved(true))?;
     }
     Ok(())
 }
@@ -182,7 +182,7 @@ pub fn legal_load_destinations<'a>(
         if land.kind != TerritoryKind::Land {
             continue;
         }
-        let has_loadable = state.stacks_in(land_id).iter().any(|stack| {
+        let has_loadable = state.board.stacks_in(land_id).iter().any(|stack| {
             let mut probe = stack.clone();
             probe.count = 1;
             validate_load_step(state, board, at_def, carrier, land, &probe, phase).is_ok()
@@ -252,7 +252,7 @@ pub fn legal_load_cargo<'a>(
     let land_def = TerritoryDef::expect_from_wire(catalogs, &(land));
 
     let mut out = Vec::new();
-    for stack in state.stacks_in(land) {
+    for stack in state.board.stacks_in(land) {
         let capacity = cargo_remaining_capacity_for_unit(profile, hold, stack.unit.id);
         let max = stack.count.min(capacity);
         if max == 0 {

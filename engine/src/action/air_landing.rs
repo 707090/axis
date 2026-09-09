@@ -41,7 +41,7 @@ pub fn is_acc_landing_zone(state: &GameState<'_>, power: PowerDef<'_>, unit: Uni
     if territory.kind != TerritoryKind::Sea {
         return false;
     }
-    state.stacks_in(territory.id).iter().any(|stack| carrier_accepts_aircraft(stack, power, unit, count))
+    state.board.stacks_in(territory.id).iter().any(|stack| carrier_accepts_aircraft(stack, power, unit, count))
 }
 
 /// Combat planning: sea zones that could host allied carrier capacity for `unit` by end of noncombat.
@@ -67,7 +67,7 @@ pub fn compute_potential_acc_landing_capacity(
     }
 
     let mut by_territory = BTreeMap::new();
-    for (at, stacks) in scratch.stacks().iter() {
+    for (at, stacks) in scratch.board.stacks().iter() {
         if at.kind != TerritoryKind::Sea {
             continue;
         }
@@ -114,7 +114,7 @@ pub fn compute_actual_acc_landing_capacity(
     }
 
     let mut by_territory = BTreeMap::new();
-    for (territory, stacks) in scratch.stacks().iter() {
+    for (territory, stacks) in scratch.board.stacks().iter() {
         if territory.kind != TerritoryKind::Sea {
             continue;
         }
@@ -252,7 +252,7 @@ pub fn check_air_noncombat_destination(
 pub fn check_active_power_aircraft_landed(state: &GameState<'_>) -> Result<(), MovementError> {
     let power = state.current_power();
 
-    for (territory, stacks) in state.stacks().iter() {
+    for (territory, stacks) in state.board.stacks().iter() {
         if territory.kind != TerritoryKind::Sea {
             continue;
         }
@@ -302,7 +302,8 @@ mod tests {
             .unwrap();
 
         assert_eq!(red_fighter_fuel(&state, WESTLAND), Some(2));
-        let fighter = state.stacks_in(TerritoryId::new(WESTLAND)).iter().find(|s| s.unit.id == UnitId::new(FIGHTER)).expect("fighter at assault destination");
+        let fighter =
+            state.board.stacks_in(TerritoryId::new(WESTLAND)).iter().find(|s| s.unit.id == UnitId::new(FIGHTER)).expect("fighter at assault destination");
         assert!(!fighter.moved);
     }
 
@@ -398,7 +399,7 @@ mod tests {
         let state = GameState::from_loaded(catalogs, ruleset);
         let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
-        let carrier_stack = state.stacks_in(TerritoryId::new(SEA_A))[0].clone();
+        let carrier_stack = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
         let sea_a = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_A)));
         let sea_b = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_B)));
         let carrier_move = UnitMove::new(sea_a, vec![MoveAction::Travel(sea_b)], carrier_stack).expect("carrier move");
@@ -433,7 +434,7 @@ mod tests {
         let state = GameState::from_loaded(catalogs, ruleset);
         let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
-        let mut moving = state.stacks_in(TerritoryId::new(SEA_A))[0].clone();
+        let mut moving = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
         moving.count = 1;
         let sea_a = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_A)));
         let sea_b = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_B)));
@@ -456,7 +457,7 @@ mod tests {
         let state = GameState::from_loaded(catalogs, ruleset);
         let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
-        let carrier_stack = state.stacks_in(TerritoryId::new(SEA_A))[0].clone();
+        let carrier_stack = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
         let sea_a = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_A)));
         let sea_b = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_B)));
         let carrier_move = UnitMove::new(sea_a, vec![MoveAction::Travel(sea_b)], carrier_stack).expect("carrier move");
