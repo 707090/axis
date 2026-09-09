@@ -14,8 +14,8 @@ import {
   type Graphics,
 } from 'pixi.js'
 import type { BoardLayer, GameState, TerritoryId, UnitMove, UnitStacks } from '../api/types'
-import type { DraftSlotKey, SelectedStack } from '../movement/moveQueue'
-import { BOARD_LAYERS, stacksAt } from '../movement/moveQueue'
+import type { SelectedStack, StackDraftKey } from '../movement/moveQueue'
+import { BOARD_LAYERS, stackDraftKey, stacksAt } from '../movement/moveQueue'
 import {
   controlFill,
   describeTerritory,
@@ -123,7 +123,7 @@ type BoardProps = {
   state: GameState | null
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
-  draftKeys: ReadonlySet<DraftSlotKey>
+  draftedByStack: ReadonlyMap<StackDraftKey, number>
   draftMoves: readonly UnitMove[]
   onSelectTerritory: (id: TerritoryId | null) => void
   onSelectStack: (stack: SelectedStack | null) => void
@@ -276,7 +276,7 @@ type BoardRuntime = {
   hoveredId: TerritoryId | null
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
-  draftKeys: ReadonlySet<DraftSlotKey>
+  draftedByStack: ReadonlyMap<StackDraftKey, number>
   draftMoves: readonly UnitMove[]
   state: GameState | null
   ready: boolean
@@ -292,7 +292,7 @@ export function Board({
   state,
   selectedId,
   selectedStack,
-  draftKeys,
+  draftedByStack,
   draftMoves,
   onSelectTerritory,
   onSelectStack,
@@ -309,7 +309,7 @@ export function Board({
   const stateRef = useRef(state)
   const selectedRef = useRef(selectedId)
   const selectedStackRef = useRef(selectedStack)
-  const draftKeysRef = useRef(draftKeys)
+  const draftedByStackRef = useRef(draftedByStack)
   const draftMovesRef = useRef(draftMoves)
   const hoveredStackRef = useRef<HoveredStack | null>(null)
   const suppressHoverStackClearRef = useRef(false)
@@ -320,7 +320,7 @@ export function Board({
   stateRef.current = state
   selectedRef.current = selectedId
   selectedStackRef.current = selectedStack
-  draftKeysRef.current = draftKeys
+  draftedByStackRef.current = draftedByStack
   draftMovesRef.current = draftMoves
 
   const [, setTransform] = useState<ViewTransform>({
@@ -548,7 +548,7 @@ export function Board({
       hoveredId: null,
       selectedId: selectedRef.current,
       selectedStack: selectedStackRef.current,
-      draftKeys: draftKeysRef.current,
+      draftedByStack: draftedByStackRef.current,
       draftMoves: draftMovesRef.current,
       state: stateRef.current,
       ready: false,
@@ -609,7 +609,7 @@ export function Board({
           this.tokenLayer,
           this.state,
           this.selectedStack,
-          this.draftKeys,
+          this.draftedByStack,
           {
             onSelectStack: (territoryId, layer, stackIndex) => {
               onSelectTerritoryRef.current(territoryId)
@@ -617,11 +617,20 @@ export function Board({
                 ? stacksAt(stateRef.current, territoryId, layer)
                 : undefined
               const stack = stacks?.[stackIndex]
+              const full = stack ? stackCount(stack) : 1
+              const drafted =
+                layer === 'default'
+                  ? (draftedByStackRef.current.get(
+                      stackDraftKey(territoryId, stackIndex),
+                    ) ?? 0)
+                  : 0
+              const remaining = Math.max(0, full - drafted)
+              if (remaining < 1) return
               onSelectStackRef.current({
                 territoryId,
                 layer,
                 stackIndex,
-                selectedCount: stack ? stackCount(stack) : 1,
+                selectedCount: remaining,
               })
             },
             onQueueMoveTo: (id) => {
@@ -764,7 +773,7 @@ export function Board({
       runtime.state = stateRef.current
       runtime.selectedId = selectedRef.current
       runtime.selectedStack = selectedStackRef.current
-      runtime.draftKeys = draftKeysRef.current
+      runtime.draftedByStack = draftedByStackRef.current
       runtime.draftMoves = draftMovesRef.current
       runtime.ready = true
       layout()
@@ -791,10 +800,10 @@ export function Board({
     runtime.state = state
     runtime.selectedId = selectedId
     runtime.selectedStack = selectedStack
-    runtime.draftKeys = draftKeys
+    runtime.draftedByStack = draftedByStack
     runtime.draftMoves = draftMoves
     runtime.paint()
-  }, [state, selectedId, selectedStack, draftKeys, draftMoves])
+  }, [state, selectedId, selectedStack, draftedByStack, draftMoves])
 
   return (
     <div className="board">

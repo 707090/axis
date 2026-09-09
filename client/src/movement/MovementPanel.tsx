@@ -2,18 +2,15 @@ import type { GameState, PhaseAction, TerritoryId, UnitMove, UnitStack } from '.
 import {
   describeTerritory,
   formatStack,
-  stackCount,
   unitName,
 } from '../board/catalog'
 import {
   describeUnitMove,
-  draftSlotKey,
   isMovePhase,
   isMovableStack,
   legalMoveDestinations,
   stacksAt,
   stackWithCount,
-  unitMoveDestination,
   type DraftSlotKey,
   type MoveDraftAction,
   type SelectedStack,
@@ -26,7 +23,8 @@ type MovementPanelProps = {
   selectedStack: SelectedStack | null
   draft: MoveDraftAction | null
   draftEntries: readonly { key: DraftSlotKey; move: UnitMove }[]
-  moveForSlot: (key: DraftSlotKey) => UnitMove | undefined
+  remainingCount: (origin: TerritoryId, stackIndex: number) => number
+  destinationsForStack: (origin: TerritoryId, stackIndex: number) => TerritoryId[]
   busy: boolean
   /** False when the UI perspective is not the seat entitled to act. */
   canAct: boolean
@@ -48,7 +46,8 @@ export function MovementPanel({
   selectedStack,
   draft,
   draftEntries,
-  moveForSlot,
+  remainingCount,
+  destinationsForStack,
   busy,
   canAct,
   onSelectStack,
@@ -101,7 +100,8 @@ export function MovementPanel({
         <>
           <p className="muted movement-hint">
             Click a unit on the map, scroll the wheel over it to peel count, then
-            right-click a destination within movement range to queue.
+            right-click a destination within movement range to queue. Remaining
+            units stay selectable for another destination.
           </p>
           {selectedTerritoryId === null ? (
             <p className="muted">Click a territory to plan moves from it.</p>
@@ -110,8 +110,11 @@ export function MovementPanel({
           ) : (
             <ul className="movement-list">
               {movableStacks.map(({ stack, stackIndex }) => {
-                const key = draftSlotKey(selectedTerritoryId, stackIndex)
-                const drafted = moveForSlot(key)
+                const remaining = remainingCount(selectedTerritoryId, stackIndex)
+                const stackDests = destinationsForStack(
+                  selectedTerritoryId,
+                  stackIndex,
+                )
                 const destinations = legalMoveDestinations(
                   state,
                   selectedTerritoryId,
@@ -121,11 +124,12 @@ export function MovementPanel({
                   selectedStack?.territoryId === selectedTerritoryId &&
                   selectedStack.layer === 'default' &&
                   selectedStack.stackIndex === stackIndex
-                const labelStack =
-                  isSelected && selectedStack.selectedCount < stackCount(stack)
-                    ? stackWithCount(stack, selectedStack.selectedCount)
-                    : stack
-                const draftedDest = drafted ? unitMoveDestination(drafted) : null
+                const labelCount = isSelected
+                  ? selectedStack.selectedCount
+                  : remaining
+                const labelStack = stackWithCount(stack, Math.max(labelCount, 0))
+                const draftedDest =
+                  stackDests.length === 1 ? stackDests[0]! : undefined
 
                 return (
                   <li
@@ -137,34 +141,39 @@ export function MovementPanel({
                     <button
                       type="button"
                       className="movement-unit-select"
-                      disabled={busy}
+                      disabled={busy || remaining < 1}
                       aria-pressed={isSelected}
                       onClick={() =>
                         onSelectStack(
                           isSelected
                             ? null
-                            : {
-                                territoryId: selectedTerritoryId,
-                                layer: 'default',
-                                stackIndex,
-                                selectedCount: stackCount(stack),
-                              },
+                            : remaining < 1
+                              ? null
+                              : {
+                                  territoryId: selectedTerritoryId,
+                                  layer: 'default',
+                                  stackIndex,
+                                  selectedCount: remaining,
+                                },
                         )
                       }
                     >
                       {formatStack(labelStack)}
+                      {stackDests.length > 1 ? (
+                        <span className="muted"> ({stackDests.length} queued)</span>
+                      ) : null}
                     </button>
                     <select
                       className="movement-select"
                       aria-label={`Destination for ${unitName(stack.unit)}`}
-                      disabled={busy || destinations.length === 0}
+                      disabled={busy || destinations.length === 0 || remaining < 1}
                       value={draftedDest ?? ''}
                       onChange={(event) => {
                         const value = event.target.value
                         const moveStack =
                           isSelected && selectedStack
                             ? stackWithCount(stack, selectedStack.selectedCount)
-                            : stack
+                            : stackWithCount(stack, remaining)
                         onSetDestination(
                           selectedTerritoryId,
                           stackIndex,
@@ -173,7 +182,9 @@ export function MovementPanel({
                         )
                       }}
                     >
-                      <option value="">—</option>
+                      <option value="">
+                        {stackDests.length > 1 ? '— multiple —' : '—'}
+                      </option>
                       {destinations.map((destId) => {
                         const dest = describeTerritory(destId)
                         return (

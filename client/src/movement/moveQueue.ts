@@ -23,8 +23,11 @@ export type SelectedStack = {
   selectedCount: number
 }
 
-/** UI key tying a board stack slot to an entry in the draft PhaseAction. */
-export type DraftSlotKey = `${TerritoryId}:${number}`
+/** Board stack identity for queued styling / remaining counts. */
+export type StackDraftKey = `${TerritoryId}:${number}`
+
+/** One draft move: origin stack slot + destination. */
+export type DraftSlotKey = `${TerritoryId}:${number}:${TerritoryId}`
 
 export type MoveDraftAction =
   | Extract<PhaseAction, { kind: 'CombatMove' }>
@@ -34,8 +37,16 @@ export function isMovePhase(phase: GameState['phase']): phase is MovePhase {
   return phase === 'CombatMove' || phase === 'NoncombatMove'
 }
 
-export function draftSlotKey(origin: TerritoryId, stackIndex: number): DraftSlotKey {
+export function stackDraftKey(origin: TerritoryId, stackIndex: number): StackDraftKey {
   return `${origin}:${stackIndex}`
+}
+
+export function draftSlotKey(
+  origin: TerritoryId,
+  stackIndex: number,
+  destination: TerritoryId,
+): DraftSlotKey {
+  return `${origin}:${stackIndex}:${destination}`
 }
 
 export function emptyMoveDraft(phase: MovePhase): MoveDraftAction {
@@ -126,6 +137,34 @@ export function unitMoveFromTravelPath(
   }
 }
 
+function draftedCountForStack(
+  action: MoveDraftAction,
+  slots: Record<DraftSlotKey, number>,
+  origin: TerritoryId,
+  stackIndex: number,
+): number {
+  const prefix = `${origin}:${stackIndex}:`
+  let total = 0
+  for (const [key, index] of Object.entries(slots) as [DraftSlotKey, number][]) {
+    if (!key.startsWith(prefix)) continue
+    const move = action.moves[index]
+    if (move) total += move.stack.count
+  }
+  return total
+}
+
+function remainingForStack(
+  state: GameState,
+  action: MoveDraftAction,
+  slots: Record<DraftSlotKey, number>,
+  origin: TerritoryId,
+  stackIndex: number,
+): number {
+  const stack = stacksAt(state, origin)[stackIndex]
+  if (!stack) return 0
+  return Math.max(0, stackCount(stack) - draftedCountForStack(action, slots, origin, stackIndex))
+}
+
 function upsertDraftMove(
   action: MoveDraftAction,
   slots: Record<DraftSlotKey, number>,
@@ -163,6 +202,21 @@ function removeDraftSlot(
   return { action: { ...action, moves }, slots: nextSlots }
 }
 
+function removeDraftSlotsForStack(
+  action: MoveDraftAction,
+  slots: Record<DraftSlotKey, number>,
+  origin: TerritoryId,
+  stackIndex: number,
+): { action: MoveDraftAction; slots: Record<DraftSlotKey, number> } {
+  const prefix = `${origin}:${stackIndex}:`
+  const keys = (Object.keys(slots) as DraftSlotKey[]).filter((key) => key.startsWith(prefix))
+  let next = { action, slots }
+  for (const key of keys) {
+    next = removeDraftSlot(next.action, next.slots, key)
+  }
+  return next
+}
+
 function draftMoveForDestination(
   state: GameState,
   origin: TerritoryId,
@@ -173,6 +227,22 @@ function draftMoveForDestination(
   const path = shortestTravelPath(state, origin, destination, stack, state.phase)
   if (!path) return null
   return unitMoveFromTravelPath(origin, path, stack)
+}
+
+function movesForStack(
+  action: MoveDraftAction,
+  slots: Record<DraftSlotKey, number>,
+  origin: TerritoryId,
+  stackIndex: number,
+): { key: DraftSlotKey; move: UnitMove }[] {
+  const prefix = `${origin}:${stackIndex}:`
+  const out: { key: DraftSlotKey; move: UnitMove }[] = []
+  for (const [key, index] of Object.entries(slots) as [DraftSlotKey, number][]) {
+    if (!key.startsWith(prefix)) continue
+    const move = action.moves[index]
+    if (move) out.push({ key, move })
+  }
+  return out
 }
 
 export function useMoveDraft(state: GameState | null) {
@@ -192,19 +262,29 @@ export function useMoveDraft(state: GameState | null) {
     setSelectedStack(null)
   }, [phase, currentPower])
 
-  // Drop or clamp selection when the live stack changes after a server update.
+  // Drop or clamp selection when the live stack / remaining pool changes.
   useEffect(() => {
-    if (!state || selectedStack === null) return
+    if (!state || selectedStack === null || action === null) return
     const stack = stackAtSelection(state, selectedStack)
     if (!stack) {
       setSelectedStack(null)
       return
     }
-    const max = stackCount(stack)
-    if (selectedStack.selectedCount > max) {
-      setSelectedStack({ ...selectedStack, selectedCount: max })
+    const remaining = remainingForStack(
+      state,
+      action,
+      slots,
+      selectedStack.territoryId,
+      selectedStack.stackIndex,
+    )
+    if (remaining < 1) {
+      setSelectedStack(null)
+      return
     }
-  }, [state, selectedStack])
+    if (selectedStack.selectedCount > remaining) {
+      setSelectedStack({ ...selectedStack, selectedCount: remaining })
+    }
+  }, [state, selectedStack, action, slots])
 
   const selectStack = useCallback((next: SelectedStack | null) => {
     setSelectedStack((prev) => {
@@ -236,7 +316,9 @@ export function useMoveDraft(state: GameState | null) {
       return
     }
 
-    const max = stackCount(stack)
+    const max = remainingForStack(state, action, slots, territoryId, stackIndex)
+    if (max < 1) return
+
     const same =
       selectedStack &&
       selectedStack.territoryId === territoryId &&
@@ -246,18 +328,6 @@ export function useMoveDraft(state: GameState | null) {
     const nextCount = Math.max(1, Math.min(max, base + delta))
 
     setSelectedStack({ territoryId, layer, stackIndex, selectedCount: nextCount })
-
-    const key = draftSlotKey(territoryId, stackIndex)
-    const index = slots[key]
-    if (index === undefined) return
-    const existing = action.moves[index]
-    if (!existing || existing.stack.count === nextCount) return
-    const moves = [...action.moves]
-    moves[index] = {
-      ...existing,
-      stack: stackWithCount(existing.stack, nextCount),
-    }
-    setAction({ ...action, moves })
   }, [state, selectedStack, action, slots])
 
   const setDestination = useCallback((
@@ -267,27 +337,126 @@ export function useMoveDraft(state: GameState | null) {
     destination: TerritoryId | '',
   ) => {
     if (!state || action === null || !isMovePhase(state.phase)) return
-    const key = draftSlotKey(origin, stackIndex)
     if (destination === '') {
-      const next = removeDraftSlot(action, slots, key)
+      const next = removeDraftSlotsForStack(action, slots, origin, stackIndex)
       setAction(next.action)
       setSlots(next.slots)
+      const remaining = stackCount(stack)
+      setSelectedStack((prev) => {
+        if (
+          !prev ||
+          prev.territoryId !== origin ||
+          prev.layer !== 'default' ||
+          prev.stackIndex !== stackIndex
+        ) {
+          return prev
+        }
+        return { ...prev, selectedCount: remaining }
+      })
       return
     }
-    const move = draftMoveForDestination(state, origin, stack, destination)
+
+    const remaining = remainingForStack(state, action, slots, origin, stackIndex)
+    const stackMoves = movesForStack(action, slots, origin, stackIndex)
+
+    // Dropdown change with nothing left unassigned: retarget the sole draft.
+    if (stackMoves.length === 1 && remaining === 0) {
+      const only = stackMoves[0]!
+      const onlyDest = unitMoveDestination(only.move)
+      if (onlyDest !== null && onlyDest !== destination) {
+        let next = removeDraftSlot(action, slots, only.key)
+        const move = draftMoveForDestination(
+          state,
+          origin,
+          stackWithCount(stack, only.move.stack.count),
+          destination,
+        )
+        if (!move) return
+        next = upsertDraftMove(
+          next.action,
+          next.slots,
+          draftSlotKey(origin, stackIndex, destination),
+          move,
+        )
+        setAction(next.action)
+        setSlots(next.slots)
+      }
+      return
+    }
+
+    const selectedSame =
+      selectedStack &&
+      selectedStack.territoryId === origin &&
+      selectedStack.layer === 'default' &&
+      selectedStack.stackIndex === stackIndex
+    const peel = selectedSame
+      ? Math.min(selectedStack.selectedCount, remaining)
+      : remaining
+    if (peel < 1) return
+
+    const key = draftSlotKey(origin, stackIndex, destination)
+    const existingIndex = slots[key]
+    const existingMove =
+      existingIndex === undefined ? undefined : action.moves[existingIndex]
+    const existingCount = existingMove?.stack.count ?? 0
+    const count = existingCount + peel
+    const move = draftMoveForDestination(
+      state,
+      origin,
+      stackWithCount(stack, count),
+      destination,
+    )
     if (!move) return
     const next = upsertDraftMove(action, slots, key, move)
     setAction(next.action)
     setSlots(next.slots)
-  }, [state, action, slots])
+
+    const nextRemaining = Math.max(
+      0,
+      stackCount(stack) - draftedCountForStack(next.action, next.slots, origin, stackIndex),
+    )
+    setSelectedStack((prev) => {
+      if (
+        !prev ||
+        prev.territoryId !== origin ||
+        prev.layer !== 'default' ||
+        prev.stackIndex !== stackIndex
+      ) {
+        return prev
+      }
+      if (nextRemaining < 1) return null
+      return { ...prev, selectedCount: nextRemaining }
+    })
+  }, [state, action, slots, selectedStack])
 
   const queueToDestination = useCallback((destination: TerritoryId): boolean => {
     if (!state || selectedStack === null || action === null) return false
     if (!isMovableStack(state, selectedStack)) return false
     const stack = stackAtSelection(state, selectedStack)
     if (!stack) return false
-    const count = Math.max(1, Math.min(selectedStack.selectedCount, stackCount(stack)))
-    const moveStack = stackWithCount(stack, count)
+
+    const remaining = remainingForStack(
+      state,
+      action,
+      slots,
+      selectedStack.territoryId,
+      selectedStack.stackIndex,
+    )
+    if (remaining < 1) return false
+
+    const key = draftSlotKey(
+      selectedStack.territoryId,
+      selectedStack.stackIndex,
+      destination,
+    )
+    const existingIndex = slots[key]
+    const existingMove =
+      existingIndex === undefined ? undefined : action.moves[existingIndex]
+    const existingCount = existingMove?.stack.count ?? 0
+
+    const peel = Math.max(1, Math.min(selectedStack.selectedCount, remaining))
+    const totalCount = existingCount + peel
+    const moveStack = stackWithCount(stack, totalCount)
     const move = draftMoveForDestination(
       state,
       selectedStack.territoryId,
@@ -295,10 +464,29 @@ export function useMoveDraft(state: GameState | null) {
       destination,
     )
     if (!move) return false
-    const key = draftSlotKey(selectedStack.territoryId, selectedStack.stackIndex)
+
     const next = upsertDraftMove(action, slots, key, move)
     setAction(next.action)
     setSlots(next.slots)
+
+    const nextRemaining = Math.max(
+      0,
+      stackCount(stack) -
+        draftedCountForStack(
+          next.action,
+          next.slots,
+          selectedStack.territoryId,
+          selectedStack.stackIndex,
+        ),
+    )
+    if (nextRemaining < 1) {
+      setSelectedStack(null)
+    } else {
+      setSelectedStack({
+        ...selectedStack,
+        selectedCount: nextRemaining,
+      })
+    }
     return true
   }, [state, selectedStack, action, slots])
 
@@ -307,7 +495,30 @@ export function useMoveDraft(state: GameState | null) {
     const next = removeDraftSlot(action, slots, key)
     setAction(next.action)
     setSlots(next.slots)
-  }, [action, slots])
+
+    const match = /^(\d+):(\d+):(\d+)$/.exec(key)
+    if (!match || !state) return
+    const origin = Number(match[1]) as TerritoryId
+    const stackIndex = Number(match[2])
+    const stack = stacksAt(state, origin)[stackIndex]
+    if (!stack) return
+    const nextRemaining = Math.max(
+      0,
+      stackCount(stack) - draftedCountForStack(next.action, next.slots, origin, stackIndex),
+    )
+    setSelectedStack((prev) => {
+      if (
+        !prev ||
+        prev.territoryId !== origin ||
+        prev.layer !== 'default' ||
+        prev.stackIndex !== stackIndex
+      ) {
+        return prev
+      }
+      if (nextRemaining < 1) return null
+      return { ...prev, selectedCount: Math.min(prev.selectedCount, nextRemaining) }
+    })
+  }, [action, slots, state])
 
   const clearDraft = useCallback(() => {
     if (phase && isMovePhase(phase)) {
@@ -318,9 +529,24 @@ export function useMoveDraft(state: GameState | null) {
     setSlots({})
   }, [phase])
 
+  const draftedByStack = useMemo(() => {
+    const map = new Map<StackDraftKey, number>()
+    if (action === null) return map
+    for (const [key, index] of Object.entries(slots) as [DraftSlotKey, number][]) {
+      const move = action.moves[index]
+      if (!move) continue
+      const sep = key.indexOf(':')
+      const sep2 = key.indexOf(':', sep + 1)
+      if (sep < 0 || sep2 < 0) continue
+      const stackKey = key.slice(0, sep2) as StackDraftKey
+      map.set(stackKey, (map.get(stackKey) ?? 0) + move.stack.count)
+    }
+    return map
+  }, [action, slots])
+
   const draftKeys = useMemo(
-    () => new Set(Object.keys(slots) as DraftSlotKey[]),
-    [slots],
+    () => new Set(draftedByStack.keys()),
+    [draftedByStack],
   )
 
   const draftMoves = action?.moves ?? []
@@ -342,13 +568,40 @@ export function useMoveDraft(state: GameState | null) {
     return action.moves[index]
   }, [action, slots])
 
+  const remainingCount = useCallback((
+    origin: TerritoryId,
+    stackIndex: number,
+  ): number => {
+    if (!state || action === null) {
+      const stack = state ? stacksAt(state, origin)[stackIndex] : undefined
+      return stack ? stackCount(stack) : 0
+    }
+    return remainingForStack(state, action, slots, origin, stackIndex)
+  }, [state, action, slots])
+
+  const destinationsForStack = useCallback((
+    origin: TerritoryId,
+    stackIndex: number,
+  ): TerritoryId[] => {
+    if (action === null) return []
+    const dests: TerritoryId[] = []
+    for (const { move } of movesForStack(action, slots, origin, stackIndex)) {
+      const dest = unitMoveDestination(move)
+      if (dest !== null) dests.push(dest)
+    }
+    return dests
+  }, [action, slots])
+
   return {
     draft: action,
     draftMoves,
     draftEntries,
     draftKeys,
+    draftedByStack,
     slots,
     moveForSlot,
+    remainingCount,
+    destinationsForStack,
     selectedStack,
     selectStack,
     setSelectedStack,
