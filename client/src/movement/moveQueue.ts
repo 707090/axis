@@ -157,22 +157,6 @@ export function legalMoveDestinations(
   return [...new Set([...travel, ...loads, ...unloads])]
 }
 
-/** Build a wire UnitMove from an engine path that includes `origin`. */
-export function unitMoveFromTravelPath(
-  origin: TerritoryId,
-  pathIncludingOrigin: TerritoryId[],
-  stack: UnitStack,
-): UnitMove | null {
-  if (pathIncludingOrigin.length < 2 || pathIncludingOrigin[0] !== origin) return null
-  const hops = pathIncludingOrigin.slice(1)
-  if (hops.length === 0) return null
-  return {
-    origin,
-    path: hops.map((territory) => ({ kind: 'Travel' as const, territory })),
-    stack,
-  }
-}
-
 function draftedCountForStack(
   action: MoveDraftAction,
   slots: Record<DraftSlotKey, number>,

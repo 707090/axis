@@ -277,12 +277,48 @@ fn support_roll_segments<'a>(side_stacks: &[&UnitStack<'a>], all_stacks: &[UnitS
     segments
 }
 
-fn expand_defender_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<UnitDef<'a>> {
-    casualties.iter().flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize)).collect()
+/// Take a casualty intent from `eligible`.
+///
+/// - Exact identity match → 1 hit per ship (damage undamaged, destroy damaged, or normal kill).
+/// - Destroy intent (`sustain_damage: true`) with no damaged match → 2 hits per ship against undamaged.
+fn take_casualty_intent<'a>(eligible: &mut UnitStacks<'a>, casualty: &UnitStack<'a>) -> Result<(UnitStack<'a>, u16), CombatError> {
+    match eligible.take_unit(casualty) {
+        Ok(taken) => Ok((taken, 1)),
+        Err(_) if casualty.abilities.sustain_damage == Some(true) => {
+            let undamaged = casualty.with_sustain_damage(false);
+            let taken = eligible.take_unit(&undamaged).map_err(|_| CombatError::BadCasualties)?;
+            Ok((taken, 2))
+        }
+        Err(_) => Err(CombatError::BadCasualties),
+    }
 }
 
-fn expand_attacker_casualties<'a>(casualties: &[UnitStack<'a>]) -> Vec<UnitDef<'a>> {
-    casualties.iter().flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize)).collect()
+/// Apply casualty intent to an eligible pool, leaving damaged ships when the intent was damage-only.
+///
+/// Returns hit slots (one [`UnitDef`] per hit cost) for assignment / overkill checks.
+pub(crate) fn consume_casualty_intent<'a>(eligible: &mut UnitStacks<'a>, casualty: &UnitStack<'a>) -> Result<Vec<UnitDef<'a>>, CombatError> {
+    let (taken, cost_per) = take_casualty_intent(eligible, casualty)?;
+    let mut slots = Vec::with_capacity(taken.count as usize * cost_per as usize);
+    for _ in 0..taken.count {
+        for _ in 0..cost_per {
+            slots.push(taken.unit);
+        }
+    }
+    // Damaged ships remain on the board and can still absorb further hits this phase.
+    if casualty.is_sustain_damage_intent() {
+        eligible.merge(taken.with_sustain_damage(true));
+    }
+    Ok(slots)
+}
+
+fn expand_absorb_slots<'a>(stacks: &UnitStacks<'a>) -> Vec<UnitDef<'a>> {
+    stacks
+        .iter()
+        .flat_map(|stack| {
+            let per = stack.absorb_capacity() as usize;
+            std::iter::repeat_n(stack.unit, stack.count as usize * per)
+        })
+        .collect()
 }
 
 pub fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide) -> UnitStacks<'a> {
@@ -389,23 +425,25 @@ pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'
 ///
 /// Excess hits beyond units that can absorb them are wasted (overkill): the player must still
 /// remove every remaining unit that could take an unassigned hit.
+///
+/// SustainDamage: undamaged ships absorb two hits (damage intent = 1, destroy-undamaged intent = 2).
 pub fn validate_defender_casualties<'a>(
     stacks: &[UnitStack<'a>],
     attacker: PowerDef<'a>,
     hits: &CombatHits,
     casualties: &[UnitStack<'a>],
 ) -> Result<(), CombatError> {
-    let slots = expand_defender_casualties(casualties);
     let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Defender).iter().cloned().collect();
     let mut eligible = UnitStacks::from_vec(eligible_stacks);
+    let mut slots = Vec::new();
     for stack in casualties {
         if from_power(attacker)(stack) || stack.power.alliance == attacker.alliance {
             return Err(CombatError::BadCasualties);
         }
-        eligible.take_unit(stack).map_err(|_| CombatError::BadCasualties)?;
+        slots.extend(consume_casualty_intent(&mut eligible, stack)?);
     }
 
-    let remaining: Vec<UnitDef<'_>> = eligible.iter().flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize)).collect();
+    let remaining = expand_absorb_slots(&eligible);
     assign_hits_allowing_overkill(hits, stacks, attacker, BattleSide::Defender, &slots, &remaining)
 }
 
@@ -441,18 +479,18 @@ fn validate_attacker_casualties_in_domain<'a>(
     casualties: &[UnitStack<'a>],
     restrict_domain: Option<UnitDomain>,
 ) -> Result<(), CombatError> {
-    let slots = expand_attacker_casualties(casualties);
     let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Attacker)
         .iter()
         .filter(|stack| restrict_domain.is_none_or(|domain| stack.unit.domain == domain))
         .cloned()
         .collect();
     let mut eligible = UnitStacks::from_vec(eligible_stacks);
+    let mut slots = Vec::new();
     for stack in casualties {
-        eligible.take_unit(stack).map_err(|_| CombatError::BadCasualties)?;
+        slots.extend(consume_casualty_intent(&mut eligible, stack)?);
     }
 
-    let remaining: Vec<UnitDef<'_>> = eligible.iter().flat_map(|stack| std::iter::repeat_n(stack.unit, stack.count as usize)).collect();
+    let remaining = expand_absorb_slots(&eligible);
     assign_hits_allowing_overkill(hits, stacks, attacker, BattleSide::Attacker, &slots, &remaining)
 }
 
@@ -1096,5 +1134,136 @@ mod tests {
             1,
             UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![0] }),
         )));
+    }
+
+    fn battleship_unit() -> Unit {
+        Unit::new(
+            "Battleship",
+            UnitDomain::Sea,
+            CombatStats::new(4, 4, 2, 20),
+            HitConstraint::Any,
+            [UnitAbility::named(UnitAbilityTag::SustainDamage)],
+        )
+    }
+
+    fn sustain_sea_loaded() -> LoadedRuleset {
+        LoadedRuleset::from_parts(
+            "sustain-sea",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![battleship_unit(), destroyer_unit()],
+            vec![Territory::sea("Sea Zone")],
+            vec![],
+            Vec::<(u16, u16)>::new(),
+            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("sustain sea ruleset")
+    }
+
+    #[test]
+    fn damage_intent_accepts_one_hit_on_undamaged_battleship() {
+        let loaded = sustain_sea_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+        let stacks = vec![UnitStack::new(red, battleship, 1), UnitStack::new(blue, battleship, 1)];
+        let casualties = vec![UnitStack::new(blue, battleship, 1)];
+        validate_defender(&stacks, red, &hits_any(1), &casualties).unwrap();
+    }
+
+    #[test]
+    fn damage_intent_rejects_when_second_hit_still_absorbable() {
+        let loaded = sustain_sea_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+        let stacks = vec![UnitStack::new(red, battleship, 1), UnitStack::new(blue, battleship, 1)];
+        let casualties = vec![UnitStack::new(blue, battleship, 1)];
+        let err = validate_defender(&stacks, red, &hits_any(2), &casualties).unwrap_err();
+        assert_eq!(err, CombatError::BadCasualties);
+    }
+
+    #[test]
+    fn destroy_undamaged_intent_costs_two_hits() {
+        let loaded = sustain_sea_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+        let stacks = vec![UnitStack::new(red, battleship, 1), UnitStack::new(blue, battleship, 1)];
+        let casualties = vec![UnitStack::new(blue, battleship, 1).with_sustain_damage(true)];
+        validate_defender(&stacks, red, &hits_any(2), &casualties).unwrap();
+    }
+
+    #[test]
+    fn destroy_damaged_battleship_costs_one_hit() {
+        let loaded = sustain_sea_loaded();
+        let catalogs = &loaded.catalogs;
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+        let stacks = vec![
+            UnitStack::new(red, battleship, 1),
+            UnitStack::new(blue, battleship, 1).with_sustain_damage(true),
+        ];
+        let casualties = vec![UnitStack::new(blue, battleship, 1).with_sustain_damage(true)];
+        validate_defender(&stacks, red, &hits_any(1), &casualties).unwrap();
+    }
+
+    #[test]
+    fn undamaged_battleship_absorb_capacity_is_two() {
+        let loaded = sustain_sea_loaded();
+        let catalogs = &loaded.catalogs;
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+        let undamaged = UnitStack::new(blue, battleship, 1);
+        let damaged = undamaged.with_sustain_damage(true);
+        assert_eq!(undamaged.absorb_capacity(), 2);
+        assert_eq!(damaged.absorb_capacity(), 1);
+    }
+
+    #[test]
+    fn apply_casualty_damages_then_destroys_battleship() {
+        use crate::action::BattleKind;
+        use crate::domain::board_layer::BoardLayer;
+        use crate::domain::catalog::TerritoryId;
+        use crate::domain::stack::LayeredUnitStacks;
+        use crate::domain::state::GameState;
+
+        let loaded = sustain_sea_loaded();
+        let catalogs = &loaded.catalogs;
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+        let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
+
+        state.add_stack(sea, UnitStack::new(red, battleship, 1)).unwrap();
+        state.add_stack(sea, UnitStack::new(blue, battleship, 1)).unwrap();
+        let mut battle = ActiveBattle::new(sea, BattleKind::Regular, blue);
+        battle.attacker_hits = hits_any(1);
+        state.active_battle = Some(battle);
+
+        let damage = LayeredUnitStacks::from_layer(BoardLayer::Default, UnitStacks::single(UnitStack::new(blue, battleship, 1)));
+        let stacks = state.active_battle_stacks_owned().unwrap();
+        crate::action::combat::casualties::apply_defender(&mut state, &stacks, &damage).unwrap();
+
+        let after_damage: Vec<_> = state.stacks_in(sea.id).iter().filter(|s| s.power.id == blue.id).cloned().collect();
+        assert_eq!(after_damage.len(), 1);
+        assert_eq!(after_damage[0].abilities.sustain_damage, Some(true));
+        assert_eq!(after_damage[0].count, 1);
+
+        state.active_battle.as_mut().unwrap().attacker_hits = hits_any(1);
+        let destroy = LayeredUnitStacks::from_layer(
+            BoardLayer::Default,
+            UnitStacks::single(UnitStack::new(blue, battleship, 1).with_sustain_damage(true)),
+        );
+        let stacks = state.active_battle_stacks_owned().unwrap();
+        crate::action::combat::casualties::apply_defender(&mut state, &stacks, &destroy).unwrap();
+
+        assert!(!state.stacks_in(sea.id).iter().any(|s| s.power.id == blue.id));
     }
 }

@@ -6,3 +6,8 @@ properties:
   fuel:
     type: integer
     format: uint16
+  sustain_damage:
+    type: boolean
+    description: >
+      Present when the unit has the SustainDamage catalog ability.
+      false = undamaged; true = damaged. Omitted when the unit cannot sustain damage.

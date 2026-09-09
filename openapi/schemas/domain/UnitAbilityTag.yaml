@@ -9,3 +9,4 @@ enum:
   - MoveLoading
   - Passive
   - Blitz
+  - SustainDamage

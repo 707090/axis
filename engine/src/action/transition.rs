@@ -290,7 +290,7 @@ impl<'a> GameState<'a> {
         self.active_battle_stacks_owned().ok().map(|stacks| side.stacks_for_side(&stacks, self.current_power).next().is_some()).unwrap_or(false)
     }
 
-    /// Merge all overlay layers into Default (combat phase exit).
+    /// Merge all overlay layers into Default (combat phase exit), then repair sustained damage.
     fn clear_combat_overlays(&mut self) -> Result<(), MovementError> {
         for overlay in BoardLayer::OVERLAYS {
             let overlay_stacks = std::mem::take(self.layer_mut(overlay));
@@ -300,6 +300,7 @@ impl<'a> GameState<'a> {
                 }
             }
         }
+        self.repair_sustained_damage();
         Ok(())
     }
 }

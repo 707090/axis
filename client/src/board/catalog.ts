@@ -118,10 +118,6 @@ export function adjacentTerritories(id: TerritoryId): TerritoryId[] {
   return territoryAdjacency.get(id) ?? []
 }
 
-export function powerAlliance(id: PowerId): number {
-  return ruleset.catalogs.powers[id]?.alliance ?? -1
-}
-
 export function getTerritory(id: TerritoryId): Territory | undefined {
   return ruleset.catalogs.territories[id]
 }

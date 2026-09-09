@@ -73,7 +73,9 @@ export function setTokenTextResolution(
 
 function stackLabel(stack: UnitStackIds, displayCount: number): string {
   const abbrev = unitAbbrev(stackUnit(stack))
-  return displayCount > 1 ? `${abbrev}×${displayCount}` : abbrev
+  const damaged = stack.abilities?.sustain_damage === true
+  const base = displayCount > 1 ? `${abbrev}×${displayCount}` : abbrev
+  return damaged ? `${base}*` : base
 }
 
 function chipStroke(selected: boolean, queued: boolean, selectable: boolean): number {

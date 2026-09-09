@@ -14,7 +14,6 @@ import type {
   GameState,
   GameStateDumpResponse,
   GameSummary,
-  PhaseAction,
   SignedPhaseAction,
 } from './types'
 
@@ -96,20 +95,6 @@ export async function playAction(
       body,
     }),
   )
-}
-
-/** Convenience: sign and submit a phase action using the given private key. */
-export async function playSignedAction(
-  id: string,
-  historyLen: number,
-  action: PhaseAction,
-  signature: string,
-): Promise<GameResponse> {
-  return playAction(id, {
-    action,
-    history_len: historyLen,
-    signature,
-  })
 }
 
 export async function dumpGameState(state: GameState): Promise<GameStateDumpResponse> {

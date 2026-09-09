@@ -328,6 +328,11 @@
               "ability": "Bombard",
               "attack": 4
             }
+          },
+          {
+            "ability": {
+              "ability": "SustainDamage"
+            }
           }
         ]
       }
