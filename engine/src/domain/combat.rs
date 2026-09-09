@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
 use super::catalog::{PowerDef, TerritoryDef, UnitDef, UnitId};
-use super::stack::{UnitPred, UnitStack, UnitStackSlice, UnitStacks};
+use super::stack::{ActiveAbilityPred, UnitPred, UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
 use crate::action::CombatError;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
 
 use crate::random::roll_hits;
 
-pub use super::stack::{BattleSide, BattleSidePred};
+pub use super::stack::{BattleSide, BattleSidePred, with_active_first_strike};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CombatHits {
@@ -82,19 +82,9 @@ pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker:
     best.ok_or(CombatError::NoDefenderActor)
 }
 
-/// True when any stack on `side` has the given ability tag (catalog presence).
-pub fn side_has_ability_tag<'a>(stacks: &[UnitStack<'a>], side: BattleSidePred<'a>, tag: UnitAbilityTag) -> bool {
-    stacks.filter_units(side & tag).has_any()
-}
-
-fn enemy_has_suppressor<'a>(stacks: &'a [UnitStack<'_>], attacker: PowerDef<'a>, holder_side: BattleSide) -> impl Fn(UnitAbilityTag) -> bool + 'a {
-    move |tag| side_has_ability_tag(stacks, holder_side.enemy().relative_to(attacker), tag)
-}
-
 /// Eligible submersible stacks for `side` when Submersible is active (not suppressed by enemy ASW).
-pub fn eligible_submerge<'a>(stacks: &[UnitStack<'a>], side: BattleSidePred<'a>) -> UnitStacks<'a> {
-    let enemy_has = enemy_has_suppressor(stacks, side.attacker(), side.side());
-    UnitStacks::from_vec(stacks.filter_units(side).filter(|s| s.unit.ability_active(UnitAbilityTag::Submersible, &enemy_has)).cloned().collect())
+pub fn eligible_submerge<'a>(stacks: &'a [UnitStack<'a>], side: BattleSidePred<'a>) -> UnitStacks<'a> {
+    stacks.filter_units(side & ActiveAbilityPred::new(stacks, side.attacker(), UnitAbilityTag::Submersible)).collect_stacks()
 }
 
 /// Eligible submerge selection for the current attacker/defender submerge phase (Default layer).
@@ -114,25 +104,6 @@ pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState<'
         return LayeredUnitStacks::new();
     };
     LayeredUnitStacks::from_layer(BoardLayer::Default, eligible_submerge(battle_stacks, side))
-}
-
-/// Stacks whose FirstStrike ability is currently active against the enemy side.
-pub fn with_active_first_strike<'a>(stacks: &'a [UnitStack<'_>], attacker: PowerDef<'a>) -> impl Fn(&UnitStack<'_>) -> bool + 'a {
-    move |stack| {
-        let holder_side = if BattleSide::attacking(attacker).matches(stack) {
-            BattleSide::Attacker
-        } else {
-            BattleSide::Defender
-        };
-        let enemy_has = enemy_has_suppressor(stacks, attacker, holder_side);
-        stack.unit.ability_active(UnitAbilityTag::FirstStrike, &enemy_has)
-    }
-}
-
-/// Stacks that should fire in general combat (FirstStrike absent or currently suppressed).
-pub fn without_active_first_strike<'a>(stacks: &'a [UnitStack<'_>], attacker: PowerDef<'a>) -> impl Fn(&UnitStack<'_>) -> bool + 'a {
-    let active = with_active_first_strike(stacks, attacker);
-    move |stack| !active(stack)
 }
 
 /// True when defending AAA can fire: before round-1 combat, AAA present, and attacking air present.
@@ -919,8 +890,8 @@ mod tests {
         let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(SUB)));
         let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, sub, 1)];
 
-        assert!(!with_active_first_strike(&stacks, red)(&stacks[1]));
-        assert!(without_active_first_strike(&stacks, red)(&stacks[1]));
+        assert!(!with_active_first_strike(&stacks, red).matches(&stacks[1]));
+        assert!((!with_active_first_strike(&stacks, red)).matches(&stacks[1]));
     }
 
     #[test]
@@ -933,8 +904,8 @@ mod tests {
         let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(SUB)));
         let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, sub, 1)];
 
-        assert!(with_active_first_strike(&stacks, red)(&stacks[1]));
-        assert!(!without_active_first_strike(&stacks, red)(&stacks[1]));
+        assert!(with_active_first_strike(&stacks, red).matches(&stacks[1]));
+        assert!(!(!with_active_first_strike(&stacks, red)).matches(&stacks[1]));
     }
 
     #[test]
@@ -947,8 +918,8 @@ mod tests {
         let strike = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(STRIKE_BOAT)));
         let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, strike, 1)];
 
-        assert!(with_active_first_strike(&stacks, red)(&stacks[1]));
-        assert!(!without_active_first_strike(&stacks, red)(&stacks[1]));
+        assert!(with_active_first_strike(&stacks, red).matches(&stacks[1]));
+        assert!(!(!with_active_first_strike(&stacks, red)).matches(&stacks[1]));
     }
 
     #[test]

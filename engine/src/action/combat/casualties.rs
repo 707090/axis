@@ -4,7 +4,7 @@ use crate::domain::combat::{
     BattleSide, CombatHits, aaa_can_fire, consume_casualty_intent, eligible_casualties, roll_aaa as combat_roll_aaa, roll_side, validate_aaa_casualties,
     validate_attacker_casualties, validate_defender_casualties,
 };
-use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
+use crate::domain::stack::{LayeredUnitStacks, UnitPred, UnitStack, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
 
 use super::CombatError;
@@ -115,8 +115,8 @@ pub fn roll_aaa(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>]) -> R
 /// Roll attacker and defender hits for stacks matching `include`, storing results on the active battle.
 ///
 /// Caller must ensure an active battle exists.
-pub fn roll_and_store_hits(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>], include: impl Fn(&UnitStack<'_>) -> bool) -> Result<(), CombatError> {
-    let rolling: Vec<_> = battle_stacks.iter().cloned().filter(|s| include(s)).collect();
+pub fn roll_and_store_hits(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>], include: impl UnitPred) -> Result<(), CombatError> {
+    let rolling: Vec<_> = battle_stacks.filter_units(include).cloned().collect();
     let current_power = state.current_power();
     let attacker_hits = roll_side(&rolling, &mut state.rng_seed, current_power, BattleSide::Attacker);
     let defender_hits = roll_side(&rolling, &mut state.rng_seed, current_power, BattleSide::Defender);

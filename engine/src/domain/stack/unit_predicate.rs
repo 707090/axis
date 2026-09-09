@@ -194,6 +194,53 @@ impl UnitPred for BattleSidePred<'_> {
     }
 }
 
+/// Whether the enemy of `holder_side` has a given suppressor tag in `stacks`.
+pub fn enemy_has_suppressor<'a>(stacks: &'a [UnitStack<'a>], attacker: PowerDef<'a>, holder_side: BattleSide) -> impl Fn(UnitAbilityTag) -> bool + 'a {
+    move |tag| stacks.filter_units(holder_side.enemy().relative_to(attacker) & tag).has_any()
+}
+
+/// Ability is present on the stack and currently active (not suppressed by the enemy side).
+///
+/// Holder side is inferred per stack relative to `attacker` (attacker vs defender).
+#[derive(Clone, Debug)]
+pub struct ActiveAbilityPred<'a> {
+    stacks: &'a [UnitStack<'a>],
+    attacker: PowerDef<'a>,
+    ability: UnitAbility,
+}
+
+impl<'a> ActiveAbilityPred<'a> {
+    pub fn new(stacks: &'a [UnitStack<'a>], attacker: PowerDef<'a>, ability: UnitAbilityTag) -> Self {
+        Self {
+            stacks,
+            attacker,
+            ability: ability.into(),
+        }
+    }
+}
+
+/// FirstStrike present and not suppressed by the enemy side (e.g. ASW).
+pub fn with_active_first_strike<'a>(stacks: &'a [UnitStack<'a>], attacker: PowerDef<'a>) -> ActiveAbilityPred<'a> {
+    ActiveAbilityPred::new(stacks, attacker, UnitAbilityTag::FirstStrike)
+}
+
+impl UnitPred for ActiveAbilityPred<'_> {
+    fn matches(&self, stack: &UnitStack<'_>) -> bool {
+        let holder_side = if BattleSide::attacking(self.attacker).matches(stack) {
+            BattleSide::Attacker
+        } else {
+            BattleSide::Defender
+        };
+        match stack.unit.get_ability(self.ability.clone()) {
+            None => return false,
+            Some(ability) => match ability.suppressed_by {
+                Some(suppressor) => !self.stacks.filter_units(holder_side.enemy().relative_to(self.attacker) & suppressor).has_any(),
+                None => true,
+            },
+        }
+    }
+}
+
 /// Negation of an inner [`UnitPred`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NotPredicate<P> {
@@ -352,6 +399,7 @@ impl_unit_pred_bitops!(UnitPredicate);
 impl_unit_pred_bitops!(AllianceId);
 impl_unit_pred_bitops_lt!(PowerDef);
 impl_unit_pred_bitops_lt!(BattleSidePred);
+impl_unit_pred_bitops_lt!(ActiveAbilityPred);
 
 /// Filtered view of stacks matching a [`UnitPred`].
 pub struct UnitFilter<'a, 's, P: UnitPred> {

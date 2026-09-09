@@ -103,12 +103,14 @@ impl<'a> UnitDef<'a> {
         self.wire
     }
 
-    pub fn has_ability(self, ability: impl Into<UnitAbility>) -> bool {
-        self.wire.has_ability(ability)
+    pub fn get_ability(self, ability: impl Into<UnitAbility>) -> Option<&'a UnitAbility> {
+        let ability = ability.into();
+        self.abilities.iter().find(|entry| entry.matches(&ability))
     }
 
-    pub fn ability_active(self, ability: impl Into<UnitAbility>, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool) -> bool {
-        self.wire.ability_active(ability, enemy_has_suppressor)
+    pub fn has_ability(self, ability: impl Into<UnitAbility>) -> bool {
+        let ability = ability.into();
+        self.abilities.iter().any(|entry| entry.matches(&ability))
     }
 
     /// Active Immunity whose `from` filter matches `firer`.

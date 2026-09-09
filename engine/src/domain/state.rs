@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use super::board::BoardTopology;
 use super::board_layer::{BoardLayer, BoardPlacements, empty_board_placements};
 use super::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef};
-use super::combat::{ActiveBattle, eligible_submerge, with_active_first_strike, without_active_first_strike};
+use super::combat::{ActiveBattle, eligible_submerge, with_active_first_strike};
 use super::ruleset::Ruleset;
 use super::stack::{BattleSide, LayeredUnitStacks, PlacedUnitStacks, StackError, UnitMoves, UnitPred, UnitStack, UnitStackSlice, UnitStacks};
 use super::structure::{PlacedStructures, StructurePlacement};
@@ -573,7 +573,7 @@ impl<'a> GameState<'a> {
         }
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power();
-        combat::casualties::roll_and_store_hits(self, &battle_stacks, without_active_first_strike(&battle_stacks, attacker))?;
+        combat::casualties::roll_and_store_hits(self, &battle_stacks, !with_active_first_strike(&battle_stacks, attacker))?;
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderCasualties)
