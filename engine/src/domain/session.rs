@@ -78,7 +78,7 @@ impl<'a> Session<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::catalog::{PowerId, TerritoryId};
+    use super::super::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId};
     use super::*;
     use crate::action::TurnPhase;
     use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
@@ -128,7 +128,7 @@ mod tests {
         );
         assert!(session.history.is_empty());
         assert_eq!(session.state.phase, TurnPhase::Purchase);
-        assert_eq!(session.state.ipc_of(loaded.catalogs.power_at(PowerId::new(RED))), 20);
+        assert_eq!(session.state.ipc_of(PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(RED)))), 20);
     }
 
     #[test]

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use axis_engine::action::{MobilizationAction, TurnPhase};
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_stack_new};
-use axis_engine::domain::catalog::{PowerId, StructureId, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitId};
 use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders};
 use axis_engine::domain::stack::UnitStacks;
@@ -34,7 +34,7 @@ fn full_turn_purchase_skip_moves_mobilize() {
     assert_eq!(state.current_power().id, PowerId::new(BLUE));
     assert!(state.pending_purchases.is_empty());
     // 20 - 3 purchase + 3 Eastland income
-    assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(RED))), 20);
+    assert_eq!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)))), 20);
 
     let east = state.stacks_in(TerritoryId::new(EASTLAND));
     let infantry = east.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(INFANTRY)).expect("red infantry on eastland");
@@ -47,8 +47,8 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
     let catalogs = &loaded.catalogs;
     let ruleset = &loaded.ruleset;
     let mut state = GameState::from_loaded(catalogs, ruleset);
-    let ic = catalogs.structure_at(StructureId::new(0));
-    let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
+    let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
+    let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
     state.structures = PlacedStructures::new();
 
     let purchase = axis_engine::action::PurchaseAction::new(Purchases {

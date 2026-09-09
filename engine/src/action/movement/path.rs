@@ -212,7 +212,7 @@ mod tests {
     use crate::domain::api::openapi_gen::{
         Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
     };
-    use crate::domain::catalog::TerritoryId;
+    use crate::domain::catalog::{CatalogResolved, PowerDef, TerritoryDef, TerritoryId};
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::state::GameState;
     use crate::test_support::ids::{ALLIES, AXIS, BLUE, FIGHTER, INFANTRY, RED};
@@ -683,8 +683,8 @@ mod tests {
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
-        let bank = catalogs.territory_at(TerritoryId::new(2));
-        let red = catalogs.power_at(PowerId::new(RED));
+        let bank = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2)));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         state.control.insert(bank, red);
 
         state.phase = TurnPhase::CombatMove;

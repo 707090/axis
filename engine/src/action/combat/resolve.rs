@@ -37,7 +37,7 @@ pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, territory: Te
 #[cfg(test)]
 mod tests {
     use crate::action::{BattleKind, NextPhaseError, TurnPhase};
-    use crate::domain::catalog::{PowerId, TerritoryId};
+    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId};
     use crate::domain::combat::ActiveBattle;
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
@@ -64,9 +64,9 @@ mod tests {
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatAttackerDecision;
-        let defender = catalogs.power_at(PowerId::new(BLUE));
+        let defender = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         state.active_battle = Some(ActiveBattle::new(
-            catalogs.territory_at(TerritoryId::new(HOME_A)),
+            TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(HOME_A))),
             BattleKind::Regular,
             defender,
         ));

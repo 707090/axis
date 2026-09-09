@@ -503,7 +503,7 @@ mod tests {
     use crate::action::combat::casualties::{validate_aaa, validate_attacker, validate_defender};
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, Power, Territory, Unit, UnitAbility, UnitAbilityTag};
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
-    use crate::domain::catalog::{PowerId, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
 
     const AXIS: u16 = 0;
@@ -582,10 +582,10 @@ mod tests {
 
     fn mixed_sea_stacks(loaded: &LoadedRuleset, red_destroyers: u16, red_transports: u16, blue_destroyers: u16, blue_transports: u16) -> Vec<UnitStack<'_>> {
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
-        let transport = catalogs.unit_at(UnitId::new(TRANSPORT));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
+        let transport = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(TRANSPORT)));
         let mut stacks = Vec::new();
         if red_destroyers > 0 {
             stacks.push(UnitStack::new(red, destroyer, red_destroyers));
@@ -622,8 +622,8 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("naval catalog");
-        assert!(loaded.catalogs.unit_at(UnitId::new(NAV_TRANSPORT)).has_ability(UnitAbilityTag::LastCasualty));
-        assert!(!loaded.catalogs.unit_at(UnitId::new(NAV_CARRIER)).has_ability(UnitAbilityTag::LastCasualty));
+        assert!(UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(NAV_TRANSPORT))).has_ability(UnitAbilityTag::LastCasualty));
+        assert!(!UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(NAV_CARRIER))).has_ability(UnitAbilityTag::LastCasualty));
     }
 
     #[test]
@@ -631,9 +631,9 @@ mod tests {
         let loaded = sea_battle_loaded();
         let catalogs = &loaded.catalogs;
         let stacks = mixed_sea_stacks(&loaded, 1, 0, 1, 1);
-        let attacker = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let transport = loaded.catalogs.unit_at(UnitId::new(TRANSPORT));
+        let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let transport = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(TRANSPORT)));
         let casualties = vec![UnitStack::new(blue, transport, 1)];
 
         let err = validate_defender(&stacks, attacker, &hits_any(1), &casualties).unwrap_err();
@@ -645,9 +645,9 @@ mod tests {
         let loaded = sea_battle_loaded();
         let catalogs = &loaded.catalogs;
         let stacks = mixed_sea_stacks(&loaded, 1, 0, 1, 1);
-        let attacker = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let destroyer = loaded.catalogs.unit_at(UnitId::new(DESTROYER));
+        let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let destroyer = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(DESTROYER)));
         let casualties = vec![UnitStack::new(blue, destroyer, 1)];
 
         validate_defender(&stacks, attacker, &hits_any(1), &casualties).unwrap();
@@ -658,10 +658,10 @@ mod tests {
         let loaded = sea_battle_loaded();
         let catalogs = &loaded.catalogs;
         let stacks = mixed_sea_stacks(&loaded, 1, 0, 1, 1);
-        let attacker = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let destroyer = loaded.catalogs.unit_at(UnitId::new(DESTROYER));
-        let transport = loaded.catalogs.unit_at(UnitId::new(TRANSPORT));
+        let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let destroyer = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(DESTROYER)));
+        let transport = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(TRANSPORT)));
         let casualties = vec![UnitStack::new(blue, destroyer, 1), UnitStack::new(blue, transport, 1)];
 
         validate_defender(&stacks, attacker, &hits_any(2), &casualties).unwrap();
@@ -672,10 +672,10 @@ mod tests {
         let loaded = sea_battle_loaded();
         let catalogs = &loaded.catalogs;
         let stacks = mixed_sea_stacks(&loaded, 1, 0, 2, 1);
-        let attacker = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let destroyer = loaded.catalogs.unit_at(UnitId::new(DESTROYER));
-        let transport = loaded.catalogs.unit_at(UnitId::new(TRANSPORT));
+        let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let destroyer = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(DESTROYER)));
+        let transport = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(TRANSPORT)));
         let casualties = vec![UnitStack::new(blue, destroyer, 1), UnitStack::new(blue, transport, 1)];
 
         let err = validate_defender(&stacks, attacker, &hits_any(2), &casualties).unwrap_err();
@@ -687,9 +687,9 @@ mod tests {
         let loaded = sea_battle_loaded();
         let catalogs = &loaded.catalogs;
         let stacks = mixed_sea_stacks(&loaded, 1, 1, 1, 0);
-        let attacker = catalogs.power_at(PowerId::new(RED));
-        let red = catalogs.power_at(PowerId::new(RED));
-        let transport = loaded.catalogs.unit_at(UnitId::new(TRANSPORT));
+        let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let transport = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(TRANSPORT)));
         let casualties = vec![UnitStack::new(red, transport, 1)];
 
         let err = validate_attacker(&stacks, attacker, &hits_any(1), &casualties).unwrap_err();
@@ -701,9 +701,9 @@ mod tests {
         let loaded = sea_battle_loaded();
         let catalogs = &loaded.catalogs;
         let stacks = mixed_sea_stacks(&loaded, 1, 0, 1, 0);
-        let attacker = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let destroyer = loaded.catalogs.unit_at(UnitId::new(DESTROYER));
+        let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let destroyer = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(DESTROYER)));
         let casualties = vec![UnitStack::new(blue, destroyer, 1)];
 
         validate_defender(&stacks, attacker, &hits_any(3), &casualties).unwrap();
@@ -714,9 +714,9 @@ mod tests {
         let loaded = sea_battle_loaded();
         let catalogs = &loaded.catalogs;
         let stacks = mixed_sea_stacks(&loaded, 1, 0, 2, 0);
-        let attacker = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let destroyer = loaded.catalogs.unit_at(UnitId::new(DESTROYER));
+        let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let destroyer = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(DESTROYER)));
         let casualties = vec![UnitStack::new(blue, destroyer, 1)];
 
         let err = validate_defender(&stacks, attacker, &hits_any(3), &casualties).unwrap_err();
@@ -728,7 +728,7 @@ mod tests {
         let loaded = sea_battle_loaded();
         let catalogs = &loaded.catalogs;
         let stacks = mixed_sea_stacks(&loaded, 1, 0, 0, 0);
-        let attacker = catalogs.power_at(PowerId::new(RED));
+        let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
 
         validate_defender(&stacks, attacker, &hits_any(2), &[]).unwrap();
     }
@@ -751,10 +751,10 @@ mod tests {
         )
         .expect("air ruleset");
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let infantry = catalogs.unit_at(UnitId::new(0));
-        let fighter = catalogs.unit_at(UnitId::new(1));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+        let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(1)));
         let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, infantry, 2)];
         let mut hits = CombatHits::default();
         add_unit_hits(&mut hits, UnitId::new(0), 3);
@@ -767,9 +767,9 @@ mod tests {
     fn choose_defender_actor_picks_lowest_power_id_among_defenders() {
         let loaded = sea_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
         let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, destroyer, 2)];
         let actor = choose_defender_actor(crate::action::BattleKind::Regular, None, &stacks, red).unwrap();
         assert_eq!(actor.id, blue.id);
@@ -779,8 +779,8 @@ mod tests {
     fn choose_defender_actor_errors_when_no_defenders() {
         let loaded = sea_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
         let stacks = vec![UnitStack::new(red, destroyer, 1)];
         assert_eq!(
             choose_defender_actor(crate::action::BattleKind::Regular, None, &stacks, red).unwrap_err(),
@@ -792,9 +792,9 @@ mod tests {
     fn strategic_bombing_defender_actor_is_territory_owner() {
         let loaded = sea_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
         // Stacks include only the attacker — SBR still uses the owner, not stack presence.
         let stacks = vec![UnitStack::new(red, destroyer, 1)];
         let actor = choose_defender_actor(crate::action::BattleKind::StrategicBombing, Some(blue), &stacks, red).unwrap();
@@ -805,7 +805,7 @@ mod tests {
     fn strategic_bombing_defender_actor_errors_without_owner() {
         let loaded = sea_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         assert_eq!(
             choose_defender_actor(crate::action::BattleKind::StrategicBombing, None, &[], red).unwrap_err(),
             CombatError::NoDefenderActor
@@ -860,10 +860,10 @@ mod tests {
     fn eligible_submerge_without_enemy_asw() {
         let loaded = asw_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let sub = catalogs.unit_at(UnitId::new(SUB));
-        let fighter = catalogs.unit_at(UnitId::new(FIGHTER));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(SUB)));
+        let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(FIGHTER)));
         let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, sub, 1)];
 
         let eligible = eligible_submerge(&stacks, red, BattleSide::Defender);
@@ -875,10 +875,10 @@ mod tests {
     fn eligible_submerge_blocked_by_enemy_asw() {
         let loaded = asw_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
-        let sub = catalogs.unit_at(UnitId::new(SUB));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
+        let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(SUB)));
         let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, sub, 1)];
 
         assert!(eligible_submerge(&stacks, red, BattleSide::Defender).is_empty());
@@ -888,10 +888,10 @@ mod tests {
     fn suppressed_first_strike_excluded_from_first_strike_filter() {
         let loaded = asw_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
-        let sub = catalogs.unit_at(UnitId::new(SUB));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
+        let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(SUB)));
         let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, sub, 1)];
 
         assert!(!with_active_first_strike(&stacks, red)(&stacks[1]));
@@ -902,10 +902,10 @@ mod tests {
     fn active_first_strike_without_enemy_asw() {
         let loaded = asw_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let fighter = catalogs.unit_at(UnitId::new(FIGHTER));
-        let sub = catalogs.unit_at(UnitId::new(SUB));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(FIGHTER)));
+        let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(SUB)));
         let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, sub, 1)];
 
         assert!(with_active_first_strike(&stacks, red)(&stacks[1]));
@@ -916,10 +916,10 @@ mod tests {
     fn ungated_first_strike_unaffected_by_enemy_asw() {
         let loaded = asw_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
-        let strike = catalogs.unit_at(UnitId::new(STRIKE_BOAT));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
+        let strike = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(STRIKE_BOAT)));
         let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, strike, 1)];
 
         assert!(with_active_first_strike(&stacks, red)(&stacks[1]));
@@ -930,10 +930,10 @@ mod tests {
     fn air_hits_blocked_by_sub_immunity_without_asw() {
         let loaded = asw_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let fighter = catalogs.unit_at(UnitId::new(FIGHTER));
-        let sub = catalogs.unit_at(UnitId::new(SUB));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(FIGHTER)));
+        let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(SUB)));
         let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, sub, 1)];
         let mut hits = CombatHits::default();
         add_unit_hits(&mut hits, UnitId::new(FIGHTER), 1);
@@ -947,11 +947,11 @@ mod tests {
     fn air_hits_assign_to_sub_when_enemy_asw_present() {
         let loaded = asw_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
-        let fighter = catalogs.unit_at(UnitId::new(FIGHTER));
-        let sub = catalogs.unit_at(UnitId::new(SUB));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
+        let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(FIGHTER)));
+        let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(SUB)));
         let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(red, fighter, 1), UnitStack::new(blue, sub, 1)];
         let mut hits = CombatHits::default();
         add_unit_hits(&mut hits, UnitId::new(FIGHTER), 1);
@@ -964,10 +964,10 @@ mod tests {
     fn surface_hits_assign_to_sub_without_asw() {
         let loaded = asw_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let strike = catalogs.unit_at(UnitId::new(STRIKE_BOAT));
-        let sub = catalogs.unit_at(UnitId::new(SUB));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let strike = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(STRIKE_BOAT)));
+        let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(SUB)));
         let stacks = vec![UnitStack::new(red, strike, 1), UnitStack::new(blue, sub, 1)];
         let mut hits = CombatHits::default();
         add_unit_hits(&mut hits, UnitId::new(STRIKE_BOAT), 1);
@@ -1017,10 +1017,10 @@ mod tests {
     fn artillery_supports_one_infantry_on_attack() {
         let loaded = support_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let infantry = catalogs.unit_at(UnitId::new(INFANTRY));
-        let artillery = catalogs.unit_at(UnitId::new(ARTILLERY));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY)));
+        let artillery = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(ARTILLERY)));
         let stacks = vec![
             UnitStack::new(red, infantry, 3),
             UnitStack::new(red, artillery, 1),
@@ -1037,10 +1037,10 @@ mod tests {
     fn support_does_not_apply_on_defense() {
         let loaded = support_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let infantry = catalogs.unit_at(UnitId::new(INFANTRY));
-        let artillery = catalogs.unit_at(UnitId::new(ARTILLERY));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY)));
+        let artillery = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(ARTILLERY)));
         let stacks = vec![
             UnitStack::new(red, infantry, 1),
             UnitStack::new(blue, infantry, 3),
@@ -1056,10 +1056,10 @@ mod tests {
     fn two_artillery_support_two_infantry() {
         let loaded = support_battle_loaded();
         let catalogs = &loaded.catalogs;
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let infantry = catalogs.unit_at(UnitId::new(INFANTRY));
-        let artillery = catalogs.unit_at(UnitId::new(ARTILLERY));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY)));
+        let artillery = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(ARTILLERY)));
         let stacks = vec![
             UnitStack::new(red, infantry, 5),
             UnitStack::new(red, artillery, 2),
@@ -1075,7 +1075,7 @@ mod tests {
     #[test]
     fn aa_1942_artillery_declares_support() {
         let loaded = crate::domain::loaded::LoadedRuleset::from_json(include_str!("../../config/aa_1942.json")).expect("aa_1942");
-        let artillery = loaded.catalogs.unit_at(UnitId::new(1));
+        let artillery = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(1)));
         assert!(artillery.has_ability(UnitAbility::support(
             crate::domain::api::openapi_gen::UnitAbilitySupportStat::Attack,
             1,

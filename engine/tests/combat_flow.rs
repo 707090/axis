@@ -11,7 +11,7 @@ use axis_engine::domain::api::openapi_gen::{
     Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
     UnitFilterInclude,
 };
-use axis_engine::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureId, TerritoryId, UnitId};
 use axis_engine::domain::combat::ActiveBattle;
 use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
@@ -280,8 +280,8 @@ fn attacker_win_captures_territory_and_capital_wallet() {
     }
 
     assert_eq!(state.owner(TerritoryId::new(HOME_A)).unwrap().id, PowerId::new(RED));
-    assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(BLUE))), 0);
-    assert!(state.ipc_of(catalogs.power_at(PowerId::new(RED))) >= 35); // 20 + 15 stolen
+    assert_eq!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)))), 0);
+    assert!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)))) >= 35); // 20 + 15 stolen
 }
 
 #[test]

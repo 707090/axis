@@ -21,7 +21,7 @@ impl<'a> CatalogResolved<'a> for StructurePlacement<'a> {
 
     fn from_wire(catalogs: &'a Catalogs, placement: &openapi_gen::StructurePlacement) -> Result<StructurePlacement<'a>, ValidateError> {
         Ok(StructurePlacement {
-            structure: StructureDef::from_wire(catalogs, &StructureId::new(placement.structure))?,
+            structure: StructureDef::from_wire(&catalogs, &StructureId::new(placement.structure))?,
             damage: placement.damage,
         })
     }
@@ -225,40 +225,15 @@ impl<'a> CatalogResolved<'a> for PlacedStructures<'a> {
     fn from_wire(catalogs: &'a Catalogs, placements: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>) -> Result<PlacedStructures<'a>, ValidateError> {
         let mut placed = PlacedStructures::new();
         for (territory_id, placement) in placements {
-            let territory = catalogs.territory_at(*territory_id);
-            let resolved = StructurePlacement::from_wire(catalogs, placement)?;
+            let territory = TerritoryDef::expect_from_wire(&catalogs, &(*territory_id));
+            let resolved = StructurePlacement::from_wire(&catalogs, placement)?;
             placed.insert(territory, resolved);
         }
         Ok(placed)
     }
 
     fn to_wire(catalogs: &Catalogs, placed: &PlacedStructures<'_>) -> BTreeMap<TerritoryId, openapi_gen::StructurePlacement> {
-        placed.iter().map(|(territory, placement)| (territory.id, StructurePlacement::to_wire(catalogs, placement))).collect()
-    }
-}
-
-impl Catalogs {
-    pub fn resolve_structure_placement<'b>(&'b self, placement: &openapi_gen::StructurePlacement) -> Result<StructurePlacement<'b>, ValidateError> {
-        StructurePlacement::from_wire(self, placement)
-    }
-
-    pub fn resolve_placed_structures<'b>(
-        &'b self,
-        placements: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
-    ) -> Result<PlacedStructures<'b>, ValidateError> {
-        PlacedStructures::from_wire(self, placements)
-    }
-
-    pub fn structure_placement_to_wire(&self, placement: &StructurePlacement<'_>) -> openapi_gen::StructurePlacement {
-        StructurePlacement::to_wire(self, placement)
-    }
-
-    pub fn placed_structures_to_wire(&self, placed: &PlacedStructures<'_>) -> openapi_gen::GameStateStructures {
-        let mut additional_properties = BTreeMap::new();
-        for (territory_id, placement) in PlacedStructures::to_wire(self, placed) {
-            additional_properties.insert(territory_id.get().to_string(), placement);
-        }
-        openapi_gen::GameStateStructures { additional_properties }
+        placed.iter().map(|(territory, placement)| (territory.id, StructurePlacement::to_wire(&catalogs, placement))).collect()
     }
 }
 
@@ -279,7 +254,7 @@ mod tests {
             vec![industrial_complex()],
         )
         .expect("cap-test catalogs");
-        let ic = catalogs.structure_at(StructureId::new(0));
+        let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
         let mut placement = StructurePlacement { structure: ic, damage: 0 };
         let cap = bombing_damage_cap(placement, 3);
         assert_eq!(cap, 6);

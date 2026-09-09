@@ -6,9 +6,10 @@ use axis_engine::domain::api::convert::{
     unit_stacks_single, wire_stack_new,
 };
 use axis_engine::domain::api::openapi_gen;
-use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
 use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::purchases::Purchases;
+use axis_engine::domain::stack::UnitStacks;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::turn_history::TurnHistory;
 use axis_engine::test_support::{combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty};
@@ -71,11 +72,17 @@ fn game_state_with_null_control_converts_to_openapi() {
     let catalogs = &loaded.catalogs;
     let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 42);
     state.control = BTreeMap::new();
-    state.control.insert(catalogs.territory_at(TerritoryId::new(0)), catalogs.power_at(PowerId::from_index(0)));
-    state.control.insert(catalogs.territory_at(TerritoryId::new(2)), catalogs.power_at(PowerId::from_index(1)));
+    state.control.insert(
+        TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0))),
+        PowerDef::expect_from_wire(&catalogs, &(PowerId::from_index(0))),
+    );
+    state.control.insert(
+        TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2))),
+        PowerDef::expect_from_wire(&catalogs, &(PowerId::from_index(1))),
+    );
     state.phase = TurnPhase::Purchase;
     state.pending_purchases = Purchases {
-        units: catalogs.resolve_stacks(&unit_stacks_single(wire_stack_new(0u16, 1u16, 3))).unwrap(),
+        units: UnitStacks::from_wire(&catalogs, &unit_stacks_single(wire_stack_new(0u16, 1u16, 3))).unwrap(),
         ..Purchases::new()
     };
 
@@ -97,11 +104,11 @@ fn game_state_with_null_control_converts_to_openapi() {
 fn turn_history_wire_round_trips() {
     let loaded = LoadedRuleset::example_tiny();
     let catalogs = &loaded.catalogs;
-    let east = catalogs.territory_at(TerritoryId::new(0));
-    let west = catalogs.territory_at(TerritoryId::new(1));
-    let sea = catalogs.territory_at(TerritoryId::new(2));
-    let red = catalogs.power_at(PowerId::from_index(0));
-    let blue = catalogs.power_at(PowerId::from_index(1));
+    let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
+    let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(1)));
+    let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2)));
+    let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::from_index(0)));
+    let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::from_index(1)));
 
     let mut control = BTreeMap::new();
     control.insert(east, red);
@@ -158,7 +165,7 @@ fn game_state_wire_round_trips() {
     let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 99);
     state.phase = TurnPhase::CombatSelectBattle;
     state.pending_purchases = Purchases {
-        units: catalogs.resolve_stacks(&unit_stacks_single(wire_stack_new(0u16, 0u16, 1))).unwrap(),
+        units: UnitStacks::from_wire(&catalogs, &unit_stacks_single(wire_stack_new(0u16, 0u16, 1))).unwrap(),
         ..Purchases::new()
     };
 

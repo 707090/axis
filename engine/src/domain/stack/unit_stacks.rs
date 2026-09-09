@@ -171,14 +171,14 @@ impl<'a> CatalogResolved<'a> for UnitStacks<'a> {
         let mut out = UnitStacks::new();
         for stack in stacks.iter() {
             if crate::domain::api::convert::wire_stack_count(stack) > 0 {
-                out.push(UnitStack::from_wire(catalogs, stack)?);
+                out.push(UnitStack::from_wire(&catalogs, stack)?);
             }
         }
         Ok(out)
     }
 
     fn to_wire(catalogs: &Catalogs, stacks: &UnitStacks<'_>) -> openapi_gen::UnitStacks {
-        stacks.iter().filter(|stack| stack.count > 0).map(|stack| Box::new(UnitStack::to_wire(catalogs, stack))).collect()
+        stacks.iter().filter(|stack| stack.count > 0).map(|stack| Box::new(UnitStack::to_wire(&catalogs, stack))).collect()
     }
 }
 
@@ -257,14 +257,14 @@ impl<'a> From<Vec<UnitStack<'a>>> for UnitStacks<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::catalog::{PowerId, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
     use crate::domain::loaded::LoadedRuleset;
 
     #[test]
     fn merges_identical_carrier_stacks() {
         let loaded = LoadedRuleset::example_tiny();
-        let red = loaded.catalogs.power_at(PowerId::new(0));
-        let transport = loaded.catalogs.unit_at(UnitId::new(2));
+        let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
+        let transport = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(2)));
         let carrier = UnitStack::with_cargo(red, transport, 1, UnitStacks::new());
         let mut stacks = UnitStacks::new();
         stacks.merge(carrier.clone());

@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashSet, VecDeque};
 
-use super::catalog::{Catalogs, TerritoryId};
+use super::catalog::{CatalogResolved, Catalogs, TerritoryDef, TerritoryId};
 use super::ruleset::ValidateError;
 use crate::domain::api::openapi_gen::TerritoryKind;
 
@@ -168,7 +168,7 @@ impl BoardTopology {
 
             let mut seen_controllers = BTreeSet::new();
             for &controller in &canal.controllers {
-                match catalogs.territory(controller) {
+                match TerritoryDef::from_wire(&catalogs, &(controller)) {
                     Err(_) => errors.push(ValidateError::UnknownTerritory(controller)),
                     Ok(territory) if territory.kind != TerritoryKind::Land => {
                         errors.push(ValidateError::CanalControllerNotLand {
@@ -187,7 +187,7 @@ impl BoardTopology {
             }
 
             for endpoint in [canal.a, canal.b] {
-                match catalogs.territory(endpoint) {
+                match TerritoryDef::from_wire(&catalogs, &(endpoint)) {
                     Err(_) => errors.push(ValidateError::UnknownTerritory(endpoint)),
                     Ok(territory) if territory.kind != TerritoryKind::Sea => {
                         errors.push(ValidateError::CanalEndpointNotSea {
@@ -199,7 +199,11 @@ impl BoardTopology {
                 }
             }
 
-            if canal.a != canal.b && !self.neighbors(canal.a).contains(&canal.b) && catalogs.territory(canal.a).is_ok() && catalogs.territory(canal.b).is_ok() {
+            if canal.a != canal.b
+                && !self.neighbors(canal.a).contains(&canal.b)
+                && TerritoryDef::from_wire(&catalogs, &(canal.a)).is_ok()
+                && TerritoryDef::from_wire(&catalogs, &(canal.b)).is_ok()
+            {
                 errors.push(ValidateError::CanalEndpointsNotAdjacent {
                     name: canal.name.clone(),
                     a: canal.a,

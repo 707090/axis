@@ -44,17 +44,17 @@ impl<'a> CatalogResolved<'a> for Purchases<'a> {
 
     fn from_wire(catalogs: &'a Catalogs, purchases: &openapi_gen::Purchases) -> Result<Purchases<'a>, ValidateError> {
         Ok(Purchases {
-            units: UnitStacks::from_wire(catalogs, purchases.units.as_ref())?,
-            structures: StructureOrders::from_wire(catalogs, &purchases.structures)?,
-            repairs: StructureRepairs::from_wire(catalogs, &purchases.repairs)?,
+            units: UnitStacks::from_wire(&catalogs, purchases.units.as_ref())?,
+            structures: StructureOrders::from_wire(&catalogs, &purchases.structures)?,
+            repairs: StructureRepairs::from_wire(&catalogs, &purchases.repairs)?,
         })
     }
 
     fn to_wire(catalogs: &Catalogs, purchases: &Purchases<'_>) -> openapi_gen::Purchases {
         openapi_gen::Purchases {
-            units: Box::new(UnitStacks::to_wire(catalogs, &purchases.units)),
-            structures: StructureOrders::to_wire(catalogs, &purchases.structures),
-            repairs: StructureRepairs::to_wire(catalogs, &purchases.repairs),
+            units: Box::new(UnitStacks::to_wire(&catalogs, &purchases.units)),
+            structures: StructureOrders::to_wire(&catalogs, &purchases.structures),
+            repairs: StructureRepairs::to_wire(&catalogs, &purchases.repairs),
         }
     }
 }
@@ -131,7 +131,7 @@ impl<'a> CatalogResolved<'a> for StructureOrders<'a> {
         let mut resolved = Vec::with_capacity(orders.len());
         for order in orders {
             resolved.push(StructureOrder {
-                structure: StructureDef::from_wire(catalogs, &StructureId::new(order.structure))?,
+                structure: StructureDef::from_wire(&catalogs, &StructureId::new(order.structure))?,
                 count: order.count,
             });
         }
@@ -188,8 +188,8 @@ impl<'a> CatalogResolved<'a> for StructureRepairs<'a> {
         let mut map = BTreeMap::new();
         for (key, repair) in &repairs.additional_properties {
             let (territory_id, structure_id) = parse_structure_repair_key(key)?;
-            let territory = TerritoryDef::from_wire(catalogs, &territory_id)?;
-            let structure = StructureDef::from_wire(catalogs, &structure_id)?;
+            let territory = TerritoryDef::from_wire(&catalogs, &territory_id)?;
+            let structure = StructureDef::from_wire(&catalogs, &structure_id)?;
             map.insert((territory, structure), *repair);
         }
         Ok(StructureRepairs::from_map(map))
@@ -201,32 +201,6 @@ impl<'a> CatalogResolved<'a> for StructureRepairs<'a> {
             additional_properties.insert(format!("{}:{}", territory.id.get(), structure.id.get()), repair);
         }
         openapi_gen::StructureRepairs { additional_properties }
-    }
-}
-
-impl Catalogs {
-    pub fn resolve_structure_orders<'b>(&'b self, orders: &openapi_gen::StructureOrders) -> Result<StructureOrders<'b>, ValidateError> {
-        StructureOrders::from_wire(self, orders)
-    }
-
-    pub fn resolve_structure_repairs<'b>(&'b self, repairs: &openapi_gen::StructureRepairs) -> Result<StructureRepairs<'b>, ValidateError> {
-        StructureRepairs::from_wire(self, repairs)
-    }
-
-    pub fn resolve_purchases<'b>(&'b self, purchases: &openapi_gen::Purchases) -> Result<Purchases<'b>, ValidateError> {
-        Purchases::from_wire(self, purchases)
-    }
-
-    pub fn structure_orders_to_wire(&self, orders: &StructureOrders<'_>) -> openapi_gen::StructureOrders {
-        StructureOrders::to_wire(self, orders)
-    }
-
-    pub fn structure_repairs_to_wire(&self, repairs: &StructureRepairs<'_>) -> openapi_gen::StructureRepairs {
-        StructureRepairs::to_wire(self, repairs)
-    }
-
-    pub fn purchases_to_wire(&self, purchases: &Purchases<'_>) -> openapi_gen::Purchases {
-        Purchases::to_wire(self, purchases)
     }
 }
 

@@ -217,7 +217,7 @@ mod tests {
     use crate::action::NextPhaseError;
     use crate::domain::api::convert::{unit_stacks_from_wire, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::UnitDomain;
-    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, TerritoryId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
@@ -278,7 +278,7 @@ mod tests {
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
-        let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
+        let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         state.play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 2)).unwrap();

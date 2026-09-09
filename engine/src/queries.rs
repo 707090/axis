@@ -4,9 +4,10 @@ use crate::action::movement::{legal_travel_destinations, shortest_travel_path};
 use crate::action::{BattleKind, TurnPhase};
 use crate::domain::api::convert::{ConvertError, game_state_from_openapi, turn_phase_from_openapi};
 use crate::domain::api::openapi_gen;
-use crate::domain::catalog::{PowerId, TerritoryId};
+use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use crate::domain::loaded::{LoadedRuleset, RulesetLoadError};
 use crate::domain::ruleset::ValidateError;
+use crate::domain::stack::UnitStack;
 
 #[derive(Debug)]
 pub enum QueryError {
@@ -112,8 +113,8 @@ fn territory_relation(
     predicate: impl FnOnce(&crate::domain::state::GameState<'_>, crate::domain::catalog::TerritoryDef<'_>, crate::domain::catalog::PowerDef<'_>) -> bool,
 ) -> Result<bool, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
-    let territory = loaded.catalogs.territory(TerritoryId::new(territory))?;
-    let power = loaded.catalogs.power(PowerId::new(power))?;
+    let territory = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(territory)))?;
+    let power = PowerDef::from_wire(&loaded.catalogs, &(PowerId::new(power)))?;
     Ok(predicate(&live, territory, power))
 }
 
@@ -185,9 +186,9 @@ fn decode_travel_search_inputs<'a>(
     phase_json: &str,
 ) -> Result<(crate::domain::state::GameState<'a>, TerritoryId, crate::domain::stack::UnitStack<'a>, TurnPhase), QueryError> {
     let live = decode_live_state(loaded, state_json)?;
-    let _ = loaded.catalogs.territory(TerritoryId::new(origin))?;
+    let _ = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(origin)))?;
     let wire_stack: openapi_gen::UnitStack = serde_json::from_str(stack_json)?;
-    let stack = loaded.catalogs.resolve_stack(&wire_stack)?;
+    let stack = UnitStack::from_wire(&loaded.catalogs, &wire_stack)?;
     let phase = decode_move_phase(phase_json)?;
     Ok((live, TerritoryId::new(origin), stack, phase))
 }
@@ -219,7 +220,7 @@ pub fn shortest_travel_path_json(
     phase_json: &str,
 ) -> Result<Option<Vec<u16>>, QueryError> {
     let (live, origin, stack, phase) = decode_travel_search_inputs(loaded, state_json, origin, stack_json, phase_json)?;
-    let _ = loaded.catalogs.territory(TerritoryId::new(destination))?;
+    let _ = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(destination)))?;
     Ok(shortest_travel_path(
         &live,
         &loaded.catalogs,

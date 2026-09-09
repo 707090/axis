@@ -3,7 +3,7 @@ use std::fmt;
 
 use super::board::BoardTopology;
 use super::catalog::Catalogs;
-use super::catalog::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
+use super::catalog::{AllianceId, CatalogResolved, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 
@@ -352,15 +352,15 @@ impl Ruleset {
                     });
                 }
                 let power = crate::domain::api::convert::wire_stack_power(stack);
-                if catalogs.power(power).is_err() {
+                if PowerDef::from_wire(&catalogs, &(power)).is_err() {
                     errors.push(ValidateError::UnknownPower(power));
                 }
                 let unit_id = crate::domain::api::convert::wire_stack_unit(stack);
-                let Ok(unit) = catalogs.unit(unit_id) else {
+                let Ok(unit) = UnitDef::from_wire(&catalogs, &(unit_id)) else {
                     errors.push(ValidateError::UnknownUnit(unit_id));
                     continue;
                 };
-                let Ok(territory) = catalogs.territory(*territory_id) else {
+                let Ok(territory) = TerritoryDef::from_wire(&catalogs, &(*territory_id)) else {
                     errors.push(ValidateError::UnknownTerritory(*territory_id));
                     continue;
                 };
@@ -376,10 +376,10 @@ impl Ruleset {
         }
 
         for (territory, structure) in &self.structure_setup {
-            if catalogs.structure(*structure).is_err() {
+            if StructureDef::from_wire(&catalogs, &(*structure)).is_err() {
                 errors.push(ValidateError::UnknownStructure(*structure));
             }
-            let Ok(territory_def) = catalogs.territory(*territory) else {
+            let Ok(territory_def) = TerritoryDef::from_wire(&catalogs, &(*territory)) else {
                 errors.push(ValidateError::UnknownTerritory(*territory));
                 continue;
             };
@@ -406,7 +406,7 @@ fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::U
         if let Some(cargo) = crate::domain::api::convert::wire_stack_cargo(stack) {
             collect_mergible_setup_errors(territory, cargo, catalogs, errors);
             let carrier_unit = crate::domain::api::convert::wire_stack_unit(stack);
-            if let Ok(unit) = catalogs.unit(carrier_unit) {
+            if let Ok(unit) = UnitDef::from_wire(&catalogs, &(carrier_unit)) {
                 if let Some(profile) = unit.cargo_profile() {
                     if !super::cargo::wire_cargo_matches(profile, cargo) {
                         errors.push(ValidateError::InvalidSetupCargo { territory, carrier_unit });
@@ -477,7 +477,7 @@ mod tests {
         loaded.validate().expect("tiny example should validate");
         assert_eq!(loaded.catalogs.territories.len(), 3);
         assert_eq!(loaded.ruleset.board.neighbors(TerritoryId::new(0)).len(), 1);
-        let eastland = loaded.catalogs.territory(TerritoryId::new(0)).unwrap();
+        let eastland = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(0))).unwrap();
         assert!(eastland.has_trait(TerritoryTrait::VictoryCity));
     }
 
@@ -799,7 +799,7 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset);
         assert_eq!(state.structures.iter().count(), 1);
-        let eastland = loaded.catalogs.territory_at(TerritoryId::new(0));
+        let eastland = TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(0)));
         let placement = state.structure_at(eastland.id).expect("IC on Eastland");
         assert_eq!(placement.structure.name, "Industrial Complex");
 

@@ -113,7 +113,7 @@ mod tests {
     use super::apply;
     use crate::action::{NextPhaseError, PurchaseAction, PurchaseError, TurnPhase};
     use crate::domain::api::convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
-    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::stack::{UnitStack, UnitStacks};
     use crate::domain::state::GameState;
@@ -128,10 +128,14 @@ mod tests {
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 1)).unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
-        assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(RED))), 17);
+        assert_eq!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)))), 17);
         assert_eq!(
             state.pending_purchases.units,
-            UnitStacks::single(UnitStack::new(catalogs.power_at(PowerId::new(RED)), catalogs.unit_at(UnitId::new(INFANTRY)), 1,))
+            UnitStacks::single(UnitStack::new(
+                PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED))),
+                UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY))),
+                1,
+            ))
         );
     }
 
@@ -144,8 +148,8 @@ mod tests {
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
-        let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
-        let ic = catalogs.structure_at(StructureId::new(0));
+        let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
+        let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         let purchase = PurchaseAction::new(Purchases {
@@ -167,8 +171,8 @@ mod tests {
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
-        let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
-        let ic = catalogs.structure_at(StructureId::new(0));
+        let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
+        let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 1;
 
         let purchase = PurchaseAction::new(Purchases {

@@ -166,8 +166,8 @@ impl<'a> CatalogResolved<'a> for UnitStack<'a> {
     type Output = UnitStack<'a>;
 
     fn from_wire(catalogs: &'a Catalogs, stack: &openapi_gen::UnitStack) -> Result<UnitStack<'a>, ValidateError> {
-        let power = catalogs.power(PowerId::new(stack.power))?;
-        let unit = catalogs.unit(UnitId::new(stack.unit))?;
+        let power = PowerDef::from_wire(&catalogs, &(PowerId::new(stack.power)))?;
+        let unit = UnitDef::from_wire(&catalogs, &(UnitId::new(stack.unit)))?;
         let expected = AbilityState::for_unit(unit);
         let wire = stack.abilities.as_ref();
 
@@ -185,7 +185,7 @@ impl<'a> CatalogResolved<'a> for UnitStack<'a> {
         }
 
         let cargo = if let Some(cargo) = &wire.cargo {
-            Some(UnitStacks::from_wire(catalogs, cargo.as_ref())?)
+            Some(UnitStacks::from_wire(&catalogs, cargo.as_ref())?)
         } else if expected.cargo.is_some() {
             Some(UnitStacks::new())
         } else {
@@ -218,7 +218,7 @@ impl<'a> CatalogResolved<'a> for UnitStack<'a> {
             moved: Some(stack.moved),
             abilities: Box::new(openapi_gen::AbilityState {
                 cargo: if let Some(cargo) = &stack.abilities.cargo {
-                    Some(Box::new(UnitStacks::to_wire(catalogs, cargo)))
+                    Some(Box::new(UnitStacks::to_wire(&catalogs, cargo)))
                 } else if stack.unit.cargo_profile().is_some() {
                     Some(Box::new(openapi_gen::UnitStacks::new()))
                 } else {
@@ -270,9 +270,9 @@ mod tests {
     #[test]
     fn spends_fuel_for_air_stacks_only() {
         let loaded = LoadedRuleset::example_tiny();
-        let red = loaded.catalogs.power_at(PowerId::new(0));
-        let fighter = loaded.catalogs.unit_at(UnitId::new(1));
-        let infantry = loaded.catalogs.unit_at(UnitId::new(0));
+        let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
+        let fighter = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(1)));
+        let infantry = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0)));
         assert!(UnitStack::new(red, fighter, 1).spends_fuel());
         assert!(!UnitStack::new(red, infantry, 1).spends_fuel());
     }
@@ -280,8 +280,8 @@ mod tests {
     #[test]
     fn with_moved_is_noop_for_fuel_stacks() {
         let loaded = LoadedRuleset::example_tiny();
-        let red = loaded.catalogs.power_at(PowerId::new(0));
-        let fighter = loaded.catalogs.unit_at(UnitId::new(1));
+        let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
+        let fighter = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(1)));
         let stack = UnitStack::with_fuel(red, fighter, 1, 4);
         assert!(!stack.with_moved(true).moved);
     }

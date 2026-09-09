@@ -62,8 +62,8 @@ impl<'a> CatalogResolved<'a> for PlacedUnitStacks<'a> {
     fn from_wire(catalogs: &'a Catalogs, placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>) -> Result<PlacedUnitStacks<'a>, ValidateError> {
         let mut placed = PlacedUnitStacks::new();
         for (territory_id, stacks) in placements {
-            let territory = catalogs.territory_at(*territory_id);
-            let stacks = UnitStacks::from_wire(catalogs, stacks)?;
+            let territory = TerritoryDef::expect_from_wire(&catalogs, &(*territory_id));
+            let stacks = UnitStacks::from_wire(&catalogs, stacks)?;
             for stack in stacks {
                 let unit = stack.unit;
                 let unit_id = unit.id;
@@ -83,7 +83,7 @@ impl<'a> CatalogResolved<'a> for PlacedUnitStacks<'a> {
     }
 
     fn to_wire(catalogs: &Catalogs, placed: &PlacedUnitStacks<'_>) -> BTreeMap<TerritoryId, openapi_gen::UnitStacks> {
-        placed.iter().map(|(territory, stacks)| (territory.id, UnitStacks::to_wire(catalogs, stacks))).collect()
+        placed.iter().map(|(territory, stacks)| (territory.id, UnitStacks::to_wire(&catalogs, stacks))).collect()
     }
 }
 
@@ -115,16 +115,16 @@ impl<'a> From<BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>> for PlacedUnitStacks<'
 mod tests {
     use super::*;
     use crate::action::MovementError;
-    use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::loaded::LoadedRuleset;
 
     #[test]
     fn merge_rejects_land_unit_on_sea() {
         let loaded = LoadedRuleset::example_tiny();
         let mut placed = PlacedUnitStacks::new();
-        let sea = loaded.catalogs.territory(TerritoryId::new(2)).unwrap();
-        let red = loaded.catalogs.power_at(PowerId::new(0));
-        let infantry = UnitStack::new(red, loaded.catalogs.unit_at(UnitId::new(0)), 1);
+        let sea = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(2))).unwrap();
+        let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
+        let infantry = UnitStack::new(red, UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0))), 1);
         let err = placed.merge(sea, infantry).unwrap_err();
         assert!(matches!(err, MovementError::DomainMismatch { .. }));
     }
@@ -133,9 +133,9 @@ mod tests {
     fn merges_onto_owned_land() {
         let loaded = LoadedRuleset::example_tiny();
         let mut placed = PlacedUnitStacks::new();
-        let eastland = loaded.catalogs.territory(TerritoryId::new(0)).unwrap();
-        let red = loaded.catalogs.power_at(PowerId::new(0));
-        let infantry = UnitStack::new(red, loaded.catalogs.unit_at(UnitId::new(0)), 2);
+        let eastland = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(0))).unwrap();
+        let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
+        let infantry = UnitStack::new(red, UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0))), 2);
         placed.merge(eastland, infantry).unwrap();
         assert_eq!(placed.len(), 1);
         assert_eq!(placed.get(&TerritoryId::new(0)).unwrap()[0].count, 2);

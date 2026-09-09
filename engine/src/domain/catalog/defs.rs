@@ -268,7 +268,7 @@ impl<'a> CatalogResolved<'a> for TerritoryDef<'a> {
                 *input,
                 &land.land.name,
                 TerritoryKind::Land,
-                land.land.original_owner.map(|power| catalogs.power_at(PowerId::new(power))),
+                land.land.original_owner.map(|power| PowerDef::expect_from_wire(&catalogs, &(PowerId::new(power)))),
                 land.land.ipc_value,
                 &land.land.traits,
                 territory,

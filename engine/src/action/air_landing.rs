@@ -6,7 +6,7 @@ use super::phase::TurnPhase;
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::board::BoardTopology;
 use crate::domain::cargo::cargo_remaining_capacity_for_unit;
-use crate::domain::catalog::{Catalogs, PowerDef, TerritoryDef, TerritoryId, UnitDef};
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, TerritoryDef, TerritoryId, UnitDef};
 use crate::domain::stack::{UnitMove, UnitMoves, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
@@ -81,7 +81,9 @@ pub fn compute_potential_acc_landing_capacity(
             } else {
                 board
                     .territories_within(at.id, stack.unit.stats.movement)
-                    .filter_map(|(territory_id, _)| (catalogs.territory_at(territory_id).kind == TerritoryKind::Sea).then_some(territory_id))
+                    .filter_map(|(territory_id, _)| {
+                        (TerritoryDef::expect_from_wire(&catalogs, &(territory_id)).kind == TerritoryKind::Sea).then_some(territory_id)
+                    })
                     .collect()
             };
             for territory_id in covered {
@@ -182,7 +184,7 @@ fn combat_landing_reachable_from(
         if territory_id == origin.id {
             continue;
         }
-        let territory = catalogs.territory_at(territory_id);
+        let territory = TerritoryDef::expect_from_wire(&catalogs, &(territory_id));
         if is_combat_landing_zone(state, power, territory, count, potential_acc) {
             return true;
         }
@@ -361,9 +363,9 @@ mod tests {
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let state = GameState::from_loaded(catalogs, ruleset);
-        let power = catalogs.power_at(PowerId::new(RED));
-        let fighter = catalogs.unit_at(UnitId::new(AIR_FIGHTER));
-        let channel = catalogs.territory_at(TerritoryId::new(1));
+        let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
+        let channel = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(1)));
 
         assert!(is_acc_landing_zone(&state, power, fighter, channel, 1));
     }
@@ -376,8 +378,8 @@ mod tests {
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let state = GameState::from_loaded(catalogs, ruleset);
-        let power = catalogs.power_at(PowerId::new(RED));
-        let fighter = catalogs.unit_at(UnitId::new(AIR_FIGHTER));
+        let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
 
         let capacity = compute_potential_acc_landing_capacity(&state, &ruleset.board, catalogs, power, fighter, &UnitMoves::new(vec![]));
         assert!(capacity.covers(TerritoryId::new(SEA_C), 1));
@@ -394,11 +396,11 @@ mod tests {
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let state = GameState::from_loaded(catalogs, ruleset);
-        let power = catalogs.power_at(PowerId::new(RED));
-        let fighter = catalogs.unit_at(UnitId::new(AIR_FIGHTER));
+        let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
         let carrier_stack = state.stacks_in(TerritoryId::new(SEA_A))[0].clone();
-        let sea_a = catalogs.territory_at(TerritoryId::new(SEA_A));
-        let sea_b = catalogs.territory_at(TerritoryId::new(SEA_B));
+        let sea_a = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_A)));
+        let sea_b = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_B)));
         let carrier_move = UnitMove::new(sea_a, vec![MoveAction::Travel(sea_b)], carrier_stack).expect("carrier move");
         let orders = UnitMoves::new(vec![carrier_move]);
 
@@ -429,12 +431,12 @@ mod tests {
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let state = GameState::from_loaded(catalogs, ruleset);
-        let power = catalogs.power_at(PowerId::new(RED));
-        let fighter = catalogs.unit_at(UnitId::new(AIR_FIGHTER));
+        let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
         let mut moving = state.stacks_in(TerritoryId::new(SEA_A))[0].clone();
         moving.count = 1;
-        let sea_a = catalogs.territory_at(TerritoryId::new(SEA_A));
-        let sea_b = catalogs.territory_at(TerritoryId::new(SEA_B));
+        let sea_a = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_A)));
+        let sea_b = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_B)));
         let carrier_move = UnitMove::new(sea_a, vec![MoveAction::Travel(sea_b)], moving).expect("carrier move");
         let orders = UnitMoves::new(vec![carrier_move]);
 
@@ -452,11 +454,11 @@ mod tests {
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let state = GameState::from_loaded(catalogs, ruleset);
-        let power = catalogs.power_at(PowerId::new(RED));
-        let fighter = catalogs.unit_at(UnitId::new(AIR_FIGHTER));
+        let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
         let carrier_stack = state.stacks_in(TerritoryId::new(SEA_A))[0].clone();
-        let sea_a = catalogs.territory_at(TerritoryId::new(SEA_A));
-        let sea_b = catalogs.territory_at(TerritoryId::new(SEA_B));
+        let sea_a = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_A)));
+        let sea_b = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_B)));
         let carrier_move = UnitMove::new(sea_a, vec![MoveAction::Travel(sea_b)], carrier_stack).expect("carrier move");
         let orders = UnitMoves::new(vec![carrier_move]);
 
@@ -472,9 +474,9 @@ mod tests {
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let state = GameState::from_loaded(catalogs, ruleset);
-        let power = catalogs.power_at(PowerId::new(RED));
-        let fighter = catalogs.unit_at(UnitId::new(AIR_FIGHTER));
-        let sea_a = catalogs.territory_at(TerritoryId::new(SEA_A));
+        let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
+        let sea_a = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_A)));
 
         assert!(is_actual_acc_landing_zone(
             &state,

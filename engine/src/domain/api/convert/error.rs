@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::action::MovementError;
-use crate::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, UnitId};
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, StructureId, TerritoryId, UnitDef, UnitId};
 use crate::domain::ruleset::ValidateError;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -79,7 +79,7 @@ impl ConvertError {
     pub fn format_with_catalogs(&self, catalogs: &Catalogs) -> String {
         match self {
             Self::NonCarrierLoadUnload { unit } => {
-                let name = catalogs.unit(*unit).map(|unit| unit.name.to_string()).unwrap_or_else(|_| format!("unit {unit}"));
+                let name = UnitDef::from_wire(&catalogs, &(*unit)).map(|unit| unit.name.to_string()).unwrap_or_else(|_| format!("unit {unit}"));
                 format!("unit `{name}` is not a cargo carrier")
             }
             other => other.to_string(),

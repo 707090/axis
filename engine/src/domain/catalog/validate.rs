@@ -3,6 +3,7 @@ use std::mem::{Discriminant, discriminant};
 
 use super::catalogs::Catalogs;
 use super::ids::{StructureId, TerritoryId, UnitId};
+use super::{AllianceDef, CatalogResolved, PowerDef};
 use crate::domain::api::openapi_gen::{
     CargoSlot, StructureAbility, Territory, UnitAbilityBase, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude,
 };
@@ -70,7 +71,7 @@ fn reference_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
 
     for power in catalogs.iter_powers() {
-        if catalogs.alliance(power.alliance).is_err() {
+        if AllianceDef::from_wire(&catalogs, &(power.alliance)).is_err() {
             errors.push(ValidateError::UnknownAlliance {
                 power: power.id,
                 alliance: power.alliance,
@@ -80,7 +81,7 @@ fn reference_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
 
     for (index, territory) in catalogs.territories.iter().enumerate() {
         if let Some(power) = territory.original_owner() {
-            if catalogs.power(power).is_err() {
+            if PowerDef::from_wire(&catalogs, &(power)).is_err() {
                 errors.push(ValidateError::UnknownOriginalOwner {
                     territory: TerritoryId::from_index(index),
                     power,

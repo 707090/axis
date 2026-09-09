@@ -8,7 +8,7 @@ use super::super::phase::TurnPhase;
 use super::path::{check_canal_edge, check_domain_on_territory, check_territory_passable, is_valid_travel_destination, travel_budget};
 use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{Catalogs, TerritoryId};
+use crate::domain::catalog::{CatalogResolved, Catalogs, TerritoryDef, TerritoryId};
 use crate::domain::stack::UnitStack;
 use crate::domain::state::GameState;
 
@@ -46,7 +46,7 @@ fn bfs_travel<'a>(
         return (destinations, parent);
     }
 
-    let origin_def = catalogs.territory_at(origin);
+    let origin_def = TerritoryDef::expect_from_wire(&catalogs, &(origin));
     if check_domain_on_territory(stack.unit, origin_def).is_err() {
         return (destinations, parent);
     }
@@ -68,7 +68,7 @@ fn bfs_travel<'a>(
             if visited.contains(&next) {
                 continue;
             }
-            let next_def = catalogs.territory_at(next);
+            let next_def = TerritoryDef::expect_from_wire(&catalogs, &(next));
             if check_domain_on_territory(stack.unit, next_def).is_err() {
                 continue;
             }
@@ -138,8 +138,8 @@ pub fn shortest_travel_path<'a>(
     if destination == origin || !board.has_territory(destination) {
         return None;
     }
-    let origin_def = catalogs.territory_at(origin);
-    let dest_def = catalogs.territory_at(destination);
+    let origin_def = TerritoryDef::expect_from_wire(&catalogs, &(origin));
+    let dest_def = TerritoryDef::expect_from_wire(&catalogs, &(destination));
     if !is_valid_travel_destination(state, origin_def, dest_def, stack, phase) {
         return None;
     }
@@ -162,11 +162,11 @@ mod tests {
     use crate::test_support::{destroyer_unit, fighter_unit};
 
     fn stack_from_wire<'a>(catalogs: &'a crate::domain::catalog::Catalogs, power: u16, unit: u16, count: u16) -> UnitStack<'a> {
-        catalogs.resolve_stack(&wire_stack_new(power, unit, count)).expect("stack")
+        UnitStack::from_wire(&catalogs, &wire_stack_new(power, unit, count)).expect("stack")
     }
 
     fn aircraft_from_wire<'a>(catalogs: &'a crate::domain::catalog::Catalogs, power: u16, unit: u16, count: u16, fuel: u16) -> UnitStack<'a> {
-        catalogs.resolve_stack(&wire_stack_aircraft(power, unit, count, fuel)).expect("aircraft")
+        UnitStack::from_wire(&catalogs, &wire_stack_aircraft(power, unit, count, fuel)).expect("aircraft")
     }
 
     fn three_friendly_land() -> LoadedRuleset {

@@ -11,7 +11,7 @@ use axis_engine::domain::api::openapi_gen::{
     Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
     UnitFilterInclude,
 };
-use axis_engine::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use axis_engine::domain::combat::ActiveBattle;
 use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
@@ -130,10 +130,10 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
     let catalogs = &loaded.catalogs;
     let ruleset = &loaded.ruleset;
     let mut state = GameState::from_loaded(catalogs, ruleset);
-    let red = catalogs.power_at(PowerId::new(RED));
-    let infantry = catalogs.unit_at(UnitId::new(INFANTRY));
+    let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+    let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY)));
     let home_a = TerritoryId::new(HOME_A);
-    let home_a_territory = catalogs.territory_at(home_a);
+    let home_a_territory = TerritoryDef::expect_from_wire(&catalogs, &(home_a));
 
     // Simulate: 2 attacked and retreated (moved), 1 never left (unmoved).
     state.stacks_mut().insert(

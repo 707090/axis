@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::board::BoardTopology;
 use super::board_layer::{BoardLayer, BoardPlacements, empty_board_placements};
-use super::catalog::{Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef};
+use super::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef};
 use super::combat::{ActiveBattle, BattleSide, eligible_submerge, with_active_first_strike, without_active_first_strike};
 use super::ruleset::Ruleset;
 use super::stack::{LayeredUnitStacks, PlacedUnitStacks, StackError, UnitMoves, UnitStack, UnitStacks, without_ability};
@@ -70,8 +70,8 @@ impl<'a> GameState<'a> {
 
         let mut board = empty_board_placements();
         for (territory_id, territory_stacks) in &ruleset.unit_setup {
-            let territory = catalogs.territory_at(*territory_id);
-            let resolved = catalogs.resolve_stacks(territory_stacks).expect("validated setup");
+            let territory = TerritoryDef::expect_from_wire(&catalogs, &(*territory_id));
+            let resolved = UnitStacks::from_wire(&catalogs, territory_stacks).expect("validated setup");
             for stack in resolved {
                 board[BoardLayer::Default].merge(territory, stack).expect("validated setup");
             }
@@ -79,8 +79,8 @@ impl<'a> GameState<'a> {
 
         let mut structures = PlacedStructures::new();
         for (territory_id, structure_id) in &ruleset.structure_setup {
-            let territory = catalogs.territory_at(*territory_id);
-            let structure = catalogs.structure_at(*structure_id);
+            let territory = TerritoryDef::expect_from_wire(&catalogs, &(*territory_id));
+            let structure = StructureDef::expect_from_wire(&catalogs, &(*structure_id));
             structures.insert(territory, StructurePlacement { structure, damage: 0 });
         }
 
@@ -91,7 +91,7 @@ impl<'a> GameState<'a> {
             board,
             structures,
             ipc,
-            current_power: catalogs.power_at(PowerId::from_index(0)),
+            current_power: PowerDef::expect_from_wire(&catalogs, &(PowerId::from_index(0))),
             phase: TurnPhase::Purchase,
             pending_purchases: Purchases::new(),
             rng_seed,
@@ -836,8 +836,8 @@ mod tests {
         assert_eq!(sea[0].unit.id, UnitId::new(TRANSPORT));
         assert_eq!(sea[0].count, 1);
 
-        assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(RED))), 20);
-        assert_eq!(state.ipc_of(catalogs.power_at(PowerId::new(BLUE))), 18);
+        assert_eq!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)))), 20);
+        assert_eq!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)))), 18);
         assert_eq!(state.current_power().id, PowerId::new(RED));
         assert_eq!(state.phase, TurnPhase::Purchase);
         assert!(state.pending_purchases.is_empty());
@@ -848,11 +848,11 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
         let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
-        let westland = catalogs.territory_at(TerritoryId::new(WESTLAND));
-        let narrow_sea = catalogs.territory_at(TerritoryId::new(NARROW_SEA));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
+        let westland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
+        let narrow_sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(NARROW_SEA)));
 
         assert!(!state.is_territory_hostile(eastland, red));
         assert!(state.is_territory_hostile(westland, red));
@@ -862,7 +862,7 @@ mod tests {
         assert!(!state.is_territory_hostile(westland, blue));
         assert!(!state.is_territory_hostile(narrow_sea, blue));
 
-        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
         state.add_stack(narrow_sea, UnitStack::new(blue, destroyer, 1)).unwrap();
         assert!(state.is_territory_hostile(narrow_sea, red));
         assert!(state.is_territory_attackable(narrow_sea, red));
@@ -875,11 +875,11 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
         let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
-        let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
-        let westland = catalogs.territory_at(TerritoryId::new(WESTLAND));
-        let narrow_sea = catalogs.territory_at(TerritoryId::new(NARROW_SEA));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
+        let westland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
+        let narrow_sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(NARROW_SEA)));
 
         assert!(state.is_territory_friendly(eastland, red));
         assert!(!state.is_territory_friendly(westland, red));
@@ -894,7 +894,7 @@ mod tests {
         assert!(state.is_territory_friendly(narrow_sea, red));
         assert!(state.is_territory_friendly(narrow_sea, blue));
 
-        let destroyer = catalogs.unit_at(UnitId::new(DESTROYER));
+        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
         state.add_stack(narrow_sea, UnitStack::new(blue, destroyer, 1)).unwrap();
         assert!(!state.is_territory_friendly(narrow_sea, red));
         assert!(state.is_territory_friendly(narrow_sea, blue));
@@ -905,8 +905,8 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
         let state = GameState::from_loaded(catalogs, &loaded.ruleset);
-        let red = catalogs.power_at(PowerId::new(RED));
-        let blue = catalogs.power_at(PowerId::new(BLUE));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
 
         assert!(state.is_territory_owned_by(TerritoryId::new(EASTLAND), red));
         assert!(!state.is_territory_owned_by(TerritoryId::new(EASTLAND), blue));
@@ -938,8 +938,8 @@ mod tests {
         .expect("passive-enemy-attackable ruleset");
         let catalogs = &loaded.catalogs;
         let state = GameState::from_loaded(catalogs, &loaded.ruleset);
-        let red = catalogs.power_at(PowerId::new(RED));
-        let sea = catalogs.territory_at(TerritoryId::new(0));
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
 
         assert!(!state.is_territory_hostile(sea, red));
         assert!(!state.is_territory_friendly(sea, red));

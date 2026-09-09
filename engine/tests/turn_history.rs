@@ -4,7 +4,7 @@ use axis_engine::domain::api::openapi_gen::{
     Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
     UnitFilterInclude,
 };
-use axis_engine::domain::catalog::{StructureId, TerritoryId};
+use axis_engine::domain::catalog::{CatalogResolved, StructureDef, StructureId, TerritoryDef, TerritoryId};
 use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::StructurePlacement;
@@ -20,8 +20,8 @@ fn mobilization_rejects_ic_not_controlled_since_turn_start() {
     let catalogs = &loaded.catalogs;
     let ruleset = &loaded.ruleset;
     let mut state = GameState::from_loaded(catalogs, ruleset);
-    let westland = catalogs.territory_at(TerritoryId::new(WESTLAND));
-    let ic = catalogs.structure_at(StructureId::new(0));
+    let westland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
+    let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
 
     state.play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 1)).unwrap();
     state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
@@ -60,7 +60,7 @@ fn air_landing_rejects_ally_territory_lost_since_turn_start() {
     let catalogs = &loaded.catalogs;
     let ruleset = &loaded.ruleset;
     let mut state = GameState::from_loaded(catalogs, ruleset);
-    let blue_home = catalogs.territory_at(TerritoryId::new(BLUE_HOME));
+    let blue_home = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(BLUE_HOME)));
 
     state.play_wire(catalogs, ruleset, &purchase_orders(empty_purchases())).unwrap();
     state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
