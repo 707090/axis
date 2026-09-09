@@ -111,15 +111,6 @@ pub enum ValidateError {
         a: openapi_gen::UnitStack,
         b: openapi_gen::UnitStack,
     },
-    /// `geometry.labels` length must match the territory catalog.
-    GeometryLabelCount {
-        labels: usize,
-        territories: usize,
-    },
-    GeometryLabelLength {
-        index: usize,
-        len: usize,
-    },
     EdgeLength {
         index: usize,
         len: usize,
@@ -254,12 +245,6 @@ impl fmt::Display for ValidateError {
                     crate::domain::api::convert::wire_stack_power(a),
                 )
             }
-            ValidateError::GeometryLabelCount { labels, territories } => {
-                write!(f, "geometry has {labels} label(s) but {territories} territor(ies)")
-            }
-            ValidateError::GeometryLabelLength { index, len } => {
-                write!(f, "geometry label {index} must be a pair, got {len} entries")
-            }
             ValidateError::EdgeLength { index, len } => {
                 write!(f, "edge {index} must be a pair, got {len} entries")
             }
@@ -314,29 +299,14 @@ pub struct Ruleset {
     pub board: BoardTopology,
     pub unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
     pub structure_setup: BTreeMap<TerritoryId, StructureId>,
-    pub geometry: Option<openapi_gen::BoardGeometry>,
 }
 
 impl Ruleset {
     pub fn validate(&self, catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();
         errors.extend(self.reference_errors(catalogs));
-        errors.extend(self.geometry_errors(catalogs));
         errors.extend(self.board.validate_canals(catalogs));
         if errors.is_empty() { Ok(()) } else { Err(errors) }
-    }
-
-    pub(crate) fn geometry_errors(&self, catalogs: &Catalogs) -> Vec<ValidateError> {
-        let Some(geometry) = &self.geometry else {
-            return Vec::new();
-        };
-        let territories = catalogs.territories.len();
-        let labels = geometry.labels.len();
-        if labels != territories {
-            vec![ValidateError::GeometryLabelCount { labels, territories }]
-        } else {
-            Vec::new()
-        }
     }
 
     fn reference_errors(&self, catalogs: &Catalogs) -> Vec<ValidateError> {

@@ -111,7 +111,7 @@ impl LoadedRuleset {
                 },
                 unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(&self.ruleset.unit_setup),
                 structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(&self.ruleset.structure_setup),
-                geometry: self.ruleset.geometry.clone(),
+                geometry_url: None,
             },
         }
     }
@@ -178,7 +178,6 @@ impl LoadedRuleset {
             board: BoardTopology::new(catalogs.territories.len(), edges),
             unit_setup,
             structure_setup,
-            geometry: None,
         };
 
         if let Err(mut ruleset_errors) = ruleset.validate(&catalogs) {
@@ -315,13 +314,8 @@ impl LoadedRuleset {
             board,
             unit_setup,
             structure_setup,
-            geometry: file.ruleset.geometry,
         };
 
-        if let Some(geometry) = &ruleset.geometry {
-            errors.extend(validate_geometry_labels(geometry));
-        }
-        errors.extend(ruleset.geometry_errors(&catalogs));
         if let Err(mut ruleset_errors) = ruleset.validate(&catalogs) {
             errors.append(&mut ruleset_errors);
         }
@@ -372,19 +366,4 @@ fn canals_from_openapi(canals: &[openapi_gen::Canal], errors: &mut Vec<ValidateE
         ));
     }
     out
-}
-
-fn validate_geometry_labels(geometry: &openapi_gen::BoardGeometry) -> Vec<ValidateError> {
-    geometry
-        .labels
-        .iter()
-        .enumerate()
-        .filter_map(|(index, pair)| {
-            if pair.len() == 2 {
-                None
-            } else {
-                Some(ValidateError::GeometryLabelLength { index, len: pair.len() })
-            }
-        })
-        .collect()
 }

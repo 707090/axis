@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply board territory calibration offsets to the ruleset SVG and geometry labels.
+"""Apply board territory calibration offsets to the SVG and geometry labels.
 
 Use this after dragging territories in the client board UI and copying the
 `offsets` array from the browser console.
@@ -16,9 +16,8 @@ Use this after dragging territories in the client board UI and copying the
 
 ## Apply offsets
 
-The ruleset SVG and JSON under `server/config/` are hard-linked to
-`client/src/data/aa_1942.svg` and `client/src/data/aa_1942.json`. This script
-updates each pair once via the server paths only.
+Updates `client/src/data/aa_1942.svg` and
+`client/public/geometry/aa_1942.json` (label centroids).
 
 From a JSON file:
 
@@ -39,7 +38,7 @@ Console output is a JSON array of `[id, dx, dy]` entries in SVG viewBox units
 `["overlay", dx, dy]` for whole-layer shifts (ignored by this script).
 
 Only non-zero `dx`/`dy` pairs are applied. Each run adds deltas to the current
-path coordinates and `ruleset.geometry.labels` positions.
+path coordinates and geometry `labels` positions.
 
 ## Example workflow
 
@@ -61,8 +60,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SVG_PATH = ROOT / "server/config/aa_1942.svg"
-JSON_PATH = ROOT / "server/config/aa_1942.json"
+SVG_PATH = ROOT / "client/src/data/aa_1942.svg"
+GEOMETRY_PATH = ROOT / "client/public/geometry/aa_1942.json"
 
 NUM_RE = re.compile(r"-?\d+(?:\.\d+)?")
 
@@ -122,16 +121,16 @@ def apply_offsets(offsets: dict[int, tuple[float, float]]) -> None:
         text = text[: match.start(2)] + new_d + text[match.end(2) :]
     SVG_PATH.write_text(text)
 
-    data = json.loads(JSON_PATH.read_text())
-    labels = data["ruleset"]["geometry"]["labels"]
+    data = json.loads(GEOMETRY_PATH.read_text())
+    labels = data["labels"]
     for territory_id, (dx, dy) in offsets.items():
         x, y = labels[territory_id]
         labels[territory_id] = [round(x + dx, 2), round(y + dy, 2)]
-    JSON_PATH.write_text(json.dumps(data, indent=2) + "\n")
+    GEOMETRY_PATH.write_text(json.dumps(data, indent=2) + "\n")
 
     print(f"Applied {len(offsets)} territory offset(s) to:")
     print(f"  {SVG_PATH}")
-    print(f"  {JSON_PATH}")
+    print(f"  {GEOMETRY_PATH}")
 
 
 def main() -> int:
@@ -150,10 +149,9 @@ def main() -> int:
     elif not sys.stdin.isatty():
         raw = sys.stdin.read()
     else:
-        parser.error("Provide an offsets JSON file or pipe offsets on stdin.")
+        parser.error("provide offsets_file or pipe JSON on stdin")
 
-    offsets = parse_offsets(raw)
-    apply_offsets(offsets)
+    apply_offsets(parse_offsets(raw))
     return 0
 
 

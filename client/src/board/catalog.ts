@@ -1,5 +1,5 @@
 import type { PowerId, TerritoryId, UnitId, UnitStackIds } from '../api/types'
-import type { RulesetFile, Territory } from './types'
+import type { BoardGeometry, RulesetFile, Territory } from './types'
 import { territoryIpc, territoryKind, territoryName } from './types'
 import rulesetJson from '../data/aa_1942.json'
 
@@ -16,6 +16,36 @@ export const POWER_COLORS: Record<number, string> = {
 export const NEUTRAL_LAND = '#e9e9e9'
 export const NEUTRAL_SEA = '#66acdb'
 export const UNOWNED_LAND = '#ff0000'
+
+let geometryLabels: ReadonlyArray<readonly [number, number]> | null = null
+let geometryPromise: Promise<void> | null = null
+
+/** Fetch map geometry from `ruleset.geometry_url` when set. Idempotent. */
+export function ensureGeometry(): Promise<void> {
+  if (geometryLabels) return Promise.resolve()
+  if (geometryPromise) return geometryPromise
+
+  const url = ruleset.ruleset.geometry_url
+  if (!url) {
+    geometryLabels = []
+    return Promise.resolve()
+  }
+
+  geometryPromise = fetch(url)
+    .then(async (res) => {
+      if (!res.ok) {
+        throw new Error(`Failed to load geometry from ${url}: ${res.status} ${res.statusText}`)
+      }
+      const data = (await res.json()) as BoardGeometry
+      geometryLabels = data.labels
+    })
+    .catch((err) => {
+      geometryPromise = null
+      throw err
+    })
+
+  return geometryPromise
+}
 
 export function powerName(id: PowerId | null | undefined): string {
   if (id === null || id === undefined) return '—'
@@ -52,7 +82,7 @@ export function unitCost(id: UnitId): number {
 
 /** Territory label centroid in board world space (1024×667), or null if missing. */
 export function labelPosition(id: TerritoryId): readonly [number, number] | null {
-  const labels = ruleset.ruleset.geometry?.labels
+  const labels = geometryLabels
   if (!labels || id < 0 || id >= labels.length) return null
   return labels[id]
 }

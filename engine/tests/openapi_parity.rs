@@ -210,5 +210,5 @@ fn aa_1942_ruleset_json_deserializes_as_openapi_file() {
     assert_eq!(file.catalogs.powers.len(), 5);
     assert_eq!(file.catalogs.units.len(), 12);
     assert_eq!(file.catalogs.territories.len(), 161);
-    assert!(file.ruleset.geometry.is_some());
+    assert_eq!(file.ruleset.geometry_url.as_deref(), Some("/geometry/aa_1942.json"));
 }

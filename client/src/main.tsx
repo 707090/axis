@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { ensureGeometry } from './board/catalog'
 import { ensureEngine } from './engine'
 
 const rootEl = document.getElementById('root')!
@@ -9,10 +10,10 @@ const rootEl = document.getElementById('root')!
 rootEl.replaceChildren()
 const status = document.createElement('p')
 status.className = 'boot-status'
-status.textContent = 'Loading engine…'
+status.textContent = 'Loading…'
 rootEl.append(status)
 
-void ensureEngine()
+void Promise.all([ensureEngine(), ensureGeometry()])
   .then(() => {
     createRoot(rootEl).render(
       <StrictMode>

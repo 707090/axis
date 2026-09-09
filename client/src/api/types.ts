@@ -6,7 +6,6 @@ export type {
   AllianceId,
   AttackOrder,
   BattleKind,
-  BoardGeometry,
   BoardTopology,
   Catalogs,
   CombatHits,

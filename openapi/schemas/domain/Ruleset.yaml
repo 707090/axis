@@ -23,8 +23,11 @@ properties:
     propertyNames:
       type: string
       pattern: '^[0-9]+$'
-  geometry:
-    $ref: './BoardGeometry.yaml'
+  geometry_url:
+    type: string
+    description: >
+      Optional client-relative URL path to a BoardGeometry JSON file
+      (svg, view_box, labels). Frontend-only; the engine ignores this field.
 description: >
   Scenario rules: display name, board topology, starting unit and structure
-  placements, and optional map geometry.
+  placements, and optional URL for frontend map geometry.

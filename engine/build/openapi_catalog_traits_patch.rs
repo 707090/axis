@@ -58,7 +58,7 @@ const EQ_STRUCTS: &[&str] = &[
     "MoveActionLoad",
     "MoveActionUnload",
 ];
-const PARTIAL_EQ_ONLY_STRUCTS: &[&str] = &["BoardGeometry"];
+const PARTIAL_EQ_ONLY_STRUCTS: &[&str] = &[];
 
 const COPY_EQ_STRUCTS: &[&str] = &["CombatStats"];
 
