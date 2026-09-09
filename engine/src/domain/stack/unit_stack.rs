@@ -149,6 +149,26 @@ impl<'a> UnitStack<'a> {
         }
     }
 
+    /// Hits one ship in this stack can still absorb (undamaged sustain = 2).
+    pub fn absorb_capacity(&self) -> u16 {
+        match self.abilities.sustain_damage {
+            Some(false) => 2,
+            _ => 1,
+        }
+    }
+
+    /// Clone with [`AbilityState::sustain_damage`] set (for damage/destroy intents).
+    pub fn with_sustain_damage(&self, damaged: bool) -> Self {
+        let mut stack = self.clone();
+        stack.abilities.sustain_damage = Some(damaged);
+        stack
+    }
+
+    /// Casualty intent that damages an undamaged sustain unit (1 hit).
+    pub fn is_sustain_damage_intent(&self) -> bool {
+        self.abilities.sustain_damage == Some(false)
+    }
+
     pub(crate) fn same_identity(&self, other: &Self) -> bool {
         self.same_unit_identity(other) && self.moved == other.moved
     }

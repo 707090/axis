@@ -1,8 +1,8 @@
 use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::catalog::PowerDef;
 use crate::domain::combat::{
-    BattleSide, CombatHits, aaa_can_fire, eligible_casualties, roll_aaa as combat_roll_aaa, roll_side, validate_aaa_casualties, validate_attacker_casualties,
-    validate_defender_casualties,
+    BattleSide, CombatHits, aaa_can_fire, consume_casualty_intent, eligible_casualties, roll_aaa as combat_roll_aaa, roll_side, validate_aaa_casualties,
+    validate_attacker_casualties, validate_defender_casualties,
 };
 use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
@@ -10,6 +10,8 @@ use crate::domain::state::GameState;
 use super::CombatError;
 
 /// Last-casualty units may not be removed while other eligible units remain.
+///
+/// Damaging a sustain unit leaves it on the board (damaged), so it still blocks transport casualties.
 fn validate_last_casualties_last<'a>(eligible: &[UnitStack<'a>], casualties: &[UnitStack<'a>]) -> Result<(), CombatError> {
     if !casualties.iter().any(|stack| stack.unit.has_ability(UnitAbilityTag::LastCasualty)) {
         return Ok(());
@@ -17,7 +19,7 @@ fn validate_last_casualties_last<'a>(eligible: &[UnitStack<'a>], casualties: &[U
 
     let mut remaining = UnitStacks::from_vec(eligible.to_vec());
     for stack in casualties {
-        remaining.take_unit(stack).map_err(|_| CombatError::BadCasualties)?;
+        consume_casualty_intent(&mut remaining, stack)?;
     }
 
     if remaining.iter().any(|stack| !stack.unit.has_ability(UnitAbilityTag::LastCasualty)) {
@@ -51,11 +53,11 @@ pub fn validate_defender(stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, 
     validate_last_casualties_last(&eligible, casualties)
 }
 
-/// Remove validated casualties and clear hits scored against `side`.
+/// Apply validated casualties (damage or destroy) and clear hits scored against `side`.
 pub(crate) fn remove_casualties<'a>(state: &mut GameState<'a>, casualties: &LayeredUnitStacks<'a>, side: BattleSide) -> Result<(), CombatError> {
     for (layer, stacks) in casualties.iter() {
         for stack in stacks.iter() {
-            state.remove_matching_in_active_battle_at_layer(*layer, stack)?;
+            state.apply_casualty_in_active_battle_at_layer(*layer, stack)?;
         }
     }
     if let Some(battle) = state.active_battle.as_mut() {

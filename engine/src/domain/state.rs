@@ -699,6 +699,41 @@ impl<'a> GameState<'a> {
         self.remove_matching_in_layer(layer, territory, stack).map_err(|_| CombatError::BadCasualties)
     }
 
+    /// Apply one casualty stack in the active battle: damage sustain units or destroy.
+    ///
+    /// - `sustain_damage: false` → flip undamaged ships to damaged (stay on board).
+    /// - `sustain_damage: true` → destroy damaged ships, or undamaged ships at 2-hit cost (already validated).
+    /// - no sustain → remove matching unit identity.
+    pub(crate) fn apply_casualty_in_active_battle_at_layer(&mut self, layer: BoardLayer, casualty: &UnitStack<'a>) -> Result<(), CombatError> {
+        let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
+        let territory = battle.territory;
+        let territory_id = territory.id;
+        let Some(stacks) = self.layer_mut(layer).get_mut(&territory_id) else {
+            return Err(CombatError::BadCasualties);
+        };
+
+        if casualty.is_sustain_damage_intent() {
+            let taken = stacks.take_unit(casualty).map_err(|_| CombatError::BadCasualties)?;
+            stacks.merge(taken.with_sustain_damage(true));
+        } else if casualty.abilities.sustain_damage == Some(true) {
+            match stacks.take_unit(casualty) {
+                Ok(_) => {}
+                Err(_) => {
+                    let undamaged = casualty.with_sustain_damage(false);
+                    stacks.take_unit(&undamaged).map_err(|_| CombatError::BadCasualties)?;
+                }
+            }
+        } else {
+            stacks.take_unit(casualty).map_err(|_| CombatError::BadCasualties)?;
+        }
+
+        let empty = stacks.is_empty();
+        if empty {
+            self.layer_mut(layer).remove(&territory_id);
+        }
+        Ok(())
+    }
+
     pub(crate) fn move_to_submerged_in_active_battle(&mut self, from_layer: BoardLayer, stack: UnitStack<'a>) -> Result<(), CombatError> {
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         let territory = battle.territory;
@@ -706,7 +741,7 @@ impl<'a> GameState<'a> {
         self.add_stack_to_layer(BoardLayer::Submerged, territory, stack).map_err(|_| CombatError::InvalidSubmerge)
     }
 
-    /// Merge all overlay layers into Default (combat phase exit).
+    /// Merge all overlay layers into Default (combat phase exit), then repair sustained damage.
     fn clear_combat_overlays(&mut self) -> Result<(), MovementError> {
         for overlay in BoardLayer::OVERLAYS {
             let overlay_stacks = std::mem::take(self.layer_mut(overlay));
@@ -716,7 +751,22 @@ impl<'a> GameState<'a> {
                 }
             }
         }
+        self.repair_sustained_damage();
         Ok(())
+    }
+
+    /// Clear damaged markers on all SustainDamage units (end of combat phase).
+    fn repair_sustained_damage(&mut self) {
+        for layer in BoardLayer::ALL {
+            for stacks in self.layer_mut(layer).values_mut() {
+                for stack in stacks.iter_mut() {
+                    if stack.abilities.sustain_damage == Some(true) {
+                        stack.abilities.sustain_damage = Some(false);
+                    }
+                }
+                stacks.consolidate();
+            }
+        }
     }
 
     pub(crate) fn take_stack(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {
@@ -1003,5 +1053,43 @@ mod tests {
         assert_eq!(state.stacks_in(TerritoryId::new(1)).len(), 1);
         assert!(state.stacks_in(TerritoryId::new(0))[0].abilities.fuel.is_none());
         assert!(state.stacks_in(TerritoryId::new(1))[0].abilities.cargo.is_some());
+    }
+
+    #[test]
+    fn repair_sustained_damage_clears_damaged_battleships_and_merges() {
+        let loaded = LoadedRuleset::from_parts(
+            "repair-bb",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 20)],
+            vec![Unit::new(
+                "Battleship",
+                UnitDomain::Sea,
+                CombatStats::new(4, 4, 2, 20),
+                HitConstraint::Any,
+                [UnitAbility::named(UnitAbilityTag::SustainDamage)],
+            )],
+            vec![Territory::sea("Sea Zone")],
+            vec![],
+            Vec::<(u16, u16)>::new(),
+            vec![(0u16, wire_stack_new(RED, 0u16, 1))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("repair-bb ruleset");
+        let catalogs = &loaded.catalogs;
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+        let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
+
+        // Leave one undamaged and one damaged of the same identity after repair merge.
+        state.add_stack(sea, UnitStack::new(red, battleship, 1).with_sustain_damage(true)).unwrap();
+        assert_eq!(state.stacks_in(TerritoryId::new(0)).len(), 2);
+
+        state.repair_sustained_damage();
+
+        let stacks = state.stacks_in(TerritoryId::new(0));
+        assert_eq!(stacks.len(), 1);
+        assert_eq!(stacks[0].count, 2);
+        assert_eq!(stacks[0].abilities.sustain_damage, Some(false));
     }
 }
