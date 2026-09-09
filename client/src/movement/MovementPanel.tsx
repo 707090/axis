@@ -72,6 +72,7 @@ export function MovementPanel({
           .filter(({ stackIndex }) =>
             isMovableStack(state, {
               territoryId: selectedTerritoryId,
+              layer: 'default',
               stackIndex,
               selectedCount: 1,
             }),
@@ -118,6 +119,7 @@ export function MovementPanel({
                 )
                 const isSelected =
                   selectedStack?.territoryId === selectedTerritoryId &&
+                  selectedStack.layer === 'default' &&
                   selectedStack.stackIndex === stackIndex
                 const labelStack =
                   isSelected && selectedStack.selectedCount < stackCount(stack)
@@ -143,6 +145,7 @@ export function MovementPanel({
                             ? null
                             : {
                                 territoryId: selectedTerritoryId,
+                                layer: 'default',
                                 stackIndex,
                                 selectedCount: stackCount(stack),
                               },

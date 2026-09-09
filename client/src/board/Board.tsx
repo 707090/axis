@@ -13,8 +13,9 @@ import {
   type Filter,
   type Graphics,
 } from 'pixi.js'
-import type { GameState, TerritoryId, UnitMove, UnitStacks } from '../api/types'
+import type { BoardLayer, GameState, TerritoryId, UnitMove, UnitStacks } from '../api/types'
 import type { DraftSlotKey, SelectedStack } from '../movement/moveQueue'
+import { BOARD_LAYERS, stacksAt } from '../movement/moveQueue'
 import {
   controlFill,
   describeTerritory,
@@ -128,6 +129,7 @@ type BoardProps = {
   onSelectStack: (stack: SelectedStack | null) => void
   onAdjustSelectedCount: (
     territoryId: TerritoryId,
+    layer: BoardLayer,
     stackIndex: number,
     delta: number,
   ) => void
@@ -142,9 +144,29 @@ type BoardTerritoryDetailProps = {
 function stacksFor(
   state: GameState | null,
   id: TerritoryId,
-): UnitStacks {
+): Array<{ layer: string; stack: UnitStacks[number]; index: number }> {
   if (!state) return []
-  return state.stacks[String(id)] ?? []
+  const out: Array<{ layer: string; stack: UnitStacks[number]; index: number }> = []
+  for (const layer of BOARD_LAYERS) {
+    const stacks = stacksAt(state, id, layer)
+    stacks.forEach((stack, index) => {
+      out.push({ layer, stack, index })
+    })
+  }
+  return out
+}
+
+function layerLabel(layer: string): string {
+  switch (layer) {
+    case 'beaches':
+      return 'beach'
+    case 'structure_airspace':
+      return 'airspace'
+    case 'submerged':
+      return 'submerged'
+    default:
+      return ''
+  }
 }
 
 export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetailProps) {
@@ -190,9 +212,19 @@ export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetail
                 '—'
               ) : (
                 <ul className="stack-list">
-                  {selectedStacks.map((stack, index) => (
-                    <li key={index}>{formatStack(stack)}</li>
-                  ))}
+                  {selectedStacks.map(({ layer, stack, index }) => {
+                    const tag = layerLabel(layer)
+                    return (
+                      <li key={`${layer}:${index}`}>
+                        {tag ? (
+                          <span className={`stack-layer-tag stack-layer-${layer}`}>
+                            {tag}
+                          </span>
+                        ) : null}
+                        {formatStack(stack)}
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
             </dd>
@@ -211,6 +243,21 @@ export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetail
               {power.name}
             </li>
           ))}
+        </ul>
+        <h3>Stack layers</h3>
+        <ul>
+          <li>
+            <span className="swatch" style={{ background: '#d2b48c' }} />
+            Beaches
+          </li>
+          <li>
+            <span className="swatch" style={{ background: '#ffffff', border: '1px solid #999' }} />
+            Airspace
+          </li>
+          <li>
+            <span className="swatch" style={{ background: '#3b82f6' }} />
+            Submerged
+          </li>
         </ul>
       </div>
     </section>
@@ -350,6 +397,7 @@ export function Board({
         if (countDelta !== 0) {
           onAdjustSelectedCountRef.current(
             hovered.territoryId,
+            hovered.layer,
             hovered.stackIndex,
             countDelta,
           )
@@ -563,12 +611,15 @@ export function Board({
           this.selectedStack,
           this.draftKeys,
           {
-            onSelectStack: (territoryId, stackIndex) => {
+            onSelectStack: (territoryId, layer, stackIndex) => {
               onSelectTerritoryRef.current(territoryId)
-              const stacks = stateRef.current?.stacks[String(territoryId)]
+              const stacks = stateRef.current
+                ? stacksAt(stateRef.current, territoryId, layer)
+                : undefined
               const stack = stacks?.[stackIndex]
               onSelectStackRef.current({
                 territoryId,
+                layer,
                 stackIndex,
                 selectedCount: stack ? stackCount(stack) : 1,
               })

@@ -13,9 +13,16 @@ function walk(dir) {
       continue
     }
     if (!entry.name.endsWith('.ts')) continue
-    const source = readFileSync(path, 'utf8')
-    if (source.startsWith('// @ts-nocheck')) continue
-    writeFileSync(path, `// @ts-nocheck\n${source}`)
+    let source = readFileSync(path, 'utf8')
+    // openapi-ts maps LayeredUnitStacks propertyNames enum to `string` values; fix to UnitStacks.
+    source = source.replace(
+      /export type LayeredUnitStacks = \{\n    \[key in BoardLayer\]\?: string;\n\};/,
+      'export type LayeredUnitStacks = {\n    [key in BoardLayer]?: UnitStacks;\n};',
+    )
+    if (!source.startsWith('// @ts-nocheck')) {
+      source = `// @ts-nocheck\n${source}`
+    }
+    writeFileSync(path, source)
   }
 }
 

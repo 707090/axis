@@ -68,10 +68,45 @@
   gap: 0.2rem;
 }
 
+.stack-layer-tag {
+  display: inline-block;
+  margin-right: 0.35rem;
+  padding: 0 0.3rem;
+  border-radius: 2px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.25;
+  vertical-align: middle;
+  color: #1a1a1a;
+  border: 1px solid #2a3324;
+}
+
+.stack-layer-beaches {
+  background: #d2b48c;
+}
+
+.stack-layer-structure_airspace {
+  background: #ffffff;
+}
+
+.stack-layer-submerged {
+  background: #3b82f6;
+  color: #ffffff;
+}
+
 .board-legend {
   margin-top: 1rem;
   padding-top: 0.75rem;
   border-top: 1px solid #c5ccb8;
+}
+
+.board-legend h3 {
+  margin: 0.75rem 0 0.35rem;
+  font-size: 0.85rem;
+}
+
+.board-legend h3:first-child {
+  margin-top: 0;
 }
 
 .board-legend ul {

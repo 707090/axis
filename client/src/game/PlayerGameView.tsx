@@ -87,9 +87,9 @@ export function PlayerGameView({
             draftMoves={moveDraft.draftMoves}
             onSelectTerritory={setSelectedTerritoryId}
             onSelectStack={moveDraft.selectStack}
-            onAdjustSelectedCount={(territoryId, stackIndex, delta) => {
+            onAdjustSelectedCount={(territoryId, layer, stackIndex, delta) => {
               if (!canAct) return
-              moveDraft.adjustSelectedCount(territoryId, stackIndex, delta)
+              moveDraft.adjustSelectedCount(territoryId, layer, stackIndex, delta)
             }}
             onQueueMoveTo={(destination) => {
               if (!canAct) return

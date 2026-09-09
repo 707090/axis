@@ -1,6 +1,8 @@
 import type {
+  BoardLayer,
   CombatHits,
   GameState,
+  LayeredUnitStacks,
   PhaseAction,
   PowerId,
   RequiredCasualtySelection,
@@ -15,6 +17,7 @@ export type CasualtySide = RequiredCasualtySelection['side']
 
 export type EligibleCasualtyStack = {
   key: string
+  layer: BoardLayer
   power: PowerId
   unit: UnitStack['unit']
   max: number
@@ -76,22 +79,30 @@ export function eligibleCasualtyStacks(state: GameState): EligibleCasualtyStack[
   if (!selection.required) return []
 
   const totals = new Map<string, EligibleCasualtyStack>()
-  for (const stack of selection.eligible) {
-    const key = `${stack.power}:${stack.unit}`
-    const existing = totals.get(key)
-    if (existing) {
-      existing.max += stack.count
-    } else {
-      totals.set(key, {
-        key,
-        power: stack.power,
-        unit: stack.unit,
-        max: stack.count,
-      })
+  for (const [layer, stacks] of Object.entries(selection.eligible) as Array<
+    [BoardLayer, UnitStacks | undefined]
+  >) {
+    if (!stacks) continue
+    for (const stack of stacks) {
+      const key = `${layer}:${stack.power}:${stack.unit}`
+      const existing = totals.get(key)
+      if (existing) {
+        existing.max += stack.count
+      } else {
+        totals.set(key, {
+          key,
+          layer,
+          power: stack.power,
+          unit: stack.unit,
+          max: stack.count,
+        })
+      }
     }
   }
 
   return [...totals.values()].sort((left, right) => {
+    const layerCompare = left.layer.localeCompare(right.layer)
+    if (layerCompare !== 0) return layerCompare
     const nameCompare = unitName(left.unit).localeCompare(unitName(right.unit))
     if (nameCompare !== 0) return nameCompare
     return left.power - right.power
@@ -101,24 +112,26 @@ export function eligibleCasualtyStacks(state: GameState): EligibleCasualtyStack[
 export function buildCasualtyStacks(
   eligible: EligibleCasualtyStack[],
   counts: Record<string, number>,
-): UnitStacks {
-  return eligible.flatMap((stack) => {
+): LayeredUnitStacks {
+  const out: LayeredUnitStacks = {}
+  for (const stack of eligible) {
     const count = counts[stack.key] ?? 0
-    if (count === 0) return []
-    return [
-      {
-        power: stack.power,
-        unit: stack.unit,
-        count,
-        abilities: {},
-      },
-    ]
-  })
+    if (count === 0) continue
+    const layerStacks = out[stack.layer] ?? []
+    layerStacks.push({
+      power: stack.power,
+      unit: stack.unit,
+      count,
+      abilities: {},
+    })
+    out[stack.layer] = layerStacks
+  }
+  return out
 }
 
 export function buildCasualtyAction(
   phase: TurnPhase,
-  stacks: UnitStacks,
+  stacks: LayeredUnitStacks,
 ): PhaseAction | null {
   switch (phase) {
     case 'CombatAaaCasualties':

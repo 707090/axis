@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type {
+  BoardLayer,
   GameState,
   PhaseAction,
   TerritoryId,
@@ -17,6 +18,7 @@ export type { MovePhase }
 
 export type SelectedStack = {
   territoryId: TerritoryId
+  layer: BoardLayer
   stackIndex: number
   selectedCount: number
 }
@@ -43,8 +45,19 @@ export function emptyMoveDraft(phase: MovePhase): MoveDraftAction {
   return { kind: 'NoncombatMove', moves: [] }
 }
 
-export function stacksAt(state: GameState, territoryId: TerritoryId): UnitStack[] {
-  return state.stacks[String(territoryId)] ?? []
+export const BOARD_LAYERS: readonly BoardLayer[] = [
+  'default',
+  'beaches',
+  'structure_airspace',
+  'submerged',
+]
+
+export function stacksAt(
+  state: GameState,
+  territoryId: TerritoryId,
+  layer: BoardLayer = 'default',
+): UnitStack[] {
+  return state.board[layer][String(territoryId)] ?? []
 }
 
 export function stackWithCount(stack: UnitStack, count: number): UnitStack {
@@ -55,11 +68,12 @@ export function stackAtSelection(
   state: GameState,
   selected: SelectedStack,
 ): UnitStack | undefined {
-  return stacksAt(state, selected.territoryId)[selected.stackIndex]
+  return stacksAt(state, selected.territoryId, selected.layer)[selected.stackIndex]
 }
 
 /** True if this stack can be planned as a move for the active power. */
 export function isMovableStack(state: GameState, selected: SelectedStack): boolean {
+  if (selected.layer !== 'default') return false
   if (!isMovePhase(state.phase)) return false
   const stack = stackAtSelection(state, selected)
   if (stack === undefined || stack.power !== state.current_power) return false
@@ -198,6 +212,7 @@ export function useMoveDraft(state: GameState | null) {
         next &&
         prev &&
         prev.territoryId === next.territoryId &&
+        prev.layer === next.layer &&
         prev.stackIndex === next.stackIndex
       ) {
         return null
@@ -208,14 +223,15 @@ export function useMoveDraft(state: GameState | null) {
 
   const adjustSelectedCount = useCallback((
     territoryId: TerritoryId,
+    layer: BoardLayer,
     stackIndex: number,
     delta: number,
   ) => {
     if (!state || delta === 0 || action === null) return
-    const stack = stacksAt(state, territoryId)[stackIndex]
+    const stack = stacksAt(state, territoryId, layer)[stackIndex]
     if (
       !stack ||
-      !isMovableStack(state, { territoryId, stackIndex, selectedCount: 1 })
+      !isMovableStack(state, { territoryId, layer, stackIndex, selectedCount: 1 })
     ) {
       return
     }
@@ -224,11 +240,12 @@ export function useMoveDraft(state: GameState | null) {
     const same =
       selectedStack &&
       selectedStack.territoryId === territoryId &&
+      selectedStack.layer === layer &&
       selectedStack.stackIndex === stackIndex
     const base = same ? selectedStack.selectedCount : max
     const nextCount = Math.max(1, Math.min(max, base + delta))
 
-    setSelectedStack({ territoryId, stackIndex, selectedCount: nextCount })
+    setSelectedStack({ territoryId, layer, stackIndex, selectedCount: nextCount })
 
     const key = draftSlotKey(territoryId, stackIndex)
     const index = slots[key]

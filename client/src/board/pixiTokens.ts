@@ -1,6 +1,10 @@
 import { Container, Graphics, Text } from 'pixi.js'
-import type { GameState, TerritoryId, UnitStackIds } from '../api/types'
-import { isMovableStack, type SelectedStack } from '../movement/moveQueue'
+import type { BoardLayer, GameState, TerritoryId, UnitStackIds } from '../api/types'
+import {
+  BOARD_LAYERS,
+  isMovableStack,
+  type SelectedStack,
+} from '../movement/moveQueue'
 import {
   POWER_COLORS,
   contrastInk,
@@ -15,11 +19,19 @@ const CHIP_H = 11
 const CHIP_PAD_X = 3
 const CHIP_GAP = 1
 const CHIP_RADIUS = 2
+const BADGE_W = 3.5
 const FONT_SIZE = 8
 const DEFAULT_STROKE = 0x2a3324
 const UNSELECTABLE_STROKE = 0x9aa194
 const SELECTED_STROKE = 0xfff1a8
 const QUEUED_STROKE = 0x9fd4ff
+
+/** Side badges for overlay board layers (default has none). */
+const LAYER_BADGE: Partial<Record<BoardLayer, number>> = {
+  submerged: 0x3b82f6,
+  structure_airspace: 0xffffff,
+  beaches: 0xd2b48c,
+}
 
 /** Canvas text is raster; keep a stepped resolution so zoom stays sharp without thrashing. */
 const TEXT_RESOLUTION_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24] as const
@@ -70,6 +82,7 @@ function chipStroke(selected: boolean, queued: boolean, selectable: boolean): nu
 
 function buildChip(
   stack: UnitStackIds,
+  boardLayer: BoardLayer,
   selected: boolean,
   queued: boolean,
   selectable: boolean,
@@ -79,6 +92,7 @@ function buildChip(
   const fill = POWER_COLORS[power] ?? '#888888'
   const ink = contrastInk(fill)
   const label = stackLabel(stack, displayCount)
+  const badgeColor = LAYER_BADGE[boardLayer]
 
   const text = new Text({
     text: label,
@@ -93,7 +107,9 @@ function buildChip(
   })
   text.anchor.set(0.5)
 
-  const width = Math.max(22, text.width + CHIP_PAD_X * 2)
+  const textWidth = Math.max(22, text.width + CHIP_PAD_X * 2)
+  const badgePad = badgeColor === undefined ? 0 : BADGE_W
+  const width = textWidth + badgePad
   const bg = new Graphics()
   bg.roundRect(-width / 2, -CHIP_H / 2, width, CHIP_H, CHIP_RADIUS)
   bg.fill({ color: fill, alpha: 0.92 })
@@ -102,6 +118,24 @@ function buildChip(
     color: chipStroke(selected, queued, selectable),
     alpha: selectable ? 1 : 0.7,
   })
+
+  if (badgeColor !== undefined) {
+    text.x = badgePad / 2
+    const badge = new Graphics()
+    const x = -width / 2
+    const y = -CHIP_H / 2
+    badge.roundRect(x, y, BADGE_W + CHIP_RADIUS, CHIP_H, CHIP_RADIUS)
+    badge.fill({ color: badgeColor, alpha: 0.95 })
+    // Square off the badge's right edge so it reads as a left-side tab.
+    badge.rect(x + BADGE_W, y, CHIP_RADIUS + 0.5, CHIP_H)
+    badge.fill({ color: fill, alpha: 0.92 })
+    const chip = new Container()
+    chip.addChild(bg, badge, text)
+    if (selected) {
+      chip.scale.set(1.08)
+    }
+    return chip
+  }
 
   const chip = new Container()
   chip.addChild(bg, text)
@@ -113,11 +147,16 @@ function buildChip(
 
 export type HoveredStack = {
   territoryId: TerritoryId
+  layer: BoardLayer
   stackIndex: number
 }
 
 export type TokenLayerHandlers = {
-  onSelectStack: (territoryId: TerritoryId, stackIndex: number) => void
+  onSelectStack: (
+    territoryId: TerritoryId,
+    layer: BoardLayer,
+    stackIndex: number,
+  ) => void
   onQueueMoveTo: (territoryId: TerritoryId) => void
   onHover: (id: TerritoryId | null) => void
   onHoverStack: (stack: HoveredStack | null) => void
@@ -125,7 +164,8 @@ export type TokenLayerHandlers = {
 
 /**
  * Pixi layer for on-map unit stack tokens at geometry label centroids.
- * Only current-power chips are interactive during combat/noncombat move;
+ * Overlay layers (beaches / airspace / submerged) get a colored side badge.
+ * Only current-power default-layer chips are interactive during move phases;
  * others use a muted border and pass hits through to territory inspect /
  * destination queue.
  */
@@ -134,6 +174,36 @@ export function buildTokenLayer(): Container {
   layer.eventMode = 'passive'
   layer.sortableChildren = false
   return layer
+}
+
+type LaidOutStack = {
+  stack: UnitStackIds
+  layer: BoardLayer
+  stackIndex: number
+}
+
+function stacksForTerritory(state: GameState, id: TerritoryId): LaidOutStack[] {
+  const out: LaidOutStack[] = []
+  for (const layer of BOARD_LAYERS) {
+    const stacks = state.board[layer][String(id)]
+    if (!stacks || stacks.length === 0) continue
+    stacks.forEach((stack, stackIndex) => {
+      out.push({ stack, layer, stackIndex })
+    })
+  }
+  return out
+}
+
+function territoryIdsWithStacks(state: GameState): TerritoryId[] {
+  const ids = new Set<number>()
+  for (const layer of BOARD_LAYERS) {
+    for (const [key, stacks] of Object.entries(state.board[layer])) {
+      if (!stacks || stacks.length === 0) continue
+      const id = Number(key)
+      if (Number.isFinite(id)) ids.add(id)
+    }
+  }
+  return [...ids].sort((a, b) => a - b) as TerritoryId[]
 }
 
 export function syncTokenLayer(
@@ -148,21 +218,20 @@ export function syncTokenLayer(
   }
   if (!state) return
 
-  for (const [key, stacks] of Object.entries(state.stacks)) {
-    if (!stacks || stacks.length === 0) continue
-    const id = Number(key) as TerritoryId
-    if (!Number.isFinite(id)) continue
+  for (const id of territoryIdsWithStacks(state)) {
+    const entries = stacksForTerritory(state, id)
+    if (entries.length === 0) continue
     const pos = labelPosition(id)
     if (!pos) continue
 
-    // Keep original stackIndex for move queue identity; sort only for layout.
-    const ordered = stacks
-      .map((stack, stackIndex) => ({ stack, stackIndex }))
-      .sort((a, b) => {
-        const unitCmp = stackUnit(a.stack) - stackUnit(b.stack)
-        if (unitCmp !== 0) return unitCmp
-        return stackPower(a.stack) - stackPower(b.stack)
-      })
+    // Keep layer + stackIndex for identity; sort only for layout.
+    const ordered = [...entries].sort((a, b) => {
+      const layerCmp = BOARD_LAYERS.indexOf(a.layer) - BOARD_LAYERS.indexOf(b.layer)
+      if (layerCmp !== 0) return layerCmp
+      const unitCmp = stackUnit(a.stack) - stackUnit(b.stack)
+      if (unitCmp !== 0) return unitCmp
+      return stackPower(a.stack) - stackPower(b.stack)
+    })
 
     const [cx, cy] = pos
     const group = new Container()
@@ -178,26 +247,36 @@ export function syncTokenLayer(
 
     let maxColWidth = 0
     const chips: { chip: Container; col: number; row: number }[] = []
-    ordered.forEach(({ stack, stackIndex }, layoutIndex) => {
+    ordered.forEach(({ stack, layer: boardLayer, stackIndex }, layoutIndex) => {
       const selected =
         selectedStack?.territoryId === id &&
+        selectedStack.layer === boardLayer &&
         selectedStack.stackIndex === stackIndex
-      const queued = queuedKeys.has(`${id}:${stackIndex}`)
+      const queued =
+        boardLayer === 'default' && queuedKeys.has(`${id}:${stackIndex}`)
       const selectable = isMovableStack(state, {
         territoryId: id,
+        layer: boardLayer,
         stackIndex,
         selectedCount: 1,
       })
       const displayCount = selected
         ? selectedStack.selectedCount
         : stackCount(stack)
-      const chip = buildChip(stack, selected, queued, selectable, displayCount)
+      const chip = buildChip(
+        stack,
+        boardLayer,
+        selected,
+        queued,
+        selectable,
+        displayCount,
+      )
       if (selectable) {
         chip.eventMode = 'static'
         chip.cursor = 'pointer'
         chip.on('pointertap', (event) => {
           event.stopPropagation()
-          handlers.onSelectStack(id, stackIndex)
+          handlers.onSelectStack(id, boardLayer, stackIndex)
         })
         chip.on('rightclick', (event) => {
           event.preventDefault()
@@ -206,7 +285,7 @@ export function syncTokenLayer(
         })
         chip.on('pointerover', () => {
           handlers.onHover(id)
-          handlers.onHoverStack({ territoryId: id, stackIndex })
+          handlers.onHoverStack({ territoryId: id, layer: boardLayer, stackIndex })
         })
         chip.on('pointerout', () => {
           handlers.onHover(null)
