@@ -1,5 +1,5 @@
 use super::catalog::PowerDef;
-use super::stack::{UnitStack, with_ability};
+use super::stack::{UnitStack, UnitStackSlice};
 use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::random::roll_hits;
 
@@ -7,7 +7,7 @@ use crate::random::roll_hits;
 pub const BOMBING_DAMAGE_HIT_THRESHOLD: u16 = 2;
 
 pub fn raiding_bomber_count(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> u16 {
-    stacks.iter().filter(|s| s.power.id == attacker.id).filter(|s| with_ability(UnitAbilityTag::StrategicBomber)(s)).map(|s| s.count).sum()
+    stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber).count_units()
 }
 
 pub fn facility_aaa_can_fire(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> bool {
@@ -23,10 +23,7 @@ pub fn roll_facility_aaa(stacks: &[UnitStack<'_>], seed: &mut u64, attacker: Pow
 
 pub fn roll_bombing_damage(stacks: &[UnitStack<'_>], seed: &mut u64, attacker: PowerDef<'_>) -> u16 {
     let mut hits = 0u16;
-    for stack in stacks.iter().filter(|s| s.power.id == attacker.id) {
-        if !with_ability(UnitAbilityTag::StrategicBomber)(stack) {
-            continue;
-        }
+    for stack in stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber) {
         hits = hits.saturating_add(roll_hits(seed, stack.count, BOMBING_DAMAGE_HIT_THRESHOLD));
     }
     hits

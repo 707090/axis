@@ -158,17 +158,6 @@ impl Unit {
             abilities: abilities.into_iter().collect(),
         }
     }
-
-    pub fn has_ability(&self, ability: impl Into<UnitAbility>) -> bool {
-        let ability = ability.into();
-        self.abilities.iter().any(|entry| entry.matches(&ability))
-    }
-
-    /// Presence plus suppression: inactive when the opposing side holds `suppressed_by`.
-    pub fn ability_active(&self, ability: impl Into<UnitAbility>, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool) -> bool {
-        let query = ability.into();
-        self.abilities.iter().any(|entry| entry.matches(&query) && entry.is_active(&enemy_has_suppressor))
-    }
 }
 
 impl From<UnitAbilityTag> for UnitAbility {
@@ -344,22 +333,5 @@ mod tests {
         assert_eq!(encoded["ability"]["ability"], "Immunity");
         assert_eq!(encoded["suppressed_by"], "AntiSubmarine");
         assert_eq!(encoded["ability"]["from"]["Include"], serde_json::json!([4, 5]));
-    }
-
-    #[test]
-    fn unit_has_ability_accepts_any_unit_ability() {
-        let unit = Unit::new(
-            "Cruiser",
-            UnitDomain::Sea,
-            CombatStats::new(3, 3, 2, 12),
-            HitConstraint::Any,
-            [UnitAbility::bombard(3), carrier_cargo()],
-        );
-
-        assert!(unit.has_ability(UnitAbility::bombard(3)));
-        assert!(!unit.has_ability(UnitAbility::bombard(4)));
-        assert!(unit.has_ability(carrier_cargo()));
-        assert!(!unit.has_ability(UnitAbilityTag::Submersible));
-        assert!(!unit.has_ability(UnitAbilityTag::FirstStrike));
     }
 }

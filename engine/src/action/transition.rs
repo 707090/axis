@@ -8,9 +8,9 @@ use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::board::BoardTopology;
 use crate::domain::board_layer::BoardLayer;
 use crate::domain::catalog::{Catalogs, TerritoryDef};
-use crate::domain::combat::{BattleSide, eligible_submerge, with_active_first_strike, without_active_first_strike};
+use crate::domain::combat::{with_active_first_strike, with_active_submersible};
 use crate::domain::ruleset::Ruleset;
-use crate::domain::stack::{LayeredUnitStacks, UnitMoves};
+use crate::domain::stack::{BattleSide, LayeredUnitStacks, UnitMoves, UnitPred, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::turn_history::TurnHistory;
 
@@ -193,8 +193,8 @@ impl<'a> GameState<'a> {
 
     fn determine_attacker_submersibles(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks().ok_or(CombatError::NoActiveBattle)?;
-        let eligible = eligible_submerge(battle_stacks, self.current_power, BattleSide::Attacker);
-        if !eligible.is_empty() {
+        let attacker = self.current_power();
+        if battle_stacks.filter_units(BattleSide::attacking(attacker) & with_active_submersible(battle_stacks, attacker)).has_any() {
             Ok(TurnPhase::CombatAttackerSubmerge)
         } else {
             self.determine_defender_submersibles(board)
@@ -203,8 +203,8 @@ impl<'a> GameState<'a> {
 
     fn determine_defender_submersibles(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks().ok_or(CombatError::NoActiveBattle)?;
-        let eligible = eligible_submerge(battle_stacks, self.current_power, BattleSide::Defender);
-        if !eligible.is_empty() {
+        let attacker = self.current_power();
+        if battle_stacks.filter_units(BattleSide::defending(attacker) & with_active_submersible(battle_stacks, attacker)).has_any() {
             Ok(TurnPhase::CombatDefenderSubmerge)
         } else {
             self.execute_first_strike(board)
@@ -245,7 +245,7 @@ impl<'a> GameState<'a> {
         }
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power();
-        combat::casualties::roll_and_store_hits(self, &battle_stacks, without_active_first_strike(&battle_stacks, attacker))?;
+        combat::casualties::roll_and_store_hits(self, &battle_stacks, !with_active_first_strike(&battle_stacks, attacker))?;
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderCasualties)
@@ -270,9 +270,9 @@ impl<'a> GameState<'a> {
             } else {
                 self.fighting_stacks_at(territory_id)
             };
-            let attackers_left = BattleSide::Attacker.stacks_for_side(&stacks, self.current_power).next().is_some();
-            let defenders_left = BattleSide::Defender.stacks_for_side(&stacks, self.current_power).next().is_some();
-            let land_attacker_left = BattleSide::Attacker.stacks_for_side(&stacks, self.current_power).any(|stack| stack.unit.domain == UnitDomain::Land);
+            let attackers_left = stacks.filter_units(BattleSide::attacking(self.current_power)).has_any();
+            let defenders_left = stacks.filter_units(BattleSide::defending(self.current_power)).has_any();
+            let land_attacker_left = stacks.filter_units(BattleSide::attacking(self.current_power) & UnitDomain::Land).has_any();
             if attackers_left && !defenders_left && land_attacker_left && kind != BattleKind::StrategicBombing {
                 combat::decision::capture_territory(self, territory)?;
             }
@@ -287,7 +287,7 @@ impl<'a> GameState<'a> {
     }
 
     fn side_has_units_in_active_battle(&self, side: BattleSide) -> bool {
-        self.active_battle_stacks_owned().ok().map(|stacks| side.stacks_for_side(&stacks, self.current_power).next().is_some()).unwrap_or(false)
+        self.active_battle_stacks_owned().ok().map(|stacks| stacks.filter_units(side.relative_to(self.current_power)).has_any()).unwrap_or(false)
     }
 
     /// Merge all overlay layers into Default (combat phase exit), then repair sustained damage.

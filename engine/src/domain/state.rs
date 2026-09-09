@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use super::board::BoardTopology;
 use super::board_layer::{BoardLayer, BoardPlacements, empty_board_placements};
 use super::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef};
-use super::combat::{ActiveBattle, BattleSide};
+use super::combat::ActiveBattle;
 use super::ruleset::Ruleset;
-use super::stack::{PlacedUnitStacks, StackError, UnitStack, UnitStacks, without_ability};
+use super::stack::{BattleSide, PlacedUnitStacks, StackError, UnitPred, UnitStack, UnitStackSlice, UnitStacks};
 use super::structure::{PlacedStructures, StructurePlacement};
 use super::turn_history::TurnHistory;
 use crate::action::{BattleKind, CombatError, MovementError, PendingBattle, TurnPhase};
@@ -155,7 +155,7 @@ impl<'a> GameState<'a> {
     pub fn is_territory_hostile(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
         match territory.kind {
             TerritoryKind::Land => self.owner(territory.id).is_some_and(|owner| owner.alliance != to_power.alliance),
-            TerritoryKind::Sea => self.stacks_in_side(territory.id, BattleSide::Defender, to_power).any(without_ability(UnitAbilityTag::Passive)),
+            TerritoryKind::Sea => self.stacks_in(territory.id).filter_units(BattleSide::defending(to_power)).any(|s| !UnitAbilityTag::Passive.matches(s)),
         }
     }
 
@@ -167,7 +167,7 @@ impl<'a> GameState<'a> {
     pub fn is_territory_friendly(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
         match territory.kind {
             TerritoryKind::Land => self.owner(territory.id).is_some_and(|owner| owner.alliance == to_power.alliance),
-            TerritoryKind::Sea => self.stacks_in_side(territory.id, BattleSide::Defender, to_power).next().is_none(),
+            TerritoryKind::Sea => self.stacks_in(territory.id).filter_units(BattleSide::defending(to_power)).next().is_none(),
         }
     }
 
@@ -177,7 +177,7 @@ impl<'a> GameState<'a> {
     /// considers units present in the territory, including
     /// [`Passive`](UnitAbilityTag::Passive) enemy units.
     pub fn is_territory_attackable(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
-        self.stacks_in_side(territory.id, BattleSide::Defender, to_power).next().is_some()
+        self.stacks_in(territory.id).filter_units(BattleSide::defending(to_power)).next().is_some()
     }
 
     /// Active power for this turn. Always a valid catalog power with an IPC wallet.
@@ -250,7 +250,7 @@ impl<'a> GameState<'a> {
     /// Overland (Default-layer) attackers in the active battle territory.
     pub(crate) fn active_battle_default_attacker_stacks(&self) -> impl Iterator<Item = &UnitStack<'a>> + '_ {
         let territory = self.active_battle.as_ref().map(|battle| battle.territory.id);
-        territory.into_iter().flat_map(|territory| BattleSide::Attacker.stacks_for_side(self.stacks_in(territory), self.current_power))
+        territory.into_iter().flat_map(|territory| self.stacks_in(territory).filter_units(BattleSide::attacking(self.current_power)))
     }
 
     pub fn structure_at(&self, territory: TerritoryId) -> Option<StructurePlacement<'a>> {
@@ -259,7 +259,7 @@ impl<'a> GameState<'a> {
 
     /// Stacks in `territory` belonging to `side`, relative to `current_power` as the attacker.
     pub fn stacks_in_side<'b>(&'b self, territory: TerritoryId, side: BattleSide, current_power: PowerDef<'b>) -> impl Iterator<Item = &'b UnitStack<'a>> + 'b {
-        side.stacks_for_side(self.stacks_in(territory), current_power)
+        self.stacks_in(territory).filter_units(side.relative_to(current_power))
     }
 
     pub fn ipc_of(&self, power: PowerDef<'a>) -> u16 {
@@ -274,7 +274,7 @@ impl<'a> GameState<'a> {
     pub fn pending_battles(&self, board: &BoardTopology) -> Vec<PendingBattle> {
         let mut battles = Vec::new();
         for (territory, stacks) in self.layer(BoardLayer::StructureAirspace).iter() {
-            if BattleSide::Attacker.stacks_for_side(stacks.as_slice(), self.current_power).next().is_some() {
+            if stacks.filter_units(BattleSide::attacking(self.current_power)).has_any() {
                 battles.push(PendingBattle::new(territory.id, BattleKind::StrategicBombing));
             }
         }
@@ -329,7 +329,7 @@ impl<'a> GameState<'a> {
 
     pub(crate) fn is_contested(&self, territory: TerritoryId) -> bool {
         let attackers_on_default = self.stacks_in_side(territory, BattleSide::Attacker, self.current_power).next().is_some();
-        let attackers_on_beaches = BattleSide::Attacker.stacks_for_side(self.stacks_in_beaches(territory), self.current_power).next().is_some();
+        let attackers_on_beaches = self.stacks_in_beaches(territory).filter_units(BattleSide::attacking(self.current_power)).has_any();
         let defenders = self.stacks_in_side(territory, BattleSide::Defender, self.current_power).next().is_some();
         (attackers_on_default || attackers_on_beaches) && defenders
     }

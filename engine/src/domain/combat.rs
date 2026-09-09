@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
 
 use super::catalog::{PowerDef, TerritoryDef, UnitDef, UnitId};
-use super::stack::{UnitStack, UnitStacks, from_power, not_in_alliance_with, with_ability};
+use super::stack::{UnitPred, UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
 use crate::action::CombatError;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
 
 use crate::random::roll_hits;
+
+pub use super::stack::{BattleSide, BattleSidePred, with_active_first_strike, with_active_submersible};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CombatHits {
@@ -70,7 +72,7 @@ pub fn choose_defender_actor<'a>(
 /// Among powers with defending stacks present, pick the lowest [`PowerId`](super::catalog::PowerId).
 pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>) -> Result<PowerDef<'a>, CombatError> {
     let mut best: Option<PowerDef<'a>> = None;
-    for stack in BattleSide::Defender.stacks_for_side(stacks, attacker) {
+    for stack in stacks.filter_units(BattleSide::defending(attacker)) {
         match best {
             None => best = Some(stack.power),
             Some(current) if stack.power.id < current.id => best = Some(stack.power),
@@ -78,47 +80,6 @@ pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker:
         }
     }
     best.ok_or(CombatError::NoDefenderActor)
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum BattleSide {
-    Attacker,
-    Defender,
-}
-
-impl BattleSide {
-    pub fn enemy(self) -> Self {
-        match self {
-            BattleSide::Attacker => BattleSide::Defender,
-            BattleSide::Defender => BattleSide::Attacker,
-        }
-    }
-
-    pub fn includes(self, stack: &UnitStack<'_>, attacker: PowerDef<'_>) -> bool {
-        match self {
-            BattleSide::Attacker => from_power(attacker)(stack),
-            BattleSide::Defender => not_in_alliance_with(attacker)(stack),
-        }
-    }
-
-    pub fn stacks_for_side<'a, 'b>(self, stacks: &'a [UnitStack<'b>], attacker: PowerDef<'a>) -> impl Iterator<Item = &'a UnitStack<'b>> + 'a {
-        stacks.iter().filter(move |s| self.includes(s, attacker))
-    }
-}
-
-/// True when any stack on `side` has the given ability tag (catalog presence).
-pub fn side_has_ability_tag<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide, tag: UnitAbilityTag) -> bool {
-    side.stacks_for_side(stacks, attacker).any(|s| s.unit.has_ability(tag))
-}
-
-fn enemy_has_suppressor<'a>(stacks: &'a [UnitStack<'_>], attacker: PowerDef<'a>, holder_side: BattleSide) -> impl Fn(UnitAbilityTag) -> bool + 'a {
-    move |tag| side_has_ability_tag(stacks, attacker, holder_side.enemy(), tag)
-}
-
-/// Eligible submersible stacks for `side` when Submersible is active (not suppressed by enemy ASW).
-pub fn eligible_submerge<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide) -> UnitStacks<'a> {
-    let enemy_has = enemy_has_suppressor(stacks, attacker, side);
-    UnitStacks::from_vec(side.stacks_for_side(stacks, attacker).filter(|s| s.unit.ability_active(UnitAbilityTag::Submersible, &enemy_has)).cloned().collect())
 }
 
 /// Eligible submerge selection for the current attacker/defender submerge phase (Default layer).
@@ -130,40 +91,22 @@ pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState<'
     use crate::domain::stack::LayeredUnitStacks;
 
     let side = match state.phase {
-        TurnPhase::CombatAttackerSubmerge => BattleSide::Attacker,
-        TurnPhase::CombatDefenderSubmerge => BattleSide::Defender,
+        TurnPhase::CombatAttackerSubmerge => BattleSide::attacking(state.current_power()),
+        TurnPhase::CombatDefenderSubmerge => BattleSide::defending(state.current_power()),
         _ => return LayeredUnitStacks::new(),
     };
     let Some(battle_stacks) = state.active_battle_stacks() else {
         return LayeredUnitStacks::new();
     };
-    LayeredUnitStacks::from_layer(BoardLayer::Default, eligible_submerge(battle_stacks, state.current_power(), side))
-}
-
-/// Stacks whose FirstStrike ability is currently active against the enemy side.
-pub fn with_active_first_strike<'a>(stacks: &'a [UnitStack<'_>], attacker: PowerDef<'a>) -> impl Fn(&UnitStack<'_>) -> bool + 'a {
-    move |stack| {
-        let holder_side = if BattleSide::Attacker.includes(stack, attacker) {
-            BattleSide::Attacker
-        } else {
-            BattleSide::Defender
-        };
-        let enemy_has = enemy_has_suppressor(stacks, attacker, holder_side);
-        stack.unit.ability_active(UnitAbilityTag::FirstStrike, &enemy_has)
-    }
-}
-
-/// Stacks that should fire in general combat (FirstStrike absent or currently suppressed).
-pub fn without_active_first_strike<'a>(stacks: &'a [UnitStack<'_>], attacker: PowerDef<'a>) -> impl Fn(&UnitStack<'_>) -> bool + 'a {
-    let active = with_active_first_strike(stacks, attacker);
-    move |stack| !active(stack)
+    LayeredUnitStacks::from_layer(
+        BoardLayer::Default,
+        battle_stacks.filter_units(side & with_active_submersible(battle_stacks, side.attacker())).collect_stacks(),
+    )
 }
 
 /// True when defending AAA can fire: before round-1 combat, AAA present, and attacking air present.
 pub fn aaa_can_fire<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, round: u16) -> bool {
-    round == 1
-        && stacks.iter().filter(|s| not_in_alliance_with(attacker)(s)).filter(|s| with_ability(UnitAbilityTag::AntiAircraft)(s)).next().is_some()
-        && stacks.iter().filter(|s| from_power(attacker)(s)).filter(|s| s.unit.domain == UnitDomain::Air).next().is_some()
+    round == 1 && stacks.filter_units(!attacker.alliance & UnitAbilityTag::AntiAircraft).has_any() && stacks.filter_units(attacker & UnitDomain::Air).has_any()
 }
 
 /// AAA opening fire: each gun rolls up to 3 dice, total dice capped by attacking air.
@@ -171,9 +114,8 @@ pub fn aaa_can_fire<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, round:
 /// Hits are recorded per AAA firer unit id as defender hits (against the attacker).
 /// AAA casualty phases restrict assignment to air units; do not rely on firer hit_constraint.
 pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDef<'a>) -> CombatHits {
-    let attacking_aircraft: u16 = stacks.iter().filter(|s| from_power(attacker)(s)).filter(|s| s.unit.domain == UnitDomain::Air).map(|s| s.count).sum();
-    let aaa_stacks: Vec<_> =
-        stacks.iter().filter(|s| not_in_alliance_with(attacker)(s)).filter(|s| with_ability(UnitAbilityTag::AntiAircraft)(s)).cloned().collect();
+    let attacking_aircraft: u16 = stacks.filter_units(attacker & UnitDomain::Air).count_units();
+    let aaa_stacks: Vec<_> = stacks.filter_units(!attacker.alliance & UnitAbilityTag::AntiAircraft).cloned().collect();
 
     let mut hits = CombatHits::default();
     let mut remaining_dice_cap = attacking_aircraft;
@@ -199,7 +141,7 @@ fn add_unit_hits(hits: &mut CombatHits, unit: UnitId, count: u16) {
 
 pub fn roll_side<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDef<'a>, side: BattleSide) -> CombatHits {
     let mut hits = CombatHits::default();
-    let side_stacks: Vec<&UnitStack<'a>> = side.stacks_for_side(stacks, attacker).collect();
+    let side_stacks: Vec<&UnitStack<'a>> = stacks.filter_units(side.relative_to(attacker)).collect();
     let roll_segments = support_roll_segments(&side_stacks, stacks, attacker, side);
 
     for (stack_idx, stack) in side_stacks.iter().enumerate() {
@@ -321,8 +263,8 @@ fn expand_absorb_slots<'a>(stacks: &UnitStacks<'a>) -> Vec<UnitDef<'a>> {
         .collect()
 }
 
-pub fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide) -> UnitStacks<'a> {
-    UnitStacks::from_vec(side.stacks_for_side(stacks, attacker).cloned().collect())
+pub fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], side: BattleSidePred<'a>) -> UnitStacks<'a> {
+    stacks.filter_units(side).collect_stacks()
 }
 
 /// Side and hit bucket the active power must assign in the current casualty phase.
@@ -398,7 +340,7 @@ pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'
     let mut out = LayeredUnitStacks::new();
     for &layer in layers {
         let layer_stacks = state.stacks_in_layer(layer, battle.territory.id);
-        let eligible = eligible_casualties(layer_stacks, attacker, required.side);
+        let eligible = eligible_casualties(layer_stacks, required.side.relative_to(attacker));
         let flat = UnitStacks::from_vec(
             eligible
                 .iter()
@@ -433,11 +375,11 @@ pub fn validate_defender_casualties<'a>(
     hits: &CombatHits,
     casualties: &[UnitStack<'a>],
 ) -> Result<(), CombatError> {
-    let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Defender).iter().cloned().collect();
+    let eligible_stacks: Vec<_> = eligible_casualties(stacks, BattleSide::defending(attacker)).iter().cloned().collect();
     let mut eligible = UnitStacks::from_vec(eligible_stacks);
     let mut slots = Vec::new();
     for stack in casualties {
-        if from_power(attacker)(stack) || stack.power.alliance == attacker.alliance {
+        if attacker.matches(stack) || stack.power.alliance == attacker.alliance {
             return Err(CombatError::BadCasualties);
         }
         slots.extend(consume_casualty_intent(&mut eligible, stack)?);
@@ -479,7 +421,7 @@ fn validate_attacker_casualties_in_domain<'a>(
     casualties: &[UnitStack<'a>],
     restrict_domain: Option<UnitDomain>,
 ) -> Result<(), CombatError> {
-    let eligible_stacks: Vec<_> = eligible_casualties(stacks, attacker, BattleSide::Attacker)
+    let eligible_stacks: Vec<_> = eligible_casualties(stacks, BattleSide::attacking(attacker))
         .iter()
         .filter(|stack| restrict_domain.is_none_or(|domain| stack.unit.domain == domain))
         .cloned()
@@ -909,7 +851,7 @@ mod tests {
     }
 
     #[test]
-    fn eligible_submerge_without_enemy_asw() {
+    fn active_submersible_without_enemy_asw() {
         let loaded = asw_battle_loaded();
         let catalogs = &loaded.catalogs;
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
@@ -918,13 +860,11 @@ mod tests {
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(FIGHTER)));
         let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, sub, 1)];
 
-        let eligible = eligible_submerge(&stacks, red, BattleSide::Defender);
-        assert_eq!(eligible.len(), 1);
-        assert_eq!(eligible.iter().next().unwrap().unit.id, UnitId::new(SUB));
+        assert!(with_active_submersible(&stacks, red).matches(&stacks[1]));
     }
 
     #[test]
-    fn eligible_submerge_blocked_by_enemy_asw() {
+    fn active_submersible_blocked_by_enemy_asw() {
         let loaded = asw_battle_loaded();
         let catalogs = &loaded.catalogs;
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
@@ -933,7 +873,7 @@ mod tests {
         let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(SUB)));
         let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, sub, 1)];
 
-        assert!(eligible_submerge(&stacks, red, BattleSide::Defender).is_empty());
+        assert!(!with_active_submersible(&stacks, red).matches(&stacks[1]));
     }
 
     #[test]
@@ -946,8 +886,8 @@ mod tests {
         let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(SUB)));
         let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, sub, 1)];
 
-        assert!(!with_active_first_strike(&stacks, red)(&stacks[1]));
-        assert!(without_active_first_strike(&stacks, red)(&stacks[1]));
+        assert!(!with_active_first_strike(&stacks, red).matches(&stacks[1]));
+        assert!((!with_active_first_strike(&stacks, red)).matches(&stacks[1]));
     }
 
     #[test]
@@ -960,8 +900,8 @@ mod tests {
         let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(SUB)));
         let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, sub, 1)];
 
-        assert!(with_active_first_strike(&stacks, red)(&stacks[1]));
-        assert!(!without_active_first_strike(&stacks, red)(&stacks[1]));
+        assert!(with_active_first_strike(&stacks, red).matches(&stacks[1]));
+        assert!(!(!with_active_first_strike(&stacks, red)).matches(&stacks[1]));
     }
 
     #[test]
@@ -974,8 +914,8 @@ mod tests {
         let strike = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(STRIKE_BOAT)));
         let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, strike, 1)];
 
-        assert!(with_active_first_strike(&stacks, red)(&stacks[1]));
-        assert!(!without_active_first_strike(&stacks, red)(&stacks[1]));
+        assert!(with_active_first_strike(&stacks, red).matches(&stacks[1]));
+        assert!(!(!with_active_first_strike(&stacks, red)).matches(&stacks[1]));
     }
 
     #[test]
@@ -1078,7 +1018,7 @@ mod tests {
             UnitStack::new(red, artillery, 1),
             UnitStack::new(blue, infantry, 1),
         ];
-        let side: Vec<_> = BattleSide::Attacker.stacks_for_side(&stacks, red).collect();
+        let side: Vec<_> = stacks.filter_units(BattleSide::attacking(red)).collect();
         let segments = support_roll_segments(&side, &stacks, red, BattleSide::Attacker);
 
         assert_eq!(segments[0], vec![(1, 1)]);
@@ -1098,7 +1038,7 @@ mod tests {
             UnitStack::new(blue, infantry, 3),
             UnitStack::new(blue, artillery, 1),
         ];
-        let side: Vec<_> = BattleSide::Defender.stacks_for_side(&stacks, red).collect();
+        let side: Vec<_> = stacks.filter_units(BattleSide::defending(red)).collect();
         let segments = support_roll_segments(&side, &stacks, red, BattleSide::Defender);
 
         assert!(segments.iter().all(|seg| seg.is_empty()));
@@ -1117,7 +1057,7 @@ mod tests {
             UnitStack::new(red, artillery, 2),
             UnitStack::new(blue, infantry, 1),
         ];
-        let side: Vec<_> = BattleSide::Attacker.stacks_for_side(&stacks, red).collect();
+        let side: Vec<_> = stacks.filter_units(BattleSide::attacking(red)).collect();
         let segments = support_roll_segments(&side, &stacks, red, BattleSide::Attacker);
 
         assert_eq!(segments[0], vec![(2, 1)]);
