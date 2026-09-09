@@ -442,11 +442,31 @@ impl<'a> GameState<'a> {
         Ok(())
     }
 
-    pub(crate) fn move_to_submerged_in_active_battle(&mut self, from_layer: BoardLayer, stack: UnitStack<'a>) -> Result<(), CombatError> {
-        let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-        let territory = battle.territory;
-        self.remove_matching_in_layer(from_layer, territory.id, &stack).map_err(|_| CombatError::InvalidSubmerge)?;
-        self.add_stack_to_layer(BoardLayer::Submerged, territory, stack).map_err(|_| CombatError::InvalidSubmerge)
+    /// Take `stack` from `from_layer` at `territory` and merge it into `to_layer`.
+    pub(crate) fn transfer_board_layer(
+        board: &mut BoardPlacements<'a>,
+        territory: TerritoryDef<'a>,
+        from_layer: BoardLayer,
+        to_layer: BoardLayer,
+        stack: UnitStack<'a>,
+    ) -> Result<(), MovementError> {
+        let taken = {
+            let from = &mut board[from_layer];
+            let Some(stacks) = from.get_mut(&territory.id) else {
+                return Err(MovementError::InsufficientUnits {
+                    territory: territory.id,
+                    unit: stack.unit.id,
+                    need: stack.count,
+                    have: 0,
+                });
+            };
+            let taken = stacks.take_unit(&stack).map_err(|err| stack_to_movement(territory.id, stack.unit, err))?;
+            if stacks.is_empty() {
+                from.remove(&territory.id);
+            }
+            taken
+        };
+        board[to_layer].merge(territory, taken)
     }
 
     /// Clear damaged markers on all SustainDamage units (end of combat phase).

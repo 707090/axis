@@ -102,8 +102,7 @@ impl<'a> GameState<'a> {
     }
 
     fn attempt_submerge(&mut self, board: &BoardTopology, selection: &LayeredUnitStacks<'a>, side: BattleSide) -> Result<TurnPhase, NextPhaseError> {
-        let battle_stacks = self.active_battle_stacks_owned()?;
-        combat::submerge::apply(self, &battle_stacks, selection, side)?;
+        combat::submerge::apply(self, selection, side)?;
         match side {
             BattleSide::Attacker => self.determine_defender_submersibles(board),
             BattleSide::Defender => self.execute_first_strike(board),
