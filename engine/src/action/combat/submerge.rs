@@ -1,45 +1,82 @@
-use crate::domain::catalog::PowerDef;
+use crate::domain::board_layer::BoardLayer;
 use crate::domain::combat::{BattleSide, with_active_submersible};
-use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStackSlice};
+use crate::domain::stack::{LayeredUnitStacks, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
 
 use super::CombatError;
 
-/// Validates that every stack in `selection` can be taken from the eligible submerge set.
-pub fn validate(battle_stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, selection: &LayeredUnitStacks<'_>, side: BattleSide) -> Result<(), CombatError> {
-    let flat = selection.flattened();
-    let mut eligible = battle_stacks.filter_units(side.relative_to(current_power) & with_active_submersible(battle_stacks, current_power)).collect_stacks();
-    for stack in flat.iter() {
-        eligible.take_unit(stack).map_err(|_| CombatError::InvalidSubmerge)?;
+/// Move selected stacks from Default into the Submerged board layer.
+pub fn apply<'a>(state: &mut GameState<'a>, selection: &LayeredUnitStacks<'a>, side: BattleSide) -> Result<(), CombatError> {
+    if selection.iter().any(|(layer, stacks)| *layer != BoardLayer::Default && !stacks.is_empty()) {
+        return Err(CombatError::InvalidSubmerge);
     }
-    Ok(())
-}
-
-/// Validate and move selected stacks from their source layers into the Submerged board layer.
-pub fn apply<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], selection: &LayeredUnitStacks<'a>, side: BattleSide) -> Result<(), CombatError> {
-    validate(battle_stacks, state.current_power(), selection, side)?;
-    for (layer, stacks) in selection.iter() {
-        for stack in stacks.iter() {
-            state.move_to_submerged_in_active_battle(*layer, stack.clone()).map_err(|err| match err {
-                CombatError::NoActiveBattle => CombatError::NoActiveBattle,
-                _ => CombatError::InvalidSubmerge,
-            })?;
-        }
+    let Some(default_layer_selection) = selection.get(&BoardLayer::Default) else {
+        return Ok(());
+    };
+    let territory = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?.territory;
+    let current_power = state.current_power();
+    let battle_stacks = state.stacks_in_layer(BoardLayer::Default, territory.id);
+    let mut submersibles: UnitStacks<'_> =
+        battle_stacks.filter_units(side.relative_to(current_power) & with_active_submersible(battle_stacks, current_power)).collect_stacks();
+    for stack in default_layer_selection.iter() {
+        submersibles.take_unit(stack).map_err(|_| CombatError::InvalidSubmerge)?;
+        GameState::transfer_board_layer(&mut state.board, territory, BoardLayer::Default, BoardLayer::Submerged, stack.clone())
+            .map_err(|_| CombatError::InvalidSubmerge)?;
     }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use super::{CombatError, apply};
     use crate::action::TurnPhase;
     use crate::domain::api::convert::wire_stack_new;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::board_layer::BoardLayer;
-    use crate::domain::catalog::{PowerId, TerritoryId};
+    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
+    use crate::domain::combat::BattleSide;
     use crate::domain::loaded::LoadedRuleset;
+    use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
     use crate::test_support::{resolve_combat, select_attacker_submerge_stack, select_defender_submerge_stack};
+
+    #[test]
+    fn rejects_submerge_selection_from_non_default_layer() {
+        const SUB: u16 = 0;
+        const SEA: u16 = 0;
+        const SHORE: u16 = 1;
+
+        let loaded = LoadedRuleset::from_parts(
+            "submerge-layer",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![Unit::new(
+                "Submarine",
+                UnitDomain::Sea,
+                CombatStats::new(2, 1, 2, 6),
+                HitConstraint::Any,
+                [UnitAbility::named(UnitAbilityTag::Submersible), UnitAbility::named(UnitAbilityTag::Passive)],
+            )],
+            vec![Territory::sea("Sea Zone"), Territory::land("Shore", 1, RED)],
+            vec![],
+            vec![(SEA, SHORE)],
+            vec![(SEA, wire_stack_new(RED, SUB, 1)), (SEA, wire_stack_new(BLUE, SUB, 1))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("sea battle with subs");
+        let catalogs = &loaded.catalogs;
+        let ruleset = &loaded.ruleset;
+        let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
+        state.phase = TurnPhase::CombatSelectBattle;
+        state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(SEA))).unwrap();
+
+        let blue = PowerDef::expect_from_wire(catalogs, &PowerId::new(BLUE));
+        let sub = UnitDef::expect_from_wire(catalogs, &UnitId::new(SUB));
+        let selection = LayeredUnitStacks::from_layer(BoardLayer::Submerged, UnitStacks::single(UnitStack::new(blue, sub, 1)));
+
+        assert_eq!(apply(&mut state, &selection, BattleSide::Defender), Err(CombatError::InvalidSubmerge));
+    }
 
     #[test]
     fn submerge_moves_units_to_submerged_layer_and_restores_them() {
