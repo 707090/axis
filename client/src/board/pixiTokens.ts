@@ -3,7 +3,9 @@ import type { BoardLayer, GameState, TerritoryId, UnitStackIds } from '../api/ty
 import {
   BOARD_LAYERS,
   isMovableStack,
+  stackDraftKey,
   type SelectedStack,
+  type StackDraftKey,
 } from '../movement/moveQueue'
 import {
   POWER_COLORS,
@@ -210,7 +212,7 @@ export function syncTokenLayer(
   layer: Container,
   state: GameState | null,
   selectedStack: SelectedStack | null,
-  queuedKeys: ReadonlySet<string>,
+  draftedByStack: ReadonlyMap<StackDraftKey, number>,
   handlers: TokenLayerHandlers,
 ): void {
   for (const child of layer.removeChildren()) {
@@ -252,17 +254,21 @@ export function syncTokenLayer(
         selectedStack?.territoryId === id &&
         selectedStack.layer === boardLayer &&
         selectedStack.stackIndex === stackIndex
-      const queued =
-        boardLayer === 'default' && queuedKeys.has(`${id}:${stackIndex}`)
-      const selectable = isMovableStack(state, {
+      const drafted =
+        boardLayer === 'default'
+          ? (draftedByStack.get(stackDraftKey(id, stackIndex)) ?? 0)
+          : 0
+      const remaining = Math.max(0, stackCount(stack) - drafted)
+      const queued = drafted > 0
+      const movable = isMovableStack(state, {
         territoryId: id,
         layer: boardLayer,
         stackIndex,
         selectedCount: 1,
       })
-      const displayCount = selected
-        ? selectedStack.selectedCount
-        : stackCount(stack)
+      // Fully queued stacks stay visible (queued stroke) but are not re-selectable.
+      const selectable = movable && remaining > 0
+      const displayCount = selected ? selectedStack.selectedCount : remaining
       const chip = buildChip(
         stack,
         boardLayer,

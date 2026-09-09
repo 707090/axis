@@ -84,7 +84,7 @@ export function PlayerGameView({
             state={game.state}
             selectedId={selectedTerritoryId}
             selectedStack={moveDraft.selectedStack}
-            draftKeys={moveDraft.draftKeys}
+            draftedByStack={moveDraft.draftedByStack}
             draftMoves={moveDraft.draftMoves}
             onSelectTerritory={setSelectedTerritoryId}
             onSelectStack={moveDraft.selectStack}
@@ -137,7 +137,8 @@ export function PlayerGameView({
           cargoPick={moveDraft.cargoPick}
           draft={moveDraft.draft}
           draftEntries={moveDraft.draftEntries}
-          moveForSlot={moveDraft.moveForSlot}
+          remainingCount={moveDraft.remainingCount}
+          destinationsForStack={moveDraft.destinationsForStack}
           busy={busy}
           canAct={canAct}
           onSelectStack={(stack) => {
