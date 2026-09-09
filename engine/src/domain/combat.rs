@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::catalog::{PowerDef, TerritoryDef, UnitDef, UnitId};
-use super::stack::{UnitStack, UnitStacks, from_power, not_in_alliance_with, with_ability};
+use super::stack::{UnitPred, UnitStack, UnitStackSlice, UnitStacks};
 use crate::action::CombatError;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
 
@@ -96,8 +96,8 @@ impl BattleSide {
 
     pub fn includes(self, stack: &UnitStack<'_>, attacker: PowerDef<'_>) -> bool {
         match self {
-            BattleSide::Attacker => from_power(attacker)(stack),
-            BattleSide::Defender => not_in_alliance_with(attacker)(stack),
+            BattleSide::Attacker => attacker.matches(stack),
+            BattleSide::Defender => !attacker.alliance.matches(stack),
         }
     }
 
@@ -161,9 +161,7 @@ pub fn without_active_first_strike<'a>(stacks: &'a [UnitStack<'_>], attacker: Po
 
 /// True when defending AAA can fire: before round-1 combat, AAA present, and attacking air present.
 pub fn aaa_can_fire<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, round: u16) -> bool {
-    round == 1
-        && stacks.iter().filter(|s| not_in_alliance_with(attacker)(s)).filter(|s| with_ability(UnitAbilityTag::AntiAircraft)(s)).next().is_some()
-        && stacks.iter().filter(|s| from_power(attacker)(s)).filter(|s| s.unit.domain == UnitDomain::Air).next().is_some()
+    round == 1 && stacks.filter_units(!attacker.alliance & UnitAbilityTag::AntiAircraft).has_any() && stacks.filter_units(attacker & UnitDomain::Air).has_any()
 }
 
 /// AAA opening fire: each gun rolls up to 3 dice, total dice capped by attacking air.
@@ -171,9 +169,8 @@ pub fn aaa_can_fire<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, round:
 /// Hits are recorded per AAA firer unit id as defender hits (against the attacker).
 /// AAA casualty phases restrict assignment to air units; do not rely on firer hit_constraint.
 pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDef<'a>) -> CombatHits {
-    let attacking_aircraft: u16 = stacks.iter().filter(|s| from_power(attacker)(s)).filter(|s| s.unit.domain == UnitDomain::Air).map(|s| s.count).sum();
-    let aaa_stacks: Vec<_> =
-        stacks.iter().filter(|s| not_in_alliance_with(attacker)(s)).filter(|s| with_ability(UnitAbilityTag::AntiAircraft)(s)).cloned().collect();
+    let attacking_aircraft: u16 = stacks.filter_units(attacker & UnitDomain::Air).count_units();
+    let aaa_stacks: Vec<_> = stacks.filter_units(!attacker.alliance & UnitAbilityTag::AntiAircraft).cloned().collect();
 
     let mut hits = CombatHits::default();
     let mut remaining_dice_cap = attacking_aircraft;
@@ -437,7 +434,7 @@ pub fn validate_defender_casualties<'a>(
     let mut eligible = UnitStacks::from_vec(eligible_stacks);
     let mut slots = Vec::new();
     for stack in casualties {
-        if from_power(attacker)(stack) || stack.power.alliance == attacker.alliance {
+        if attacker.matches(stack) || stack.power.alliance == attacker.alliance {
             return Err(CombatError::BadCasualties);
         }
         slots.extend(consume_casualty_intent(&mut eligible, stack)?);

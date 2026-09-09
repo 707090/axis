@@ -5,7 +5,7 @@ use super::board_layer::{BoardLayer, BoardPlacements, empty_board_placements};
 use super::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef};
 use super::combat::{ActiveBattle, BattleSide, eligible_submerge, with_active_first_strike, without_active_first_strike};
 use super::ruleset::Ruleset;
-use super::stack::{LayeredUnitStacks, PlacedUnitStacks, StackError, UnitMoves, UnitStack, UnitStacks, without_ability};
+use super::stack::{LayeredUnitStacks, PlacedUnitStacks, StackError, UnitMoves, UnitPred, UnitStack, UnitStacks};
 use super::structure::{PlacedStructures, StructurePlacement};
 use super::turn_history::TurnHistory;
 use crate::action::{
@@ -160,7 +160,7 @@ impl<'a> GameState<'a> {
     pub fn is_territory_hostile(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
         match territory.kind {
             TerritoryKind::Land => self.owner(territory.id).is_some_and(|owner| owner.alliance != to_power.alliance),
-            TerritoryKind::Sea => self.stacks_in_side(territory.id, BattleSide::Defender, to_power).any(without_ability(UnitAbilityTag::Passive)),
+            TerritoryKind::Sea => self.stacks_in_side(territory.id, BattleSide::Defender, to_power).any(|s| !UnitAbilityTag::Passive.matches(s)),
         }
     }
 

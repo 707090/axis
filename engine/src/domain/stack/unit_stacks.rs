@@ -2,7 +2,7 @@ use std::ops::{Deref, Index};
 
 use super::error::StackError;
 use super::unit_stack::UnitStack;
-use crate::domain::api::openapi_gen::{self, UnitAbility};
+use crate::domain::api::openapi_gen;
 use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef};
 use crate::domain::ruleset::ValidateError;
 
@@ -22,7 +22,7 @@ impl<'a> UnitStacks<'a> {
 
     pub fn from_vec(stacks: Vec<UnitStack<'a>>) -> Self {
         Self {
-            inner: stacks.into_iter().filter(|stack| Self::is_nonzero(stack)).collect(),
+            inner: stacks.into_iter().filter(Self::is_nonzero).collect(),
         }
     }
 
@@ -180,38 +180,6 @@ impl<'a> CatalogResolved<'a> for UnitStacks<'a> {
     fn to_wire(catalogs: &Catalogs, stacks: &UnitStacks<'_>) -> openapi_gen::UnitStacks {
         stacks.iter().filter(|stack| stack.count > 0).map(|stack| Box::new(UnitStack::to_wire(&catalogs, stack))).collect()
     }
-}
-
-/// Predicate: stack unit has the given ability.
-pub fn with_ability(ability: impl Into<UnitAbility>) -> impl Fn(&UnitStack<'_>) -> bool {
-    let ability = ability.into();
-    move |stack| stack.unit.has_ability(ability.clone())
-}
-
-/// Predicate: stack unit lacks the given ability.
-pub fn without_ability(ability: impl Into<UnitAbility>) -> impl Fn(&UnitStack<'_>) -> bool {
-    let ability = ability.into();
-    move |stack| !stack.unit.has_ability(ability.clone())
-}
-
-/// Predicate: stack belongs to the given power.
-pub fn from_power(power: PowerDef<'_>) -> impl Fn(&UnitStack<'_>) -> bool {
-    move |stack| stack.power.id == power.id
-}
-
-/// Predicate: stack does not belong to the given power.
-pub fn not_from_power(power: PowerDef<'_>) -> impl Fn(&UnitStack<'_>) -> bool {
-    move |stack| stack.power.id != power.id
-}
-
-/// Predicate: stack's power shares an alliance with the given power.
-pub fn in_alliance_with(power: PowerDef<'_>) -> impl Fn(&UnitStack<'_>) -> bool {
-    move |stack| stack.power.alliance == power.alliance
-}
-
-/// Predicate: stack's power is hostile to the given power.
-pub fn not_in_alliance_with(power: PowerDef<'_>) -> impl Fn(&UnitStack<'_>) -> bool {
-    move |stack| stack.power.alliance != power.alliance
 }
 
 impl<'a> Deref for UnitStacks<'a> {

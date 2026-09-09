@@ -1,7 +1,7 @@
 mod error;
 
 use crate::domain::purchases::Purchases;
-use crate::domain::stack::from_power;
+use crate::domain::stack::UnitPred;
 use crate::domain::state::GameState;
 use crate::domain::structure::StructureRepairReason;
 
@@ -26,7 +26,7 @@ struct PlannedPurchase<'a> {
 fn plan_purchase<'a>(state: &GameState<'a>, action: &PurchaseAction<'a>) -> Result<PlannedPurchase<'a>, PurchaseError> {
     // Unit orders must belong to the active power and carriers must have empty cargo.
     for stack in action.orders.units.iter() {
-        if !from_power(state.current_power())(stack) {
+        if !state.current_power().matches(stack) {
             return Err(PurchaseError::ForeignPlacement);
         }
         if stack.abilities.cargo.as_ref().is_some_and(|cargo| !cargo.is_empty()) {
