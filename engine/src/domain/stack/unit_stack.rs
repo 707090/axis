@@ -3,24 +3,29 @@ use std::ops::{Add, Sub};
 use super::error::StackError;
 use super::unit_stacks::UnitStacks;
 use crate::action::MovementError;
-use crate::domain::api::openapi_gen::{self, UnitDomain};
+use crate::domain::api::openapi_gen::{self, UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, UnitDef, UnitId};
 use crate::domain::ruleset::ValidateError;
 
 /// Runtime state for catalog abilities that carry per-stack data.
 ///
 /// Prefer this struct over `BTreeMap<StatefulAbilityKind, _>` while the set of
-/// stateful abilities stays small (Cargo, Fuel, …). Each `Option` field is one
-/// discriminant slot — at most one runtime entry per kind. Switch to a map when
-/// many heterogeneous payloads make new fields unwieldy.
+/// stateful abilities stays small (Cargo, Fuel, SustainDamage, …). Each `Option`
+/// field is one discriminant slot — at most one runtime entry per kind. Switch
+/// to a map when many heterogeneous payloads make new fields unwieldy.
 ///
-/// Marker abilities (`FirstStrike`, etc.) stay on [`UnitDef::abilities`] only.
+/// Marker abilities (`FirstStrike`, etc.) stay on [`UnitDef::abilities`] only,
+/// except [`Self::sustain_damage`] which pairs the `SustainDamage` marker with
+/// a per-stack damaged bool.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AbilityState<'a> {
     /// Present when the unit has the Cargo catalog ability. An empty hold is
     /// `Some` with no stacks, not `None`.
     pub cargo: Option<UnitStacks<'a>>,
     pub fuel: Option<u16>,
+    /// Present when the unit has [`UnitAbilityTag::SustainDamage`].
+    /// `false` = undamaged; `true` = damaged.
+    pub sustain_damage: Option<bool>,
 }
 
 impl<'a> AbilityState<'a> {
@@ -31,6 +36,9 @@ impl<'a> AbilityState<'a> {
         }
         if unit.domain == UnitDomain::Air {
             abilities.fuel = Some(unit.stats.movement);
+        }
+        if unit.has_ability(UnitAbilityTag::SustainDamage) {
+            abilities.sustain_damage = Some(false);
         }
         abilities
     }
@@ -183,6 +191,12 @@ impl<'a> CatalogResolved<'a> for UnitStack<'a> {
                 ability: "fuel",
             });
         }
+        if wire.sustain_damage.is_some() && expected.sustain_damage.is_none() {
+            return Err(ValidateError::UnexpectedStackAbility {
+                unit: unit.id,
+                ability: "sustain_damage",
+            });
+        }
 
         let cargo = if let Some(cargo) = &wire.cargo {
             Some(UnitStacks::from_wire(&catalogs, cargo.as_ref())?)
@@ -201,12 +215,14 @@ impl<'a> CatalogResolved<'a> for UnitStack<'a> {
             expected.fuel
         };
 
+        let sustain_damage = wire.sustain_damage.or(expected.sustain_damage);
+
         Ok(UnitStack {
             power,
             unit,
             count: stack.count,
             moved: stack.moved.unwrap_or(false),
-            abilities: AbilityState { cargo, fuel },
+            abilities: AbilityState { cargo, fuel, sustain_damage },
         })
     }
 
@@ -225,6 +241,7 @@ impl<'a> CatalogResolved<'a> for UnitStack<'a> {
                     None
                 },
                 fuel: stack.abilities.fuel.map(i64::from),
+                sustain_damage: stack.abilities.sustain_damage,
             }),
         }
     }
@@ -264,6 +281,7 @@ impl<'a> Sub<u16> for &UnitStack<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::api::openapi_gen::UnitAbilityTag;
     use crate::domain::catalog::{PowerId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
 
@@ -284,5 +302,17 @@ mod tests {
         let fighter = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(1)));
         let stack = UnitStack::with_fuel(red, fighter, 1, 4);
         assert!(!stack.with_moved(true).moved);
+    }
+
+    #[test]
+    fn sustain_damage_seeds_undamaged_for_battleship_only() {
+        let loaded = LoadedRuleset::from_json(include_str!("../../../config/aa_1942.json")).expect("aa_1942");
+        let power = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
+        let battleship = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(11)));
+        let cruiser = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(9)));
+        assert_eq!(UnitStack::new(power, battleship, 1).abilities.sustain_damage, Some(false));
+        assert!(battleship.has_ability(UnitAbilityTag::SustainDamage));
+        assert_eq!(UnitStack::new(power, cruiser, 1).abilities.sustain_damage, None);
+        assert!(!cruiser.has_ability(UnitAbilityTag::SustainDamage));
     }
 }

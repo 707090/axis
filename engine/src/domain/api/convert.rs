@@ -356,7 +356,7 @@ fn wire_abilities_equal(a: &openapi_gen::AbilityState, b: &openapi_gen::AbilityS
         (Some(left), Some(right)) if wire_stacks_equal(left, right) => {}
         _ => return false,
     }
-    a.fuel == b.fuel
+    a.fuel == b.fuel && a.sustain_damage == b.sustain_damage
 }
 
 pub fn wire_stack_new(power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16) -> openapi_gen::UnitStack {
@@ -378,6 +378,7 @@ pub fn wire_stack_carrier(power: impl Into<PowerId>, unit: impl Into<UnitId>, ca
         abilities: Box::new(openapi_gen::AbilityState {
             cargo: Some(Box::new(cargo)),
             fuel: None,
+            sustain_damage: None,
         }),
     }
 }
@@ -391,6 +392,7 @@ pub fn wire_stack_aircraft(power: impl Into<PowerId>, unit: impl Into<UnitId>, c
         abilities: Box::new(openapi_gen::AbilityState {
             cargo: None,
             fuel: Some(i64::from(fuel)),
+            sustain_damage: None,
         }),
     }
 }
