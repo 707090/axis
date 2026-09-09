@@ -216,11 +216,14 @@ export function MovementPanel({
           <button
             type="button"
             className="movement-submit"
-            disabled={busy || draftMoves.length === 0}
+            disabled={busy}
             onClick={() => void onSubmit()}
           >
-            Submit {draftMoves.length} queued{' '}
-            {draftMoves.length === 1 ? 'move' : 'moves'}
+            {draftMoves.length === 0
+              ? 'Done — no moves'
+              : `Submit ${draftMoves.length} queued ${
+                  draftMoves.length === 1 ? 'move' : 'moves'
+                }`}
           </button>
         </>
       )}
