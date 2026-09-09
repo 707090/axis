@@ -33,21 +33,9 @@ impl<'a> UnitStacks<'a> {
         &self.inner
     }
 
-    pub fn len(&self) -> usize {
-        self.inner.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.inner.is_empty()
-    }
-
     /// Total unit count across all stacks.
     pub fn total_stacks_count(&self) -> Result<u16, StackError> {
         self.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.count).ok_or(StackError::CountOverflow))
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = &UnitStack<'a>> {
-        self.inner.iter()
     }
 
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut UnitStack<'a>> {

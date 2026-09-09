@@ -43,28 +43,28 @@ fn plan_purchase<'a>(state: &GameState<'a>, action: &PurchaseAction<'a>) -> Resu
                 reason: StructureRepairReason::NotControlled,
             });
         }
-        if repair == 0 {
+        if *repair == 0 {
             return Err(PurchaseError::InvalidStructureRepair {
                 territory: territory.id,
                 structure: structure.id,
                 reason: StructureRepairReason::NoDamage,
             });
         }
-        let Some(placement) = state.structures.get(territory.id) else {
+        let Some(placement) = state.structures.get(&territory.id) else {
             return Err(PurchaseError::InvalidStructureRepair {
                 territory: territory.id,
                 structure: structure.id,
                 reason: StructureRepairReason::NoStructure,
             });
         };
-        if placement.structure != structure {
+        if placement.structure != *structure {
             return Err(PurchaseError::InvalidStructureRepair {
                 territory: territory.id,
                 structure: structure.id,
                 reason: StructureRepairReason::StructureMismatch,
             });
         }
-        if repair > placement.damage {
+        if *repair > placement.damage {
             return Err(PurchaseError::InvalidStructureRepair {
                 territory: territory.id,
                 structure: structure.id,
@@ -98,8 +98,8 @@ pub fn apply<'a>(state: &mut GameState<'a>, action: PurchaseAction<'a>) -> Resul
     // Deduct IPC and apply immediate structure repairs.
     *state.ipc_mut_of(state.current_power()) -= planned.ipc_cost;
     for ((territory, _structure), repair) in planned.pending.repairs.iter() {
-        if let Some(placement) = state.structures.get_mut(territory.id) {
-            placement.damage -= repair;
+        if let Some(placement) = state.structures.get_mut(&territory.id) {
+            placement.damage -= *repair;
         }
     }
 
@@ -146,7 +146,7 @@ mod tests {
         let mut state = GameState::from_loaded(catalogs, ruleset);
         let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
         let ic = catalogs.structure_at(StructureId::new(0));
-        state.structures.get_mut(eastland.id).expect("IC on Eastland").damage = 2;
+        state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         let purchase = PurchaseAction::new(Purchases {
             units: UnitStacks::new(),
@@ -169,7 +169,7 @@ mod tests {
         let mut state = GameState::from_loaded(catalogs, ruleset);
         let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
         let ic = catalogs.structure_at(StructureId::new(0));
-        state.structures.get_mut(eastland.id).expect("IC on Eastland").damage = 1;
+        state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 1;
 
         let purchase = PurchaseAction::new(Purchases {
             units: UnitStacks::new(),

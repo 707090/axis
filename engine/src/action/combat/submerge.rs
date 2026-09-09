@@ -20,7 +20,7 @@ pub fn apply<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], sel
     validate(battle_stacks, state.current_power(), selection, side)?;
     for (layer, stacks) in selection.iter() {
         for stack in stacks.iter() {
-            state.move_to_submerged_in_active_battle(layer, stack.clone()).map_err(|err| match err {
+            state.move_to_submerged_in_active_battle(*layer, stack.clone()).map_err(|err| match err {
                 CombatError::NoActiveBattle => CombatError::NoActiveBattle,
                 _ => CombatError::InvalidSubmerge,
             })?;

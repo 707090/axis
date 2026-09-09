@@ -1,12 +1,15 @@
 use std::collections::BTreeMap;
-use std::ops::{Deref, DerefMut};
+
+use educe::Educe;
 
 use super::unit_stacks::UnitStacks;
 use crate::domain::board_layer::BoardLayer;
 
 /// Unit stacks keyed by [`BoardLayer`] (casualty / submerge selections).
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Educe)]
+#[educe(Deref, DerefMut)]
 pub struct LayeredUnitStacks<'a> {
+    #[educe(Deref, DerefMut)]
     inner: BTreeMap<BoardLayer, UnitStacks<'a>>,
 }
 
@@ -23,12 +26,9 @@ impl<'a> LayeredUnitStacks<'a> {
         out
     }
 
+    /// True when every layer is empty (not merely when the layer map has no keys).
     pub fn is_empty(&self) -> bool {
         self.inner.values().all(|stacks| stacks.is_empty())
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = (BoardLayer, &UnitStacks<'a>)> {
-        self.inner.iter().map(|(layer, stacks)| (*layer, stacks))
     }
 
     pub fn into_iter_layers(self) -> impl Iterator<Item = (BoardLayer, UnitStacks<'a>)> {
@@ -46,19 +46,5 @@ impl<'a> LayeredUnitStacks<'a> {
             }
         }
         out
-    }
-}
-
-impl<'a> Deref for LayeredUnitStacks<'a> {
-    type Target = BTreeMap<BoardLayer, UnitStacks<'a>>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-impl<'a> DerefMut for LayeredUnitStacks<'a> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.inner
     }
 }

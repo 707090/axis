@@ -55,7 +55,7 @@ pub fn validate_defender(stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, 
 pub(crate) fn remove_casualties<'a>(state: &mut GameState<'a>, casualties: &LayeredUnitStacks<'a>, side: BattleSide) -> Result<(), CombatError> {
     for (layer, stacks) in casualties.iter() {
         for stack in stacks.iter() {
-            state.remove_matching_in_active_battle_at_layer(layer, stack)?;
+            state.remove_matching_in_active_battle_at_layer(*layer, stack)?;
         }
     }
     if let Some(battle) = state.active_battle.as_mut() {

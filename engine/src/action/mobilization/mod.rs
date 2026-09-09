@@ -94,7 +94,7 @@ fn plan_unit_placements<'a>(state: &GameState<'a>, board: &BoardTopology, action
         let site = mobilization_site(state, *factory)?;
         let mut count = 0u16;
         for (destination, stacks) in destinations.iter() {
-            if !valid_mobilize_destination(board, *factory, destination) {
+            if !valid_mobilize_destination(board, *factory, *destination) {
                 return Err(MobilizationError::InvalidMobilizeDestination {
                     factory: factory.id,
                     destination: destination.id,
@@ -104,7 +104,7 @@ fn plan_unit_placements<'a>(state: &GameState<'a>, board: &BoardTopology, action
             count = count.checked_add(unit_count).ok_or(MobilizationError::UnitCountOverflow)?;
             for stack in stacks.iter() {
                 let taken = remaining.take(stack).map_err(|_| MobilizationError::PurchaseMismatch)?;
-                planned.merge(destination, taken).map_err(map_placement_err)?;
+                planned.merge(*destination, taken).map_err(map_placement_err)?;
             }
         }
         if count > site.capacity {
@@ -121,7 +121,7 @@ fn plan_unit_placements<'a>(state: &GameState<'a>, board: &BoardTopology, action
 
     for (territory, stacks) in planned.iter() {
         if territory.kind == TerritoryKind::Sea {
-            validate_sea_air_landing(state, territory, stacks)?;
+            validate_sea_air_landing(state, *territory, stacks)?;
         }
     }
     Ok(planned)
@@ -137,7 +137,7 @@ fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAct
     for (territory, placement) in action.structure_placements.iter() {
         remaining.take(placement.structure, 1).map_err(|StructureTakeError| MobilizationError::StructurePurchaseMismatch)?;
         validate_new_ic_placement(state, &state.structures, *territory)?;
-        if state.structures.get(territory.id).is_some() || planned.get(territory.id).is_some() {
+        if state.structures.get(&territory.id).is_some() || planned.get(&territory.id).is_some() {
             return Err(MobilizationError::InvalidStructurePlacement {
                 territory: territory.id,
                 reason: "duplicate structure placement for territory".to_string(),
@@ -202,7 +202,7 @@ pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, action: Mobil
         }
     }
     for (territory, placement) in structure_placements.iter() {
-        state.structures.insert(territory, placement);
+        state.structures.insert(*territory, *placement);
     }
 
     state.pending_purchases = Purchases::new();
@@ -279,7 +279,7 @@ mod tests {
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         let eastland = catalogs.territory_at(TerritoryId::new(EASTLAND));
-        state.structures.get_mut(eastland.id).expect("IC on Eastland").damage = 2;
+        state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
         state.play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 2)).unwrap();
         state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();

@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use educe::Educe;
+
 use super::catalog::{Catalogs, StructureDef, StructureId, TerritoryDef, TerritoryId};
 use super::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 use super::ruleset::ValidateError;
@@ -146,7 +148,7 @@ pub fn mobilization_site<'a>(state: &crate::domain::state::GameState<'a>, territ
 
 /// All factories the current power may mobilize from (shared by action validation and WASM queries).
 pub fn mobilization_sites<'a>(state: &crate::domain::state::GameState<'a>) -> Vec<MobilizationSite<'a>> {
-    state.structures.iter().filter_map(|(territory, _)| mobilization_site(state, territory).ok()).collect()
+    state.structures.iter().filter_map(|(territory, _)| mobilization_site(state, *territory).ok()).collect()
 }
 
 pub fn validate_new_ic_placement<'a>(
@@ -166,7 +168,7 @@ pub fn validate_new_ic_placement<'a>(
             reason: StructurePlacementReason::InsufficientIpc.as_str().to_string(),
         });
     }
-    if structures.get(territory.id).is_some() {
+    if structures.get(&territory.id).is_some() {
         return Err(MobilizationError::InvalidStructurePlacement {
             territory: territory.id,
             reason: StructurePlacementReason::AlreadyHasStructure.as_str().to_string(),
@@ -187,29 +189,14 @@ pub fn validate_new_ic_placement<'a>(
     Ok(())
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Educe)]
+#[educe(Deref, DerefMut)]
 // TODO(docs/backlog/later_editions/multiple-structures-per-territory.md): one structure per territory is 1942-only.
-pub struct PlacedStructures<'a>(BTreeMap<TerritoryDef<'a>, StructurePlacement<'a>>);
+pub struct PlacedStructures<'a>(#[educe(Deref, DerefMut)] BTreeMap<TerritoryDef<'a>, StructurePlacement<'a>>);
 
 impl<'a> PlacedStructures<'a> {
     pub fn new() -> Self {
         Self(BTreeMap::new())
-    }
-
-    pub fn insert(&mut self, territory: TerritoryDef<'a>, placement: StructurePlacement<'a>) {
-        self.0.insert(territory, placement);
-    }
-
-    pub fn get(&self, territory: TerritoryId) -> Option<StructurePlacement<'a>> {
-        self.0.get(&territory).copied()
-    }
-
-    pub fn get_mut(&mut self, territory: TerritoryId) -> Option<&mut StructurePlacement<'a>> {
-        self.0.get_mut(&territory)
-    }
-
-    pub fn iter(&self) -> impl DoubleEndedIterator<Item = (TerritoryDef<'a>, StructurePlacement<'a>)> + '_ {
-        self.0.iter().map(|(territory, placement)| (*territory, *placement))
     }
 }
 
@@ -244,7 +231,7 @@ impl Catalogs {
     pub fn placed_structures_to_wire(&self, placed: &PlacedStructures<'_>) -> openapi_gen::GameStateStructures {
         let mut additional_properties = BTreeMap::new();
         for (territory, placement) in placed.iter() {
-            additional_properties.insert(territory.id.get().to_string(), self.structure_placement_to_wire(&placement));
+            additional_properties.insert(territory.id.get().to_string(), self.structure_placement_to_wire(placement));
         }
         openapi_gen::GameStateStructures { additional_properties }
     }
@@ -291,7 +278,7 @@ impl Catalogs {
 
     pub fn structure_repairs_to_wire(&self, repairs: &StructureRepairs<'_>) -> openapi_gen::StructureRepairs {
         let mut additional_properties = BTreeMap::new();
-        for ((territory, structure), repair) in repairs.iter() {
+        for (&(territory, structure), &repair) in repairs.iter() {
             additional_properties.insert(format!("{}:{}", territory.id.get(), structure.id.get()), repair);
         }
         openapi_gen::StructureRepairs { additional_properties }

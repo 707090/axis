@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
-use std::ops::{Deref, DerefMut};
+
+use educe::Educe;
 
 use super::unit_stack::UnitStack;
 use super::unit_stacks::UnitStacks;
@@ -13,8 +14,10 @@ use crate::domain::catalog::TerritoryDef;
 ///
 /// Empty [`UnitStacks`] are dropped on insertion. [`Self::merge`] and [`Self::place`]
 /// reject stacks whose unit domain is incompatible with the target territory.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Educe)]
+#[educe(Deref, DerefMut)]
 pub struct PlacedUnitStacks<'a> {
+    #[educe(Deref, DerefMut)]
     inner: BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>,
 }
 
@@ -33,18 +36,6 @@ impl<'a> PlacedUnitStacks<'a> {
         Ok(placed)
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.inner.is_empty()
-    }
-
-    pub fn len(&self) -> usize {
-        self.inner.len()
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = (TerritoryDef<'a>, &UnitStacks<'a>)> {
-        self.inner.iter().map(|(territory, stacks)| (*territory, stacks))
-    }
-
     pub fn or_default_stacks(&mut self, territory: TerritoryDef<'a>) -> &mut UnitStacks<'a> {
         self.inner.entry(territory).or_default()
     }
@@ -59,20 +50,6 @@ impl<'a> PlacedUnitStacks<'a> {
         }
         self.inner.entry(territory).or_default().merge(stack);
         Ok(())
-    }
-}
-
-impl<'a> Deref for PlacedUnitStacks<'a> {
-    type Target = BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-impl<'a> DerefMut for PlacedUnitStacks<'a> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.inner
     }
 }
 

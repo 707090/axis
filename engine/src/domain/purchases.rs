@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use educe::Educe;
+
 use super::catalog::{StructureDef, TerritoryDef};
 use super::stack::UnitStacks;
 use crate::domain::api::openapi_gen::Unit;
@@ -48,8 +50,10 @@ pub struct StructureOrder<'a> {
     pub count: u16,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Educe)]
+#[educe(Deref)]
 pub struct StructureOrders<'a> {
+    #[educe(Deref)]
     inner: Vec<StructureOrder<'a>>,
 }
 
@@ -62,14 +66,6 @@ impl<'a> StructureOrders<'a> {
         Self {
             inner: orders.into_iter().filter(|order| order.count > 0).collect(),
         }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.inner.is_empty()
-    }
-
-    pub fn iter(&self) -> impl DoubleEndedIterator<Item = &StructureOrder<'a>> + '_ {
-        self.inner.iter()
     }
 
     pub fn total_cost(&self) -> Result<u16, PurchaseCostError> {
@@ -109,8 +105,10 @@ impl<'a> StructureOrders<'a> {
 pub struct StructureTakeError;
 
 /// Resolved `(TerritoryDef, StructureDef)` -> damage points to repair.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Educe)]
+#[educe(Deref)]
 pub struct StructureRepairs<'a> {
+    #[educe(Deref)]
     inner: BTreeMap<(TerritoryDef<'a>, StructureDef<'a>), u16>,
 }
 
@@ -127,14 +125,6 @@ impl<'a> StructureRepairs<'a> {
 
     pub fn single(territory: TerritoryDef<'a>, structure: StructureDef<'a>, repair: u16) -> Self {
         Self::from_map(BTreeMap::from([((territory, structure), repair)]))
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.inner.is_empty()
-    }
-
-    pub fn iter(&self) -> impl DoubleEndedIterator<Item = ((TerritoryDef<'a>, StructureDef<'a>), u16)> + '_ {
-        self.inner.iter().map(|(key, repair)| (*key, *repair))
     }
 
     pub fn total_cost(&self) -> Result<u16, PurchaseCostError> {

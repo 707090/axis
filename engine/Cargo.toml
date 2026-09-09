@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
+educe = "0.7.6"
 # HTTP stack: only when OpenAPI Axum server scaffolding is generated (`http` feature).
 axum = { version = "0.8", optional = true }
 async-trait = { version = "0.1", optional = true }

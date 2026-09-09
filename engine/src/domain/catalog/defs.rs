@@ -1,6 +1,6 @@
 use std::borrow::Borrow;
-use std::cmp::Ordering;
-use std::hash::{Hash, Hasher};
+
+use educe::Educe;
 
 use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
 use crate::domain::api::openapi_gen::{
@@ -9,36 +9,12 @@ use crate::domain::api::openapi_gen::{
 };
 use crate::domain::cargo::unit_matches_filter;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Educe)]
+#[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AllianceDef<'a> {
     pub id: AllianceId,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub name: &'a str,
-}
-
-impl<'a> PartialEq for AllianceDef<'a> {
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
-    }
-}
-
-impl<'a> Eq for AllianceDef<'a> {}
-
-impl<'a> PartialOrd for AllianceDef<'a> {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl<'a> Ord for AllianceDef<'a> {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.id.cmp(&other.id)
-    }
-}
-
-impl<'a> Hash for AllianceDef<'a> {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.id.hash(state);
-    }
 }
 
 impl<'a> Borrow<AllianceId> for AllianceDef<'a> {
@@ -47,38 +23,16 @@ impl<'a> Borrow<AllianceId> for AllianceDef<'a> {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Educe)]
+#[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PowerDef<'a> {
     pub id: PowerId,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub name: &'a str,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub alliance: AllianceId,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub starting_ipc: u16,
-}
-
-impl<'a> PartialEq for PowerDef<'a> {
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
-    }
-}
-
-impl<'a> Eq for PowerDef<'a> {}
-
-impl<'a> PartialOrd for PowerDef<'a> {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl<'a> Ord for PowerDef<'a> {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.id.cmp(&other.id)
-    }
-}
-
-impl<'a> Hash for PowerDef<'a> {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.id.hash(state);
-    }
 }
 
 impl<'a> Borrow<PowerId> for PowerDef<'a> {
@@ -87,14 +41,21 @@ impl<'a> Borrow<PowerId> for PowerDef<'a> {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Educe)]
+#[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UnitDef<'a> {
     pub id: UnitId,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub name: &'a str,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub domain: UnitDomain,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub stats: CombatStats,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub hit_constraint: HitConstraint,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub abilities: &'a [UnitAbility],
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     wire: &'a Unit,
 }
 
@@ -141,44 +102,23 @@ impl<'a> UnitDef<'a> {
     }
 }
 
-impl<'a> PartialEq for UnitDef<'a> {
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
-    }
-}
-
-impl<'a> Eq for UnitDef<'a> {}
-
-impl<'a> PartialOrd for UnitDef<'a> {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl<'a> Ord for UnitDef<'a> {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.id.cmp(&other.id)
-    }
-}
-
-impl<'a> Hash for UnitDef<'a> {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.id.hash(state);
-    }
-}
-
 impl<'a> Borrow<UnitId> for UnitDef<'a> {
     fn borrow(&self) -> &UnitId {
         &self.id
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Educe)]
+#[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StructureDef<'a> {
     pub id: StructureId,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub name: &'a str,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub cost: u16,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub abilities: &'a [crate::domain::api::openapi_gen::StructureAbility],
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     wire: &'a Structure,
 }
 
@@ -198,46 +138,27 @@ impl<'a> StructureDef<'a> {
     }
 }
 
-impl<'a> PartialEq for StructureDef<'a> {
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
-    }
-}
-
-impl<'a> Eq for StructureDef<'a> {}
-
-impl<'a> PartialOrd for StructureDef<'a> {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl<'a> Ord for StructureDef<'a> {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.id.cmp(&other.id)
-    }
-}
-
-impl<'a> Hash for StructureDef<'a> {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.id.hash(state);
-    }
-}
-
 impl<'a> Borrow<StructureId> for StructureDef<'a> {
     fn borrow(&self) -> &StructureId {
         &self.id
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Educe)]
+#[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TerritoryDef<'a> {
     pub id: TerritoryId,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub name: &'a str,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub kind: TerritoryKind,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub original_owner: Option<PowerDef<'a>>,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub ipc_value: u16,
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     pub traits: &'a [TerritoryTrait],
+    #[educe(PartialEq(ignore), PartialOrd(ignore), Ord(ignore), Hash(ignore))]
     wire: &'a Territory,
 }
 
@@ -268,32 +189,6 @@ impl<'a> TerritoryDef<'a> {
             traits,
             wire,
         }
-    }
-}
-
-impl<'a> PartialEq for TerritoryDef<'a> {
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
-    }
-}
-
-impl<'a> Eq for TerritoryDef<'a> {}
-
-impl<'a> PartialOrd for TerritoryDef<'a> {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl<'a> Ord for TerritoryDef<'a> {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.id.cmp(&other.id)
-    }
-}
-
-impl<'a> Hash for TerritoryDef<'a> {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.id.hash(state);
     }
 }
 

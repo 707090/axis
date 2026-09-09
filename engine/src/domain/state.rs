@@ -271,7 +271,7 @@ impl<'a> GameState<'a> {
     }
 
     pub fn structure_at(&self, territory: TerritoryId) -> Option<StructurePlacement<'a>> {
-        self.structures.get(territory)
+        self.structures.get(&territory).copied()
     }
 
     /// Stacks in `territory` belonging to `side`, relative to `current_power` as the attacker.
@@ -330,7 +330,7 @@ impl<'a> GameState<'a> {
     fn territory_def_on_map(&self, id: TerritoryId) -> Option<TerritoryDef<'a>> {
         for layer in [BoardLayer::Default, BoardLayer::Beaches] {
             if let Some((territory, _)) = self.layer(layer).iter().find(|(territory, _)| territory.id == id) {
-                return Some(territory);
+                return Some(*territory);
             }
         }
         None
