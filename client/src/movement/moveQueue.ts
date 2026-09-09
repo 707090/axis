@@ -81,7 +81,8 @@ export function isMovableStack(state: GameState, selected: SelectedStack): boole
   if (state.phase === 'NoncombatMove' && stack.moved === true && stack.abilities?.fuel == null) {
     return false
   }
-  return true
+  // Skip stacks with nowhere legal to go (e.g. inland/friendly in Combat Move, AAA).
+  return legalMoveDestinations(state, selected.territoryId, stack).length > 0
 }
 
 /** Destination territory of a Travel-only UnitMove (last Travel step). */
