@@ -22,6 +22,50 @@
   grid-template-columns: 6.5rem 1fr;
 }
 
+.casualty-order {
+  margin-top: 0.85rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid #c5ccb8;
+}
+
+.casualty-order-label {
+  margin: 0 0 0.45rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.casualty-order-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.casualty-order-button,
+.casualty-retreat-button {
+  width: 100%;
+  text-align: left;
+}
+
+.casualty-order-button.selected,
+.casualty-retreat-button.selected {
+  border-color: #4a5f2e;
+  background: #e8edd8;
+}
+
+.casualty-retreat-hint {
+  margin: 0.55rem 0 0;
+  font-size: 0.88rem;
+}
+
+.casualty-retreat-list {
+  list-style: none;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
 .casualty-confirm {
   width: 100%;
   margin-top: 0.65rem;

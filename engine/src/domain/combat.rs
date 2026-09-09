@@ -121,6 +121,25 @@ pub fn eligible_submerge<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, s
     UnitStacks::from_vec(side.stacks_for_side(stacks, attacker).filter(|s| s.unit.ability_active(UnitAbilityTag::Submersible, &enemy_has)).cloned().collect())
 }
 
+/// Eligible submerge selection for the current attacker/defender submerge phase (Default layer).
+///
+/// Empty outside submerge phases or when no active battle / no eligible subs.
+pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState<'a>) -> crate::domain::stack::LayeredUnitStacks<'a> {
+    use crate::action::TurnPhase;
+    use crate::domain::board_layer::BoardLayer;
+    use crate::domain::stack::LayeredUnitStacks;
+
+    let side = match state.phase {
+        TurnPhase::CombatAttackerSubmerge => BattleSide::Attacker,
+        TurnPhase::CombatDefenderSubmerge => BattleSide::Defender,
+        _ => return LayeredUnitStacks::new(),
+    };
+    let Some(battle_stacks) = state.active_battle_stacks() else {
+        return LayeredUnitStacks::new();
+    };
+    LayeredUnitStacks::from_layer(BoardLayer::Default, eligible_submerge(battle_stacks, state.current_power(), side))
+}
+
 /// Stacks whose FirstStrike ability is currently active against the enemy side.
 pub fn with_active_first_strike<'a>(stacks: &'a [UnitStack<'_>], attacker: PowerDef<'a>) -> impl Fn(&UnitStack<'_>) -> bool + 'a {
     move |stack| {

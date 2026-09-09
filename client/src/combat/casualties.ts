@@ -1,4 +1,5 @@
 import type {
+  AttackOrder,
   BoardLayer,
   CombatHits,
   GameState,
@@ -6,6 +7,7 @@ import type {
   PhaseAction,
   PowerId,
   RequiredCasualtySelection,
+  TerritoryId,
   TurnPhase,
   UnitStack,
   UnitStacks,
@@ -67,19 +69,18 @@ export function casualtyPhaseLabel(phase: TurnPhase): string {
     case 'CombatDefenderCasualties':
       return 'Defender casualties'
     case 'CombatAttackerDecision':
-      return 'Attacker casualties'
+      return 'Attacker decision'
     default:
       return 'Casualties'
   }
 }
 
-/** Eligible stacks for the current required casualty selection (engine query). */
-export function eligibleCasualtyStacks(state: GameState): EligibleCasualtyStack[] {
-  const selection = casualtySelection(state)
-  if (!selection.required) return []
-
+/** Flatten layered stacks into stepper rows (shared by casualties and submerge). */
+export function flattenEligibleStacks(
+  eligible: LayeredUnitStacks,
+): EligibleCasualtyStack[] {
   const totals = new Map<string, EligibleCasualtyStack>()
-  for (const [layer, stacks] of Object.entries(selection.eligible) as Array<
+  for (const [layer, stacks] of Object.entries(eligible) as Array<
     [BoardLayer, UnitStacks | undefined]
   >) {
     if (!stacks) continue
@@ -109,6 +110,13 @@ export function eligibleCasualtyStacks(state: GameState): EligibleCasualtyStack[
   })
 }
 
+/** Eligible stacks for the current required casualty selection (engine query). */
+export function eligibleCasualtyStacks(state: GameState): EligibleCasualtyStack[] {
+  const selection = casualtySelection(state)
+  if (!selection.required) return []
+  return flattenEligibleStacks(selection.eligible)
+}
+
 export function buildCasualtyStacks(
   eligible: EligibleCasualtyStack[],
   counts: Record<string, number>,
@@ -129,9 +137,18 @@ export function buildCasualtyStacks(
   return out
 }
 
+export function pressOrder(): AttackOrder {
+  return { kind: 'Press' }
+}
+
+export function retreatOrder(territory: TerritoryId): AttackOrder {
+  return { kind: 'Retreat', territory }
+}
+
 export function buildCasualtyAction(
   phase: TurnPhase,
   stacks: LayeredUnitStacks,
+  order: AttackOrder = pressOrder(),
 ): PhaseAction | null {
   switch (phase) {
     case 'CombatAaaCasualties':
@@ -152,7 +169,7 @@ export function buildCasualtyAction(
       return {
         kind: 'AttackerCombatDecision',
         casualties: stacks,
-        order: { kind: 'Press' },
+        order,
       }
     default:
       return null

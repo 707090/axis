@@ -1,5 +1,6 @@
+use crate::action::TurnPhase;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::catalog::{CatalogResolved, Catalogs, TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
@@ -62,6 +63,35 @@ fn validate_retreat<'a>(
         }
     }
     Ok(())
+}
+
+/// Adjacent attack-source territories that Default-layer attackers may retreat to.
+///
+/// Empty outside [`TurnPhase::CombatAttackerDecision`], when no overland attackers remain,
+/// or when no destination passes [`validate_retreat`].
+pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology, catalogs: &Catalogs) -> Vec<TerritoryId> {
+    if state.phase != TurnPhase::CombatAttackerDecision {
+        return Vec::new();
+    }
+    let Some(battle) = state.active_battle.as_ref() else {
+        return Vec::new();
+    };
+    let overland: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
+    if overland.is_empty() {
+        return Vec::new();
+    }
+
+    let territory = battle.territory.id;
+    let mut destinations = Vec::new();
+    for &neighbor_id in board.neighbors(territory) {
+        let Ok(destination) = TerritoryDef::from_wire(catalogs, &neighbor_id) else {
+            continue;
+        };
+        if validate_retreat(state, board, territory, destination, overland.iter()).is_ok() {
+            destinations.push(neighbor_id);
+        }
+    }
+    destinations
 }
 
 /// Validate and apply attacker casualties for the decision step.

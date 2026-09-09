@@ -1,0 +1,28 @@
+.submerge-panel .panel-header {
+  margin-bottom: 0.5rem;
+}
+
+.submerge-phase {
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.submerge-context {
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+}
+
+.submerge-summary {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid #c5ccb8;
+}
+
+.submerge-summary > div {
+  grid-template-columns: 6.5rem 1fr;
+}
+
+.submerge-confirm {
+  width: 100%;
+  margin-top: 0.65rem;
+}

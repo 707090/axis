@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
-import type { GameState, PhaseAction } from '../api/types'
+import { useEffect, useMemo, useState } from 'react'
+import type { AttackOrder, GameState, PhaseAction, TerritoryId } from '../api/types'
 import { describeTerritory, powerName, unitName } from '../board/catalog'
+import { legalRetreatDestinations } from '../engine'
 import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
 import {
@@ -9,8 +10,10 @@ import {
   casualtyPhaseLabel,
   eligibleCasualtyStacks,
   maxCountsForEligible,
+  pressOrder,
   requiredAssignableCasualties,
   requiredCasualtySelection,
+  retreatOrder,
 } from './casualties'
 import './CasualtyPanel.css'
 
@@ -22,27 +25,37 @@ type CasualtyPanelProps = {
   onSubmit: (action: PhaseAction) => void | Promise<void>
 }
 
+type OrderKind = 'Press' | 'Retreat'
+
 function emptyCounts(keys: string[]): Record<string, number> {
   return Object.fromEntries(keys.map((key) => [key, 0]))
 }
 
 export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelProps) {
+  const isDecision = state.phase === 'CombatAttackerDecision'
   const selection = requiredCasualtySelection(state)
   const battleTerritoryId = state.active_battle?.territory
 
   const eligible = selection ? eligibleCasualtyStacks(state) : []
-
   const eligibleKeys = eligible.map((stack) => stack.key).join('|')
   const hitTotal = selection?.total ?? 0
   const assignTotal = requiredAssignableCasualties(hitTotal, eligible)
   const overkill = hitTotal > assignTotal
   const mustTakeAll = overkill && assignTotal > 0
 
+  const retreatDestinations = useMemo(
+    () => (isDecision ? legalRetreatDestinations(state) : []),
+    [isDecision, state],
+  )
+  const retreatDestKey = retreatDestinations.join('|')
+
   const [counts, setCounts] = useState<Record<string, number>>(() => {
     if (mustTakeAll) return maxCountsForEligible(eligible)
     if (assignTotal === 0) return {}
     return emptyCounts(eligible.map((stack) => stack.key))
   })
+  const [orderKind, setOrderKind] = useState<OrderKind>('Press')
+  const [retreatTerritory, setRetreatTerritory] = useState<TerritoryId | null>(null)
 
   useEffect(() => {
     if (mustTakeAll) {
@@ -63,16 +76,29 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
     assignTotal,
   ])
 
+  useEffect(() => {
+    setOrderKind('Press')
+    setRetreatTerritory(null)
+  }, [state.phase, battleTerritoryId, state.active_battle?.round, retreatDestKey])
+
   const selectedTotal = Object.values(counts).reduce((sum, count) => sum + count, 0)
 
-  if (!selection || !state.active_battle) {
+  if (!state.active_battle) {
+    return null
+  }
+  if (!isDecision && !selection) {
     return null
   }
 
   const remaining = assignTotal - selectedTotal
-  const canSubmit = selectedTotal === assignTotal
+  const casualtiesReady = selectedTotal === assignTotal
+  const orderReady =
+    !isDecision ||
+    orderKind === 'Press' ||
+    (retreatTerritory !== null && retreatDestinations.includes(retreatTerritory))
+  const canSubmit = casualtiesReady && orderReady
   const battleTerritory = describeTerritory(state.active_battle.territory).name
-  const sideLabel = selection.side === 'Attacker' ? 'attacker' : 'defender'
+  const sideLabel = selection?.side === 'Attacker' || isDecision ? 'attacker' : 'defender'
   const wastedHits = hitTotal - assignTotal
 
   const items: UnitCountItem[] = eligible.map((stack) => {
@@ -90,17 +116,37 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
     }
   })
 
+  function chosenOrder(): AttackOrder {
+    if (orderKind === 'Retreat' && retreatTerritory !== null) {
+      return retreatOrder(retreatTerritory)
+    }
+    return pressOrder()
+  }
+
   async function onConfirm() {
     if (!canAct || !canSubmit) return
-    const action = buildCasualtyAction(state.phase, buildCasualtyStacks(eligible, counts))
+    const action = buildCasualtyAction(
+      state.phase,
+      buildCasualtyStacks(eligible, counts),
+      isDecision ? chosenOrder() : pressOrder(),
+    )
     if (!action) return
     await onSubmit(action)
+  }
+
+  function onSelectOrder(kind: OrderKind) {
+    setOrderKind(kind)
+    if (kind === 'Press') {
+      setRetreatTerritory(null)
+    } else if (retreatDestinations.length === 1) {
+      setRetreatTerritory(retreatDestinations[0] ?? null)
+    }
   }
 
   return (
     <section className="panel casualty-panel">
       <div className="panel-header">
-        <h2>Casualties</h2>
+        <h2>{isDecision ? 'Combat decision' : 'Casualties'}</h2>
         <span className="casualty-phase muted">{casualtyPhaseLabel(state.phase)}</span>
       </div>
 
@@ -108,30 +154,35 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
         <p className="muted">It&apos;s not your turn.</p>
       ) : (
         <>
-          <p className="casualty-context">
-            {assignTotal === 0 && hitTotal > 0 ? (
-              <>
-                No eligible {sideLabel} units remain in <strong>{battleTerritory}</strong> to take{' '}
-                {hitTotal === 1 ? 'the hit' : `${hitTotal} hits`}; excess hits are wasted.
-              </>
-            ) : overkill ? (
-              <>
-                Assign all <strong>{assignTotal}</strong> remaining {sideLabel}{' '}
-                {assignTotal === 1 ? 'unit' : 'units'} in <strong>{battleTerritory}</strong> (
-                {wastedHits} excess {wastedHits === 1 ? 'hit' : 'hits'} wasted).
-              </>
-            ) : (
-              <>
-                Assign <strong>{assignTotal}</strong> {assignTotal === 1 ? 'hit' : 'hits'} to{' '}
-                {sideLabel} units in <strong>{battleTerritory}</strong>.
-              </>
-            )}
-          </p>
+          {assignTotal === 0 && hitTotal === 0 && !isDecision ? (
+            <p className="muted">No casualties to assign.</p>
+          ) : assignTotal === 0 && hitTotal === 0 && isDecision ? null : (
+            <p className="casualty-context">
+              {assignTotal === 0 && hitTotal > 0 ? (
+                <>
+                  No eligible {sideLabel} units remain in <strong>{battleTerritory}</strong> to
+                  take {hitTotal === 1 ? 'the hit' : `${hitTotal} hits`}; excess hits are
+                  wasted.
+                </>
+              ) : overkill ? (
+                <>
+                  Assign all <strong>{assignTotal}</strong> remaining {sideLabel}{' '}
+                  {assignTotal === 1 ? 'unit' : 'units'} in <strong>{battleTerritory}</strong>{' '}
+                  ({wastedHits} excess {wastedHits === 1 ? 'hit' : 'hits'} wasted).
+                </>
+              ) : assignTotal > 0 ? (
+                <>
+                  Assign <strong>{assignTotal}</strong> {assignTotal === 1 ? 'hit' : 'hits'} to{' '}
+                  {sideLabel} units in <strong>{battleTerritory}</strong>.
+                </>
+              ) : null}
+            </p>
+          )}
 
           {assignTotal === 0 ? (
-            <p className="muted">
-              {hitTotal === 0 ? 'No casualties to assign.' : 'Nothing left to remove.'}
-            </p>
+            hitTotal > 0 ? (
+              <p className="muted">Nothing left to remove.</p>
+            ) : null
           ) : (
             <UnitCountStepperList
               key={eligibleKeys}
@@ -141,29 +192,93 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
             />
           )}
 
-          <dl className="casualty-summary detail">
-            <div>
-              <dt>Assigned</dt>
-              <dd>
-                {selectedTotal} / {assignTotal}
-              </dd>
-            </div>
-            {hitTotal > 0 ? (
+          {assignTotal > 0 || hitTotal > 0 ? (
+            <dl className="casualty-summary detail">
               <div>
-                <dt>Hits</dt>
+                <dt>Assigned</dt>
                 <dd>
-                  {hitTotal}
-                  {wastedHits > 0 ? ` (${wastedHits} wasted)` : ''}
+                  {selectedTotal} / {assignTotal}
                 </dd>
               </div>
-            ) : null}
-            {assignTotal > 0 && !mustTakeAll ? (
-              <div>
-                <dt>Remaining</dt>
-                <dd>{remaining}</dd>
+              {hitTotal > 0 ? (
+                <div>
+                  <dt>Hits</dt>
+                  <dd>
+                    {hitTotal}
+                    {wastedHits > 0 ? ` (${wastedHits} wasted)` : ''}
+                  </dd>
+                </div>
+              ) : null}
+              {assignTotal > 0 && !mustTakeAll ? (
+                <div>
+                  <dt>Remaining</dt>
+                  <dd>{remaining}</dd>
+                </div>
+              ) : null}
+            </dl>
+          ) : null}
+
+          {isDecision ? (
+            <div className="casualty-order">
+              <p className="casualty-order-label">Attack order</p>
+              <div className="casualty-order-options" role="group" aria-label="Attack order">
+                <button
+                  type="button"
+                  className={
+                    orderKind === 'Press'
+                      ? 'casualty-order-button selected'
+                      : 'casualty-order-button'
+                  }
+                  disabled={busy}
+                  onClick={() => onSelectOrder('Press')}
+                >
+                  Press the attack
+                </button>
+                <button
+                  type="button"
+                  className={
+                    orderKind === 'Retreat'
+                      ? 'casualty-order-button selected'
+                      : 'casualty-order-button'
+                  }
+                  disabled={busy || retreatDestinations.length === 0}
+                  onClick={() => onSelectOrder('Retreat')}
+                >
+                  Retreat
+                </button>
               </div>
-            ) : null}
-          </dl>
+
+              {orderKind === 'Retreat' ? (
+                retreatDestinations.length === 0 ? (
+                  <p className="muted casualty-retreat-hint">
+                    No valid retreat destinations (beach-only attackers stay in place).
+                  </p>
+                ) : (
+                  <ul className="casualty-retreat-list">
+                    {retreatDestinations.map((territory) => {
+                      const selected = territory === retreatTerritory
+                      return (
+                        <li key={territory}>
+                          <button
+                            type="button"
+                            className={
+                              selected
+                                ? 'casualty-retreat-button selected'
+                                : 'casualty-retreat-button'
+                            }
+                            disabled={busy}
+                            onClick={() => setRetreatTerritory(territory)}
+                          >
+                            {describeTerritory(territory).name}
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )
+              ) : null}
+            </div>
+          ) : null}
 
           <button
             type="button"
@@ -171,7 +286,13 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
             disabled={busy || !canSubmit}
             onClick={() => void onConfirm()}
           >
-            {assignTotal === 0 ? 'Continue' : 'Confirm casualties'}
+            {isDecision
+              ? orderKind === 'Retreat'
+                ? 'Confirm retreat'
+                : 'Confirm and press'
+              : assignTotal === 0
+                ? 'Continue'
+                : 'Confirm casualties'}
           </button>
         </>
       )}

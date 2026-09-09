@@ -9,6 +9,7 @@ import { MobilizationPanel } from '../mobilization/MobilizationPanel'
 import { fetchMobilizationData } from '../mobilization/mobilization'
 import { CombatPanel } from '../combat/CombatPanel'
 import { CasualtyPanel } from '../combat/CasualtyPanel'
+import { SubmergePanel } from '../combat/SubmergePanel'
 import { actingSeatPower } from '../auth/seatKeys'
 import './PlayerGameView.css'
 
@@ -157,6 +158,8 @@ export function PlayerGameView({
         />
 
         <CasualtyPanel state={game.state} busy={busy} canAct={canAct} onSubmit={onAction} />
+
+        <SubmergePanel state={game.state} busy={busy} canAct={canAct} onSubmit={onAction} />
 
         {mobilizationData ? (
           <MobilizationPanel

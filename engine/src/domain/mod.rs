@@ -23,7 +23,7 @@ pub use catalog::{
 };
 pub use combat::{
     ActiveBattle, BattleSide, CombatHits, RequiredCasualtySelection, choose_defender_actor, eligible_casualties, eligible_casualty_stacks,
-    required_casualty_selection,
+    eligible_submerge_stacks, required_casualty_selection,
 };
 pub use loaded::{LoadedRuleset, RulesetLoadError};
 pub use purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};

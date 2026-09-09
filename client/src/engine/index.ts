@@ -3,6 +3,7 @@
 import type {
   CasualtySelection,
   GameState,
+  LayeredUnitStacks,
   MobilizationSite,
   PendingBattle,
   PhaseAction,
@@ -22,6 +23,8 @@ type WasmQueriesCtor = new (rulesetJson: string) => {
   is_territory_friendly(stateJson: string, territory: number, power: number): boolean
   is_territory_attackable(stateJson: string, territory: number, power: number): boolean
   casualty_selection(stateJson: string): string
+  legal_retreat_destinations(stateJson: string): string
+  submerge_selection(stateJson: string): string
   acting_power(stateJson: string): number
   action_signing_message(gameId: string, historyLen: bigint, actionJson: string): Uint8Array
   legal_travel_destinations(
@@ -130,6 +133,26 @@ export function isTerritoryAttackable(
  */
 export function casualtySelection(state: GameState): CasualtySelection {
   return JSON.parse(requireQueries().casualty_selection(JSON.stringify(state))) as CasualtySelection
+}
+
+/**
+ * Legal retreat destinations for the attacker combat decision.
+ * Requires a prior successful [`ensureEngine`].
+ */
+export function legalRetreatDestinations(state: GameState): TerritoryId[] {
+  return JSON.parse(
+    requireQueries().legal_retreat_destinations(JSON.stringify(state)),
+  ) as TerritoryId[]
+}
+
+/**
+ * Eligible submersible stacks for the current submerge phase.
+ * Requires a prior successful [`ensureEngine`].
+ */
+export function submergeSelection(state: GameState): LayeredUnitStacks {
+  return JSON.parse(
+    requireQueries().submerge_selection(JSON.stringify(state)),
+  ) as LayeredUnitStacks
 }
 
 /** Engine `GameState::acting_power` for the given wire state. */

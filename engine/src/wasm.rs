@@ -5,8 +5,8 @@ use wasm_bindgen::prelude::*;
 use crate::domain::loaded::LoadedRuleset;
 use crate::queries::{
     acting_power_json, action_signing_message_json, casualty_selection_json, is_territory_attackable_json, is_territory_friendly_json,
-    is_territory_hostile_json, legal_travel_destinations_json, load_ruleset_json, mobilization_sites_json, pending_battles_json, resolvable_battles_json,
-    shortest_travel_path_json,
+    is_territory_hostile_json, legal_retreat_destinations_json, legal_travel_destinations_json, load_ruleset_json, mobilization_sites_json,
+    pending_battles_json, resolvable_battles_json, shortest_travel_path_json, submerge_selection_json,
 };
 
 fn to_js_err(err: impl std::fmt::Display) -> JsValue {
@@ -79,6 +79,24 @@ impl WasmQueries {
     #[wasm_bindgen]
     pub fn casualty_selection(&self, state_json: &str) -> Result<String, JsValue> {
         let selection = casualty_selection_json(&self.loaded, state_json).map_err(to_js_err)?;
+        serde_json::to_string(&selection).map_err(to_js_err)
+    }
+
+    /// Legal retreat destinations for the attacker combat decision.
+    ///
+    /// Returns a JSON array of territory ids.
+    #[wasm_bindgen]
+    pub fn legal_retreat_destinations(&self, state_json: &str) -> Result<String, JsValue> {
+        let destinations = legal_retreat_destinations_json(&self.loaded, state_json).map_err(to_js_err)?;
+        serde_json::to_string(&destinations).map_err(to_js_err)
+    }
+
+    /// Eligible submersible stacks for the current submerge phase.
+    ///
+    /// Returns a JSON OpenAPI `LayeredUnitStacks` object (empty outside submerge phases).
+    #[wasm_bindgen]
+    pub fn submerge_selection(&self, state_json: &str) -> Result<String, JsValue> {
+        let selection = submerge_selection_json(&self.loaded, state_json).map_err(to_js_err)?;
         serde_json::to_string(&selection).map_err(to_js_err)
     }
 

@@ -161,6 +161,21 @@ pub fn casualty_selection_json(loaded: &LoadedRuleset, state_json: &str) -> Resu
     Ok(openapi_gen::CasualtySelection { required, eligible })
 }
 
+/// Legal retreat destinations for the current attacker combat decision (territory ids).
+pub fn legal_retreat_destinations_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<u16>, QueryError> {
+    let live = decode_live_state(loaded, state_json)?;
+    Ok(crate::action::legal_retreat_destinations(&live, &loaded.ruleset.board, &loaded.catalogs).into_iter().map(|id| id.get()).collect())
+}
+
+/// Eligible submersible stacks for the current attacker/defender submerge phase.
+pub fn submerge_selection_json(loaded: &LoadedRuleset, state_json: &str) -> Result<openapi_gen::LayeredUnitStacks, QueryError> {
+    use crate::domain::api::convert::layered_unit_stacks_to_openapi;
+    use crate::domain::eligible_submerge_stacks;
+
+    let live = decode_live_state(loaded, state_json)?;
+    Ok(layered_unit_stacks_to_openapi(&loaded.catalogs, &eligible_submerge_stacks(&live)))
+}
+
 /// PowerId of the seat entitled to submit the next action.
 pub fn acting_power_json(loaded: &LoadedRuleset, state_json: &str) -> Result<u16, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
