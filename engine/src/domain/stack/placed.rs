@@ -5,7 +5,9 @@ use educe::Educe;
 use super::unit_stack::UnitStack;
 use super::unit_stacks::UnitStacks;
 use crate::action::MovementError;
-use crate::domain::catalog::TerritoryDef;
+use crate::domain::api::openapi_gen;
+use crate::domain::catalog::{CatalogResolved, Catalogs, TerritoryDef, TerritoryId};
+use crate::domain::ruleset::ValidateError;
 
 /// Units grouped by the territory they occupy or will be placed on.
 ///
@@ -50,6 +52,38 @@ impl<'a> PlacedUnitStacks<'a> {
         }
         self.inner.entry(territory).or_default().merge(stack);
         Ok(())
+    }
+}
+
+impl<'a> CatalogResolved<'a> for PlacedUnitStacks<'a> {
+    type Input = BTreeMap<TerritoryId, openapi_gen::UnitStacks>;
+    type Output = PlacedUnitStacks<'a>;
+
+    fn from_wire(catalogs: &'a Catalogs, placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>) -> Result<PlacedUnitStacks<'a>, ValidateError> {
+        let mut placed = PlacedUnitStacks::new();
+        for (territory_id, stacks) in placements {
+            let territory = catalogs.territory_at(*territory_id);
+            let stacks = UnitStacks::from_wire(catalogs, stacks)?;
+            for stack in stacks {
+                let unit = stack.unit;
+                let unit_id = unit.id;
+                let domain = unit.domain;
+                placed.merge(territory, stack).map_err(|err| match err {
+                    MovementError::DomainMismatch { .. } => ValidateError::DomainMismatch {
+                        unit: unit_id,
+                        domain,
+                        territory: *territory_id,
+                        kind: territory.kind,
+                    },
+                    other => panic!("unexpected placement error: {other:?}"),
+                })?;
+            }
+        }
+        Ok(placed)
+    }
+
+    fn to_wire(catalogs: &Catalogs, placed: &PlacedUnitStacks<'_>) -> BTreeMap<TerritoryId, openapi_gen::UnitStacks> {
+        placed.iter().map(|(territory, stacks)| (territory.id, UnitStacks::to_wire(catalogs, stacks))).collect()
     }
 }
 

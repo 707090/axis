@@ -2,8 +2,9 @@ use std::ops::{Deref, Index};
 
 use super::error::StackError;
 use super::unit_stack::UnitStack;
-use crate::domain::api::openapi_gen::UnitAbility;
-use crate::domain::catalog::PowerDef;
+use crate::domain::api::openapi_gen::{self, UnitAbility};
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef};
+use crate::domain::ruleset::ValidateError;
 
 #[derive(Clone, Debug, Eq, PartialEq, Default)]
 pub struct UnitStacks<'a> {
@@ -159,6 +160,25 @@ impl<'a> UnitStacks<'a> {
             }
             self.merge(stack);
         }
+    }
+}
+
+impl<'a> CatalogResolved<'a> for UnitStacks<'a> {
+    type Input = openapi_gen::UnitStacks;
+    type Output = UnitStacks<'a>;
+
+    fn from_wire(catalogs: &'a Catalogs, stacks: &openapi_gen::UnitStacks) -> Result<UnitStacks<'a>, ValidateError> {
+        let mut out = UnitStacks::new();
+        for stack in stacks.iter() {
+            if crate::domain::api::convert::wire_stack_count(stack) > 0 {
+                out.push(UnitStack::from_wire(catalogs, stack)?);
+            }
+        }
+        Ok(out)
+    }
+
+    fn to_wire(catalogs: &Catalogs, stacks: &UnitStacks<'_>) -> openapi_gen::UnitStacks {
+        stacks.iter().filter(|stack| stack.count > 0).map(|stack| Box::new(UnitStack::to_wire(catalogs, stack))).collect()
     }
 }
 

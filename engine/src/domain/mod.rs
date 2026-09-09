@@ -18,7 +18,9 @@ pub mod turn_history;
 pub use board::{BoardTopology, Canal};
 pub use board_layer::{BOARD_LAYER_COUNT, BoardLayer, BoardPlacements, empty_board_placements};
 pub use cargo::{cargo_matches, counts_from_stacks, counts_from_wire, layout_matches, unit_matches_filter, wire_cargo_matches};
-pub use catalog::{AllianceDef, AllianceId, Catalogs, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+pub use catalog::{
+    AllianceDef, AllianceId, CatalogResolved, Catalogs, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId,
+};
 pub use combat::{
     ActiveBattle, BattleSide, CombatHits, RequiredCasualtySelection, choose_defender_actor, eligible_casualties, eligible_casualty_stacks,
     required_casualty_selection,

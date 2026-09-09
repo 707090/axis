@@ -3,8 +3,7 @@ use std::fmt;
 
 use educe::Educe;
 
-use super::catalog::{Catalogs, StructureDef, StructureId, TerritoryDef, TerritoryId};
-use super::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
+use super::catalog::{CatalogResolved, Catalogs, StructureDef, StructureId, TerritoryDef, TerritoryId};
 use super::ruleset::ValidateError;
 use crate::action::MobilizationError;
 use crate::domain::api::openapi_gen::TerritoryKind;
@@ -14,6 +13,25 @@ use crate::domain::api::openapi_gen::{self, StructureCap};
 pub struct StructurePlacement<'a> {
     pub structure: StructureDef<'a>,
     pub damage: u16,
+}
+
+impl<'a> CatalogResolved<'a> for StructurePlacement<'a> {
+    type Input = openapi_gen::StructurePlacement;
+    type Output = StructurePlacement<'a>;
+
+    fn from_wire(catalogs: &'a Catalogs, placement: &openapi_gen::StructurePlacement) -> Result<StructurePlacement<'a>, ValidateError> {
+        Ok(StructurePlacement {
+            structure: StructureDef::from_wire(catalogs, &StructureId::new(placement.structure))?,
+            damage: placement.damage,
+        })
+    }
+
+    fn to_wire(_catalogs: &Catalogs, placement: &StructurePlacement<'_>) -> openapi_gen::StructurePlacement {
+        openapi_gen::StructurePlacement {
+            structure: placement.structure.id.get(),
+            damage: placement.damage,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -200,104 +218,48 @@ impl<'a> PlacedStructures<'a> {
     }
 }
 
+impl<'a> CatalogResolved<'a> for PlacedStructures<'a> {
+    type Input = BTreeMap<TerritoryId, openapi_gen::StructurePlacement>;
+    type Output = PlacedStructures<'a>;
+
+    fn from_wire(catalogs: &'a Catalogs, placements: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>) -> Result<PlacedStructures<'a>, ValidateError> {
+        let mut placed = PlacedStructures::new();
+        for (territory_id, placement) in placements {
+            let territory = catalogs.territory_at(*territory_id);
+            let resolved = StructurePlacement::from_wire(catalogs, placement)?;
+            placed.insert(territory, resolved);
+        }
+        Ok(placed)
+    }
+
+    fn to_wire(catalogs: &Catalogs, placed: &PlacedStructures<'_>) -> BTreeMap<TerritoryId, openapi_gen::StructurePlacement> {
+        placed.iter().map(|(territory, placement)| (territory.id, StructurePlacement::to_wire(catalogs, placement))).collect()
+    }
+}
+
 impl Catalogs {
     pub fn resolve_structure_placement<'b>(&'b self, placement: &openapi_gen::StructurePlacement) -> Result<StructurePlacement<'b>, ValidateError> {
-        Ok(StructurePlacement {
-            structure: self.structure(StructureId::new(placement.structure))?,
-            damage: placement.damage,
-        })
+        StructurePlacement::from_wire(self, placement)
     }
 
     pub fn resolve_placed_structures<'b>(
         &'b self,
         placements: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
     ) -> Result<PlacedStructures<'b>, ValidateError> {
-        let mut placed = PlacedStructures::new();
-        for (territory_id, placement) in placements {
-            let territory = self.territory_at(*territory_id);
-            let resolved = self.resolve_structure_placement(placement)?;
-            placed.insert(territory, resolved);
-        }
-        Ok(placed)
+        PlacedStructures::from_wire(self, placements)
     }
 
     pub fn structure_placement_to_wire(&self, placement: &StructurePlacement<'_>) -> openapi_gen::StructurePlacement {
-        openapi_gen::StructurePlacement {
-            structure: placement.structure.id.get(),
-            damage: placement.damage,
-        }
+        StructurePlacement::to_wire(self, placement)
     }
 
     pub fn placed_structures_to_wire(&self, placed: &PlacedStructures<'_>) -> openapi_gen::GameStateStructures {
         let mut additional_properties = BTreeMap::new();
-        for (territory, placement) in placed.iter() {
-            additional_properties.insert(territory.id.get().to_string(), self.structure_placement_to_wire(placement));
+        for (territory_id, placement) in PlacedStructures::to_wire(self, placed) {
+            additional_properties.insert(territory_id.get().to_string(), placement);
         }
         openapi_gen::GameStateStructures { additional_properties }
     }
-
-    pub fn resolve_structure_orders<'b>(&'b self, orders: &[openapi_gen::StructureOrder]) -> Result<StructureOrders<'b>, ValidateError> {
-        let mut resolved = Vec::with_capacity(orders.len());
-        for order in orders {
-            resolved.push(StructureOrder {
-                structure: self.structure(StructureId::new(order.structure))?,
-                count: order.count,
-            });
-        }
-        Ok(StructureOrders::from_vec(resolved))
-    }
-
-    pub fn resolve_structure_repairs<'b>(&'b self, repairs: &openapi_gen::StructureRepairs) -> Result<StructureRepairs<'b>, ValidateError> {
-        let mut map = BTreeMap::new();
-        for (key, repair) in &repairs.additional_properties {
-            let (territory_id, structure_id) = parse_structure_repair_key(key)?;
-            let territory = self.territory(territory_id)?;
-            let structure = self.structure(structure_id)?;
-            map.insert((territory, structure), *repair);
-        }
-        Ok(StructureRepairs::from_map(map))
-    }
-
-    pub fn resolve_purchases<'b>(&'b self, purchases: &openapi_gen::Purchases) -> Result<Purchases<'b>, ValidateError> {
-        Ok(Purchases {
-            units: self.resolve_stacks(purchases.units.as_ref())?,
-            structures: self.resolve_structure_orders(&purchases.structures)?,
-            repairs: self.resolve_structure_repairs(&purchases.repairs)?,
-        })
-    }
-
-    pub fn structure_orders_to_wire(&self, orders: &StructureOrders<'_>) -> openapi_gen::StructureOrders {
-        orders
-            .iter()
-            .map(|order| openapi_gen::StructureOrder {
-                structure: order.structure.id.get(),
-                count: order.count,
-            })
-            .collect()
-    }
-
-    pub fn structure_repairs_to_wire(&self, repairs: &StructureRepairs<'_>) -> openapi_gen::StructureRepairs {
-        let mut additional_properties = BTreeMap::new();
-        for (&(territory, structure), &repair) in repairs.iter() {
-            additional_properties.insert(format!("{}:{}", territory.id.get(), structure.id.get()), repair);
-        }
-        openapi_gen::StructureRepairs { additional_properties }
-    }
-
-    pub fn purchases_to_wire(&self, purchases: &Purchases<'_>) -> openapi_gen::Purchases {
-        openapi_gen::Purchases {
-            units: Box::new(self.stacks_ids(&purchases.units)),
-            structures: self.structure_orders_to_wire(&purchases.structures),
-            repairs: self.structure_repairs_to_wire(&purchases.repairs),
-        }
-    }
-}
-
-fn parse_structure_repair_key(key: &str) -> Result<(TerritoryId, StructureId), ValidateError> {
-    let (territory, structure) = key.split_once(':').ok_or_else(|| ValidateError::InvalidStructureRepairKey(key.to_string()))?;
-    let territory_id = territory.parse::<u16>().map(TerritoryId::new).map_err(|_| ValidateError::InvalidStructureRepairKey(key.to_string()))?;
-    let structure_id = structure.parse::<u16>().map(StructureId::new).map_err(|_| ValidateError::InvalidStructureRepairKey(key.to_string()))?;
-    Ok((territory_id, structure_id))
 }
 
 #[cfg(test)]

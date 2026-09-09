@@ -2,12 +2,15 @@ use std::borrow::Borrow;
 
 use educe::Educe;
 
+use super::Catalogs;
 use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
+use super::resolved::CatalogResolved;
 use crate::domain::api::openapi_gen::{
     CombatStats, HitConstraint, Structure, Territory, TerritoryKind, TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag,
     UnitDomain,
 };
 use crate::domain::cargo::unit_matches_filter;
+use crate::domain::ruleset::ValidateError;
 
 #[derive(Clone, Copy, Debug, Educe)]
 #[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -20,6 +23,23 @@ pub struct AllianceDef<'a> {
 impl<'a> Borrow<AllianceId> for AllianceDef<'a> {
     fn borrow(&self) -> &AllianceId {
         &self.id
+    }
+}
+
+impl<'a> CatalogResolved<'a> for AllianceDef<'a> {
+    type Input = AllianceId;
+    type Output = AllianceDef<'a>;
+
+    fn from_wire(catalogs: &'a Catalogs, input: &AllianceId) -> Result<AllianceDef<'a>, ValidateError> {
+        let alliance = catalogs.alliances.get(input.as_usize()).ok_or(ValidateError::UnknownAllianceId(*input))?;
+        Ok(AllianceDef {
+            id: *input,
+            name: &alliance.name,
+        })
+    }
+
+    fn to_wire(_catalogs: &Catalogs, output: &AllianceDef<'a>) -> AllianceId {
+        output.id
     }
 }
 
@@ -38,6 +58,25 @@ pub struct PowerDef<'a> {
 impl<'a> Borrow<PowerId> for PowerDef<'a> {
     fn borrow(&self) -> &PowerId {
         &self.id
+    }
+}
+
+impl<'a> CatalogResolved<'a> for PowerDef<'a> {
+    type Input = PowerId;
+    type Output = PowerDef<'a>;
+
+    fn from_wire(catalogs: &'a Catalogs, input: &PowerId) -> Result<PowerDef<'a>, ValidateError> {
+        let power = catalogs.powers.get(input.as_usize()).ok_or(ValidateError::UnknownPower(*input))?;
+        Ok(PowerDef {
+            id: *input,
+            name: &power.name,
+            alliance: AllianceId::new(power.alliance),
+            starting_ipc: power.starting_ipc,
+        })
+    }
+
+    fn to_wire(_catalogs: &Catalogs, output: &PowerDef<'a>) -> PowerId {
+        output.id
     }
 }
 
@@ -88,23 +127,33 @@ impl<'a> UnitDef<'a> {
             _ => None,
         })
     }
-
-    pub(super) fn from_wire(id: UnitId, wire: &'a Unit) -> Self {
-        Self {
-            id,
-            name: &wire.name,
-            domain: wire.domain,
-            stats: wire.stats,
-            hit_constraint: wire.hit_constraint,
-            abilities: &wire.abilities,
-            wire,
-        }
-    }
 }
 
 impl<'a> Borrow<UnitId> for UnitDef<'a> {
     fn borrow(&self) -> &UnitId {
         &self.id
+    }
+}
+
+impl<'a> CatalogResolved<'a> for UnitDef<'a> {
+    type Input = UnitId;
+    type Output = UnitDef<'a>;
+
+    fn from_wire(catalogs: &'a Catalogs, input: &UnitId) -> Result<UnitDef<'a>, ValidateError> {
+        let unit = catalogs.units.get(input.as_usize()).ok_or(ValidateError::UnknownUnit(*input))?;
+        Ok(UnitDef {
+            id: *input,
+            name: &unit.name,
+            domain: unit.domain,
+            stats: unit.stats,
+            hit_constraint: unit.hit_constraint,
+            abilities: &unit.abilities,
+            wire: unit,
+        })
+    }
+
+    fn to_wire(_catalogs: &Catalogs, output: &UnitDef<'a>) -> UnitId {
+        output.id
     }
 }
 
@@ -126,21 +175,31 @@ impl<'a> StructureDef<'a> {
     pub fn wire(self) -> &'a Structure {
         self.wire
     }
-
-    pub(super) fn from_wire(id: StructureId, wire: &'a Structure) -> Self {
-        Self {
-            id,
-            name: &wire.name,
-            cost: wire.cost,
-            abilities: &wire.abilities,
-            wire,
-        }
-    }
 }
 
 impl<'a> Borrow<StructureId> for StructureDef<'a> {
     fn borrow(&self) -> &StructureId {
         &self.id
+    }
+}
+
+impl<'a> CatalogResolved<'a> for StructureDef<'a> {
+    type Input = StructureId;
+    type Output = StructureDef<'a>;
+
+    fn from_wire(catalogs: &'a Catalogs, input: &StructureId) -> Result<StructureDef<'a>, ValidateError> {
+        let structure = catalogs.structures.get(input.as_usize()).ok_or(ValidateError::UnknownStructure(*input))?;
+        Ok(StructureDef {
+            id: *input,
+            name: &structure.name,
+            cost: structure.cost,
+            abilities: &structure.abilities,
+            wire: structure,
+        })
+    }
+
+    fn to_wire(_catalogs: &Catalogs, output: &StructureDef<'a>) -> StructureId {
+        output.id
     }
 }
 
@@ -195,5 +254,30 @@ impl<'a> TerritoryDef<'a> {
 impl<'a> Borrow<TerritoryId> for TerritoryDef<'a> {
     fn borrow(&self) -> &TerritoryId {
         &self.id
+    }
+}
+
+impl<'a> CatalogResolved<'a> for TerritoryDef<'a> {
+    type Input = TerritoryId;
+    type Output = TerritoryDef<'a>;
+
+    fn from_wire(catalogs: &'a Catalogs, input: &TerritoryId) -> Result<TerritoryDef<'a>, ValidateError> {
+        let territory = catalogs.territories.get(input.as_usize()).ok_or(ValidateError::UnknownTerritory(*input))?;
+        Ok(match territory {
+            Territory::TerritoryLand(land) => TerritoryDef::from_parts(
+                *input,
+                &land.land.name,
+                TerritoryKind::Land,
+                land.land.original_owner.map(|power| catalogs.power_at(PowerId::new(power))),
+                land.land.ipc_value,
+                &land.land.traits,
+                territory,
+            ),
+            Territory::TerritorySea(sea) => TerritoryDef::from_parts(*input, &sea.sea.name, TerritoryKind::Sea, None, 0, &[], territory),
+        })
+    }
+
+    fn to_wire(_catalogs: &Catalogs, output: &TerritoryDef<'a>) -> TerritoryId {
+        output.id
     }
 }

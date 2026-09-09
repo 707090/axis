@@ -3,8 +3,9 @@ use std::ops::{Add, Sub};
 use super::error::StackError;
 use super::unit_stacks::UnitStacks;
 use crate::action::MovementError;
-use crate::domain::api::openapi_gen::UnitDomain;
-use crate::domain::catalog::{PowerDef, UnitDef};
+use crate::domain::api::openapi_gen::{self, UnitDomain};
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, UnitDef, UnitId};
+use crate::domain::ruleset::ValidateError;
 
 /// Runtime state for catalog abilities that carry per-stack data.
 ///
@@ -156,6 +157,75 @@ impl<'a> UnitStack<'a> {
             count,
             moved: self.moved,
             abilities: self.abilities.clone(),
+        }
+    }
+}
+
+impl<'a> CatalogResolved<'a> for UnitStack<'a> {
+    type Input = openapi_gen::UnitStack;
+    type Output = UnitStack<'a>;
+
+    fn from_wire(catalogs: &'a Catalogs, stack: &openapi_gen::UnitStack) -> Result<UnitStack<'a>, ValidateError> {
+        let power = catalogs.power(PowerId::new(stack.power))?;
+        let unit = catalogs.unit(UnitId::new(stack.unit))?;
+        let expected = AbilityState::for_unit(unit);
+        let wire = stack.abilities.as_ref();
+
+        if wire.cargo.is_some() && expected.cargo.is_none() {
+            return Err(ValidateError::UnexpectedStackAbility {
+                unit: unit.id,
+                ability: "cargo",
+            });
+        }
+        if wire.fuel.is_some() && expected.fuel.is_none() {
+            return Err(ValidateError::UnexpectedStackAbility {
+                unit: unit.id,
+                ability: "fuel",
+            });
+        }
+
+        let cargo = if let Some(cargo) = &wire.cargo {
+            Some(UnitStacks::from_wire(catalogs, cargo.as_ref())?)
+        } else if expected.cargo.is_some() {
+            Some(UnitStacks::new())
+        } else {
+            None
+        };
+
+        let fuel = if let Some(fuel) = wire.fuel {
+            Some(u16::try_from(fuel).map_err(|_| ValidateError::ValueOutOfRange {
+                field: "abilities.fuel",
+                value: u16::MAX,
+            })?)
+        } else {
+            expected.fuel
+        };
+
+        Ok(UnitStack {
+            power,
+            unit,
+            count: stack.count,
+            moved: stack.moved.unwrap_or(false),
+            abilities: AbilityState { cargo, fuel },
+        })
+    }
+
+    fn to_wire(catalogs: &Catalogs, stack: &UnitStack<'_>) -> openapi_gen::UnitStack {
+        openapi_gen::UnitStack {
+            power: stack.power.id.get(),
+            unit: stack.unit.id.get(),
+            count: stack.count,
+            moved: Some(stack.moved),
+            abilities: Box::new(openapi_gen::AbilityState {
+                cargo: if let Some(cargo) = &stack.abilities.cargo {
+                    Some(Box::new(UnitStacks::to_wire(catalogs, cargo)))
+                } else if stack.unit.cargo_profile().is_some() {
+                    Some(Box::new(openapi_gen::UnitStacks::new()))
+                } else {
+                    None
+                },
+                fuel: stack.abilities.fuel.map(i64::from),
+            }),
         }
     }
 }
