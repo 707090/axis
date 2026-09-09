@@ -120,33 +120,6 @@ export function mobilizationSites(state: GameState): MobilizationSite[] {
   return JSON.parse(requireQueries().mobilization_sites(JSON.stringify(state))) as MobilizationSite[]
 }
 
-/** Engine `GameState::is_territory_hostile` for the given wire state. */
-export function isTerritoryHostile(
-  state: GameState,
-  territory: TerritoryId,
-  power: PowerId,
-): boolean {
-  return requireQueries().is_territory_hostile(JSON.stringify(state), territory, power)
-}
-
-/** Engine `GameState::is_territory_friendly` for the given wire state. */
-export function isTerritoryFriendly(
-  state: GameState,
-  territory: TerritoryId,
-  power: PowerId,
-): boolean {
-  return requireQueries().is_territory_friendly(JSON.stringify(state), territory, power)
-}
-
-/** Engine `GameState::is_territory_attackable` for the given wire state. */
-export function isTerritoryAttackable(
-  state: GameState,
-  territory: TerritoryId,
-  power: PowerId,
-): boolean {
-  return requireQueries().is_territory_attackable(JSON.stringify(state), territory, power)
-}
-
 /**
  * Engine-derived required casualty assignment and eligible stacks.
  * Requires a prior successful [`ensureEngine`].

@@ -256,18 +256,10 @@ impl<'a> GameState<'a> {
         self.active_battle_stacks_owned().ok().map(|stacks| side.stacks_for_side(&stacks, self.current_power).next().is_some()).unwrap_or(false)
     }
 
-    pub(crate) fn active_battle_attacker_stacks(&self) -> impl Iterator<Item = &UnitStack<'a>> + '_ {
-        self.active_battle_stacks().into_iter().flat_map(|stacks| BattleSide::Attacker.stacks_for_side(stacks, self.current_power))
-    }
-
     /// Overland (Default-layer) attackers in the active battle territory.
     pub(crate) fn active_battle_default_attacker_stacks(&self) -> impl Iterator<Item = &UnitStack<'a>> + '_ {
         let territory = self.active_battle.as_ref().map(|battle| battle.territory.id);
         territory.into_iter().flat_map(|territory| BattleSide::Attacker.stacks_for_side(self.stacks_in(territory), self.current_power))
-    }
-
-    pub fn has_sbr_threat(&self, territory: TerritoryId) -> bool {
-        BattleSide::Attacker.stacks_for_side(self.stacks_in_airspace(territory), self.current_power).next().is_some()
     }
 
     pub fn structure_at(&self, territory: TerritoryId) -> Option<StructurePlacement<'a>> {
@@ -620,10 +612,6 @@ impl<'a> GameState<'a> {
         } else {
             Ok(TurnPhase::CombatSelectBattle)
         }
-    }
-
-    pub(crate) fn remove_matching(&mut self, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {
-        self.remove_matching_in_layer(BoardLayer::Default, territory, stack)
     }
 
     pub(crate) fn remove_matching_in_layer(&mut self, layer: BoardLayer, territory: TerritoryId, stack: &UnitStack<'a>) -> Result<(), MovementError> {

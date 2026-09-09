@@ -45,11 +45,6 @@ export function parseTerritorySelectValue(
   return Number.isFinite(n) ? n : null
 }
 
-export function formatTerritoryRef(ref: EditorTerritoryRef): string {
-  if (ref === BOARD_EDGE_ID) return 'Board edge'
-  return String(ref)
-}
-
 /**
  * True when the territory's ordered dots form a closed ring: every consecutive
  * pair (including last→first) has a border path involving that territory.
@@ -132,12 +127,6 @@ function fmt(n: number): string {
   return (Math.round(n * 100) / 100).toFixed(2)
 }
 
-function parseTerritoryRefToken(token: string): EditorTerritoryRef | null {
-  if (token === BOARD_EDGE_ID) return BOARD_EDGE_ID
-  const n = Number(token)
-  return Number.isFinite(n) ? n : null
-}
-
 /** Canonical key: orderedTerritoryRef|orderedTerritoryRef|sectionId */
 export function borderSectionKey(
   territoryA: EditorTerritoryRef,
@@ -146,22 +135,6 @@ export function borderSectionKey(
 ): string {
   const [t1, t2] = canonicalizeTerritoryPair(territoryA, territoryB)
   return `${t1}|${t2}|${sectionId}`
-}
-
-export function parseBorderSectionKey(id: string): {
-  territory1: EditorTerritoryRef
-  territory2: EditorTerritoryRef
-  sectionId: number
-} | null {
-  const parts = id.split('|')
-  if (parts.length !== 3) return null
-  const territory1 = parseTerritoryRefToken(parts[0]!)
-  const territory2 = parseTerritoryRefToken(parts[1]!)
-  const sectionId = Number(parts[2])
-  if (territory1 === null || territory2 === null || !Number.isFinite(sectionId)) {
-    return null
-  }
-  return { territory1, territory2, sectionId }
 }
 
 /** Next unused section index for a territory pair. */

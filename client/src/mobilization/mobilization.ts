@@ -41,10 +41,6 @@ export function fetchMobilizationData(state: GameState): MobilizationData {
   }
 }
 
-export function unitKey(stack: Pick<UnitStack, 'power' | 'unit'>): string {
-  return `${stack.power}:${stack.unit}`
-}
-
 export function placementKey(
   territoryId: TerritoryId,
   stack: Pick<UnitStack, 'power' | 'unit'>,

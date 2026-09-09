@@ -2,7 +2,6 @@ import type {
   AbilityState,
   AttackOrder,
   BoardLayer,
-  CombatHits,
   GameState,
   LayeredUnitStacks,
   PhaseAction,
@@ -15,8 +14,6 @@ import type {
 } from '../api/types'
 import { unitName } from '../board/catalog'
 import { casualtySelection } from '../engine'
-
-export type CasualtySide = RequiredCasualtySelection['side']
 
 export type EligibleCasualtyStack = {
   key: string
@@ -31,13 +28,6 @@ export type EligibleCasualtyStack = {
    */
   max: number
   abilities: AbilityState
-}
-
-export function combatHitsTotal(hits: CombatHits): number {
-  return Object.values(hits.by_unit).reduce<number>(
-    (sum, count) => sum + Number(count),
-    0,
-  )
 }
 
 /** Units available to assign; excess hits beyond this are wasted (overkill). */
