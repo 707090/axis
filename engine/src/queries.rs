@@ -1,5 +1,6 @@
 //! Client-facing query helpers over OpenAPI JSON (used by the WASM ABI).
 
+use crate::action::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 use crate::action::movement::{legal_travel_destinations, shortest_travel_path};
 use crate::action::{BattleKind, TurnPhase};
 use crate::domain::api::convert::{ConvertError, game_state_from_openapi, turn_phase_from_openapi};
@@ -246,4 +247,102 @@ pub fn shortest_travel_path_json(
         phase,
     )
     .map(|path| path.into_iter().map(|id| id.get()).collect()))
+}
+
+fn decode_load_search_inputs<'a>(
+    loaded: &'a LoadedRuleset,
+    state_json: &str,
+    at: u16,
+    stack_json: &str,
+    phase_json: &str,
+) -> Result<(crate::domain::state::GameState<'a>, TerritoryId, UnitStack<'a>, TurnPhase), QueryError> {
+    decode_travel_search_inputs(loaded, state_json, at, stack_json, phase_json)
+}
+
+/// Legal load lands adjacent to `at` for a carrier `stack` in `phase`.
+pub fn legal_load_destinations_json(loaded: &LoadedRuleset, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<Vec<u16>, QueryError> {
+    let (live, at, stack, phase) = decode_load_search_inputs(loaded, state_json, at, stack_json, phase_json)?;
+    Ok(legal_load_destinations(&live, &loaded.catalogs, &loaded.ruleset.board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
+}
+
+/// Legal unload lands adjacent to `at` for a carrier `stack` in `phase`.
+pub fn legal_unload_destinations_json(loaded: &LoadedRuleset, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<Vec<u16>, QueryError> {
+    let (live, at, stack, phase) = decode_load_search_inputs(loaded, state_json, at, stack_json, phase_json)?;
+    Ok(legal_unload_destinations(&live, &loaded.catalogs, &loaded.ruleset.board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
+}
+
+/// Max loadable land stacks from `land` onto carrier at `at` (counts are solo maxima).
+pub fn legal_load_cargo_json(
+    loaded: &LoadedRuleset,
+    state_json: &str,
+    at: u16,
+    land: u16,
+    stack_json: &str,
+    phase_json: &str,
+) -> Result<Vec<openapi_gen::UnitStack>, QueryError> {
+    let (live, at, stack, phase) = decode_load_search_inputs(loaded, state_json, at, stack_json, phase_json)?;
+    let _ = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(land)))?;
+    let cargo = legal_load_cargo(&live, &loaded.catalogs, &loaded.ruleset.board, at, TerritoryId::new(land), &stack, phase);
+    Ok(cargo.iter().map(|s| UnitStack::to_wire(&loaded.catalogs, s)).collect())
+}
+
+/// Whether `carrier` plus wire `additions` still match the cargo profile.
+pub fn carrier_can_accept_cargoes_json(loaded: &LoadedRuleset, carrier_json: &str, additions_json: &str) -> Result<bool, QueryError> {
+    let wire_carrier: openapi_gen::UnitStack = serde_json::from_str(carrier_json)?;
+    let carrier = UnitStack::from_wire(&loaded.catalogs, &wire_carrier)?;
+    let wire_additions: Vec<openapi_gen::UnitStack> = serde_json::from_str(additions_json)?;
+    let mut additions = Vec::with_capacity(wire_additions.len());
+    for wire in &wire_additions {
+        additions.push(UnitStack::from_wire(&loaded.catalogs, wire)?);
+    }
+    Ok(carrier_can_accept_cargoes(&carrier, &additions))
+}
+
+#[cfg(test)]
+mod load_query_tests {
+    use super::*;
+    use crate::domain::api::convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
+    use crate::domain::state::GameState;
+    use crate::test_support::ids::RED;
+    use crate::test_support::transport_ruleset;
+
+    #[test]
+    fn load_destinations_and_cargo_for_empty_transport() {
+        let loaded = transport_ruleset();
+        let mut state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+        let state_json = serde_json::to_string(&crate::domain::api::convert::game_state_to_openapi(&loaded.catalogs, &state).unwrap()).unwrap();
+        let carrier = wire_stack_carrier(RED, 1u16, Vec::new());
+        let carrier_json = serde_json::to_string(&carrier).unwrap();
+        let phase = serde_json::to_string(&openapi_gen::TurnPhase::NoncombatMove).unwrap();
+
+        let loads = legal_load_destinations_json(&loaded, &state_json, 1, &carrier_json, &phase).unwrap();
+        assert_eq!(loads, vec![0]);
+
+        let unloads = legal_unload_destinations_json(&loaded, &state_json, 1, &carrier_json, &phase).unwrap();
+        assert!(unloads.is_empty());
+
+        let cargo = legal_load_cargo_json(&loaded, &state_json, 1, 0, &carrier_json, &phase).unwrap();
+        assert_eq!(cargo.len(), 1);
+        assert_eq!(cargo[0].unit, 0);
+        assert_eq!(cargo[0].count, 1);
+    }
+
+    #[test]
+    fn unload_destinations_when_cargo_aboard() {
+        let loaded = transport_ruleset();
+        let mut state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+        let carrier = wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)));
+        let state_json = serde_json::to_string(&crate::domain::api::convert::game_state_to_openapi(&loaded.catalogs, &state).unwrap()).unwrap();
+        let carrier_json = serde_json::to_string(&carrier).unwrap();
+        let phase = serde_json::to_string(&openapi_gen::TurnPhase::NoncombatMove).unwrap();
+
+        let unloads = legal_unload_destinations_json(&loaded, &state_json, 1, &carrier_json, &phase).unwrap();
+        assert_eq!(unloads, vec![0, 2]);
+
+        assert!(carrier_can_accept_cargoes_json(&loaded, &carrier_json, "[]").unwrap());
+        let extra = serde_json::to_string(&unit_stacks_single(wire_stack_new(RED, 0u16, 2))).unwrap();
+        assert!(!carrier_can_accept_cargoes_json(&loaded, &carrier_json, &extra).unwrap());
+    }
 }

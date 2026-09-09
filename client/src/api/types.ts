@@ -46,6 +46,7 @@ export type {
   UnitMoves,
   UnitStack,
   UnitStacks,
+  MoveAction,
 } from './generated/types.gen'
 
 export type { UnitStack as UnitStackIds } from './generated/types.gen'

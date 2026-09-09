@@ -133,6 +133,8 @@ export function PlayerGameView({
           state={game.state}
           selectedTerritoryId={selectedTerritoryId}
           selectedStack={moveDraft.selectedStack}
+          selectedDraftMove={moveDraft.selectedDraftMove}
+          cargoPick={moveDraft.cargoPick}
           draft={moveDraft.draft}
           draftEntries={moveDraft.draftEntries}
           moveForSlot={moveDraft.moveForSlot}
@@ -145,6 +147,11 @@ export function PlayerGameView({
           }}
           onSetDestination={moveDraft.setDestination}
           onRemoveDraftMove={moveDraft.removeDraftMove}
+          onRemoveLastStep={moveDraft.removeLastStep}
+          onConfirmCargoLoad={moveDraft.confirmCargoLoad}
+          onCancelCargoPick={moveDraft.cancelCargoPick}
+          onBeginLoadAt={moveDraft.beginLoadAt}
+          onUnloadAt={moveDraft.unloadAt}
           onClearDraft={moveDraft.clearDraft}
           onMove={onAction}
         />

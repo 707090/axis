@@ -4,9 +4,10 @@ use wasm_bindgen::prelude::*;
 
 use crate::domain::loaded::LoadedRuleset;
 use crate::queries::{
-    acting_power_json, action_signing_message_json, casualty_selection_json, is_territory_attackable_json, is_territory_friendly_json,
-    is_territory_hostile_json, legal_retreat_destinations_json, legal_travel_destinations_json, load_ruleset_json, mobilization_sites_json,
-    pending_battles_json, resolvable_battles_json, shortest_travel_path_json, submerge_selection_json,
+    acting_power_json, action_signing_message_json, carrier_can_accept_cargoes_json, casualty_selection_json, is_territory_attackable_json,
+    is_territory_friendly_json, is_territory_hostile_json, legal_load_cargo_json, legal_load_destinations_json, legal_retreat_destinations_json,
+    legal_travel_destinations_json, legal_unload_destinations_json, load_ruleset_json, mobilization_sites_json, pending_battles_json, resolvable_battles_json,
+    shortest_travel_path_json, submerge_selection_json,
 };
 
 fn to_js_err(err: impl std::fmt::Display) -> JsValue {
@@ -132,5 +133,38 @@ impl WasmQueries {
     pub fn shortest_travel_path(&self, state_json: &str, origin: u16, destination: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
         let path = shortest_travel_path_json(&self.loaded, state_json, origin, destination, stack_json, phase_json).map_err(to_js_err)?;
         serde_json::to_string(&path).map_err(to_js_err)
+    }
+
+    /// Legal load lands adjacent to `at` for a carrier stack in `phase`.
+    ///
+    /// Returns a JSON array of territory ids.
+    #[wasm_bindgen]
+    pub fn legal_load_destinations(&self, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
+        let dests = legal_load_destinations_json(&self.loaded, state_json, at, stack_json, phase_json).map_err(to_js_err)?;
+        serde_json::to_string(&dests).map_err(to_js_err)
+    }
+
+    /// Legal unload lands adjacent to `at` for a carrier stack in `phase`.
+    ///
+    /// Returns a JSON array of territory ids.
+    #[wasm_bindgen]
+    pub fn legal_unload_destinations(&self, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
+        let dests = legal_unload_destinations_json(&self.loaded, state_json, at, stack_json, phase_json).map_err(to_js_err)?;
+        serde_json::to_string(&dests).map_err(to_js_err)
+    }
+
+    /// Max loadable land stacks from `land` onto carrier at `at` (solo capacity maxima).
+    ///
+    /// Returns a JSON array of OpenAPI `UnitStack` objects.
+    #[wasm_bindgen]
+    pub fn legal_load_cargo(&self, state_json: &str, at: u16, land: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
+        let cargo = legal_load_cargo_json(&self.loaded, state_json, at, land, stack_json, phase_json).map_err(to_js_err)?;
+        serde_json::to_string(&cargo).map_err(to_js_err)
+    }
+
+    /// Whether `carrier` plus `additions` still match the cargo profile.
+    #[wasm_bindgen]
+    pub fn carrier_can_accept_cargoes(&self, carrier_json: &str, additions_json: &str) -> Result<bool, JsValue> {
+        carrier_can_accept_cargoes_json(&self.loaded, carrier_json, additions_json).map_err(to_js_err)
     }
 }

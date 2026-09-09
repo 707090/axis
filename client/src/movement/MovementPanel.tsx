@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react'
 import type { GameState, PhaseAction, TerritoryId, UnitMove, UnitStack } from '../api/types'
 import {
   describeTerritory,
@@ -5,15 +6,27 @@ import {
   stackCount,
   unitName,
 } from '../board/catalog'
+import type { UnitCountItem } from '../units/UnitCountStepperList'
+import { UnitCountStepperList } from '../units/UnitCountStepperList'
 import {
+  describeMoveStep,
+  cargoStepperId,
+} from './movePath'
+import {
+  carrierLoadLands,
+  carrierUnloadLands,
+  carrierAfterPath,
   describeUnitMove,
   draftSlotKey,
+  isCarrierStack,
   isMovePhase,
   isMovableStack,
   legalMoveDestinations,
+  pathSeaTip,
   stacksAt,
   stackWithCount,
   unitMoveDestination,
+  type CargoPickState,
   type DraftSlotKey,
   type MoveDraftAction,
   type SelectedStack,
@@ -24,6 +37,8 @@ type MovementPanelProps = {
   state: GameState
   selectedTerritoryId: TerritoryId | null
   selectedStack: SelectedStack | null
+  selectedDraftMove?: UnitMove
+  cargoPick: CargoPickState | null
   draft: MoveDraftAction | null
   draftEntries: readonly { key: DraftSlotKey; move: UnitMove }[]
   moveForSlot: (key: DraftSlotKey) => UnitMove | undefined
@@ -38,6 +53,11 @@ type MovementPanelProps = {
     destination: TerritoryId | '',
   ) => void
   onRemoveDraftMove: (key: DraftSlotKey) => void
+  onRemoveLastStep: (key: DraftSlotKey) => void
+  onConfirmCargoLoad: (counts: Record<string, number>) => boolean
+  onCancelCargoPick: () => void
+  onBeginLoadAt: (landId: TerritoryId) => boolean
+  onUnloadAt: (landId: TerritoryId) => boolean
   onClearDraft: () => void
   onMove: (action: PhaseAction) => void | Promise<void>
 }
@@ -46,6 +66,8 @@ export function MovementPanel({
   state,
   selectedTerritoryId,
   selectedStack,
+  selectedDraftMove,
+  cargoPick,
   draft,
   draftEntries,
   moveForSlot,
@@ -54,12 +76,19 @@ export function MovementPanel({
   onSelectStack,
   onSetDestination,
   onRemoveDraftMove,
+  onRemoveLastStep,
+  onConfirmCargoLoad,
+  onCancelCargoPick,
+  onBeginLoadAt,
+  onUnloadAt,
   onClearDraft,
   onMove,
 }: MovementPanelProps) {
   const phase = state.phase
   const inMovePhase = isMovePhase(phase)
+  const movePhase = inMovePhase ? phase : null
   const draftMoves = draft?.moves ?? []
+  const [cargoCounts, setCargoCounts] = useState<Record<string, number>>({})
 
   const selectedTerritory =
     selectedTerritoryId === null ? null : describeTerritory(selectedTerritoryId)
@@ -78,10 +107,51 @@ export function MovementPanel({
             }),
           )
 
+  const cargoItems: UnitCountItem[] = useMemo(() => {
+    if (!cargoPick) return []
+    return cargoPick.candidates.map((stack, index) => ({
+      id: cargoStepperId(stack, index),
+      name: unitName(stack.unit),
+      detail: formatStack(stack),
+      max: stack.count,
+      initialCount: 0,
+    }))
+  }, [cargoPick])
+
+  const cargoItemsKey = cargoItems.map((item) => `${item.id}:${item.max}`).join('|')
+
+  const selectedCarrier =
+    selectedStack && isMovableStack(state, selectedStack)
+      ? stackAtSelectionSafe(state, selectedStack)
+      : undefined
+  const tip =
+    selectedDraftMove
+      ? pathSeaTip(selectedDraftMove)
+      : selectedStack?.territoryId
+  const carrierForActions =
+    selectedDraftMove && isCarrierStack(selectedDraftMove.stack)
+      ? carrierAfterPath(selectedDraftMove)
+      : selectedCarrier && isCarrierStack(selectedCarrier)
+        ? selectedCarrier
+        : undefined
+  const loadLands =
+    movePhase && tip !== undefined && carrierForActions
+      ? carrierLoadLands(state, tip, carrierForActions, movePhase)
+      : []
+  const unloadLands =
+    movePhase && tip !== undefined && carrierForActions
+      ? carrierUnloadLands(state, tip, carrierForActions, movePhase)
+      : []
+
   async function onSubmit() {
     if (!canAct || !inMovePhase || !draft) return
     await onMove(draft)
     onClearDraft()
+  }
+
+  function onConfirmCargo() {
+    if (!onConfirmCargoLoad(cargoCounts)) return
+    setCargoCounts({})
   }
 
   return (
@@ -101,8 +171,98 @@ export function MovementPanel({
         <>
           <p className="muted movement-hint">
             Click a unit on the map, scroll the wheel over it to peel count, then
-            right-click a destination within movement range to queue.
+            right-click a destination. For transports, right-click adjacent land to
+            load or unload.
           </p>
+
+          {cargoPick ? (
+            <div className="movement-cargo-pick" key={cargoItemsKey}>
+              <h3>
+                Load from {describeTerritory(cargoPick.landId).name}
+              </h3>
+              {cargoItems.length === 0 ? (
+                <p className="muted">No legal cargo here.</p>
+              ) : (
+                <UnitCountStepperList
+                  key={cargoItemsKey}
+                  items={cargoItems}
+                  busy={busy}
+                  onChange={setCargoCounts}
+                />
+              )}
+              <div className="movement-cargo-actions">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    onCancelCargoPick()
+                    setCargoCounts({})
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || cargoItems.length === 0}
+                  onClick={onConfirmCargo}
+                >
+                  Confirm load
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {selectedCarrier && isCarrierStack(selectedCarrier) && !cargoPick ? (
+            <div className="movement-transport-actions">
+              {loadLands.length > 0 ? (
+                <label className="movement-transport-label">
+                  Load
+                  <select
+                    className="movement-select"
+                    disabled={busy}
+                    defaultValue=""
+                    onChange={(event) => {
+                      const value = event.target.value
+                      if (value === '') return
+                      onBeginLoadAt(Number(value))
+                      event.target.value = ''
+                    }}
+                  >
+                    <option value="">—</option>
+                    {loadLands.map((id) => (
+                      <option key={id} value={id}>
+                        {describeTerritory(id).name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              {unloadLands.length > 0 ? (
+                <label className="movement-transport-label">
+                  Unload
+                  <select
+                    className="movement-select"
+                    disabled={busy}
+                    defaultValue=""
+                    onChange={(event) => {
+                      const value = event.target.value
+                      if (value === '') return
+                      onUnloadAt(Number(value))
+                      event.target.value = ''
+                    }}
+                  >
+                    <option value="">—</option>
+                    {unloadLands.map((id) => (
+                      <option key={id} value={id}>
+                        {describeTerritory(id).name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </div>
+          ) : null}
+
           {selectedTerritoryId === null ? (
             <p className="muted">Click a territory to plan moves from it.</p>
           ) : movableStacks.length === 0 ? (
@@ -116,6 +276,7 @@ export function MovementPanel({
                   state,
                   selectedTerritoryId,
                   stack,
+                  drafted,
                 )
                 const isSelected =
                   selectedStack?.territoryId === selectedTerritoryId &&
@@ -157,7 +318,7 @@ export function MovementPanel({
                     <select
                       className="movement-select"
                       aria-label={`Destination for ${unitName(stack.unit)}`}
-                      disabled={busy || destinations.length === 0}
+                      disabled={busy || destinations.length === 0 || Boolean(cargoPick)}
                       value={draftedDest ?? ''}
                       onChange={(event) => {
                         const value = event.target.value
@@ -183,6 +344,15 @@ export function MovementPanel({
                         )
                       })}
                     </select>
+                    {drafted && drafted.path.length > 0 ? (
+                      <ol className="movement-step-list">
+                        {drafted.path.map((step, stepIndex) => (
+                          <li key={`${step.kind}-${stepIndex}`}>
+                            {describeMoveStep(step)}
+                          </li>
+                        ))}
+                      </ol>
+                    ) : null}
                   </li>
                 )
               })}
@@ -197,16 +367,37 @@ export function MovementPanel({
               <ul className="movement-queue-list">
                 {draftEntries.map(({ key, move }) => (
                   <li key={key} className="movement-queue-item">
-                    <span>{describeUnitMove(move)}</span>
-                    <button
-                      type="button"
-                      className="movement-queue-remove"
-                      disabled={busy}
-                      aria-label={`Remove ${describeUnitMove(move)}`}
-                      onClick={() => onRemoveDraftMove(key)}
-                    >
-                      ×
-                    </button>
+                    <div className="movement-queue-body">
+                      <span>{describeUnitMove(move)}</span>
+                      {move.path.length > 0 ? (
+                        <ol className="movement-step-list">
+                          {move.path.map((step, stepIndex) => (
+                            <li key={`${key}-${stepIndex}`}>{describeMoveStep(step)}</li>
+                          ))}
+                        </ol>
+                      ) : null}
+                    </div>
+                    <div className="movement-queue-buttons">
+                      <button
+                        type="button"
+                        className="movement-queue-remove"
+                        disabled={busy || move.path.length === 0}
+                        aria-label={`Remove last step of ${describeUnitMove(move)}`}
+                        title="Remove last step"
+                        onClick={() => onRemoveLastStep(key)}
+                      >
+                        ↩
+                      </button>
+                      <button
+                        type="button"
+                        className="movement-queue-remove"
+                        disabled={busy}
+                        aria-label={`Remove ${describeUnitMove(move)}`}
+                        onClick={() => onRemoveDraftMove(key)}
+                      >
+                        ×
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -226,4 +417,11 @@ export function MovementPanel({
       )}
     </section>
   )
+}
+
+function stackAtSelectionSafe(
+  state: GameState,
+  selected: SelectedStack,
+): UnitStack | undefined {
+  return stacksAt(state, selected.territoryId, selected.layer)[selected.stackIndex]
 }

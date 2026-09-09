@@ -32,15 +32,14 @@ export function UnitCountStepperList({
     const item = items.find((entry) => entry.id === id)
     if (!item) return
 
-    setCounts((prev) => {
-      const current = prev[id] ?? item.initialCount ?? 0
-      const nextCount = Math.max(0, Math.min(item.max, current + delta))
-      if (nextCount === current) return prev
+    const current = counts[id] ?? item.initialCount ?? 0
+    const nextCount = Math.max(0, Math.min(item.max, current + delta))
+    if (nextCount === current) return
 
-      const nextCounts = { ...prev, [id]: nextCount }
-      onChange?.(nextCounts)
-      return nextCounts
-    })
+    const nextCounts = { ...counts, [id]: nextCount }
+    setCounts(nextCounts)
+    // Never call onChange inside a setState updater — that can run during render.
+    onChange?.(nextCounts)
   }
 
   const listClassName = className

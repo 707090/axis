@@ -40,6 +40,26 @@ type WasmQueriesCtor = new (rulesetJson: string) => {
     stackJson: string,
     phaseJson: string,
   ): string
+  legal_load_destinations(
+    stateJson: string,
+    at: number,
+    stackJson: string,
+    phaseJson: string,
+  ): string
+  legal_unload_destinations(
+    stateJson: string,
+    at: number,
+    stackJson: string,
+    phaseJson: string,
+  ): string
+  legal_load_cargo(
+    stateJson: string,
+    at: number,
+    land: number,
+    stackJson: string,
+    phaseJson: string,
+  ): string
+  carrier_can_accept_cargoes(carrierJson: string, additionsJson: string): boolean
 }
 
 type WasmModule = {
@@ -213,4 +233,68 @@ export function shortestTravelPath(
       JSON.stringify(phase),
     ),
   ) as TerritoryId[] | null
+}
+
+/** Legal load lands adjacent to `at` for a carrier stack. */
+export function legalLoadDestinations(
+  state: GameState,
+  at: TerritoryId,
+  stack: UnitStack,
+  phase: MovePhase,
+): TerritoryId[] {
+  return JSON.parse(
+    requireQueries().legal_load_destinations(
+      JSON.stringify(state),
+      at,
+      JSON.stringify(stack),
+      JSON.stringify(phase),
+    ),
+  ) as TerritoryId[]
+}
+
+/** Legal unload lands adjacent to `at` for a carrier stack. */
+export function legalUnloadDestinations(
+  state: GameState,
+  at: TerritoryId,
+  stack: UnitStack,
+  phase: MovePhase,
+): TerritoryId[] {
+  return JSON.parse(
+    requireQueries().legal_unload_destinations(
+      JSON.stringify(state),
+      at,
+      JSON.stringify(stack),
+      JSON.stringify(phase),
+    ),
+  ) as TerritoryId[]
+}
+
+/** Max loadable stacks from `land` onto carrier at `at` (solo capacity maxima). */
+export function legalLoadCargo(
+  state: GameState,
+  at: TerritoryId,
+  land: TerritoryId,
+  stack: UnitStack,
+  phase: MovePhase,
+): UnitStack[] {
+  return JSON.parse(
+    requireQueries().legal_load_cargo(
+      JSON.stringify(state),
+      at,
+      land,
+      JSON.stringify(stack),
+      JSON.stringify(phase),
+    ),
+  ) as UnitStack[]
+}
+
+/** Whether `carrier` plus `additions` still match the cargo profile. */
+export function carrierCanAcceptCargoes(
+  carrier: UnitStack,
+  additions: readonly UnitStack[],
+): boolean {
+  return requireQueries().carrier_can_accept_cargoes(
+    JSON.stringify(carrier),
+    JSON.stringify(additions),
+  )
 }

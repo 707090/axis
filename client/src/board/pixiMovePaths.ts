@@ -11,6 +11,9 @@ const ARROW_HALF_WIDTH = 5
 /** Pull endpoints inward so the shaft clears chip centroids a bit. */
 const END_INSET = 8
 const COUNT_FONT_SIZE = 9
+const LOAD_MARKER_COLOR = 0x6bcb77
+const UNLOAD_MARKER_COLOR = 0xf4a261
+const MARKER_RADIUS = 5
 
 /** Canvas text is raster; keep a stepped resolution so zoom stays sharp without thrashing. */
 const TEXT_RESOLUTION_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24] as const
@@ -46,36 +49,59 @@ export function setMovePathTextResolution(
   }
 }
 
+export type PathVertexKind = 'travel' | 'load' | 'unload' | 'sea'
+
 export type MoveTrail = {
   /** Territory vertices along the path, including origin. */
   territories: TerritoryId[]
+  /** Kind per vertex (aligned with territories). */
+  kinds: PathVertexKind[]
   /** Total units sharing this full path. */
   count: number
 }
 
-function travelTerritories(move: UnitMove): TerritoryId[] {
-  const hops: TerritoryId[] = []
+function pathTerritoriesAndKinds(move: UnitMove): {
+  territories: TerritoryId[]
+  kinds: PathVertexKind[]
+} {
+  const territories: TerritoryId[] = [move.origin]
+  const kinds: PathVertexKind[] = ['sea']
+  let sea = move.origin
   for (const step of move.path) {
-    if (step.kind === 'Travel') hops.push(step.territory)
+    if (step.kind === 'Travel') {
+      sea = step.territory
+      territories.push(sea)
+      kinds.push('travel')
+    } else if (step.kind === 'Load') {
+      territories.push(step.territory)
+      kinds.push('load')
+      territories.push(sea)
+      kinds.push('sea')
+    } else {
+      territories.push(step.territory)
+      kinds.push('unload')
+      territories.push(sea)
+      kinds.push('sea')
+    }
   }
-  return [move.origin, ...hops]
+  return { territories, kinds }
 }
 
 /**
- * Collapse drafted UnitMoves that share the same Travel path into one trail
+ * Collapse drafted UnitMoves that share the same path vertices into one trail
  * with a summed unit count.
  */
 export function groupMoveTrails(moves: readonly UnitMove[]): MoveTrail[] {
   const byPath = new Map<string, MoveTrail>()
   for (const move of moves) {
-    const territories = travelTerritories(move)
+    const { territories, kinds } = pathTerritoriesAndKinds(move)
     if (territories.length < 2) continue
-    const key = territories.join(':')
+    const key = territories.join(':') + '|' + kinds.join(':')
     const existing = byPath.get(key)
     if (existing) {
       existing.count += move.stack.count
     } else {
-      byPath.set(key, { territories, count: move.stack.count })
+      byPath.set(key, { territories, kinds, count: move.stack.count })
     }
   }
   return [...byPath.values()]
@@ -220,6 +246,21 @@ export function syncMovePathLayer(
       drawPolyline(graphics, points)
     }
     group.addChild(graphics)
+
+    for (let i = 0; i < trail.kinds.length; i++) {
+      const kind = trail.kinds[i]
+      if (kind !== 'load' && kind !== 'unload') continue
+      const pt = worldPoints[i]
+      if (!pt) continue
+      const marker = new Graphics()
+      marker.circle(pt[0], pt[1], MARKER_RADIUS)
+      marker.fill({
+        color: kind === 'load' ? LOAD_MARKER_COLOR : UNLOAD_MARKER_COLOR,
+        alpha: 0.95,
+      })
+      marker.stroke({ width: 1.5, color: 0x0b1a24, alpha: 0.85 })
+      group.addChild(marker)
+    }
 
     if (trail.count > 1) {
       const mid = points[Math.floor((points.length - 1) / 2)]!

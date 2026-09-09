@@ -35,5 +35,25 @@ declare module '*axis_engine.js' {
       stack_json: string,
       phase_json: string,
     ): string
+    legal_load_destinations(
+      state_json: string,
+      at: number,
+      stack_json: string,
+      phase_json: string,
+    ): string
+    legal_unload_destinations(
+      state_json: string,
+      at: number,
+      stack_json: string,
+      phase_json: string,
+    ): string
+    legal_load_cargo(
+      state_json: string,
+      at: number,
+      land: number,
+      stack_json: string,
+      phase_json: string,
+    ): string
+    carrier_can_accept_cargoes(carrier_json: string, additions_json: string): boolean
   }
 }
