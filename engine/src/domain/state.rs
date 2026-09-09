@@ -266,11 +266,6 @@ impl<'a> GameState<'a> {
         self.structures.get(&territory).copied()
     }
 
-    /// Stacks in `territory` belonging to `side`, relative to `current_power` as the attacker.
-    pub fn stacks_in_side<'b>(&'b self, territory: TerritoryId, side: BattleSide, current_power: PowerDef<'b>) -> impl Iterator<Item = &'b UnitStack<'a>> + 'b {
-        self.stacks_in(territory).filter_units(side.relative_to(current_power))
-    }
-
     pub fn ipc_of(&self, power: PowerDef<'a>) -> u16 {
         *self.ipc.get(power.id.as_usize()).expect("valid power has IPC wallet")
     }
@@ -337,9 +332,9 @@ impl<'a> GameState<'a> {
     }
 
     pub(crate) fn is_contested(&self, territory: TerritoryId) -> bool {
-        let attackers_on_default = self.stacks_in_side(territory, BattleSide::Attacker, self.current_power).next().is_some();
+        let attackers_on_default = self.stacks_in(territory).filter_units(BattleSide::attacking(self.current_power)).has_any();
         let attackers_on_beaches = self.stacks_in_beaches(territory).filter_units(BattleSide::attacking(self.current_power)).has_any();
-        let defenders = self.stacks_in_side(territory, BattleSide::Defender, self.current_power).next().is_some();
+        let defenders = self.stacks_in(territory).filter_units(BattleSide::defending(self.current_power)).has_any();
         (attackers_on_default || attackers_on_beaches) && defenders
     }
 
@@ -391,7 +386,6 @@ impl<'a> GameState<'a> {
     }
 
     fn attempt_combat_move(&mut self, catalogs: &'a Catalogs, board: &BoardTopology, orders: CombatMoveOrders<'a>) -> Result<TurnPhase, NextPhaseError> {
-        air_carrier::launch_active_power_aircraft_from_carriers(self);
         movement::apply_combat_move_orders(self, catalogs, board, &orders)?;
         if self.pending_battles(board).is_empty() {
             self.clear_combat_overlays()?;

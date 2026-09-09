@@ -4,7 +4,7 @@ use super::super::phase::TurnPhase;
 use super::error::MovementError;
 use super::path::{check_destination_passable, check_path_intermediates_passable, is_valid_travel_destination, plan_unit_move_path};
 use crate::action::load::validate_unloading_to_hostile_land;
-use crate::domain::airspace::can_enter_structure_airspace;
+use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{Catalogs, TerritoryDef};
@@ -14,14 +14,22 @@ use crate::domain::structure::has_bombing_target;
 
 use std::collections::BTreeSet;
 
+fn plan_combat_move(unit_move: &UnitMove<'_>, all_moves: &UnitMoves<'_>, state: &GameState<'_>, catalogs: &Catalogs, board: &BoardTopology) -> Result<(), MovementError> {
+    if unit_move.stack.unit.has_ability(UnitAbilityTag::AntiAircraft) {
+        return Err(MovementError::AntiAircraftCombatMove { unit: unit_move.stack.unit.id });
+    }
+    plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
+    check_path_intermediates_passable(state, unit_move, true)?;
+    check_destination_passable(unit_move)?;
+    if unit_move.stack.spends_fuel() {
+        check_air_combat_landing_reachable(state, catalogs, board, all_moves, unit_move)?;
+    }
+    Ok(())
+}
+
 fn plan_assault_moves(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardTopology, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
-        if unit_move.stack.unit.has_ability(UnitAbilityTag::AntiAircraft) {
-            return Err(MovementError::AntiAircraftCombatMove { unit: unit_move.stack.unit.id });
-        }
-        plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
-        check_path_intermediates_passable(state, unit_move, true)?;
-        check_destination_passable(unit_move)?;
+        plan_combat_move(unit_move, movement, state, catalogs, board)?;
         // TODO: This currently allows airplanes to attack a sea zone with submarines only which is incorrect.
         // TODO: Right now, this does not account for a territory which contains a lone submarine as hostile. Becuase subs have the passive ability they dont make it hostile, but you should still be able to escape them during combat move.
         let amphibious_assault_from_sea = !unit_move.traveled() && validate_unloading_to_hostile_land(state, unit_move.path()).is_ok();
@@ -29,9 +37,6 @@ fn plan_assault_moves(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardT
             && !is_valid_travel_destination(state, unit_move.origin, unit_move.destination(), &unit_move.stack, TurnPhase::CombatMove)
         {
             return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
-        }
-        if unit_move.stack.spends_fuel() {
-            check_air_combat_landing_reachable(state, catalogs, board, movement, unit_move)?;
         }
     }
     Ok(())
@@ -58,16 +63,13 @@ fn plan_strategic_bombing_moves(
     state: &GameState<'_>,
     catalogs: &Catalogs,
     board: &BoardTopology,
-    combat_assault_orders: &UnitMoves<'_>,
     movement: &UnitMoves<'_>,
 ) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
-        plan_unit_move_path(state, board, unit_move, TurnPhase::CombatMove)?;
-        check_path_intermediates_passable(state, unit_move, true)?;
-        check_destination_passable(unit_move)?;
+        plan_combat_move(unit_move, movement, state, catalogs, board)?;
 
         let dest = unit_move.destination();
-        if !can_enter_structure_airspace(unit_move.stack.unit) {
+        if !unit_move.stack.unit.has_ability(UnitAbilityTag::StrategicBomber) {
             return Err(MovementError::IneligibleForStructureAirspace(unit_move.stack.unit.id));
         }
 
@@ -85,10 +87,6 @@ fn plan_strategic_bombing_moves(
         if !has_bombing_target(placement) {
             return Err(MovementError::NotBombingTarget(dest.id));
         }
-
-        if unit_move.stack.spends_fuel() {
-            check_air_combat_landing_reachable(state, catalogs, board, combat_assault_orders, unit_move)?;
-        }
     }
     Ok(())
 }
@@ -100,7 +98,7 @@ pub(super) fn plan_combat_move_orders(
     orders: &CombatMoveOrders<'_>,
 ) -> Result<(), MovementError> {
     plan_assault_moves(state, catalogs, board, &orders.assault)?;
-    plan_strategic_bombing_moves(state, catalogs, board, &orders.assault, &orders.strategic_bombing)?;
+    plan_strategic_bombing_moves(state, catalogs, board, &orders.strategic_bombing)?;
     validate_all_sbrs_contain_at_least_one_bomber(orders)?;
     let mut scratch = state.clone();
     for unit_move in &orders.strategic_bombing.moves {
