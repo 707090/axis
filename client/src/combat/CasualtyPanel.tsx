@@ -106,11 +106,18 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
     const maxAllowed = mustTakeAll
       ? stack.max
       : Math.min(stack.max, currentCount + Math.max(0, remaining))
+    const damaged = stack.abilities.sustain_damage === true
+    const undamagedSustain = stack.abilities.sustain_damage === false
+    const sustainNote = damaged
+      ? ' · damaged'
+      : undamagedSustain
+        ? ' · 2 hits to sink'
+        : ''
 
     return {
       id: stack.key,
       name: unitName(stack.unit),
-      detail: `${powerName(stack.power)} · ${stack.max} available`,
+      detail: `${powerName(stack.power)} · ${stack.shipCount} available${sustainNote}`,
       max: maxAllowed,
       initialCount: currentCount,
     }

@@ -6,7 +6,7 @@ import type {
 } from '../api/types'
 import { submergeSelection } from '../engine'
 import {
-  buildCasualtyStacks,
+  buildShipCountStacks,
   flattenEligibleStacks,
   type EligibleCasualtyStack,
 } from './casualties'
@@ -49,5 +49,5 @@ export function buildSubmergeStacks(
   eligible: EligibleCasualtyStack[],
   counts: Record<string, number>,
 ): LayeredUnitStacks {
-  return buildCasualtyStacks(eligible, counts)
+  return buildShipCountStacks(eligible, counts)
 }

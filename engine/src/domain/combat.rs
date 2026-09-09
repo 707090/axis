@@ -1224,4 +1224,46 @@ mod tests {
         assert_eq!(undamaged.absorb_capacity(), 2);
         assert_eq!(damaged.absorb_capacity(), 1);
     }
+
+    #[test]
+    fn apply_casualty_damages_then_destroys_battleship() {
+        use crate::action::BattleKind;
+        use crate::domain::board_layer::BoardLayer;
+        use crate::domain::catalog::TerritoryId;
+        use crate::domain::stack::LayeredUnitStacks;
+        use crate::domain::state::GameState;
+
+        let loaded = sustain_sea_loaded();
+        let catalogs = &loaded.catalogs;
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
+        let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
+        let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
+
+        state.add_stack(sea, UnitStack::new(red, battleship, 1)).unwrap();
+        state.add_stack(sea, UnitStack::new(blue, battleship, 1)).unwrap();
+        let mut battle = ActiveBattle::new(sea, BattleKind::Regular, blue);
+        battle.attacker_hits = hits_any(1);
+        state.active_battle = Some(battle);
+
+        let damage = LayeredUnitStacks::from_layer(BoardLayer::Default, UnitStacks::single(UnitStack::new(blue, battleship, 1)));
+        let stacks = state.active_battle_stacks_owned().unwrap();
+        crate::action::combat::casualties::apply_defender(&mut state, &stacks, &damage).unwrap();
+
+        let after_damage: Vec<_> = state.stacks_in(sea.id).iter().filter(|s| s.power.id == blue.id).cloned().collect();
+        assert_eq!(after_damage.len(), 1);
+        assert_eq!(after_damage[0].abilities.sustain_damage, Some(true));
+        assert_eq!(after_damage[0].count, 1);
+
+        state.active_battle.as_mut().unwrap().attacker_hits = hits_any(1);
+        let destroy = LayeredUnitStacks::from_layer(
+            BoardLayer::Default,
+            UnitStacks::single(UnitStack::new(blue, battleship, 1).with_sustain_damage(true)),
+        );
+        let stacks = state.active_battle_stacks_owned().unwrap();
+        crate::action::combat::casualties::apply_defender(&mut state, &stacks, &destroy).unwrap();
+
+        assert!(!state.stacks_in(sea.id).iter().any(|s| s.power.id == blue.id));
+    }
 }

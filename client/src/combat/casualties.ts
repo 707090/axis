@@ -1,4 +1,5 @@
 import type {
+  AbilityState,
   AttackOrder,
   BoardLayer,
   CombatHits,
@@ -22,7 +23,14 @@ export type EligibleCasualtyStack = {
   layer: BoardLayer
   power: PowerId
   unit: UnitStack['unit']
+  /** Ships of this identity on the board. */
+  shipCount: number
+  /**
+   * Stepper maximum: ship count for submerge; hit-absorb slots for casualties
+   * (undamaged SustainDamage ships contribute 2 slots each).
+   */
   max: number
+  abilities: AbilityState
 }
 
 export function combatHitsTotal(hits: CombatHits): number {
@@ -77,6 +85,26 @@ export function casualtyPhaseLabel(phase: TurnPhase): string {
   }
 }
 
+function sustainKey(abilities: AbilityState): string {
+  if (abilities.sustain_damage === true) return 'damaged'
+  if (abilities.sustain_damage === false) return 'undamaged'
+  return 'none'
+}
+
+export function cloneAbilities(abilities: AbilityState | undefined): AbilityState {
+  if (!abilities) return {}
+  const out: AbilityState = {}
+  if (abilities.cargo !== undefined) out.cargo = abilities.cargo
+  if (abilities.fuel !== undefined) out.fuel = abilities.fuel
+  if (abilities.sustain_damage !== undefined) out.sustain_damage = abilities.sustain_damage
+  return out
+}
+
+/** Hit slots one ship contributes when assigning casualties. */
+export function hitSlotsPerShip(abilities: AbilityState): number {
+  return abilities.sustain_damage === false ? 2 : 1
+}
+
 /** Flatten layered stacks into stepper rows (shared by casualties and submerge). */
 export function flattenEligibleStacks(
   eligible: LayeredUnitStacks,
@@ -87,9 +115,11 @@ export function flattenEligibleStacks(
   >) {
     if (!stacks) continue
     for (const stack of stacks) {
-      const key = `${layer}:${stack.power}:${stack.unit}`
+      const abilities = cloneAbilities(stack.abilities)
+      const key = `${layer}:${stack.power}:${stack.unit}:${sustainKey(abilities)}`
       const existing = totals.get(key)
       if (existing) {
+        existing.shipCount += stack.count
         existing.max += stack.count
       } else {
         totals.set(key, {
@@ -97,7 +127,9 @@ export function flattenEligibleStacks(
           layer,
           power: stack.power,
           unit: stack.unit,
+          shipCount: stack.count,
           max: stack.count,
+          abilities,
         })
       }
     }
@@ -108,18 +140,72 @@ export function flattenEligibleStacks(
     if (layerCompare !== 0) return layerCompare
     const nameCompare = unitName(left.unit).localeCompare(unitName(right.unit))
     if (nameCompare !== 0) return nameCompare
-    return left.power - right.power
+    if (left.power !== right.power) return left.power - right.power
+    return sustainKey(left.abilities).localeCompare(sustainKey(right.abilities))
   })
 }
 
-/** Eligible stacks for the current required casualty selection (engine query). */
+/** Eligible stacks for the current required casualty selection (hit-slot maxima). */
 export function eligibleCasualtyStacks(state: GameState): EligibleCasualtyStack[] {
   const selection = casualtySelection(state)
   if (!selection.required) return []
-  return flattenEligibleStacks(selection.eligible)
+  return flattenEligibleStacks(selection.eligible).map((stack) => {
+    const perShip = hitSlotsPerShip(stack.abilities)
+    return { ...stack, max: stack.shipCount * perShip }
+  })
 }
 
+/**
+ * Convert casualty stepper counts into wire stacks.
+ *
+ * Undamaged SustainDamage rows use hit slots (`max = 2 × ships`). Assigned hits are
+ * encoded destroy-first: as many 2-hit sinks as possible, then 1-hit damage.
+ */
 export function buildCasualtyStacks(
+  eligible: EligibleCasualtyStack[],
+  counts: Record<string, number>,
+): LayeredUnitStacks {
+  const out: LayeredUnitStacks = {}
+  for (const stack of eligible) {
+    const assigned = counts[stack.key] ?? 0
+    if (assigned === 0) continue
+    const layerStacks = out[stack.layer] ?? []
+
+    if (stack.abilities.sustain_damage === false) {
+      const destroys = Math.min(stack.shipCount, Math.floor(assigned / 2))
+      const damages = assigned - 2 * destroys
+      if (destroys > 0) {
+        layerStacks.push({
+          power: stack.power,
+          unit: stack.unit,
+          count: destroys,
+          abilities: { ...cloneAbilities(stack.abilities), sustain_damage: true },
+        })
+      }
+      if (damages > 0) {
+        layerStacks.push({
+          power: stack.power,
+          unit: stack.unit,
+          count: damages,
+          abilities: { ...cloneAbilities(stack.abilities), sustain_damage: false },
+        })
+      }
+    } else {
+      layerStacks.push({
+        power: stack.power,
+        unit: stack.unit,
+        count: assigned,
+        abilities: cloneAbilities(stack.abilities),
+      })
+    }
+
+    out[stack.layer] = layerStacks
+  }
+  return out
+}
+
+/** Submerge / other ship-count steppers: pass abilities through unchanged. */
+export function buildShipCountStacks(
   eligible: EligibleCasualtyStack[],
   counts: Record<string, number>,
 ): LayeredUnitStacks {
@@ -132,7 +218,7 @@ export function buildCasualtyStacks(
       power: stack.power,
       unit: stack.unit,
       count,
-      abilities: {},
+      abilities: cloneAbilities(stack.abilities),
     })
     out[stack.layer] = layerStacks
   }
