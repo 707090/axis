@@ -14,7 +14,13 @@ use crate::domain::structure::has_bombing_target;
 
 use std::collections::BTreeSet;
 
-fn plan_combat_move(unit_move: &UnitMove<'_>, all_moves: &UnitMoves<'_>, state: &GameState<'_>, catalogs: &Catalogs, board: &BoardTopology) -> Result<(), MovementError> {
+fn plan_combat_move(
+    unit_move: &UnitMove<'_>,
+    all_moves: &UnitMoves<'_>,
+    state: &GameState<'_>,
+    catalogs: &Catalogs,
+    board: &BoardTopology,
+) -> Result<(), MovementError> {
     if unit_move.stack.unit.has_ability(UnitAbilityTag::AntiAircraft) {
         return Err(MovementError::AntiAircraftCombatMove { unit: unit_move.stack.unit.id });
     }
@@ -59,12 +65,7 @@ fn validate_all_sbrs_contain_at_least_one_bomber(orders: &CombatMoveOrders<'_>) 
     Ok(())
 }
 
-fn plan_strategic_bombing_moves(
-    state: &GameState<'_>,
-    catalogs: &Catalogs,
-    board: &BoardTopology,
-    movement: &UnitMoves<'_>,
-) -> Result<(), MovementError> {
+fn plan_strategic_bombing_moves(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardTopology, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         plan_combat_move(unit_move, movement, state, catalogs, board)?;
 
