@@ -5,6 +5,10 @@ pub enum TurnPhase {
     Purchase,
     CombatMove,
     CombatSelectBattle,
+    /// Defender assigns land casualties from attacker shore-bombardment opening fire (before AAA
+    /// and before round 1 combat) — only for a Regular land battle that was the target of a
+    /// combat-unload edge this turn, and only once (round 1). See `domain::combat::bombard_can_fire`.
+    CombatBombardCasualties,
     /// Attacker assigns air casualties from defending AAA opening fire (before round 1 combat).
     CombatAaaCasualties,
     CombatAttackerSubmerge,

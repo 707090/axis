@@ -3,6 +3,7 @@ required:
   - control_at_turn_start
   - combat_unloads
   - combat_attack_sources
+  - sea_zones_with_battle
 properties:
   control_at_turn_start:
     type: object
@@ -16,13 +17,19 @@ properties:
     type: array
     items:
       type: array
-      minItems: 2
-      maxItems: 2
+      minItems: 3
+      maxItems: 3
       items:
+        # All three slots are uint16 on the wire; the third is a unit count, not a territory
+        # id — reusing TerritoryId.yaml here is only for its uint16 representation (see
+        # `engine/build/openapi_uint16_patch.rs`, which maps this alias to `u16` but does not
+        # yet handle a bare `type: integer, format: uint16` in an inline array schema).
         $ref: './TerritoryId.yaml'
     description: >
-      Sea zone → hostile land pairs unloaded during combat move
-      (amphibious assault classification). Each item is `[sea, land]`.
+      Sea zone → hostile land unload events during combat move, with unit
+      count. Each item is `[sea, land, count]`. Used for amphibious assault
+      classification (edge presence) and shore-bombardment ship caps (edge
+      count, summed across entries sharing the same sea/land pair).
   combat_attack_sources:
     type: object
     additionalProperties:
@@ -36,6 +43,17 @@ properties:
     description: >
       Battle territory id (string key) → territories attackers entered from
       during combat move (retreat validation).
+  sea_zones_with_battle:
+    type: array
+    items:
+      $ref: './TerritoryId.yaml'
+    description: >
+      Sea zones that were contested (hosted a naval battle) when combat move
+      ended this turn. Snapshotted before any battle resolves, since a sea
+      zone's live contested state changes once its battle is fought. A sea
+      zone that unloaded into land but is absent here had an uncontested
+      landing, so its ships remain eligible for shore bombardment; a sea zone
+      present here forfeits bombard for all its ships regardless of outcome.
 description: >
   Per-turn derived history used by rules that depend on combat-move paths and
   start-of-turn control (amphibious battles, retreats, mobilization, canals).

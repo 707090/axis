@@ -3,6 +3,7 @@ enum:
   - Purchase
   - CombatMove
   - CombatSelectBattle
+  - CombatBombardCasualties
   - CombatAaaCasualties
   - CombatAttackerSubmerge
   - CombatDefenderSubmerge

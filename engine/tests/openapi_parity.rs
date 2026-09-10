@@ -12,7 +12,7 @@ use axis_engine::domain::purchases::Purchases;
 use axis_engine::domain::stack::UnitStacks;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::turn_history::TurnHistory;
-use axis_engine::test_support::{combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty};
+use axis_engine::test_support::{combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty, select_bombard_casualty};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[test]
@@ -28,6 +28,7 @@ fn combat_and_decision_actions_resolve() {
     let loaded = LoadedRuleset::example_tiny();
     let cases = [
         resolve_combat(TerritoryId::new(0)),
+        select_bombard_casualty(0u16, 1u16, 2),
         select_aaa_casualty(0u16, 1u16, 2),
         press(),
         retreat(TerritoryId::new(1)),
@@ -117,7 +118,7 @@ fn turn_history_wire_round_trips() {
     let mut sources = BTreeMap::new();
     sources.insert(west.id, BTreeSet::from([east.id, sea.id]));
 
-    let history = TurnHistory::from_parts(control, vec![(sea.id, west.id)], sources);
+    let history = TurnHistory::from_parts(control, vec![(sea.id, west.id, 2)], sources, BTreeSet::new());
     let wire = game_state_to_openapi(catalogs, &{
         let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
         state.turn_history = history.clone();
@@ -126,7 +127,7 @@ fn turn_history_wire_round_trips() {
     .unwrap()
     .turn_history;
 
-    assert_eq!(wire.combat_unloads, vec![vec![sea.id.get(), west.id.get()]]);
+    assert_eq!(wire.combat_unloads, vec![vec![sea.id.get(), west.id.get(), 2]]);
     assert_eq!(
         wire.combat_attack_sources.additional_properties.get(&west.id.get().to_string()),
         Some(&vec![east.id.get(), sea.id.get()])
@@ -147,6 +148,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: BTreeMap::new(),
         },
+        sea_zones_with_battle: Vec::new(),
     };
     let err = turn_history_from_openapi(&loaded.catalogs, &wire).unwrap_err();
     assert!(matches!(

@@ -1,4 +1,5 @@
 pub mod battle_order;
+pub mod bombard;
 pub mod casualties;
 pub mod decision;
 mod error;
