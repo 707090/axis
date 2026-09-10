@@ -443,7 +443,7 @@ impl<'a> GameState<'a> {
 
     fn attempt_bombard_casualties(&mut self, board: &BoardTopology, casualties: &LayeredUnitStacks<'a>) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        combat::casualties::apply_defender(self, &battle_stacks, casualties)?;
+        combat::casualties::stage_casualties(self, &battle_stacks, casualties, BattleSide::Defender)?;
         self.roll_aaa_or_begin_round(board)
     }
 
@@ -598,6 +598,10 @@ impl<'a> GameState<'a> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power();
         combat::casualties::roll_and_store_hits(self, &battle_stacks, !with_active_first_strike(&battle_stacks, attacker))?;
+        // Casualties staged before this roll (e.g. shore bombardment's opening fire) fought as live
+        // defenders in the roll above via the live-board read in `battle_stacks`; now that round is
+        // resolved, actually remove them — before the defender is asked to pick further casualties.
+        combat::casualties::resolve_staged_casualties(self)?;
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderCasualties)
@@ -607,6 +611,10 @@ impl<'a> GameState<'a> {
     }
 
     fn end_battle(&mut self, board: &BoardTopology, retreat_to: Option<TerritoryDef<'a>>) -> Result<TurnPhase, NextPhaseError> {
+        // Safety net: a battle can end before `execute_general_combat` ever resolves staged
+        // casualties (e.g. the attacker is wiped out by AAA before round 1), so drain them here too.
+        combat::casualties::resolve_staged_casualties(self)?;
+
         if let Some(destination) = retreat_to {
             combat::decision::retreat_attackers(self, destination)?;
         }

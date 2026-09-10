@@ -6,6 +6,7 @@ required:
   - attacker_hits
   - defender_hits
   - defender_actor
+  - staged_casualties
 properties:
   territory:
     $ref: './TerritoryId.yaml'
@@ -24,3 +25,9 @@ properties:
       for this battle. Strategic bombing: territory owner. Other battles (v1):
       lowest PowerId among defending powers present.
     $ref: './PowerId.yaml'
+  staged_casualties:
+    description: >
+      Casualties chosen but not yet removed from the board (e.g. shore
+      bombardment's opening-fire casualties, which still fight round 1 before
+      being eliminated). Empty outside that window.
+    $ref: './LayeredUnitStacks.yaml'

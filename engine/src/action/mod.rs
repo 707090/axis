@@ -13,7 +13,7 @@ use crate::domain::catalog::TerritoryDef;
 use crate::domain::stack::UnitMoves;
 
 pub use combat::{AttackOrder, CombatError, check_battle_order, legal_retreat_destinations, resolvable_battles};
-pub use combat_move::CombatMoveOrders;
+pub use combat_move::{BombardCommitment, CombatMoveOrders};
 pub use error::NextPhaseError;
 pub use load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 pub use mobilization::{MobilizationAction, MobilizationError, MobilizationPlacements};
