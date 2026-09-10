@@ -48,6 +48,14 @@ impl<'a> From<PowerDef<'a>> for UnitPredicate {
     }
 }
 
+impl<'a> From<PowerId> for UnitPredicate {
+    fn from(power: PowerId) -> Self {
+        UnitPredicate {
+            kind: UnitPredicateKind::FromPower(power),
+        }
+    }
+}
+
 impl From<AllianceId> for UnitPredicate {
     fn from(alliance: AllianceId) -> Self {
         UnitPredicate {
@@ -87,6 +95,12 @@ impl<'a> UnitPred for PowerDef<'a> {
 impl UnitPred for AllianceId {
     fn matches(&self, stack: &UnitStack<'_>) -> bool {
         stack.power.alliance == *self
+    }
+}
+
+impl UnitPred for PowerId {
+    fn matches(&self, stack: &UnitStack<'_>) -> bool {
+        stack.power.id == *self
     }
 }
 
@@ -402,6 +416,8 @@ macro_rules! impl_unit_pred_bitops_lt {
 
 impl_unit_pred_bitops!(UnitPredicate);
 impl_unit_pred_bitops!(AllianceId);
+impl_unit_pred_bitops!(PowerId);
+impl_unit_pred_bitops!(UnitDomain);
 impl_unit_pred_bitops_lt!(PowerDef);
 impl_unit_pred_bitops_lt!(BattleSidePred);
 impl_unit_pred_bitops_lt!(ActiveAbilityPred);
