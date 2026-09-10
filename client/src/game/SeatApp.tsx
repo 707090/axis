@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ApiError, getGame, playAction } from '../api/games'
 import type { GameResponse, PhaseAction, PowerId } from '../api/types'
 import { powerName } from '../board/catalog'
-import { signPhaseAction } from '../auth/seatKeys'
+import { isSeatKeyValid, signPhaseAction } from '../auth/seatKeys'
 import { PlayerGameView } from './PlayerGameView'
 import './SeatApp.css'
 
@@ -21,24 +21,28 @@ export function SeatApp({ gameId, power, privateKey }: SeatAppProps) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const keyValid = isSeatKeyValid(privateKey)
+
   const refresh = useCallback(async () => {
     setGame(await getGame(gameId))
   }, [gameId])
 
   useEffect(() => {
+    if (!keyValid) return
     void refresh().catch((err: unknown) => {
       setError(err instanceof Error ? err.message : String(err))
     })
-  }, [refresh])
+  }, [refresh, keyValid])
 
   // Poll so a player sees opponents' moves without reloading.
   useEffect(() => {
+    if (!keyValid) return
     const timer = window.setInterval(() => {
       if (busy) return
       void refresh().catch(() => {})
     }, POLL_MS)
     return () => window.clearInterval(timer)
-  }, [refresh, busy])
+  }, [refresh, busy, keyValid])
 
   async function onAction(action: PhaseAction) {
     if (!game) return
@@ -61,6 +65,15 @@ export function SeatApp({ gameId, power, privateKey }: SeatAppProps) {
     } finally {
       setBusy(false)
     }
+  }
+
+  if (!keyValid) {
+    return (
+      <p className="error seat-app-status" role="alert">
+        This seat link is invalid: its <code>key</code> is not a seat signing key. Ask the
+        game host for a fresh link.
+      </p>
+    )
   }
 
   return (
