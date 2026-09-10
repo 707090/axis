@@ -197,9 +197,10 @@ impl<'a> GameState<'a> {
     pub fn acting_power(&self) -> PowerDef<'a> {
         use crate::action::TurnPhase;
         match self.phase {
-            TurnPhase::CombatDefenderSubmerge | TurnPhase::CombatDefenderFirstStrikeCasualties | TurnPhase::CombatDefenderCasualties => {
-                self.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(self.current_power)
-            }
+            TurnPhase::CombatDefenderSubmerge
+            | TurnPhase::CombatDefenderFirstStrikeCasualties
+            | TurnPhase::CombatDefenderCasualties
+            | TurnPhase::CombatBombardCasualties => self.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(self.current_power),
             _ => self.current_power,
         }
     }
@@ -307,11 +308,18 @@ impl<'a> GameState<'a> {
     }
 
     /// Hostile land unloaded into during an amphibious assault; land combat follows sea combat.
+    ///
+    /// Scoped to sea zones that specifically unloaded into `land` (not any neighboring sea zone
+    /// classified `Amphibious` for an unrelated assault elsewhere) — `land` stays deferred exactly
+    /// as long as at least one of *its own* invading sea zones is still contested.
     fn is_deferred_amphibious_land_battle(&self, land: &TerritoryDef<'a>, board: &BoardTopology) -> bool {
         if land.kind != TerritoryKind::Land {
             return false;
         }
-        board.neighbors(land.id).iter().any(|sea_id| self.territory_def_on_map(*sea_id).is_some_and(|sea| self.is_amphibious_assault_sea_zone(&sea, board)))
+        board
+            .neighbors(land.id)
+            .iter()
+            .any(|sea_id| self.territory_def_on_map(*sea_id).is_some_and(|sea| self.amphibious_unload_between(&sea, land, board) && self.is_contested(sea.id)))
     }
 
     fn territory_def_on_map(&self, id: TerritoryId) -> Option<TerritoryDef<'a>> {
@@ -352,6 +360,7 @@ impl<'a> GameState<'a> {
             PhaseAction::Purchase(action) => self.attempt_purchase(action)?,
             PhaseAction::CombatMove(movement) => self.attempt_combat_move(catalogs, &ruleset.board, movement)?,
             PhaseAction::ResolveCombat { territory, kind } => self.attempt_resolve_combat(&ruleset.board, territory, kind)?,
+            PhaseAction::SelectBombardCasualties(casualties) => self.attempt_bombard_casualties(&ruleset.board, &casualties)?,
             PhaseAction::SelectAaaCasualties(casualties) => self.attempt_aaa_casualties(&ruleset.board, &casualties)?,
             PhaseAction::SelectAttackerSubmerge(selection) => self.attempt_submerge(&ruleset.board, &selection, BattleSide::Attacker)?,
             PhaseAction::SelectDefenderSubmerge(selection) => self.attempt_submerge(&ruleset.board, &selection, BattleSide::Defender)?,
@@ -387,7 +396,13 @@ impl<'a> GameState<'a> {
 
     fn attempt_combat_move(&mut self, catalogs: &'a Catalogs, board: &BoardTopology, orders: CombatMoveOrders<'a>) -> Result<TurnPhase, NextPhaseError> {
         movement::apply_combat_move_orders(self, catalogs, board, &orders)?;
-        if self.pending_battles(board).is_empty() {
+        let pending = self.pending_battles(board);
+        // Snapshot which sea zones are contested before any battle resolves this turn: bombard
+        // eligibility depends on whether a sea zone ever hosted a battle, which can't be recovered
+        // from live board state once that battle has been fought (see `sea_zones_with_battle`).
+        let sea_zones_with_battle = pending.iter().filter(|battle| battle.kind == BattleKind::Amphibious).map(|battle| battle.territory).collect();
+        self.turn_history.set_sea_zones_with_battle(sea_zones_with_battle);
+        if pending.is_empty() {
             self.clear_combat_overlays()?;
             Ok(TurnPhase::NoncombatMove)
         } else {
@@ -408,12 +423,28 @@ impl<'a> GameState<'a> {
         if kind == BattleKind::StrategicBombing {
             return self.begin_sbr_raid(board);
         }
+        if combat::bombard::roll_bombard(self)? {
+            return Ok(TurnPhase::CombatBombardCasualties);
+        }
+        self.roll_aaa_or_begin_round(board)
+    }
+
+    /// Shared tail of battle-opening: AAA opening fire, then round 1 (or an immediate casualty
+    /// phase). Reached both fresh off `attempt_resolve_combat` and after bombard casualties
+    /// resolve, so AAA still gets its chance even when bombard fired first.
+    fn roll_aaa_or_begin_round(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         if combat::casualties::roll_aaa(self, &battle_stacks)? {
             Ok(TurnPhase::CombatAaaCasualties)
         } else {
             self.begin_combat_round(board)
         }
+    }
+
+    fn attempt_bombard_casualties(&mut self, board: &BoardTopology, casualties: &LayeredUnitStacks<'a>) -> Result<TurnPhase, NextPhaseError> {
+        let battle_stacks = self.active_battle_stacks_owned()?;
+        combat::casualties::apply_defender(self, &battle_stacks, casualties)?;
+        self.roll_aaa_or_begin_round(board)
     }
 
     fn begin_sbr_raid(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {

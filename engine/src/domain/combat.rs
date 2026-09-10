@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
-use super::catalog::{PowerDef, TerritoryDef, UnitDef, UnitId};
+use super::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use super::stack::{UnitPred, UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
 use crate::action::CombatError;
-use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
+use crate::domain::api::openapi_gen::{HitConstraint, TerritoryKind, UnitAbilityTag, UnitDomain};
 
 use crate::random::roll_hits;
 
@@ -128,6 +128,73 @@ pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDef
             add_unit_hits(&mut hits, stack.unit.id, roll_hits(seed, dice, 1));
             remaining_dice_cap -= dice;
         }
+    }
+    hits
+}
+
+/// True when a Regular land battle is the target of an amphibious unload and bombard has not
+/// yet been resolved this battle (round 1 only — bombard is a one-shot opening step, before AAA).
+///
+/// Per-ship/per-sea-zone eligibility, including the "no sea battle in the origin zone" rule, is
+/// resolved separately by [`bombard_eligible_ships`].
+pub fn bombard_can_fire(state: &crate::domain::state::GameState<'_>, battle: &ActiveBattle<'_>) -> bool {
+    battle.round == 1
+        && battle.kind == crate::action::BattleKind::Regular
+        && battle.territory.kind == TerritoryKind::Land
+        && state.turn_history.combat_unloads().iter().any(|&(_, land, _)| land == battle.territory.id)
+}
+
+/// Attacker ships eligible to bombard `land`: present in a sea zone that unloaded into `land`
+/// this turn, carrying `Bombard`, drawn only from sea zones that saw **no** battle this turn
+/// (any sea zone that hosted a naval battle forfeits bombard for all its ships, win or lose —
+/// see [`crate::domain::turn_history::TurnHistory::sea_zone_had_battle`]).
+///
+/// Capped **per sea zone** at one ship per land unit that sea zone specifically unloaded into
+/// `land` this turn ([`crate::domain::turn_history::TurnHistory::combat_unload_count`]) — not by
+/// `land`'s total beached units, which would let one sea zone's ships bombard using another sea
+/// zone's unload count when multiple zones feed the same land territory. Truncates in
+/// deterministic unit-id order within each sea zone when that zone's own ships exceed its cap.
+pub fn bombard_eligible_ships<'a>(state: &crate::domain::state::GameState<'a>, land: TerritoryId) -> Vec<(UnitStack<'a>, u16)> {
+    let attacker = state.current_power();
+
+    let mut seas: Vec<TerritoryId> = state.turn_history.combat_unloads().iter().filter(|&&(_, l, _)| l == land).map(|&(sea, _, _)| sea).collect();
+    seas.sort();
+    seas.dedup();
+
+    let mut out: Vec<(UnitStack<'a>, u16)> = Vec::new();
+    for sea in seas {
+        if state.turn_history.sea_zone_had_battle(sea) {
+            continue;
+        }
+        let mut ships: Vec<(UnitStack<'a>, u16)> = state
+            .stacks_in(sea)
+            .filter_units(BattleSide::attacking(attacker))
+            .filter_map(|stack| stack.unit.bombard_attack().map(|attack_value| (stack.clone(), attack_value)))
+            .collect();
+        ships.sort_by_key(|(stack, _)| stack.unit.id);
+
+        let mut remaining = state.turn_history.combat_unload_count(sea, land);
+        for (stack, attack_value) in ships {
+            if remaining == 0 {
+                break;
+            }
+            let take = stack.count.min(remaining);
+            remaining -= take;
+            out.push((UnitStack { count: take, ..stack }, attack_value));
+        }
+    }
+    out
+}
+
+/// Shore bombardment opening fire: each eligible ship rolls one die at its own `Bombard.attack`.
+///
+/// Hits are recorded per firer unit id as attacker fire against the defender — unlike AAA (fired
+/// by the defender), bombard is fired by the attacker's ships, so callers store the result on
+/// [`ActiveBattle::attacker_hits`] and casualty selection reuses the ordinary defender-casualty path.
+pub fn roll_bombard(ships: &[(UnitStack<'_>, u16)], seed: &mut u64) -> CombatHits {
+    let mut hits = CombatHits::default();
+    for (stack, attack_value) in ships {
+        add_unit_hits(&mut hits, stack.unit.id, roll_hits(seed, stack.count, *attack_value));
     }
     hits
 }
@@ -280,6 +347,7 @@ pub fn required_casualty_selection(state: &crate::domain::state::GameState<'_>) 
 
     let battle = state.active_battle.as_ref()?;
     let (side, hits) = match state.phase {
+        TurnPhase::CombatBombardCasualties => (BattleSide::Defender, &battle.attacker_hits),
         TurnPhase::CombatAaaCasualties => (BattleSide::Attacker, &battle.defender_hits),
         TurnPhase::CombatDefenderFirstStrikeCasualties => (BattleSide::Defender, &battle.attacker_hits),
         TurnPhase::CombatAttackerFirstStrikeCasualties => (BattleSide::Attacker, &battle.defender_hits),

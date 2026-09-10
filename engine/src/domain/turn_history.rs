@@ -8,10 +8,21 @@ use crate::domain::stack::{MoveAction, UnitMove};
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TurnHistory<'a> {
     control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
-    /// Sea zone → hostile land unloaded during combat move (amphibious assault classification).
-    combat_unloads: Vec<(TerritoryId, TerritoryId)>,
+    /// Sea zone → hostile land unload events during combat move, with unit count: amphibious
+    /// assault classification (edge presence) and shore-bombardment ship caps (edge count).
+    /// Multiple entries for the same (sea, land) pair accumulate rather than merge — sum matching
+    /// entries to get the total unloaded from a given sea zone into a given land this turn.
+    combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
     /// Battle territory → territories attackers entered from during combat move.
     combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
+    /// Sea zones that were contested (had a naval battle to fight) when combat move ended.
+    ///
+    /// Snapshotted once, before any battle resolves this turn — see
+    /// [`GameState::attempt_combat_move`](crate::domain::state::GameState). A sea zone that
+    /// unloaded into a land territory but is *not* in this set had a peaceful (uncontested)
+    /// landing, so its ships remain eligible to bombard; one that is in this set forfeits
+    /// bombard for all its ships regardless of the sea battle's outcome or survivors.
+    sea_zones_with_battle: BTreeSet<TerritoryId>,
 }
 
 impl<'a> TurnHistory<'a> {
@@ -20,18 +31,21 @@ impl<'a> TurnHistory<'a> {
             control_at_turn_start: control.clone(),
             combat_unloads: Vec::new(),
             combat_attack_sources: BTreeMap::new(),
+            sea_zones_with_battle: BTreeSet::new(),
         }
     }
 
     pub fn from_parts(
         control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
-        combat_unloads: Vec<(TerritoryId, TerritoryId)>,
+        combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
         combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
+        sea_zones_with_battle: BTreeSet<TerritoryId>,
     ) -> Self {
         Self {
             control_at_turn_start,
             combat_unloads,
             combat_attack_sources,
+            sea_zones_with_battle,
         }
     }
 
@@ -39,12 +53,34 @@ impl<'a> TurnHistory<'a> {
         &self.control_at_turn_start
     }
 
-    pub fn combat_unloads(&self) -> &[(TerritoryId, TerritoryId)] {
+    pub fn combat_unloads(&self) -> &[(TerritoryId, TerritoryId, u16)] {
         &self.combat_unloads
+    }
+
+    /// Total units unloaded from `sea` into `land` this turn (0 if no such edge exists).
+    ///
+    /// Sums every recorded unload event for this exact pair — used to cap shore-bombardment
+    /// ships per sea zone, not by the land territory's total beached units (which would blur
+    /// together unloads from multiple sea zones targeting the same land).
+    pub fn combat_unload_count(&self, sea: TerritoryId, land: TerritoryId) -> u16 {
+        self.combat_unloads.iter().filter(|&&(s, l, _)| s == sea && l == land).map(|&(_, _, count)| count).sum()
     }
 
     pub fn combat_attack_sources(&self) -> &BTreeMap<TerritoryId, BTreeSet<TerritoryId>> {
         &self.combat_attack_sources
+    }
+
+    pub fn sea_zones_with_battle(&self) -> &BTreeSet<TerritoryId> {
+        &self.sea_zones_with_battle
+    }
+
+    /// Whether `sea` was contested (hosted a naval battle) when combat move ended this turn.
+    pub fn sea_zone_had_battle(&self, sea: TerritoryId) -> bool {
+        self.sea_zones_with_battle.contains(&sea)
+    }
+
+    pub(crate) fn set_sea_zones_with_battle(&mut self, zones: BTreeSet<TerritoryId>) {
+        self.sea_zones_with_battle = zones;
     }
 
     pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'a>) {
@@ -60,7 +96,7 @@ impl<'a> TurnHistory<'a> {
                     current = *dest;
                 }
                 MoveAction::Unload(land) => {
-                    self.record_combat_unload(current.id, land.id);
+                    self.record_combat_unload(current.id, land.id, unit_move.stack.count);
                     self.record_attack_source(land.id, current.id);
                 }
                 MoveAction::Load { .. } => {}
@@ -68,8 +104,8 @@ impl<'a> TurnHistory<'a> {
         }
     }
 
-    fn record_combat_unload(&mut self, sea: TerritoryId, land: TerritoryId) {
-        self.combat_unloads.push((sea, land));
+    fn record_combat_unload(&mut self, sea: TerritoryId, land: TerritoryId, count: u16) {
+        self.combat_unloads.push((sea, land, count));
     }
 
     pub fn record_attack_source(&mut self, battle_territory: TerritoryId, from_territory: TerritoryId) {
@@ -93,7 +129,7 @@ impl<'a> TurnHistory<'a> {
     }
 
     pub fn combat_unloaded_between(&self, sea: TerritoryId, land: TerritoryId) -> bool {
-        self.combat_unloads.iter().any(|&(s, l)| s == sea && l == land)
+        self.combat_unloads.iter().any(|&(s, l, _)| s == sea && l == land)
     }
 
     pub fn valid_retreat_destination(&self, battle_territory: TerritoryId, destination: TerritoryId) -> bool {

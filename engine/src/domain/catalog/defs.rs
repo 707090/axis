@@ -129,6 +129,14 @@ impl<'a> UnitDef<'a> {
             _ => None,
         })
     }
+
+    /// The `Bombard.attack` value, if this unit carries a shore-bombardment ability.
+    pub fn bombard_attack(self) -> Option<u16> {
+        self.abilities.iter().find_map(|entry| match entry.base() {
+            UnitAbilityBase::UnitAbilityBombard(bombard) => Some(bombard.attack),
+            _ => None,
+        })
+    }
 }
 
 impl<'a> Borrow<UnitId> for UnitDef<'a> {
