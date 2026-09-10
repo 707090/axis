@@ -30,7 +30,12 @@ export function SeatApp({ gameId, power, privateKey }: SeatAppProps) {
   useEffect(() => {
     if (!keyValid) return
     void refresh().catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : String(err))
+      const detail = err instanceof Error ? err.message : String(err)
+      setError(
+        err instanceof ApiError && err.status !== 500
+          ? `No game found for this link (${detail}). Ask the game host for a fresh link.`
+          : detail,
+      )
     })
   }, [refresh, keyValid])
 
@@ -94,7 +99,7 @@ export function SeatApp({ gameId, power, privateKey }: SeatAppProps) {
           busy={busy}
           onAction={onAction}
         />
-      ) : (
+      ) : error ? null : (
         <p className="muted seat-app-status">Loading game…</p>
       )}
     </div>
