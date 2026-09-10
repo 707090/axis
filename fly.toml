@@ -1,18 +1,17 @@
-# fly.toml app configuration file generated for Axis
+# fly.toml app configuration file generated for axis-kf-ptq on 2026-09-10T01:21:09Z
 #
 # See https://fly.io/docs/reference/configuration/ for information about how to use this file.
 #
-# Replace `app` with a unique name on first `fly launch` / `fly apps create` if needed.
 
-app = 'axis'
+app = 'axis-kf-ptq'
 primary_region = 'iad'
 
 [build]
 
 [env]
-  PORT = '8080'
   AXIS_RULESET = '/app/config/aa_1942.json'
   AXIS_STATIC_DIR = '/app/static'
+  PORT = '8080'
 
 [http_service]
   internal_port = 8080
