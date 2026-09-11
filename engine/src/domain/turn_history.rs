@@ -15,14 +15,6 @@ pub struct TurnHistory<'a> {
     combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
     /// Battle territory → territories attackers entered from during combat move.
     combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
-    /// Sea zones that were contested (had a naval battle to fight) when combat move ended.
-    ///
-    /// Snapshotted once, before any battle resolves this turn — see
-    /// [`GameState::attempt_combat_move`](crate::domain::state::GameState). A sea zone that
-    /// unloaded into a land territory but is *not* in this set had a peaceful (uncontested)
-    /// landing, so its ships remain eligible to bombard; one that is in this set forfeits
-    /// bombard for all its ships regardless of the sea battle's outcome or survivors.
-    sea_zones_with_battle: BTreeSet<TerritoryId>,
     /// Shore-bombardment commitments declared during Combat Move: `(sea, land, unit, count)`.
     /// Validated and recorded by
     /// [`commit_bombard_commitments`](crate::action::movement::commit_bombard_commitments) —
@@ -38,7 +30,6 @@ impl<'a> TurnHistory<'a> {
             control_at_turn_start: control.clone(),
             combat_unloads: Vec::new(),
             combat_attack_sources: BTreeMap::new(),
-            sea_zones_with_battle: BTreeSet::new(),
             bombard_commitments: Vec::new(),
         }
     }
@@ -47,14 +38,12 @@ impl<'a> TurnHistory<'a> {
         control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
         combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
         combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
-        sea_zones_with_battle: BTreeSet<TerritoryId>,
         bombard_commitments: Vec<(TerritoryId, TerritoryId, super::catalog::UnitId, u16)>,
     ) -> Self {
         Self {
             control_at_turn_start,
             combat_unloads,
             combat_attack_sources,
-            sea_zones_with_battle,
             bombard_commitments,
         }
     }
@@ -99,19 +88,6 @@ impl<'a> TurnHistory<'a> {
 
     pub fn combat_attack_sources(&self) -> &BTreeMap<TerritoryId, BTreeSet<TerritoryId>> {
         &self.combat_attack_sources
-    }
-
-    pub fn sea_zones_with_battle(&self) -> &BTreeSet<TerritoryId> {
-        &self.sea_zones_with_battle
-    }
-
-    /// Whether `sea` was contested (hosted a naval battle) when combat move ended this turn.
-    pub fn sea_zone_had_battle(&self, sea: TerritoryId) -> bool {
-        self.sea_zones_with_battle.contains(&sea)
-    }
-
-    pub(crate) fn set_sea_zones_with_battle(&mut self, zones: BTreeSet<TerritoryId>) {
-        self.sea_zones_with_battle = zones;
     }
 
     pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'a>) {

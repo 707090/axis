@@ -32,7 +32,7 @@ pub fn validate(state: &GameState<'_>, board: &BoardTopology, territory: Territo
 /// set uniformly whether this step needed a preceding sea battle or not.
 pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, territory: TerritoryDef<'a>, kind: BattleKind) -> Result<(), CombatError> {
     validate(state, board, territory, kind)?;
-    let amphibious_target = (territory.kind == TerritoryKind::Land && state.was_amphibious_assault_target(&territory, board)).then_some(territory.id);
+    let amphibious_target = (territory.kind == TerritoryKind::Land && state.was_amphibious_assault_target(&territory, board)).then_some(territory);
     let (open_territory, open_kind) = if territory.kind == TerritoryKind::Land {
         match state.next_contested_invading_sea(&territory, board) {
             Some(sea) => (sea, BattleKind::Amphibious),

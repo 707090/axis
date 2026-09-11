@@ -124,7 +124,7 @@ fn active_battle_to_openapi(catalogs: &Catalogs, battle: &ActiveBattle<'_>) -> o
         defender_hits: combat_hits_to_openapi(&battle.defender_hits),
         defender_actor: battle.defender_actor.id.get(),
         staged_casualties: layered_unit_stacks_to_openapi(catalogs, &battle.staged_casualties),
-        amphibious_target: battle.amphibious_target.map(|id| id.get()),
+        amphibious_target: battle.amphibious_target.map(|territory| territory.id.get()),
     }
 }
 
@@ -143,7 +143,6 @@ fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistor
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: combat_attack_sources,
         },
-        sea_zones_with_battle: history.sea_zones_with_battle().iter().map(|id| id.get()).collect(),
         bombard_commitments: history.bombard_commitments().iter().map(|&(sea, land, unit, count)| vec![sea.get(), land.get(), unit.get(), count]).collect(),
     }
 }
@@ -187,13 +186,6 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
         combat_attack_sources.insert(battle, set);
     }
 
-    let mut sea_zones_with_battle = BTreeSet::new();
-    for &id in &wire.sea_zones_with_battle {
-        let territory_id = TerritoryId::new(id);
-        TerritoryDef::from_wire(&catalogs, &(territory_id)).map_err(ConvertError::from_validate)?;
-        sea_zones_with_battle.insert(territory_id);
-    }
-
     let mut bombard_commitments = Vec::with_capacity(wire.bombard_commitments.len());
     for entry in &wire.bombard_commitments {
         if entry.len() != 4 {
@@ -216,7 +208,6 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
         control_at_turn_start,
         combat_unloads,
         combat_attack_sources,
-        sea_zones_with_battle,
         bombard_commitments,
     ))
 }
@@ -317,7 +308,7 @@ fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::
         defender_hits: combat_hits_from_openapi(&battle.defender_hits)?,
         defender_actor,
         staged_casualties: layered_unit_stacks_from_openapi(catalogs, &battle.staged_casualties)?,
-        amphibious_target: battle.amphibious_target.map(TerritoryId::new),
+        amphibious_target: battle.amphibious_target.map(|id| TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(id))).map_err(ConvertError::from_validate)).transpose()?,
     })
 }
 

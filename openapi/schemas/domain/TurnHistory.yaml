@@ -44,17 +44,6 @@ properties:
     description: >
       Battle territory id (string key) → territories attackers entered from
       during combat move (retreat validation).
-  sea_zones_with_battle:
-    type: array
-    items:
-      $ref: './TerritoryId.yaml'
-    description: >
-      Sea zones that were contested (hosted a naval battle) when combat move
-      ended this turn. Snapshotted before any battle resolves, since a sea
-      zone's live contested state changes once its battle is fought. A sea
-      zone that unloaded into land but is absent here had an uncontested
-      landing, so its ships remain eligible for shore bombardment; a sea zone
-      present here forfeits bombard for all its ships regardless of outcome.
   bombard_commitments:
     type: array
     items:
