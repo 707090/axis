@@ -295,7 +295,7 @@ impl<'a> GameState<'a> {
                 if !seen_land_or_sea.insert(territory.id) {
                     continue;
                 }
-                if territory.kind == TerritoryKind::Sea && self.is_invading_sea_zone(&territory, board) {
+                if territory.kind == TerritoryKind::Sea && self.is_amphibious_assault_sea_zone(&territory) && self.is_contested(territory.id) {
                     continue;
                 }
                 if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(&territory, board) {
@@ -313,27 +313,8 @@ impl<'a> GameState<'a> {
     /// Sea zone where the active power has transports that unloaded into hostile adjacent land,
     /// and the zone itself is still contested — subsumed into the invaded land's own pending
     /// battle rather than listed separately (see `pending_battles`).
-    fn is_invading_sea_zone(&self, sea: &TerritoryDef<'a>, board: &BoardTopology) -> bool {
-        if sea.kind != TerritoryKind::Sea || !self.is_contested(sea.id) {
-            return false;
-        }
-        board.neighbors(sea.id).iter().any(|land_id| self.territory_def_on_map(*land_id).is_some_and(|land| self.amphibious_unload_between(sea, &land, board)))
-    }
-
-    /// Every sea zone currently contested and invading some land this turn — used to snapshot
-    /// `TurnHistory::sea_zones_with_battle` at combat-move-commit time, independent of
-    /// `pending_battles`' land-keyed `Amphibious` entries (a land's entry doesn't name which of
-    /// its, possibly several, invading sea zones are actually contested).
-    fn contested_invading_sea_zone_ids(&self, board: &BoardTopology) -> std::collections::BTreeSet<TerritoryId> {
-        let mut ids = std::collections::BTreeSet::new();
-        for layer in [BoardLayer::Default, BoardLayer::Beaches] {
-            for (territory, _) in self.layer(layer).iter() {
-                if territory.kind == TerritoryKind::Sea && self.is_invading_sea_zone(&territory, board) {
-                    ids.insert(territory.id);
-                }
-            }
-        }
-        ids
+    fn is_amphibious_assault_sea_zone(&self, sea: &TerritoryDef<'a>) -> bool {
+        sea.kind == TerritoryKind::Sea && self.turn_history.combat_unloads().iter().any(|(from, _, _)| from == &sea.id)
     }
 
     /// Sea zones the active power unloaded combat units into `land` from this turn — contested or
@@ -380,10 +361,10 @@ impl<'a> GameState<'a> {
 
     // Combat-move unload paths recorded in turn history classify amphibious assaults.
     fn amphibious_unload_between(&self, sea: &TerritoryDef<'a>, land: &TerritoryDef<'a>, board: &BoardTopology) -> bool {
-        if sea.kind != TerritoryKind::Sea || land.kind != TerritoryKind::Land || !board.neighbors(sea.id).contains(&land.id) {
-            return false;
-        }
-        self.turn_history.combat_unloaded_between(sea.id, land.id)
+        sea.kind == TerritoryKind::Sea
+            && land.kind == TerritoryKind::Land
+            && board.neighbors(sea.id).contains(&land.id)
+            && self.turn_history.combat_unloaded_between(sea.id, land.id)
     }
 
     pub(crate) fn is_contested(&self, territory: TerritoryId) -> bool {
@@ -444,10 +425,6 @@ impl<'a> GameState<'a> {
     fn attempt_combat_move(&mut self, catalogs: &'a Catalogs, board: &BoardTopology, orders: CombatMoveOrders<'a>) -> Result<TurnPhase, NextPhaseError> {
         movement::apply_combat_move_orders(self, catalogs, board, &orders)?;
         let pending = self.pending_battles(board);
-        // Snapshot which sea zones are contested before any battle resolves this turn: bombard
-        // eligibility depends on whether a sea zone ever hosted a battle, which can't be recovered
-        // from live board state once that battle has been fought (see `sea_zones_with_battle`).
-        self.turn_history.set_sea_zones_with_battle(self.contested_invading_sea_zone_ids(board));
         if pending.is_empty() {
             self.clear_combat_overlays()?;
             Ok(TurnPhase::NoncombatMove)
@@ -704,9 +681,8 @@ impl<'a> GameState<'a> {
         // `amphibious_target` when the territory it's given is the land itself. Passing the sea
         // territory directly here would open the right battle but lose that tag, breaking the
         // chain after the second hop.
-        let land_def = amphibious_target.and_then(|id| self.territory_def_on_map(id));
-        let next_kind = land_def.and_then(|land| self.next_amphibious_step(land, board)).map(|(_, kind)| kind);
-        if let (Some(land), Some(kind)) = (land_def, next_kind) {
+        let next_kind = amphibious_target.and_then(|land| self.next_amphibious_step(land, board)).map(|(_, kind)| kind);
+        if let (Some(land), Some(kind)) = (amphibious_target, next_kind) {
             if resolvable_battles(&pending).contains(&PendingBattle::new(land.id, kind)) {
                 return self.attempt_resolve_combat(board, land, kind);
             }

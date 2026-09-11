@@ -53,7 +53,7 @@ pub struct ActiveBattle<'a> {
     /// zero-sea-combat case where the land battle *is* the first and only step) —
     /// the land territory the assault is ultimately for. `attempt_resolve_combat`
     /// (bombard-in-sequence) and `end_battle` (auto-chaining) key off this.
-    pub amphibious_target: Option<TerritoryId>,
+    pub amphibious_target: Option<TerritoryDef<'a>>,
 }
 
 impl<'a> ActiveBattle<'a> {
@@ -178,9 +178,6 @@ pub fn bombard_eligible_ships<'a>(state: &crate::domain::state::GameState<'a>, l
 
     let mut committed: BTreeMap<(TerritoryId, UnitId), u16> = BTreeMap::new();
     for (sea, unit, count) in state.turn_history.bombard_commitments_for(land) {
-        if state.turn_history.sea_zone_had_battle(sea) {
-            continue;
-        }
         let entry = committed.entry((sea, unit)).or_insert(0);
         *entry = entry.saturating_add(count);
     }
