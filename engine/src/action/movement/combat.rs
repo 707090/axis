@@ -36,8 +36,6 @@ fn plan_combat_move(
 fn plan_assault_moves(state: &GameState<'_>, catalogs: &Catalogs, board: &BoardTopology, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         plan_combat_move(unit_move, movement, state, catalogs, board)?;
-        // TODO: This currently allows airplanes to attack a sea zone with submarines only which is incorrect.
-        // TODO: Right now, this does not account for a territory which contains a lone submarine as hostile. Becuase subs have the passive ability they dont make it hostile, but you should still be able to escape them during combat move.
         let amphibious_assault_from_sea = !unit_move.traveled() && validate_unloading_to_hostile_land(state, unit_move.path()).is_ok();
         if !amphibious_assault_from_sea
             && !is_valid_travel_destination(state, unit_move.origin, unit_move.destination(), &unit_move.stack, TurnPhase::CombatMove)

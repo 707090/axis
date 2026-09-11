@@ -1,10 +1,11 @@
 use super::super::load;
 use super::super::phase::TurnPhase;
 use super::error::MovementError;
+use crate::domain::BattleSide;
 use crate::domain::api::openapi_gen::{TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
-use crate::domain::stack::{MoveAction, UnitMove, UnitStack};
+use crate::domain::stack::{MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 
 /// Hop budget for Travel search/validation: remaining fuel, else catalog movement.
@@ -159,10 +160,18 @@ pub(super) fn is_valid_travel_destination(
                 return false;
             }
             let valid_combat_destination = match stack.unit.domain {
-                UnitDomain::Air => state.is_territory_attackable(dest, stack.power),
+                UnitDomain::Air => {
+                    // TODO: This is overfitting to the rules rather than keeping generic. In reality is_attackable should incorporate some checks for whether there are only invulnurable units there
+                    let some_non_sub_unit = state.board.stacks_in(dest.id).filter_units(BattleSide::defending(stack.power) & !UnitPredicate::from(UnitAbilityTag::Submersible)).has_any();
+
+                    state.is_territory_attackable(dest, stack.power) && some_non_sub_unit
+                },
                 UnitDomain::Land | UnitDomain::Sea => state.is_territory_hostile(dest, stack.power) || state.is_territory_attackable(dest, stack.power),
             };
-            let valid_combat_origin = state.is_territory_hostile(origin, stack.power);
+            // Any destination is valid in the combat move phase if there are enemy units in the origin territory.
+            // TODO: The above comment is not 100% correct. The exact text of the rule is: "However, if they are sharing a sea zone with enemy surface warships (a hostile sea zone), or you are attacking enemy submarines and/or transports there"
+            // This means that if the only enemy is a transport, and your only unit is also a transport, you cannot move.
+            let valid_combat_origin = state.board.stacks_in(origin.id).filter_units(BattleSide::defending(stack.power)).has_any();
             valid_combat_destination || valid_combat_origin
         }
         TurnPhase::NoncombatMove => !state.is_territory_hostile(dest, stack.power),
