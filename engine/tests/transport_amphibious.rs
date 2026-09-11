@@ -1,7 +1,5 @@
-use std::collections::BTreeMap;
-
 use axis_engine::action::{
-    BattleKind, CombatError, MobilizationAction, MobilizationError, MovementError, NextPhaseError, PendingBattle, PurchaseAction, PurchaseError, TurnPhase,
+    BattleKind, CombatError, MovementError, NextPhaseError, TurnPhase,
     check_battle_order,
 };
 use axis_engine::domain::api::convert::{
@@ -12,22 +10,15 @@ use axis_engine::domain::api::openapi_gen::{
     UnitFilterInclude,
 };
 use axis_engine::domain::board_layer::BoardLayer;
-use axis_engine::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, UnitId};
+use axis_engine::domain::catalog::{Catalogs, PowerId, TerritoryId};
 use axis_engine::domain::combat::ActiveBattle;
 use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 use axis_engine::domain::ruleset::Ruleset;
-use axis_engine::domain::stack::{PlacedUnitStacks, UnitStack, UnitStacks};
 use axis_engine::domain::state::GameState;
-use axis_engine::domain::structure::{PlacedStructures, StructurePlacement};
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{
-    air_assault_linear_loaded, air_fuel_empty_enemy_b_loaded, air_fuel_in_carrier_cargo, air_fuel_loaded, air_fuel_on_map, air_fuel_red_vs_blue_loaded,
-    air_sea_landing_loaded, carrier_for_fighter, carrier_sea_setup_with_fighter_in_cargo, combat_move, combat_move_with_sbr, contested_land_loaded,
-    empty_combat_move, empty_mobilization, empty_noncombat_move, fighter_unit, industrial_complex, mobilization, noncombat_move, press, purchase,
-    purchase_orders, purchase_stack, red_fighter_fuel, resolve_combat, resolve_combat_kind, resolve_regular_battle_to_noncombat, retreat, sbr_ruleset,
-    select_aaa_casualty, select_attacker_casualties, select_attacker_submerge_stack, select_defender_casualties, select_defender_submerge_stack,
-    split_bomber_ruleset, transport, transport_ruleset, two_land_loaded, two_land_red_vs_blue_loaded,
+    combat_move, noncombat_move, resolve_combat_kind, retreat, select_defender_casualties, transport_ruleset
 };
 
 #[test]
@@ -119,7 +110,7 @@ fn combat_unload_places_cargo_on_beaches() {
     let land = TerritoryId::new(2);
     assert!(state.board.stacks_in(land).iter().all(|s| s.power.id.get() == BLUE));
     assert_eq!(state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>(), 2);
-    assert!(state.pending_battles(&ruleset.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Regular));
+    assert!(state.pending_battles(&ruleset.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
 }
 
 #[test]
@@ -258,7 +249,7 @@ fn beach_assault_ruleset(with_overland_neighbor: bool) -> LoadedRuleset {
 }
 
 fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, ruleset: &'a Ruleset, land: TerritoryId) {
-    state.play_wire(catalogs, ruleset, &resolve_combat(land)).unwrap();
+    state.play_wire(catalogs, ruleset, &resolve_combat_kind(land, BattleKind::Amphibious)).unwrap();
     while state.phase != TurnPhase::CombatAttackerDecision {
         match state.phase {
             TurnPhase::CombatDefenderCasualties => {

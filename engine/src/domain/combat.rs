@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use super::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use super::stack::{LayeredUnitStacks, UnitPred, UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
 use crate::action::CombatError;
-use crate::domain::api::openapi_gen::{HitConstraint, TerritoryKind, UnitAbilityTag, UnitDomain};
+use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
 
 use crate::random::roll_hits;
 

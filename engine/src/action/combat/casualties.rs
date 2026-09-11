@@ -1,7 +1,7 @@
 use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::catalog::PowerDef;
 use crate::domain::combat::{
-    BattleSide, CombatHits, aaa_can_fire, consume_casualty_intent, eligible_casualties, roll_aaa as combat_roll_aaa, roll_side, validate_aaa_casualties,
+    BattleSide, CombatHits, consume_casualty_intent, eligible_casualties, roll_aaa as combat_roll_aaa, roll_side, validate_aaa_casualties,
     validate_attacker_casualties, validate_defender_casualties,
 };
 use crate::domain::stack::{LayeredUnitStacks, UnitPred, UnitStack, UnitStackSlice, UnitStacks};
@@ -149,7 +149,8 @@ pub fn resolve_staged_casualties<'a>(state: &mut GameState<'a>) -> Result<(), Co
 ///
 /// Caller must ensure an active battle exists.
 pub fn roll_aaa(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>]) -> Result<bool, CombatError> {
-    let hits = combat_roll_aaa(battle_stacks, &mut state.rng_seed, state.current_power());
+    let attacker = state.current_power();
+    let hits = combat_roll_aaa(battle_stacks, &mut state.rng_seed, attacker);
     let has_hits = !hits.is_empty();
     state.active_battle.as_mut().expect("roll_aaa requires active battle").defender_hits = hits;
     Ok(has_hits)

@@ -7,7 +7,7 @@
 //! sidesteps unrelated fuel/landing-reachability setup and keeps the bombard-specific behavior
 //! under direct, deterministic control (seed-chosen so `roll_hits` outcomes are known).
 
-use axis_engine::action::{MovementError, NextPhaseError, TurnPhase};
+use axis_engine::action::{BattleKind, MovementError, NextPhaseError, TurnPhase};
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
 use axis_engine::domain::api::openapi_gen::{
     Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
@@ -21,8 +21,7 @@ use axis_engine::domain::state::GameState;
 use axis_engine::domain::turn_history::TurnHistory;
 use axis_engine::test_support::ids::{ALLIES, AXIS, BLUE, RED};
 use axis_engine::test_support::{
-    bombard_commitment, combat_move_with_bombard, press, resolve_combat, select_aaa_casualty, select_attacker_casualties_on, select_bombard_casualty,
-    select_defender_casualties,
+    bombard_commitment, combat_move_with_bombard, press, resolve_combat, resolve_combat_kind, select_aaa_casualty, select_attacker_casualties_on, select_bombard_casualty, select_defender_casualties,
 };
 
 const CHANNEL: u16 = 0;
@@ -118,7 +117,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
     set_amphibious_turn_history(&mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(BLUE_BEACH))).unwrap();
+    state.play_wire(catalogs, ruleset, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious)).unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatBombardCasualties, "bombard must fire before AAA/round 1");
     assert_eq!(state.acting_power(), blue, "defender selects bombard casualties");
@@ -180,7 +179,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
     set_amphibious_turn_history(&mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(BLUE_BEACH))).unwrap();
+    state.play_wire(catalogs, ruleset, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious)).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
 
     state.play_wire(catalogs, ruleset, &select_bombard_casualty(BLUE, INFANTRY, 1)).unwrap();
@@ -281,7 +280,7 @@ fn bombard_then_aaa_still_fires() {
     set_amphibious_turn_history(&mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(BLUE_BEACH))).unwrap();
+    state.play_wire(catalogs, ruleset, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious)).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
 
     state.play_wire(catalogs, ruleset, &select_bombard_casualty(BLUE, INFANTRY, 1)).unwrap();
@@ -311,7 +310,7 @@ fn no_bombard_capable_ship_skips_bombard_phase() {
     set_amphibious_turn_history(&mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(BLUE_BEACH))).unwrap();
+    state.play_wire(catalogs, ruleset, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious)).unwrap();
 
     assert_ne!(
         state.phase,
@@ -339,7 +338,7 @@ fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
     set_amphibious_turn_history(&mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(BLUE_BEACH))).unwrap();
+    state.play_wire(catalogs, ruleset, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious)).unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
     assert_eq!(
@@ -387,7 +386,7 @@ fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
     );
     state.phase = TurnPhase::CombatSelectBattle;
 
-    state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(BLUE_BEACH))).unwrap();
+    state.play_wire(catalogs, ruleset, &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious)).unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
     assert_eq!(

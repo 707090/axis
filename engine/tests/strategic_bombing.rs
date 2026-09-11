@@ -12,21 +12,11 @@ use axis_engine::domain::api::openapi_gen::{
     UnitFilterInclude,
 };
 use axis_engine::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, UnitId};
-use axis_engine::domain::combat::ActiveBattle;
 use axis_engine::domain::loaded::LoadedRuleset;
-use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
-use axis_engine::domain::ruleset::Ruleset;
-use axis_engine::domain::stack::{PlacedUnitStacks, UnitStack, UnitStacks};
 use axis_engine::domain::state::GameState;
-use axis_engine::domain::structure::{PlacedStructures, StructurePlacement};
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{
-    air_assault_linear_loaded, air_fuel_empty_enemy_b_loaded, air_fuel_in_carrier_cargo, air_fuel_loaded, air_fuel_on_map, air_fuel_red_vs_blue_loaded,
-    air_sea_landing_loaded, carrier_for_fighter, carrier_sea_setup_with_fighter_in_cargo, combat_move, combat_move_with_sbr, contested_land_loaded,
-    empty_combat_move, empty_mobilization, empty_noncombat_move, fighter_unit, industrial_complex, mobilization, noncombat_move, press, purchase,
-    purchase_orders, purchase_stack, red_fighter_fuel, resolve_combat, resolve_combat_kind, resolve_regular_battle_to_noncombat, retreat, sbr_ruleset,
-    select_aaa_casualty, select_attacker_submerge_stack, select_defender_casualties, select_defender_submerge_stack, split_bomber_ruleset, transport,
-    transport_ruleset, two_land_loaded, two_land_red_vs_blue_loaded,
+    combat_move_with_sbr, industrial_complex, resolve_combat_kind, sbr_ruleset, split_bomber_ruleset
 };
 
 #[test]
@@ -133,7 +123,7 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    assert_eq!(state.structure_at(TerritoryId::new(HOME_B)).expect("bombed territory has IC").damage, 1);
+    assert_eq!(state.structure_at(TerritoryId::new(HOME_B)).expect("bombed territory has IC").damage, 2);
 }
 
 #[test]

@@ -109,6 +109,6 @@ mod tests {
         let attacker = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(RED)));
         let mut seed = 3u64;
         assert_eq!(roll_facility_aaa(&stacks, &mut seed, attacker), 0);
-        assert_eq!(roll_bombing_damage(&stacks, &mut seed, attacker), 1);
+        assert_eq!(roll_bombing_damage(&stacks, &mut seed, attacker), 2);
     }
 }

@@ -244,11 +244,11 @@ impl<'a> GameState<'a> {
     /// Sea zones the active power unloaded combat units into `land` from this turn — contested or
     /// not. This is what makes `land` "an amphibious assault target"; whether any of those zones
     /// still needs a sea battle fought is a separate question (see `next_contested_invading_sea`).
-    fn invading_sea_zones<'b>(&'b self, land: &'b TerritoryDef<'a>, board: &'b BoardTopology) -> impl Iterator<Item = TerritoryDef<'a>> + 'b {
+    fn invading_sea_zones<'b>(&'b self, land: &'b TerritoryDef<'a>, board: &'b BoardTopology) -> impl Iterator<Item = TerritoryId> + 'b {
         board
             .neighbors(land.id)
             .iter()
-            .filter_map(move |&sea_id| self.territory_def_on_map(sea_id).filter(|sea| self.amphibious_unload_between(sea, land, board)))
+            .filter_map(move |&sea_id| self.turn_history.combat_unloaded_between(sea_id, land.id).then_some(sea_id))
     }
 
     pub(crate) fn was_amphibious_assault_target(&self, land: &TerritoryDef<'a>, board: &BoardTopology) -> bool {
@@ -258,7 +258,7 @@ impl<'a> GameState<'a> {
     // TODO: hardcoded to lowest territory id; should let the player choose which
     // contested invading sea zone to resolve first when a land has more than one.
     pub(crate) fn next_contested_invading_sea(&self, land: &TerritoryDef<'a>, board: &BoardTopology) -> Option<TerritoryDef<'a>> {
-        self.invading_sea_zones(land, board).filter(|sea| self.is_contested(sea.id)).min_by_key(|sea| sea.id)
+        self.invading_sea_zones(land, board).filter(|sea| self.is_contested(*sea)).map(|sea_id| self.territory_def_on_map(sea_id)).find(Option::is_some).flatten()
     }
 
     /// The next concrete step to resolve `land`'s amphibious assault: another contested invading
@@ -281,14 +281,6 @@ impl<'a> GameState<'a> {
             }
         }
         None
-    }
-
-    // Combat-move unload paths recorded in turn history classify amphibious assaults.
-    fn amphibious_unload_between(&self, sea: &TerritoryDef<'a>, land: &TerritoryDef<'a>, board: &BoardTopology) -> bool {
-        sea.kind == TerritoryKind::Sea
-            && land.kind == TerritoryKind::Land
-            && board.neighbors(sea.id).contains(&land.id)
-            && self.turn_history.combat_unloaded_between(sea.id, land.id)
     }
 
     pub(crate) fn is_contested(&self, territory: TerritoryId) -> bool {

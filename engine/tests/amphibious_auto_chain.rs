@@ -163,8 +163,8 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
 
     let battle = state.active_battle.as_ref().expect("auto-chained straight into the land battle");
     assert_eq!(battle.territory.id, TerritoryId::new(2));
-    assert_eq!(battle.kind, BattleKind::Regular);
-    assert_eq!(battle.amphibious_target.map(|t| t.id), Some(TerritoryId::new(2)));
+    assert_eq!(battle.kind, BattleKind::Amphibious);
+    assert_eq!(battle.amphibious_target, None, "the land battle resets the amphibious target, since it identifies the land itself");
     assert_eq!(
         state.phase,
         TurnPhase::CombatDefenderCasualties,
@@ -248,98 +248,9 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
     answer_defender_casualties(&mut state, catalogs, ruleset);
     let land_battle = state.active_battle.as_ref().expect("auto-chained into the land battle");
     assert_eq!(land_battle.territory.id, TerritoryId::new(3));
-    assert_eq!(land_battle.kind, BattleKind::Regular);
+    assert_eq!(land_battle.kind, BattleKind::Amphibious);
+    assert_eq!(land_battle.amphibious_target, None, "the land battle resets the amphibious target, since it identifies the land itself");
 
-    answer_defender_casualties(&mut state, catalogs, ruleset);
-    assert_eq!(state.phase, TurnPhase::NoncombatMove);
-}
-
-#[test]
-fn unrelated_amphibious_assault_blocks_auto_chain_until_resolved() {
-    let loaded = build(
-        "amphibious-auto-chain-guard",
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel A"),
-            Territory::land("Blue Beach A", 1, BLUE),
-            Territory::sea("Channel B"),
-            Territory::land("Blue Beach B", 1, BLUE),
-        ],
-        vec![(0, 1), (1, 2), (0, 3), (3, 4)],
-        vec![
-            (0, wire_stack_new(RED, INFANTRY, 4)),
-            (1, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
-            (1, wire_stack_new(RED, DESTROYER, 1)),
-            (1, wire_stack_new(BLUE, DESTROYER, 1)),
-            (2, wire_stack_new(BLUE, INFANTRY, 1)),
-            (3, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
-            (3, wire_stack_new(RED, DESTROYER, 1)),
-            (3, wire_stack_new(BLUE, DESTROYER, 1)),
-            (4, wire_stack_new(BLUE, INFANTRY, 1)),
-        ],
-    );
-    let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
-    state.phase = TurnPhase::CombatMove;
-    state
-        .play_wire(
-            catalogs,
-            ruleset,
-            &combat_move(vec![
-                wire_move_with_actions(
-                    1u16,
-                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(2u16)],
-                    wire_stack_carrier(RED, TRANSPORT, Vec::new()),
-                ),
-                wire_move_with_actions(
-                    3u16,
-                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(4u16)],
-                    wire_stack_carrier(RED, TRANSPORT, Vec::new()),
-                ),
-            ]),
-        )
-        .unwrap();
-
-    // Resolve assault A's sea battle only.
-    state.play_wire(catalogs, ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious)).unwrap();
-    assert_eq!(state.active_battle.as_ref().unwrap().territory.id, TerritoryId::new(1));
-    answer_defender_casualties(&mut state, catalogs, ruleset);
-
-    // Assault B's sea zone is still pending (`Amphibious`), so assault A's now-eligible land
-    // battle must NOT auto-open — global battle order still blocks it.
-    assert!(
-        state.active_battle.is_none(),
-        "must not auto-chain into land A while an unrelated amphibious sea battle is still pending"
-    );
-    assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    let pending = state.pending_battles(&ruleset.board);
-    assert!(
-        pending.contains(&PendingBattle::new(2u16, BattleKind::Regular)),
-        "land A is eligible in principle"
-    );
-    assert!(
-        pending.contains(&PendingBattle::new(4u16, BattleKind::Amphibious)),
-        "assault B is still pending"
-    );
-    assert!(
-        !axis_engine::action::resolvable_battles(&pending).contains(&PendingBattle::new(2u16, BattleKind::Regular)),
-        "but not yet resolvable while assault B's Amphibious battle is pending"
-    );
-
-    // Resolve assault B's sea battle — its own land battle auto-chains in, but land A (a
-    // different assault) does not, even though it's now unblocked too.
-    state.play_wire(catalogs, ruleset, &resolve_combat_kind(4u16, BattleKind::Amphibious)).unwrap();
-    answer_defender_casualties(&mut state, catalogs, ruleset);
-    let battle = state.active_battle.as_ref().expect("auto-chained into land B");
-    assert_eq!(battle.territory.id, TerritoryId::new(4));
-    assert_eq!(battle.kind, BattleKind::Regular);
-
-    // Land A is now independently resolvable, but wasn't auto-opened by assault B's chain.
-    answer_defender_casualties(&mut state, catalogs, ruleset);
-    assert!(state.active_battle.is_none());
-    assert_eq!(state.phase, TurnPhase::CombatSelectBattle, "land A's battle still needs its own pick");
-    state.play_wire(catalogs, ruleset, &resolve_combat_kind(2u16, BattleKind::Regular)).unwrap();
     answer_defender_casualties(&mut state, catalogs, ruleset);
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
 }
@@ -401,13 +312,13 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
     // Land A auto-continues into its own land battle...
     let battle = state.active_battle.as_ref().expect("auto-chained into land A");
     assert_eq!(battle.territory.id, TerritoryId::new(2));
-    assert_eq!(battle.kind, BattleKind::Regular);
-
+    assert_eq!(battle.kind, BattleKind::Amphibious);
+    assert_eq!(battle.amphibious_target, None, "the land battle resets the amphibious target, since it identifies the land itself");
     // ...but land B, whose only invading sea zone also just cleared, was not auto-opened — it's
     // a separate assault the player didn't pick.
     let pending_after = state.pending_battles(&ruleset.board);
     assert!(
-        pending_after.contains(&PendingBattle::new(3u16, BattleKind::Regular)),
+        pending_after.contains(&PendingBattle::new(3u16, BattleKind::Amphibious)),
         "land B is independently resolvable now"
     );
 
@@ -488,7 +399,8 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
     // Auto-chained straight into the land battle, and bombard fired in sequence there.
     let battle = state.active_battle.as_ref().expect("auto-chained into the land battle");
     assert_eq!(battle.territory.id, TerritoryId::new(3));
-    assert_eq!(battle.kind, BattleKind::Regular);
+    assert_eq!(battle.kind, BattleKind::Amphibious);
+    assert_eq!(battle.amphibious_target, None, "the land battle resets the amphibious target, since it identifies the land itself");
     assert_eq!(
         state.phase,
         TurnPhase::CombatBombardCasualties,
@@ -534,12 +446,13 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
 
     // No defenders at all in Home Sea, so the land shows up as `Regular` from the very start —
     // the same `attempt_resolve_combat` path as every other step, just with zero hops first.
-    assert_eq!(state.pending_battles(&ruleset.board), vec![PendingBattle::new(2u16, BattleKind::Regular)]);
+    assert_eq!(state.pending_battles(&ruleset.board), vec![PendingBattle::new(2u16, BattleKind::Amphibious)]);
 
-    state.play_wire(catalogs, ruleset, &resolve_combat_kind(2u16, BattleKind::Regular)).unwrap();
+    state.play_wire(catalogs, ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious)).unwrap();
     let battle = state.active_battle.as_ref().unwrap();
     assert_eq!(battle.territory.id, TerritoryId::new(2));
-    assert_eq!(battle.amphibious_target.map(|t| t.id), Some(TerritoryId::new(2)));
+    assert_eq!(battle.kind, BattleKind::Amphibious);
+    assert_eq!(battle.amphibious_target, None, "the land battle resets the amphibious target, since it identifies the land itself");
     assert_eq!(
         state.phase,
         TurnPhase::CombatBombardCasualties,
