@@ -124,6 +124,7 @@ fn active_battle_to_openapi(catalogs: &Catalogs, battle: &ActiveBattle<'_>) -> o
         defender_hits: combat_hits_to_openapi(&battle.defender_hits),
         defender_actor: battle.defender_actor.id.get(),
         staged_casualties: layered_unit_stacks_to_openapi(catalogs, &battle.staged_casualties),
+        amphibious_target: battle.amphibious_target.map(|id| id.get()),
     }
 }
 
@@ -316,6 +317,7 @@ fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::
         defender_hits: combat_hits_from_openapi(&battle.defender_hits)?,
         defender_actor,
         staged_casualties: layered_unit_stacks_from_openapi(catalogs, &battle.staged_casualties)?,
+        amphibious_target: battle.amphibious_target.map(TerritoryId::new),
     })
 }
 

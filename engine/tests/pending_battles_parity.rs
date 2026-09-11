@@ -107,10 +107,13 @@ fn amphibious_pending_survives_wire_round_trip() {
         .unwrap();
 
     let pending = state.pending_battles(&ruleset.board);
-    assert!(pending.iter().any(|b| b.territory == TerritoryId::new(1) && b.kind == BattleKind::Amphibious));
     assert!(
-        !pending.iter().any(|b| b.territory == TerritoryId::new(2)),
-        "land assault is deferred while contested amphibious sea battle is pending"
+        pending.iter().any(|b| b.territory == TerritoryId::new(2) && b.kind == BattleKind::Amphibious),
+        "amphibious assault is keyed by the land territory being invaded, not the sea zone"
+    );
+    assert!(
+        !pending.iter().any(|b| b.territory == TerritoryId::new(1)),
+        "the invading sea zone is subsumed into the land's pending battle, not listed separately"
     );
     assert_pending_battles_parity(catalogs, ruleset, &state);
 }
@@ -154,7 +157,11 @@ fn sea_zones_with_battle_snapshots_contested_amphibious_sea_zones_only() {
                 ),
                 Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(3, 3, 2, 8), HitConstraint::Any, []),
             ],
-            vec![Territory::land("Red Shore", 1, RED), Territory::sea("Channel"), Territory::land("Blue Beach", 1, BLUE)],
+            vec![
+                Territory::land("Red Shore", 1, RED),
+                Territory::sea("Channel"),
+                Territory::land("Blue Beach", 1, BLUE),
+            ],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             stacks,
@@ -319,16 +326,16 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
 
     let pending = state.pending_battles(&ruleset.board);
     assert!(
-        pending.iter().any(|b| b.territory == TerritoryId::new(CHANNEL) && b.kind == BattleKind::Amphibious),
-        "Channel must be the genuinely amphibious battle"
+        pending.iter().any(|b| b.territory == TerritoryId::new(GREEN_ISLE) && b.kind == BattleKind::Amphibious),
+        "Green Isle must be the genuinely amphibious battle, keyed by the invaded land"
     );
     assert!(
         pending.iter().any(|b| b.territory == TerritoryId::new(BLUE_BEACH) && b.kind == BattleKind::Regular),
-        "Blue Beach's own ordinary battle must not be deferred by Channel's unrelated amphibious assault"
+        "Blue Beach's own ordinary battle must not be deferred by Green Isle's unrelated amphibious assault"
     );
     assert!(
-        !pending.iter().any(|b| b.territory == TerritoryId::new(GREEN_ISLE)),
-        "Green Isle stays deferred behind its own contested sea zone"
+        !pending.iter().any(|b| b.territory == TerritoryId::new(CHANNEL)),
+        "Channel is subsumed into Green Isle's pending battle, not listed separately"
     );
     assert_pending_battles_parity(catalogs, ruleset, &state);
 }

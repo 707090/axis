@@ -182,7 +182,7 @@ fn combat_amphibious_unload_classifies_contested_sea_battle() {
         )
         .unwrap();
 
-    assert!(state.pending_battles(&ruleset.board).iter().any(|battle| { battle.territory == TerritoryId::new(1) && battle.kind == BattleKind::Amphibious }));
+    assert!(state.pending_battles(&ruleset.board).iter().any(|battle| { battle.territory == TerritoryId::new(2) && battle.kind == BattleKind::Amphibious }));
 }
 
 #[test]

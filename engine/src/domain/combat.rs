@@ -48,6 +48,12 @@ pub struct ActiveBattle<'a> {
     /// simultaneously rather than assign-then-roll, so only bombard uses this today; it's shaped as
     /// general infrastructure so a future round-order refactor can reuse it.
     pub staged_casualties: LayeredUnitStacks<'a>,
+    /// Set whenever this battle is a step of an amphibious assault (a sea-zone
+    /// battle serving a landing, or the landing's own land battle — including the
+    /// zero-sea-combat case where the land battle *is* the first and only step) —
+    /// the land territory the assault is ultimately for. `attempt_resolve_combat`
+    /// (bombard-in-sequence) and `end_battle` (auto-chaining) key off this.
+    pub amphibious_target: Option<TerritoryId>,
 }
 
 impl<'a> ActiveBattle<'a> {
@@ -60,6 +66,7 @@ impl<'a> ActiveBattle<'a> {
             defender_hits: CombatHits::default(),
             defender_actor,
             staged_casualties: LayeredUnitStacks::default(),
+            amphibious_target: None,
         }
     }
 }

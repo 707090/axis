@@ -31,3 +31,12 @@ properties:
       bombardment's opening-fire casualties, which still fight round 1 before
       being eliminated). Empty outside that window.
     $ref: './LayeredUnitStacks.yaml'
+  amphibious_target:
+    description: >
+      Set whenever this battle is a step of an amphibious assault (a sea-zone
+      battle serving a landing, or the landing's own land battle) — the land
+      territory the assault is ultimately for. Null outside an amphibious
+      assault.
+    oneOf:
+      - type: 'null'
+      - $ref: './TerritoryId.yaml'

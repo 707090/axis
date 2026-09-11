@@ -10,7 +10,7 @@ use super::structure::{PlacedStructures, StructurePlacement};
 use super::turn_history::TurnHistory;
 use crate::action::{
     AttackOrder, BattleKind, CombatError, CombatMoveOrders, MobilizationAction, MovementError, NextPhaseError, PendingBattle, PhaseAction, PurchaseAction,
-    TurnPhase, air_carrier, air_landing, combat, mobilization, movement, purchase,
+    TurnPhase, air_carrier, air_landing, combat, mobilization, movement, purchase, resolvable_battles,
 };
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen;
@@ -276,6 +276,12 @@ impl<'a> GameState<'a> {
     }
 
     /// Pending battles for the current power.
+    ///
+    /// An amphibious assault is exposed as a single `PendingBattle` keyed by the
+    /// **land** territory, not the invading sea zone(s) — selecting it resolves the
+    /// whole sequence (see `attempt_resolve_combat`/`end_battle`). A sea zone that's
+    /// invading some land is subsumed into that land's entry rather than listed on
+    /// its own.
     pub fn pending_battles(&self, board: &BoardTopology) -> Vec<PendingBattle> {
         let mut battles = Vec::new();
         for (territory, stacks) in self.layer(BoardLayer::StructureAirspace).iter() {
@@ -289,9 +295,14 @@ impl<'a> GameState<'a> {
                 if !seen_land_or_sea.insert(territory.id) {
                     continue;
                 }
-                if self.is_amphibious_assault_sea_zone(&territory, board) {
-                    battles.push(PendingBattle::new(territory.id, BattleKind::Amphibious));
-                } else if self.is_contested(territory.id) && !self.is_deferred_amphibious_land_battle(&territory, board) {
+                if territory.kind == TerritoryKind::Sea && self.is_invading_sea_zone(&territory, board) {
+                    continue;
+                }
+                if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(&territory, board) {
+                    if let Some((_, kind)) = self.next_amphibious_step(*territory, board) {
+                        battles.push(PendingBattle::new(territory.id, kind));
+                    }
+                } else if self.is_contested(territory.id) {
                     battles.push(PendingBattle::new(territory.id, BattleKind::Regular));
                 }
             }
@@ -299,27 +310,63 @@ impl<'a> GameState<'a> {
         battles
     }
 
-    /// Sea zone where the active power has transports that unloaded into hostile adjacent land.
-    fn is_amphibious_assault_sea_zone(&self, sea: &TerritoryDef<'a>, board: &BoardTopology) -> bool {
+    /// Sea zone where the active power has transports that unloaded into hostile adjacent land,
+    /// and the zone itself is still contested — subsumed into the invaded land's own pending
+    /// battle rather than listed separately (see `pending_battles`).
+    fn is_invading_sea_zone(&self, sea: &TerritoryDef<'a>, board: &BoardTopology) -> bool {
         if sea.kind != TerritoryKind::Sea || !self.is_contested(sea.id) {
             return false;
         }
         board.neighbors(sea.id).iter().any(|land_id| self.territory_def_on_map(*land_id).is_some_and(|land| self.amphibious_unload_between(sea, &land, board)))
     }
 
-    /// Hostile land unloaded into during an amphibious assault; land combat follows sea combat.
-    ///
-    /// Scoped to sea zones that specifically unloaded into `land` (not any neighboring sea zone
-    /// classified `Amphibious` for an unrelated assault elsewhere) — `land` stays deferred exactly
-    /// as long as at least one of *its own* invading sea zones is still contested.
-    fn is_deferred_amphibious_land_battle(&self, land: &TerritoryDef<'a>, board: &BoardTopology) -> bool {
-        if land.kind != TerritoryKind::Land {
-            return false;
+    /// Every sea zone currently contested and invading some land this turn — used to snapshot
+    /// `TurnHistory::sea_zones_with_battle` at combat-move-commit time, independent of
+    /// `pending_battles`' land-keyed `Amphibious` entries (a land's entry doesn't name which of
+    /// its, possibly several, invading sea zones are actually contested).
+    fn contested_invading_sea_zone_ids(&self, board: &BoardTopology) -> std::collections::BTreeSet<TerritoryId> {
+        let mut ids = std::collections::BTreeSet::new();
+        for layer in [BoardLayer::Default, BoardLayer::Beaches] {
+            for (territory, _) in self.layer(layer).iter() {
+                if territory.kind == TerritoryKind::Sea && self.is_invading_sea_zone(&territory, board) {
+                    ids.insert(territory.id);
+                }
+            }
         }
+        ids
+    }
+
+    /// Sea zones the active power unloaded combat units into `land` from this turn — contested or
+    /// not. This is what makes `land` "an amphibious assault target"; whether any of those zones
+    /// still needs a sea battle fought is a separate question (see `next_contested_invading_sea`).
+    fn invading_sea_zones<'b>(&'b self, land: &'b TerritoryDef<'a>, board: &'b BoardTopology) -> impl Iterator<Item = TerritoryDef<'a>> + 'b {
         board
             .neighbors(land.id)
             .iter()
-            .any(|sea_id| self.territory_def_on_map(*sea_id).is_some_and(|sea| self.amphibious_unload_between(&sea, land, board) && self.is_contested(sea.id)))
+            .filter_map(move |&sea_id| self.territory_def_on_map(sea_id).filter(|sea| self.amphibious_unload_between(sea, land, board)))
+    }
+
+    pub(crate) fn was_amphibious_assault_target(&self, land: &TerritoryDef<'a>, board: &BoardTopology) -> bool {
+        self.invading_sea_zones(land, board).next().is_some()
+    }
+
+    // TODO: hardcoded to lowest territory id; should let the player choose which
+    // contested invading sea zone to resolve first when a land has more than one.
+    pub(crate) fn next_contested_invading_sea(&self, land: &TerritoryDef<'a>, board: &BoardTopology) -> Option<TerritoryDef<'a>> {
+        self.invading_sea_zones(land, board).filter(|sea| self.is_contested(sea.id)).min_by_key(|sea| sea.id)
+    }
+
+    /// The next concrete step to resolve `land`'s amphibious assault: another contested invading
+    /// sea zone, or (once those are clear — including immediately, if none were ever contested)
+    /// the land battle itself if it's still contested. `None` once the whole assault is done.
+    fn next_amphibious_step(&self, land: TerritoryDef<'a>, board: &BoardTopology) -> Option<(TerritoryDef<'a>, BattleKind)> {
+        if let Some(sea) = self.next_contested_invading_sea(&land, board) {
+            Some((sea, BattleKind::Amphibious))
+        } else if self.is_contested(land.id) {
+            Some((land, BattleKind::Regular))
+        } else {
+            None
+        }
     }
 
     fn territory_def_on_map(&self, id: TerritoryId) -> Option<TerritoryDef<'a>> {
@@ -400,8 +447,7 @@ impl<'a> GameState<'a> {
         // Snapshot which sea zones are contested before any battle resolves this turn: bombard
         // eligibility depends on whether a sea zone ever hosted a battle, which can't be recovered
         // from live board state once that battle has been fought (see `sea_zones_with_battle`).
-        let sea_zones_with_battle = pending.iter().filter(|battle| battle.kind == BattleKind::Amphibious).map(|battle| battle.territory).collect();
-        self.turn_history.set_sea_zones_with_battle(sea_zones_with_battle);
+        self.turn_history.set_sea_zones_with_battle(self.contested_invading_sea_zone_ids(board));
         if pending.is_empty() {
             self.clear_combat_overlays()?;
             Ok(TurnPhase::NoncombatMove)
@@ -418,12 +464,20 @@ impl<'a> GameState<'a> {
         Ok(TurnPhase::Mobilization)
     }
 
+    /// Opens the next battle — a fresh caller-issued pick, or `end_battle` auto-chaining into the
+    /// next step of an already-in-progress amphibious assault (another invading sea zone, or the
+    /// assault's own land battle). This is the single place bombard-in-sequence fires: reached
+    /// whether the land step follows several auto-chained sea battles or (an invading sea zone
+    /// never contested to begin with) is the very first and only step, so both run identically.
     fn attempt_resolve_combat(&mut self, board: &BoardTopology, territory: TerritoryDef<'a>, kind: BattleKind) -> Result<TurnPhase, NextPhaseError> {
         combat::resolve::apply(self, board, territory, kind)?;
-        if kind == BattleKind::StrategicBombing {
+        let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
+        let battle_kind = battle.kind;
+        let is_amphibious_land_step = battle.amphibious_target.is_some();
+        if battle_kind == BattleKind::StrategicBombing {
             return self.begin_sbr_raid(board);
         }
-        if combat::bombard::roll_bombard(self)? {
+        if battle_kind == BattleKind::Regular && is_amphibious_land_step && combat::bombard::roll_bombard(self)? {
             return Ok(TurnPhase::CombatBombardCasualties);
         }
         self.roll_aaa_or_begin_round(board)
@@ -623,6 +677,7 @@ impl<'a> GameState<'a> {
         let territory = battle.territory;
         let territory_id = territory.id;
         let kind = battle.kind;
+        let amphibious_target = battle.amphibious_target;
 
         if retreat_to.is_none() {
             let stacks = if kind == BattleKind::StrategicBombing {
@@ -638,7 +693,26 @@ impl<'a> GameState<'a> {
             }
         }
 
-        if self.pending_battles(board).is_empty() {
+        let pending = self.pending_battles(board);
+
+        // Auto-chain into the next step of an in-progress amphibious assault (another invading
+        // sea zone, or the assault's own land battle) rather than stopping at `CombatSelectBattle`
+        // and waiting for a second, separate caller-issued action. Always re-enter through the
+        // *land* territory + kind (exactly as a fresh caller pick would) rather than the concrete
+        // sea/land battle `next_amphibious_step` names — `combat::resolve::apply` re-derives which
+        // sea to actually open from that pair, and only tags the opened `ActiveBattle` with
+        // `amphibious_target` when the territory it's given is the land itself. Passing the sea
+        // territory directly here would open the right battle but lose that tag, breaking the
+        // chain after the second hop.
+        let land_def = amphibious_target.and_then(|id| self.territory_def_on_map(id));
+        let next_kind = land_def.and_then(|land| self.next_amphibious_step(land, board)).map(|(_, kind)| kind);
+        if let (Some(land), Some(kind)) = (land_def, next_kind) {
+            if resolvable_battles(&pending).contains(&PendingBattle::new(land.id, kind)) {
+                return self.attempt_resolve_combat(board, land, kind);
+            }
+        }
+
+        if pending.is_empty() {
             self.clear_combat_overlays()?;
             Ok(TurnPhase::NoncombatMove)
         } else {
