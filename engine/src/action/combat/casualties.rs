@@ -149,12 +149,7 @@ pub fn resolve_staged_casualties<'a>(state: &mut GameState<'a>) -> Result<(), Co
 ///
 /// Caller must ensure an active battle exists.
 pub fn roll_aaa(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>]) -> Result<bool, CombatError> {
-    let round = state.active_battle.as_ref().expect("roll_aaa requires active battle").round;
-    let attacker = state.current_power();
-    if !aaa_can_fire(battle_stacks, attacker, round) {
-        return Ok(false);
-    }
-    let hits = combat_roll_aaa(battle_stacks, &mut state.rng_seed, attacker);
+    let hits = combat_roll_aaa(battle_stacks, &mut state.rng_seed, state.current_power());
     let has_hits = !hits.is_empty();
     state.active_battle.as_mut().expect("roll_aaa requires active battle").defender_hits = hits;
     Ok(has_hits)

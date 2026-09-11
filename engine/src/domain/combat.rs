@@ -106,11 +106,6 @@ pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState<'
     )
 }
 
-/// True when defending AAA can fire: before round-1 combat, AAA present, and attacking air present.
-pub fn aaa_can_fire<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, round: u16) -> bool {
-    round == 1 && stacks.filter_units(!attacker.alliance & UnitAbilityTag::AntiAircraft).has_any() && stacks.filter_units(attacker & UnitDomain::Air).has_any()
-}
-
 /// AAA opening fire: each gun rolls up to 3 dice, total dice capped by attacking air.
 ///
 /// Hits are recorded per AAA firer unit id as defender hits (against the attacker).
