@@ -41,7 +41,7 @@ impl CombatError {
                 format!("territory `{}` is not a pending battle", territory_name(catalogs, *territory))
             }
             Self::AmphibiousMustResolveFirst { territory, kind } => format!(
-                "cannot resolve {kind:?} battle in `{}` while amphibious assaults remain",
+                "cannot resolve {kind:?} battle in `{}` while amphibious assaults remain. Any sea combats that are a part of an amphibious assault are resolved as part of the land battle, not separately.",
                 territory_name(catalogs, *territory)
             ),
             Self::SbrMustResolveFirst { territory, kind } => format!(

@@ -1,10 +1,9 @@
-use crate::action::phase::PendingBattle;
 use crate::action::{
     AttackOrder, BattleKind, CombatError, CombatMoveOrders, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, TurnPhase, air_carrier,
-    air_landing, combat, mobilization, movement, purchase, resolvable_battles,
+    air_landing, combat, mobilization, movement, purchase
 };
 use crate::domain::api::convert;
-use crate::domain::api::openapi_gen;
+use crate::domain::api::openapi_gen::{self, TerritoryKind};
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{Catalogs, TerritoryDef};
@@ -88,15 +87,16 @@ impl<'a> GameState<'a> {
     /// whether the land step follows several auto-chained sea battles or (an invading sea zone
     /// never contested to begin with) is the very first and only step, so both run identically.
     fn attempt_resolve_combat(&mut self, board: &BoardTopology, territory: TerritoryDef<'a>, kind: BattleKind) -> Result<TurnPhase, NextPhaseError> {
-        combat::resolve::apply(self, board, territory, kind)?;
-        let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-        let battle_kind = battle.kind;
-        let is_amphibious_land_step = battle.amphibious_target.is_some();
-        if battle_kind == BattleKind::StrategicBombing {
+        let active_battle = combat::resolve::create_active_battle(self, board, territory, kind)?;
+        let remaining_amphibious_target = active_battle.amphibious_target.is_none();
+        self.active_battle = Some(active_battle);
+
+        if kind == BattleKind::StrategicBombing {
             return self.begin_sbr_raid(board);
-        }
-        if battle_kind == BattleKind::Regular && is_amphibious_land_step && combat::bombard::roll_bombard(self)? {
-            return Ok(TurnPhase::CombatBombardCasualties);
+        } else if kind == BattleKind::Amphibious {
+            if remaining_amphibious_target && combat::bombard::roll_bombard(self)? {
+                return Ok(TurnPhase::CombatBombardCasualties);
+            }
         }
         self.roll_aaa_or_begin_round(board)
     }
@@ -122,7 +122,7 @@ impl<'a> GameState<'a> {
     fn begin_sbr_raid(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         match combat::strategic_bombing::begin_raid(self)? {
             combat::strategic_bombing::SbrRaidStep::FacilityAaaCasualties => Ok(TurnPhase::CombatAaaCasualties),
-            combat::strategic_bombing::SbrRaidStep::Complete => self.end_battle(board, None),
+            combat::strategic_bombing::SbrRaidStep::Complete => self.end_battle(board),
         }
     }
 
@@ -139,7 +139,7 @@ impl<'a> GameState<'a> {
         let is_sbr = self.active_battle.as_ref().is_some_and(|battle| battle.kind == BattleKind::StrategicBombing);
         if is_sbr {
             combat::strategic_bombing::apply_aaa_casualties(self, &battle_stacks, casualties)?;
-            return self.end_battle(board, None);
+            return self.end_battle(board);
         }
         combat::casualties::apply_aaa(self, &battle_stacks, casualties)?;
         self.begin_combat_round(board)
@@ -185,7 +185,7 @@ impl<'a> GameState<'a> {
                     combat::decision::begin_next_round(self)?;
                     self.determine_attacker_submersibles(board)
                 } else {
-                    self.end_battle(board, None)
+                    self.end_battle(board)
                 }
             }
         }
@@ -204,7 +204,7 @@ impl<'a> GameState<'a> {
     /// Press/retreat only while both sides remain; otherwise the battle ends automatically.
     fn enter_attacker_order_or_end(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         if !self.side_has_units_in_active_battle(BattleSide::Attacker) || !self.side_has_units_in_active_battle(BattleSide::Defender) {
-            self.end_battle(board, None)
+            self.end_battle(board)
         } else {
             Ok(TurnPhase::CombatAttackerDecision)
         }
@@ -249,7 +249,7 @@ impl<'a> GameState<'a> {
 
     fn begin_combat_round(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         if !self.side_has_units_in_active_battle(BattleSide::Attacker) || !self.side_has_units_in_active_battle(BattleSide::Defender) {
-            return self.end_battle(board, None);
+            return self.end_battle(board);
         }
         self.determine_attacker_submersibles(board)
     }
@@ -265,7 +265,7 @@ impl<'a> GameState<'a> {
 
     fn execute_general_combat(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         if !self.side_has_units_in_active_battle(BattleSide::Attacker) || !self.side_has_units_in_active_battle(BattleSide::Defender) {
-            return self.end_battle(board, None);
+            return self.end_battle(board);
         }
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power();
@@ -282,54 +282,28 @@ impl<'a> GameState<'a> {
         }
     }
 
-    fn end_battle(&mut self, board: &BoardTopology, retreat_to: Option<TerritoryDef<'a>>) -> Result<TurnPhase, NextPhaseError> {
+    fn end_battle(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         // Safety net: a battle can end before `execute_general_combat` ever resolves staged
         // casualties (e.g. the attacker is wiped out by AAA before round 1), so drain them here too.
         combat::casualties::resolve_staged_casualties(self)?;
 
-        if let Some(destination) = retreat_to {
-            combat::decision::retreat_attackers(self, destination)?;
-        }
-
         let battle = self.active_battle.take().ok_or(CombatError::NoActiveBattle)?;
         let territory = battle.territory;
-        let territory_id = territory.id;
-        let kind = battle.kind;
-        let amphibious_target = battle.amphibious_target;
-
-        if retreat_to.is_none() {
-            let stacks = if kind == BattleKind::StrategicBombing {
-                self.board.stacks_in_airspace(territory_id).to_vec()
-            } else {
-                self.board.fighting_stacks_at(territory_id)
-            };
-            let attackers_left = stacks.filter_units(BattleSide::attacking(self.current_power)).has_any();
-            let defenders_left = stacks.filter_units(BattleSide::defending(self.current_power)).has_any();
-            let land_attacker_left = stacks.filter_units(BattleSide::attacking(self.current_power) & UnitDomain::Land).has_any();
-            if attackers_left && !defenders_left && land_attacker_left && kind != BattleKind::StrategicBombing {
-                combat::decision::capture_territory(self, territory)?;
-            }
+ 
+        // If the active battle has an amphibious target, it means the battle is part of an amphibious assault and we need to resolve the next step of that assault.
+        if let Some(territory) = battle.amphibious_target {
+            return self.attempt_resolve_combat(board, territory, BattleKind::Amphibious);
         }
 
-        let pending = self.pending_battles(board);
-
-        // Auto-chain into the next step of an in-progress amphibious assault (another invading
-        // sea zone, or the assault's own land battle) rather than stopping at `CombatSelectBattle`
-        // and waiting for a second, separate caller-issued action. Always re-enter through the
-        // *land* territory + kind (exactly as a fresh caller pick would) rather than the concrete
-        // sea/land battle `next_amphibious_step` names — `combat::resolve::apply` re-derives which
-        // sea to actually open from that pair, and only tags the opened `ActiveBattle` with
-        // `amphibious_target` when the territory it's given is the land itself. Passing the sea
-        // territory directly here would open the right battle but lose that tag, breaking the
-        // chain after the second hop.
-        let next_kind = amphibious_target.and_then(|land| self.next_amphibious_step(land, board)).map(|(_, kind)| kind);
-        if let (Some(land), Some(kind)) = (amphibious_target, next_kind) {
-            if resolvable_battles(&pending).contains(&PendingBattle::new(land.id, kind)) {
-                return self.attempt_resolve_combat(board, land, kind);
-            }
+        let stacks = self.board.fighting_stacks_at(territory.id);
+        // Territory capture
+        if stacks.filter_units(BattleSide::attacking(self.current_power) & UnitDomain::Land).has_any() && territory.kind == TerritoryKind::Land {
+            // end_battle should not be called if there are still defending units left.
+            debug_assert!(!stacks.filter_units(BattleSide::defending(self.current_power)).has_any(), "battle ended with defenders still present in land territory {territory:?}");
+            combat::decision::capture_territory(self, territory)?;
         }
 
-        if pending.is_empty() {
+        if self.pending_battles(board).is_empty() {
             self.board.flatten_overlays_to_default()?;
             Ok(TurnPhase::NoncombatMove)
         } else {

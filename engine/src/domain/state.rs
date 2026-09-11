@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::board::BoardTopology;
 use super::board_layer::{BoardLayer, BoardPlacements, empty_board_placements};
-use super::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef};
+use super::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId};
 use super::combat::ActiveBattle;
 use super::ruleset::Ruleset;
 use super::stack::{BattleSide, UnitPred, UnitStack, UnitStackSlice, UnitStacks};
@@ -219,12 +219,13 @@ impl<'a> GameState<'a> {
                 if !seen_land_or_sea.insert(territory.id) {
                     continue;
                 }
-                if territory.kind == TerritoryKind::Sea && self.is_amphibious_assault_sea_zone(&territory) && self.is_contested(territory.id) {
+                // Skip sea zones that are part of an amphibious assault (they'll be resolved as part of the land battle).
+                if territory.kind == TerritoryKind::Sea && self.is_amphibious_assault_sea_zone(&territory) {
                     continue;
                 }
                 if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(&territory, board) {
-                    if let Some((_, kind)) = self.next_amphibious_step(*territory, board) {
-                        battles.push(PendingBattle::new(territory.id, kind));
+                    if self.next_amphibious_step(*territory, board).is_some() {
+                        battles.push(PendingBattle::new(territory.id, BattleKind::Amphibious));
                     }
                 } else if self.is_contested(territory.id) {
                     battles.push(PendingBattle::new(territory.id, BattleKind::Regular));
@@ -234,9 +235,8 @@ impl<'a> GameState<'a> {
         battles
     }
 
-    /// Sea zone where the active power has transports that unloaded into hostile adjacent land,
-    /// and the zone itself is still contested — subsumed into the invaded land's own pending
-    /// battle rather than listed separately (see `pending_battles`).
+    /// Sea zone where the active power has transports that unloaded into hostile adjacent land
+    /// a — subsumed into the invaded land's own pending battle rather than listed separately (see `pending_battles`).
     fn is_amphibious_assault_sea_zone(&self, sea: &TerritoryDef<'a>) -> bool {
         sea.kind == TerritoryKind::Sea && self.turn_history.combat_unloads().iter().any(|(from, _, _)| from == &sea.id)
     }
@@ -264,11 +264,11 @@ impl<'a> GameState<'a> {
     /// The next concrete step to resolve `land`'s amphibious assault: another contested invading
     /// sea zone, or (once those are clear — including immediately, if none were ever contested)
     /// the land battle itself if it's still contested. `None` once the whole assault is done.
-    pub(crate) fn next_amphibious_step(&self, land: TerritoryDef<'a>, board: &BoardTopology) -> Option<(TerritoryDef<'a>, BattleKind)> {
+    pub(crate) fn next_amphibious_step(&self, land: TerritoryDef<'a>, board: &BoardTopology) -> Option<TerritoryDef<'a>> {
         if let Some(sea) = self.next_contested_invading_sea(&land, board) {
-            Some((sea, BattleKind::Amphibious))
+            Some(sea)
         } else if self.is_contested(land.id) {
-            Some((land, BattleKind::Regular))
+            Some(land)
         } else {
             None
         }
@@ -369,7 +369,8 @@ mod tests {
     use super::super::stack::UnitStack;
     use super::*;
     use crate::action::{NextPhaseError, TurnPhase};
-    use crate::domain::api::convert::{wire_stack_carrier, wire_stack_new};
+    use crate::domain::UnitDef;
+use crate::domain::api::convert::{wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::loaded::LoadedRuleset;
     use crate::test_support::ids::*;

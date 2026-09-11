@@ -57,7 +57,7 @@ pub struct ActiveBattle<'a> {
 }
 
 impl<'a> ActiveBattle<'a> {
-    pub fn new(territory: TerritoryDef<'a>, kind: crate::action::BattleKind, defender_actor: PowerDef<'a>) -> Self {
+    pub fn new(territory: TerritoryDef<'a>, kind: crate::action::BattleKind, defender_actor: PowerDef<'a>, amphibious_target: Option<TerritoryDef<'a>>) -> Self {
         Self {
             territory,
             kind,
@@ -66,25 +66,9 @@ impl<'a> ActiveBattle<'a> {
             defender_hits: CombatHits::default(),
             defender_actor,
             staged_casualties: LayeredUnitStacks::default(),
-            amphibious_target: None,
+            amphibious_target,
         }
     }
-}
-
-/// Pick the sole defending seat for a newly opened battle.
-///
-/// - [`BattleKind::StrategicBombing`]: the current territory controller (owner).
-/// - Other kinds: lowest [`PowerId`](super::catalog::PowerId) among powers with defending stacks present.
-pub fn choose_defender_actor<'a>(
-    kind: crate::action::BattleKind,
-    territory_owner: Option<PowerDef<'a>>,
-    stacks: &[UnitStack<'a>],
-    attacker: PowerDef<'a>,
-) -> Result<PowerDef<'a>, CombatError> {
-    if kind == crate::action::BattleKind::StrategicBombing {
-        return territory_owner.ok_or(CombatError::NoDefenderActor);
-    }
-    choose_defender_actor_from_stacks(stacks, attacker)
 }
 
 /// Among powers with defending stacks present, pick the lowest [`PowerId`](super::catalog::PowerId).
@@ -843,7 +827,7 @@ mod tests {
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
         let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, destroyer, 2)];
-        let actor = choose_defender_actor(crate::action::BattleKind::Regular, None, &stacks, red).unwrap();
+        let actor = choose_defender_actor_from_stacks(&stacks, red).unwrap();
         assert_eq!(actor.id, blue.id);
     }
 
@@ -855,31 +839,7 @@ mod tests {
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
         let stacks = vec![UnitStack::new(red, destroyer, 1)];
         assert_eq!(
-            choose_defender_actor(crate::action::BattleKind::Regular, None, &stacks, red).unwrap_err(),
-            CombatError::NoDefenderActor
-        );
-    }
-
-    #[test]
-    fn strategic_bombing_defender_actor_is_territory_owner() {
-        let loaded = sea_battle_loaded();
-        let catalogs = &loaded.catalogs;
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
-        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
-        // Stacks include only the attacker — SBR still uses the owner, not stack presence.
-        let stacks = vec![UnitStack::new(red, destroyer, 1)];
-        let actor = choose_defender_actor(crate::action::BattleKind::StrategicBombing, Some(blue), &stacks, red).unwrap();
-        assert_eq!(actor.id, blue.id);
-    }
-
-    #[test]
-    fn strategic_bombing_defender_actor_errors_without_owner() {
-        let loaded = sea_battle_loaded();
-        let catalogs = &loaded.catalogs;
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        assert_eq!(
-            choose_defender_actor(crate::action::BattleKind::StrategicBombing, None, &[], red).unwrap_err(),
+            choose_defender_actor_from_stacks(&stacks, red).unwrap_err(),
             CombatError::NoDefenderActor
         );
     }
@@ -1261,7 +1221,7 @@ mod tests {
 
         state.board.add_stack(sea, UnitStack::new(red, battleship, 1)).unwrap();
         state.board.add_stack(sea, UnitStack::new(blue, battleship, 1)).unwrap();
-        let mut battle = ActiveBattle::new(sea, BattleKind::Regular, blue);
+        let mut battle = ActiveBattle::new(sea, BattleKind::Regular, blue, None);
         battle.attacker_hits = hits_any(1);
         state.active_battle = Some(battle);
 
