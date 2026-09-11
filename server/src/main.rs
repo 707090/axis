@@ -22,6 +22,7 @@ use base64::engine::general_purpose::STANDARD_NO_PAD;
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use tokio::sync::RwLock;
 use tower_http::cors::CorsLayer;
+use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
@@ -126,13 +127,33 @@ fn verify_play_signature(game_id: Uuid, entry: &GameEntry<'_>, body: &SignedPhas
     Ok(())
 }
 
+fn debug_dumps_enabled() -> bool {
+    match env::var("AXIS_ENABLE_DEBUG") {
+        Ok(value) => matches!(value.as_str(), "1" | "true" | "TRUE" | "yes" | "YES"),
+        Err(_) => false,
+    }
+}
+
 fn debug_dump_dir() -> PathBuf {
-    env::var_os("AXIS_DEBUG_DUMP_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/debug-dumps"))
+    env::var_os("AXIS_DEBUG_DUMP_DIR").map(PathBuf::from).unwrap_or_else(|| {
+        let cargo_default = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/debug-dumps");
+        if cargo_default.parent().is_some_and(|p| p.exists()) {
+            cargo_default
+        } else {
+            PathBuf::from("/tmp/axis-debug-dumps")
+        }
+    })
 }
 
 #[async_trait]
 impl DebugApi for ApiState {
     async fn dump_game_state(&self, body: GameState) -> DumpGameStateResponse {
+        if !debug_dumps_enabled() {
+            return DumpGameStateResponse::InternalServerError(ErrorBody {
+                error: "debug dumps disabled; set AXIS_ENABLE_DEBUG=1 to enable".into(),
+            });
+        }
+
         let id = Uuid::new_v4();
         let dir = debug_dump_dir();
         if let Err(err) = std::fs::create_dir_all(&dir) {
@@ -266,7 +287,7 @@ fn load_ruleset() -> LoadedRuleset {
 }
 
 fn listen_addr() -> SocketAddr {
-    let port = env::var("AXIS_PORT").ok().and_then(|s| s.parse().ok()).unwrap_or(3000u16);
+    let port = env::var("PORT").ok().or_else(|| env::var("AXIS_PORT").ok()).and_then(|s| s.parse().ok()).unwrap_or(3000u16);
     SocketAddr::from(([0, 0, 0, 0], port))
 }
 
@@ -297,12 +318,25 @@ async fn main() {
         .allow_methods([Method::GET, Method::POST, Method::DELETE])
         .allow_headers([axum::http::header::CONTENT_TYPE]);
 
-    let app = build_router(app_state.clone(), app_state).layer(TraceLayer::new_for_http()).layer(cors);
+    let api = build_router(app_state.clone(), app_state).layer(TraceLayer::new_for_http()).layer(cors);
 
     let addr = listen_addr();
     tracing::info!(%addr, "listening");
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap_or_else(|err| panic!("failed to bind {addr}: {err}"));
-    axum::serve(listener, app).await.unwrap_or_else(|err| panic!("server error: {err}"));
+
+    match env::var_os("AXIS_STATIC_DIR") {
+        Some(dir) => {
+            let dir = PathBuf::from(dir);
+            tracing::info!(path = %dir.display(), "serving static files");
+            let index = dir.join("index.html");
+            let serve = ServeDir::new(&dir).append_index_html_on_directories(true).fallback(ServeFile::new(index));
+            let app = api.fallback_service(serve);
+            axum::serve(listener, app).await.unwrap_or_else(|err| panic!("server error: {err}"));
+        }
+        None => {
+            axum::serve(listener, api).await.unwrap_or_else(|err| panic!("server error: {err}"));
+        }
+    }
 }
 
 #[cfg(test)]

@@ -107,10 +107,13 @@ fn amphibious_pending_survives_wire_round_trip() {
         .unwrap();
 
     let pending = state.pending_battles(&ruleset.board);
-    assert!(pending.iter().any(|b| b.territory == TerritoryId::new(1) && b.kind == BattleKind::Amphibious));
     assert!(
-        !pending.iter().any(|b| b.territory == TerritoryId::new(2)),
-        "land assault is deferred while contested amphibious sea battle is pending"
+        pending.iter().any(|b| b.territory == TerritoryId::new(2) && b.kind == BattleKind::Amphibious),
+        "amphibious assault is keyed by the land territory being invaded, not the sea zone"
+    );
+    assert!(
+        !pending.iter().any(|b| b.territory == TerritoryId::new(1)),
+        "the invading sea zone is subsumed into the land's pending battle, not listed separately"
     );
     assert_pending_battles_parity(catalogs, ruleset, &state);
 }
@@ -157,6 +160,104 @@ fn split_sbr_and_regular_pending_survives_wire_round_trip() {
     let pending = state.pending_battles(&ruleset.board);
     assert!(pending.contains(&PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)));
     assert!(pending.contains(&PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::Regular)));
+    assert_pending_battles_parity(catalogs, ruleset, &state);
+}
+
+/// A land battle unrelated to an amphibious assault must not be deferred just because it shares a
+/// neighboring sea zone with that assault's (unrelated) `Amphibious` sea battle.
+///
+/// Regression test for `is_deferred_amphibious_land_battle` incorrectly using
+/// `is_amphibious_assault_sea_zone` (which only checks "did this sea unload into *some* land"),
+/// rather than the specific (sea, land) pairing — see `docs/backlog/backend/amphibious-assault-sequence.md`
+/// history. Blue Beach has no combat-unload edge at all (it's invaded overland from Red Shore);
+/// it merely neighbors Channel, which is separately, genuinely amphibious against Green Isle.
+#[test]
+fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
+    const RED_SHORE: u16 = 0;
+    const CHANNEL: u16 = 1;
+    const GREEN_ISLE: u16 = 2;
+    const BLUE_BEACH: u16 = 3;
+    const INFANTRY: u16 = 0;
+    const TRANSPORT: u16 = 1;
+    const DESTROYER: u16 = 2;
+
+    let loaded = LoadedRuleset::from_parts(
+        "cross-contamination-parity",
+        vec![Alliance::new("Axis"), Alliance::new("Allies")],
+        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+        vec![
+            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
+            Unit::new(
+                "Transport",
+                UnitDomain::Sea,
+                CombatStats::new(0, 0, 2, 7),
+                HitConstraint::Any,
+                [
+                    UnitAbility::named(UnitAbilityTag::MoveLoading),
+                    UnitAbility::named(UnitAbilityTag::Passive),
+                    UnitAbility::cargo([CargoLayout {
+                        slots: vec![CargoSlot {
+                            min: 0,
+                            max: 2,
+                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
+                        }],
+                    }]),
+                ],
+            ),
+            Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(3, 3, 2, 8), HitConstraint::Any, []),
+        ],
+        vec![
+            Territory::land("Red Shore", 1, RED),
+            Territory::sea("Channel"),
+            Territory::land("Green Isle", 1, BLUE),
+            Territory::land("Blue Beach", 1, BLUE),
+        ],
+        vec![],
+        vec![(RED_SHORE, CHANNEL), (CHANNEL, GREEN_ISLE), (CHANNEL, BLUE_BEACH), (RED_SHORE, BLUE_BEACH)],
+        vec![
+            (RED_SHORE, wire_stack_new(RED, INFANTRY, 4)),
+            (CHANNEL, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+            (CHANNEL, wire_stack_new(BLUE, DESTROYER, 1)),
+            (GREEN_ISLE, wire_stack_new(BLUE, INFANTRY, 1)),
+            (BLUE_BEACH, wire_stack_new(BLUE, INFANTRY, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("cross-contamination ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = &loaded.ruleset;
+    let mut state = GameState::from_loaded(catalogs, ruleset);
+    state.phase = TurnPhase::CombatMove;
+    state
+        .play_wire(
+            catalogs,
+            ruleset,
+            &combat_move(vec![
+                // Genuine amphibious assault: Channel -> Green Isle, contested by the Blue destroyer.
+                wire_move_with_actions(
+                    CHANNEL,
+                    [wire_load(RED_SHORE, wire_stack_new(RED, INFANTRY, 2)), wire_unload(GREEN_ISLE)],
+                    wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+                ),
+                // Unrelated ordinary overland attack: Red Shore -> Blue Beach (no sea zone involved).
+                wire_move_new([RED_SHORE, BLUE_BEACH], wire_stack_new(RED, INFANTRY, 2)),
+            ]),
+        )
+        .unwrap();
+
+    let pending = state.pending_battles(&ruleset.board);
+    assert!(
+        pending.iter().any(|b| b.territory == TerritoryId::new(GREEN_ISLE) && b.kind == BattleKind::Amphibious),
+        "Green Isle must be the genuinely amphibious battle, keyed by the invaded land"
+    );
+    assert!(
+        pending.iter().any(|b| b.territory == TerritoryId::new(BLUE_BEACH) && b.kind == BattleKind::Regular),
+        "Blue Beach's own ordinary battle must not be deferred by Green Isle's unrelated amphibious assault"
+    );
+    assert!(
+        !pending.iter().any(|b| b.territory == TerritoryId::new(CHANNEL)),
+        "Channel is subsumed into Green Isle's pending battle, not listed separately"
+    );
     assert_pending_battles_parity(catalogs, ruleset, &state);
 }
 

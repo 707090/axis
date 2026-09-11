@@ -5,6 +5,7 @@ mod noncombat;
 mod path;
 mod travel_search;
 
+pub(crate) use commit::commit_bombard_commitments;
 pub use error::MovementError;
 pub use travel_search::{legal_travel_destinations, shortest_travel_path};
 
@@ -29,7 +30,10 @@ pub fn apply_combat_move_orders<'a>(
 ) -> Result<(), MovementError> {
     combat::plan_combat_move_orders(state, catalogs, board, orders)?;
     commit::commit_relocation(state, board, &orders.assault, TurnPhase::CombatMove)?;
-    commit::commit_sbr_relocation(state, &orders.strategic_bombing)
+    commit::commit_sbr_relocation(state, &orders.strategic_bombing)?;
+    // Runs after assault relocation commits so this turn's unload counts (the bombard cap) are
+    // already recorded in turn history — see `commit_bombard_commitments`.
+    commit_bombard_commitments(state, &orders.bombard)
 }
 
 /// Apply noncombat-move orders atomically.

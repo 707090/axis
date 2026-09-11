@@ -46,8 +46,8 @@ fn sbr_combat_move_places_bomber_in_structure_airspace() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    assert!(state.stacks_in(TerritoryId::new(HOME_B)).is_empty());
-    assert_eq!(state.stacks_in_airspace(TerritoryId::new(HOME_B)).len(), 1);
+    assert!(state.board.stacks_in(TerritoryId::new(HOME_B)).is_empty());
+    assert_eq!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).len(), 1);
 }
 
 #[test]
@@ -93,10 +93,10 @@ fn split_bombers_identical_path_create_regular_and_sbr_pending() {
     assert!(pending.contains(&PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)));
     assert!(pending.contains(&PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::Regular)));
     assert_eq!(
-        state.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit.id == UnitId::new(BOMBER)).map(|s| s.count).sum::<u16>(),
+        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit.id == UnitId::new(BOMBER)).map(|s| s.count).sum::<u16>(),
         1
     );
-    assert_eq!(state.stacks_in_airspace(TerritoryId::new(HOME_B)).iter().map(|s| s.count).sum::<u16>(), 1);
+    assert_eq!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).iter().map(|s| s.count).sum::<u16>(), 1);
 }
 
 #[test]

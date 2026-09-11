@@ -6,8 +6,9 @@ use crate::action::BattleKind;
 use crate::domain::api::convert::{
     WireMobilizationPlacements, layered_unit_stacks_on, phase_action_attacker_press, phase_action_attacker_retreat, phase_action_combat_move,
     phase_action_mobilization, phase_action_noncombat_move, phase_action_purchase, phase_action_resolve_combat, phase_action_select_aaa_casualties,
-    phase_action_select_attacker_casualties, phase_action_select_attacker_submerge, phase_action_select_defender_casualties,
-    phase_action_select_defender_submerge, purchases_from_units, unit_stacks_from_wire, unit_stacks_single, wire_stack_new,
+    phase_action_select_attacker_casualties, phase_action_select_attacker_submerge, phase_action_select_bombard_casualties,
+    phase_action_select_defender_casualties, phase_action_select_defender_submerge, purchases_from_units, unit_stacks_from_wire, unit_stacks_single,
+    wire_bombard_commitment, wire_stack_new,
 };
 use crate::domain::api::openapi_gen;
 use crate::domain::board_layer::BoardLayer;
@@ -32,11 +33,19 @@ pub fn purchase_stack(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAc
 }
 
 pub fn combat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
-    phase_action_combat_move(moves, Vec::new())
+    phase_action_combat_move(moves, Vec::new(), Vec::new())
 }
 
 pub fn combat_move_with_sbr(moves: Vec<openapi_gen::UnitMove>, strategic_bombing_moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
-    phase_action_combat_move(moves, strategic_bombing_moves)
+    phase_action_combat_move(moves, strategic_bombing_moves, Vec::new())
+}
+
+pub fn combat_move_with_bombard(moves: Vec<openapi_gen::UnitMove>, bombard_commitments: Vec<openapi_gen::BombardCommitment>) -> openapi_gen::PhaseAction {
+    phase_action_combat_move(moves, Vec::new(), bombard_commitments)
+}
+
+pub fn bombard_commitment(sea: impl Into<TerritoryId>, land: impl Into<TerritoryId>, power: u16, unit: u16, count: u16) -> openapi_gen::BombardCommitment {
+    wire_bombard_commitment(sea, land, wire_stack_new(power, unit, count))
 }
 
 pub fn noncombat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
@@ -89,6 +98,14 @@ pub fn select_defender_casualties(stacks: openapi_gen::UnitStacks) -> openapi_ge
 
 pub fn select_defender_casualty(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
     select_defender_casualties(unit_stacks_single(wire_stack_new(power, unit, count)))
+}
+
+pub fn select_bombard_casualties(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
+    phase_action_select_bombard_casualties(layered_unit_stacks_on(BoardLayer::Default, stacks))
+}
+
+pub fn select_bombard_casualty(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAction {
+    select_bombard_casualties(unit_stacks_single(wire_stack_new(power, unit, count)))
 }
 
 pub fn select_attacker_casualties(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {

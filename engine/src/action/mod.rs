@@ -14,7 +14,7 @@ use crate::domain::catalog::TerritoryDef;
 use crate::domain::stack::UnitMoves;
 
 pub use combat::{AttackOrder, CombatError, check_battle_order, legal_retreat_destinations, resolvable_battles};
-pub use combat_move::CombatMoveOrders;
+pub use combat_move::{BombardCommitment, CombatMoveOrders};
 pub use error::NextPhaseError;
 pub use load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 pub use mobilization::{MobilizationAction, MobilizationError, MobilizationPlacements};
@@ -28,6 +28,7 @@ pub enum PhaseAction<'a> {
     Purchase(PurchaseAction<'a>),
     CombatMove(CombatMoveOrders<'a>),
     ResolveCombat { territory: TerritoryDef<'a>, kind: BattleKind },
+    SelectBombardCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
     SelectAaaCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
     SelectAttackerSubmerge(crate::domain::stack::LayeredUnitStacks<'a>),
     SelectDefenderSubmerge(crate::domain::stack::LayeredUnitStacks<'a>),
@@ -46,6 +47,7 @@ impl<'a> PhaseAction<'a> {
             Self::Purchase(_) => TurnPhase::Purchase,
             Self::CombatMove(_) => TurnPhase::CombatMove,
             Self::ResolveCombat { .. } => TurnPhase::CombatSelectBattle,
+            Self::SelectBombardCasualties(_) => TurnPhase::CombatBombardCasualties,
             Self::SelectAaaCasualties(_) => TurnPhase::CombatAaaCasualties,
             Self::SelectAttackerSubmerge(_) => TurnPhase::CombatAttackerSubmerge,
             Self::SelectDefenderSubmerge(_) => TurnPhase::CombatDefenderSubmerge,

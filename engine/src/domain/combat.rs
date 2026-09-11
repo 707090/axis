@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
-use super::catalog::{PowerDef, TerritoryDef, UnitDef, UnitId};
-use super::stack::{UnitPred, UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
+use super::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use super::stack::{LayeredUnitStacks, UnitPred, UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
 use crate::action::CombatError;
-use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
+use crate::domain::api::openapi_gen::{HitConstraint, TerritoryKind, UnitAbilityTag, UnitDomain};
 
 use crate::random::roll_hits;
 
@@ -38,6 +38,22 @@ pub struct ActiveBattle<'a> {
     pub defender_hits: CombatHits,
     /// Sole defending seat for defender-controlled phases of this battle.
     pub defender_actor: PowerDef<'a>,
+    /// Casualties chosen but not yet removed from the board.
+    ///
+    /// A staged casualty stays a live participant — still present for `active_battle_stacks_owned`
+    /// and still eligible to roll — until [`crate::action::combat::casualties::resolve_staged_casualties`]
+    /// applies it. This models rules where a side assigns casualties *before* rolling return fire
+    /// (the assigned units still get to fight that round before dying), which is how shore
+    /// bombardment's opening-fire casualties work. General combat currently rolls both sides' hits
+    /// simultaneously rather than assign-then-roll, so only bombard uses this today; it's shaped as
+    /// general infrastructure so a future round-order refactor can reuse it.
+    pub staged_casualties: LayeredUnitStacks<'a>,
+    /// Set whenever this battle is a step of an amphibious assault (a sea-zone
+    /// battle serving a landing, or the landing's own land battle — including the
+    /// zero-sea-combat case where the land battle *is* the first and only step) —
+    /// the land territory the assault is ultimately for. `attempt_resolve_combat`
+    /// (bombard-in-sequence) and `end_battle` (auto-chaining) key off this.
+    pub amphibious_target: Option<TerritoryDef<'a>>,
 }
 
 impl<'a> ActiveBattle<'a> {
@@ -49,6 +65,8 @@ impl<'a> ActiveBattle<'a> {
             attacker_hits: CombatHits::default(),
             defender_hits: CombatHits::default(),
             defender_actor,
+            staged_casualties: LayeredUnitStacks::default(),
+            amphibious_target: None,
         }
     }
 }
@@ -128,6 +146,65 @@ pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDef
             add_unit_hits(&mut hits, stack.unit.id, roll_hits(seed, dice, 1));
             remaining_dice_cap -= dice;
         }
+    }
+    hits
+}
+
+/// True when a Regular land battle is the target of a shore-bombardment commitment declared
+/// during Combat Move and bombard has not yet been resolved this battle (round 1 only — bombard
+/// is a one-shot opening step, before AAA).
+///
+/// Per-ship/per-sea-zone eligibility, including the "no sea battle in the origin zone" rule, is
+/// resolved separately by [`bombard_eligible_ships`].
+pub fn bombard_can_fire(state: &crate::domain::state::GameState<'_>, battle: &ActiveBattle<'_>) -> bool {
+    battle.round == 1
+        && battle.kind == crate::action::BattleKind::Regular
+        && battle.territory.kind == TerritoryKind::Land
+        && state.turn_history.has_bombard_commitment_for(battle.territory.id)
+}
+
+/// Attacker ships eligible to bombard `land`: committed during Combat Move
+/// ([`crate::action::movement::commit_bombard_commitments`]) to bombard `land`.
+///
+/// Commitments are validated at combat-move time against actual ship presence and the
+/// (sea, land) unload cap, so each ship can be committed to only one assault; this additionally
+/// clamps each committed unit type to however many are still actually present in its sea zone at
+/// resolution time, in case something unrelated to naval combat removed them since commit.
+pub fn bombard_eligible_ships<'a>(state: &crate::domain::state::GameState<'a>, land: TerritoryId) -> Vec<(UnitStack<'a>, u16)> {
+    let attacker = state.current_power();
+
+    let mut committed: BTreeMap<(TerritoryId, UnitId), u16> = BTreeMap::new();
+    for (sea, unit, count) in state.turn_history.bombard_commitments_for(land) {
+        let entry = committed.entry((sea, unit)).or_insert(0);
+        *entry = entry.saturating_add(count);
+    }
+
+    let mut out: Vec<(UnitStack<'a>, u16)> = Vec::new();
+    for ((sea, unit), requested) in committed {
+        let Some(stack) = state.board.stacks_in(sea).filter_units(BattleSide::attacking(attacker)).find(|s| s.unit.id == unit) else {
+            continue;
+        };
+        let Some(attack_value) = stack.unit.bombard_attack() else {
+            continue;
+        };
+        let count = requested.min(stack.count);
+        if count == 0 {
+            continue;
+        }
+        out.push((UnitStack { count, ..stack.clone() }, attack_value));
+    }
+    out
+}
+
+/// Shore bombardment opening fire: each eligible ship rolls one die at its own `Bombard.attack`.
+///
+/// Hits are recorded per firer unit id as attacker fire against the defender — unlike AAA (fired
+/// by the defender), bombard is fired by the attacker's ships, so callers store the result on
+/// [`ActiveBattle::attacker_hits`] and casualty selection reuses the ordinary defender-casualty path.
+pub fn roll_bombard(ships: &[(UnitStack<'_>, u16)], seed: &mut u64) -> CombatHits {
+    let mut hits = CombatHits::default();
+    for (stack, attack_value) in ships {
+        add_unit_hits(&mut hits, stack.unit.id, roll_hits(seed, stack.count, *attack_value));
     }
     hits
 }
@@ -280,6 +357,7 @@ pub fn required_casualty_selection(state: &crate::domain::state::GameState<'_>) 
 
     let battle = state.active_battle.as_ref()?;
     let (side, hits) = match state.phase {
+        TurnPhase::CombatBombardCasualties => (BattleSide::Defender, &battle.attacker_hits),
         TurnPhase::CombatAaaCasualties => (BattleSide::Attacker, &battle.defender_hits),
         TurnPhase::CombatDefenderFirstStrikeCasualties => (BattleSide::Defender, &battle.attacker_hits),
         TurnPhase::CombatAttackerFirstStrikeCasualties => (BattleSide::Attacker, &battle.defender_hits),

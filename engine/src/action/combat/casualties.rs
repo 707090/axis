@@ -97,6 +97,54 @@ pub fn apply_defender<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<
     remove_casualties(state, casualties, BattleSide::Defender)
 }
 
+/// Validate casualties against `side`'s hit bucket and stage them on the active battle instead of
+/// removing them from the board — the chosen units stay live participants until
+/// [`resolve_staged_casualties`] is called. Clears `side`'s hit bucket, same as the immediate-removal
+/// `apply_attacker`/`apply_defender` paths.
+///
+/// Caller must ensure an active battle exists.
+pub fn stage_casualties<'a>(
+    state: &mut GameState<'a>,
+    battle_stacks: &[UnitStack<'a>],
+    casualties: &LayeredUnitStacks<'a>,
+    side: BattleSide,
+) -> Result<(), CombatError> {
+    let battle = state.active_battle.as_ref().expect("stage_casualties requires active battle");
+    let hits = match side {
+        BattleSide::Attacker => battle.defender_hits.clone(),
+        BattleSide::Defender => battle.attacker_hits.clone(),
+    };
+    let flat = casualties.flattened();
+    match side {
+        BattleSide::Attacker => validate_attacker(battle_stacks, state.current_power(), &hits, &flat)?,
+        BattleSide::Defender => validate_defender(battle_stacks, state.current_power(), &hits, &flat)?,
+    }
+
+    let battle = state.active_battle.as_mut().expect("stage_casualties requires active battle");
+    battle.staged_casualties = casualties.clone();
+    match side {
+        BattleSide::Attacker => battle.defender_hits.clear(),
+        BattleSide::Defender => battle.attacker_hits.clear(),
+    }
+    Ok(())
+}
+
+/// Apply any casualties staged by [`stage_casualties`], removing them from the board. A no-op when
+/// nothing is staged. Does not touch hit buckets — those belong to whichever roll is active when
+/// this is called.
+///
+/// Caller must ensure an active battle exists.
+pub fn resolve_staged_casualties<'a>(state: &mut GameState<'a>) -> Result<(), CombatError> {
+    let battle = state.active_battle.as_mut().expect("resolve_staged_casualties requires active battle");
+    let staged = std::mem::take(&mut battle.staged_casualties);
+    for (layer, stacks) in staged.into_iter_layers() {
+        for stack in stacks.iter() {
+            state.apply_casualty_in_active_battle_at_layer(layer, stack)?;
+        }
+    }
+    Ok(())
+}
+
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
 ///
 /// Caller must ensure an active battle exists.

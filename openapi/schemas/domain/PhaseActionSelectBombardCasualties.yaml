@@ -1,0 +1,9 @@
+type: object
+required: [kind, SelectBombardCasualties]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [SelectBombardCasualties]
+  SelectBombardCasualties:
+    $ref: './LayeredUnitStacks.yaml'

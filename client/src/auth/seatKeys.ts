@@ -17,12 +17,27 @@ function bytesToB64(bytes: Uint8Array): string {
   return btoa(binary).replace(/=+$/, '')
 }
 
+/** Accepts standard or base64url input (URL params carry the latter). */
 function b64ToBytes(b64: string): Uint8Array {
-  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4)
+  const normalized = b64.replace(/-/g, '+').replace(/_/g, '/').replace(/ /g, '+')
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
   const binary = atob(padded)
   const out = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i)
   return out
+}
+
+/** Guards seat links whose key param was truncated or mangled in transit. */
+export function isSeatKeyValid(b64: string): boolean {
+  try {
+    return b64ToBytes(b64).length === 32
+  } catch {
+    return false
+  }
+}
+
+export function toBase64Url(b64: string): string {
+  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
 async function loadEd() {

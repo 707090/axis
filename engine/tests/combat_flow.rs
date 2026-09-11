@@ -125,7 +125,7 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
 
     state.play_wire(catalogs, ruleset, &select_aaa_casualty(RED, FIGHTER, 1)).unwrap();
 
-    let fighters: u16 = state.stacks_in(TerritoryId::new(LAND)).iter().filter(|s| s.unit.id == UnitId::new(FIGHTER)).map(|s| s.count).sum();
+    let fighters: u16 = state.board.stacks_in(TerritoryId::new(LAND)).iter().filter(|s| s.unit.id == UnitId::new(FIGHTER)).map(|s| s.count).sum();
     assert_eq!(fighters, 1);
     assert!(state.active_battle.is_some() || state.phase == TurnPhase::NoncombatMove);
 }
@@ -324,10 +324,15 @@ fn air_only_win_does_not_capture_territory() {
     resolve_regular_battle_to_noncombat(&mut state, catalogs, ruleset, TerritoryId::new(FIELD), FIGHTER, INFANTRY);
 
     assert_eq!(state.owner(TerritoryId::new(FIELD)).unwrap().id, PowerId::new(BLUE));
-    let fighters: u16 =
-        state.stacks_in(TerritoryId::new(FIELD)).iter().filter(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air).map(|s| s.count).sum();
+    let fighters: u16 = state
+        .board
+        .stacks_in(TerritoryId::new(FIELD))
+        .iter()
+        .filter(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air)
+        .map(|s| s.count)
+        .sum();
     assert_eq!(fighters, 1);
-    let defenders: u16 = state.stacks_in(TerritoryId::new(FIELD)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
+    let defenders: u16 = state.board.stacks_in(TerritoryId::new(FIELD)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
     assert_eq!(defenders, 0);
 }
 
@@ -364,7 +369,7 @@ fn retreat_moves_attackers_to_adjacent_territory() {
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    let red_in_a: u16 = state.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
+    let red_in_a: u16 = state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
     assert!(red_in_a > 0);
 }
 

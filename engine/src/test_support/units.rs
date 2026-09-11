@@ -44,6 +44,20 @@ pub fn destroyer_unit() -> Unit {
     Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, [])
 }
 
+pub fn battleship_unit() -> Unit {
+    battleship_unit_with_bombard(4)
+}
+
+pub fn battleship_unit_with_bombard(bombard_attack: u16) -> Unit {
+    Unit::new(
+        "Battleship",
+        UnitDomain::Sea,
+        CombatStats::new(4, 4, 2, 20),
+        HitConstraint::Any,
+        [UnitAbility::bombard(bombard_attack)],
+    )
+}
+
 pub fn bomber_unit() -> Unit {
     Unit::new(
         "Bomber",

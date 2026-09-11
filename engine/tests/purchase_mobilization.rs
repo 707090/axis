@@ -36,7 +36,7 @@ fn full_turn_purchase_skip_moves_mobilize() {
     // 20 - 3 purchase + 3 Eastland income
     assert_eq!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)))), 20);
 
-    let east = state.stacks_in(TerritoryId::new(EASTLAND));
+    let east = state.board.stacks_in(TerritoryId::new(EASTLAND));
     let infantry = east.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(INFANTRY)).expect("red infantry on eastland");
     assert_eq!(infantry.count, 4);
 }

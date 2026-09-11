@@ -6,9 +6,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::openapi_gen;
-use crate::action::{AttackOrder, BattleKind, CombatMoveOrders, MobilizationAction, PhaseAction, PurchaseAction, TurnPhase};
+use crate::action::{AttackOrder, BattleKind, BombardCommitment, CombatMoveOrders, MobilizationAction, PhaseAction, PurchaseAction, TurnPhase};
 use crate::domain::board_layer::{BoardLayer, BoardPlacements, empty_board_placements};
-use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitId};
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use crate::domain::combat::{ActiveBattle, CombatHits};
 use crate::domain::loaded::LoadedRuleset;
 use crate::domain::purchases::Purchases;
@@ -27,6 +27,7 @@ fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
         TurnPhase::Purchase => openapi_gen::TurnPhase::Purchase,
         TurnPhase::CombatMove => openapi_gen::TurnPhase::CombatMove,
         TurnPhase::CombatSelectBattle => openapi_gen::TurnPhase::CombatSelectBattle,
+        TurnPhase::CombatBombardCasualties => openapi_gen::TurnPhase::CombatBombardCasualties,
         TurnPhase::CombatAaaCasualties => openapi_gen::TurnPhase::CombatAaaCasualties,
         TurnPhase::CombatAttackerSubmerge => openapi_gen::TurnPhase::CombatAttackerSubmerge,
         TurnPhase::CombatDefenderSubmerge => openapi_gen::TurnPhase::CombatDefenderSubmerge,
@@ -45,6 +46,7 @@ pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhas
         openapi_gen::TurnPhase::Purchase => TurnPhase::Purchase,
         openapi_gen::TurnPhase::CombatMove => TurnPhase::CombatMove,
         openapi_gen::TurnPhase::CombatSelectBattle => TurnPhase::CombatSelectBattle,
+        openapi_gen::TurnPhase::CombatBombardCasualties => TurnPhase::CombatBombardCasualties,
         openapi_gen::TurnPhase::CombatAaaCasualties => TurnPhase::CombatAaaCasualties,
         openapi_gen::TurnPhase::CombatAttackerSubmerge => TurnPhase::CombatAttackerSubmerge,
         openapi_gen::TurnPhase::CombatDefenderSubmerge => TurnPhase::CombatDefenderSubmerge,
@@ -114,7 +116,6 @@ fn board_to_openapi(catalogs: &Catalogs, board: &BoardPlacements<'_>) -> openapi
 }
 
 fn active_battle_to_openapi(catalogs: &Catalogs, battle: &ActiveBattle<'_>) -> openapi_gen::ActiveBattle {
-    let _ = catalogs;
     openapi_gen::ActiveBattle {
         territory: battle.territory.id.get(),
         kind: battle_kind_to_openapi(battle.kind),
@@ -122,6 +123,8 @@ fn active_battle_to_openapi(catalogs: &Catalogs, battle: &ActiveBattle<'_>) -> o
         attacker_hits: combat_hits_to_openapi(&battle.attacker_hits),
         defender_hits: combat_hits_to_openapi(&battle.defender_hits),
         defender_actor: battle.defender_actor.id.get(),
+        staged_casualties: layered_unit_stacks_to_openapi(catalogs, &battle.staged_casualties),
+        amphibious_target: battle.amphibious_target.map(|territory| territory.id.get()),
     }
 }
 
@@ -136,10 +139,11 @@ fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistor
         control_at_turn_start: openapi_gen::TurnHistoryControlAtTurnStart {
             additional_properties: control_to_openapi(history.control_at_turn_start()).additional_properties,
         },
-        combat_unloads: history.combat_unloads().iter().map(|&(sea, land)| vec![sea.get(), land.get()]).collect(),
+        combat_unloads: history.combat_unloads().iter().map(|&(sea, land, count)| vec![sea.get(), land.get(), count]).collect(),
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: combat_attack_sources,
         },
+        bombard_commitments: history.bombard_commitments().iter().map(|&(sea, land, unit, count)| vec![sea.get(), land.get(), unit.get(), count]).collect(),
     }
 }
 
@@ -154,18 +158,19 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
     }
 
     let mut combat_unloads = Vec::with_capacity(wire.combat_unloads.len());
-    for pair in &wire.combat_unloads {
-        if pair.len() != 2 {
+    for entry in &wire.combat_unloads {
+        if entry.len() != 3 {
             return Err(ConvertError::InvalidWire(format!(
-                "combat_unloads entry must be [sea, land], got {} ids",
-                pair.len()
+                "combat_unloads entry must be [sea, land, count], got {} ids",
+                entry.len()
             )));
         }
-        let sea = TerritoryId::new(pair[0]);
-        let land = TerritoryId::new(pair[1]);
+        let sea = TerritoryId::new(entry[0]);
+        let land = TerritoryId::new(entry[1]);
+        let count = entry[2];
         TerritoryDef::from_wire(&catalogs, &(sea)).map_err(ConvertError::from_validate)?;
         TerritoryDef::from_wire(&catalogs, &(land)).map_err(ConvertError::from_validate)?;
-        combat_unloads.push((sea, land));
+        combat_unloads.push((sea, land, count));
     }
 
     let mut combat_attack_sources = BTreeMap::new();
@@ -181,7 +186,30 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
         combat_attack_sources.insert(battle, set);
     }
 
-    Ok(TurnHistory::from_parts(control_at_turn_start, combat_unloads, combat_attack_sources))
+    let mut bombard_commitments = Vec::with_capacity(wire.bombard_commitments.len());
+    for entry in &wire.bombard_commitments {
+        if entry.len() != 4 {
+            return Err(ConvertError::InvalidWire(format!(
+                "bombard_commitments entry must be [sea, land, unit, count], got {} ids",
+                entry.len()
+            )));
+        }
+        let sea = TerritoryId::new(entry[0]);
+        let land = TerritoryId::new(entry[1]);
+        let unit = UnitId::new(entry[2]);
+        let count = entry[3];
+        TerritoryDef::from_wire(&catalogs, &(sea)).map_err(ConvertError::from_validate)?;
+        TerritoryDef::from_wire(&catalogs, &(land)).map_err(ConvertError::from_validate)?;
+        UnitDef::from_wire(&catalogs, &(unit)).map_err(ConvertError::from_validate)?;
+        bombard_commitments.push((sea, land, unit, count));
+    }
+
+    Ok(TurnHistory::from_parts(
+        control_at_turn_start,
+        combat_unloads,
+        combat_attack_sources,
+        bombard_commitments,
+    ))
 }
 
 pub fn game_state_to_openapi(catalogs: &Catalogs, state: &GameState<'_>) -> Result<openapi_gen::GameState, ConvertError> {
@@ -279,6 +307,11 @@ fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::
         attacker_hits: combat_hits_from_openapi(&battle.attacker_hits)?,
         defender_hits: combat_hits_from_openapi(&battle.defender_hits)?,
         defender_actor,
+        staged_casualties: layered_unit_stacks_from_openapi(catalogs, &battle.staged_casualties)?,
+        amphibious_target: battle
+            .amphibious_target
+            .map(|id| TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(id))).map_err(ConvertError::from_validate))
+            .transpose()?,
     })
 }
 
@@ -640,10 +673,25 @@ pub fn unit_moves_from_openapi<'a>(catalogs: &'a Catalogs, moves: &[openapi_gen:
     Ok(UnitMoves::new(out))
 }
 
+fn bombard_commitment_from_openapi<'a>(catalogs: &'a Catalogs, commitment: &openapi_gen::BombardCommitment) -> Result<BombardCommitment<'a>, ConvertError> {
+    let sea = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(commitment.sea))).map_err(ConvertError::from_validate)?;
+    let land = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(commitment.land))).map_err(ConvertError::from_validate)?;
+    let stack = UnitStack::from_wire(&catalogs, commitment.stack.as_ref()).map_err(ConvertError::from_validate)?;
+    Ok(BombardCommitment { sea, land, stack })
+}
+
+fn bombard_commitments_from_openapi<'a>(
+    catalogs: &'a Catalogs,
+    commitments: &[openapi_gen::BombardCommitment],
+) -> Result<Vec<BombardCommitment<'a>>, ConvertError> {
+    commitments.iter().map(|commitment| bombard_commitment_from_openapi(catalogs, commitment)).collect()
+}
+
 pub fn combat_move_orders_from_openapi<'a>(catalogs: &'a Catalogs, action: &openapi_gen::PhaseActionCombatMove) -> Result<CombatMoveOrders<'a>, ConvertError> {
     Ok(CombatMoveOrders::new(
         unit_moves_from_openapi(catalogs, &action.moves)?,
         unit_moves_from_openapi(catalogs, &action.strategic_bombing_moves)?,
+        bombard_commitments_from_openapi(catalogs, &action.bombard_commitments)?,
     ))
 }
 
@@ -708,6 +756,9 @@ pub fn phase_action_from_openapi<'a>(
             territory: TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(action.resolve_combat.territory))).map_err(ConvertError::from_validate)?,
             kind: battle_kind_from_openapi(action.resolve_combat.kind.clone()),
         },
+        openapi_gen::PhaseAction::PhaseActionSelectBombardCasualties(action) => {
+            PhaseAction::SelectBombardCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_bombard_casualties)?)
+        }
         openapi_gen::PhaseAction::PhaseActionSelectAaaCasualties(action) => {
             PhaseAction::SelectAaaCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_aaa_casualties)?)
         }
@@ -800,11 +851,24 @@ pub fn phase_action_purchase(orders: openapi_gen::Purchases) -> openapi_gen::Pha
     openapi_gen::PhaseAction::PhaseActionPurchase(openapi_gen::PhaseActionPurchase { orders })
 }
 
-pub fn phase_action_combat_move(moves: Vec<openapi_gen::UnitMove>, strategic_bombing_moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
+pub fn phase_action_combat_move(
+    moves: Vec<openapi_gen::UnitMove>,
+    strategic_bombing_moves: Vec<openapi_gen::UnitMove>,
+    bombard_commitments: Vec<openapi_gen::BombardCommitment>,
+) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionCombatMove(openapi_gen::PhaseActionCombatMove {
         moves,
         strategic_bombing_moves,
+        bombard_commitments,
     })
+}
+
+pub fn wire_bombard_commitment(sea: impl Into<TerritoryId>, land: impl Into<TerritoryId>, stack: openapi_gen::UnitStack) -> openapi_gen::BombardCommitment {
+    openapi_gen::BombardCommitment {
+        sea: sea.into().get(),
+        land: land.into().get(),
+        stack: Box::new(stack),
+    }
 }
 
 pub fn phase_action_noncombat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
@@ -871,6 +935,12 @@ pub fn layered_unit_stacks_from_openapi<'a>(catalogs: &'a Catalogs, wire: &opena
         }
     }
     Ok(out)
+}
+
+pub fn phase_action_select_bombard_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionSelectBombardCasualties(openapi_gen::PhaseActionSelectBombardCasualties {
+        select_bombard_casualties: stacks,
+    })
 }
 
 pub fn phase_action_select_aaa_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {

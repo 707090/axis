@@ -18,7 +18,9 @@ From the repo root (Cargo workspace):
 cargo run -p axis-server
 ```
 
-Listens on `0.0.0.0:3000` by default (`AXIS_PORT`, `AXIS_RULESET` optional). Default ruleset is `engine/config/aa_1942.json`.
+Listens on `0.0.0.0:3000` by default (`PORT` or `AXIS_PORT`; `AXIS_RULESET` optional). Default ruleset is `engine/config/aa_1942.json`.
+
+When `AXIS_STATIC_DIR` points at a built SPA (`client/dist`), the server serves those files as a fallback after `/games` and `/debug`. Debug dumps require `AXIS_ENABLE_DEBUG=1` (optional `AXIS_DEBUG_DUMP_DIR`).
 
 OpenAPI Rust models and Axum scaffolding are regenerated automatically during `cargo build -p axis-engine` from `openapi/openapi.yaml` (not committed).
 
@@ -41,3 +43,30 @@ Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games` ar
 `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. The hotseat client generates keys on create and stores them in `localStorage`.
 
 Optional: set `VITE_API_BASE_URL` (e.g. `http://127.0.0.1:3000`) to call the API without the proxy.
+
+## Deploy (Fly.io)
+
+Same-origin deploy: one Docker image runs `axis-server` and serves `client/dist`.
+
+Prerequisites: Docker, [flyctl](https://fly.io/docs/flyctl/install/), and `fly auth login`.
+
+Local image smoke test:
+
+```bash
+docker build -t axis .
+docker run --rm -p 8080:8080 axis
+# open http://localhost:8080
+```
+
+First deploy (adjust `app` / `primary_region` in `fly.toml` if the name is taken):
+
+```bash
+fly launch --no-deploy   # or: fly apps create <name> && edit fly.toml
+fly deploy
+```
+
+Notes:
+
+- Games are **in-memory**; machine restart or redeploy clears them.
+- `fly.toml` keeps one machine warm (`auto_stop_machines = "off"`) so idle scale-to-zero does not wipe mid-session state.
+- The client “Save debug state” action fails unless the app is run with `AXIS_ENABLE_DEBUG=1` (not set in the production image).

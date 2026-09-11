@@ -3,6 +3,7 @@ required:
   - control_at_turn_start
   - combat_unloads
   - combat_attack_sources
+  - bombard_commitments
 properties:
   control_at_turn_start:
     type: object
@@ -16,13 +17,19 @@ properties:
     type: array
     items:
       type: array
-      minItems: 2
-      maxItems: 2
+      minItems: 3
+      maxItems: 3
       items:
+        # All three slots are uint16 on the wire; the third is a unit count, not a territory
+        # id — reusing TerritoryId.yaml here is only for its uint16 representation (see
+        # `engine/build/openapi_uint16_patch.rs`, which maps this alias to `u16` but does not
+        # yet handle a bare `type: integer, format: uint16` in an inline array schema).
         $ref: './TerritoryId.yaml'
     description: >
-      Sea zone → hostile land pairs unloaded during combat move
-      (amphibious assault classification). Each item is `[sea, land]`.
+      Sea zone → hostile land unload events during combat move, with unit
+      count. Each item is `[sea, land, count]`. Used for amphibious assault
+      classification (edge presence) and shore-bombardment ship caps (edge
+      count, summed across entries sharing the same sea/land pair).
   combat_attack_sources:
     type: object
     additionalProperties:
@@ -36,6 +43,22 @@ properties:
     description: >
       Battle territory id (string key) → territories attackers entered from
       during combat move (retreat validation).
+  bombard_commitments:
+    type: array
+    items:
+      type: array
+      minItems: 4
+      maxItems: 4
+      items:
+        # All four slots are uint16 on the wire; the third is a unit id and the fourth a ship
+        # count, not territory ids — reusing TerritoryId.yaml here is only for its uint16
+        # representation (see `combat_unloads` above for the same convention).
+        $ref: './TerritoryId.yaml'
+    description: >
+      Shore-bombardment commitments declared during Combat Move. Each item is
+      `[sea, land, unit, count]`. A ship is claimed by exactly one commitment,
+      so a sea zone's ships can support only one assault this turn even if it
+      feeds multiple land battles.
 description: >
   Per-turn derived history used by rules that depend on combat-move paths and
   start-of-turn control (amphibious battles, retreats, mobilization, canals).

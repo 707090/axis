@@ -1,7 +1,11 @@
+use std::collections::BTreeMap;
+
+use super::super::combat_move::BombardCommitment;
 use super::super::load;
 use super::super::phase::TurnPhase;
 use super::error::MovementError;
 use crate::domain::board::BoardTopology;
+use crate::domain::catalog::{TerritoryId, UnitId};
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
 
@@ -57,5 +61,64 @@ pub(super) fn commit_sbr_relocation<'a>(state: &mut GameState<'a>, movement: &Un
         let placed = unit_move.stack.clone().spend_fuel(unit_move.hops())?;
         state.board.add_stack_to_airspace(dest, placed)?;
     }
+    Ok(())
+}
+
+/// Validate and record shore-bombardment commitments declared during Combat Move.
+///
+/// Runs after assault relocation has committed (see
+/// [`crate::action::movement::apply_combat_move_orders`]), so `TurnHistory::combat_unload_count`
+/// already reflects this turn's unloads. Each commitment's ships must actually be present, able to
+/// bombard, and sitting in a sea zone clear of enemy warships; and no ship-count may be
+/// over-claimed: the total of one unit type committed from one sea zone can't exceed how many are
+/// actually there (so a ship can support only one assault, even split across several land
+/// targets), and the total committed from one sea zone into one land can't exceed how many land
+/// units that sea zone unloaded into it this turn.
+pub(crate) fn commit_bombard_commitments<'a>(state: &mut GameState<'a>, commitments: &[BombardCommitment<'a>]) -> Result<(), MovementError> {
+    let current_power = state.current_power();
+
+    let mut committed_by_sea_unit: BTreeMap<(TerritoryId, UnitId), u16> = BTreeMap::new();
+    let mut committed_by_sea_land: BTreeMap<(TerritoryId, TerritoryId), u16> = BTreeMap::new();
+
+    for commitment in commitments {
+        if commitment.stack.power != current_power || commitment.stack.unit.bombard_attack().is_none() {
+            return Err(MovementError::BombardShipNotCapable {
+                unit: commitment.stack.unit.id,
+            });
+        }
+        if state.is_territory_hostile(commitment.sea, current_power) {
+            return Err(MovementError::BombardSeaZoneHostile(commitment.sea.id));
+        }
+
+        let sea_unit = committed_by_sea_unit.entry((commitment.sea.id, commitment.stack.unit.id)).or_insert(0);
+        *sea_unit = sea_unit.saturating_add(commitment.stack.count);
+
+        let sea_land = committed_by_sea_land.entry((commitment.sea.id, commitment.land.id)).or_insert(0);
+        *sea_land = sea_land.saturating_add(commitment.stack.count);
+    }
+
+    for (&(sea, unit), &requested) in &committed_by_sea_unit {
+        let available: u16 = state.board.stacks_in(sea).iter().filter(|s| s.power == current_power && s.unit.id == unit).map(|s| s.count).sum();
+        if requested > available {
+            return Err(MovementError::InsufficientUnits {
+                territory: sea,
+                unit,
+                need: requested,
+                have: available,
+            });
+        }
+    }
+
+    for (&(sea, land), &requested) in &committed_by_sea_land {
+        let cap = state.turn_history.combat_unload_count(sea, land);
+        if requested > cap {
+            return Err(MovementError::BombardOverCommitted { sea, land, requested, cap });
+        }
+    }
+
+    for commitment in commitments {
+        state.turn_history.record_bombard_commitment(commitment.sea.id, commitment.land.id, commitment.stack.unit.id, commitment.stack.count);
+    }
+
     Ok(())
 }
