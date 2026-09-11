@@ -67,3 +67,11 @@ required-features = ["test-support"]
 [[test]]
 name = "turn_history"
 required-features = ["test-support"]
+
+[[test]]
+name = "amphibious_bombardment"
+required-features = ["test-support"]
+
+[[test]]
+name = "amphibious_auto_chain"
+required-features = ["test-support"]

@@ -3,7 +3,6 @@ required:
   - control_at_turn_start
   - combat_unloads
   - combat_attack_sources
-  - sea_zones_with_battle
   - bombard_commitments
 properties:
   control_at_turn_start:

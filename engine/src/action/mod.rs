@@ -8,6 +8,7 @@ pub mod mobilization;
 pub mod movement;
 pub mod phase;
 pub mod purchase;
+mod transition;
 
 use crate::domain::catalog::TerritoryDef;
 use crate::domain::stack::UnitMoves;

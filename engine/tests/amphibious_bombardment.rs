@@ -7,8 +7,6 @@
 //! sidesteps unrelated fuel/landing-reachability setup and keeps the bombard-specific behavior
 //! under direct, deterministic control (seed-chosen so `roll_hits` outcomes are known).
 
-use std::collections::BTreeSet;
-
 use axis_engine::action::{MovementError, NextPhaseError, TurnPhase};
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
 use axis_engine::domain::api::openapi_gen::{
@@ -83,27 +81,20 @@ fn territory<'a>(loaded: &'a LoadedRuleset, id: u16) -> TerritoryDef<'a> {
 }
 
 fn place<'a>(state: &mut GameState<'a>, layer: BoardLayer, territory: TerritoryDef<'a>, power: PowerDef<'a>, unit: UnitDef<'a>, count: u16) {
-    state.layer_mut(layer).merge(territory, UnitStack::new(power, unit, count)).unwrap();
+    state.board.layer_mut(layer).merge(territory, UnitStack::new(power, unit, count)).unwrap();
 }
 
-/// Inject a Channel -> Blue Beach combat-unload edge recording `unload_count` land units, a
+/// Inject a Channel -> Blue Beach combat-unload edge recording `unload_count` land units and a
 /// matching shore-bombardment commitment of `unload_count` battleships from Channel (i.e. exactly
-/// what a real Combat Move commit would allow — see `commit_bombard_commitments`), and,
-/// optionally, mark Channel as a sea zone that hosted a battle this turn (forfeiting bombard for
-/// every ship there). `unload_count` drives the per-sea-zone bombard cap directly — it need not
-/// match how many units a test happens to place on the Beaches or Channel layers (a commitment
-/// for more battleships than are actually present just resolves fewer eligible ships).
-fn set_amphibious_turn_history<'a>(state: &mut GameState<'a>, unload_count: u16, channel_had_battle: bool) {
-    let sea_zones_with_battle = if channel_had_battle {
-        BTreeSet::from([TerritoryId::new(CHANNEL)])
-    } else {
-        BTreeSet::new()
-    };
+/// what a real Combat Move commit would allow — see `commit_bombard_commitments`). `unload_count`
+/// drives the per-sea-zone bombard cap directly — it need not match how many units a test happens
+/// to place on the Beaches or Channel layers (a commitment for more battleships than are actually
+/// present just resolves fewer eligible ships).
+fn set_amphibious_turn_history<'a>(state: &mut GameState<'a>, unload_count: u16) {
     state.turn_history = TurnHistory::from_parts(
         state.control.clone(),
         vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BLUE_BEACH), unload_count)],
         Default::default(),
-        sea_zones_with_battle,
         vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BLUE_BEACH), UnitId::new(BATTLESHIP), unload_count)],
     );
 }
@@ -124,7 +115,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
     place(&mut state, BoardLayer::Default, channel, red, unit(&loaded, BATTLESHIP), 1);
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&loaded, INFANTRY), 1);
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&loaded, INFANTRY), 1);
-    set_amphibious_turn_history(&mut state, 1, false);
+    set_amphibious_turn_history(&mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
     state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(BLUE_BEACH))).unwrap();
@@ -142,7 +133,8 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
     // The sole defender was staged as a bombard casualty, not removed outright — it still fought
     // round 1 (as the only defender) before being eliminated, so by the time this call returns the
     // battle has already run its course.
-    let blue_infantry_left: u16 = state.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
+    let blue_infantry_left: u16 =
+        state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
     assert_eq!(blue_infantry_left, 0, "bombard casualty eliminated once round 1 (in which it fought) resolved");
     assert!(
         state.active_battle.is_none() || state.active_battle.as_ref().unwrap().attacker_hits.is_empty(),
@@ -185,7 +177,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
     // combat-move-resolve time and gives the battle something to actually fight over in round 1.
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&loaded, INFANTRY), 2);
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&loaded, AAA), 1);
-    set_amphibious_turn_history(&mut state, 1, false);
+    set_amphibious_turn_history(&mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
     state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(BLUE_BEACH))).unwrap();
@@ -195,6 +187,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
     assert_eq!(state.phase, TurnPhase::CombatAaaCasualties, "AAA still gets its chance after bombard resolves");
 
     let blue_infantry_before_round_one: u16 = state
+        .board
         .stacks_in(TerritoryId::new(BLUE_BEACH))
         .iter()
         .filter(|s| s.power.id == PowerId::new(BLUE) && s.unit.id == UnitId::new(INFANTRY))
@@ -216,7 +209,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
         match state.phase {
             TurnPhase::CombatDefenderCasualties => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
-                let stack = state.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == blue).cloned();
+                let stack = state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == blue).cloned();
                 let casualties = match stack {
                     Some(s) if hits > 0 => unit_stacks_single(wire_stack_new(BLUE, s.unit.id.get(), hits.min(s.count))),
                     _ => Vec::new(),
@@ -228,12 +221,13 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
                 // Prefer the spare fighter (Air domain) as the casualty: it can legally absorb a
                 // hit regardless of the firer's hit_constraint (Air-only or Any), unlike the
                 // ground infantry, which an Air-only-constrained hit could not legally target.
-                let fighter_stack = state.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == red && s.unit.id == UnitId::new(FIGHTER)).cloned();
+                let fighter_stack =
+                    state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == red && s.unit.id == UnitId::new(FIGHTER)).cloned();
                 let (layer, stack) = match fighter_stack {
                     Some(s) => (BoardLayer::Default, Some(s)),
                     None => (
                         BoardLayer::Beaches,
-                        state.stacks_in_beaches(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == red).cloned(),
+                        state.board.stacks_in_beaches(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == red).cloned(),
                     ),
                 };
                 let casualties = match &stack {
@@ -250,6 +244,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
     }
 
     let blue_infantry_final: u16 = state
+        .board
         .stacks_in(TerritoryId::new(BLUE_BEACH))
         .iter()
         .filter(|s| s.power.id == PowerId::new(BLUE) && s.unit.id == UnitId::new(INFANTRY))
@@ -283,7 +278,7 @@ fn bombard_then_aaa_still_fires() {
     // real attacker (fighter) to remove and the battle continues past both opening-fire steps.
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&loaded, INFANTRY), 2);
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&loaded, AAA), 1);
-    set_amphibious_turn_history(&mut state, 1, false);
+    set_amphibious_turn_history(&mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
     state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(BLUE_BEACH))).unwrap();
@@ -313,7 +308,7 @@ fn no_bombard_capable_ship_skips_bombard_phase() {
     // No ship at all in Channel — nothing eligible to bombard.
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&loaded, INFANTRY), 1);
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&loaded, INFANTRY), 1);
-    set_amphibious_turn_history(&mut state, 1, false);
+    set_amphibious_turn_history(&mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
     state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(BLUE_BEACH))).unwrap();
@@ -322,34 +317,6 @@ fn no_bombard_capable_ship_skips_bombard_phase() {
         state.phase,
         TurnPhase::CombatBombardCasualties,
         "no bombard-capable ship means bombard never fires"
-    );
-}
-
-#[test]
-fn sea_battle_in_origin_zone_forfeits_bombard_even_for_a_surviving_ship() {
-    let loaded = bombard_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let channel = territory(&loaded, CHANNEL);
-    let blue_beach = territory(&loaded, BLUE_BEACH);
-    let red = power(&loaded, RED);
-    let blue = power(&loaded, BLUE);
-
-    let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
-    // The battleship is present and would otherwise bombard, but Channel is marked as having
-    // hosted a battle this turn — every ship there forfeits bombard regardless of outcome.
-    place(&mut state, BoardLayer::Default, channel, red, unit(&loaded, BATTLESHIP), 1);
-    place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&loaded, INFANTRY), 1);
-    place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&loaded, INFANTRY), 1);
-    set_amphibious_turn_history(&mut state, 1, true);
-    state.phase = TurnPhase::CombatSelectBattle;
-
-    state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(BLUE_BEACH))).unwrap();
-
-    assert_ne!(
-        state.phase,
-        TurnPhase::CombatBombardCasualties,
-        "a sea zone that hosted a battle this turn forfeits bombard for all its ships"
     );
 }
 
@@ -369,7 +336,7 @@ fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
     place(&mut state, BoardLayer::Default, channel, red, unit(&loaded, BATTLESHIP), 3);
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&loaded, INFANTRY), 1);
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&loaded, INFANTRY), 5);
-    set_amphibious_turn_history(&mut state, 1, false);
+    set_amphibious_turn_history(&mut state, 1);
     state.phase = TurnPhase::CombatSelectBattle;
 
     state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(BLUE_BEACH))).unwrap();
@@ -411,7 +378,6 @@ fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
             (TerritoryId::new(RED_SEA), TerritoryId::new(BLUE_BEACH), 1),
         ],
         Default::default(),
-        BTreeSet::new(),
         // One battleship committed from each sea zone — exactly the cap for its own recorded
         // unload count (1 + 1 = 2 total), matching what a real commit would allow.
         vec![

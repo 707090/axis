@@ -43,9 +43,9 @@ pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, territory: Te
     };
     air_carrier::launch_defender_aircraft_from_carriers(state, open_territory.id);
     let stacks = if open_kind == BattleKind::StrategicBombing {
-        state.stacks_in_airspace(open_territory.id)
+        state.board.stacks_in_airspace(open_territory.id)
     } else {
-        state.stacks_in(open_territory.id)
+        state.board.stacks_in(open_territory.id)
     };
     let defender_actor = choose_defender_actor(open_kind, state.owner(open_territory.id), stacks, state.current_power())?;
     let mut battle = ActiveBattle::new(open_territory, open_kind, defender_actor);

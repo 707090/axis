@@ -308,7 +308,10 @@ fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::
         defender_hits: combat_hits_from_openapi(&battle.defender_hits)?,
         defender_actor,
         staged_casualties: layered_unit_stacks_from_openapi(catalogs, &battle.staged_casualties)?,
-        amphibious_target: battle.amphibious_target.map(|id| TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(id))).map_err(ConvertError::from_validate)).transpose()?,
+        amphibious_target: battle
+            .amphibious_target
+            .map(|id| TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(id))).map_err(ConvertError::from_validate))
+            .transpose()?,
     })
 }
 

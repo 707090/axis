@@ -113,12 +113,12 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
         )
         .unwrap();
 
-    assert!(state.stacks_in(TerritoryId::new(HOME_A)).is_empty());
-    let b = state.stacks_in(TerritoryId::new(HOME_B));
+    assert!(state.board.stacks_in(TerritoryId::new(HOME_A)).is_empty());
+    let b = state.board.stacks_in(TerritoryId::new(HOME_B));
     assert_eq!(b.len(), 1);
     assert_eq!(b[0].count, 2);
     assert!(b[0].moved);
-    let c = state.stacks_in(TerritoryId::new(HOME_C));
+    let c = state.board.stacks_in(TerritoryId::new(HOME_C));
     assert_eq!(c.len(), 1);
     assert_eq!(c[0].count, 1);
     assert!(c[0].moved);
@@ -136,11 +136,11 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
     let home_a_territory = TerritoryDef::expect_from_wire(&catalogs, &(home_a));
 
     // Simulate: 2 attacked and retreated (moved), 1 never left (unmoved).
-    state.stacks_mut().insert(
+    state.board.stacks_mut().insert(
         home_a_territory,
         UnitStacks::from_vec(vec![UnitStack::new(red, infantry, 1), UnitStack::new(red, infantry, 2).with_moved(true)]),
     );
-    assert_eq!(state.stacks_in(home_a).len(), 2);
+    assert_eq!(state.board.stacks_in(home_a).len(), 2);
 
     state.phase = TurnPhase::NoncombatMove;
     // Unmoved half can still leave.
@@ -152,8 +152,8 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
         )
         .unwrap();
     assert_eq!(state.phase, TurnPhase::Mobilization);
-    assert!(state.stacks_in(home_a).iter().all(|s| s.moved));
-    assert_eq!(state.stacks_in(home_a).iter().map(|s| s.count).sum::<u16>(), 2);
+    assert!(state.board.stacks_in(home_a).iter().all(|s| s.moved));
+    assert_eq!(state.board.stacks_in(home_a).iter().map(|s| s.count).sum::<u16>(), 2);
 
     // Remaining retreated units cannot move again (already spent).
     state.phase = TurnPhase::NoncombatMove;
@@ -173,14 +173,14 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
     );
 
     // Restore a moved/unmoved split and finish the turn to merge-up.
-    state.stacks_mut().insert(
+    state.board.stacks_mut().insert(
         home_a_territory,
         UnitStacks::from_vec(vec![UnitStack::new(red, infantry, 1), UnitStack::new(red, infantry, 2).with_moved(true)]),
     );
     state.phase = TurnPhase::Mobilization;
     state.play_wire(catalogs, ruleset, &empty_mobilization()).unwrap();
 
-    let stacks = state.stacks_in(home_a);
+    let stacks = state.board.stacks_in(home_a);
     assert_eq!(stacks.len(), 1);
     assert_eq!(stacks[0].count, 3);
     assert!(!stacks[0].moved);
@@ -225,8 +225,8 @@ fn allows_contested_sea_escape() {
         .unwrap();
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    assert!(state.stacks_in(TerritoryId::new(0)).iter().all(|s| s.power.id != PowerId::new(RED)));
-    assert_eq!(state.stacks_in(TerritoryId::new(1))[0].count, 1);
+    assert!(state.board.stacks_in(TerritoryId::new(0)).iter().all(|s| s.power.id != PowerId::new(RED)));
+    assert_eq!(state.board.stacks_in(TerritoryId::new(1))[0].count, 1);
 }
 
 #[test]
@@ -259,7 +259,7 @@ fn allows_destroyer_contested_sea_escape() {
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert!(state.pending_battles(&ruleset.board).is_empty());
-    assert_eq!(state.stacks_in(TerritoryId::new(1))[0].count, 1);
+    assert_eq!(state.board.stacks_in(TerritoryId::new(1))[0].count, 1);
 }
 
 #[test]
@@ -302,5 +302,5 @@ fn allows_contested_sea_escape_from_destroyer() {
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert!(state.pending_battles(&ruleset.board).is_empty());
-    assert_eq!(state.stacks_in(TerritoryId::new(1))[0].count, 1);
+    assert_eq!(state.board.stacks_in(TerritoryId::new(1))[0].count, 1);
 }

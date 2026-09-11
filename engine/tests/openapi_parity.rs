@@ -118,7 +118,7 @@ fn turn_history_wire_round_trips() {
     let mut sources = BTreeMap::new();
     sources.insert(west.id, BTreeSet::from([east.id, sea.id]));
 
-    let history = TurnHistory::from_parts(control, vec![(sea.id, west.id, 2)], sources, BTreeSet::new(), Vec::new());
+    let history = TurnHistory::from_parts(control, vec![(sea.id, west.id, 2)], sources, Vec::new());
     let wire = game_state_to_openapi(catalogs, &{
         let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
         state.turn_history = history.clone();
@@ -148,7 +148,6 @@ fn turn_history_rejects_unknown_control_territory_key() {
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: BTreeMap::new(),
         },
-        sea_zones_with_battle: Vec::new(),
         bombard_commitments: Vec::new(),
     };
     let err = turn_history_from_openapi(&loaded.catalogs, &wire).unwrap_err();

@@ -164,10 +164,7 @@ pub fn bombard_can_fire(state: &crate::domain::state::GameState<'_>, battle: &Ac
 }
 
 /// Attacker ships eligible to bombard `land`: committed during Combat Move
-/// ([`crate::action::movement::commit_bombard_commitments`]) to bombard `land`, drawn only from
-/// sea zones that saw **no** battle this turn (any sea zone that hosted a naval battle forfeits
-/// bombard for all its ships, win or lose — see
-/// [`crate::domain::turn_history::TurnHistory::sea_zone_had_battle`]).
+/// ([`crate::action::movement::commit_bombard_commitments`]) to bombard `land`.
 ///
 /// Commitments are validated at combat-move time against actual ship presence and the
 /// (sea, land) unload cap, so each ship can be committed to only one assault; this additionally
@@ -184,7 +181,7 @@ pub fn bombard_eligible_ships<'a>(state: &crate::domain::state::GameState<'a>, l
 
     let mut out: Vec<(UnitStack<'a>, u16)> = Vec::new();
     for ((sea, unit), requested) in committed {
-        let Some(stack) = state.stacks_in(sea).filter_units(BattleSide::attacking(attacker)).find(|s| s.unit.id == unit) else {
+        let Some(stack) = state.board.stacks_in(sea).filter_units(BattleSide::attacking(attacker)).find(|s| s.unit.id == unit) else {
             continue;
         };
         let Some(attack_value) = stack.unit.bombard_attack() else {
@@ -420,7 +417,7 @@ pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'
 
     let mut out = LayeredUnitStacks::new();
     for &layer in layers {
-        let layer_stacks = state.stacks_in_layer(layer, battle.territory.id);
+        let layer_stacks = state.board.stacks_in_layer(layer, battle.territory.id);
         let eligible = eligible_casualties(layer_stacks, required.side.relative_to(attacker));
         let flat = UnitStacks::from_vec(
             eligible
@@ -1262,8 +1259,8 @@ mod tests {
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
 
-        state.add_stack(sea, UnitStack::new(red, battleship, 1)).unwrap();
-        state.add_stack(sea, UnitStack::new(blue, battleship, 1)).unwrap();
+        state.board.add_stack(sea, UnitStack::new(red, battleship, 1)).unwrap();
+        state.board.add_stack(sea, UnitStack::new(blue, battleship, 1)).unwrap();
         let mut battle = ActiveBattle::new(sea, BattleKind::Regular, blue);
         battle.attacker_hits = hits_any(1);
         state.active_battle = Some(battle);
@@ -1272,7 +1269,7 @@ mod tests {
         let stacks = state.active_battle_stacks_owned().unwrap();
         crate::action::combat::casualties::apply_defender(&mut state, &stacks, &damage).unwrap();
 
-        let after_damage: Vec<_> = state.stacks_in(sea.id).iter().filter(|s| s.power.id == blue.id).cloned().collect();
+        let after_damage: Vec<_> = state.board.stacks_in(sea.id).iter().filter(|s| s.power.id == blue.id).cloned().collect();
         assert_eq!(after_damage.len(), 1);
         assert_eq!(after_damage[0].abilities.sustain_damage, Some(true));
         assert_eq!(after_damage[0].count, 1);
@@ -1285,6 +1282,6 @@ mod tests {
         let stacks = state.active_battle_stacks_owned().unwrap();
         crate::action::combat::casualties::apply_defender(&mut state, &stacks, &destroy).unwrap();
 
-        assert!(!state.stacks_in(sea.id).iter().any(|s| s.power.id == blue.id));
+        assert!(!state.board.stacks_in(sea.id).iter().any(|s| s.power.id == blue.id));
     }
 }

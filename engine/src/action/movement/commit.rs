@@ -16,7 +16,7 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology, unit_m
     let origin = unit_move.origin;
     let mut current = origin;
     let mut moving = unit_move.stack.clone();
-    state.take_stack_for_move(origin.id, &unit_move.stack)?;
+    state.board.take_stack_for_move(origin.id, &unit_move.stack)?;
 
     for step in unit_move.path() {
         match step {
@@ -41,7 +41,7 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology, unit_m
     } else {
         moving
     };
-    state.add_stack(current, placed)?;
+    state.board.add_stack(current, placed)?;
     Ok(())
 }
 
@@ -57,9 +57,9 @@ pub(super) fn commit_sbr_relocation<'a>(state: &mut GameState<'a>, movement: &Un
         let origin = unit_move.origin;
         let dest = unit_move.destination();
         state.turn_history.record_attack_source(dest.id, origin.id);
-        state.take_stack_for_move(origin.id, &unit_move.stack)?;
+        state.board.take_stack_for_move(origin.id, &unit_move.stack)?;
         let placed = unit_move.stack.clone().spend_fuel(unit_move.hops())?;
-        state.add_stack_to_airspace(dest, placed)?;
+        state.board.add_stack_to_airspace(dest, placed)?;
     }
     Ok(())
 }
@@ -98,7 +98,7 @@ pub(crate) fn commit_bombard_commitments<'a>(state: &mut GameState<'a>, commitme
     }
 
     for (&(sea, unit), &requested) in &committed_by_sea_unit {
-        let available: u16 = state.stacks_in(sea).iter().filter(|s| s.power == current_power && s.unit.id == unit).map(|s| s.count).sum();
+        let available: u16 = state.board.stacks_in(sea).iter().filter(|s| s.power == current_power && s.unit.id == unit).map(|s| s.count).sum();
         if requested > available {
             return Err(MovementError::InsufficientUnits {
                 territory: sea,

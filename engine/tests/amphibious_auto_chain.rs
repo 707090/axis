@@ -91,7 +91,8 @@ fn answer_defender_casualties<'a>(state: &mut GameState<'a>, catalogs: &'a Catal
     let hits = battle.attacker_hits.total();
     let territory = battle.territory.id;
     let defender_unit = if battle.territory.kind == TerritoryKind::Sea { DESTROYER } else { INFANTRY };
-    let available = state.stacks_in(territory).iter().filter(|s| s.power.id.get() == BLUE && s.unit.id.get() == defender_unit).map(|s| s.count).sum::<u16>();
+    let available =
+        state.board.stacks_in(territory).iter().filter(|s| s.power.id.get() == BLUE && s.unit.id.get() == defender_unit).map(|s| s.count).sum::<u16>();
     state
         .play_wire(
             catalogs,
@@ -163,7 +164,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
     let battle = state.active_battle.as_ref().expect("auto-chained straight into the land battle");
     assert_eq!(battle.territory.id, TerritoryId::new(2));
     assert_eq!(battle.kind, BattleKind::Regular);
-    assert_eq!(battle.amphibious_target, Some(TerritoryId::new(2)));
+    assert_eq!(battle.amphibious_target.map(|t| t.id), Some(TerritoryId::new(2)));
     assert_eq!(
         state.phase,
         TurnPhase::CombatDefenderCasualties,
@@ -538,7 +539,7 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
     state.play_wire(catalogs, ruleset, &resolve_combat_kind(2u16, BattleKind::Regular)).unwrap();
     let battle = state.active_battle.as_ref().unwrap();
     assert_eq!(battle.territory.id, TerritoryId::new(2));
-    assert_eq!(battle.amphibious_target, Some(TerritoryId::new(2)));
+    assert_eq!(battle.amphibious_target.map(|t| t.id), Some(TerritoryId::new(2)));
     assert_eq!(
         state.phase,
         TurnPhase::CombatBombardCasualties,
