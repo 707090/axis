@@ -77,11 +77,6 @@ impl<'a> TurnHistory<'a> {
         self.bombard_commitments.iter().filter(move |&&(_, l, _, _)| l == land).map(|&(sea, _, unit, count)| (sea, unit, count))
     }
 
-    /// Whether any shore-bombardment commitment targets `land` (drives [`bombard_can_fire`](crate::domain::combat::bombard_can_fire)).
-    pub fn has_bombard_commitment_for(&self, land: TerritoryId) -> bool {
-        self.bombard_commitments.iter().any(|&(_, l, _, _)| l == land)
-    }
-
     pub(crate) fn record_bombard_commitment(&mut self, sea: TerritoryId, land: TerritoryId, unit: super::catalog::UnitId, count: u16) {
         self.bombard_commitments.push((sea, land, unit, count));
     }

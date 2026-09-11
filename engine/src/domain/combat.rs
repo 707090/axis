@@ -129,19 +129,6 @@ pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDef
     hits
 }
 
-/// True when a Regular land battle is the target of a shore-bombardment commitment declared
-/// during Combat Move and bombard has not yet been resolved this battle (round 1 only — bombard
-/// is a one-shot opening step, before AAA).
-///
-/// Per-ship/per-sea-zone eligibility, including the "no sea battle in the origin zone" rule, is
-/// resolved separately by [`bombard_eligible_ships`].
-pub fn bombard_can_fire(state: &crate::domain::state::GameState<'_>, battle: &ActiveBattle<'_>) -> bool {
-    battle.round == 1
-        && battle.kind == crate::action::BattleKind::Regular
-        && battle.territory.kind == TerritoryKind::Land
-        && state.turn_history.has_bombard_commitment_for(battle.territory.id)
-}
-
 /// Attacker ships eligible to bombard `land`: committed during Combat Move
 /// ([`crate::action::movement::commit_bombard_commitments`]) to bombard `land`.
 ///

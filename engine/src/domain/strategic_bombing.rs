@@ -1,10 +1,7 @@
 use super::catalog::PowerDef;
 use super::stack::{UnitStack, UnitStackSlice};
 use crate::domain::api::openapi_gen::UnitAbilityTag;
-use crate::random::roll_hits;
-
-/// 1942 Second Edition: each bomber scores industrial damage on a roll of 1 or 2.
-pub const BOMBING_DAMAGE_HIT_THRESHOLD: u16 = 2;
+use crate::random::{roll_hits, roll_d6};
 
 pub fn raiding_bomber_count(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> u16 {
     stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber).count_units()
@@ -24,7 +21,9 @@ pub fn roll_facility_aaa(stacks: &[UnitStack<'_>], seed: &mut u64, attacker: Pow
 pub fn roll_bombing_damage(stacks: &[UnitStack<'_>], seed: &mut u64, attacker: PowerDef<'_>) -> u16 {
     let mut hits = 0u16;
     for stack in stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber) {
-        hits = hits.saturating_add(roll_hits(seed, stack.count, BOMBING_DAMAGE_HIT_THRESHOLD));
+        for _ in 0..stack.count {
+            hits = hits.saturating_add(roll_d6(seed) as u16);
+        }
     }
     hits
 }

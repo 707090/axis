@@ -1,4 +1,4 @@
-use crate::domain::combat::{bombard_can_fire, bombard_eligible_ships, roll_bombard as domain_roll_bombard};
+use crate::domain::combat::{bombard_eligible_ships, roll_bombard as domain_roll_bombard};
 use crate::domain::state::GameState;
 
 use super::CombatError;
@@ -6,14 +6,10 @@ use super::CombatError;
 /// Roll shore-bombardment opening fire if eligible. Returns `true` when the defender must
 /// select casualties.
 ///
-/// A no-op (returns `Ok(false)` without touching RNG state) for any battle that isn't a round-1
-/// Regular land battle targeted by a combat-unload edge this turn — see
-/// [`crate::domain::combat::bombard_can_fire`].
-///
 /// Caller must ensure an active battle exists.
 pub fn roll_bombard(state: &mut GameState<'_>) -> Result<bool, CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-    if !bombard_can_fire(state, battle) {
+    if state.turn_history.bombard_commitments_for(battle.territory.id).next().is_none() {
         return Ok(false);
     }
     let land = battle.territory.id;
