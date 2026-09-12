@@ -14,9 +14,9 @@ use sha2::Sha256;
 /// Domain separation for batch-seed derivation. Bump if the derivation changes meaning.
 const BATCH_INFO: &[u8] = b"axis-roll-batch-v1";
 
-/// Largest multiple of 6 that fits in a `u32`; draws at or above it are rejected so every face is
-/// equally likely (plain `% 6` favours low faces).
-const D6_LIMIT: u32 = u32::MAX - (u32::MAX % 6) - 5;
+/// Largest multiple of 6 that fits in a `u32`; draws at or above it are rejected so that the
+/// accepted range divides evenly into six faces (plain `% 6` favours low faces).
+const D6_LIMIT: u32 = u32::MAX - (u32::MAX % 6);
 
 /// Public per-batch sub-seed. Safe to publish once its rolls have resolved.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -424,5 +424,12 @@ mod tests {
             seen[face as usize - 1] = true;
         }
         assert!(seen.iter().all(|&hit| hit));
+    }
+
+    /// Rejection sampling only removes `% 6`'s bias if the accepted range is itself a multiple of 6.
+    #[test]
+    fn the_accepted_draw_range_divides_evenly_into_six_faces() {
+        assert_eq!(D6_LIMIT % 6, 0);
+        assert!(u32::MAX - D6_LIMIT < 6, "rejecting more than one short block wastes entropy");
     }
 }

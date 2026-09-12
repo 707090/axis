@@ -211,7 +211,6 @@ pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology, action: Mobil
 
 #[cfg(test)]
 mod tests {
-    use crate::random::TestCombatRng;
     use std::collections::BTreeMap;
 
     use super::MobilizationError;
@@ -221,6 +220,7 @@ mod tests {
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, TerritoryId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::state::GameState;
+    use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
     use crate::test_support::{
         carrier_for_fighter, destroyer_unit, empty_combat_move, empty_noncombat_move, fighter_unit, industrial_complex, mobilization, mobilization_from,
