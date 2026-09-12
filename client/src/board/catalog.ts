@@ -1,4 +1,4 @@
-import type { PowerId, TerritoryId, UnitId, UnitStackIds } from '../api/types'
+import type { PowerId, StructureId, TerritoryId, UnitId, UnitStackIds } from '../api/types'
 import type { BoardGeometry, RulesetFile, Territory } from './types'
 import { territoryIpc, territoryKind, territoryName } from './types'
 import rulesetJson from '../data/aa_1942.json'
@@ -78,6 +78,19 @@ export function unitAbbrev(id: UnitId): string {
 
 export function unitCost(id: UnitId): number {
   return ruleset.catalogs.units[id]?.stats.cost ?? 0
+}
+
+export function structureName(id: StructureId): string {
+  return ruleset.catalogs.structures[id]?.name ?? `Structure ${id}`
+}
+
+/** Short map labels for structure tokens (IC, …). */
+const STRUCTURE_ABBREV: Record<number, string> = {
+  0: 'IC',
+}
+
+export function structureAbbrev(id: StructureId): string {
+  return STRUCTURE_ABBREV[id] ?? `S${id}`
 }
 
 /** Territory label centroid in board world space (1024×667), or null if missing. */
