@@ -57,6 +57,8 @@ async function unwrap<T>(result: {
 function normalizeGame(game: GameResponse): GameResponse {
   return {
     ...game,
+    // Preserve public combat sub-seeds from PR #9 (live battle + full-game log).
+    roll_log: game.roll_log ?? [],
     state: {
       ...game.state,
       active_battle: game.state.active_battle ?? null,

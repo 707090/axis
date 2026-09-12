@@ -8,6 +8,7 @@ import { useMoveDraft } from '../movement/moveQueue'
 import { MobilizationPanel } from '../mobilization/MobilizationPanel'
 import { fetchMobilizationData } from '../mobilization/mobilization'
 import { CombatPanel } from '../combat/CombatPanel'
+import { BattleViewer } from '../combat/BattleViewer'
 import { CasualtyPanel } from '../combat/CasualtyPanel'
 import { SubmergePanel } from '../combat/SubmergePanel'
 import { actingSeatPower } from '../auth/seatKeys'
@@ -164,6 +165,8 @@ export function PlayerGameView({
           canAct={canAct}
           onResolveCombat={onAction}
         />
+
+        <BattleViewer state={game.state} />
 
         <CasualtyPanel state={game.state} busy={busy} canAct={canAct} onSubmit={onAction} />
 
