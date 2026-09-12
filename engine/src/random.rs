@@ -216,7 +216,7 @@ impl TestCombatRng {
     }
 
     /// Hand out these roll results in order, cycling once exhausted — for cases a single forced
-    /// face cannot express (e.g. exactly one of two AAA dice hits).
+    /// roll cannot express (e.g. exactly one of two AAA dice hits).
     pub fn force_rolls_cycling(&mut self, rolls: impl IntoIterator<Item = u8>) {
         self.forced = rolls.into_iter().collect();
         self.next_forced = 0;
