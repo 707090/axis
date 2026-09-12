@@ -178,7 +178,9 @@ export function PlayerGameView({
             currentPower={mobilizationData.currentPower}
             territories={mobilizationData.territories}
             pendingUnits={mobilizationData.pendingUnits}
+            pendingStructures={mobilizationData.pendingStructures}
             pendingStructuresCount={mobilizationData.pendingStructuresCount}
+            eligibleStructureTerritories={mobilizationData.eligibleStructureTerritories}
             busy={busy}
             canAct={canAct}
             onMobilize={onAction}

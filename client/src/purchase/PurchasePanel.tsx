@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react'
 import type { GameState, PhaseAction } from '../api/types'
-import { powerName, ruleset, unitCost } from '../board/catalog'
+import { describeTerritory, powerName, ruleset, structureCost, structureName, unitCost } from '../board/catalog'
 import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
+import {
+  buildPurchaseOrders,
+  damagedOwnedStructures,
+  maxAffordableCount,
+  maxRepairPoints,
+  purchaseOrdersCost,
+  repairKey,
+} from './purchase'
 import './PurchasePanel.css'
 
 type PurchasePanelProps = {
@@ -14,60 +22,79 @@ type PurchasePanelProps = {
 }
 
 const UNIT_COUNT = ruleset.catalogs.units.length
+const STRUCTURE_COUNT = ruleset.catalogs.structures.length
 
-function emptyCounts(): number[] {
+function emptyUnitCounts(): number[] {
   return Array(UNIT_COUNT).fill(0)
 }
 
+function emptyStructureCounts(): number[] {
+  return Array(STRUCTURE_COUNT).fill(0)
+}
+
 export function PurchasePanel({ state, busy, canAct, onPurchase }: PurchasePanelProps) {
-  const [counts, setCounts] = useState(emptyCounts)
+  const [unitCounts, setUnitCounts] = useState(emptyUnitCounts)
+  const [structureCounts, setStructureCounts] = useState(emptyStructureCounts)
+  const [repairs, setRepairs] = useState<Record<string, number>>({})
   const inPurchasePhase = state.phase === 'Purchase'
   const currentPower = state.current_power
   const availableIpc = state.ipc[currentPower] ?? 0
+  const repairTargets = damagedOwnedStructures(state)
 
   useEffect(() => {
-    setCounts(emptyCounts())
+    setUnitCounts(emptyUnitCounts())
+    setStructureCounts(emptyStructureCounts())
+    setRepairs({})
   }, [currentPower, inPurchasePhase])
 
-  const totalCost = counts.reduce((sum, count, unitId) => sum + count * unitCost(unitId), 0)
-
+  const totalCost = purchaseOrdersCost(unitCounts, structureCounts, repairs)
   const remainingIpc = availableIpc - totalCost
 
   function onConfirm() {
     if (!canAct || totalCost > availableIpc) return
     onPurchase({
       kind: 'Purchase',
-      orders: {
-        units: counts.flatMap((count, unitId) => {
-          if (count === 0) return []
-          return [
-            {
-              power: currentPower,
-              unit: unitId,
-              count,
-              abilities: {},
-            },
-          ]
-        }),
-        structures: [],
-        repairs: {},
-      },
+      orders: buildPurchaseOrders(currentPower, unitCounts, structureCounts, repairs),
     })
   }
 
-  const items: UnitCountItem[] = ruleset.catalogs.units.map((unit, unitId) => {
-    const count = counts[unitId] ?? 0
-    const cost = unit.stats.cost
-    const maxAffordable = count + Math.floor(remainingIpc / cost)
-
+  const unitItems: UnitCountItem[] = ruleset.catalogs.units.map((unit, unitId) => {
+    const count = unitCounts[unitId] ?? 0
+    const cost = unitCost(unitId)
     return {
       id: String(unitId),
       name: unit.name,
       detail: `${cost} IPC`,
-      max: maxAffordable,
+      max: maxAffordableCount(count, remainingIpc, cost),
       initialCount: count,
     }
   })
+
+  const structureItems: UnitCountItem[] = ruleset.catalogs.structures.map((_, structureId) => {
+    const count = structureCounts[structureId] ?? 0
+    const cost = structureCost(structureId)
+    return {
+      id: String(structureId),
+      name: structureName(structureId),
+      detail: `${cost} IPC`,
+      max: maxAffordableCount(count, remainingIpc, cost),
+      initialCount: count,
+    }
+  })
+
+  const repairItems: UnitCountItem[] = repairTargets.map((target) => {
+    const key = repairKey(target.territory, target.structure)
+    const count = repairs[key] ?? 0
+    return {
+      id: key,
+      name: `${structureName(target.structure)} — ${describeTerritory(target.territory).name}`,
+      detail: `${count} / ${target.damage} damage · 1 IPC each`,
+      max: maxRepairPoints(count, target.damage, remainingIpc),
+      initialCount: count,
+    }
+  })
+
+  const stepperKey = `${currentPower}:${inPurchasePhase}`
 
   return (
     <section className="panel purchase-panel">
@@ -83,17 +110,47 @@ export function PurchasePanel({ state, busy, canAct, onPurchase }: PurchasePanel
       ) : (
         <>
           <UnitCountStepperList
-            key={`${currentPower}:${inPurchasePhase}`}
-            items={items}
+            key={`${stepperKey}:units`}
+            items={unitItems}
             busy={busy}
             onChange={(updatedCounts) => {
-              const next = emptyCounts()
+              const next = emptyUnitCounts()
               for (const [id, count] of Object.entries(updatedCounts)) {
                 next[Number(id)] = count
               }
-              setCounts(next)
+              setUnitCounts(next)
             }}
           />
+
+          {structureItems.length > 0 ? (
+            <>
+              <h3 className="purchase-section-heading">Structures</h3>
+              <UnitCountStepperList
+                key={`${stepperKey}:structures`}
+                items={structureItems}
+                busy={busy}
+                onChange={(updatedCounts) => {
+                  const next = emptyStructureCounts()
+                  for (const [id, count] of Object.entries(updatedCounts)) {
+                    next[Number(id)] = count
+                  }
+                  setStructureCounts(next)
+                }}
+              />
+            </>
+          ) : null}
+
+          {repairItems.length > 0 ? (
+            <>
+              <h3 className="purchase-section-heading">Repairs</h3>
+              <UnitCountStepperList
+                key={`${stepperKey}:repairs:${repairItems.map((item) => item.id).join(',')}`}
+                items={repairItems}
+                busy={busy}
+                onChange={setRepairs}
+              />
+            </>
+          ) : null}
 
           <dl className="purchase-summary detail">
             <div>
