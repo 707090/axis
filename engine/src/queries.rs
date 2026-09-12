@@ -77,6 +77,7 @@ fn pending_battle_to_openapi(battle: crate::domain::PendingBattle) -> openapi_ge
     openapi_gen::PendingBattle {
         territory: battle.territory.get(),
         kind: battle_kind_to_openapi(battle.kind),
+        trivial: battle.trivial,
     }
 }
 

@@ -94,7 +94,7 @@ export function parseGameWsMessage(data: string): GameResponse | null {
     const parsed = JSON.parse(data) as GameResponse
     if (
       typeof parsed?.id !== 'string' ||
-      typeof parsed?.history_len !== 'number' ||
+      !Array.isArray(parsed?.history) ||
       !parsed.state
     ) {
       return null

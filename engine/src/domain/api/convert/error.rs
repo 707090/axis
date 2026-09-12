@@ -49,7 +49,6 @@ pub enum ConvertError {
     EmptyMovementPath,
     MovementPathTooLong,
     InvalidTerritoryKey { key: String, context: TerritoryKeyContext },
-    HistoryLenOverflow,
     NonCarrierLoadUnload { unit: UnitId },
     InvalidWire(String),
 }
@@ -98,7 +97,6 @@ impl fmt::Display for ConvertError {
             Self::EmptyMovementPath => write!(f, "movement path must include at least one action"),
             Self::MovementPathTooLong => write!(f, "movement path is too long"),
             Self::InvalidTerritoryKey { key, context } => write!(f, "invalid territory id key `{key}` in {context}"),
-            Self::HistoryLenOverflow => write!(f, "history_len exceeds u64"),
             Self::NonCarrierLoadUnload { unit } => write!(f, "unit `{unit}` is not a cargo carrier"),
             Self::InvalidWire(message) => write!(f, "invalid wire action: {message}"),
         }

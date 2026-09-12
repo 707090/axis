@@ -4,7 +4,7 @@ use crate::domain::combat::CombatHits;
 use crate::domain::stack::{UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::structure::{apply_bombing_damage, bombing_damage_cap, has_bombing_target};
-use crate::random::{roll_d6, roll_hits};
+use crate::random::{CombatRng, roll_hits};
 
 use super::CombatError;
 use super::casualties;
@@ -15,17 +15,20 @@ pub enum SbrRaidStep {
 }
 
 /// Begin a strategic bombing raid: facility AA only (ground-stack AAA does not participate).
-pub fn begin_raid(state: &mut GameState<'_>) -> Result<SbrRaidStep, CombatError> {
+pub fn begin_raid(state: &mut GameState<'_>, rng: &mut dyn CombatRng) -> Result<SbrRaidStep, CombatError> {
     let battle_stacks = state.active_battle_stacks_owned()?;
     let current_power = state.current_power();
     if facility_aaa_can_fire(&battle_stacks, current_power) {
-        let hits = roll_facility_aaa(&battle_stacks, &mut state.rng_seed, current_power);
+        let seed = rng.begin_batch();
+        let hits = roll_facility_aaa(&battle_stacks, rng, current_power);
+        let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+        battle.roll_seed = Some(seed);
         if hits > 0 {
-            state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?.defender_hits = facility_aaa_hits_to_combat_hits(hits);
+            battle.defender_hits = facility_aaa_hits_to_combat_hits(hits);
             return Ok(SbrRaidStep::FacilityAaaCasualties);
         }
     }
-    apply_structure_damage(state)?;
+    apply_structure_damage(state, rng)?;
     Ok(SbrRaidStep::Complete)
 }
 
@@ -34,13 +37,14 @@ pub fn apply_aaa_casualties<'a>(
     state: &mut GameState<'a>,
     battle_stacks: &[UnitStack<'a>],
     casualties: &crate::domain::stack::LayeredUnitStacks<'a>,
+    rng: &mut dyn CombatRng,
 ) -> Result<(), CombatError> {
     casualties::apply_aaa(state, battle_stacks, casualties)?;
-    apply_structure_damage(state)
+    apply_structure_damage(state, rng)
 }
 
 /// Roll industrial damage from surviving raiders and write `StructurePlacement.damage`.
-pub fn apply_structure_damage(state: &mut GameState<'_>) -> Result<(), CombatError> {
+pub fn apply_structure_damage(state: &mut GameState<'_>, rng: &mut dyn CombatRng) -> Result<(), CombatError> {
     let (territory, battle_stacks) = {
         let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         (battle.territory, state.active_battle_stacks_owned()?)
@@ -54,7 +58,9 @@ pub fn apply_structure_damage(state: &mut GameState<'_>) -> Result<(), CombatErr
     }
 
     let current_power = state.current_power();
-    let hits = roll_bombing_damage(&battle_stacks, &mut state.rng_seed, current_power);
+    let seed = rng.begin_batch();
+    let hits = roll_bombing_damage(&battle_stacks, rng, current_power);
+    state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?.roll_seed = Some(seed);
     let cap = bombing_damage_cap(placement, territory.ipc_value);
     apply_bombing_damage(&mut placement, hits, cap);
     state.structures.insert(territory, placement);
@@ -71,16 +77,16 @@ fn facility_aaa_can_fire(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> bo
 
 /// Industrial-complex AA during a strategic bombing raid: one die per raiding strategic bomber.
 /// Ground-stack AAA does not participate.
-fn roll_facility_aaa(stacks: &[UnitStack<'_>], seed: &mut u64, attacker: PowerDef<'_>) -> u16 {
+fn roll_facility_aaa(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, attacker: PowerDef<'_>) -> u16 {
     let bombers = raiding_bomber_count(stacks, attacker);
-    roll_hits(seed, bombers, 1)
+    roll_hits(rng, bombers, 1)
 }
 
-fn roll_bombing_damage(stacks: &[UnitStack<'_>], seed: &mut u64, attacker: PowerDef<'_>) -> u16 {
+fn roll_bombing_damage(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, attacker: PowerDef<'_>) -> u16 {
     let mut hits = 0u16;
     for stack in stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber) {
         for _ in 0..stack.count {
-            hits = hits.saturating_add(roll_d6(seed) as u16);
+            hits = hits.saturating_add(rng.roll_d6() as u16);
         }
     }
     hits
@@ -107,6 +113,7 @@ mod tests {
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
     use crate::domain::stack::{AbilityState, UnitStack};
+    use crate::random::TestCombatRng;
     use crate::test_support::industrial_complex;
 
     const AXIS: u16 = 0;
@@ -153,20 +160,26 @@ mod tests {
         let loaded = sbr_ruleset();
         let stacks = vec![bomber_stack(&loaded, 5)];
         let attacker = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(RED)));
-        let mut seed = 0u64;
-        let mut probe = 0u64;
-        roll_hits(&mut probe, 5, 1);
-        roll_facility_aaa(&stacks, &mut seed, attacker);
-        assert_eq!(seed, probe);
+        let mut rng = TestCombatRng::new();
+        rng.begin_batch();
+
+        rng.constant(1);
+        assert_eq!(roll_facility_aaa(&stacks, &mut rng, attacker), 5);
+        rng.constant(6);
+        assert_eq!(roll_facility_aaa(&stacks, &mut rng, attacker), 0);
     }
 
     #[test]
-    fn seed_3_facility_aaa_misses_and_bomber_scores_damage() {
+    fn bombing_damage_sums_one_die_per_bomber() {
         let loaded = sbr_ruleset();
-        let stacks = vec![bomber_stack(&loaded, 1)];
+        let stacks = vec![bomber_stack(&loaded, 3)];
         let attacker = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(RED)));
-        let mut seed = 3u64;
-        assert_eq!(roll_facility_aaa(&stacks, &mut seed, attacker), 0);
-        assert_eq!(roll_bombing_damage(&stacks, &mut seed, attacker), 2);
+        let mut rng = TestCombatRng::new();
+        rng.begin_batch();
+
+        rng.constant(6);
+        assert_eq!(roll_bombing_damage(&stacks, &mut rng, attacker), 18);
+        rng.constant(1);
+        assert_eq!(roll_bombing_damage(&stacks, &mut rng, attacker), 3);
     }
 }

@@ -267,6 +267,7 @@ mod tests {
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitId};
     use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
     use crate::domain::state::GameState;
+    use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
     use crate::test_support::{
         acc_range_landing_loaded, air_fuel_loaded, air_sea_landing_loaded, carrier_for_fighter, combat_move, empty_combat_move, empty_mobilization,
@@ -275,6 +276,7 @@ mod tests {
 
     #[test]
     fn combat_aircraft_move_spends_fuel() {
+        let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
@@ -286,6 +288,7 @@ mod tests {
                 catalogs,
                 &ruleset,
                 &combat_move(vec![wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
+                &mut rng,
             )
             .unwrap();
 
@@ -297,6 +300,7 @@ mod tests {
 
     #[test]
     fn rejects_aircraft_move_when_fuel_less_than_hops() {
+        let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
@@ -308,6 +312,7 @@ mod tests {
                 catalogs,
                 &ruleset,
                 &combat_move(vec![wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(
@@ -322,24 +327,26 @@ mod tests {
 
     #[test]
     fn aircraft_fuel_refreshed_on_turn_start() {
+        let mut rng = TestCombatRng::new();
         let loaded = air_fuel_loaded();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
         const FIGHTER: u16 = 0;
 
-        state.play_wire(catalogs, &ruleset, &purchase_orders(empty_purchases())).unwrap();
-        state.play_wire(catalogs, &ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state
             .play_wire(
                 catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
+                &mut rng,
             )
             .unwrap();
         assert_eq!(red_fighter_fuel(&state, HOME_B), Some(3));
 
-        state.play_wire(catalogs, &ruleset, &empty_mobilization()).unwrap();
+        state.play_wire(catalogs, &ruleset, &empty_mobilization(), &mut rng).unwrap();
 
         assert_eq!(state.current_power().id, PowerId::new(RED));
         assert_eq!(red_fighter_fuel(&state, HOME_B), Some(4));

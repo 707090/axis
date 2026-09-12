@@ -21,17 +21,12 @@ pub struct GameState<'a> {
     pub(crate) current_power: PowerDef<'a>,
     pub phase: TurnPhase,
     pub pending_purchases: Purchases<'a>,
-    pub rng_seed: u64,
     pub active_battle: Option<ActiveBattle<'a>>,
     pub turn_history: TurnHistory<'a>,
 }
 
 impl<'a> GameState<'a> {
     pub fn from_loaded(catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> Self {
-        Self::from_loaded_with_seed(catalogs, ruleset, 0)
-    }
-
-    pub fn from_loaded_with_seed(catalogs: &'a Catalogs, ruleset: &Ruleset<'a>, rng_seed: u64) -> Self {
         let mut control = BTreeMap::new();
         for territory in catalogs.iter_territories() {
             if let Some(owner) = territory.original_owner {
@@ -54,7 +49,6 @@ impl<'a> GameState<'a> {
             current_power: PowerDef::expect_from_wire(&catalogs, &(PowerId::from_index(0))),
             phase: TurnPhase::Purchase,
             pending_purchases: Purchases::new(),
-            rng_seed,
             active_battle: None,
             turn_history,
         }
@@ -69,7 +63,6 @@ impl<'a> GameState<'a> {
         current_power: PowerDef<'a>,
         phase: TurnPhase,
         pending_purchases: Purchases<'a>,
-        rng_seed: u64,
         active_battle: Option<ActiveBattle<'a>>,
         turn_history: TurnHistory<'a>,
     ) -> Self {
@@ -81,7 +74,6 @@ impl<'a> GameState<'a> {
             current_power,
             phase,
             pending_purchases,
-            rng_seed,
             active_battle,
             turn_history,
         }
@@ -212,11 +204,12 @@ impl<'a> GameState<'a> {
 
     /// The next concrete step to resolve `land`'s amphibious assault: another contested invading
     /// sea zone, or (once those are clear — including immediately, if none were ever contested)
-    /// the land battle itself if it's still contested. `None` once the whole assault is done.
+    /// the land battle itself if it's still contested or still needs a trivial capture.
+    /// `None` once the whole assault is done.
     pub(crate) fn next_amphibious_step(&self, land: TerritoryDef<'a>, board: &BoardTopology<'a>) -> Option<TerritoryDef<'a>> {
         if let Some(sea) = self.next_contested_invading_sea(&land, board) {
             Some(sea)
-        } else if self.is_contested(land.id) {
+        } else if self.is_contested(land.id) || self.is_trivial_land_takeover(land) {
             Some(land)
         } else {
             None
@@ -305,6 +298,7 @@ mod tests {
     use crate::domain::api::convert::{wire_stack_carrier, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+    use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
     use crate::test_support::{empty_combat_move, transport};
 
@@ -449,11 +443,12 @@ mod tests {
 
     #[test]
     fn wrong_phase_action_is_rejected() {
+        let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
-        let err = state.play_wire(catalogs, &ruleset, &empty_combat_move()).unwrap_err();
+        let err = state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {

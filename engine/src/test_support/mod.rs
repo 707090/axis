@@ -18,3 +18,24 @@ pub use rulesets::*;
 pub use structures::industrial_complex;
 pub use units::*;
 pub use wire::*;
+
+use crate::action::BattleKind;
+use crate::domain::PendingBattle;
+use crate::domain::api::openapi_gen::{Territory, TerritoryKind};
+use crate::domain::catalog::{TerritoryDef, TerritoryId};
+
+/// Build a [`PendingBattle`] for test assertions (wire encoding stays id-based).
+pub fn pending_battle(territory: impl Into<TerritoryId>, kind: BattleKind) -> PendingBattle {
+    PendingBattle::new(territory, kind)
+}
+
+/// Trivial pending battle for test assertions.
+pub fn trivial_pending_battle(territory: impl Into<TerritoryId>, kind: BattleKind) -> PendingBattle {
+    PendingBattle::trivial(territory, kind)
+}
+
+/// Static land territory stub for unit tests that have no catalogs (battle-order tables, etc.).
+pub fn stub_land_territory(id: u16) -> TerritoryDef<'static> {
+    let wire = Box::leak(Box::new(Territory::land(format!("T{id}"), 0, 0u16)));
+    TerritoryDef::from_parts(TerritoryId::new(id), wire.name(), TerritoryKind::Land, None, 0, &[], wire)
+}

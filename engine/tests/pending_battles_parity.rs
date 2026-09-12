@@ -16,8 +16,11 @@ use axis_engine::domain::api::openapi_gen::{
 use axis_engine::domain::catalog::{Catalogs, TerritoryId};
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::state::GameState;
+use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{combat_move, combat_move_with_sbr, contested_land_loaded, empty_combat_move, sbr_ruleset, split_bomber_ruleset};
+use axis_engine::test_support::{
+    combat_move, combat_move_with_sbr, contested_land_loaded, empty_combat_move, pending_battle, sbr_ruleset, split_bomber_ruleset,
+};
 
 fn assert_pending_battles_parity(catalogs: &Catalogs, ruleset: &Ruleset<'_>, state: &GameState<'_>) {
     let live = state.pending_battles(&ruleset.board);
@@ -37,12 +40,13 @@ fn assert_pending_battles_parity(catalogs: &Catalogs, ruleset: &Ruleset<'_>, sta
 
 #[test]
 fn regular_contested_pending_survives_wire_round_trip() {
+    let mut rng = TestCombatRng::new();
     let loaded = contested_land_loaded();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
     let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(catalogs, &ruleset, &empty_combat_move()).unwrap();
+    state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
 
     assert_eq!(state.pending_battles(&ruleset.board), vec![PendingBattle::new(HOME_A, BattleKind::Regular)]);
     assert_pending_battles_parity(catalogs, &ruleset, &state);
@@ -50,6 +54,7 @@ fn regular_contested_pending_survives_wire_round_trip() {
 
 #[test]
 fn amphibious_pending_survives_wire_round_trip() {
+    let mut rng = TestCombatRng::new();
     let loaded = LoadedRuleset::from_parts(
         "amphibious-parity",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
@@ -104,6 +109,7 @@ fn amphibious_pending_survives_wire_round_trip() {
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_unload(2u16)],
                 wire_stack_carrier(RED, 1u16, Vec::new()),
             )]),
+            &mut rng,
         )
         .unwrap();
 
@@ -121,6 +127,7 @@ fn amphibious_pending_survives_wire_round_trip() {
 
 #[test]
 fn sbr_pending_survives_wire_round_trip() {
+    let mut rng = TestCombatRng::new();
     let loaded = sbr_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -131,18 +138,20 @@ fn sbr_pending_survives_wire_round_trip() {
             catalogs,
             &ruleset,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
+            &mut rng,
         )
         .unwrap();
 
     assert_eq!(
         state.pending_battles(&ruleset.board),
-        vec![PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)]
+        vec![pending_battle(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)]
     );
     assert_pending_battles_parity(catalogs, &ruleset, &state);
 }
 
 #[test]
 fn split_sbr_and_regular_pending_survives_wire_round_trip() {
+    let mut rng = TestCombatRng::new();
     let loaded = split_bomber_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -155,6 +164,7 @@ fn split_sbr_and_regular_pending_survives_wire_round_trip() {
             catalogs,
             &ruleset,
             &combat_move_with_sbr(vec![wire_move_new(path, stack.clone())], vec![wire_move_new(path, stack)]),
+            &mut rng,
         )
         .unwrap();
 
@@ -179,6 +189,7 @@ fn split_sbr_and_regular_pending_survives_wire_round_trip() {
 /// it merely neighbors Channel, which is separately, genuinely amphibious against Green Isle.
 #[test]
 fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
+    let mut rng = TestCombatRng::new();
     const RED_SHORE: u16 = 0;
     const CHANNEL: u16 = 1;
     const GREEN_ISLE: u16 = 2;
@@ -248,6 +259,7 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
                 // Unrelated ordinary overland attack: Red Shore -> Blue Beach (no sea zone involved).
                 wire_move_new([RED_SHORE, BLUE_BEACH], wire_stack_new(RED, INFANTRY, 2)),
             ]),
+            &mut rng,
         )
         .unwrap();
 
@@ -269,6 +281,7 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
 
 #[test]
 fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip() {
+    let mut rng = TestCombatRng::new();
     const RED_SHORE: u16 = 0;
     const BLUE_BEACH: u16 = 1;
     const CHANNEL: u16 = 2;
@@ -323,6 +336,7 @@ fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip
             catalogs,
             &ruleset,
             &combat_move(vec![wire_move_new([RED_SHORE, BLUE_BEACH], wire_stack_new(RED, INFANTRY, 2))]),
+            &mut rng,
         )
         .unwrap();
 

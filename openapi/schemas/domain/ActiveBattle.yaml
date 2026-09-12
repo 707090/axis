@@ -19,6 +19,14 @@ properties:
     $ref: './CombatHits.yaml'
   defender_hits:
     $ref: './CombatHits.yaml'
+  roll_seed:
+    description: >
+      Public sub-seed of this battle's most recent roll batch (lowercase hex), or null before its
+      first roll. Replays the dice behind the current hit buckets; reveals nothing about the next
+      batch, so an attacker cannot preview a press before deciding.
+    oneOf:
+      - type: 'null'
+      - $ref: './RollSeed.yaml'
   defender_actor:
     description: >
       Sole defending seat entitled to act in defender-controlled combat phases

@@ -33,7 +33,7 @@ export function SeatApp({ gameId, power, privateKey }: SeatAppProps) {
 
   const applyGame = useCallback((next: GameResponse) => {
     const current = gameRef.current
-    if (current && next.history_len <= current.history_len) {
+    if (current && next.history.length <= current.history.length) {
       return
     }
     gameRef.current = next
@@ -125,10 +125,11 @@ export function SeatApp({ gameId, power, privateKey }: SeatAppProps) {
     setBusy(true)
     setError(null)
     try {
-      const signature = await signPhaseAction(gameId, game.history_len, action, privateKey)
+      const historyLen = game.history.length
+      const signature = await signPhaseAction(gameId, historyLen, action, privateKey)
       const next = await playAction(gameId, {
         action,
-        history_len: game.history_len,
+        history_len: historyLen,
         signature,
       })
       applyGame(next)

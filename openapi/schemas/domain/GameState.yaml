@@ -7,7 +7,6 @@ required:
   - current_power
   - phase
   - pending_purchases
-  - rng_seed
   - turn_history
 properties:
   control:
@@ -37,9 +36,6 @@ properties:
     $ref: './TurnPhase.yaml'
   pending_purchases:
     $ref: './Purchases.yaml'
-  rng_seed:
-    type: integer
-    format: uint64
   active_battle:
     oneOf:
       - type: 'null'

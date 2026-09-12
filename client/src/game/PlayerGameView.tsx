@@ -171,7 +171,7 @@ export function PlayerGameView({
 
         {mobilizationData ? (
           <MobilizationPanel
-            key={`${game.id}:${game.history_len}`}
+            key={`${game.id}:${game.history.length}`}
             currentPower={mobilizationData.currentPower}
             territories={mobilizationData.territories}
             pendingUnits={mobilizationData.pendingUnits}

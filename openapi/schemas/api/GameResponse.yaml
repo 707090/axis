@@ -1,14 +1,26 @@
 type: object
-required: [id, state, history_len, seat_keys]
+required: [id, state, history, roll_log, seat_keys]
 properties:
   id:
     type: string
     format: uuid
   state:
     $ref: '../domain/GameState.yaml'
-  history_len:
-    type: integer
-    format: uint64
+  history:
+    description: >
+      Every committed action in order. Clients derive the signing/concurrency length from
+      `history.length`.
+    type: array
+    items:
+      $ref: '../domain/PhaseAction.yaml'
+  roll_log:
+    description: >
+      Public combat sub-seeds in mint order, one per roll batch. With `history` this replays every
+      die the game has rolled; the secret master seed is never published, so future rolls stay
+      unpredictable.
+    type: array
+    items:
+      $ref: '../domain/RollSeed.yaml'
   seat_keys:
     type: array
     description: Ed25519 public keys (unpadded base64) bound to each catalog power at create.
