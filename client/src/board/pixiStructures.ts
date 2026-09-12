@@ -14,8 +14,8 @@ const FONT_SIZE = 8
 const DAMAGE_FONT_SIZE = 7
 const DEFAULT_STROKE = 0x2a3324
 /** Left of the IPC value, just below the label centroid. */
-const OFFSET_X = -16
-const OFFSET_Y = 5
+const OFFSET_X = -22
+const OFFSET_Y = 3
 const DAMAGE_BADGE_COLOR = 0xf5d0a0
 
 /** Canvas text is raster; keep a stepped resolution so zoom stays sharp without thrashing. */
@@ -84,9 +84,9 @@ function buildStructureChip(
   bg.roundRect(-width / 2, -CHIP_H / 2, width, CHIP_H, CHIP_RADIUS)
   bg.fill({ color: fill, alpha: 0.92 })
   bg.stroke({
-    width: 1,
+    width: 1.25,
     color: DEFAULT_STROKE,
-    alpha: 1,
+    alpha: 0.95,
   })
 
   const chip = new Container()

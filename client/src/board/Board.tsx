@@ -756,6 +756,10 @@ export function Board({
 
       host.appendChild(runtime.app.canvas)
       runtime.app.canvas.classList.add('board-pixi-canvas')
+      if (import.meta.env.DEV) {
+        ;(runtime.app.canvas as HTMLCanvasElement & { __axisRuntime?: BoardRuntime }).__axisRuntime =
+          runtime
+      }
 
       function onContextMenu(event: Event) {
         event.preventDefault()
