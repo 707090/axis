@@ -745,8 +745,8 @@ export function Board({
       const movePathLayer = buildMovePathLayer()
       runtime.movePathLayer = movePathLayer
 
-      // Background → territories → name/IPC → structures → tokens → move trails.
-      world.addChild(background, layer, labelLayer, structureLayer, tokenLayer, movePathLayer)
+      // Background → territories → name/IPC → tokens → structures → move trails.
+      world.addChild(background, layer, labelLayer, tokenLayer, structureLayer, movePathLayer)
       runtime.app.stage.addChild(world)
 
       if (cancelled) {
