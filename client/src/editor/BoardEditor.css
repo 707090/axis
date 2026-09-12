@@ -181,36 +181,30 @@
 .editor-dot {
   fill: #f6e05e;
   stroke: #1a202c;
-  stroke-width: 1.25;
 }
 
 .editor-dot--territory {
   fill: #63b3ed;
   stroke: #1a365d;
-  stroke-width: 1.35;
 }
 
 .editor-dot--selected {
   fill: #fc8181;
   stroke: #fff;
-  stroke-width: 1.75;
 }
 
 .editor-dot--endpoint {
   fill: #9f7aea;
   stroke: #fff;
-  stroke-width: 1.75;
 }
 
 .editor-waypoint {
   fill: #48bb78;
   stroke: #1a202c;
-  stroke-width: 1;
 }
 
 .editor-ortho-guide {
   stroke: #63b3ed;
-  stroke-width: 1;
   stroke-dasharray: 3 2;
   opacity: 0.9;
 }
@@ -218,7 +212,6 @@
 .editor-ortho-ghost {
   fill: rgba(99, 179, 237, 0.45);
   stroke: #63b3ed;
-  stroke-width: 1.5;
 }
 
 .editor-border-path {
@@ -242,12 +235,10 @@
 
 .editor-dot-label {
   fill: #ebf8ff;
-  font-size: 9px;
   font-weight: 700;
   font-family: system-ui, sans-serif;
   paint-order: stroke;
   stroke: #1a202c;
-  stroke-width: 2px;
   pointer-events: none;
 }
 

@@ -58,8 +58,14 @@ export function requiredCasualtySelection(
 
 export function casualtyPhaseLabel(phase: TurnPhase): string {
   switch (phase) {
+    case 'CombatBombardCasualties':
+      return 'Shore bombardment casualties'
     case 'CombatAaaCasualties':
       return 'Anti-aircraft casualties'
+    case 'CombatAttackerSubmerge':
+      return 'Attacker submerge'
+    case 'CombatDefenderSubmerge':
+      return 'Defender submerge'
     case 'CombatDefenderFirstStrikeCasualties':
       return 'Defender first-strike casualties'
     case 'CombatAttackerFirstStrikeCasualties':

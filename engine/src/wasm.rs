@@ -9,6 +9,7 @@ use crate::queries::{
     legal_travel_destinations_json, legal_unload_destinations_json, load_ruleset_json, mobilization_sites_json, pending_battles_json, resolvable_battles_json,
     shortest_travel_path_json, submerge_selection_json,
 };
+use crate::random::{RollSeed, dice_from_seed};
 
 fn to_js_err(err: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&err.to_string())
@@ -166,5 +167,16 @@ impl WasmQueries {
     #[wasm_bindgen]
     pub fn carrier_can_accept_cargoes(&self, carrier_json: &str, additions_json: &str) -> Result<bool, JsValue> {
         carrier_can_accept_cargoes_json(&self.loaded, carrier_json, additions_json).map_err(to_js_err)
+    }
+
+    /// Expand a published roll-batch seed into `count` d6 faces (presentation / audit only).
+    ///
+    /// Uses the same ChaCha20 + unbiased rejection stream as live combat. Does not consult the
+    /// ruleset; `self` is unused beyond keeping the export on [`WasmQueries`].
+    #[wasm_bindgen]
+    pub fn combat_dice(&self, seed_hex: &str, count: u16) -> Result<Vec<u8>, JsValue> {
+        let _ = &self.loaded;
+        let seed = RollSeed::from_hex(seed_hex).ok_or_else(|| to_js_err("invalid roll seed"))?;
+        Ok(dice_from_seed(seed, count))
     }
 }

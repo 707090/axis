@@ -1,0 +1,85 @@
+.battle-viewer .panel-header {
+  margin-bottom: 0.5rem;
+}
+
+.battle-viewer-phase {
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.battle-viewer-meta {
+  margin-bottom: 0.75rem;
+}
+
+.battle-viewer-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+  margin-bottom: 0.65rem;
+}
+
+.battle-viewer-roster h3,
+.battle-viewer-hits h3,
+.battle-viewer-dice h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.88rem;
+}
+
+.battle-viewer-roster ul,
+.battle-viewer-hits ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.85rem;
+}
+
+.battle-viewer-hit-total {
+  font-weight: 500;
+  color: #5a6350;
+}
+
+.battle-viewer-hits-note {
+  margin: 0 0 0.65rem;
+  font-size: 0.8rem;
+}
+
+.battle-viewer-die-strip {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.battle-viewer-die {
+  width: 1.6rem;
+  height: 1.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #8a9278;
+  background: #f3f4ef;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.battle-viewer-die.attacker {
+  border-color: #6a7a4a;
+}
+
+.battle-viewer-die.defender {
+  border-color: #6a5a4a;
+}
+
+.battle-viewer-die.hit {
+  background: #e4edd4;
+  font-weight: 600;
+}
+
+.battle-viewer-die.miss {
+  opacity: 0.72;
+}
