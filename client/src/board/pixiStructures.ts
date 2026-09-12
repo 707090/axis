@@ -11,7 +11,7 @@ const CHIP_H = 11
 const CHIP_PAD_X = 3
 const CHIP_RADIUS = 2
 const FONT_SIZE = 8
-const DAMAGE_FONT_SIZE = 7
+const DAMAGE_FONT_SIZE = 8
 const DEFAULT_STROKE = 0x2a3324
 /** Left of the IPC value, just below the label centroid. */
 const OFFSET_X = -22
@@ -106,17 +106,18 @@ function buildStructureChip(
       },
     })
     damageText.anchor.set(0.5)
-    const pad = 2
-    const badgeW = Math.max(10, damageText.width + pad * 2)
-    const badgeH = Math.max(9, damageText.height + pad)
+    const pad = 2.5
+    const badgeW = Math.max(11, damageText.width + pad * 2)
+    const badgeH = Math.max(10, damageText.height + pad)
     const badge = new Graphics()
     badge.roundRect(-badgeW / 2, -badgeH / 2, badgeW, badgeH, 3)
-    badge.fill({ color: DAMAGE_BADGE_COLOR, alpha: 0.95 })
-    badge.stroke({ width: 1, color: 0x1a1f16, alpha: 0.75 })
+    badge.fill({ color: DAMAGE_BADGE_COLOR, alpha: 0.98 })
+    badge.stroke({ width: 1.25, color: 0x1a1f16, alpha: 0.9 })
     const badgeGroup = new Container()
     badgeGroup.eventMode = 'none'
-    badgeGroup.x = width / 2 - 1
-    badgeGroup.y = -CHIP_H / 2 - 1
+    // Sit on the top-right corner so the number stays readable over the IC chip.
+    badgeGroup.x = width / 2 + 1
+    badgeGroup.y = -CHIP_H / 2 - 2
     badgeGroup.addChild(badge, damageText)
     chip.addChild(badgeGroup)
   }
