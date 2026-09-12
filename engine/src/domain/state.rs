@@ -209,11 +209,11 @@ impl<'a> GameState<'a> {
     ///
     /// Includes trivial takeovers/sinks (empty or AAA-only land, transport-only seas)
     /// so Conduct Combat still captures/sinks even when no dice are rolled.
-    pub fn pending_battles(&self, board: &BoardTopology) -> Vec<PendingBattle> {
+    pub fn pending_battles(&self, board: &BoardTopology) -> Vec<PendingBattle<'a>> {
         let mut battles = Vec::new();
         for (territory, stacks) in self.board.layer(BoardLayer::StructureAirspace).iter() {
             if stacks.filter_units(BattleSide::attacking(self.current_power)).has_any() {
-                battles.push(PendingBattle::new(territory.id, BattleKind::StrategicBombing));
+                battles.push(PendingBattle::new(*territory, BattleKind::StrategicBombing));
             }
         }
         let mut seen_land_or_sea = std::collections::BTreeSet::new();
@@ -230,18 +230,20 @@ impl<'a> GameState<'a> {
                     if self.next_amphibious_step(*territory, board).is_some() {
                         let trivial = self.is_trivial_amphibious(*territory, board);
                         battles.push(if trivial {
-                            PendingBattle::trivial(territory.id, BattleKind::Amphibious)
+                            PendingBattle::trivial(*territory, BattleKind::Amphibious)
                         } else {
-                            PendingBattle::new(territory.id, BattleKind::Amphibious)
+                            PendingBattle::new(*territory, BattleKind::Amphibious)
                         });
                     }
-                } else if self.is_contested(territory.id) || self.is_trivial_land_takeover(*territory) {
+                } else if self.is_contested(territory.id) {
                     let trivial = self.is_trivial_regular(*territory);
                     battles.push(if trivial {
-                        PendingBattle::trivial(territory.id, BattleKind::Regular)
+                        PendingBattle::trivial(*territory, BattleKind::Regular)
                     } else {
-                        PendingBattle::new(territory.id, BattleKind::Regular)
+                        PendingBattle::new(*territory, BattleKind::Regular)
                     });
+                } else if self.is_trivial_land_takeover(*territory) {
+                    battles.push(PendingBattle::trivial(*territory, BattleKind::Regular));
                 }
             }
         }
@@ -277,10 +279,11 @@ impl<'a> GameState<'a> {
         if defenders.is_empty() {
             return true;
         }
-        // TODO(docs/backlog/backend/trivial-pending-battles.md): AntiAircraft + aaa_can_fire is
-        // 1942 rules overfitting — prefer an edition-generic "can this side fight?" model.
+        // TODO(docs/backlog/backend/trivial-pending-battles.md): identifying AAA-only defenders via
+        // UnitAbilityTag::AntiAircraft (and "cannot fire" as no attacking air) is 1942 rules
+        // overfitting — prefer an edition-generic "can this side fight?" model.
         let all_aaa = defenders.iter().all(|s| s.unit.has_ability(UnitAbilityTag::AntiAircraft));
-        all_aaa && !crate::domain::combat::aaa_can_fire(&stacks, attacker)
+        all_aaa && !stacks.filter_units(attacker & UnitDomain::Air).has_any()
     }
 
     /// Warships present against defenders that are all transports (Passive + cargo).
@@ -294,9 +297,10 @@ impl<'a> GameState<'a> {
         if defenders.is_empty() {
             return false;
         }
-        // TODO(docs/backlog/backend/trivial-pending-battles.md): Passive + cargo carrier is 1942
-        // rules overfitting for "transport" — prefer an edition-generic combat-role model.
-        let all_transports = defenders.iter().all(|s| Self::is_transport_unit(s));
+        // TODO(docs/backlog/backend/trivial-pending-battles.md): identifying transports via
+        // UnitAbilityTag::Passive + cargo carrier is 1942 rules overfitting — prefer an
+        // edition-generic combat-role model.
+        let all_transports = defenders.iter().all(Self::is_transport_unit);
         if !all_transports {
             return false;
         }

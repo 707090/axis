@@ -136,8 +136,8 @@ fn land_combat_without_combat_unload_is_not_amphibious_sea_battle() {
         .unwrap();
 
     let pending = state.pending_battles(&ruleset.board);
-    assert!(pending.iter().any(|battle| battle.territory == TerritoryId::new(BLUE_BEACH)));
-    assert!(!pending.iter().any(|battle| battle.territory == TerritoryId::new(CHANNEL)));
+    assert!(pending.iter().any(|battle| battle.territory.id == TerritoryId::new(BLUE_BEACH)));
+    assert!(!pending.iter().any(|battle| battle.territory.id == TerritoryId::new(CHANNEL)));
 }
 
 #[test]

@@ -68,14 +68,7 @@ impl<'a> GameState<'a> {
 
     fn attempt_combat_move(&mut self, catalogs: &'a Catalogs, board: &BoardTopology, orders: CombatMoveOrders<'a>) -> Result<TurnPhase, NextPhaseError> {
         movement::apply_combat_move_orders(self, catalogs, board, &orders)?;
-        combat::drain_resolvable_trivial_battles(self, board)?;
-        let pending = self.pending_battles(board);
-        if pending.is_empty() {
-            self.board.flatten_overlays_to_default()?;
-            Ok(TurnPhase::NoncombatMove)
-        } else {
-            Ok(TurnPhase::CombatSelectBattle)
-        }
+        self.after_pending_resolved(board)
     }
 
     fn attempt_noncombat_move(&mut self, catalogs: &Catalogs, board: &BoardTopology, movement: UnitMoves<'a>) -> Result<TurnPhase, NextPhaseError> {
@@ -305,16 +298,7 @@ impl<'a> GameState<'a> {
 
         // If the active battle has an amphibious target, it means the battle is part of an amphibious assault and we need to resolve the next step of that assault.
         if let Some(land) = battle.amphibious_target {
-            let pending = self.pending_battles(board);
-            let remaining = pending.iter().find(|b| b.territory == land.id && b.kind == BattleKind::Amphibious).copied();
-            if let Some(pb) = remaining {
-                if pb.trivial {
-                    combat::resolve_trivial_battle(self, board, pb)?;
-                    return self.after_pending_resolved(board);
-                }
-                return self.attempt_resolve_combat(board, land, BattleKind::Amphibious);
-            }
-            return self.after_pending_resolved(board);
+            return self.attempt_resolve_combat(board, land, BattleKind::Amphibious);
         }
 
         let stacks = self.board.fighting_stacks_at(territory.id);

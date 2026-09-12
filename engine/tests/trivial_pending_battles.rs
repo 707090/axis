@@ -14,7 +14,7 @@ use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::state::GameState;
 use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{combat_move, resolve_combat_kind, select_defender_casualties};
+use axis_engine::test_support::{combat_move, pending_battle, resolve_combat_kind, select_defender_casualties};
 
 const AAA: u16 = 1;
 const TRANSPORT: u16 = 1;
@@ -53,7 +53,7 @@ fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
 }
 
 #[test]
-fn aaa_only_without_air_auto_captures_and_transfers_aaa_ownership() {
+fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
     let loaded = LoadedRuleset::from_parts(
         "trivial-aaa-land",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
@@ -90,9 +90,10 @@ fn aaa_only_without_air_auto_captures_and_transfers_aaa_ownership() {
 
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert_eq!(state.owner(TerritoryId::new(HOME_B)).map(|p| p.id.get()), Some(RED));
-    let aaa = state.board.stacks_in(TerritoryId::new(HOME_B)).iter().find(|s| s.unit.id == UnitId::new(AAA)).expect("AAA remains on board");
-    assert_eq!(aaa.power.id, PowerId::new(RED), "AAA is captured, not destroyed");
-    assert_eq!(aaa.count, 1);
+    assert!(
+        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().all(|s| s.unit.id != UnitId::new(AAA)),
+        "1942 2e: AAA guns are destroyed on capture, not transferred"
+    );
 }
 
 #[test]
@@ -274,7 +275,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
     assert_eq!(
         state.pending_battles(&ruleset.board),
-        vec![PendingBattle::new(2u16, BattleKind::Amphibious)],
+        vec![pending_battle(catalogs, 2u16, BattleKind::Amphibious)],
         "contested sea keeps the assault non-trivial"
     );
     assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(BLUE));
@@ -359,11 +360,11 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
     let pending = state.pending_battles(&ruleset.board);
     assert!(
-        pending.iter().any(|b| b.territory == TerritoryId::new(2) && b.kind == BattleKind::Amphibious && !b.trivial),
+        pending.iter().any(|b| b.territory.id == TerritoryId::new(2) && b.kind == BattleKind::Amphibious && !b.trivial),
         "contested beach amphibious is non-trivial: {pending:?}"
     );
     assert!(
-        pending.iter().any(|b| b.territory == TerritoryId::new(3) && b.kind == BattleKind::Regular && b.trivial),
+        pending.iter().any(|b| b.territory.id == TerritoryId::new(3) && b.kind == BattleKind::Regular && b.trivial),
         "empty land waits behind amphibious: {pending:?}"
     );
     assert_eq!(state.owner(TerritoryId::new(3)).map(|p| p.id.get()), Some(BLUE));

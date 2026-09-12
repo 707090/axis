@@ -15,7 +15,7 @@ use axis_engine::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, 
 use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::state::GameState;
 use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{combat_move_with_sbr, industrial_complex, resolve_combat_kind, sbr_ruleset, split_bomber_ruleset};
+use axis_engine::test_support::{combat_move_with_sbr, industrial_complex, pending_battle, resolve_combat_kind, sbr_ruleset, split_bomber_ruleset};
 
 #[test]
 fn sbr_combat_move_places_bomber_in_structure_airspace() {
@@ -56,7 +56,7 @@ fn sbr_pending_after_combat_move() {
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
     assert_eq!(
         state.pending_battles(&ruleset.board),
-        vec![PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)]
+        vec![pending_battle(catalogs, TerritoryId::new(HOME_B), BattleKind::StrategicBombing)]
     );
 }
 
@@ -78,8 +78,8 @@ fn split_bombers_identical_path_create_regular_and_sbr_pending() {
         .unwrap();
 
     let pending = state.pending_battles(&ruleset.board);
-    assert!(pending.contains(&PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)));
-    assert!(pending.contains(&PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::Regular)));
+    assert!(pending.contains(&pending_battle(catalogs, TerritoryId::new(HOME_B), BattleKind::StrategicBombing)));
+    assert!(pending.contains(&pending_battle(catalogs, TerritoryId::new(HOME_B), BattleKind::Regular)));
     assert_eq!(
         state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit.id == UnitId::new(BOMBER)).map(|s| s.count).sum::<u16>(),
         1
@@ -89,9 +89,11 @@ fn split_bombers_identical_path_create_regular_and_sbr_pending() {
 
 #[test]
 fn sbr_must_resolve_before_regular_battle() {
+    use axis_engine::test_support::stub_land_territory;
+
     let pending = vec![
-        PendingBattle::new(HOME_B, BattleKind::StrategicBombing),
-        PendingBattle::new(HOME_A, BattleKind::Regular),
+        PendingBattle::new(stub_land_territory(HOME_B), BattleKind::StrategicBombing),
+        PendingBattle::new(stub_land_territory(HOME_A), BattleKind::Regular),
     ];
     assert_eq!(
         check_battle_order(&pending, &pending[1]).unwrap_err(),

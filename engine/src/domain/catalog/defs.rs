@@ -240,7 +240,7 @@ impl<'a> TerritoryDef<'a> {
         self.traits.contains(&trait_)
     }
 
-    pub(super) fn from_parts(
+    pub(crate) fn from_parts(
         id: TerritoryId,
         name: &'a str,
         kind: TerritoryKind,
