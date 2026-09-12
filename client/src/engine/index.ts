@@ -60,6 +60,7 @@ type WasmQueriesCtor = new (rulesetJson: string) => {
     phaseJson: string,
   ): string
   carrier_can_accept_cargoes(carrierJson: string, additionsJson: string): boolean
+  combat_dice(seedHex: string, count: number): Uint8Array
 }
 
 type WasmModule = {
@@ -270,4 +271,12 @@ export function carrierCanAcceptCargoes(
     JSON.stringify(carrier),
     JSON.stringify(additions),
   )
+}
+
+/**
+ * Expand a published roll-batch seed into `count` d6 faces (presentation only).
+ * Requires a prior successful [`ensureEngine`].
+ */
+export function combatDice(seedHex: string, count: number): number[] {
+  return Array.from(requireQueries().combat_dice(seedHex, count))
 }

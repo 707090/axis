@@ -30,6 +30,7 @@ export type {
   PlacedUnitStacks,
   Power,
   PowerId,
+  RollSeed,
   Ruleset,
   RulesetFile,
   SignedPhaseAction,
