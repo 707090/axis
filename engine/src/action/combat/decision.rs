@@ -1,6 +1,7 @@
 use crate::action::TurnPhase;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{CatalogResolved, Catalogs, TerritoryDef, TerritoryId};
+use crate::domain::combat::ActiveBattle;
 use crate::domain::stack::{UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
@@ -13,9 +14,7 @@ pub enum AttackOrder<'a> {
 }
 
 /// Validate press/retreat order (no casualty assignment — that is a prior phase).
-pub fn validate(state: &GameState<'_>, board: &BoardTopology, order: AttackOrder<'_>) -> Result<(), CombatError> {
-    let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-
+pub fn validate(state: &GameState<'_>, battle: &ActiveBattle<'_>, board: &BoardTopology, order: AttackOrder<'_>) -> Result<(), CombatError> {
     if let AttackOrder::Retreat(destination) = order {
         let territory = battle.territory.id;
         let overland: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
@@ -84,12 +83,10 @@ pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology, 
 }
 
 /// Bump the battle round and clear hit buckets before the next combat round.
-pub fn begin_next_round(state: &mut GameState<'_>) -> Result<(), CombatError> {
-    let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+pub fn begin_next_round(battle: &mut ActiveBattle<'_>) {
     battle.round = battle.round.saturating_add(1);
     battle.attacker_hits.clear();
     battle.defender_hits.clear();
-    Ok(())
 }
 
 /// Move Default-layer (overland) attackers from the active battle territory to an adjacent retreat destination.

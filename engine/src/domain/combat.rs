@@ -146,18 +146,21 @@ pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], rng: &mut dyn CombatRng, attacker:
 /// (sea, land) unload cap, so each ship can be committed to only one assault; this additionally
 /// clamps each committed unit type to however many are still actually present in its sea zone at
 /// resolution time, in case something unrelated to naval combat removed them since commit.
-pub fn bombard_eligible_ships<'a>(state: &crate::domain::state::GameState<'a>, land: TerritoryId) -> Vec<(UnitStack<'a>, u16)> {
-    let attacker = state.current_power();
-
+pub fn bombard_eligible_ships<'a>(
+    board: &crate::domain::board_layer::BoardPlacements<'a>,
+    turn_history: &crate::domain::turn_history::TurnHistory<'a>,
+    attacker: PowerDef<'a>,
+    land: TerritoryId,
+) -> Vec<(UnitStack<'a>, u16)> {
     let mut committed: BTreeMap<(TerritoryId, UnitId), u16> = BTreeMap::new();
-    for (sea, unit, count) in state.turn_history.bombard_commitments_for(land) {
+    for (sea, unit, count) in turn_history.bombard_commitments_for(land) {
         let entry = committed.entry((sea, unit)).or_insert(0);
         *entry = entry.saturating_add(count);
     }
 
     let mut out: Vec<(UnitStack<'a>, u16)> = Vec::new();
     for ((sea, unit), requested) in committed {
-        let Some(stack) = state.board.stacks_in(sea).filter_units(BattleSide::attacking(attacker)).find(|s| s.unit.id == unit) else {
+        let Some(stack) = board.stacks_in(sea).filter_units(BattleSide::attacking(attacker)).find(|s| s.unit.id == unit) else {
             continue;
         };
         let Some(attack_value) = stack.unit.bombard_attack() else {
@@ -1190,7 +1193,8 @@ mod tests {
 
         let damage = LayeredUnitStacks::from_layer(BoardLayer::Default, UnitStacks::single(UnitStack::new(blue, battleship, 1)));
         let stacks = state.active_battle_stacks_owned().unwrap();
-        crate::action::combat::casualties::apply(&mut state, &stacks, &damage, BattleSide::Defender).unwrap();
+        let battle = state.active_battle.as_mut().unwrap();
+        crate::action::combat::casualties::apply(&mut state.board, battle, state.current_power, &stacks, &damage, BattleSide::Defender).unwrap();
 
         let after_damage: Vec<_> = state.board.stacks_in(sea.id).iter().filter(|s| s.power.id == blue.id).cloned().collect();
         assert_eq!(after_damage.len(), 1);
@@ -1203,7 +1207,8 @@ mod tests {
             UnitStacks::single(UnitStack::new(blue, battleship, 1).with_sustain_damage(true)),
         );
         let stacks = state.active_battle_stacks_owned().unwrap();
-        crate::action::combat::casualties::apply(&mut state, &stacks, &destroy, BattleSide::Defender).unwrap();
+        let battle = state.active_battle.as_mut().unwrap();
+        crate::action::combat::casualties::apply(&mut state.board, battle, state.current_power, &stacks, &destroy, BattleSide::Defender).unwrap();
 
         assert!(!state.board.stacks_in(sea.id).iter().any(|s| s.power.id == blue.id));
     }
