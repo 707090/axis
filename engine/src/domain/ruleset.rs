@@ -5,7 +5,7 @@ use super::board::BoardTopology;
 use super::catalog::Catalogs;
 use super::catalog::{AllianceId, CatalogResolved, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use super::stack::PlacedUnitStacks;
-use super::structure::{PlacedStructures, StructurePlacement};
+use super::structure::PlacedStructures;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 
@@ -334,7 +334,7 @@ impl<'a> Ruleset<'a> {
 pub(crate) fn validate_wire_setup(
     catalogs: &Catalogs,
     unit_setup: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
-    structure_setup: &BTreeMap<TerritoryId, StructureId>,
+    structure_setup: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
 ) -> Vec<ValidateError> {
     let mut errors = Vec::new();
 
@@ -371,9 +371,10 @@ pub(crate) fn validate_wire_setup(
         }
     }
 
-    for (territory, structure) in structure_setup {
-        if StructureDef::from_wire(&catalogs, &(*structure)).is_err() {
-            errors.push(ValidateError::UnknownStructure(*structure));
+    for (territory, placement) in structure_setup {
+        let structure = StructureId::new(placement.structure);
+        if StructureDef::from_wire(&catalogs, &(structure)).is_err() {
+            errors.push(ValidateError::UnknownStructure(structure));
         }
         let Ok(territory_def) = TerritoryDef::from_wire(&catalogs, &(*territory)) else {
             errors.push(ValidateError::UnknownTerritory(*territory));
@@ -393,17 +394,6 @@ pub(crate) fn validate_wire_setup(
     }
 
     errors
-}
-
-/// Resolve ruleset structure ids into undamaged [`PlacedStructures`].
-pub(crate) fn structure_setup_from_ids<'a>(catalogs: &'a Catalogs, setup: &BTreeMap<TerritoryId, StructureId>) -> Result<PlacedStructures<'a>, ValidateError> {
-    let mut placed = PlacedStructures::new();
-    for (territory_id, structure_id) in setup {
-        let territory = TerritoryDef::from_wire(catalogs, territory_id)?;
-        let structure = StructureDef::from_wire(catalogs, structure_id)?;
-        placed.insert(territory, StructurePlacement { structure, damage: 0 });
-    }
-    Ok(placed)
 }
 
 /// Reject pairs of wire stacks that would merge at runtime.
@@ -510,6 +500,7 @@ mod tests {
         assert_eq!(loaded.catalogs.structures.len(), 1);
         assert_eq!(loaded.catalogs.structures[0].name, "Industrial Complex");
         assert_eq!(loaded.structure_setup.len(), 9);
+        assert!(loaded.structure_setup.values().all(|p| p.damage == 0));
         assert_eq!(loaded.catalogs.powers[0].name, "Soviet Union");
         assert_eq!(loaded.catalogs.powers[0].starting_ipc, 24);
         assert!(loaded.catalogs.iter_territories().any(|t| t.name == "Germany" && t.has_trait(TerritoryTrait::Capital)));

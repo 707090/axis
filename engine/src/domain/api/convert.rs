@@ -9,7 +9,7 @@ use super::openapi_gen;
 use crate::action::movement::{BombardCommitment, CombatMoveOrders};
 use crate::action::{AttackOrder, BattleKind, MobilizationAction, PhaseAction, PurchaseAction, TurnPhase};
 use crate::domain::api::loaded::LoadedRuleset;
-use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use crate::domain::combat::{ActiveBattle, CombatHits};
 use crate::domain::purchases::Purchases;
 use crate::domain::ruleset::{Ruleset, ValidateError};
@@ -567,22 +567,24 @@ pub fn ruleset_unit_setup_to_wire(setup: &BTreeMap<TerritoryId, openapi_gen::Uni
     openapi_gen::RulesetUnitSetup { additional_properties }
 }
 
-pub fn parse_ruleset_structure_setup(setup: &openapi_gen::RulesetStructureSetup) -> Result<BTreeMap<TerritoryId, StructureId>, ConvertError> {
+pub fn parse_ruleset_structure_setup(
+    setup: &openapi_gen::RulesetStructureSetup,
+) -> Result<BTreeMap<TerritoryId, openapi_gen::StructurePlacement>, ConvertError> {
     let mut out = BTreeMap::new();
-    for (key, structure) in &setup.additional_properties {
+    for (key, placement) in &setup.additional_properties {
         let territory = key.parse::<u16>().map_err(|_| ConvertError::InvalidTerritoryKey {
             key: key.clone(),
             context: TerritoryKeyContext::StructureSetup,
         })?;
-        out.insert(TerritoryId::new(territory), StructureId::new(*structure));
+        out.insert(TerritoryId::new(territory), placement.clone());
     }
     Ok(out)
 }
 
-pub fn ruleset_structure_setup_to_wire(setup: &BTreeMap<TerritoryId, StructureId>) -> openapi_gen::RulesetStructureSetup {
+pub fn ruleset_structure_setup_to_wire(setup: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>) -> openapi_gen::RulesetStructureSetup {
     let mut additional_properties = BTreeMap::new();
-    for (territory, structure) in setup {
-        additional_properties.insert(territory.get().to_string(), structure.get());
+    for (territory, placement) in setup {
+        additional_properties.insert(territory.get().to_string(), placement.clone());
     }
     openapi_gen::RulesetStructureSetup { additional_properties }
 }

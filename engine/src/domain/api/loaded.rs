@@ -5,8 +5,9 @@ use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, Unit};
 use crate::domain::board::{BoardTopology, Canal, CanalSpec};
 use crate::domain::catalog::{CatalogResolved, Catalogs, StructureId, TerritoryId};
-use crate::domain::ruleset::{Ruleset, ValidateError, structure_setup_from_ids, validate_wire_setup};
+use crate::domain::ruleset::{Ruleset, ValidateError, validate_wire_setup};
 use crate::domain::stack::PlacedUnitStacks;
+use crate::domain::structure::PlacedStructures;
 
 #[derive(Debug)]
 pub enum RulesetLoadError {
@@ -59,7 +60,7 @@ pub struct LoadedRuleset {
     pub catalogs: Catalogs,
     pub name: String,
     pub unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
-    pub structure_setup: BTreeMap<TerritoryId, StructureId>,
+    pub structure_setup: BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
     edges: Vec<(TerritoryId, TerritoryId)>,
     canals: Vec<CanalSpec>,
 }
@@ -92,7 +93,7 @@ impl LoadedRuleset {
         }
 
         let unit_setup = PlacedUnitStacks::from_wire(&self.catalogs, &self.unit_setup).expect("wire setup validated");
-        let structure_setup = structure_setup_from_ids(&self.catalogs, &self.structure_setup).expect("wire setup validated");
+        let structure_setup = PlacedStructures::from_wire(&self.catalogs, &self.structure_setup).expect("wire setup validated");
         let mut board = BoardTopology::new(&self.catalogs, self.edges.iter().copied());
         board.set_canals(self.canals.iter().map(|canal| canal.resolve(&self.catalogs)).collect());
 
@@ -209,8 +210,18 @@ impl LoadedRuleset {
             }
         }
 
-        let structure_setup: BTreeMap<TerritoryId, StructureId> =
-            structure_setup.into_iter().map(|(territory, structure)| (territory.into(), structure.into())).collect();
+        let structure_setup: BTreeMap<TerritoryId, openapi_gen::StructurePlacement> = structure_setup
+            .into_iter()
+            .map(|(territory, structure)| {
+                (
+                    territory.into(),
+                    openapi_gen::StructurePlacement {
+                        structure: structure.into().get(),
+                        damage: 0,
+                    },
+                )
+            })
+            .collect();
 
         let loaded = Self {
             catalogs,
