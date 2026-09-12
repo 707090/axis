@@ -16,8 +16,8 @@ const DAMAGE_FONT_SIZE = 9
 const CHIP_FILL = '#f4f1e6'
 const DEFAULT_STROKE = 0x2a3324
 /** Left of the IPC value, just below the label centroid. */
-const OFFSET_X = -26
-const OFFSET_Y = 3
+const OFFSET_X = -48
+const OFFSET_Y = -2
 const DAMAGE_BADGE_COLOR = 0xf5d0a0
 
 /** Canvas text is raster; keep a stepped resolution so zoom stays sharp without thrashing. */
