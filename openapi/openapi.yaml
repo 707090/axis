@@ -44,6 +44,8 @@ paths:
                 $ref: './schemas/api/GameResponse.yaml'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /games/{id}:
     parameters:
       - $ref: '#/components/parameters/GameId'
@@ -104,6 +106,8 @@ paths:
                 $ref: './schemas/api/ErrorBody.yaml'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /debug/game-states:
     post:
       tags: [Debug]

@@ -106,9 +106,14 @@ pub struct SecureMasterRng {
 
 impl SecureMasterRng {
     pub fn from_master(master: [u8; 32]) -> Self {
+        Self::from_master_at(master, 0)
+    }
+
+    /// Resume minting after `next_batch` batches have already been published (e.g. after reload).
+    pub fn from_master_at(master: [u8; 32], next_batch: u64) -> Self {
         Self {
             master,
-            next_batch: 0,
+            next_batch,
             stream: BatchStream::default(),
         }
     }
@@ -361,6 +366,18 @@ mod tests {
         assert_eq!((0..8).map(|_| replay.roll_d6()).collect::<Vec<_>>(), second_dice);
         assert_eq!(replay.missing(), 0);
         assert_eq!(replay.consumed(), 2);
+    }
+
+    #[test]
+    fn from_master_at_continues_the_batch_sequence() {
+        let master = [9u8; 32];
+        let mut control = SecureMasterRng::from_master(master);
+        let _ = control.begin_batch();
+        let _ = control.begin_batch();
+        let expected = control.begin_batch();
+
+        let mut resumed = SecureMasterRng::from_master_at(master, 2);
+        assert_eq!(resumed.begin_batch(), expected);
     }
 
     #[test]
