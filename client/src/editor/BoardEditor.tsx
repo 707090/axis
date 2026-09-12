@@ -1054,7 +1054,7 @@ export function BoardEditor() {
                   cx={wx}
                   cy={wy}
                   r={DOT_RADIUS_WAYPOINT * invZoom}
-                  style={{ strokeWidth: 0.75 * invZoom }}
+                  style={{ strokeWidth: 0.5 * invZoom }}
                 />
               ))}
 
@@ -1066,14 +1066,14 @@ export function BoardEditor() {
                     y1={selectedDot.y}
                     x2={orthoPreview[0]}
                     y2={orthoPreview[1]}
-                    style={{ strokeWidth: invZoom }}
+                    style={{ strokeWidth: 0.75 * invZoom }}
                   />
                   <circle
                     className="editor-ortho-ghost"
                     cx={orthoPreview[0]}
                     cy={orthoPreview[1]}
                     r={DOT_RADIUS_ORTHO_GHOST * invZoom}
-                    style={{ strokeWidth: 0.9 * invZoom }}
+                    style={{ strokeWidth: 0.6 * invZoom }}
                   />
                 </g>
               ) : null}
@@ -1088,19 +1088,19 @@ export function BoardEditor() {
                   : -1
                 let className = 'editor-dot'
                 let radius = DOT_RADIUS_DEFAULT
-                let strokeWidth = 0.75
+                let strokeWidth = 0.5
                 if (isStart || isEnd) {
                   className += ' editor-dot--endpoint'
                   radius = DOT_RADIUS_EMPHASIS
-                  strokeWidth = 1
+                  strokeWidth = 0.65
                 } else if (selected) {
                   className += ' editor-dot--selected'
                   radius = DOT_RADIUS_EMPHASIS
-                  strokeWidth = 1
+                  strokeWidth = 0.65
                 } else if (inTerritory) {
                   className += ' editor-dot--territory'
                   radius = DOT_RADIUS_TERRITORY
-                  strokeWidth = 0.85
+                  strokeWidth = 0.55
                 }
                 return (
                   <g key={dot.id}>
@@ -1117,8 +1117,8 @@ export function BoardEditor() {
                         x={dot.x + 6 * invZoom}
                         y={dot.y - 6 * invZoom}
                         style={{
-                          fontSize: 9 * invZoom,
-                          strokeWidth: 2 * invZoom,
+                          fontSize: 7 * invZoom,
+                          strokeWidth: 1.5 * invZoom,
                         }}
                       >
                         {orderIndex + 1}

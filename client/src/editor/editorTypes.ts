@@ -56,11 +56,11 @@ export const BOARD_HEIGHT = 667
  * Dot marker radii in screen pixels. Divided by view zoom when drawing so
  * markers stay small on screen as you zoom in.
  */
-export const DOT_RADIUS_DEFAULT = 1.5
-export const DOT_RADIUS_TERRITORY = 1.75
-export const DOT_RADIUS_EMPHASIS = 2
-export const DOT_RADIUS_WAYPOINT = 1.25
-export const DOT_RADIUS_ORTHO_GHOST = 1.5
+export const DOT_RADIUS_DEFAULT = 1
+export const DOT_RADIUS_TERRITORY = 1.15
+export const DOT_RADIUS_EMPHASIS = 1.35
+export const DOT_RADIUS_WAYPOINT = 0.9
+export const DOT_RADIUS_ORTHO_GHOST = 1
 
 /** Hit radius in screen pixels for selecting dots (scaled by 1/zoom in board space). */
 export const DOT_HIT_RADIUS = 8
