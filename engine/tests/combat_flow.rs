@@ -20,8 +20,8 @@ use axis_engine::domain::stack::{PlacedUnitStacks, UnitStack, UnitStacks};
 use axis_engine::domain::state::GameState;
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{
-    combat_move, contested_land_loaded,
-    empty_combat_move, press, resolve_combat, resolve_regular_battle_to_noncombat, retreat, select_aaa_casualty, select_attacker_casualties, select_defender_casualties
+    combat_move, contested_land_loaded, empty_combat_move, press, resolve_combat, resolve_regular_battle_to_noncombat, retreat, select_aaa_casualty,
+    select_attacker_casualties, select_defender_casualties,
 };
 
 #[test]

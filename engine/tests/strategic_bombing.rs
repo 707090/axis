@@ -15,9 +15,7 @@ use axis_engine::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, 
 use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::state::GameState;
 use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{
-    combat_move_with_sbr, industrial_complex, resolve_combat_kind, sbr_ruleset, split_bomber_ruleset
-};
+use axis_engine::test_support::{combat_move_with_sbr, industrial_complex, resolve_combat_kind, sbr_ruleset, split_bomber_ruleset};
 
 #[test]
 fn sbr_combat_move_places_bomber_in_structure_airspace() {
