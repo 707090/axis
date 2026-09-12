@@ -21,8 +21,7 @@ pub use catalog::{
     AllianceDef, AllianceId, CatalogResolved, Catalogs, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId,
 };
 pub use combat::{
-    ActiveBattle, CombatHits, RequiredCasualtySelection, eligible_casualties, eligible_casualty_stacks, eligible_submerge_stacks,
-    required_casualty_selection,
+    ActiveBattle, CombatHits, RequiredCasualtySelection, eligible_casualties, eligible_casualty_stacks, eligible_submerge_stacks, required_casualty_selection,
 };
 pub use loaded::{LoadedRuleset, RulesetLoadError};
 pub use purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};

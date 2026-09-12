@@ -1,7 +1,4 @@
-use axis_engine::action::{
-    BattleKind, CombatError, MovementError, NextPhaseError, TurnPhase,
-    check_battle_order,
-};
+use axis_engine::action::{BattleKind, CombatError, MovementError, NextPhaseError, TurnPhase, check_battle_order};
 use axis_engine::domain::api::convert::{
     empty_purchases, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
 };
@@ -17,9 +14,7 @@ use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders,
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::state::GameState;
 use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{
-    combat_move, noncombat_move, resolve_combat_kind, retreat, select_defender_casualties, transport_ruleset
-};
+use axis_engine::test_support::{combat_move, noncombat_move, resolve_combat_kind, retreat, select_defender_casualties, transport_ruleset};
 
 #[test]
 fn transport_load_and_unload_noncombat() {

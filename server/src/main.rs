@@ -1,10 +1,14 @@
 //! HTTP server for multi-game Axis & Allies sessions (1942 ruleset).
+//!
+//! Seat clients can subscribe to live board updates via `GET /games/{id}/ws`, which pushes
+//! full `GameResponse` JSON snapshots after successful signed `POST /games/{id}/actions` commits.
 
 use std::collections::HashMap;
 use std::env;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use axis_engine::domain::Session;
@@ -16,16 +20,26 @@ use axis_engine::domain::api::openapi_gen::server::{
 };
 use axis_engine::domain::api::openapi_gen::{CreateGameRequest, ErrorBody, GameResponse, GameState, GameStateDumpResponse, GameSummary, SignedPhaseAction};
 use axis_engine::domain::loaded::LoadedRuleset;
-use axum::http::{HeaderValue, Method};
+use axum::Router;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{Path, State};
+use axum::http::{HeaderValue, Method, StatusCode};
+use axum::response::IntoResponse;
+use axum::routing::get;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
-use tokio::sync::RwLock;
+use tokio::sync::{RwLock, broadcast};
 use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
+
+/// How many recent commit snapshots to retain for late subscribers / slow clients.
+const GAME_BROADCAST_CAPACITY: usize = 32;
+/// Interval for WebSocket ping frames (keeps proxies from closing idle seats).
+const WS_PING_INTERVAL: Duration = Duration::from_secs(30);
 
 struct GameEntry<'a> {
     session: Session<'a>,
@@ -33,6 +47,8 @@ struct GameEntry<'a> {
     seat_keys: Vec<VerifyingKey>,
     /// Wire form of the pubkeys (unpadded base64), echoed on responses.
     seat_keys_wire: Vec<String>,
+    /// Fan-out of serialized `GameResponse` JSON after successful commits.
+    updates: broadcast::Sender<String>,
 }
 
 struct AppState {
@@ -64,6 +80,25 @@ fn game_response(id: Uuid, entry: &GameEntry<'_>) -> Result<GameResponse, Conver
         history_len: u64::try_from(entry.session.history.len()).map_err(|_| ConvertError::HistoryLenOverflow)?,
         seat_keys: entry.seat_keys_wire.clone(),
     })
+}
+
+fn serialize_game_response(body: &GameResponse) -> Result<String, String> {
+    serde_json::to_string(body).map_err(|err| format!("failed to serialize game response: {err}"))
+}
+
+fn publish_game_update(entry: &GameEntry<'_>, body: &GameResponse) {
+    match serialize_game_response(body) {
+        Ok(json) => {
+            let _ = entry.updates.send(json);
+        }
+        Err(err) => {
+            tracing::error!(error = %err, "failed to publish game update");
+        }
+    }
+}
+
+fn new_game_updates() -> broadcast::Sender<String> {
+    broadcast::channel(GAME_BROADCAST_CAPACITY).0
 }
 
 fn decode_verifying_key(wire: &str) -> Result<VerifyingKey, String> {
@@ -207,6 +242,7 @@ impl GamesApi for ApiState {
             session,
             seat_keys,
             seat_keys_wire,
+            updates: new_game_updates(),
         };
         let body = match game_response(id, &entry) {
             Ok(body) => body,
@@ -270,10 +306,90 @@ impl GamesApi for ApiState {
             });
         }
         match game_response(id, entry) {
-            Ok(body) => PlayActionResponse::Ok(body),
+            Ok(body) => {
+                publish_game_update(entry, &body);
+                PlayActionResponse::Ok(body)
+            }
             Err(err) => PlayActionResponse::BadRequest(ErrorBody {
                 error: err.format_with_catalogs(entry.session.catalogs),
             }),
+        }
+    }
+}
+
+/// `GET /games/{id}/ws` — subscribe to full `GameResponse` JSON snapshots for a game.
+async fn game_ws_handler(ws: WebSocketUpgrade, Path(id): Path<String>, State(state): State<ApiState>) -> impl IntoResponse {
+    let id = match parse_game_id(&id) {
+        Ok(id) => id,
+        Err(_) => return StatusCode::NOT_FOUND.into_response(),
+    };
+
+    let (hello, rx) = {
+        let games = state.inner.games.read().await;
+        let Some(entry) = games.get(&id) else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        let body = match game_response(id, entry) {
+            Ok(body) => body,
+            Err(err) => {
+                tracing::error!(error = %err, %id, "failed to encode game for websocket hello");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        };
+        let hello = match serialize_game_response(&body) {
+            Ok(json) => json,
+            Err(err) => {
+                tracing::error!(error = %err, %id, "failed to serialize game for websocket hello");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        };
+        (hello, entry.updates.subscribe())
+    };
+
+    ws.on_upgrade(move |socket| handle_game_socket(socket, hello, rx))
+}
+
+async fn handle_game_socket(mut socket: WebSocket, hello: String, mut rx: broadcast::Receiver<String>) {
+    if socket.send(Message::Text(hello.into())).await.is_err() {
+        return;
+    }
+
+    let mut ping = tokio::time::interval(WS_PING_INTERVAL);
+    ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    // Skip the immediate first tick so we don't ping right after hello.
+    ping.tick().await;
+
+    loop {
+        tokio::select! {
+            msg = socket.recv() => {
+                match msg {
+                    Some(Ok(Message::Close(_))) | None => break,
+                    Some(Ok(Message::Ping(payload))) => {
+                        if socket.send(Message::Pong(payload)).await.is_err() {
+                            break;
+                        }
+                    }
+                    Some(Ok(_)) => {}
+                    Some(Err(_)) => break,
+                }
+            }
+            update = rx.recv() => {
+                match update {
+                    Ok(json) => {
+                        if socket.send(Message::Text(json.into())).await.is_err() {
+                            break;
+                        }
+                    }
+                    // Slow client missed snapshots — close so they reconnect and GET/hello catch up.
+                    Err(broadcast::error::RecvError::Lagged(_)) => break,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+            _ = ping.tick() => {
+                if socket.send(Message::Ping(Vec::new().into())).await.is_err() {
+                    break;
+                }
+            }
         }
     }
 }
@@ -289,6 +405,10 @@ fn load_ruleset() -> LoadedRuleset {
 fn listen_addr() -> SocketAddr {
     let port = env::var("PORT").ok().or_else(|| env::var("AXIS_PORT").ok()).and_then(|s| s.parse().ok()).unwrap_or(3000u16);
     SocketAddr::from(([0, 0, 0, 0], port))
+}
+
+fn api_router(app_state: ApiState) -> Router {
+    Router::new().route("/games/{id}/ws", get(game_ws_handler)).with_state(app_state.clone()).merge(build_router(app_state.clone(), app_state))
 }
 
 #[tokio::main]
@@ -318,7 +438,7 @@ async fn main() {
         .allow_methods([Method::GET, Method::POST, Method::DELETE])
         .allow_headers([axum::http::header::CONTENT_TYPE]);
 
-    let api = build_router(app_state.clone(), app_state).layer(TraceLayer::new_for_http()).layer(cors);
+    let api = api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors);
 
     let addr = listen_addr();
     tracing::info!(%addr, "listening");
@@ -357,6 +477,16 @@ mod tests {
         (signing, CreateGameRequest { seat_keys })
     }
 
+    fn entry_with_keys(loaded: &'static LoadedRuleset, request: &CreateGameRequest) -> GameEntry<'static> {
+        let (seat_keys, seat_keys_wire) = parse_seat_keys(loaded, request).unwrap();
+        GameEntry {
+            session: Session::new(&loaded.catalogs, &loaded.ruleset),
+            seat_keys,
+            seat_keys_wire,
+            updates: new_game_updates(),
+        }
+    }
+
     #[test]
     fn parse_seat_keys_accepts_valid_ed25519() {
         let loaded = LoadedRuleset::example_tiny();
@@ -377,12 +507,7 @@ mod tests {
     fn verify_accepts_acting_seat_and_rejects_stale_history_len() {
         let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
         let (signing, request) = sample_keys(loaded.catalogs.powers.len());
-        let (seat_keys, seat_keys_wire) = parse_seat_keys(loaded, &request).unwrap();
-        let entry = GameEntry {
-            session: Session::new(&loaded.catalogs, &loaded.ruleset),
-            seat_keys,
-            seat_keys_wire,
-        };
+        let entry = entry_with_keys(loaded, &request);
         let id = Uuid::new_v4();
         let history_len = 0u64;
         let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
@@ -404,12 +529,7 @@ mod tests {
     fn verify_rejects_wrong_seat_key() {
         let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
         let (signing, request) = sample_keys(loaded.catalogs.powers.len());
-        let (seat_keys, seat_keys_wire) = parse_seat_keys(loaded, &request).unwrap();
-        let entry = GameEntry {
-            session: Session::new(&loaded.catalogs, &loaded.ruleset),
-            seat_keys,
-            seat_keys_wire,
-        };
+        let entry = entry_with_keys(loaded, &request);
         let id = Uuid::new_v4();
         let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
         let message = action_signing_message(&id.to_string(), 0, &action).unwrap();
@@ -421,5 +541,69 @@ mod tests {
             history_len: 0,
         };
         assert!(verify_play_signature(id, &entry, &body).is_err());
+    }
+
+    #[tokio::test]
+    async fn websocket_hello_and_commit_push_full_game_response() {
+        use futures_util::StreamExt;
+        use tokio_tungstenite::tungstenite::Message as WsMessage;
+
+        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
+        let app_state = ApiState {
+            inner: Arc::new(AppState {
+                loaded,
+                games: RwLock::new(HashMap::new()),
+            }),
+        };
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = api_router(app_state.clone());
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let (signing, request) = sample_keys(loaded.catalogs.powers.len());
+        let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
+            panic!("create_game failed");
+        };
+        let game_id = created.id.clone();
+        assert_eq!(created.history_len, 0);
+
+        let (mut ws_a, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/games/{game_id}/ws")).await.expect("websocket connect A");
+        let (mut ws_b, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/games/{game_id}/ws")).await.expect("websocket connect B");
+
+        for (label, ws) in [("A", &mut ws_a), ("B", &mut ws_b)] {
+            let hello = match ws.next().await {
+                Some(Ok(WsMessage::Text(text))) => text,
+                other => panic!("expected hello text frame on {label}, got {other:?}"),
+            };
+            let hello_json: serde_json::Value = serde_json::from_str(&hello).unwrap();
+            assert_eq!(hello_json["id"], game_id);
+            assert_eq!(hello_json["history_len"], 0);
+        }
+
+        let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
+        let message = action_signing_message(&game_id, 0, &action).unwrap();
+        let signature = signing[0].sign(&message);
+        let play = SignedPhaseAction {
+            action,
+            signature: STANDARD_NO_PAD.encode(signature.to_bytes()),
+            history_len: 0,
+        };
+        let PlayActionResponse::Ok(played) = app_state.play_action(game_id.clone(), play).await else {
+            panic!("play_action failed");
+        };
+        assert_eq!(played.history_len, 1);
+
+        for (label, ws) in [("A", &mut ws_a), ("B", &mut ws_b)] {
+            let pushed = match ws.next().await {
+                Some(Ok(WsMessage::Text(text))) => text,
+                other => panic!("expected commit text frame on {label}, got {other:?}"),
+            };
+            let pushed_json: serde_json::Value = serde_json::from_str(&pushed).unwrap();
+            assert_eq!(pushed_json["id"], game_id);
+            assert_eq!(pushed_json["history_len"], 1);
+        }
     }
 }

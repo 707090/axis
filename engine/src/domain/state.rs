@@ -245,10 +245,7 @@ impl<'a> GameState<'a> {
     /// not. This is what makes `land` "an amphibious assault target"; whether any of those zones
     /// still needs a sea battle fought is a separate question (see `next_contested_invading_sea`).
     fn invading_sea_zones<'b>(&'b self, land: &'b TerritoryDef<'a>, board: &'b BoardTopology) -> impl Iterator<Item = TerritoryId> + 'b {
-        board
-            .neighbors(land.id)
-            .iter()
-            .filter_map(move |&sea_id| self.turn_history.combat_unloaded_between(sea_id, land.id).then_some(sea_id))
+        board.neighbors(land.id).iter().filter_map(move |&sea_id| self.turn_history.combat_unloaded_between(sea_id, land.id).then_some(sea_id))
     }
 
     pub(crate) fn was_amphibious_assault_target(&self, land: &TerritoryDef<'a>, board: &BoardTopology) -> bool {
@@ -258,7 +255,11 @@ impl<'a> GameState<'a> {
     // TODO: hardcoded to lowest territory id; should let the player choose which
     // contested invading sea zone to resolve first when a land has more than one.
     pub(crate) fn next_contested_invading_sea(&self, land: &TerritoryDef<'a>, board: &BoardTopology) -> Option<TerritoryDef<'a>> {
-        self.invading_sea_zones(land, board).filter(|sea| self.is_contested(*sea)).map(|sea_id| self.territory_def_on_map(sea_id)).find(Option::is_some).flatten()
+        self.invading_sea_zones(land, board)
+            .filter(|sea| self.is_contested(*sea))
+            .map(|sea_id| self.territory_def_on_map(sea_id))
+            .find(Option::is_some)
+            .flatten()
     }
 
     /// The next concrete step to resolve `land`'s amphibious assault: another contested invading
@@ -362,7 +363,7 @@ mod tests {
     use super::*;
     use crate::action::{NextPhaseError, TurnPhase};
     use crate::domain::UnitDef;
-use crate::domain::api::convert::{wire_stack_carrier, wire_stack_new};
+    use crate::domain::api::convert::{wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::loaded::LoadedRuleset;
     use crate::test_support::ids::*;

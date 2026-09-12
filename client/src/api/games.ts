@@ -54,18 +54,54 @@ async function unwrap<T>(result: {
   return result.data as T
 }
 
-async function unwrapGame(result: {
-  data?: GameResponse
-  error?: unknown
-  response: Response
-}): Promise<GameResponse> {
-  const game = await unwrap(result)
+function normalizeGame(game: GameResponse): GameResponse {
   return {
     ...game,
     state: {
       ...game.state,
       active_battle: game.state.active_battle ?? null,
     },
+  }
+}
+
+async function unwrapGame(result: {
+  data?: GameResponse
+  error?: unknown
+  response: Response
+}): Promise<GameResponse> {
+  return normalizeGame(await unwrap(result))
+}
+
+/** WebSocket URL for live `GameResponse` snapshots (`GET /games/{id}/ws`). */
+export function gameWebSocketUrl(id: string): string {
+  const path = `/games/${encodeURIComponent(id)}/ws`
+  if (API_BASE) {
+    const base = new URL(API_BASE, window.location.href)
+    base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:'
+    base.pathname = `${base.pathname.replace(/\/$/, '')}${path}`
+    base.search = ''
+    base.hash = ''
+    return base.toString()
+  }
+  const { protocol, host } = window.location
+  const wsProtocol = protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${wsProtocol}//${host}${path}`
+}
+
+/** Parse a WS text frame into a normalized `GameResponse`, or `null` if invalid. */
+export function parseGameWsMessage(data: string): GameResponse | null {
+  try {
+    const parsed = JSON.parse(data) as GameResponse
+    if (
+      typeof parsed?.id !== 'string' ||
+      typeof parsed?.history_len !== 'number' ||
+      !parsed.state
+    ) {
+      return null
+    }
+    return normalizeGame(parsed)
+  } catch {
+    return null
   }
 }
 

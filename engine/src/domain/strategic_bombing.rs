@@ -1,7 +1,7 @@
 use super::catalog::PowerDef;
 use super::stack::{UnitStack, UnitStackSlice};
 use crate::domain::api::openapi_gen::UnitAbilityTag;
-use crate::random::{roll_hits, roll_d6};
+use crate::random::{roll_d6, roll_hits};
 
 pub fn raiding_bomber_count(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> u16 {
     stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber).count_units()
