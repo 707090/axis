@@ -1,11 +1,11 @@
 use axis_engine::action::{CombatError, MobilizationError, NextPhaseError, TurnPhase};
 use axis_engine::domain::api::convert::{empty_purchases, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
+use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::{
     Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
     UnitFilterInclude,
 };
 use axis_engine::domain::catalog::{CatalogResolved, StructureDef, StructureId, TerritoryDef, TerritoryId};
-use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::StructurePlacement;
 use axis_engine::test_support::ids::*;
@@ -17,14 +17,14 @@ use axis_engine::test_support::{
 fn mobilization_rejects_ic_not_controlled_since_turn_start() {
     let loaded = LoadedRuleset::example_tiny();
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     let westland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
     let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
 
-    state.play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 1)).unwrap();
-    state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
-    state.play_wire(catalogs, ruleset, &empty_noncombat_move()).unwrap();
+    state.play_wire(catalogs, &ruleset, &purchase_stack(RED, INFANTRY, 1)).unwrap();
+    state.play_wire(catalogs, &ruleset, &empty_combat_move()).unwrap();
+    state.play_wire(catalogs, &ruleset, &empty_noncombat_move()).unwrap();
 
     state.structures.insert(westland, StructurePlacement { structure: ic, damage: 0 });
     state.control.insert(westland, state.current_power());
@@ -32,7 +32,7 @@ fn mobilization_rejects_ic_not_controlled_since_turn_start() {
     let err = state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &mobilization_on(westland.id, unit_stacks_single(wire_stack_new(RED, INFANTRY, 1))),
         )
         .unwrap_err();
@@ -57,18 +57,18 @@ fn air_landing_rejects_ally_territory_lost_since_turn_start() {
     )
     .expect("ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     let blue_home = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(BLUE_HOME)));
 
-    state.play_wire(catalogs, ruleset, &purchase_orders(empty_purchases())).unwrap();
-    state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+    state.play_wire(catalogs, &ruleset, &purchase_orders(empty_purchases())).unwrap();
+    state.play_wire(catalogs, &ruleset, &empty_combat_move()).unwrap();
     state.control.insert(blue_home, state.current_power());
 
     let err = state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &noncombat_move(vec![wire_move_new([RED_HOME, BLUE_HOME], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
         )
         .unwrap_err();
@@ -123,14 +123,14 @@ fn land_combat_without_combat_unload_is_not_amphibious_sea_battle() {
     )
     .expect("ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_new([RED_SHORE, BLUE_BEACH], wire_stack_new(RED, INFANTRY, 2))]),
         )
         .unwrap();
@@ -162,20 +162,20 @@ fn retreat_rejects_destination_not_used_as_attack_source() {
     )
     .expect("ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 99);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded_with_seed(catalogs, &ruleset, 99);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_new([LAND_A, LAND_B], wire_stack_new(RED, INFANTRY, 3))]),
         )
         .unwrap();
-    state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(LAND_B))).unwrap();
+    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(LAND_B))).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
 
-    let err = state.play_wire(catalogs, ruleset, &retreat(TerritoryId::new(LAND_C))).unwrap_err();
+    let err = state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(LAND_C))).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(LAND_C))));
 }
 
@@ -194,20 +194,20 @@ fn retreat_allows_destination_matching_combat_move_origin() {
     )
     .expect("retreat-turn-history ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 1);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded_with_seed(catalogs, &ruleset, 1);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 3))]),
         )
         .unwrap();
-    state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_B))).unwrap();
+    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B))).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
 
-    state.play_wire(catalogs, ruleset, &retreat(TerritoryId::new(HOME_A))).unwrap();
+    state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(HOME_A))).unwrap();
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -246,13 +246,13 @@ fn retreat_rejects_air_only_attack_source() {
     )
     .expect("ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 1);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded_with_seed(catalogs, &ruleset, 1);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![
                 wire_move_new([LAND_A, LAND_B], wire_stack_new(RED, INFANTRY, 3)),
                 wire_move_new([LAND_C, LAND_B], wire_stack_aircraft(RED, FIGHTER, 1, 4)),
@@ -265,9 +265,9 @@ fn retreat_rejects_air_only_attack_source() {
     );
     assert!(state.turn_history.valid_retreat_destination(TerritoryId::new(LAND_B), TerritoryId::new(LAND_A)));
 
-    state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(LAND_B))).unwrap();
+    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(LAND_B))).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
 
-    let err = state.play_wire(catalogs, ruleset, &retreat(TerritoryId::new(LAND_C))).unwrap_err();
+    let err = state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(LAND_C))).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(LAND_C))));
 }

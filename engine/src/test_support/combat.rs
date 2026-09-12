@@ -9,7 +9,7 @@ use super::wire::{press, resolve_combat, select_attacker_casualties, select_defe
 pub fn resolve_regular_battle_to_noncombat<'a>(
     state: &mut GameState<'a>,
     catalogs: &'a Catalogs,
-    ruleset: &'a Ruleset,
+    ruleset: &Ruleset<'a>,
     territory: TerritoryId,
     red_unit: u16,
     blue_unit: u16,
@@ -20,7 +20,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
     if state.phase != TurnPhase::CombatSelectBattle {
         return;
     }
-    state.play_wire(catalogs, ruleset, &resolve_combat(territory)).unwrap();
+    state.play_wire(catalogs, &ruleset, &resolve_combat(territory)).unwrap();
     while state.active_battle.is_some() {
         match state.phase {
             TurnPhase::CombatDefenderCasualties => {
@@ -29,7 +29,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
                 state
                     .play_wire(
                         catalogs,
-                        ruleset,
+                        &ruleset,
                         &select_defender_casualties(if hits > 0 && blue_left > 0 {
                             unit_stacks_single(wire_stack_new(BLUE, blue_unit, hits.min(blue_left)))
                         } else {
@@ -44,7 +44,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
                 state
                     .play_wire(
                         catalogs,
-                        ruleset,
+                        &ruleset,
                         &select_attacker_casualties(if hits > 0 && red_left > 0 {
                             unit_stacks_single(wire_stack_new(RED, red_unit, hits.min(red_left)))
                         } else {
@@ -54,7 +54,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
                     .unwrap();
             }
             TurnPhase::CombatAttackerDecision => {
-                state.play_wire(catalogs, ruleset, &press()).unwrap();
+                state.play_wire(catalogs, &ruleset, &press()).unwrap();
             }
             other => panic!("unexpected battle phase {other:?}"),
         }

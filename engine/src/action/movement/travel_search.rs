@@ -8,7 +8,7 @@ use super::super::phase::TurnPhase;
 use super::path::{check_canal_edge, check_domain_on_territory, check_territory_passable, is_valid_travel_destination, travel_budget};
 use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{CatalogResolved, Catalogs, TerritoryDef, TerritoryId};
+use crate::domain::catalog::TerritoryId;
 use crate::domain::stack::UnitStack;
 use crate::domain::state::GameState;
 
@@ -33,8 +33,7 @@ fn search_supported(phase: TurnPhase, stack: &UnitStack<'_>) -> bool {
 /// territory on a shortest path from `origin` (origin itself is absent).
 fn bfs_travel<'a>(
     state: &GameState<'a>,
-    catalogs: &Catalogs,
-    board: &BoardTopology,
+    board: &BoardTopology<'_>,
     origin: TerritoryId,
     stack: &UnitStack<'a>,
     phase: TurnPhase,
@@ -46,7 +45,7 @@ fn bfs_travel<'a>(
         return (destinations, parent);
     }
 
-    let origin_def = TerritoryDef::expect_from_wire(&catalogs, &(origin));
+    let origin_def = board.territory(origin);
     if check_domain_on_territory(stack.unit, origin_def).is_err() {
         return (destinations, parent);
     }
@@ -64,11 +63,11 @@ fn bfs_travel<'a>(
         if dist >= budget {
             continue;
         }
-        for &next in board.neighbors(current) {
+        for &next_def in board.neighbors(current) {
+            let next = next_def.id;
             if visited.contains(&next) {
                 continue;
             }
-            let next_def = TerritoryDef::expect_from_wire(&catalogs, &(next));
             if check_domain_on_territory(stack.unit, next_def).is_err() {
                 continue;
             }
@@ -113,13 +112,12 @@ fn reconstruct_path(origin: TerritoryId, destination: TerritoryId, parent: &Hash
 /// Air combat landing feasibility across a full move batch is not checked here.
 pub fn legal_travel_destinations<'a>(
     state: &GameState<'a>,
-    catalogs: &Catalogs,
-    board: &BoardTopology,
+    board: &BoardTopology<'_>,
     origin: TerritoryId,
     stack: &UnitStack<'a>,
     phase: TurnPhase,
 ) -> Vec<TerritoryId> {
-    bfs_travel(state, catalogs, board, origin, stack, phase).0
+    bfs_travel(state, board, origin, stack, phase).0
 }
 
 /// Shortest Travel-only path from `origin` to `destination`, including `origin`.
@@ -128,8 +126,7 @@ pub fn legal_travel_destinations<'a>(
 /// destination is not a valid phase destination. Client Travel hops are `path[1..]`.
 pub fn shortest_travel_path<'a>(
     state: &GameState<'a>,
-    catalogs: &Catalogs,
-    board: &BoardTopology,
+    board: &BoardTopology<'_>,
     origin: TerritoryId,
     destination: TerritoryId,
     stack: &UnitStack<'a>,
@@ -138,12 +135,12 @@ pub fn shortest_travel_path<'a>(
     if destination == origin || !board.has_territory(destination) {
         return None;
     }
-    let origin_def = TerritoryDef::expect_from_wire(&catalogs, &(origin));
-    let dest_def = TerritoryDef::expect_from_wire(&catalogs, &(destination));
+    let origin_def = board.territory(origin);
+    let dest_def = board.territory(destination);
     if !is_valid_travel_destination(state, origin_def, dest_def, stack, phase) {
         return None;
     }
-    let (_, parent) = bfs_travel(state, catalogs, board, origin, stack, phase);
+    let (_, parent) = bfs_travel(state, board, origin, stack, phase);
     reconstruct_path(origin, destination, &parent)
 }
 
@@ -152,10 +149,11 @@ mod tests {
     use super::*;
     use crate::action::TurnPhase;
     use crate::domain::api::convert::{wire_stack_aircraft, wire_stack_new};
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{
         Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
     };
-    use crate::domain::loaded::LoadedRuleset;
+    use crate::domain::catalog::CatalogResolved;
     use crate::domain::stack::UnitStack;
     use crate::domain::state::GameState;
     use crate::test_support::ids::{ALLIES, AXIS, BLUE, RED};
@@ -188,22 +186,15 @@ mod tests {
     fn noncombat_multi_hop_land_destinations_and_path() {
         let loaded = three_friendly_land();
         let catalogs = &loaded.catalogs;
-        let board = &loaded.ruleset.board;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, 0, 1);
 
-        let dests = legal_travel_destinations(&state, catalogs, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
+        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(2)]);
 
-        let path = shortest_travel_path(
-            &state,
-            catalogs,
-            board,
-            TerritoryId::new(0),
-            TerritoryId::new(2),
-            &stack,
-            TurnPhase::NoncombatMove,
-        );
+        let path = shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(2), &stack, TurnPhase::NoncombatMove);
         assert_eq!(path, Some(vec![TerritoryId::new(0), TerritoryId::new(1), TerritoryId::new(2)]));
     }
 
@@ -222,24 +213,14 @@ mod tests {
         )
         .expect("movement-1");
         let catalogs = &loaded.catalogs;
-        let board = &loaded.ruleset.board;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, 0, 1);
 
-        let dests = legal_travel_destinations(&state, catalogs, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
+        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert_eq!(dests, vec![TerritoryId::new(1)]);
-        assert!(
-            shortest_travel_path(
-                &state,
-                catalogs,
-                board,
-                TerritoryId::new(0),
-                TerritoryId::new(2),
-                &stack,
-                TurnPhase::NoncombatMove,
-            )
-            .is_none()
-        );
+        assert!(shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(2), &stack, TurnPhase::NoncombatMove,).is_none());
     }
 
     #[test]
@@ -256,24 +237,14 @@ mod tests {
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal-search");
         let catalogs = &loaded.catalogs;
-        let board = &loaded.ruleset.board;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, 0, 1);
 
-        let dests = legal_travel_destinations(&state, catalogs, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
+        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert!(dests.is_empty());
-        assert!(
-            shortest_travel_path(
-                &state,
-                catalogs,
-                board,
-                TerritoryId::new(0),
-                TerritoryId::new(1),
-                &stack,
-                TurnPhase::NoncombatMove,
-            )
-            .is_none()
-        );
+        assert!(shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(1), &stack, TurnPhase::NoncombatMove,).is_none());
     }
 
     #[test]
@@ -290,22 +261,15 @@ mod tests {
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal-open");
         let catalogs = &loaded.catalogs;
-        let board = &loaded.ruleset.board;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, 0, 1);
 
-        let dests = legal_travel_destinations(&state, catalogs, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
+        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert_eq!(dests, vec![TerritoryId::new(1)]);
         assert_eq!(
-            shortest_travel_path(
-                &state,
-                catalogs,
-                board,
-                TerritoryId::new(0),
-                TerritoryId::new(1),
-                &stack,
-                TurnPhase::NoncombatMove,
-            ),
+            shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(1), &stack, TurnPhase::NoncombatMove,),
             Some(vec![TerritoryId::new(0), TerritoryId::new(1)])
         );
     }
@@ -336,14 +300,15 @@ mod tests {
         )
         .expect("blitz-search");
         let catalogs = &loaded.catalogs;
-        let board = &loaded.ruleset.board;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, TANK, 1);
 
-        let dests = legal_travel_destinations(&state, catalogs, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove);
+        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove);
         assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(2)]);
         assert_eq!(
-            shortest_travel_path(&state, catalogs, board, TerritoryId::new(0), TerritoryId::new(2), &stack, TurnPhase::CombatMove,),
+            shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(2), &stack, TurnPhase::CombatMove,),
             Some(vec![TerritoryId::new(0), TerritoryId::new(1), TerritoryId::new(2)])
         );
     }
@@ -374,11 +339,12 @@ mod tests {
         )
         .expect("no-blitz-ncm");
         let catalogs = &loaded.catalogs;
-        let board = &loaded.ruleset.board;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, TANK, 1);
 
-        let dests = legal_travel_destinations(&state, catalogs, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
+        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert!(dests.is_empty());
     }
 
@@ -402,24 +368,14 @@ mod tests {
         )
         .expect("fuel-search");
         let catalogs = &loaded.catalogs;
-        let board = &loaded.ruleset.board;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
         let stack = aircraft_from_wire(catalogs, RED, 0, 1, 2);
 
-        let dests = legal_travel_destinations(&state, catalogs, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
+        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(2)]);
-        assert!(
-            shortest_travel_path(
-                &state,
-                catalogs,
-                board,
-                TerritoryId::new(0),
-                TerritoryId::new(3),
-                &stack,
-                TurnPhase::NoncombatMove,
-            )
-            .is_none()
-        );
+        assert!(shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(3), &stack, TurnPhase::NoncombatMove,).is_none());
     }
 
     #[test]
@@ -437,14 +393,15 @@ mod tests {
         )
         .expect("phase-dest");
         let catalogs = &loaded.catalogs;
-        let board = &loaded.ruleset.board;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, 0, 1);
 
-        let combat = legal_travel_destinations(&state, catalogs, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove);
+        let combat = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove);
         assert_eq!(combat, vec![TerritoryId::new(1)]);
 
-        let noncombat = legal_travel_destinations(&state, catalogs, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
+        let noncombat = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert!(noncombat.is_empty());
     }
 
@@ -464,11 +421,12 @@ mod tests {
         )
         .expect("escape-search");
         let catalogs = &loaded.catalogs;
-        let board = &loaded.ruleset.board;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, DESTROYER, 1);
 
-        let dests = legal_travel_destinations(&state, catalogs, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove);
+        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove);
         assert_eq!(dests, vec![TerritoryId::new(1)]);
     }
 
@@ -491,36 +449,18 @@ mod tests {
         )
         .expect("impassable-search");
         let catalogs = &loaded.catalogs;
-        let board = &loaded.ruleset.board;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, 0, 1);
 
-        let dests = legal_travel_destinations(&state, catalogs, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
+        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert_eq!(dests, vec![TerritoryId::new(2)]);
         assert_eq!(
-            shortest_travel_path(
-                &state,
-                catalogs,
-                board,
-                TerritoryId::new(0),
-                TerritoryId::new(2),
-                &stack,
-                TurnPhase::NoncombatMove,
-            ),
+            shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(2), &stack, TurnPhase::NoncombatMove,),
             Some(vec![TerritoryId::new(0), TerritoryId::new(2)])
         );
-        assert!(
-            shortest_travel_path(
-                &state,
-                catalogs,
-                board,
-                TerritoryId::new(0),
-                TerritoryId::new(1),
-                &stack,
-                TurnPhase::NoncombatMove,
-            )
-            .is_none()
-        );
+        assert!(shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(1), &stack, TurnPhase::NoncombatMove,).is_none());
     }
 
     #[test]
@@ -545,22 +485,24 @@ mod tests {
         )
         .expect("aaa-search");
         let catalogs = &loaded.catalogs;
-        let board = &loaded.ruleset.board;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, AAA, 1);
 
-        assert!(legal_travel_destinations(&state, catalogs, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove).is_empty());
+        assert!(legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove).is_empty());
     }
 
     #[test]
     fn unsupported_phase_returns_empty() {
         let loaded = three_friendly_land();
         let catalogs = &loaded.catalogs;
-        let board = &loaded.ruleset.board;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, 0, 1);
 
-        assert!(legal_travel_destinations(&state, catalogs, board, TerritoryId::new(0), &stack, TurnPhase::Purchase).is_empty());
-        assert!(shortest_travel_path(&state, catalogs, board, TerritoryId::new(0), TerritoryId::new(1), &stack, TurnPhase::Purchase,).is_none());
+        assert!(legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::Purchase).is_empty());
+        assert!(shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(1), &stack, TurnPhase::Purchase,).is_none());
     }
 }

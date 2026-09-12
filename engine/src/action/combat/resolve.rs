@@ -14,7 +14,7 @@ use super::CombatError;
 use super::battle_order::check_battle_order;
 
 /// Validates that `territory` and `kind` match a pending battle and battle order is respected.
-pub fn validate(state: &GameState<'_>, board: &BoardTopology, territory: TerritoryDef<'_>, kind: BattleKind) -> Result<PendingBattle, CombatError> {
+pub fn validate(state: &GameState<'_>, board: &BoardTopology<'_>, territory: TerritoryDef<'_>, kind: BattleKind) -> Result<PendingBattle, CombatError> {
     let territory_id = territory.id;
     let pending = state.pending_battles(board);
     let chosen =
@@ -34,7 +34,7 @@ pub fn validate(state: &GameState<'_>, board: &BoardTopology, territory: Territo
 /// set uniformly whether this step needed a preceding sea battle or not.
 pub fn create_active_battle<'a>(
     state: &mut GameState<'a>,
-    board: &BoardTopology,
+    board: &BoardTopology<'a>,
     territory: TerritoryDef<'a>,
     kind: BattleKind,
 ) -> Result<ActiveBattle<'a>, CombatError> {
@@ -89,11 +89,11 @@ mod tests {
     fn resolve_combat_rejects_non_pending_territory() {
         let loaded = contested_land_loaded();
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
 
-        let err = state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_B))).unwrap_err();
+        let err = state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B))).unwrap_err();
         assert_eq!(err, NextPhaseError::Combat(CombatError::NotContested(TerritoryId::new(HOME_B))));
     }
 
@@ -101,8 +101,8 @@ mod tests {
     fn resolve_combat_rejects_wrong_phase_while_in_battle() {
         let loaded = contested_land_loaded();
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
         state.phase = TurnPhase::CombatAttackerDecision;
         let defender = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         state.active_battle = Some(ActiveBattle::new(
@@ -112,7 +112,7 @@ mod tests {
             None,
         ));
 
-        let err = state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A))).unwrap_err();
+        let err = state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A))).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {

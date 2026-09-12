@@ -2,7 +2,7 @@
 
 use wasm_bindgen::prelude::*;
 
-use crate::domain::loaded::LoadedRuleset;
+use crate::domain::api::loaded::LoadedRuleset;
 use crate::queries::{
     acting_power_json, action_signing_message_json, carrier_can_accept_cargoes_json, casualty_selection_json, is_territory_attackable_json,
     is_territory_friendly_json, is_territory_hostile_json, legal_load_cargo_json, legal_load_destinations_json, legal_retreat_destinations_json,

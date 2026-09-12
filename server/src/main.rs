@@ -14,12 +14,12 @@ use async_trait::async_trait;
 use axis_engine::domain::Session;
 use axis_engine::domain::api::action_signing::action_signing_message;
 use axis_engine::domain::api::convert::{self, ConvertError};
+use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::server::{
     CreateGameResponse, DebugApi, DeleteGameResponse, DumpGameStateResponse, GamesApi, GetGameResponse, ListGamesServerResponse, PlayActionResponse,
     build_router,
 };
 use axis_engine::domain::api::openapi_gen::{CreateGameRequest, ErrorBody, GameResponse, GameState, GameStateDumpResponse, GameSummary, SignedPhaseAction};
-use axis_engine::domain::loaded::LoadedRuleset;
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
@@ -237,7 +237,7 @@ impl GamesApi for ApiState {
         };
 
         let id = Uuid::new_v4();
-        let session = Session::new(&self.inner.loaded.catalogs, &self.inner.loaded.ruleset);
+        let session = Session::from_loaded(self.inner.loaded);
         let entry = GameEntry {
             session,
             seat_keys,
@@ -417,7 +417,7 @@ async fn main() {
 
     let loaded: &'static LoadedRuleset = Box::leak(Box::new(load_ruleset()));
     tracing::info!(
-        name = %loaded.ruleset.name,
+        name = %loaded.name,
         territories = loaded.catalogs.territories.len(),
         powers = loaded.catalogs.powers.len(),
         "loaded ruleset"
@@ -480,7 +480,7 @@ mod tests {
     fn entry_with_keys(loaded: &'static LoadedRuleset, request: &CreateGameRequest) -> GameEntry<'static> {
         let (seat_keys, seat_keys_wire) = parse_seat_keys(loaded, request).unwrap();
         GameEntry {
-            session: Session::new(&loaded.catalogs, &loaded.ruleset),
+            session: Session::from_loaded(loaded),
             seat_keys,
             seat_keys_wire,
             updates: new_game_updates(),

@@ -4,6 +4,8 @@ use std::fmt;
 use super::board::BoardTopology;
 use super::catalog::Catalogs;
 use super::catalog::{AllianceId, CatalogResolved, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use super::stack::PlacedUnitStacks;
+use super::structure::{PlacedStructures, StructurePlacement};
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 
@@ -294,80 +296,114 @@ impl fmt::Display for ValidateError {
 impl std::error::Error for ValidateError {}
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Ruleset {
-    pub name: String,
-    pub board: BoardTopology,
-    pub unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
-    pub structure_setup: BTreeMap<TerritoryId, StructureId>,
+pub struct Ruleset<'a> {
+    pub name: &'a str,
+    pub board: BoardTopology<'a>,
+    pub unit_setup: PlacedUnitStacks<'a>,
+    pub structure_setup: PlacedStructures<'a>,
 }
 
-impl Ruleset {
-    pub fn validate(&self, catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
+impl<'a> Ruleset<'a> {
+    pub fn validate(&self) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();
-        errors.extend(self.reference_errors(catalogs));
-        errors.extend(self.board.validate_canals(catalogs));
+        errors.extend(self.board.validate_canals());
+        errors.extend(self.structure_setup_errors());
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
-    fn reference_errors(&self, catalogs: &Catalogs) -> Vec<ValidateError> {
+    fn structure_setup_errors(&self) -> Vec<ValidateError> {
         let mut errors = Vec::new();
-
-        for (territory_id, stacks) in &self.unit_setup {
-            collect_mergible_setup_errors(*territory_id, stacks, catalogs, &mut errors);
-            for stack in stacks.iter() {
-                if crate::domain::api::convert::wire_stack_count(stack) == 0 {
-                    errors.push(ValidateError::ZeroStackCount {
-                        territory: *territory_id,
-                        stack: stack.as_ref().clone(),
-                    });
-                }
-                let power = crate::domain::api::convert::wire_stack_power(stack);
-                if PowerDef::from_wire(&catalogs, &(power)).is_err() {
-                    errors.push(ValidateError::UnknownPower(power));
-                }
-                let unit_id = crate::domain::api::convert::wire_stack_unit(stack);
-                let Ok(unit) = UnitDef::from_wire(&catalogs, &(unit_id)) else {
-                    errors.push(ValidateError::UnknownUnit(unit_id));
-                    continue;
-                };
-                let Ok(territory) = TerritoryDef::from_wire(&catalogs, &(*territory_id)) else {
-                    errors.push(ValidateError::UnknownTerritory(*territory_id));
-                    continue;
-                };
-                if !unit.domain.allowed_on(territory.kind) {
-                    errors.push(ValidateError::DomainMismatch {
-                        unit: unit_id,
-                        domain: unit.domain,
-                        territory: *territory_id,
-                        kind: territory.kind,
-                    });
-                }
-            }
-        }
-
-        for (territory, structure) in &self.structure_setup {
-            if StructureDef::from_wire(&catalogs, &(*structure)).is_err() {
-                errors.push(ValidateError::UnknownStructure(*structure));
-            }
-            let Ok(territory_def) = TerritoryDef::from_wire(&catalogs, &(*territory)) else {
-                errors.push(ValidateError::UnknownTerritory(*territory));
-                continue;
-            };
-            if territory_def.kind != TerritoryKind::Land {
+        for (territory, _) in self.structure_setup.iter() {
+            if territory.kind != TerritoryKind::Land {
                 errors.push(ValidateError::DomainMismatch {
                     unit: UnitId::new(0),
                     domain: UnitDomain::Land,
-                    territory: *territory,
-                    kind: territory_def.kind,
+                    territory: territory.id,
+                    kind: territory.kind,
                 });
             }
-            if territory_def.original_owner.is_none() {
-                errors.push(ValidateError::StructureSetupUncontrolledTerritory { territory: *territory });
+            if territory.original_owner.is_none() {
+                errors.push(ValidateError::StructureSetupUncontrolledTerritory { territory: territory.id });
             }
         }
-
         errors
     }
+}
+
+/// Wire-form setup checks (mergible stacks, unknown ids, domain) before resolving into a [`Ruleset`].
+pub(crate) fn validate_wire_setup(
+    catalogs: &Catalogs,
+    unit_setup: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+    structure_setup: &BTreeMap<TerritoryId, StructureId>,
+) -> Vec<ValidateError> {
+    let mut errors = Vec::new();
+
+    for (territory_id, stacks) in unit_setup {
+        collect_mergible_setup_errors(*territory_id, stacks, catalogs, &mut errors);
+        for stack in stacks.iter() {
+            if crate::domain::api::convert::wire_stack_count(stack) == 0 {
+                errors.push(ValidateError::ZeroStackCount {
+                    territory: *territory_id,
+                    stack: stack.as_ref().clone(),
+                });
+            }
+            let power = crate::domain::api::convert::wire_stack_power(stack);
+            if PowerDef::from_wire(&catalogs, &(power)).is_err() {
+                errors.push(ValidateError::UnknownPower(power));
+            }
+            let unit_id = crate::domain::api::convert::wire_stack_unit(stack);
+            let Ok(unit) = UnitDef::from_wire(&catalogs, &(unit_id)) else {
+                errors.push(ValidateError::UnknownUnit(unit_id));
+                continue;
+            };
+            let Ok(territory) = TerritoryDef::from_wire(&catalogs, &(*territory_id)) else {
+                errors.push(ValidateError::UnknownTerritory(*territory_id));
+                continue;
+            };
+            if !unit.domain.allowed_on(territory.kind) {
+                errors.push(ValidateError::DomainMismatch {
+                    unit: unit_id,
+                    domain: unit.domain,
+                    territory: *territory_id,
+                    kind: territory.kind,
+                });
+            }
+        }
+    }
+
+    for (territory, structure) in structure_setup {
+        if StructureDef::from_wire(&catalogs, &(*structure)).is_err() {
+            errors.push(ValidateError::UnknownStructure(*structure));
+        }
+        let Ok(territory_def) = TerritoryDef::from_wire(&catalogs, &(*territory)) else {
+            errors.push(ValidateError::UnknownTerritory(*territory));
+            continue;
+        };
+        if territory_def.kind != TerritoryKind::Land {
+            errors.push(ValidateError::DomainMismatch {
+                unit: UnitId::new(0),
+                domain: UnitDomain::Land,
+                territory: *territory,
+                kind: territory_def.kind,
+            });
+        }
+        if territory_def.original_owner.is_none() {
+            errors.push(ValidateError::StructureSetupUncontrolledTerritory { territory: *territory });
+        }
+    }
+
+    errors
+}
+
+/// Resolve ruleset structure ids into undamaged [`PlacedStructures`].
+pub(crate) fn structure_setup_from_ids<'a>(catalogs: &'a Catalogs, setup: &BTreeMap<TerritoryId, StructureId>) -> Result<PlacedStructures<'a>, ValidateError> {
+    let mut placed = PlacedStructures::new();
+    for (territory_id, structure_id) in setup {
+        let territory = TerritoryDef::from_wire(catalogs, territory_id)?;
+        let structure = StructureDef::from_wire(catalogs, structure_id)?;
+        placed.insert(territory, StructurePlacement { structure, damage: 0 });
+    }
+    Ok(placed)
 }
 
 /// Reject pairs of wire stacks that would merge at runtime.
@@ -400,11 +436,11 @@ fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::U
 mod tests {
     use super::*;
     use crate::domain::api::convert::wire_stack_carrier;
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{
         Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
     };
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
-    use crate::domain::loaded::LoadedRuleset;
     use crate::test_support::RulesetBuilder;
     const AXIS: u16 = 0;
     const RED: u16 = 0;
@@ -446,7 +482,7 @@ mod tests {
         let loaded = LoadedRuleset::example_tiny();
         loaded.validate().expect("tiny example should validate");
         assert_eq!(loaded.catalogs.territories.len(), 3);
-        assert_eq!(loaded.ruleset.board.neighbors(TerritoryId::new(0)).len(), 1);
+        assert_eq!(loaded.ruleset().board.neighbors(TerritoryId::new(0)).len(), 1);
         let eastland = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(0))).unwrap();
         assert!(eastland.has_trait(TerritoryTrait::VictoryCity));
     }
@@ -467,24 +503,30 @@ mod tests {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
         let loaded = LoadedRuleset::from_json_path(&path).expect("load aa_1942");
         loaded.validate().expect("aa_1942 should validate");
-        assert_eq!(loaded.ruleset.name, "Axis & Allies 1942 Second Edition");
+        assert_eq!(loaded.name, "Axis & Allies 1942 Second Edition");
         assert_eq!(loaded.catalogs.powers.len(), 5);
         assert_eq!(loaded.catalogs.units.len(), 12);
         assert_eq!(loaded.catalogs.territories.len(), 161);
         assert_eq!(loaded.catalogs.structures.len(), 1);
         assert_eq!(loaded.catalogs.structures[0].name, "Industrial Complex");
-        assert_eq!(loaded.ruleset.structure_setup.len(), 9);
+        assert_eq!(loaded.structure_setup.len(), 9);
         assert_eq!(loaded.catalogs.powers[0].name, "Soviet Union");
         assert_eq!(loaded.catalogs.powers[0].starting_ipc, 24);
         assert!(loaded.catalogs.iter_territories().any(|t| t.name == "Germany" && t.has_trait(TerritoryTrait::Capital)));
-        let canals = loaded.ruleset.board.canals();
+        let ruleset = loaded.ruleset();
+        let canals = ruleset.board.canals();
         assert_eq!(canals.len(), 2);
         assert_eq!(canals[0].name, "Panama Canal");
-        assert_eq!(canals[0].endpoints(), (TerritoryId::new(17), TerritoryId::new(18)));
-        assert_eq!(canals[0].controllers, [TerritoryId::new(82)]);
+        assert_eq!(canals[0].endpoints().0.id, TerritoryId::new(17));
+        assert_eq!(canals[0].endpoints().1.id, TerritoryId::new(18));
+        assert_eq!(canals[0].controllers.iter().map(|c| c.id).collect::<Vec<_>>(), vec![TerritoryId::new(82)]);
         assert_eq!(canals[1].name, "Suez Canal");
-        assert_eq!(canals[1].endpoints(), (TerritoryId::new(16), TerritoryId::new(33)));
-        assert_eq!(canals[1].controllers, [TerritoryId::new(91), TerritoryId::new(146)]);
+        assert_eq!(canals[1].endpoints().0.id, TerritoryId::new(16));
+        assert_eq!(canals[1].endpoints().1.id, TerritoryId::new(33));
+        assert_eq!(
+            canals[1].controllers.iter().map(|c| c.id).collect::<Vec<_>>(),
+            vec![TerritoryId::new(91), TerritoryId::new(146)]
+        );
     }
 
     #[test]
@@ -767,7 +809,7 @@ mod tests {
         use crate::domain::state::GameState;
 
         let loaded = LoadedRuleset::example_tiny();
-        let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset);
+        let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset());
         assert_eq!(state.structures.iter().count(), 1);
         let eastland = TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(0)));
         let placement = state.structure_at(eastland.id).expect("IC on Eastland");
@@ -775,7 +817,7 @@ mod tests {
 
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
         let loaded = LoadedRuleset::from_json_path(&path).expect("load aa_1942");
-        let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset);
+        let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset());
         assert_eq!(state.structures.iter().count(), 9);
         let russia = loaded.catalogs.iter_territories().find(|t| t.name == "Russia").expect("Russia");
         let placement = state.structure_at(russia.id).expect("IC on Russia");

@@ -45,9 +45,9 @@ pub fn facility_aaa_hits_to_combat_hits(hits: u16) -> super::combat::CombatHits 
 mod tests {
     use super::*;
     use crate::domain::api::convert::wire_stack_new;
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
-    use crate::domain::loaded::LoadedRuleset;
     use crate::domain::stack::{AbilityState, UnitStack};
     use crate::test_support::industrial_complex;
 

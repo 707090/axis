@@ -3,7 +3,7 @@ use crate::action::phase::TurnPhase;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::cargo::cargo_matches;
-use crate::domain::catalog::{CatalogResolved, Catalogs, TerritoryDef, TerritoryId};
+use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::stack::{MoveAction, UnitStack};
 use crate::domain::state::GameState;
 
@@ -46,7 +46,7 @@ pub fn validate_combat_transport_path<'a>(state: &GameState<'a>, path: &[MoveAct
 
 pub fn validate_load_step<'a>(
     state: &GameState<'a>,
-    board: &BoardTopology,
+    board: &BoardTopology<'_>,
     at: TerritoryDef<'a>,
     carrier: &UnitStack<'a>,
     land_from: TerritoryDef<'a>,
@@ -62,7 +62,7 @@ pub fn validate_load_step<'a>(
     if land_from.kind != TerritoryKind::Land {
         return Err(MovementError::NotLandTerritory { territory: land_from.id });
     }
-    if !board.neighbors(at.id).contains(&land_from.id) {
+    if !board.is_adjacent(at.id, land_from.id) {
         return Err(MovementError::LandNotAdjacent { at: at.id, land: land_from.id });
     }
     if state.is_territory_hostile(land_from, state.current_power()) {
@@ -104,7 +104,7 @@ pub fn apply_load_step<'a>(
 
 pub fn validate_unload_step<'a>(
     state: &GameState<'a>,
-    board: &BoardTopology,
+    board: &BoardTopology<'_>,
     at: TerritoryDef<'a>,
     carrier: &UnitStack<'a>,
     land_to: TerritoryDef<'a>,
@@ -119,7 +119,7 @@ pub fn validate_unload_step<'a>(
     if land_to.kind != TerritoryKind::Land {
         return Err(MovementError::NotLandTerritory { territory: land_to.id });
     }
-    if !board.neighbors(at.id).contains(&land_to.id) {
+    if !board.is_adjacent(at.id, land_to.id) {
         return Err(MovementError::LandNotAdjacent { at: at.id, land: land_to.id });
     }
     let cargo = carrier.abilities.cargo.as_ref().filter(|cargo| !cargo.is_empty()).ok_or(MovementError::EmptyCargo)?;
@@ -160,8 +160,7 @@ pub fn validate_load_context() {}
 /// Adjacent land territories where `carrier` at `at` can load at least one cargo unit.
 pub fn legal_load_destinations<'a>(
     state: &GameState<'a>,
-    catalogs: &Catalogs,
-    board: &BoardTopology,
+    board: &BoardTopology<'_>,
     at: TerritoryId,
     carrier: &UnitStack<'a>,
     phase: TurnPhase,
@@ -175,20 +174,19 @@ pub fn legal_load_destinations<'a>(
     if !board.has_territory(at) {
         return Vec::new();
     }
-    let at_def = TerritoryDef::expect_from_wire(catalogs, &(at));
+    let at_def = board.territory(at);
     let mut lands = Vec::new();
-    for &land_id in board.neighbors(at) {
-        let land = TerritoryDef::expect_from_wire(catalogs, &(land_id));
+    for &land in board.neighbors(at) {
         if land.kind != TerritoryKind::Land {
             continue;
         }
-        let has_loadable = state.board.stacks_in(land_id).iter().any(|stack| {
+        let has_loadable = state.board.stacks_in(land.id).iter().any(|stack| {
             let mut probe = stack.clone();
             probe.count = 1;
             validate_load_step(state, board, at_def, carrier, land, &probe, phase).is_ok()
         });
         if has_loadable {
-            lands.push(land_id);
+            lands.push(land.id);
         }
     }
     lands
@@ -197,8 +195,7 @@ pub fn legal_load_destinations<'a>(
 /// Adjacent land territories where `carrier` at `at` can unload in `phase`.
 pub fn legal_unload_destinations<'a>(
     state: &GameState<'a>,
-    catalogs: &Catalogs,
-    board: &BoardTopology,
+    board: &BoardTopology<'_>,
     at: TerritoryId,
     carrier: &UnitStack<'a>,
     phase: TurnPhase,
@@ -212,12 +209,11 @@ pub fn legal_unload_destinations<'a>(
     if !board.has_territory(at) {
         return Vec::new();
     }
-    let at_def = TerritoryDef::expect_from_wire(catalogs, &(at));
+    let at_def = board.territory(at);
     let mut lands = Vec::new();
-    for &land_id in board.neighbors(at) {
-        let land = TerritoryDef::expect_from_wire(catalogs, &(land_id));
+    for &land in board.neighbors(at) {
         if validate_unload_step(state, board, at_def, carrier, land, phase).is_ok() {
-            lands.push(land_id);
+            lands.push(land.id);
         }
     }
     lands
@@ -227,8 +223,7 @@ pub fn legal_unload_destinations<'a>(
 /// maximum loadable amount of that identity alone (given current hold).
 pub fn legal_load_cargo<'a>(
     state: &GameState<'a>,
-    catalogs: &Catalogs,
-    board: &BoardTopology,
+    board: &BoardTopology<'_>,
     at: TerritoryId,
     land: TerritoryId,
     carrier: &UnitStack<'a>,
@@ -248,8 +243,8 @@ pub fn legal_load_cargo<'a>(
     if !board.has_territory(at) || !board.has_territory(land) {
         return Vec::new();
     }
-    let at_def = TerritoryDef::expect_from_wire(catalogs, &(at));
-    let land_def = TerritoryDef::expect_from_wire(catalogs, &(land));
+    let at_def = board.territory(at);
+    let land_def = board.territory(land);
 
     let mut out = Vec::new();
     for stack in state.board.stacks_in(land) {

@@ -5,39 +5,76 @@ use super::ruleset::ValidateError;
 use crate::domain::api::openapi_gen::TerritoryKind;
 
 /// BFS iterator over territories reachable within a hop limit from an origin.
-pub struct TerritoriesWithinRange<'a> {
-    board: &'a BoardTopology,
+pub struct TerritoriesWithinRange<'b, 'a> {
+    board: &'b BoardTopology<'a>,
     max_distance: u16,
     queue: VecDeque<(TerritoryId, u16)>,
     visited: HashSet<TerritoryId>,
 }
 
-impl Iterator for TerritoriesWithinRange<'_> {
-    type Item = (TerritoryId, u16);
+impl<'b, 'a> Iterator for TerritoriesWithinRange<'b, 'a> {
+    type Item = (TerritoryDef<'a>, u16);
 
     fn next(&mut self) -> Option<Self::Item> {
         let (current, distance) = self.queue.pop_front()?;
         if distance < self.max_distance {
-            for &neighbor in self.board.neighbors(current) {
-                if self.visited.insert(neighbor) {
-                    self.queue.push_back((neighbor, distance + 1));
+            for neighbor in self.board.neighbors(current) {
+                if self.visited.insert(neighbor.id) {
+                    self.queue.push_back((neighbor.id, distance + 1));
                 }
             }
         }
-        Some((current, distance))
+        Some((self.board.territory(current), distance))
     }
 }
 
 /// Control-gated sea passage overlaying an undirected adjacency edge.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Canal {
+pub struct Canal<'a> {
     pub name: String,
-    a: TerritoryId,
-    b: TerritoryId,
+    a: TerritoryDef<'a>,
+    b: TerritoryDef<'a>,
+    pub controllers: Vec<TerritoryDef<'a>>,
+}
+
+impl<'a> Canal<'a> {
+    pub fn new(
+        catalogs: &'a Catalogs,
+        name: impl Into<String>,
+        a: impl Into<TerritoryId>,
+        b: impl Into<TerritoryId>,
+        controllers: impl IntoIterator<Item = impl Into<TerritoryId>>,
+    ) -> Self {
+        let a = TerritoryDef::expect_from_wire(catalogs, &a.into());
+        let b = TerritoryDef::expect_from_wire(catalogs, &b.into());
+        let (a, b) = if a.id <= b.id { (a, b) } else { (b, a) };
+        Self {
+            name: name.into(),
+            a,
+            b,
+            controllers: controllers.into_iter().map(|id| TerritoryDef::expect_from_wire(catalogs, &id.into())).collect(),
+        }
+    }
+
+    pub fn endpoints(&self) -> (TerritoryDef<'a>, TerritoryDef<'a>) {
+        (self.a, self.b)
+    }
+
+    pub fn connects(&self, x: TerritoryId, y: TerritoryId) -> bool {
+        (self.a.id == x && self.b.id == y) || (self.a.id == y && self.b.id == x)
+    }
+}
+
+/// Owned canal endpoints/controllers used while assembling a ruleset before catalogs exist.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CanalSpec {
+    pub name: String,
+    pub a: TerritoryId,
+    pub b: TerritoryId,
     pub controllers: Vec<TerritoryId>,
 }
 
-impl Canal {
+impl CanalSpec {
     pub fn new(
         name: impl Into<String>,
         a: impl Into<TerritoryId>,
@@ -55,52 +92,66 @@ impl Canal {
         }
     }
 
-    pub fn endpoints(&self) -> (TerritoryId, TerritoryId) {
-        (self.a, self.b)
-    }
-
-    pub fn connects(&self, x: TerritoryId, y: TerritoryId) -> bool {
-        (self.a == x && self.b == y) || (self.a == y && self.b == x)
+    pub fn resolve<'a>(&self, catalogs: &'a Catalogs) -> Canal<'a> {
+        Canal::new(catalogs, self.name.clone(), self.a, self.b, self.controllers.iter().copied())
     }
 }
 
 /// Board topology: undirected adjacency plus optional control-gated sea passages.
-#[derive(Clone, Debug, PartialEq, Default)]
-pub struct BoardTopology {
-    adjacency: Vec<Vec<TerritoryId>>,
-    canals: Vec<Canal>,
+///
+/// Built from [`Catalogs`] so neighbors and canal endpoints are [`TerritoryDef`]s.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoardTopology<'a> {
+    catalogs: &'a Catalogs,
+    adjacency: Vec<Vec<TerritoryDef<'a>>>,
+    canals: Vec<Canal<'a>>,
 }
 
-impl BoardTopology {
-    pub fn new<E, A, B>(territory_count: usize, edges: E) -> Self
+impl<'a> BoardTopology<'a> {
+    pub fn new<E, A, B>(catalogs: &'a Catalogs, edges: E) -> Self
     where
         E: IntoIterator<Item = (A, B)>,
         A: Into<TerritoryId>,
         B: Into<TerritoryId>,
     {
+        let territory_count = catalogs.territories.len();
         let mut adjacency = vec![Vec::new(); territory_count];
         for (a, b) in edges {
             let a = a.into();
             let b = b.into();
             let ai = a.as_usize();
             let bi = b.as_usize();
-            if ai < territory_count && bi < territory_count && a != b && !adjacency[ai].contains(&b) {
-                adjacency[ai].push(b);
-                adjacency[bi].push(a);
+            if ai < territory_count && bi < territory_count && a != b && !adjacency[ai].iter().any(|n: &TerritoryDef<'a>| n.id == b) {
+                let a_def = TerritoryDef::expect_from_wire(catalogs, &a);
+                let b_def = TerritoryDef::expect_from_wire(catalogs, &b);
+                adjacency[ai].push(b_def);
+                adjacency[bi].push(a_def);
             }
         }
-        Self { adjacency, canals: Vec::new() }
+        Self {
+            catalogs,
+            adjacency,
+            canals: Vec::new(),
+        }
     }
 
-    pub fn canals(&self) -> &[Canal] {
+    pub fn catalogs(&self) -> &'a Catalogs {
+        self.catalogs
+    }
+
+    pub fn territory(&self, id: TerritoryId) -> TerritoryDef<'a> {
+        TerritoryDef::expect_from_wire(self.catalogs, &id)
+    }
+
+    pub fn canals(&self) -> &[Canal<'a>] {
         &self.canals
     }
 
-    pub fn set_canals(&mut self, canals: Vec<Canal>) {
+    pub fn set_canals(&mut self, canals: Vec<Canal<'a>>) {
         self.canals = canals;
     }
 
-    pub fn canal_between(&self, a: TerritoryId, b: TerritoryId) -> Option<&Canal> {
+    pub fn canal_between(&self, a: TerritoryId, b: TerritoryId) -> Option<&Canal<'a>> {
         self.canals.iter().find(|canal| canal.connects(a, b))
     }
 
@@ -112,14 +163,18 @@ impl BoardTopology {
         id.as_usize() < self.adjacency.len()
     }
 
-    pub fn neighbors(&self, id: TerritoryId) -> &[TerritoryId] {
+    pub fn neighbors(&self, id: TerritoryId) -> &[TerritoryDef<'a>] {
         self.adjacency.get(id.as_usize()).map(Vec::as_slice).unwrap_or_else(|| panic!("unknown territory `{id}` after validation"))
+    }
+
+    pub fn is_adjacent(&self, a: TerritoryId, b: TerritoryId) -> bool {
+        self.neighbors(a).iter().any(|n| n.id == b)
     }
 
     /// Iterate territories within `max_distance` hops of `origin` (inclusive), in BFS order.
     ///
     /// Yields `(territory, distance)` starting with `origin` at distance `0`.
-    pub fn territories_within(&self, origin: TerritoryId, max_distance: u16) -> TerritoriesWithinRange<'_> {
+    pub fn territories_within<'b>(&'b self, origin: TerritoryId, max_distance: u16) -> TerritoriesWithinRange<'b, 'a> {
         let visited = HashSet::from([origin]);
         let queue = VecDeque::from([(origin, 0)]);
         TerritoriesWithinRange {
@@ -152,14 +207,14 @@ impl BoardTopology {
         errors
     }
 
-    pub(crate) fn validate_canals(&self, catalogs: &Catalogs) -> Vec<ValidateError> {
+    pub(crate) fn validate_canals(&self) -> Vec<ValidateError> {
         let mut errors = Vec::new();
         let mut seen_edges = BTreeSet::new();
         for canal in &self.canals {
             if canal.name.is_empty() {
                 errors.push(ValidateError::EmptyCanalName);
             }
-            if canal.a == canal.b {
+            if canal.a.id == canal.b.id {
                 errors.push(ValidateError::CanalEndpointsNotDistinct { name: canal.name.clone() });
             }
             if canal.controllers.is_empty() {
@@ -168,51 +223,39 @@ impl BoardTopology {
 
             let mut seen_controllers = BTreeSet::new();
             for &controller in &canal.controllers {
-                match TerritoryDef::from_wire(&catalogs, &(controller)) {
-                    Err(_) => errors.push(ValidateError::UnknownTerritory(controller)),
-                    Ok(territory) if territory.kind != TerritoryKind::Land => {
-                        errors.push(ValidateError::CanalControllerNotLand {
-                            name: canal.name.clone(),
-                            territory: controller,
-                        });
-                    }
-                    Ok(_) => {}
+                if controller.kind != TerritoryKind::Land {
+                    errors.push(ValidateError::CanalControllerNotLand {
+                        name: canal.name.clone(),
+                        territory: controller.id,
+                    });
                 }
-                if !seen_controllers.insert(controller) {
+                if !seen_controllers.insert(controller.id) {
                     errors.push(ValidateError::DuplicateCanalController {
                         name: canal.name.clone(),
-                        territory: controller,
+                        territory: controller.id,
                     });
                 }
             }
 
             for endpoint in [canal.a, canal.b] {
-                match TerritoryDef::from_wire(&catalogs, &(endpoint)) {
-                    Err(_) => errors.push(ValidateError::UnknownTerritory(endpoint)),
-                    Ok(territory) if territory.kind != TerritoryKind::Sea => {
-                        errors.push(ValidateError::CanalEndpointNotSea {
-                            name: canal.name.clone(),
-                            territory: endpoint,
-                        });
-                    }
-                    Ok(_) => {}
+                if endpoint.kind != TerritoryKind::Sea {
+                    errors.push(ValidateError::CanalEndpointNotSea {
+                        name: canal.name.clone(),
+                        territory: endpoint.id,
+                    });
                 }
             }
 
-            if canal.a != canal.b
-                && !self.neighbors(canal.a).contains(&canal.b)
-                && TerritoryDef::from_wire(&catalogs, &(canal.a)).is_ok()
-                && TerritoryDef::from_wire(&catalogs, &(canal.b)).is_ok()
-            {
+            if canal.a.id != canal.b.id && !self.is_adjacent(canal.a.id, canal.b.id) {
                 errors.push(ValidateError::CanalEndpointsNotAdjacent {
                     name: canal.name.clone(),
-                    a: canal.a,
-                    b: canal.b,
+                    a: canal.a.id,
+                    b: canal.b.id,
                 });
             }
 
-            if canal.a != canal.b && !seen_edges.insert((canal.a, canal.b)) {
-                errors.push(ValidateError::DuplicateCanal { a: canal.a, b: canal.b });
+            if canal.a.id != canal.b.id && !seen_edges.insert((canal.a.id, canal.b.id)) {
+                errors.push(ValidateError::DuplicateCanal { a: canal.a.id, b: canal.b.id });
             }
         }
         errors
@@ -222,44 +265,63 @@ impl BoardTopology {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
+    use crate::test_support::ids::{AXIS, RED};
 
     fn tid(n: u16) -> TerritoryId {
         TerritoryId::new(n)
     }
 
+    fn catalogs_with_n_lands(n: usize) -> Catalogs {
+        let territories: Vec<_> = (0..n).map(|i| Territory::land(format!("T{i}"), 1, RED)).collect();
+        Catalogs::from_parts(
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 20)],
+            vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
+            territories,
+            vec![],
+        )
+        .expect("catalogs")
+    }
+
     #[test]
     fn territories_within_single_node_yields_origin_only() {
-        let board = BoardTopology::new(1, [] as [(u16, u16); 0]);
-        let reached: Vec<_> = board.territories_within(tid(0), 2).collect();
+        let catalogs = catalogs_with_n_lands(1);
+        let board = BoardTopology::new(&catalogs, [] as [(u16, u16); 0]);
+        let reached: Vec<_> = board.territories_within(tid(0), 2).map(|(t, d)| (t.id, d)).collect();
         assert_eq!(reached, [(tid(0), 0)]);
     }
 
     #[test]
     fn territories_within_line_graph_distances() {
-        let board = BoardTopology::new(4, [(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)]);
-        let reached: Vec<_> = board.territories_within(tid(0), 2).collect();
+        let catalogs = catalogs_with_n_lands(4);
+        let board = BoardTopology::new(&catalogs, [(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)]);
+        let reached: Vec<_> = board.territories_within(tid(0), 2).map(|(t, d)| (t.id, d)).collect();
         assert_eq!(reached, [(tid(0), 0), (tid(1), 1), (tid(2), 2)]);
     }
 
     #[test]
     fn territories_within_respects_max_distance() {
-        let board = BoardTopology::new(4, [(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)]);
-        let reached: Vec<_> = board.territories_within(tid(0), 1).collect();
+        let catalogs = catalogs_with_n_lands(4);
+        let board = BoardTopology::new(&catalogs, [(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)]);
+        let reached: Vec<_> = board.territories_within(tid(0), 1).map(|(t, d)| (t.id, d)).collect();
         assert_eq!(reached, [(tid(0), 0), (tid(1), 1)]);
     }
 
     #[test]
     fn territories_within_cycle_within_range() {
-        let board = BoardTopology::new(3, [(0u16, 1u16), (1u16, 2u16), (2u16, 0u16)]);
-        let mut reached: Vec<_> = board.territories_within(tid(0), 2).collect();
+        let catalogs = catalogs_with_n_lands(3);
+        let board = BoardTopology::new(&catalogs, [(0u16, 1u16), (1u16, 2u16), (2u16, 0u16)]);
+        let mut reached: Vec<_> = board.territories_within(tid(0), 2).map(|(t, d)| (t.id, d)).collect();
         reached.sort_by_key(|(id, _)| id.get());
         assert_eq!(reached, [(tid(0), 0), (tid(1), 1), (tid(2), 1)]);
     }
 
     #[test]
     fn territories_within_zero_distance_is_origin_only() {
-        let board = BoardTopology::new(3, [(0u16, 1u16), (1u16, 2u16)]);
-        let reached: Vec<_> = board.territories_within(tid(0), 0).collect();
+        let catalogs = catalogs_with_n_lands(3);
+        let board = BoardTopology::new(&catalogs, [(0u16, 1u16), (1u16, 2u16)]);
+        let reached: Vec<_> = board.territories_within(tid(0), 0).map(|(t, d)| (t.id, d)).collect();
         assert_eq!(reached, [(tid(0), 0)]);
     }
 }

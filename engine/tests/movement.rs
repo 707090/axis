@@ -7,13 +7,13 @@ use axis_engine::action::{
 use axis_engine::domain::api::convert::{
     empty_purchases, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
 };
+use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::{
     Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
     UnitFilterInclude,
 };
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use axis_engine::domain::combat::ActiveBattle;
-use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::stack::{PlacedUnitStacks, UnitStack, UnitStacks};
@@ -33,8 +33,8 @@ use axis_engine::test_support::{
 fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
     let loaded = air_fuel_red_vs_blue_loaded();
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded_with_seed(catalogs, &ruleset, 0);
     state.phase = TurnPhase::CombatMove;
     const FIGHTER: u16 = 0;
     const BLUE_INFANTRY: u16 = 1;
@@ -42,17 +42,17 @@ fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
         )
         .unwrap();
     assert_eq!(red_fighter_fuel(&state, HOME_B), Some(3));
-    resolve_regular_battle_to_noncombat(&mut state, catalogs, ruleset, TerritoryId::new(HOME_B), FIGHTER, BLUE_INFANTRY);
+    resolve_regular_battle_to_noncombat(&mut state, catalogs, &ruleset, TerritoryId::new(HOME_B), FIGHTER, BLUE_INFANTRY);
 
     let err = state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &noncombat_move(vec![wire_move_new([HOME_B, HOME_A, HOME_B], wire_stack_aircraft(RED, FIGHTER, 1, 1))]),
         )
         .unwrap_err();
@@ -68,7 +68,7 @@ fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &noncombat_move(vec![wire_move_new([HOME_B, HOME_A], wire_stack_aircraft(RED, FIGHTER, 1, 3))]),
         )
         .unwrap();
@@ -94,13 +94,13 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
     )
     .expect("partial-combat-then-noncombat ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2))]),
         )
         .unwrap();
@@ -108,7 +108,7 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &noncombat_move(vec![wire_move_new([HOME_A, HOME_C], wire_stack_new(RED, INFANTRY, 1))]),
         )
         .unwrap();
@@ -128,8 +128,8 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
 fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
     let loaded = two_land_loaded();
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
     let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY)));
     let home_a = TerritoryId::new(HOME_A);
@@ -147,7 +147,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
         )
         .unwrap();
@@ -160,7 +160,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
     let err = state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
         )
         .unwrap_err();
@@ -178,7 +178,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
         UnitStacks::from_vec(vec![UnitStack::new(red, infantry, 1), UnitStack::new(red, infantry, 2).with_moved(true)]),
     );
     state.phase = TurnPhase::Mobilization;
-    state.play_wire(catalogs, ruleset, &empty_mobilization()).unwrap();
+    state.play_wire(catalogs, &ruleset, &empty_mobilization()).unwrap();
 
     let stacks = state.board.stacks_in(home_a);
     assert_eq!(stacks.len(), 1);
@@ -212,14 +212,14 @@ fn allows_contested_sea_escape() {
     )
     .expect("contested-sea-escape ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, SUBMARINE_UNIT, 1))]),
         )
         .unwrap();
@@ -245,14 +245,14 @@ fn allows_destroyer_contested_sea_escape() {
     )
     .expect("destroyer-sea-escape ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER_UNIT, 1))]),
         )
         .unwrap();
@@ -288,14 +288,14 @@ fn allows_contested_sea_escape_from_destroyer() {
     )
     .expect("transport-sea-escape ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, TRANSPORT_UNIT, 1))]),
         )
         .unwrap();

@@ -30,11 +30,11 @@ mod tests {
     use super::{CombatError, apply};
     use crate::action::TurnPhase;
     use crate::domain::api::convert::wire_stack_new;
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::board_layer::BoardLayer;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::combat::BattleSide;
-    use crate::domain::loaded::LoadedRuleset;
     use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
@@ -65,10 +65,10 @@ mod tests {
         )
         .expect("sea battle with subs");
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded_with_seed(catalogs, &ruleset, 0);
         state.phase = TurnPhase::CombatSelectBattle;
-        state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(SEA))).unwrap();
+        state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA))).unwrap();
 
         let blue = PowerDef::expect_from_wire(catalogs, &PowerId::new(BLUE));
         let sub = UnitDef::expect_from_wire(catalogs, &UnitId::new(SUB));
@@ -102,21 +102,21 @@ mod tests {
         )
         .expect("sea battle with subs");
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
+        let ruleset = loaded.ruleset();
 
-        let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
+        let mut state = GameState::from_loaded_with_seed(catalogs, &ruleset, 0);
         state.phase = TurnPhase::CombatSelectBattle;
-        state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(SEA))).unwrap();
+        state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA))).unwrap();
         assert_eq!(state.phase, TurnPhase::CombatAttackerSubmerge);
 
-        state.play_wire(catalogs, ruleset, &select_attacker_submerge_stack(RED, SUB, 2)).unwrap();
+        state.play_wire(catalogs, &ruleset, &select_attacker_submerge_stack(RED, SUB, 2)).unwrap();
         assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power.id != PowerId::new(RED)));
         assert_eq!(
             state.board.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(SEA)).iter().map(|s| s.count).sum::<u16>(),
             2
         );
 
-        state.play_wire(catalogs, ruleset, &select_defender_submerge_stack(BLUE, SUB, 1)).unwrap();
+        state.play_wire(catalogs, &ruleset, &select_defender_submerge_stack(BLUE, SUB, 1)).unwrap();
 
         // Sole pending battle ended → flatten_overlays_to_default merges Submerged into Default.
         assert!(state.active_battle.is_none());

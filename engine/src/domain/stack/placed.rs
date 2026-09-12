@@ -115,8 +115,8 @@ impl<'a> From<BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>> for PlacedUnitStacks<'
 mod tests {
     use super::*;
     use crate::action::MovementError;
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
-    use crate::domain::loaded::LoadedRuleset;
 
     #[test]
     fn merge_rejects_land_unit_on_sea() {

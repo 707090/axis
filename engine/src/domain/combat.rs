@@ -515,10 +515,10 @@ fn assign_hits_allowing_overkill(
 mod tests {
     use super::*;
     use crate::action::combat::casualties::{validate, validate_aaa};
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, Power, Territory, Unit, UnitAbility, UnitAbilityTag};
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitId};
-    use crate::domain::loaded::LoadedRuleset;
 
     const AXIS: u16 = 0;
     const ALLIES: u16 = 1;
@@ -1062,7 +1062,7 @@ mod tests {
 
     #[test]
     fn aa_1942_artillery_declares_support() {
-        let loaded = crate::domain::loaded::LoadedRuleset::from_json(include_str!("../../config/aa_1942.json")).expect("aa_1942");
+        let loaded = crate::domain::api::loaded::LoadedRuleset::from_json(include_str!("../../config/aa_1942.json")).expect("aa_1942");
         let artillery = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(1)));
         assert!(artillery.has_ability(UnitAbility::support(
             crate::domain::api::openapi_gen::UnitAbilitySupportStat::Attack,
@@ -1171,7 +1171,7 @@ mod tests {
 
         let loaded = sustain_sea_loaded();
         let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));

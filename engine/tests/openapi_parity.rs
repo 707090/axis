@@ -5,9 +5,9 @@ use axis_engine::domain::api::convert::{
     ConvertError, TerritoryKeyContext, game_state_from_openapi, game_state_to_openapi, phase_action_from_openapi, turn_history_from_openapi,
     unit_stacks_single, wire_stack_new,
 };
+use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen;
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
-use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::purchases::Purchases;
 use axis_engine::domain::stack::UnitStacks;
 use axis_engine::domain::state::GameState;
@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 fn purchase_action_resolves() {
     let loaded = LoadedRuleset::example_tiny();
     let wire = purchase_stacks([wire_stack_new(0u16, 0u16, 2), wire_stack_new(0u16, 1u16, 1)]);
-    let action = phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset, &wire).unwrap();
+    let action = phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset(), &wire).unwrap();
     assert!(matches!(action, PhaseAction::Purchase(_)));
 }
 
@@ -36,7 +36,7 @@ fn combat_and_decision_actions_resolve() {
         mobilization_on(TerritoryId::new(0), unit_stacks_single(wire_stack_new(0u16, UnitId::new(0), 2))),
     ];
     for wire in cases {
-        phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset, &wire).expect("wire resolves");
+        phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset(), &wire).expect("wire resolves");
     }
 }
 
@@ -56,7 +56,7 @@ fn invalid_mobilization_territory_key_is_rejected() {
             additional_properties: BTreeMap::new(),
         },
     });
-    let err = phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset, &wire).unwrap_err();
+    let err = phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset(), &wire).unwrap_err();
     assert!(matches!(
         err,
         ConvertError::InvalidTerritoryKey {
@@ -71,7 +71,7 @@ fn invalid_mobilization_territory_key_is_rejected() {
 fn game_state_with_null_control_converts_to_openapi() {
     let loaded = LoadedRuleset::example_tiny();
     let catalogs = &loaded.catalogs;
-    let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 42);
+    let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset(), 42);
     state.control = BTreeMap::new();
     state.control.insert(
         TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0))),
@@ -120,7 +120,7 @@ fn turn_history_wire_round_trips() {
 
     let history = TurnHistory::from_parts(control, vec![(sea.id, west.id, 2)], sources, Vec::new());
     let wire = game_state_to_openapi(catalogs, &{
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         state.turn_history = history.clone();
         state
     })
@@ -164,7 +164,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
 fn game_state_wire_round_trips() {
     let loaded = LoadedRuleset::example_tiny();
     let catalogs = &loaded.catalogs;
-    let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 99);
+    let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset(), 99);
     state.phase = TurnPhase::CombatSelectBattle;
     state.pending_purchases = Purchases {
         units: UnitStacks::from_wire(&catalogs, &unit_stacks_single(wire_stack_new(0u16, 0u16, 1))).unwrap(),
@@ -174,14 +174,17 @@ fn game_state_wire_round_trips() {
     let wire = game_state_to_openapi(catalogs, &state).unwrap();
     let restored = game_state_from_openapi(catalogs, &wire).unwrap();
     assert_eq!(restored, state);
-    assert_eq!(restored.pending_battles(&loaded.ruleset.board), state.pending_battles(&loaded.ruleset.board));
+    assert_eq!(
+        restored.pending_battles(&loaded.ruleset().board),
+        state.pending_battles(&loaded.ruleset().board)
+    );
 }
 
 #[test]
 fn game_state_from_openapi_rejects_bad_ipc_len() {
     let loaded = LoadedRuleset::example_tiny();
     let catalogs = &loaded.catalogs;
-    let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+    let state = GameState::from_loaded(catalogs, &loaded.ruleset());
     let mut wire = game_state_to_openapi(catalogs, &state).unwrap();
     wire.ipc.push(1);
     let err = game_state_from_openapi(catalogs, &wire).unwrap_err();

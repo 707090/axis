@@ -7,10 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::openapi_gen;
 use crate::action::{AttackOrder, BattleKind, BombardCommitment, CombatMoveOrders, MobilizationAction, PhaseAction, PurchaseAction, TurnPhase};
+use crate::domain::api::loaded::LoadedRuleset;
 use crate::domain::board_layer::{BoardLayer, BoardPlacements, empty_board_placements};
 use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use crate::domain::combat::{ActiveBattle, CombatHits};
-use crate::domain::loaded::LoadedRuleset;
 use crate::domain::purchases::Purchases;
 use crate::domain::ruleset::{Ruleset, ValidateError};
 use crate::domain::stack::{LayeredUnitStacks, MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStack, UnitStacks};
@@ -741,7 +741,7 @@ pub fn attack_order_from_openapi<'a>(catalogs: &'a Catalogs, order: &openapi_gen
 /// engine code may treat the returned refs as belonging to `catalogs`.
 pub fn phase_action_from_openapi<'a>(
     catalogs: &'a Catalogs,
-    _ruleset: &'a Ruleset,
+    _ruleset: &Ruleset<'a>,
     action: &openapi_gen::PhaseAction,
 ) -> Result<PhaseAction<'a>, ConvertError> {
     let _ = _ruleset;
@@ -996,7 +996,7 @@ pub fn phase_action_mobilization(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::purchases::Purchases;
     use crate::domain::stack::StackError;
 
@@ -1004,7 +1004,7 @@ mod tests {
     fn game_state_converts_control_and_stacks_explicitly() {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 42);
+        let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset(), 42);
         state.control = BTreeMap::new();
         state.control.insert(
             TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0))),
@@ -1031,7 +1031,7 @@ mod tests {
     fn pending_purchases_encode() {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 1);
+        let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset(), 1);
         state.pending_purchases = Purchases {
             units: UnitStacks::from_wire(&catalogs, &unit_stacks_single(wire_stack_new(0u16, 0u16, 2))).unwrap(),
             ..Purchases::new()

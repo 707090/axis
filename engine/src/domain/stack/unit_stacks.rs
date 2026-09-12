@@ -225,8 +225,8 @@ impl<'a> From<Vec<UnitStack<'a>>> for UnitStacks<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
-    use crate::domain::loaded::LoadedRuleset;
 
     #[test]
     fn merges_identical_carrier_stacks() {

@@ -7,12 +7,12 @@ use axis_engine::action::{
 use axis_engine::domain::api::convert::{
     empty_purchases, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
 };
+use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::{
     Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
     UnitFilterInclude,
 };
 use axis_engine::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, UnitId};
-use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::state::GameState;
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{combat_move_with_sbr, industrial_complex, resolve_combat_kind, sbr_ruleset, split_bomber_ruleset};
@@ -21,14 +21,14 @@ use axis_engine::test_support::{combat_move_with_sbr, industrial_complex, resolv
 fn sbr_combat_move_places_bomber_in_structure_airspace() {
     let loaded = sbr_ruleset();
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
         )
         .unwrap();
@@ -42,13 +42,13 @@ fn sbr_combat_move_places_bomber_in_structure_airspace() {
 fn sbr_pending_after_combat_move() {
     let loaded = sbr_ruleset();
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
         )
         .unwrap();
@@ -64,15 +64,15 @@ fn sbr_pending_after_combat_move() {
 fn split_bombers_identical_path_create_regular_and_sbr_pending() {
     let loaded = split_bomber_ruleset();
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     let path = [HOME_A, HOME_B];
     let stack = wire_stack_new(RED, BOMBER, 1);
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move_with_sbr(vec![wire_move_new(path, stack.clone())], vec![wire_move_new(path, stack)]),
         )
         .unwrap();
@@ -106,18 +106,18 @@ fn sbr_must_resolve_before_regular_battle() {
 fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
     let loaded = sbr_ruleset();
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 3);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded_with_seed(catalogs, &ruleset, 3);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
         )
         .unwrap();
 
-    state.play_wire(catalogs, ruleset, &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)).unwrap();
+    state.play_wire(catalogs, &ruleset, &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)).unwrap();
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
@@ -157,20 +157,20 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
     )
     .expect("sbr-ground-aaa ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
+    let ruleset = loaded.ruleset();
 
     // Seed 0: three ground AAA would roll three dice and score hits on a regular battle.
-    let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
+    let mut state = GameState::from_loaded_with_seed(catalogs, &ruleset, 0);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_BOMBER, 1))]),
         )
         .unwrap();
 
-    state.play_wire(catalogs, ruleset, &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)).unwrap();
+    state.play_wire(catalogs, &ruleset, &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)).unwrap();
 
     // Facility AA rolls one die per bomber (not three from ground guns); seed 0 scores one hit.
     assert_eq!(state.phase, TurnPhase::CombatAaaCasualties);

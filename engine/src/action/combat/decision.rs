@@ -1,6 +1,6 @@
 use crate::action::TurnPhase;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{CatalogResolved, Catalogs, TerritoryDef, TerritoryId};
+use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::stack::{UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
@@ -13,7 +13,7 @@ pub enum AttackOrder<'a> {
 }
 
 /// Validate press/retreat order (no casualty assignment — that is a prior phase).
-pub fn validate(state: &GameState<'_>, board: &BoardTopology, order: AttackOrder<'_>) -> Result<(), CombatError> {
+pub fn validate(state: &GameState<'_>, board: &BoardTopology<'_>, order: AttackOrder<'_>) -> Result<(), CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
 
     if let AttackOrder::Retreat(destination) = order {
@@ -29,12 +29,12 @@ pub fn validate(state: &GameState<'_>, board: &BoardTopology, order: AttackOrder
 
 fn validate_retreat<'a>(
     state: &GameState<'_>,
-    board: &BoardTopology,
+    board: &BoardTopology<'_>,
     territory: TerritoryId,
     destination: TerritoryDef<'_>,
     attacker_stacks: impl Iterator<Item = &'a UnitStack<'a>>,
 ) -> Result<(), CombatError> {
-    if !board.neighbors(territory).contains(&destination.id) {
+    if !board.is_adjacent(territory, destination.id) {
         return Err(CombatError::InvalidRetreat(destination.id));
     }
 
@@ -58,7 +58,7 @@ fn validate_retreat<'a>(
 ///
 /// Empty outside [`TurnPhase::CombatAttackerDecision`], when no overland attackers remain,
 /// or when no destination passes [`validate_retreat`].
-pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology, catalogs: &Catalogs) -> Vec<TerritoryId> {
+pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology<'_>) -> Vec<TerritoryId> {
     if state.phase != TurnPhase::CombatAttackerDecision {
         return Vec::new();
     }
@@ -72,12 +72,9 @@ pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology, 
 
     let territory = battle.territory.id;
     let mut destinations = Vec::new();
-    for &neighbor_id in board.neighbors(territory) {
-        let Ok(destination) = TerritoryDef::from_wire(catalogs, &neighbor_id) else {
-            continue;
-        };
+    for &destination in board.neighbors(territory) {
         if validate_retreat(state, board, territory, destination, overland.iter()).is_ok() {
-            destinations.push(neighbor_id);
+            destinations.push(destination.id);
         }
     }
     destinations

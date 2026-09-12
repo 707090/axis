@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use super::board::{BoardTopology, Canal};
-use super::catalog::Catalogs;
-use super::catalog::{StructureId, TerritoryId};
-use super::ruleset::{Ruleset, ValidateError};
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, Unit};
+use crate::domain::board::{BoardTopology, Canal, CanalSpec};
+use crate::domain::catalog::{CatalogResolved, Catalogs, StructureId, TerritoryId};
+use crate::domain::ruleset::{Ruleset, ValidateError, structure_setup_from_ids, validate_wire_setup};
+use crate::domain::stack::PlacedUnitStacks;
 
 #[derive(Debug)]
 pub enum RulesetLoadError {
@@ -53,10 +53,15 @@ impl From<serde_json::Error> for RulesetLoadError {
     }
 }
 
+/// Owned catalogs plus board/setup data. Call [`Self::ruleset`] to resolve a borrowed [`Ruleset`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoadedRuleset {
     pub catalogs: Catalogs,
-    pub ruleset: Ruleset,
+    pub name: String,
+    pub unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+    pub structure_setup: BTreeMap<TerritoryId, StructureId>,
+    edges: Vec<(TerritoryId, TerritoryId)>,
+    canals: Vec<CanalSpec>,
 }
 
 impl LoadedRuleset {
@@ -79,16 +84,50 @@ impl LoadedRuleset {
         Self::from_json(&json)
     }
 
+    /// Catalog-resolved ruleset view (board, unit setup, and structure setup use defs).
+    pub fn try_ruleset(&self) -> Result<Ruleset<'_>, Vec<ValidateError>> {
+        let mut errors = validate_wire_setup(&self.catalogs, &self.unit_setup, &self.structure_setup);
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+
+        let unit_setup = PlacedUnitStacks::from_wire(&self.catalogs, &self.unit_setup).expect("wire setup validated");
+        let structure_setup = structure_setup_from_ids(&self.catalogs, &self.structure_setup).expect("wire setup validated");
+        let mut board = BoardTopology::new(&self.catalogs, self.edges.iter().copied());
+        board.set_canals(self.canals.iter().map(|canal| canal.resolve(&self.catalogs)).collect());
+
+        let ruleset = Ruleset {
+            name: &self.name,
+            board,
+            unit_setup,
+            structure_setup,
+        };
+        if let Err(mut ruleset_errors) = ruleset.validate() {
+            errors.append(&mut ruleset_errors);
+        }
+        if errors.is_empty() { Ok(ruleset) } else { Err(errors) }
+    }
+
+    /// Catalog-resolved ruleset view. Panics if the loaded ruleset failed validation.
+    pub fn ruleset(&self) -> Ruleset<'_> {
+        self.try_ruleset().expect("LoadedRuleset must be validated before calling ruleset()")
+    }
+
+    pub fn set_canals(&mut self, canals: Vec<CanalSpec>) {
+        self.canals = canals;
+    }
+
     pub fn to_file(&self) -> openapi_gen::RulesetFile {
+        let ruleset = self.ruleset();
         let mut edges = Vec::new();
         let mut seen = BTreeSet::new();
         for index in 0..self.catalogs.territories.len() {
             let territory = TerritoryId::from_index(index);
-            for &neighbor in self.ruleset.board.neighbors(territory) {
-                let (lo, hi) = if territory <= neighbor {
-                    (territory, neighbor)
+            for neighbor in ruleset.board.neighbors(territory) {
+                let (lo, hi) = if territory <= neighbor.id {
+                    (territory, neighbor.id)
                 } else {
-                    (neighbor, territory)
+                    (neighbor.id, territory)
                 };
                 if seen.insert((lo, hi)) {
                     edges.push(vec![lo.get(), hi.get()]);
@@ -104,13 +143,13 @@ impl LoadedRuleset {
                 structures: self.catalogs.structures.clone(),
             },
             ruleset: openapi_gen::Ruleset {
-                name: self.ruleset.name.clone(),
+                name: self.name.clone(),
                 board: openapi_gen::BoardTopology {
                     edges,
-                    canals: Some(self.ruleset.board.canals().iter().map(canal_to_openapi).collect()),
+                    canals: Some(ruleset.board.canals().iter().map(canal_to_openapi).collect()),
                 },
-                unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(&self.ruleset.unit_setup),
-                structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(&self.ruleset.structure_setup),
+                unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(&self.unit_setup),
+                structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(&self.structure_setup),
                 geometry_url: None,
             },
         }
@@ -125,7 +164,7 @@ impl LoadedRuleset {
         if let Err(mut catalog_errors) = self.catalogs.validate() {
             errors.append(&mut catalog_errors);
         }
-        if let Err(mut ruleset_errors) = self.ruleset.validate(&self.catalogs) {
+        if let Err(mut ruleset_errors) = self.try_ruleset() {
             errors.append(&mut ruleset_errors);
         }
         if errors.is_empty() { Ok(()) } else { Err(errors) }
@@ -173,17 +212,19 @@ impl LoadedRuleset {
         let structure_setup: BTreeMap<TerritoryId, StructureId> =
             structure_setup.into_iter().map(|(territory, structure)| (territory.into(), structure.into())).collect();
 
-        let ruleset = Ruleset {
+        let loaded = Self {
+            catalogs,
             name: name.into(),
-            board: BoardTopology::new(catalogs.territories.len(), edges),
             unit_setup,
             structure_setup,
+            edges,
+            canals: Vec::new(),
         };
 
-        if let Err(mut ruleset_errors) = ruleset.validate(&catalogs) {
+        if let Err(mut ruleset_errors) = loaded.try_ruleset() {
             errors.append(&mut ruleset_errors);
         }
-        if errors.is_empty() { Ok(Self { catalogs, ruleset }) } else { Err(errors) }
+        if errors.is_empty() { Ok(loaded) } else { Err(errors) }
     }
 
     /// Tiny fictional board for examples and tests — not an official map.
@@ -307,23 +348,23 @@ impl LoadedRuleset {
             }
         };
 
-        let mut board = BoardTopology::new(catalogs.territories.len(), edges);
-        board.set_canals(canals);
-        let ruleset = Ruleset {
+        let loaded = Self {
+            catalogs,
             name: file.ruleset.name,
-            board,
             unit_setup,
             structure_setup,
+            edges,
+            canals,
         };
 
-        if let Err(mut ruleset_errors) = ruleset.validate(&catalogs) {
+        if let Err(mut ruleset_errors) = loaded.try_ruleset() {
             errors.append(&mut ruleset_errors);
         }
         if !errors.is_empty() {
             return Err(errors);
         }
 
-        Ok(Self { catalogs, ruleset })
+        Ok(loaded)
     }
 }
 
@@ -339,16 +380,16 @@ fn pairs_from_openapi_edges(edges: &[Vec<openapi_gen::TerritoryId>], errors: &mu
     out
 }
 
-fn canal_to_openapi(canal: &Canal) -> openapi_gen::Canal {
+fn canal_to_openapi(canal: &Canal<'_>) -> openapi_gen::Canal {
     let (a, b) = canal.endpoints();
     openapi_gen::Canal {
         name: canal.name.clone(),
-        endpoints: vec![a.get(), b.get()],
-        controllers: canal.controllers.iter().map(|id| id.get()).collect(),
+        endpoints: vec![a.id.get(), b.id.get()],
+        controllers: canal.controllers.iter().map(|c| c.id.get()).collect(),
     }
 }
 
-fn canals_from_openapi(canals: &[openapi_gen::Canal], errors: &mut Vec<ValidateError>) -> Vec<Canal> {
+fn canals_from_openapi(canals: &[openapi_gen::Canal], errors: &mut Vec<ValidateError>) -> Vec<CanalSpec> {
     let mut out = Vec::new();
     for canal in canals {
         if canal.endpoints.len() != 2 {
@@ -358,7 +399,7 @@ fn canals_from_openapi(canals: &[openapi_gen::Canal], errors: &mut Vec<ValidateE
             });
             continue;
         }
-        out.push(Canal::new(
+        out.push(CanalSpec::new(
             canal.name.clone(),
             TerritoryId::new(canal.endpoints[0]),
             TerritoryId::new(canal.endpoints[1]),
