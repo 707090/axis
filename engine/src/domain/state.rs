@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
+use super::active_battle::ActiveBattle;
 use super::board::BoardTopology;
 use super::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
-use super::combat::ActiveBattle;
 use super::ruleset::Ruleset;
 use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitPred, UnitStack, UnitStackSlice, empty_board_placements};
 use super::structure::{PlacedStructures, StructurePlacement};

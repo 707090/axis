@@ -243,10 +243,6 @@ export function BattleViewer({ state }: BattleViewerProps) {
           <dt>Kind</dt>
           <dd>{battleKindLabel(battle.kind)}</dd>
         </div>
-        <div>
-          <dt>Round</dt>
-          <dd>{battle.round}</dd>
-        </div>
         {amphibious ? (
           <div>
             <dt>Amphibious target</dt>

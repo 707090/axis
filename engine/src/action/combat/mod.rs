@@ -1,8 +1,7 @@
-pub mod bombard;
 pub mod casualties;
 pub mod decision;
 mod error;
-pub mod resolve;
+pub mod roll;
 pub mod strategic_bombing;
 pub mod submerge;
 pub mod trivial;

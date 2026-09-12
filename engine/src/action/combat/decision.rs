@@ -80,10 +80,9 @@ pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology<'
     destinations
 }
 
-/// Bump the battle round and clear hit buckets before the next combat round.
+/// Clear hit buckets before the next combat round.
 pub fn begin_next_round(state: &mut GameState<'_>) -> Result<(), CombatError> {
     let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-    battle.round = battle.round.saturating_add(1);
     battle.attacker_hits.clear();
     battle.defender_hits.clear();
     Ok(())

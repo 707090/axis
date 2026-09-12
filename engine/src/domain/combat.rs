@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use super::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
-use super::stack::{LayeredUnitStacks, UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
+use super::catalog::{PowerDef, TerritoryId, UnitDef, UnitId};
+use super::stack::{UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
 use crate::action::CombatError;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
 
-use crate::random::{CombatRng, RollSeed, roll_hits};
+use crate::random::{CombatRng, roll_hits};
 
 pub use super::stack::{BattleSide, BattleSidePred, with_active_first_strike, with_active_submersible};
 
@@ -27,71 +27,6 @@ impl CombatHits {
     pub fn clear(&mut self) {
         self.by_unit.clear();
     }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ActiveBattle<'a> {
-    pub territory: TerritoryDef<'a>,
-    pub kind: crate::action::BattleKind,
-    pub round: u16,
-    pub attacker_hits: CombatHits,
-    pub defender_hits: CombatHits,
-    /// Public sub-seed of the most recent roll batch in this battle, or `None` before its first
-    /// roll. Replaying it reproduces the dice behind the current hit buckets; it says nothing
-    /// about the next batch, so the attacker cannot preview a press before deciding.
-    pub roll_seed: Option<RollSeed>,
-    /// Sole defending seat for defender-controlled phases of this battle.
-    pub defender_actor: PowerDef<'a>,
-    /// Casualties chosen but not yet removed from the board.
-    ///
-    /// A staged casualty stays a live participant — still present for `active_battle_stacks_owned`
-    /// and still eligible to roll — until [`crate::action::combat::casualties::resolve_staged_casualties`]
-    /// applies it. This models rules where a side assigns casualties *before* rolling return fire
-    /// (the assigned units still get to fight that round before dying), which is how shore
-    /// bombardment's opening-fire casualties work. General combat currently rolls both sides' hits
-    /// simultaneously rather than assign-then-roll, so only bombard uses this today; it's shaped as
-    /// general infrastructure so a future round-order refactor can reuse it.
-    pub staged_casualties: LayeredUnitStacks<'a>,
-    /// Set whenever this battle is a step of an amphibious assault (a sea-zone
-    /// battle serving a landing, or the landing's own land battle — including the
-    /// zero-sea-combat case where the land battle *is* the first and only step) —
-    /// the land territory the assault is ultimately for. `attempt_resolve_combat`
-    /// (bombard-in-sequence) and `end_battle` (auto-chaining) key off this.
-    pub amphibious_target: Option<TerritoryDef<'a>>,
-}
-
-impl<'a> ActiveBattle<'a> {
-    pub fn new(
-        territory: TerritoryDef<'a>,
-        kind: crate::action::BattleKind,
-        defender_actor: PowerDef<'a>,
-        amphibious_target: Option<TerritoryDef<'a>>,
-    ) -> Self {
-        Self {
-            territory,
-            kind,
-            round: 1,
-            attacker_hits: CombatHits::default(),
-            defender_hits: CombatHits::default(),
-            roll_seed: None,
-            defender_actor,
-            staged_casualties: LayeredUnitStacks::default(),
-            amphibious_target,
-        }
-    }
-}
-
-/// Among powers with defending stacks present, pick the lowest [`PowerId`](super::catalog::PowerId).
-pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>) -> Result<PowerDef<'a>, CombatError> {
-    let mut best: Option<PowerDef<'a>> = None;
-    for stack in stacks.filter_units(BattleSide::defending(attacker)) {
-        match best {
-            None => best = Some(stack.power),
-            Some(current) if stack.power.id < current.id => best = Some(stack.power),
-            Some(_) => {}
-        }
-    }
-    best.ok_or(CombatError::NoDefenderActor)
 }
 
 /// Eligible submerge selection for the current attacker/defender submerge phase (Default layer).
@@ -176,7 +111,8 @@ pub fn bombard_eligible_ships<'a>(state: &crate::domain::state::GameState<'a>, l
 ///
 /// Hits are recorded per firer unit id as attacker fire against the defender — unlike AAA (fired
 /// by the defender), bombard is fired by the attacker's ships, so callers store the result on
-/// [`ActiveBattle::attacker_hits`] and casualty selection reuses the ordinary defender-casualty path.
+/// [`crate::domain::active_battle::ActiveBattle::attacker_hits`] and casualty selection reuses the
+/// ordinary defender-casualty path.
 pub fn roll_bombard(ships: &[(UnitStack<'_>, u16)], rng: &mut dyn CombatRng) -> CombatHits {
     let mut hits = CombatHits::default();
     for (stack, attack_value) in ships {
@@ -783,28 +719,6 @@ mod tests {
         validate_aaa(&stacks, red, &hits, &casualties).unwrap();
     }
 
-    #[test]
-    fn choose_defender_actor_picks_lowest_power_id_among_defenders() {
-        let loaded = sea_battle_loaded();
-        let catalogs = &loaded.catalogs;
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
-        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
-        let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, destroyer, 2)];
-        let actor = choose_defender_actor_from_stacks(&stacks, red).unwrap();
-        assert_eq!(actor.id, blue.id);
-    }
-
-    #[test]
-    fn choose_defender_actor_errors_when_no_defenders() {
-        let loaded = sea_battle_loaded();
-        let catalogs = &loaded.catalogs;
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
-        let stacks = vec![UnitStack::new(red, destroyer, 1)];
-        assert_eq!(choose_defender_actor_from_stacks(&stacks, red).unwrap_err(), CombatError::NoDefenderActor);
-    }
-
     const SUB: u16 = 1;
     const FIGHTER: u16 = 2;
     const STRIKE_BOAT: u16 = 3;
@@ -1170,7 +1084,8 @@ mod tests {
     #[test]
     fn apply_casualty_damages_then_destroys_battleship() {
         use crate::action::BattleKind;
-        use crate::domain::catalog::TerritoryId;
+        use crate::domain::active_battle::ActiveBattle;
+        use crate::domain::catalog::{TerritoryDef, TerritoryId};
         use crate::domain::stack::BoardLayer;
         use crate::domain::stack::LayeredUnitStacks;
         use crate::domain::state::GameState;

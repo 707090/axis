@@ -2,6 +2,7 @@ use crate::action::movement::{CombatMoveOrders, air_carrier, air_landing};
 use crate::action::{
     AttackOrder, BattleKind, CombatError, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, TurnPhase, combat, mobilization, movement, purchase,
 };
+use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::api::openapi_gen::{self, TerritoryKind};
@@ -110,20 +111,20 @@ impl<'a> GameState<'a> {
         kind: BattleKind,
         rng: &mut dyn CombatRng,
     ) -> Result<TurnPhase, NextPhaseError> {
-        let pending = combat::resolve::validate(self, board, territory, kind)?;
+        let pending = ActiveBattle::validate(self, board, territory, kind)?;
         if pending.trivial {
             combat::resolve_trivial_battle(self, board, pending)?;
             return self.after_pending_resolved(board);
         }
 
-        let active_battle = combat::resolve::create_active_battle(self, board, territory, kind)?;
+        let active_battle = ActiveBattle::create(self, board, territory, kind)?;
         let remaining_amphibious_target = active_battle.amphibious_target.is_none();
         self.active_battle = Some(active_battle);
 
         if kind == BattleKind::StrategicBombing {
             return self.begin_sbr_raid(board, rng);
         } else if kind == BattleKind::Amphibious {
-            if remaining_amphibious_target && combat::bombard::roll_bombard(self, rng)? {
+            if remaining_amphibious_target && combat::roll::roll_bombard(self, rng)? {
                 return Ok(TurnPhase::CombatBombardCasualties);
             }
         }
@@ -135,7 +136,7 @@ impl<'a> GameState<'a> {
     /// resolve, so AAA still gets its chance even when bombard fired first.
     fn roll_aaa_or_begin_round(&mut self, board: &BoardTopology<'a>, rng: &mut dyn CombatRng) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        if combat::casualties::roll_aaa(self, &battle_stacks, rng)? {
+        if combat::roll::roll_aaa(self, &battle_stacks, rng)? {
             Ok(TurnPhase::CombatAaaCasualties)
         } else {
             self.begin_combat_round(board, rng)
@@ -183,7 +184,8 @@ impl<'a> GameState<'a> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let is_sbr = self.active_battle.as_ref().is_some_and(|battle| battle.kind == BattleKind::StrategicBombing);
         if is_sbr {
-            combat::strategic_bombing::apply_aaa_casualties(self, &battle_stacks, casualties, rng)?;
+            combat::casualties::apply_aaa(self, &battle_stacks, casualties)?;
+            combat::strategic_bombing::apply_structure_damage(self, rng)?;
             return self.end_battle(board, rng);
         }
         combat::casualties::apply_aaa(self, &battle_stacks, casualties)?;
@@ -294,7 +296,8 @@ impl<'a> GameState<'a> {
     fn execute_first_strike(&mut self, board: &BoardTopology<'a>, rng: &mut dyn CombatRng) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power();
-        combat::casualties::roll_and_store_hits(self, &battle_stacks, with_active_first_strike(&battle_stacks, attacker), rng)?;
+        let rolling: Vec<_> = battle_stacks.filter_units(with_active_first_strike(&battle_stacks, attacker)).cloned().collect();
+        combat::roll::roll_and_store_hits(self, &rolling, rng)?;
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderFirstStrikeCasualties)
@@ -325,7 +328,8 @@ impl<'a> GameState<'a> {
         }
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power();
-        combat::casualties::roll_and_store_hits(self, &battle_stacks, !with_active_first_strike(&battle_stacks, attacker), rng)?;
+        let rolling: Vec<_> = battle_stacks.filter_units(!with_active_first_strike(&battle_stacks, attacker)).cloned().collect();
+        combat::roll::roll_and_store_hits(self, &rolling, rng)?;
         // Casualties staged before this roll (e.g. shore bombardment's opening fire) fought as live
         // defenders in the roll above via the live-board read in `battle_stacks`; now that round is
         // resolved, actually remove them — before the defender is asked to pick further casualties.

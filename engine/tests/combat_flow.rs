@@ -209,7 +209,6 @@ fn aaa_skipped_on_later_rounds() {
 
     if state.active_battle.is_some() {
         assert_ne!(state.phase, TurnPhase::CombatAaaCasualties);
-        assert!(state.active_battle.as_ref().unwrap().round >= 2);
     }
 }
 

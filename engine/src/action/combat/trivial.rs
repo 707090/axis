@@ -10,7 +10,7 @@ use crate::domain::catalog::TerritoryDef;
 use crate::domain::stack::{BattleSide, BoardLayer, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 
-/// Apply outcomes for one trivial pending battle without opening an [`ActiveBattle`](crate::domain::combat::ActiveBattle).
+/// Apply outcomes for one trivial pending battle without opening an [`ActiveBattle`](crate::domain::active_battle::ActiveBattle).
 pub fn resolve_trivial_battle<'a>(state: &mut GameState<'a>, board: &BoardTopology<'a>, battle: PendingBattle) -> Result<(), CombatError> {
     debug_assert!(battle.trivial, "resolve_trivial_battle called for non-trivial pending battle");
     let territory = board.territory(battle.territory);

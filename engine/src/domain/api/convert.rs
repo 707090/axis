@@ -8,9 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::openapi_gen;
 use crate::action::movement::{BombardCommitment, CombatMoveOrders};
 use crate::action::{AttackOrder, BattleKind, MobilizationAction, PhaseAction, PurchaseAction, TurnPhase};
+use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::loaded::LoadedRuleset;
 use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
-use crate::domain::combat::{ActiveBattle, CombatHits};
+use crate::domain::combat::CombatHits;
 use crate::domain::purchases::Purchases;
 use crate::domain::ruleset::{Ruleset, ValidateError};
 use crate::domain::stack::{
@@ -123,7 +124,6 @@ fn active_battle_to_openapi(catalogs: &Catalogs, battle: &ActiveBattle<'_>) -> o
     openapi_gen::ActiveBattle {
         territory: battle.territory.id.get(),
         kind: battle_kind_to_openapi(battle.kind),
-        round: battle.round,
         attacker_hits: combat_hits_to_openapi(&battle.attacker_hits),
         defender_hits: combat_hits_to_openapi(&battle.defender_hits),
         roll_seed: battle.roll_seed.as_ref().map(RollSeed::to_hex),
@@ -311,7 +311,6 @@ fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::
     Ok(ActiveBattle {
         territory,
         kind: battle_kind_from_openapi(battle.kind.clone()),
-        round: battle.round,
         attacker_hits: combat_hits_from_openapi(&battle.attacker_hits)?,
         defender_hits: combat_hits_from_openapi(&battle.defender_hits)?,
         roll_seed: battle.roll_seed.as_deref().map(parse_roll_seed).transpose()?,

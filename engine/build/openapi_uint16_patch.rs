@@ -14,7 +14,6 @@ const UINT16_ALIASES: &[&str] = &["TerritoryId", "PowerId", "UnitId", "AllianceI
 const UINT16_FIELD_REPLACEMENTS: &[(&str, &str)] = &[
     ("pub count: i64,", "pub count: u16,"),
     ("pub fuel: i64,", "pub fuel: u16,"),
-    ("pub round: i64,", "pub round: u16,"),
     ("pub ipc: Vec<i64>,", "pub ipc: Vec<u16>,"),
     ("ipc: Vec<i64>,", "ipc: Vec<u16>,"),
     ("pub starting_ipc: i64,", "pub starting_ipc: u16,"),
@@ -103,7 +102,6 @@ pub type AllianceId = i64;
 pub type StructureId = i64;
     pub count: i64,
     pub fuel: i64,
-    pub round: i64,
     pub history_len: i64,
 pub ipc: Vec<i64>,
     pub starting_ipc: i64,
@@ -127,7 +125,6 @@ pub ipc: Vec<i64>,
         assert!(out.contains("pub type StructureId = u16;"));
         assert!(out.contains("pub count: u16,"));
         assert!(out.contains("pub fuel: u16,"));
-        assert!(out.contains("pub round: u16,"));
         assert!(out.contains("pub starting_ipc: u16,"));
         assert!(out.contains("pub ipc_value: u16,"));
         assert!(out.contains("pub attack: u16,"));
