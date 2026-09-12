@@ -7,16 +7,16 @@ import {
   structureAbbrev,
 } from './catalog'
 
-const CHIP_H = 11
+const CHIP_H = 12
 const CHIP_PAD_X = 3
 const CHIP_RADIUS = 2
 const TAB_W = 3.5
-const FONT_SIZE = 8
-const DAMAGE_FONT_SIZE = 8
+const FONT_SIZE = 9
+const DAMAGE_FONT_SIZE = 9
 const CHIP_FILL = '#f4f1e6'
 const DEFAULT_STROKE = 0x2a3324
 /** Left of the IPC value, just below the label centroid. */
-const OFFSET_X = -22
+const OFFSET_X = -26
 const OFFSET_Y = 3
 const DAMAGE_BADGE_COLOR = 0xf5d0a0
 
@@ -129,9 +129,9 @@ function buildStructureChip(
     badge.stroke({ width: 1.25, color: 0x1a1f16, alpha: 0.9 })
     const badgeGroup = new Container()
     badgeGroup.eventMode = 'none'
-    // Sit on the top-right corner so the number stays readable over the IC chip.
-    badgeGroup.x = width / 2 + 1
-    badgeGroup.y = -CHIP_H / 2 - 2
+    // Sit above the chip, clear of unit stacks that fan below the label centroid.
+    badgeGroup.x = 0
+    badgeGroup.y = -CHIP_H / 2 - badgeH / 2 - 2
     badgeGroup.addChild(badge, damageText)
     chip.addChild(badgeGroup)
   }
