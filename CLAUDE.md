@@ -49,7 +49,7 @@ npm run generate:api      # bundles ../openapi/openapi.yaml, regenerates src/api
 npm run bake:territory-paths  # stitches editor border sections into Pixi path strings (gitignored output)
 ```
 
-Dev server (`http://localhost:5173`) proxies `/games` requests to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy. `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. The hotseat client generates keys on game creation and stores them in `localStorage`.
+Dev server (`http://localhost:5173`) proxies `/games` requests to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy. `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. The lobby at `/` creates games and stores seat keys in `localStorage` for share links; `/admin` is the board editor; play via `/game` seat links.
 
 ### Deploy
 
@@ -71,7 +71,7 @@ Single-file (`main.rs`) Axum adapter: in-memory `HashMap<Uuid, GameEntry>` of se
 
 ### Client (`client/`)
 
-Feature-folder structure under `src/` mirroring the engine's action domains (`movement/`, `combat/`, `mobilization/`, `purchase/`, plus `board/`, `units/`, `game/`, `editor/`, `admin/`, `auth/`). `src/engine/pkg/` (gitignored) is the WASM build of `axis-engine`; `src/api/generated/` (gitignored) is the OpenAPI-generated TS client/types. Board rendering uses Pixi.js; territory geometry is baked from `client/public/geometry` border-section data at build time.
+Feature-folder structure under `src/` mirroring the engine's action domains (`movement/`, `combat/`, `mobilization/`, `purchase/`, plus `board/`, `units/`, `game/`, `lobby/`, `editor/`, `admin/`, `auth/`). `src/engine/pkg/` (gitignored) is the WASM build of `axis-engine`; `src/api/generated/` (gitignored) is the OpenAPI-generated TS client/types. Board rendering uses Pixi.js; territory geometry is baked from `client/public/geometry` border-section data at build time.
 
 ## Working conventions
 
