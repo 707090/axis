@@ -37,7 +37,9 @@ pub fn apply_aaa_casualties<'a>(
     casualties: &crate::domain::stack::LayeredUnitStacks<'a>,
     rng: &mut dyn CombatRng,
 ) -> Result<(), CombatError> {
-    casualties::apply_aaa(state, battle_stacks, casualties)?;
+    let current_power = state.current_power();
+    let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+    casualties::apply_aaa(&mut state.board, battle, current_power, battle_stacks, casualties)?;
     apply_structure_damage(state, rng)
 }
 
