@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Axis & Allies (1942 Second Edition) implemented as a Rust rules engine + HTTP server, with a React web client. See [`docs/reference_1942_2e_rules.md`]-equivalent (official rulebook) for the ruleset this engine implements — `engine/config/aa_1942.json` is the default loaded ruleset.
+Axis & Allies (1942 Second Edition) implemented as a Rust rules engine + HTTP server, with a React web client. The default loaded ruleset is `engine/config/aa_1942.json` (1942 Second Edition).
 
 Workspace layout (Cargo workspace at repo root, members `engine` and `server`):
 
@@ -13,7 +13,7 @@ Workspace layout (Cargo workspace at repo root, members `engine` and `server`):
 - `server/` (`axis-server`) — Axum HTTP binary; thin adapter over `axis-engine` (in-memory multi-game session store, Ed25519 action signing/verification, static file serving for the built client).
 - `client/` — React + Vite + TypeScript SPA. Also compiles `axis-engine` to WASM (`wasm` feature) for client-side query/preview logic, and generates its own TS API types from the same OpenAPI spec.
 - `postman/` — API collection for manual testing of `axis-server`.
-- `docs/` — gitignored but present on disk; `docs/backlog/` (deferred work) and `docs/summary/` (research notes) exist even though `git status`/indexed search show nothing there. Verify with `Read`/`ls`, not Glob/Grep, before concluding something is missing.
+- Backlog lives on the **Axis** Trello board (https://trello.com/b/sUbHXXbv/axis), not in-repo markdown. See `.cursor/rules/backlog-maintenance.mdc`.
 
 ## Commands
 
@@ -77,6 +77,5 @@ Feature-folder structure under `src/` mirroring the engine's action domains (`mo
 
 - **rustfmt**: config lives only at the workspace root (`rustfmt.toml`, `max_width = 160`); ignore any per-crate config. Run `cargo fmt --all` from repo root before presenting a commit diff — do not skip this.
 - **Helper functions**: don't extract 1–2 line wrappers (a single `match`, field access, thin `map`/`filter`) used at one call site. Only extract when called from more than one site, or the body is substantial (~5+ lines).
-- **`docs/`**: gitignored but present on disk. Treat `docs/backlog/` and `docs/summary/` as existing unless a direct `Read` on a known path fails — an empty Glob/Grep result there does not mean the folder is missing.
-- **Backlog** (`docs/backlog/`): tracks deferred 1942 2e feature work and engine gaps. `backend/` = engine/server-only; `frontend/` = client-only; root = shared/uncategorized 1942 work; `later_editions/` = deferred cross-edition work (prefer engine-generic designs here so future editions stay cheap). Default backlog files are full-format; use short format (problem statement + optional code/rules refs only) when the user asks for short items. If a plan surfaces out-of-scope future work, ask whether to file it here. When the user says "move this to future work," create the backlog file and remove the item from the current plan/todos — don't leave it in both places. When implementing backlog work, update or delete the corresponding file before closing out.
-- **Research summaries** (`docs/summary/`): after a substantive research/investigation answer, ask whether to save a distilled summary (kebab-case `.md`, opening context paragraph + findings) — not turn-by-turn transcript.
+- **Backlog** (Trello **Axis** board): deferred 1942 2e feature work and engine gaps. Lists: Backend / Frontend / Later Editions / Low Priority / Shared. Full vs short card format, launch-link procedures, and close-out rules: `.cursor/rules/backlog-maintenance.mdc`. If a plan surfaces out-of-scope future work, ask whether to file a card. When the user says "move this to future work," create the card (with launch links) and remove the item from the current plan/todos. Do not use `docs/` for backlog.
+- **Research summaries**: after a substantive research/investigation answer, ask whether to capture a distilled summary as a Trello card (see `.cursor/rules/research-summary-prompt.mdc`) — not turn-by-turn transcript; not under `docs/`.
