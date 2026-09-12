@@ -1,0 +1,84 @@
+.lobby {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.lobby-header h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  letter-spacing: 0.04em;
+}
+
+.lobby-header p {
+  margin: 0.35rem 0 0;
+}
+
+.lobby-section-title {
+  margin: 0.85rem 0 0.4rem;
+  font-size: 0.95rem;
+  color: #4a5240;
+}
+
+.lobby .game-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.lobby .game-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.lobby .game-list li.selected .linkish {
+  font-weight: 700;
+}
+
+.lobby .linkish {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #2b4c7e;
+  cursor: pointer;
+  text-align: left;
+  word-break: break-all;
+  font: inherit;
+}
+
+.lobby .danger {
+  background: #f5e6e4;
+  border: 1px solid #c45c4a;
+  color: #7a2e22;
+  padding: 0.2rem 0.45rem;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.lobby .seat-link-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.lobby .seat-link-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+}
