@@ -1,29 +1,13 @@
-use std::collections::BTreeMap;
-
-use axis_engine::action::{BattleKind, MobilizationAction, MobilizationError, MovementError, NextPhaseError, PurchaseAction, PurchaseError, TurnPhase};
-use axis_engine::domain::api::convert::{
-    empty_purchases, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
-};
+use axis_engine::action::{MovementError, NextPhaseError, TurnPhase};
+use axis_engine::domain::api::convert::{wire_move_new, wire_stack_aircraft, wire_stack_new};
 use axis_engine::domain::api::loaded::LoadedRuleset;
-use axis_engine::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
-    UnitFilterInclude,
-};
-use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId};
-use axis_engine::domain::combat::ActiveBattle;
-use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
-use axis_engine::domain::ruleset::Ruleset;
-use axis_engine::domain::stack::{PlacedUnitStacks, UnitStack, UnitStacks};
+use axis_engine::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use axis_engine::domain::stack::{UnitStack, UnitStacks};
 use axis_engine::domain::state::GameState;
-use axis_engine::domain::structure::{PlacedStructures, StructurePlacement};
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{
-    air_assault_linear_loaded, air_fuel_empty_enemy_b_loaded, air_fuel_in_carrier_cargo, air_fuel_loaded, air_fuel_on_map, air_fuel_red_vs_blue_loaded,
-    air_sea_landing_loaded, carrier_for_fighter, carrier_sea_setup_with_fighter_in_cargo, combat_move, combat_move_with_sbr, contested_land_loaded,
-    empty_combat_move, empty_mobilization, empty_noncombat_move, fighter_unit, industrial_complex, mobilization, noncombat_move, press, purchase,
-    purchase_orders, purchase_stack, red_fighter_fuel, resolve_combat, resolve_combat_kind, resolve_regular_battle_to_noncombat, retreat, sbr_ruleset,
-    select_aaa_casualty, select_attacker_submerge_stack, select_defender_casualties, select_defender_submerge_stack, split_bomber_ruleset, transport,
-    transport_ruleset, two_land_loaded, two_land_red_vs_blue_loaded,
+    air_fuel_red_vs_blue_loaded, combat_move, empty_mobilization, noncombat_move, red_fighter_fuel, resolve_regular_battle_to_noncombat, two_land_loaded,
 };
 
 #[test]

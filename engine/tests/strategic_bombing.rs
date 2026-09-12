@@ -1,17 +1,8 @@
-use std::collections::BTreeMap;
-
-use axis_engine::action::{
-    BattleKind, CombatError, MobilizationAction, MobilizationError, MovementError, NextPhaseError, PurchaseAction, PurchaseError, TurnPhase,
-};
-use axis_engine::domain::api::convert::{
-    empty_purchases, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
-};
+use axis_engine::action::{BattleKind, CombatError, TurnPhase};
+use axis_engine::domain::api::convert::{wire_move_new, wire_stack_new};
 use axis_engine::domain::api::loaded::LoadedRuleset;
-use axis_engine::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
-    UnitFilterInclude,
-};
-use axis_engine::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, UnitId};
+use axis_engine::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+use axis_engine::domain::catalog::{TerritoryId, UnitId};
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::{PendingBattle, check_battle_order};
 use axis_engine::test_support::ids::*;

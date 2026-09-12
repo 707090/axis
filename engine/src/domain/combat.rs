@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
-use super::stack::{LayeredUnitStacks, UnitPred, UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
+use super::stack::{LayeredUnitStacks, UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
 use crate::action::CombatError;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
 
@@ -519,6 +519,7 @@ mod tests {
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, Power, Territory, Unit, UnitAbility, UnitAbilityTag};
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitId};
+    use crate::domain::stack::UnitPred;
 
     const AXIS: u16 = 0;
     const ALLIES: u16 = 1;

@@ -150,6 +150,10 @@ fn write_include_shim(out_dir: &Path, gen_dir: &Path, enable_http: bool) {
 fn emit_required_deps_hint(gen_dir: &Path) {
     let deps = gen_dir.join("REQUIRED_DEPS.toml");
     if deps.is_file() {
-        println!("cargo:warning=OpenAPI REQUIRED_DEPS.toml written to {}", deps.display());
+        // Cargo has no cargo::info= yet; clear the warning: prefix and reprint as info.
+        println!(
+            "cargo:warning=\x1b[2K\r   \x1b[1m\x1b[32minfo:\x1b[0m OpenAPI REQUIRED_DEPS.toml written to {}",
+            deps.display()
+        );
     }
 }
