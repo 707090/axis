@@ -68,6 +68,7 @@ impl<'a> GameState<'a> {
 
     fn attempt_combat_move(&mut self, catalogs: &'a Catalogs, board: &BoardTopology, orders: CombatMoveOrders<'a>) -> Result<TurnPhase, NextPhaseError> {
         movement::apply_combat_move_orders(self, catalogs, board, &orders)?;
+        combat::drain_resolvable_trivial_battles(self, board)?;
         let pending = self.pending_battles(board);
         if pending.is_empty() {
             self.board.flatten_overlays_to_default()?;
@@ -90,7 +91,16 @@ impl<'a> GameState<'a> {
     /// assault's own land battle). This is the single place bombard-in-sequence fires: reached
     /// whether the land step follows several auto-chained sea battles or (an invading sea zone
     /// never contested to begin with) is the very first and only step, so both run identically.
+    ///
+    /// Trivial pending battles short-circuit here as a safety net (players should not need to
+    /// Resolve them — auto-drain handles the normal path).
     fn attempt_resolve_combat(&mut self, board: &BoardTopology, territory: TerritoryDef<'a>, kind: BattleKind) -> Result<TurnPhase, NextPhaseError> {
+        let pending = combat::resolve::validate(self, board, territory, kind)?;
+        if pending.trivial {
+            combat::resolve_trivial_battle(self, board, pending)?;
+            return self.after_pending_resolved(board);
+        }
+
         let active_battle = combat::resolve::create_active_battle(self, board, territory, kind)?;
         let remaining_amphibious_target = active_battle.amphibious_target.is_none();
         self.active_battle = Some(active_battle);
@@ -294,8 +304,17 @@ impl<'a> GameState<'a> {
         let territory = battle.territory;
 
         // If the active battle has an amphibious target, it means the battle is part of an amphibious assault and we need to resolve the next step of that assault.
-        if let Some(territory) = battle.amphibious_target {
-            return self.attempt_resolve_combat(board, territory, BattleKind::Amphibious);
+        if let Some(land) = battle.amphibious_target {
+            let pending = self.pending_battles(board);
+            let remaining = pending.iter().find(|b| b.territory == land.id && b.kind == BattleKind::Amphibious).copied();
+            if let Some(pb) = remaining {
+                if pb.trivial {
+                    combat::resolve_trivial_battle(self, board, pb)?;
+                    return self.after_pending_resolved(board);
+                }
+                return self.attempt_resolve_combat(board, land, BattleKind::Amphibious);
+            }
+            return self.after_pending_resolved(board);
         }
 
         let stacks = self.board.fighting_stacks_at(territory.id);
@@ -309,6 +328,13 @@ impl<'a> GameState<'a> {
             combat::decision::capture_territory(self, territory)?;
         }
 
+        self.after_pending_resolved(board)
+    }
+
+    /// After a battle (trivial or otherwise) finishes: drain newly-resolvable trivials, then
+    /// CombatSelectBattle or NoncombatMove.
+    fn after_pending_resolved(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
+        combat::drain_resolvable_trivial_battles(self, board)?;
         if self.pending_battles(board).is_empty() {
             self.board.flatten_overlays_to_default()?;
             Ok(TurnPhase::NoncombatMove)

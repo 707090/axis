@@ -13,7 +13,17 @@ type CombatPanelProps = {
   onResolveCombat: (action: PhaseAction) => void | Promise<void>
 }
 
-function battleKindLabel(kind: BattleKind): string {
+function battleKindLabel(kind: BattleKind, trivial?: boolean): string {
+  if (trivial) {
+    switch (kind) {
+      case 'Amphibious':
+        return 'Amphibious takeover'
+      case 'Regular':
+        return 'Takeover / sink'
+      case 'StrategicBombing':
+        return 'Strategic bombing'
+    }
+  }
   switch (kind) {
     case 'StrategicBombing':
       return 'Strategic bombing'
@@ -70,7 +80,7 @@ export function CombatPanel({
   }
 
   async function beginBattle(battle: PendingBattle) {
-    if (!canAct || !isResolvable(resolvable, battle)) return
+    if (!canAct || battle.trivial || !isResolvable(resolvable, battle)) return
     await onResolveCombat(resolveCombatAction(battle))
   }
 
@@ -90,7 +100,9 @@ export function CombatPanel({
           {selectedTerritoryId !== null ? (
             resolvableSelected.length > 0 ? (
               <div className="combat-selection">
-                {resolvableSelected.map((battle) => (
+                {resolvableSelected
+                  .filter((battle) => !battle.trivial)
+                  .map((battle) => (
                   <button
                     key={battleKey(battle)}
                     type="button"
@@ -98,7 +110,7 @@ export function CombatPanel({
                     disabled={busy}
                     onClick={() => void beginBattle(battle)}
                   >
-                    Begin {battleKindLabel(battle.kind).toLowerCase()} in{' '}
+                    Begin {battleKindLabel(battle.kind, battle.trivial).toLowerCase()} in{' '}
                     {describeTerritory(battle.territory).name}
                   </button>
                 ))}
@@ -122,7 +134,7 @@ export function CombatPanel({
 
           <ul className="combat-list">
             {pending.map((battle) => {
-              const selectable = isResolvable(resolvable, battle)
+              const selectable = !battle.trivial && isResolvable(resolvable, battle)
               const isSelected = battle.territory === selectedTerritoryId
               return (
                 <li key={battleKey(battle)} className="combat-row">
@@ -135,7 +147,9 @@ export function CombatPanel({
                     <span className="combat-row-territory">
                       {describeTerritory(battle.territory).name}
                     </span>
-                    <span className="combat-row-kind muted">{battleKindLabel(battle.kind)}</span>
+                    <span className="combat-row-kind muted">
+                      {battleKindLabel(battle.kind, battle.trivial)}
+                    </span>
                   </button>
                 </li>
               )

@@ -35,6 +35,9 @@ pub enum BattleKind {
 pub struct PendingBattle {
     pub territory: TerritoryId,
     pub kind: BattleKind,
+    /// No dice / casualty UI — empty or AAA-only land takeover, transport-only sea, or
+    /// amphibious with clear seas and trivial land. Engine auto-resolves when resolvable.
+    pub trivial: bool,
 }
 
 impl PendingBattle {
@@ -42,6 +45,15 @@ impl PendingBattle {
         Self {
             territory: territory.into(),
             kind,
+            trivial: false,
+        }
+    }
+
+    pub fn trivial(territory: impl Into<TerritoryId>, kind: BattleKind) -> Self {
+        Self {
+            territory: territory.into(),
+            kind,
+            trivial: true,
         }
     }
 }

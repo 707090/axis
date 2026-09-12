@@ -9,7 +9,7 @@ use super::stack::{BattleSide, UnitPred, UnitStack, UnitStackSlice, UnitStacks};
 use super::structure::{PlacedStructures, StructurePlacement};
 use super::turn_history::TurnHistory;
 use crate::action::{BattleKind, CombatError, PendingBattle, TurnPhase};
-use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::purchases::Purchases;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -206,6 +206,9 @@ impl<'a> GameState<'a> {
     /// whole sequence (see `attempt_resolve_combat`/`end_battle`). A sea zone that's
     /// invading some land is subsumed into that land's entry rather than listed on
     /// its own.
+    ///
+    /// Includes trivial takeovers/sinks (empty or AAA-only land, transport-only seas)
+    /// so Conduct Combat still captures/sinks even when no dice are rolled.
     pub fn pending_battles(&self, board: &BoardTopology) -> Vec<PendingBattle> {
         let mut battles = Vec::new();
         for (territory, stacks) in self.board.layer(BoardLayer::StructureAirspace).iter() {
@@ -225,14 +228,84 @@ impl<'a> GameState<'a> {
                 }
                 if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(&territory, board) {
                     if self.next_amphibious_step(*territory, board).is_some() {
-                        battles.push(PendingBattle::new(territory.id, BattleKind::Amphibious));
+                        let trivial = self.is_trivial_amphibious(*territory, board);
+                        battles.push(if trivial {
+                            PendingBattle::trivial(territory.id, BattleKind::Amphibious)
+                        } else {
+                            PendingBattle::new(territory.id, BattleKind::Amphibious)
+                        });
                     }
-                } else if self.is_contested(territory.id) {
-                    battles.push(PendingBattle::new(territory.id, BattleKind::Regular));
+                } else if self.is_contested(territory.id) || self.is_trivial_land_takeover(*territory) {
+                    let trivial = self.is_trivial_regular(*territory);
+                    battles.push(if trivial {
+                        PendingBattle::trivial(territory.id, BattleKind::Regular)
+                    } else {
+                        PendingBattle::new(territory.id, BattleKind::Regular)
+                    });
                 }
             }
         }
         battles
+    }
+
+    /// Hostile land with attacking land units and no real fight (empty or AAA-only, no air).
+    pub(crate) fn is_trivial_land_takeover(&self, territory: TerritoryDef<'a>) -> bool {
+        territory.kind == TerritoryKind::Land && self.is_territory_hostile(territory, self.current_power) && self.land_step_is_trivial(territory.id)
+    }
+
+    /// Regular pending battle with no dice: trivial land takeover, or transport-only sea sink.
+    pub(crate) fn is_trivial_regular(&self, territory: TerritoryDef<'a>) -> bool {
+        match territory.kind {
+            TerritoryKind::Land => self.is_trivial_land_takeover(territory),
+            TerritoryKind::Sea => self.is_trivial_transport_only_sea(territory.id),
+        }
+    }
+
+    /// Amphibious is trivial only when no sea combat remains and the land step is trivial.
+    pub(crate) fn is_trivial_amphibious(&self, land: TerritoryDef<'a>, board: &BoardTopology) -> bool {
+        self.next_contested_invading_sea(&land, board).is_none() && self.land_step_is_trivial(land.id)
+    }
+
+    /// Attacking land present, and defenders empty or AAA-only that cannot fire.
+    fn land_step_is_trivial(&self, territory: TerritoryId) -> bool {
+        let stacks = self.board.fighting_stacks_at(territory);
+        let attacker = self.current_power;
+        if !stacks.filter_units(BattleSide::attacking(attacker) & UnitDomain::Land).has_any() {
+            return false;
+        }
+        let defenders: Vec<_> = stacks.filter_units(BattleSide::defending(attacker)).cloned().collect();
+        if defenders.is_empty() {
+            return true;
+        }
+        // TODO(docs/backlog/backend/trivial-pending-battles.md): AntiAircraft + aaa_can_fire is
+        // 1942 rules overfitting — prefer an edition-generic "can this side fight?" model.
+        let all_aaa = defenders.iter().all(|s| s.unit.has_ability(UnitAbilityTag::AntiAircraft));
+        all_aaa && !crate::domain::combat::aaa_can_fire(&stacks, attacker)
+    }
+
+    /// Warships present against defenders that are all transports (Passive + cargo).
+    fn is_trivial_transport_only_sea(&self, territory: TerritoryId) -> bool {
+        let stacks = self.board.stacks_in(territory);
+        let attacker = self.current_power;
+        if !stacks.filter_units(BattleSide::attacking(attacker)).has_any() {
+            return false;
+        }
+        let defenders: Vec<_> = stacks.filter_units(BattleSide::defending(attacker)).cloned().collect();
+        if defenders.is_empty() {
+            return false;
+        }
+        // TODO(docs/backlog/backend/trivial-pending-battles.md): Passive + cargo carrier is 1942
+        // rules overfitting for "transport" — prefer an edition-generic combat-role model.
+        let all_transports = defenders.iter().all(|s| Self::is_transport_unit(s));
+        if !all_transports {
+            return false;
+        }
+        // Transport-only vs transport-only coexist; only warships (non-transports) sink them.
+        stacks.filter_units(BattleSide::attacking(attacker)).any(|s| !Self::is_transport_unit(s))
+    }
+
+    fn is_transport_unit(stack: &UnitStack<'_>) -> bool {
+        stack.unit.has_ability(UnitAbilityTag::Passive) && stack.unit.cargo_profile().is_some()
     }
 
     /// Sea zone where the active power has transports that unloaded into hostile adjacent land
@@ -264,11 +337,12 @@ impl<'a> GameState<'a> {
 
     /// The next concrete step to resolve `land`'s amphibious assault: another contested invading
     /// sea zone, or (once those are clear — including immediately, if none were ever contested)
-    /// the land battle itself if it's still contested. `None` once the whole assault is done.
+    /// the land battle itself if it's still contested or still needs a trivial capture.
+    /// `None` once the whole assault is done.
     pub(crate) fn next_amphibious_step(&self, land: TerritoryDef<'a>, board: &BoardTopology) -> Option<TerritoryDef<'a>> {
         if let Some(sea) = self.next_contested_invading_sea(&land, board) {
             Some(sea)
-        } else if self.is_contested(land.id) {
+        } else if self.is_contested(land.id) || self.is_trivial_land_takeover(land) {
             Some(land)
         } else {
             None
