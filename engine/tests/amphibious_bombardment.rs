@@ -21,7 +21,8 @@ use axis_engine::domain::state::GameState;
 use axis_engine::domain::turn_history::TurnHistory;
 use axis_engine::test_support::ids::{ALLIES, AXIS, BLUE, RED};
 use axis_engine::test_support::{
-    bombard_commitment, combat_move_with_bombard, press, resolve_combat, resolve_combat_kind, select_aaa_casualty, select_attacker_casualties_on, select_bombard_casualty, select_defender_casualties,
+    bombard_commitment, combat_move_with_bombard, press, resolve_combat, resolve_combat_kind, select_aaa_casualty, select_attacker_casualties_on,
+    select_bombard_casualty, select_defender_casualties,
 };
 
 const CHANNEL: u16 = 0;

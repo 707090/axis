@@ -32,17 +32,28 @@ pub fn validate(state: &GameState<'_>, board: &BoardTopology, territory: Territo
 /// contested). Resolve that here, independent of the caller-supplied `kind` label, and tag the
 /// opened `ActiveBattle` with `amphibious_target` whenever it's part of an amphibious assault —
 /// set uniformly whether this step needed a preceding sea battle or not.
-pub fn create_active_battle<'a>(state: &mut GameState<'a>, board: &BoardTopology, territory: TerritoryDef<'a>, kind: BattleKind) -> Result<ActiveBattle<'a>, CombatError> {
+pub fn create_active_battle<'a>(
+    state: &mut GameState<'a>,
+    board: &BoardTopology,
+    territory: TerritoryDef<'a>,
+    kind: BattleKind,
+) -> Result<ActiveBattle<'a>, CombatError> {
     validate(state, board, territory, kind)?;
     if kind == BattleKind::StrategicBombing {
-        debug_assert!(state.active_battle.is_none(), "Strategic bombing raids are never automatically chained together, so there should never be an active battle when starting one");
+        debug_assert!(
+            state.active_battle.is_none(),
+            "Strategic bombing raids are never automatically chained together, so there should never be an active battle when starting one"
+        );
         if territory.kind != TerritoryKind::Land {
             return Err(CombatError::InvalidBombingTarget(territory.id));
         }
         let defender = state.owner(territory.id).ok_or(CombatError::NoDefenderActor)?;
         Ok(ActiveBattle::new(territory, kind, defender, None))
     } else if kind == BattleKind::Amphibious {
-        debug_assert!(territory.kind == TerritoryKind::Land, "Amphibious battle kind is only valid for land territories. Sea territories will be automatically resolved as a part of resolving the land battle, and regular battles are never automatically chained together.");
+        debug_assert!(
+            territory.kind == TerritoryKind::Land,
+            "Amphibious battle kind is only valid for land territories. Sea territories will be automatically resolved as a part of resolving the land battle, and regular battles are never automatically chained together."
+        );
         if let Some(next_sea_territory) = state.next_contested_invading_sea(&territory, board) {
             let defender_actor = choose_defender_actor_from_stacks(state.board.stacks_in(next_sea_territory.id), state.current_power())?;
             Ok(ActiveBattle::new(next_sea_territory, kind, defender_actor, Some(territory)))
@@ -52,7 +63,10 @@ pub fn create_active_battle<'a>(state: &mut GameState<'a>, board: &BoardTopology
             Ok(ActiveBattle::new(territory, kind, defender, None))
         }
     } else {
-        debug_assert!(state.active_battle.is_none(), "Reglular and sea battles are never automatically chained together, so there should never be an active battle when starting one");
+        debug_assert!(
+            state.active_battle.is_none(),
+            "Reglular and sea battles are never automatically chained together, so there should never be an active battle when starting one"
+        );
         // Todo: move this outside of the resolve logic, and to the actual battle procedures.
         air_carrier::launch_defender_aircraft_from_carriers(state, territory.id);
         let defender_actor = choose_defender_actor_from_stacks(state.board.stacks_in(territory.id), state.current_power())?;
@@ -95,7 +109,7 @@ mod tests {
             TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(HOME_A))),
             BattleKind::Regular,
             defender,
-            None
+            None,
         ));
 
         let err = state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A))).unwrap_err();

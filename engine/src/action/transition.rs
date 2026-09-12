@@ -1,10 +1,10 @@
 use crate::action::{
     AttackOrder, BattleKind, CombatError, CombatMoveOrders, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, TurnPhase, air_carrier,
-    air_landing, combat, mobilization, movement, purchase
+    air_landing, combat, mobilization, movement, purchase,
 };
 use crate::domain::api::convert;
-use crate::domain::api::openapi_gen::{self, TerritoryKind};
 use crate::domain::api::openapi_gen::UnitDomain;
+use crate::domain::api::openapi_gen::{self, TerritoryKind};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{Catalogs, TerritoryDef};
 use crate::domain::combat::{with_active_first_strike, with_active_submersible};
@@ -32,10 +32,14 @@ impl<'a> GameState<'a> {
             PhaseAction::SelectAaaCasualties(casualties) => self.attempt_aaa_casualties(&ruleset.board, &casualties)?,
             PhaseAction::SelectAttackerSubmerge(selection) => self.attempt_submerge(&ruleset.board, &selection, BattleSide::Attacker)?,
             PhaseAction::SelectDefenderSubmerge(selection) => self.attempt_submerge(&ruleset.board, &selection, BattleSide::Defender)?,
-            PhaseAction::SelectDefenderFirstStrikeCasualties(casualties) => self.attempt_defender_first_strike_casualties(&ruleset.board, &casualties)?,
-            PhaseAction::SelectAttackerFirstStrikeCasualties(casualties) => self.attempt_attacker_first_strike_casualties(&ruleset.board, &casualties)?,
-            PhaseAction::SelectDefenderCasualties(casualties) => self.attempt_defender_casualties(&ruleset.board, &casualties)?,
-            PhaseAction::SelectAttackerCasualties(casualties) => self.attempt_attacker_casualties(&ruleset.board, &casualties)?,
+            PhaseAction::SelectDefenderFirstStrikeCasualties(casualties) => {
+                self.attempt_first_strike_casualties(&ruleset.board, &casualties, BattleSide::Defender)?
+            }
+            PhaseAction::SelectAttackerFirstStrikeCasualties(casualties) => {
+                self.attempt_first_strike_casualties(&ruleset.board, &casualties, BattleSide::Attacker)?
+            }
+            PhaseAction::SelectDefenderCasualties(casualties) => self.attempt_casualties(&ruleset.board, &casualties, BattleSide::Defender)?,
+            PhaseAction::SelectAttackerCasualties(casualties) => self.attempt_casualties(&ruleset.board, &casualties, BattleSide::Attacker)?,
             PhaseAction::AttackerCombatDecision { order } => self.attempt_attacker_combat_decision(&ruleset.board, order)?,
             PhaseAction::NoncombatMove(movement) => self.attempt_noncombat_move(catalogs, &ruleset.board, movement)?,
             PhaseAction::Mobilization(action) => self.attempt_mobilization(&ruleset.board, action)?,
@@ -145,28 +149,27 @@ impl<'a> GameState<'a> {
         self.begin_combat_round(board)
     }
 
-    fn attempt_defender_first_strike_casualties(&mut self, board: &BoardTopology, casualties: &LayeredUnitStacks<'a>) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_first_strike_casualties(
+        &mut self,
+        board: &BoardTopology,
+        casualties: &LayeredUnitStacks<'a>,
+        side: BattleSide,
+    ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        combat::casualties::apply_defender(self, &battle_stacks, casualties)?;
-        self.enter_attacker_first_strike_casualties(board)
+        combat::casualties::apply(self, &battle_stacks, casualties, side)?;
+        match side {
+            BattleSide::Defender => self.enter_attacker_first_strike_casualties(board),
+            BattleSide::Attacker => self.execute_general_combat(board),
+        }
     }
 
-    fn attempt_attacker_first_strike_casualties(&mut self, board: &BoardTopology, casualties: &LayeredUnitStacks<'a>) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_casualties(&mut self, board: &BoardTopology, casualties: &LayeredUnitStacks<'a>, side: BattleSide) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        combat::casualties::apply_attacker(self, &battle_stacks, casualties)?;
-        self.execute_general_combat(board)
-    }
-
-    fn attempt_defender_casualties(&mut self, board: &BoardTopology, casualties: &LayeredUnitStacks<'a>) -> Result<TurnPhase, NextPhaseError> {
-        let battle_stacks = self.active_battle_stacks_owned()?;
-        combat::casualties::apply_defender(self, &battle_stacks, casualties)?;
-        self.enter_attacker_casualties_or_order(board)
-    }
-
-    fn attempt_attacker_casualties(&mut self, board: &BoardTopology, casualties: &LayeredUnitStacks<'a>) -> Result<TurnPhase, NextPhaseError> {
-        let battle_stacks = self.active_battle_stacks_owned()?;
-        combat::casualties::apply_attacker(self, &battle_stacks, casualties)?;
-        self.enter_attacker_order_or_end(board)
+        combat::casualties::apply(self, &battle_stacks, casualties, side)?;
+        match side {
+            BattleSide::Defender => self.enter_attacker_casualties_or_order(board),
+            BattleSide::Attacker => self.enter_attacker_order_or_end(board),
+        }
     }
 
     fn attempt_attacker_combat_decision(&mut self, board: &BoardTopology, order: AttackOrder<'a>) -> Result<TurnPhase, NextPhaseError> {
@@ -289,7 +292,7 @@ impl<'a> GameState<'a> {
 
         let battle = self.active_battle.take().ok_or(CombatError::NoActiveBattle)?;
         let territory = battle.territory;
- 
+
         // If the active battle has an amphibious target, it means the battle is part of an amphibious assault and we need to resolve the next step of that assault.
         if let Some(territory) = battle.amphibious_target {
             return self.attempt_resolve_combat(board, territory, BattleKind::Amphibious);
@@ -299,7 +302,10 @@ impl<'a> GameState<'a> {
         // Territory capture
         if stacks.filter_units(BattleSide::attacking(self.current_power) & UnitDomain::Land).has_any() && territory.kind == TerritoryKind::Land {
             // end_battle should not be called if there are still defending units left.
-            debug_assert!(!stacks.filter_units(BattleSide::defending(self.current_power)).has_any(), "battle ended with defenders still present in land territory {territory:?}");
+            debug_assert!(
+                !stacks.filter_units(BattleSide::defending(self.current_power)).has_any(),
+                "battle ended with defenders still present in land territory {territory:?}"
+            );
             combat::decision::capture_territory(self, territory)?;
         }
 

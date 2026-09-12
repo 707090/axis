@@ -164,7 +164,10 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
     let battle = state.active_battle.as_ref().expect("auto-chained straight into the land battle");
     assert_eq!(battle.territory.id, TerritoryId::new(2));
     assert_eq!(battle.kind, BattleKind::Amphibious);
-    assert_eq!(battle.amphibious_target, None, "the land battle resets the amphibious target, since it identifies the land itself");
+    assert_eq!(
+        battle.amphibious_target, None,
+        "the land battle resets the amphibious target, since it identifies the land itself"
+    );
     assert_eq!(
         state.phase,
         TurnPhase::CombatDefenderCasualties,
@@ -249,7 +252,10 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
     let land_battle = state.active_battle.as_ref().expect("auto-chained into the land battle");
     assert_eq!(land_battle.territory.id, TerritoryId::new(3));
     assert_eq!(land_battle.kind, BattleKind::Amphibious);
-    assert_eq!(land_battle.amphibious_target, None, "the land battle resets the amphibious target, since it identifies the land itself");
+    assert_eq!(
+        land_battle.amphibious_target, None,
+        "the land battle resets the amphibious target, since it identifies the land itself"
+    );
 
     answer_defender_casualties(&mut state, catalogs, ruleset);
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -313,7 +319,10 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
     let battle = state.active_battle.as_ref().expect("auto-chained into land A");
     assert_eq!(battle.territory.id, TerritoryId::new(2));
     assert_eq!(battle.kind, BattleKind::Amphibious);
-    assert_eq!(battle.amphibious_target, None, "the land battle resets the amphibious target, since it identifies the land itself");
+    assert_eq!(
+        battle.amphibious_target, None,
+        "the land battle resets the amphibious target, since it identifies the land itself"
+    );
     // ...but land B, whose only invading sea zone also just cleared, was not auto-opened — it's
     // a separate assault the player didn't pick.
     let pending_after = state.pending_battles(&ruleset.board);
@@ -400,7 +409,10 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
     let battle = state.active_battle.as_ref().expect("auto-chained into the land battle");
     assert_eq!(battle.territory.id, TerritoryId::new(3));
     assert_eq!(battle.kind, BattleKind::Amphibious);
-    assert_eq!(battle.amphibious_target, None, "the land battle resets the amphibious target, since it identifies the land itself");
+    assert_eq!(
+        battle.amphibious_target, None,
+        "the land battle resets the amphibious target, since it identifies the land itself"
+    );
     assert_eq!(
         state.phase,
         TurnPhase::CombatBombardCasualties,
@@ -452,7 +464,10 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
     let battle = state.active_battle.as_ref().unwrap();
     assert_eq!(battle.territory.id, TerritoryId::new(2));
     assert_eq!(battle.kind, BattleKind::Amphibious);
-    assert_eq!(battle.amphibious_target, None, "the land battle resets the amphibious target, since it identifies the land itself");
+    assert_eq!(
+        battle.amphibious_target, None,
+        "the land battle resets the amphibious target, since it identifies the land itself"
+    );
     assert_eq!(
         state.phase,
         TurnPhase::CombatBombardCasualties,

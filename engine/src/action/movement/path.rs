@@ -162,10 +162,14 @@ pub(super) fn is_valid_travel_destination(
             let valid_combat_destination = match stack.unit.domain {
                 UnitDomain::Air => {
                     // TODO: This is overfitting to the rules rather than keeping generic. In reality is_attackable should incorporate some checks for whether there are only invulnurable units there
-                    let some_non_sub_unit = state.board.stacks_in(dest.id).filter_units(BattleSide::defending(stack.power) & !UnitPredicate::from(UnitAbilityTag::Submersible)).has_any();
+                    let some_non_sub_unit = state
+                        .board
+                        .stacks_in(dest.id)
+                        .filter_units(BattleSide::defending(stack.power) & !UnitPredicate::from(UnitAbilityTag::Submersible))
+                        .has_any();
 
                     state.is_territory_attackable(dest, stack.power) && some_non_sub_unit
-                },
+                }
                 UnitDomain::Land | UnitDomain::Sea => state.is_territory_hostile(dest, stack.power) || state.is_territory_attackable(dest, stack.power),
             };
             // Any destination is valid in the combat move phase if there are enemy units in the origin territory.

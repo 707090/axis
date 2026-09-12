@@ -1,8 +1,7 @@
 use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::catalog::PowerDef;
 use crate::domain::combat::{
-    BattleSide, CombatHits, consume_casualty_intent, eligible_casualties, roll_aaa as combat_roll_aaa, roll_side, validate_aaa_casualties,
-    validate_attacker_casualties, validate_defender_casualties,
+    BattleSide, CombatHits, consume_casualty_intent, eligible_casualties, roll_aaa as combat_roll_aaa, roll_side, validate_aaa_casualties, validate_casualties,
 };
 use crate::domain::stack::{LayeredUnitStacks, UnitPred, UnitStack, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
@@ -28,10 +27,16 @@ fn validate_last_casualties_last<'a>(eligible: &[UnitStack<'a>], casualties: &[U
     Ok(())
 }
 
-/// Validate attacker-side casualties against the given hits (AAA, attacker first-strike, decision).
-pub fn validate_attacker(stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, hits: &CombatHits, casualties: &[UnitStack<'_>]) -> Result<(), CombatError> {
-    validate_attacker_casualties(stacks, current_power, hits, casualties)?;
-    let eligible: Vec<_> = eligible_casualties(stacks, BattleSide::attacking(current_power)).iter().cloned().collect();
+/// Validate casualties for `side` against the given hits (first-strike, general combat).
+pub fn validate(
+    stacks: &[UnitStack<'_>],
+    attacker: PowerDef<'_>,
+    hits: &CombatHits,
+    casualties: &[UnitStack<'_>],
+    side: BattleSide,
+) -> Result<(), CombatError> {
+    validate_casualties(stacks, attacker, hits, casualties, side, None)?;
+    let eligible: Vec<_> = eligible_casualties(stacks, side.relative_to(attacker)).iter().cloned().collect();
     validate_last_casualties_last(&eligible, casualties)
 }
 
@@ -43,13 +48,6 @@ pub fn validate_aaa(stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, hits:
         .filter(|stack| stack.unit.domain == crate::domain::api::openapi_gen::UnitDomain::Air)
         .cloned()
         .collect();
-    validate_last_casualties_last(&eligible, casualties)
-}
-
-/// Validate defender-side casualties against the given hits (defender first-strike, general).
-pub fn validate_defender(stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, hits: &CombatHits, casualties: &[UnitStack<'_>]) -> Result<(), CombatError> {
-    validate_defender_casualties(stacks, current_power, hits, casualties)?;
-    let eligible: Vec<_> = eligible_casualties(stacks, BattleSide::defending(current_power)).iter().cloned().collect();
     validate_last_casualties_last(&eligible, casualties)
 }
 
@@ -69,14 +67,18 @@ pub(crate) fn remove_casualties<'a>(state: &mut GameState<'a>, casualties: &Laye
     Ok(())
 }
 
-/// Validate and remove attacker casualties; clear defender hit bucket.
+/// Validate and remove casualties for `side`; clear that side's hit bucket.
 ///
 /// Caller must ensure an active battle exists.
-pub fn apply_attacker<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], casualties: &LayeredUnitStacks<'a>) -> Result<(), CombatError> {
-    let hits = state.active_battle.as_ref().expect("apply_attacker requires active battle").defender_hits.clone();
+pub fn apply<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], casualties: &LayeredUnitStacks<'a>, side: BattleSide) -> Result<(), CombatError> {
+    let battle = state.active_battle.as_ref().expect("apply requires active battle");
+    let hits = match side {
+        BattleSide::Attacker => battle.defender_hits.clone(),
+        BattleSide::Defender => battle.attacker_hits.clone(),
+    };
     let flat = casualties.flattened();
-    validate_attacker(battle_stacks, state.current_power(), &hits, &flat)?;
-    remove_casualties(state, casualties, BattleSide::Attacker)
+    validate(battle_stacks, state.current_power(), &hits, &flat, side)?;
+    remove_casualties(state, casualties, side)
 }
 
 /// Validate and remove AAA-phase air casualties; clear defender hit bucket.
@@ -87,20 +89,10 @@ pub fn apply_aaa<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>],
     remove_casualties(state, casualties, BattleSide::Attacker)
 }
 
-/// Validate and remove defender casualties; clear attacker hit bucket.
-///
-/// Caller must ensure an active battle exists.
-pub fn apply_defender<'a>(state: &mut GameState<'a>, battle_stacks: &[UnitStack<'a>], casualties: &LayeredUnitStacks<'a>) -> Result<(), CombatError> {
-    let hits = state.active_battle.as_ref().expect("apply_defender requires active battle").attacker_hits.clone();
-    let flat = casualties.flattened();
-    validate_defender(battle_stacks, state.current_power(), &hits, &flat)?;
-    remove_casualties(state, casualties, BattleSide::Defender)
-}
-
 /// Validate casualties against `side`'s hit bucket and stage them on the active battle instead of
 /// removing them from the board — the chosen units stay live participants until
 /// [`resolve_staged_casualties`] is called. Clears `side`'s hit bucket, same as the immediate-removal
-/// `apply_attacker`/`apply_defender` paths.
+/// [`apply`] path.
 ///
 /// Caller must ensure an active battle exists.
 pub fn stage_casualties<'a>(
@@ -115,10 +107,7 @@ pub fn stage_casualties<'a>(
         BattleSide::Defender => battle.attacker_hits.clone(),
     };
     let flat = casualties.flattened();
-    match side {
-        BattleSide::Attacker => validate_attacker(battle_stacks, state.current_power(), &hits, &flat)?,
-        BattleSide::Defender => validate_defender(battle_stacks, state.current_power(), &hits, &flat)?,
-    }
+    validate(battle_stacks, state.current_power(), &hits, &flat, side)?;
 
     let battle = state.active_battle.as_mut().expect("stage_casualties requires active battle");
     battle.staged_casualties = casualties.clone();
