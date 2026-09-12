@@ -9,22 +9,27 @@ alwaysApply: true
 
 - **`docs/backlog/`** — 1942 2e feature work and engine gaps for the current ruleset.
 - **`docs/backlog/backend/`** — server / rules engine only (`engine/`, and `server/` for HTTP). Completing an item here does not imply client or full-stack delivery.
+- **`docs/backlog/frontend/`** — client UI (`client/`) only. Completing an item here does not imply engine or HTTP changes unless a related backend item says so.
 - **`docs/backlog/later_editions/`** — deferred items for other A&A editions or cross-edition infrastructure not required for 1942 2e. Prefer engine-generic designs so adding editions stays cheap.
 
 ## When to prompt
 
-If a plan or discussion defines future work that is **out of scope** or not in current agent todos, ask whether to add backlog item(s) under `docs/backlog/` or `docs/backlog/later_editions/` as appropriate.
+If a plan or discussion defines future work that is **out of scope** or not in current agent todos, ask whether to add backlog item(s) under `docs/backlog/` (or `frontend/` / `backend/` / `later_editions/` as appropriate).
 
 ## "Move this to future work"
 
 When the user says this (or equivalent) about in-scope plan content:
 
-1. Create a backlog file in the correct folder (`docs/backlog/backend/` for server-only, `docs/backlog/` for shared/uncategorized 1942 work, `docs/backlog/later_editions/` for later editions).
+1. Create a backlog file in the correct folder (`docs/backlog/backend/` for server-only, `docs/backlog/frontend/` for client-only, `docs/backlog/` for shared/uncategorized 1942 work, `docs/backlog/later_editions/` for later editions).
 2. **Remove that item from the current plan/todos**—do not leave it in both places.
 
 ## Backlog file format
 
-One file per item, kebab-case filename. Each file should be substantive (~2–3× a one-line stub):
+One file per item, kebab-case filename. Default to the **full** format unless the user asks for a **short** backlog item.
+
+### Full (default)
+
+Substantive (~2–3× a one-line stub):
 
 - Problem statement and why deferred
 - Suggested approach
@@ -32,7 +37,17 @@ One file per item, kebab-case filename. Each file should be substantive (~2–3�
 - Links to related `docs/summary/` research when applicable
 - Edition/rules context where relevant
 
-Cross-links between backlog files must use the correct relative path (`later_editions/foo.md` from the parent folder, `../bar.md` from inside `later_editions/`).
+### Short (when requested)
+
+Much shorter. Include only:
+
+- Problem statement (required)
+- Code references — only if relevant
+- Edition/rules / version context — only if relevant
+
+Do **not** pad short items with suggested approach, research links, or other full-format sections.
+
+Cross-links between backlog files must use the correct relative path (`later_editions/foo.md` from the parent folder, `../bar.md` from inside `later_editions/`, `../frontend/foo.md` from `backend/`, etc.).
 
 Code TODOs may reference the full backlog path (e.g. `docs/backlog/later_editions/contextual-load-rules.md`).
 
