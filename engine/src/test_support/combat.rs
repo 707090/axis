@@ -3,6 +3,7 @@ use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
 use crate::domain::catalog::{Catalogs, PowerId, TerritoryId};
 use crate::domain::ruleset::Ruleset;
 use crate::domain::state::GameState;
+use crate::random::CombatRng;
 
 use super::wire::{press, resolve_combat, select_attacker_casualties, select_defender_casualties};
 
@@ -13,6 +14,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
     territory: TerritoryId,
     red_unit: u16,
     blue_unit: u16,
+    rng: &mut dyn CombatRng,
 ) {
     const BLUE: u16 = 1;
     const RED: u16 = 0;
@@ -20,7 +22,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
     if state.phase != TurnPhase::CombatSelectBattle {
         return;
     }
-    state.play_wire(catalogs, ruleset, &resolve_combat(territory)).unwrap();
+    state.play_wire(catalogs, ruleset, &resolve_combat(territory), rng).unwrap();
     while state.active_battle.is_some() {
         match state.phase {
             TurnPhase::CombatDefenderCasualties => {
@@ -35,6 +37,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
                         } else {
                             Vec::new()
                         }),
+                        rng,
                     )
                     .unwrap();
             }
@@ -50,11 +53,12 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
                         } else {
                             Vec::new()
                         }),
+                        rng,
                     )
                     .unwrap();
             }
             TurnPhase::CombatAttackerDecision => {
-                state.play_wire(catalogs, ruleset, &press()).unwrap();
+                state.play_wire(catalogs, ruleset, &press(), rng).unwrap();
             }
             other => panic!("unexpected battle phase {other:?}"),
         }

@@ -29,13 +29,13 @@ pub(super) fn plan_noncombat_moves(state: &GameState<'_>, catalogs: &Catalogs, b
 
 #[cfg(test)]
 mod tests {
-
     use crate::action::{MovementError, NextPhaseError, TurnPhase};
     use crate::domain::api::convert::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::state::GameState;
+    use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
     use crate::test_support::{
         air_fuel_in_carrier_cargo, air_fuel_on_map, air_fuel_red_vs_blue_loaded, air_sea_landing_loaded, carrier_for_fighter, combat_move, empty_combat_move,
@@ -45,18 +45,20 @@ mod tests {
 
     #[test]
     fn noncombat_move_along_path_relocates_units() {
+        let mut rng = TestCombatRng::new();
         let loaded = two_land_loaded();
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
 
-        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
         state
             .play_wire(
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2))]),
+                &mut rng,
             )
             .unwrap();
 
@@ -73,6 +75,7 @@ mod tests {
 
     #[test]
     fn rejects_noncombat_air_move_to_enemy_land() {
+        let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
@@ -84,6 +87,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([EASTLAND, NARROW_SEA, WESTLAND], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(
@@ -94,6 +98,7 @@ mod tests {
 
     #[test]
     fn allows_noncombat_air_move_through_enemy_land() {
+        let mut rng = TestCombatRng::new();
         const RED_SHORE: u16 = 0;
         const ENEMY: u16 = 1;
         const RED_INLAND: u16 = 2;
@@ -124,6 +129,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([RED_SHORE, ENEMY, RED_INLAND], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
+                &mut rng,
             )
             .unwrap();
 
@@ -132,6 +138,7 @@ mod tests {
 
     #[test]
     fn allows_noncombat_air_landing_at_sea_with_friendly_carrier_despite_hostile_warships() {
+        let mut rng = TestCombatRng::new();
         const AIR_FIGHTER: u16 = 0;
         let loaded = air_sea_landing_loaded();
         let catalogs = &loaded.catalogs;
@@ -144,6 +151,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
+                &mut rng,
             )
             .unwrap();
 
@@ -153,6 +161,7 @@ mod tests {
 
     #[test]
     fn rejects_noncombat_air_landing_at_sea_without_actual_carrier() {
+        let mut rng = TestCombatRng::new();
         const AIR_FIGHTER: u16 = 0;
         const CARRIER: u16 = 1;
         const HOME: u16 = 0;
@@ -186,6 +195,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([HOME, SEA_A, SEA_B, SEA_C], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(
@@ -196,6 +206,7 @@ mod tests {
 
     #[test]
     fn allows_noncombat_air_landing_with_incoming_carrier_in_same_batch() {
+        let mut rng = TestCombatRng::new();
         const AIR_FIGHTER: u16 = 0;
         const CARRIER: u16 = 1;
         const HOME: u16 = 0;
@@ -226,6 +237,7 @@ mod tests {
                     wire_move_new([SEA_A, SEA_B], wire_stack_new(RED, CARRIER, 1)),
                     wire_move_new([HOME, SEA_A, SEA_B], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)),
                 ]),
+                &mut rng,
             )
             .unwrap();
 
@@ -234,6 +246,7 @@ mod tests {
 
     #[test]
     fn rejects_unlanded_aircraft_on_sea_after_noncombat_move() {
+        let mut rng = TestCombatRng::new();
         const SEA: u16 = 0;
         const HOME: u16 = 1;
         const AIR_FIGHTER: u16 = 0;
@@ -253,10 +266,10 @@ mod tests {
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
 
-        state.play_wire(catalogs, ruleset, &purchase_orders(empty_purchases())).unwrap();
-        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
 
-        let err = state.play_wire(catalogs, ruleset, &empty_noncombat_move()).unwrap_err();
+        let err = state.play_wire(catalogs, ruleset, &empty_noncombat_move(), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::AirNotLanded {
@@ -268,27 +281,30 @@ mod tests {
 
     #[test]
     fn allows_aircraft_on_ally_land_after_noncombat_move() {
+        let mut rng = TestCombatRng::new();
         let loaded = air_fuel_red_vs_blue_loaded();
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
-        let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
+        let mut state = GameState::from_loaded(catalogs, ruleset);
         const AIR_FIGHTER: u16 = 0;
         const BLUE_INFANTRY: u16 = 1;
 
-        state.play_wire(catalogs, ruleset, &purchase_orders(empty_purchases())).unwrap();
+        state.play_wire(catalogs, ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
         state
             .play_wire(
                 catalogs,
                 ruleset,
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
+                &mut rng,
             )
             .unwrap();
-        resolve_regular_battle_to_noncombat(&mut state, catalogs, ruleset, TerritoryId::new(HOME_B), AIR_FIGHTER, BLUE_INFANTRY);
+        resolve_regular_battle_to_noncombat(&mut state, catalogs, ruleset, TerritoryId::new(HOME_B), AIR_FIGHTER, BLUE_INFANTRY, &mut rng);
         state
             .play_wire(
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([HOME_B, HOME_A], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 3))]),
+                &mut rng,
             )
             .unwrap();
 
@@ -298,6 +314,7 @@ mod tests {
 
     #[test]
     fn noncombat_rejects_already_moved_stacks() {
+        let mut rng = TestCombatRng::new();
         let loaded = two_land_red_vs_blue_loaded();
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
@@ -308,6 +325,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2))]),
+                &mut rng,
             )
             .unwrap();
 
@@ -316,6 +334,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([HOME_B, HOME_A], wire_stack_new(RED, INFANTRY, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(
@@ -330,6 +349,7 @@ mod tests {
     /// UI copies board stacks into move orders, including `moved: true` after combat move.
     #[test]
     fn noncombat_rejects_already_moved_when_order_echoes_moved_flag() {
+        let mut rng = TestCombatRng::new();
         let loaded = two_land_red_vs_blue_loaded();
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
@@ -340,12 +360,13 @@ mod tests {
                 catalogs,
                 ruleset,
                 &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2))]),
+                &mut rng,
             )
             .unwrap();
 
         let mut echoed = wire_stack_new(RED, INFANTRY, 1);
         echoed.moved = Some(true);
-        let err = state.play_wire(catalogs, ruleset, &noncombat_move(vec![wire_move_new([HOME_B, HOME_A], echoed)])).unwrap_err();
+        let err = state.play_wire(catalogs, ruleset, &noncombat_move(vec![wire_move_new([HOME_B, HOME_A], echoed)]), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::AlreadyMoved {
@@ -357,6 +378,7 @@ mod tests {
 
     #[test]
     fn rejects_non_adjacent_path() {
+        let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::from_parts(
             "non-adjacent",
             vec![Alliance::new("Axis")],
@@ -379,6 +401,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert!(matches!(err, NextPhaseError::MovementError(MovementError::NotAdjacent { .. })));
@@ -386,6 +409,7 @@ mod tests {
 
     #[test]
     fn rejects_move_through_enemy_territory() {
+        let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::from_parts(
             "enemy-on-path",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
@@ -412,6 +436,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
@@ -419,6 +444,7 @@ mod tests {
 
     #[test]
     fn allows_move_through_co_allied_territory() {
+        let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::from_parts(
             "co-allied-path",
             vec![Alliance::new("Axis")],
@@ -445,6 +471,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
+                &mut rng,
             )
             .unwrap();
 
@@ -454,6 +481,7 @@ mod tests {
 
     #[test]
     fn rejects_noncombat_into_enemy_territory() {
+        let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::from_parts(
             "enemy-destination",
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
@@ -476,6 +504,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(
@@ -486,6 +515,7 @@ mod tests {
 
     #[test]
     fn rejects_noncombat_through_sea_zone_with_hostile_surface_warships() {
+        let mut rng = TestCombatRng::new();
         const TRANSPORT_UNIT: u16 = 0;
         const DESTROYER_UNIT: u16 = 1;
         let loaded = LoadedRuleset::from_parts(
@@ -519,6 +549,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TRANSPORT_UNIT, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));

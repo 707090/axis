@@ -20,6 +20,7 @@ use axis_engine::domain::api::openapi_gen::server::{
 };
 use axis_engine::domain::api::openapi_gen::{CreateGameRequest, ErrorBody, GameResponse, GameState, GameStateDumpResponse, GameSummary, SignedPhaseAction};
 use axis_engine::domain::loaded::LoadedRuleset;
+use axis_engine::random::RollSeed;
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
@@ -29,6 +30,8 @@ use axum::routing::get;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use rand::RngCore;
+use rand::rngs::OsRng;
 use tokio::sync::{RwLock, broadcast};
 use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
@@ -77,7 +80,8 @@ fn game_response(id: Uuid, entry: &GameEntry<'_>) -> Result<GameResponse, Conver
     Ok(GameResponse {
         id: id.to_string(),
         state: convert::game_state_to_openapi(entry.session.catalogs, &entry.session.state)?,
-        history_len: u64::try_from(entry.session.history.len()).map_err(|_| ConvertError::HistoryLenOverflow)?,
+        history: entry.session.history.clone(),
+        roll_log: entry.session.roll_log.iter().map(RollSeed::to_hex).collect(),
         seat_keys: entry.seat_keys_wire.clone(),
     })
 }
@@ -237,7 +241,10 @@ impl GamesApi for ApiState {
         };
 
         let id = Uuid::new_v4();
-        let session = Session::new(&self.inner.loaded.catalogs, &self.inner.loaded.ruleset);
+        // Secret master seed: the source of every sub-seed this game will publish.
+        let mut master = [0u8; 32];
+        OsRng.fill_bytes(&mut master);
+        let session = Session::secure(&self.inner.loaded.catalogs, &self.inner.loaded.ruleset, master);
         let entry = GameEntry {
             session,
             seat_keys,
@@ -464,7 +471,6 @@ mod tests {
     use super::*;
     use axis_engine::domain::api::convert::{phase_action_purchase, purchases_from_units, unit_stacks_from_wire};
     use ed25519_dalek::{Signer, SigningKey};
-    use rand::rngs::OsRng;
 
     fn sample_keys(n: usize) -> (Vec<SigningKey>, CreateGameRequest) {
         let mut signing = Vec::with_capacity(n);
@@ -480,7 +486,7 @@ mod tests {
     fn entry_with_keys(loaded: &'static LoadedRuleset, request: &CreateGameRequest) -> GameEntry<'static> {
         let (seat_keys, seat_keys_wire) = parse_seat_keys(loaded, request).unwrap();
         GameEntry {
-            session: Session::new(&loaded.catalogs, &loaded.ruleset),
+            session: Session::secure(&loaded.catalogs, &loaded.ruleset, [7u8; 32]),
             seat_keys,
             seat_keys_wire,
             updates: new_game_updates(),
@@ -568,7 +574,7 @@ mod tests {
             panic!("create_game failed");
         };
         let game_id = created.id.clone();
-        assert_eq!(created.history_len, 0);
+        assert!(created.history.is_empty());
 
         let (mut ws_a, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/games/{game_id}/ws")).await.expect("websocket connect A");
         let (mut ws_b, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/games/{game_id}/ws")).await.expect("websocket connect B");
@@ -580,7 +586,7 @@ mod tests {
             };
             let hello_json: serde_json::Value = serde_json::from_str(&hello).unwrap();
             assert_eq!(hello_json["id"], game_id);
-            assert_eq!(hello_json["history_len"], 0);
+            assert_eq!(hello_json["history"].as_array().unwrap().len(), 0);
         }
 
         let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
@@ -594,7 +600,7 @@ mod tests {
         let PlayActionResponse::Ok(played) = app_state.play_action(game_id.clone(), play).await else {
             panic!("play_action failed");
         };
-        assert_eq!(played.history_len, 1);
+        assert_eq!(played.history.len(), 1);
 
         for (label, ws) in [("A", &mut ws_a), ("B", &mut ws_b)] {
             let pushed = match ws.next().await {
@@ -603,7 +609,7 @@ mod tests {
             };
             let pushed_json: serde_json::Value = serde_json::from_str(&pushed).unwrap();
             assert_eq!(pushed_json["id"], game_id);
-            assert_eq!(pushed_json["history_len"], 1);
+            assert_eq!(pushed_json["history"].as_array().unwrap().len(), 1);
         }
     }
 }

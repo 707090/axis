@@ -80,6 +80,7 @@ mod tests {
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId};
     use crate::domain::combat::ActiveBattle;
     use crate::domain::state::GameState;
+    use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
     use crate::test_support::{contested_land_loaded, resolve_combat};
 
@@ -87,18 +88,20 @@ mod tests {
 
     #[test]
     fn resolve_combat_rejects_non_pending_territory() {
+        let mut rng = TestCombatRng::new();
         let loaded = contested_land_loaded();
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
 
-        let err = state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_B))).unwrap_err();
+        let err = state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Combat(CombatError::NotContested(TerritoryId::new(HOME_B))));
     }
 
     #[test]
     fn resolve_combat_rejects_wrong_phase_while_in_battle() {
+        let mut rng = TestCombatRng::new();
         let loaded = contested_land_loaded();
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
@@ -112,7 +115,7 @@ mod tests {
             None,
         ));
 
-        let err = state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A))).unwrap_err();
+        let err = state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {

@@ -156,15 +156,16 @@ export function AdminApp() {
       if (!seat) {
         throw new Error(`Missing seat key for acting power ${acting}`)
       }
+      const historyLen = game.history.length
       const signature = await signPhaseAction(
         selectedId,
-        game.history_len,
+        historyLen,
         action,
         seat.privateKey,
       )
       const next = await playAction(selectedId, {
         action,
-        history_len: game.history_len,
+        history_len: historyLen,
         signature,
       })
       setGame(next)
@@ -246,7 +247,7 @@ export function AdminApp() {
                 </div>
                 <div>
                   <dt>History length</dt>
-                  <dd>{game.history_len}</dd>
+                  <dd>{game.history.length}</dd>
                 </div>
                 <div>
                   <dt>Local seat keys</dt>
