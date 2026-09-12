@@ -60,6 +60,11 @@ pub enum ValidateError {
     StructureSetupUncontrolledTerritory {
         territory: TerritoryId,
     },
+    StructureSetupNonLandTerritory {
+        structure: StructureId,
+        territory: TerritoryId,
+        kind: TerritoryKind,
+    },
     SelfAdjacency(TerritoryId),
     DuplicateConnection {
         a: TerritoryId,
@@ -194,6 +199,9 @@ impl fmt::Display for ValidateError {
             ValidateError::StructureSetupUncontrolledTerritory { territory } => {
                 write!(f, "structure setup in `{territory}` has no starting controller")
             }
+            ValidateError::StructureSetupNonLandTerritory { structure, territory, kind } => {
+                write!(f, "structure `{structure}` cannot be placed on {kind:?} territory `{territory}`")
+            }
             ValidateError::SelfAdjacency(id) => {
                 write!(f, "territory `{id}` cannot be adjacent to itself")
             }
@@ -313,11 +321,10 @@ impl<'a> Ruleset<'a> {
 
     fn structure_setup_errors(&self) -> Vec<ValidateError> {
         let mut errors = Vec::new();
-        for (territory, _) in self.structure_setup.iter() {
+        for (territory, placement) in self.structure_setup.iter() {
             if territory.kind != TerritoryKind::Land {
-                errors.push(ValidateError::DomainMismatch {
-                    unit: UnitId::new(0),
-                    domain: UnitDomain::Land,
+                errors.push(ValidateError::StructureSetupNonLandTerritory {
+                    structure: placement.structure.id,
                     territory: territory.id,
                     kind: territory.kind,
                 });
@@ -381,9 +388,8 @@ pub(crate) fn validate_wire_setup(
             continue;
         };
         if territory_def.kind != TerritoryKind::Land {
-            errors.push(ValidateError::DomainMismatch {
-                unit: UnitId::new(0),
-                domain: UnitDomain::Land,
+            errors.push(ValidateError::StructureSetupNonLandTerritory {
+                structure,
                 territory: *territory,
                 kind: territory_def.kind,
             });
@@ -611,6 +617,33 @@ mod tests {
         )
         .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::DomainMismatch { .. })));
+    }
+
+    #[test]
+    fn rejects_structure_on_sea() {
+        let errors = LoadedRuleset::from_parts(
+            "bad",
+            vec![Alliance::new("Axis")],
+            vec![Power::new("Red", AXIS, 0)],
+            vec![infantry()],
+            vec![Territory::sea("Sea Zone 1")],
+            vec![crate::test_support::industrial_complex()],
+            Vec::<(u16, u16)>::new(),
+            Vec::<(u16, openapi_gen::UnitStack)>::new(),
+            vec![(0u16, 0u16)],
+        )
+        .unwrap_err();
+        assert!(errors.iter().any(|e| {
+            matches!(
+                e,
+                ValidateError::StructureSetupNonLandTerritory {
+                    structure,
+                    territory,
+                    kind: TerritoryKind::Sea,
+                } if *structure == StructureId::new(0) && *territory == TerritoryId::new(0)
+            )
+        }));
+        assert!(!errors.iter().any(|e| matches!(e, ValidateError::DomainMismatch { .. })));
     }
 
     #[test]
