@@ -10,8 +10,10 @@ import {
 const CHIP_H = 11
 const CHIP_PAD_X = 3
 const CHIP_RADIUS = 2
+const TAB_W = 3.5
 const FONT_SIZE = 8
 const DAMAGE_FONT_SIZE = 8
+const CHIP_FILL = '#f4f1e6'
 const DEFAULT_STROKE = 0x2a3324
 /** Left of the IPC value, just below the label centroid. */
 const OFFSET_X = -22
@@ -60,11 +62,11 @@ export function setStructureTextResolution(
 
 function buildStructureChip(
   structureId: StructureId,
-  fill: string,
+  powerColor: string,
   damage: number,
 ): Container {
-  const ink = contrastInk(fill)
   const label = structureAbbrev(structureId)
+  const ink = contrastInk(CHIP_FILL)
 
   const text = new Text({
     text: label,
@@ -78,20 +80,32 @@ function buildStructureChip(
     },
   })
   text.anchor.set(0.5)
+  // Make room for the power-color tab on the left.
+  text.x = TAB_W / 2
 
-  const width = Math.max(18, text.width + CHIP_PAD_X * 2)
+  const textWidth = Math.max(16, text.width + CHIP_PAD_X * 2)
+  const width = textWidth + TAB_W
   const bg = new Graphics()
   bg.roundRect(-width / 2, -CHIP_H / 2, width, CHIP_H, CHIP_RADIUS)
-  bg.fill({ color: fill, alpha: 0.92 })
+  bg.fill({ color: CHIP_FILL, alpha: 0.96 })
   bg.stroke({
     width: 1.25,
     color: DEFAULT_STROKE,
     alpha: 0.95,
   })
 
+  const tab = new Graphics()
+  const tabX = -width / 2
+  const tabY = -CHIP_H / 2
+  tab.roundRect(tabX, tabY, TAB_W + CHIP_RADIUS, CHIP_H, CHIP_RADIUS)
+  tab.fill({ color: powerColor, alpha: 0.98 })
+  // Square off the tab's right edge so it reads as a left-side stripe.
+  tab.rect(tabX + TAB_W, tabY, CHIP_RADIUS + 0.5, CHIP_H)
+  tab.fill({ color: CHIP_FILL, alpha: 0.96 })
+
   const chip = new Container()
   chip.eventMode = 'none'
-  chip.addChild(bg, text)
+  chip.addChild(bg, tab, text)
 
   if (damage > 0) {
     const damageText = new Text({
@@ -128,6 +142,8 @@ function buildStructureChip(
 /**
  * Pixi layer for industrial complexes (and other structures) at geometry label
  * centroids. Non-interactive so territory inspect / move-queue still hit fills.
+ * Cream chip body with a power-colored left tab keeps markers readable on dark
+ * or light territory fills.
  */
 export function buildStructureLayer(): Container {
   const layer = new Container()
@@ -153,8 +169,8 @@ export function syncStructureLayer(layer: Container, state: GameState | null): v
     if (!pos) continue
 
     const owner = state.control[String(id)] ?? state.control[id]
-    const fill = POWER_COLORS[owner as number] ?? '#888888'
-    const chip = buildStructureChip(placement.structure, fill, placement.damage)
+    const powerColor = POWER_COLORS[owner as number] ?? '#888888'
+    const chip = buildStructureChip(placement.structure, powerColor, placement.damage)
 
     const [cx, cy] = pos
     const group = new Container()
