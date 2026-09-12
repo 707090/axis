@@ -93,6 +93,10 @@ export function structureAbbrev(id: StructureId): string {
   return STRUCTURE_ABBREV[id] ?? `S${id}`
 }
 
+export function structureCost(id: StructureId): number {
+  return ruleset.catalogs.structures[id]?.cost ?? 0
+}
+
 /** Territory label centroid in board world space (1024×667), or null if missing. */
 export function labelPosition(id: TerritoryId): readonly [number, number] | null {
   const labels = geometryLabels
