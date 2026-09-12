@@ -133,6 +133,20 @@ impl<'a> Session<'a> {
         }
         Ok(session)
     }
+
+    /// Rebuild a live session from a persisted event log: replay public history/roll log, then
+    /// restore [`SecureMasterRng`] so subsequent batches continue from the same master.
+    pub fn resume_secure(
+        loaded: &'a LoadedRuleset,
+        master: [u8; 32],
+        history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
+        roll_log: Vec<RollSeed>,
+    ) -> Result<Self, ReplayError> {
+        let next_batch = roll_log.len() as u64;
+        let mut session = Self::replay_from_log(loaded, history, roll_log)?;
+        session.rng = SecureMasterRng::from_master_at(master, next_batch).into();
+        Ok(session)
+    }
 }
 
 #[cfg(test)]
@@ -249,5 +263,26 @@ mod tests {
                 logged: live.roll_log.len() + 1,
             }
         );
+    }
+
+    #[test]
+    fn resume_secure_continues_batch_sequence_with_control_session() {
+        use crate::random::CombatRng;
+
+        let loaded = LoadedRuleset::example_tiny();
+        let master = [9u8; 32];
+        let mut control = Session::secure(&loaded, master);
+        for action in red_full_turn() {
+            control.play_wire(action).unwrap();
+        }
+
+        let mut resumed = Session::resume_secure(&loaded, master, control.history.clone(), control.roll_log.clone()).expect("resume");
+        assert_eq!(resumed.state, control.state);
+        assert_eq!(resumed.history.len(), control.history.len());
+        assert_eq!(resumed.roll_log, control.roll_log);
+
+        let expected = control.rng.begin_batch();
+        let got = resumed.rng.begin_batch();
+        assert_eq!(got, expected);
     }
 }

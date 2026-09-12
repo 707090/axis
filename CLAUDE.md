@@ -10,7 +10,7 @@ Workspace layout (Cargo workspace at repo root, members `engine` and `server`):
 
 - `openapi/` — OpenAPI 3.1 source of truth (`openapi.yaml`); the schema drives both Rust and TypeScript codegen.
 - `engine/` (`axis-engine`) — the rules engine library. OpenAPI Rust types and (with the `http` feature) Axum router scaffolding are generated into `OUT_DIR` by `engine/build.rs` on every `cargo build` — nothing under `openapi_gen` is hand-written or committed.
-- `server/` (`axis-server`) — Axum HTTP binary; thin adapter over `axis-engine` (in-memory multi-game session store, Ed25519 action signing/verification, static file serving for the built client).
+- `server/` (`axis-server`) — Axum HTTP binary; thin adapter over `axis-engine` (in-memory hot cache + durable event-log store via Tigris/S3 or filesystem, Ed25519 action signing/verification, static file serving for the built client).
 - `client/` — React + Vite + TypeScript SPA. Also compiles `axis-engine` to WASM (`wasm` feature) for client-side query/preview logic, and generates its own TS API types from the same OpenAPI spec.
 - `postman/` — API collection for manual testing of `axis-server`.
 - Backlog lives on the **Axis** Trello board (https://trello.com/b/sUbHXXbv/axis), not in-repo markdown. See `.cursor/rules/backlog-maintenance.mdc`.
@@ -31,7 +31,7 @@ cargo test -p axis-server                 # server tests
 
 Integration tests under `engine/tests/` require the `test-support` feature (each is registered in `engine/Cargo.toml` with `required-features = ["test-support"]`); `cargo test -p axis-engine` builds it automatically for the test profile. Shared test helpers live in `engine/src/test_support/` (ruleset builders, wire-format helpers, unit/structure/combat fixtures).
 
-Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_RULESET` (defaults to `engine/config/aa_1942.json`), `AXIS_STATIC_DIR` (serves a built SPA as fallback after `/games` and `/debug`), `AXIS_ENABLE_DEBUG=1` (required for debug-dump endpoints, optional `AXIS_DEBUG_DUMP_DIR`).
+Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_RULESET` (defaults to `engine/config/aa_1942.json`), `AXIS_STATIC_DIR` (serves a built SPA as fallback after `/games` and `/debug`), `AXIS_ENABLE_DEBUG=1` (required for debug-dump endpoints, optional `AXIS_DEBUG_DUMP_DIR`), `AXIS_GAME_STORE_DIR` (filesystem event-log store), or Tigris/S3 (`BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`).
 
 ### Client (TypeScript/React)
 
@@ -53,7 +53,7 @@ Dev server (`http://localhost:5173`) proxies `/games` requests to `http://127.0.
 
 ### Deploy
 
-Same-origin Docker image (`axis-server` binary serving `client/dist`); see [README.md](README.md#deploy-flyio) for `fly.toml`/`flyctl` steps. Games are in-memory — a machine restart or redeploy clears them.
+Same-origin Docker image (`axis-server` binary serving `client/dist`); see [README.md](README.md#deploy-flyio) for `fly.toml`/`flyctl` steps. Games persist to Tigris (or `AXIS_GAME_STORE_DIR`) as event-log JSON; without a store they remain in-memory only.
 
 ## Architecture
 
@@ -67,7 +67,7 @@ Same-origin Docker image (`axis-server` binary serving `client/dist`); see [READ
 
 ### Server (`server/`)
 
-Single-file (`main.rs`) Axum adapter: in-memory `HashMap<Uuid, GameEntry>` of sessions behind an `RwLock`, Ed25519 seat-key verification for game creation and signed action submission, and static-file fallback serving for the built client. All game rules logic lives in `axis-engine`; the server itself has none.
+Single-file (`main.rs`) Axum adapter plus `store/` backends: in-memory `HashMap<Uuid, GameEntry>` hot cache behind an `RwLock`, durable event-log blobs (Tigris/S3 or filesystem), Ed25519 seat-key verification for game creation and signed action submission, and static-file fallback serving for the built client. All game rules logic lives in `axis-engine`; the server itself has none.
 
 ### Client (`client/`)
 

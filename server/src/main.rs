@@ -3,6 +3,8 @@
 //! Seat clients can subscribe to live board updates via `GET /games/{id}/ws`, which pushes
 //! full `GameResponse` JSON snapshots after successful signed `POST /games/{id}/actions` commits.
 
+mod store;
+
 use std::collections::HashMap;
 use std::env;
 use std::net::SocketAddr;
@@ -39,6 +41,8 @@ use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
 
+use store::{GameStore, PersistedGame};
+
 /// How many recent commit snapshots to retain for late subscribers / slow clients.
 const GAME_BROADCAST_CAPACITY: usize = 32;
 /// Interval for WebSocket ping frames (keeps proxies from closing idle seats).
@@ -46,6 +50,8 @@ const WS_PING_INTERVAL: Duration = Duration::from_secs(30);
 
 struct GameEntry<'a> {
     session: Session<'a>,
+    /// Secret master seed (also written to the durable event-log blob; never sent to clients).
+    master: [u8; 32],
     /// Verifying keys indexed by [`PowerId`](axis_engine::domain::PowerId) / catalog order.
     seat_keys: Vec<VerifyingKey>,
     /// Wire form of the pubkeys (unpadded base64), echoed on responses.
@@ -57,6 +63,7 @@ struct GameEntry<'a> {
 struct AppState {
     loaded: &'static LoadedRuleset,
     games: RwLock<HashMap<Uuid, GameEntry<'static>>>,
+    store: Arc<dyn GameStore>,
 }
 
 #[derive(Clone)]
@@ -103,6 +110,70 @@ fn publish_game_update(entry: &GameEntry<'_>, body: &GameResponse) {
 
 fn new_game_updates() -> broadcast::Sender<String> {
     broadcast::channel(GAME_BROADCAST_CAPACITY).0
+}
+
+fn persisted_from_entry(id: Uuid, entry: &GameEntry<'_>) -> PersistedGame {
+    PersistedGame::new(
+        id,
+        entry.master,
+        entry.seat_keys_wire.clone(),
+        entry.session.history.clone(),
+        &entry.session.roll_log,
+    )
+}
+
+fn entry_from_persisted(loaded: &'static LoadedRuleset, record: PersistedGame) -> Result<(Uuid, GameEntry<'static>), String> {
+    let id = record.parse_id()?;
+    let master = record.parse_master_seed()?;
+    let roll_log = record.parse_roll_log()?;
+    let mut seat_keys = Vec::with_capacity(record.seat_keys.len());
+    for wire in &record.seat_keys {
+        seat_keys.push(decode_verifying_key(wire)?);
+    }
+    if seat_keys.len() != loaded.catalogs.powers.len() {
+        return Err(format!(
+            "persisted seat_keys length {} does not match catalog powers {}",
+            seat_keys.len(),
+            loaded.catalogs.powers.len()
+        ));
+    }
+    let session = Session::resume_secure(loaded, master, record.history, roll_log).map_err(|err| format!("resume failed: {err:?}"))?;
+    Ok((
+        id,
+        GameEntry {
+            session,
+            master,
+            seat_keys,
+            seat_keys_wire: record.seat_keys,
+            updates: new_game_updates(),
+        },
+    ))
+}
+
+impl ApiState {
+    async fn persist(&self, id: Uuid, entry: &GameEntry<'_>) -> Result<(), String> {
+        self.inner.store.put(&persisted_from_entry(id, entry)).await
+    }
+
+    /// Load from the durable store into the hot cache if missing. Returns false if not found.
+    async fn ensure_cached(&self, id: Uuid) -> Result<bool, String> {
+        {
+            let games = self.inner.games.read().await;
+            if games.contains_key(&id) {
+                return Ok(true);
+            }
+        }
+        let Some(record) = self.inner.store.get(id).await? else {
+            return Ok(false);
+        };
+        let (loaded_id, entry) = entry_from_persisted(self.inner.loaded, record)?;
+        if loaded_id != id {
+            return Err(format!("persisted id {loaded_id} does not match requested {id}"));
+        }
+        let mut games = self.inner.games.write().await;
+        games.entry(id).or_insert(entry);
+        Ok(true)
+    }
 }
 
 fn decode_verifying_key(wire: &str) -> Result<VerifyingKey, String> {
@@ -230,8 +301,24 @@ impl DebugApi for ApiState {
 #[async_trait]
 impl GamesApi for ApiState {
     async fn list_games(&self) -> ListGamesServerResponse {
-        let games = self.inner.games.read().await;
-        ListGamesServerResponse::Ok(games.keys().copied().map(|id| GameSummary { id: id.to_string() }).collect())
+        match self.inner.store.list_ids().await {
+            Ok(mut ids) => {
+                let games = self.inner.games.read().await;
+                for id in games.keys() {
+                    if !ids.contains(id) {
+                        ids.push(*id);
+                    }
+                }
+                ids.sort_unstable();
+                ids.dedup();
+                ListGamesServerResponse::Ok(ids.into_iter().map(|id| GameSummary { id: id.to_string() }).collect())
+            }
+            Err(err) => {
+                tracing::error!(error = %err, "failed to list persisted games; falling back to memory");
+                let games = self.inner.games.read().await;
+                ListGamesServerResponse::Ok(games.keys().copied().map(|id| GameSummary { id: id.to_string() }).collect())
+            }
+        }
     }
 
     async fn create_game(&self, body: CreateGameRequest) -> CreateGameResponse {
@@ -247,6 +334,7 @@ impl GamesApi for ApiState {
         let session = Session::secure(self.inner.loaded, master);
         let entry = GameEntry {
             session,
+            master,
             seat_keys,
             seat_keys_wire,
             updates: new_game_updates(),
@@ -255,6 +343,12 @@ impl GamesApi for ApiState {
             Ok(body) => body,
             Err(err) => panic!("failed to encode created game: {err}"),
         };
+        if let Err(err) = self.persist(id, &entry).await {
+            tracing::error!(error = %err, %id, "failed to persist created game");
+            return CreateGameResponse::InternalServerError(ErrorBody {
+                error: format!("failed to persist game: {err}"),
+            });
+        }
         self.inner.games.write().await.insert(id, entry);
         CreateGameResponse::Ok(body)
     }
@@ -264,6 +358,16 @@ impl GamesApi for ApiState {
             Ok(id) => id,
             Err(body) => return GetGameResponse::NotFound(body),
         };
+        match self.ensure_cached(id).await {
+            Ok(true) => {}
+            Ok(false) => return GetGameResponse::NotFound(not_found()),
+            Err(err) => {
+                tracing::error!(error = %err, %id, "failed to load game from store");
+                return GetGameResponse::NotFound(ErrorBody {
+                    error: format!("failed to load game: {err}"),
+                });
+            }
+        }
         let games = self.inner.games.read().await;
         let Some(entry) = games.get(&id) else {
             return GetGameResponse::NotFound(not_found());
@@ -284,11 +388,21 @@ impl GamesApi for ApiState {
             Ok(id) => id,
             Err(body) => return DeleteGameResponse::NotFound(body),
         };
-        if self.inner.games.write().await.remove(&id).is_some() {
-            DeleteGameResponse::NoContent
-        } else {
-            DeleteGameResponse::NotFound(not_found())
+        let had_mem = self.inner.games.write().await.remove(&id).is_some();
+        let had_store = match self.inner.store.get(id).await {
+            Ok(record) => record.is_some(),
+            Err(err) => {
+                tracing::error!(error = %err, %id, "failed to probe store before delete");
+                had_mem
+            }
+        };
+        if !had_mem && !had_store {
+            return DeleteGameResponse::NotFound(not_found());
         }
+        if let Err(err) = self.inner.store.delete(id).await {
+            tracing::error!(error = %err, %id, "failed to delete persisted game");
+        }
+        DeleteGameResponse::NoContent
     }
 
     async fn play_action(&self, id: String, body: SignedPhaseAction) -> PlayActionResponse {
@@ -297,21 +411,47 @@ impl GamesApi for ApiState {
             Err(body) => return PlayActionResponse::NotFound(body),
         };
 
+        match self.ensure_cached(id).await {
+            Ok(true) => {}
+            Ok(false) => return PlayActionResponse::NotFound(not_found()),
+            Err(err) => {
+                tracing::error!(error = %err, %id, "failed to load game from store");
+                return PlayActionResponse::InternalServerError(ErrorBody {
+                    error: format!("failed to load game: {err}"),
+                });
+            }
+        }
+
         let mut games = self.inner.games.write().await;
-        let Some(entry) = games.get_mut(&id) else {
-            return PlayActionResponse::NotFound(not_found());
+        let record = {
+            let Some(entry) = games.get_mut(&id) else {
+                return PlayActionResponse::NotFound(not_found());
+            };
+
+            if let Err(err) = verify_play_signature(id, entry, &body) {
+                return PlayActionResponse::Unauthorized(err);
+            }
+
+            let SignedPhaseAction { action, .. } = body;
+            if let Err(err) = entry.session.play_wire(action) {
+                return PlayActionResponse::BadRequest(ErrorBody {
+                    error: err.format_with_catalogs(entry.session.catalogs),
+                });
+            }
+            persisted_from_entry(id, entry)
         };
 
-        if let Err(err) = verify_play_signature(id, entry, &body) {
-            return PlayActionResponse::Unauthorized(err);
-        }
-
-        let SignedPhaseAction { action, .. } = body;
-        if let Err(err) = entry.session.play_wire(action) {
-            return PlayActionResponse::BadRequest(ErrorBody {
-                error: err.format_with_catalogs(entry.session.catalogs),
+        if let Err(err) = self.inner.store.put(&record).await {
+            tracing::error!(error = %err, %id, "failed to persist game after action; evicting cache");
+            games.remove(&id);
+            return PlayActionResponse::InternalServerError(ErrorBody {
+                error: format!("failed to persist game: {err}"),
             });
         }
+
+        let Some(entry) = games.get(&id) else {
+            return PlayActionResponse::NotFound(not_found());
+        };
         match game_response(id, entry) {
             Ok(body) => {
                 publish_game_update(entry, &body);
@@ -330,6 +470,15 @@ async fn game_ws_handler(ws: WebSocketUpgrade, Path(id): Path<String>, State(sta
         Ok(id) => id,
         Err(_) => return StatusCode::NOT_FOUND.into_response(),
     };
+
+    match state.ensure_cached(id).await {
+        Ok(true) => {}
+        Ok(false) => return StatusCode::NOT_FOUND.into_response(),
+        Err(err) => {
+            tracing::error!(error = %err, %id, "failed to load game for websocket");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    }
 
     let (hello, rx) = {
         let games = state.inner.games.read().await;
@@ -430,10 +579,13 @@ async fn main() {
         "loaded ruleset"
     );
 
+    let store = store::open_from_env().await.unwrap_or_else(|err| panic!("failed to open game store: {err}"));
+
     let app_state = ApiState {
         inner: Arc::new(AppState {
             loaded,
             games: RwLock::new(HashMap::new()),
+            store,
         }),
     };
 
@@ -485,8 +637,10 @@ mod tests {
 
     fn entry_with_keys(loaded: &'static LoadedRuleset, request: &CreateGameRequest) -> GameEntry<'static> {
         let (seat_keys, seat_keys_wire) = parse_seat_keys(loaded, request).unwrap();
+        let master = [7u8; 32];
         GameEntry {
-            session: Session::secure(loaded, [7u8; 32]),
+            session: Session::secure(loaded, master),
+            master,
             seat_keys,
             seat_keys_wire,
             updates: new_game_updates(),
@@ -559,6 +713,7 @@ mod tests {
             inner: Arc::new(AppState {
                 loaded,
                 games: RwLock::new(HashMap::new()),
+                store: Arc::new(store::MemoryGameStore::new()),
             }),
         };
 
@@ -611,5 +766,64 @@ mod tests {
             assert_eq!(pushed_json["id"], game_id);
             assert_eq!(pushed_json["history"].as_array().unwrap().len(), 1);
         }
+    }
+
+    #[tokio::test]
+    async fn filesystem_store_survives_memory_cache_eviction() {
+        let dir = std::env::temp_dir().join(format!("axis-game-store-{}", Uuid::new_v4()));
+        let store = Arc::new(store::FsGameStore::new(&dir));
+        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
+        let app_state = ApiState {
+            inner: Arc::new(AppState {
+                loaded,
+                games: RwLock::new(HashMap::new()),
+                store,
+            }),
+        };
+
+        let (signing, request) = sample_keys(loaded.catalogs.powers.len());
+        let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
+            panic!("create_game failed");
+        };
+        let game_id = created.id.clone();
+
+        let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
+        let message = action_signing_message(&game_id, 0, &action).unwrap();
+        let signature = signing[0].sign(&message);
+        let play = SignedPhaseAction {
+            action,
+            signature: STANDARD_NO_PAD.encode(signature.to_bytes()),
+            history_len: 0,
+        };
+        let PlayActionResponse::Ok(played) = app_state.play_action(game_id.clone(), play).await else {
+            panic!("play_action failed");
+        };
+        assert_eq!(played.history.len(), 1);
+        assert_eq!(played.roll_log, created.roll_log); // purchase alone mints no batches
+
+        // Simulate process restart: drop the hot cache, keep the filesystem store.
+        app_state.inner.games.write().await.clear();
+
+        let GetGameResponse::Ok(reloaded) = app_state.get_game(game_id.clone()).await else {
+            panic!("get_game after eviction failed");
+        };
+        assert_eq!(reloaded.history.len(), 1);
+        assert_eq!(reloaded.seat_keys, created.seat_keys);
+        assert_eq!(serde_json::to_value(&reloaded.history).unwrap(), serde_json::to_value(&played.history).unwrap());
+
+        let action2 = axis_engine::test_support::empty_combat_move();
+        let message = action_signing_message(&game_id, 1, &action2).unwrap();
+        let signature = signing[0].sign(&message);
+        let play2 = SignedPhaseAction {
+            action: action2,
+            signature: STANDARD_NO_PAD.encode(signature.to_bytes()),
+            history_len: 1,
+        };
+        let PlayActionResponse::Ok(played2) = app_state.play_action(game_id.clone(), play2).await else {
+            panic!("play_action after reload failed");
+        };
+        assert_eq!(played2.history.len(), 2);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

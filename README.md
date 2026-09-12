@@ -20,6 +20,12 @@ cargo run -p axis-server
 
 Listens on `0.0.0.0:3000` by default (`PORT` or `AXIS_PORT`; `AXIS_RULESET` optional). Default ruleset is `engine/config/aa_1942.json`.
 
+Game persistence (optional):
+
+- **Filesystem (local):** `AXIS_GAME_STORE_DIR=./.game-store cargo run -p axis-server` writes one event-log JSON per game under `$AXIS_GAME_STORE_DIR/games/{uuid}.json`.
+- **Tigris / S3:** set `BUCKET_NAME` (or `AWS_BUCKET_NAME`), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and usually `AWS_ENDPOINT_URL_S3` + `AWS_REGION=auto` (as `fly storage create` injects).
+- If neither is set, games stay in-memory only (process restart clears them).
+
 When `AXIS_STATIC_DIR` points at a built SPA (`client/dist`), the server serves those files as a fallback after `/games` and `/debug`. Debug dumps require `AXIS_ENABLE_DEBUG=1` (optional `AXIS_DEBUG_DUMP_DIR`).
 
 OpenAPI Rust models and Axum scaffolding are regenerated automatically during `cargo build -p axis-engine` from `openapi/openapi.yaml` (not committed).
@@ -62,11 +68,12 @@ First deploy (adjust `app` / `primary_region` in `fly.toml` if the name is taken
 
 ```bash
 fly launch --no-deploy   # or: fly apps create <name> && edit fly.toml
+fly storage create       # provisions Tigris and sets AWS_* / BUCKET_NAME secrets on the app
 fly deploy
 ```
 
 Notes:
 
-- Games are **in-memory**; machine restart or redeploy clears them.
-- `fly.toml` keeps one machine warm (`auto_stop_machines = "off"`) so idle scale-to-zero does not wipe mid-session state.
+- Games persist as **event-log JSON blobs** in Tigris (or locally via `AXIS_GAME_STORE_DIR`). Without a store configured, restart/redeploy clears in-memory games.
+- `fly.toml` keeps one machine warm (`auto_stop_machines = "off"`) so idle scale-to-zero does not drop live WebSocket sessions.
 - The client “Save debug state” action fails unless the app is run with `AXIS_ENABLE_DEBUG=1` (not set in the production image).
