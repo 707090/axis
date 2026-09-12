@@ -20,8 +20,8 @@ use axis_engine::domain::stack::{PlacedUnitStacks, UnitStack, UnitStacks};
 use axis_engine::domain::state::GameState;
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{
-    combat_move, contested_land_loaded, empty_combat_move, press, resolve_combat, resolve_regular_battle_to_noncombat, retreat, select_aaa_casualty,
-    select_attacker_casualties, select_defender_casualties,
+    combat_move, contested_land_loaded, empty_combat_move, pending_battle, press, resolve_combat, resolve_regular_battle_to_noncombat, retreat,
+    select_aaa_casualty, select_attacker_casualties, select_defender_casualties,
 };
 
 #[test]
@@ -47,7 +47,10 @@ fn combat_move_enters_select_battle_when_contested() {
     state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    assert_eq!(state.pending_battles(&ruleset.board), vec![PendingBattle::new(HOME_A, BattleKind::Regular)]);
+    assert_eq!(
+        state.pending_battles(&ruleset.board),
+        vec![pending_battle(catalogs, HOME_A, BattleKind::Regular)]
+    );
 }
 
 #[test]

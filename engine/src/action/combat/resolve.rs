@@ -14,11 +14,11 @@ use super::CombatError;
 use super::battle_order::check_battle_order;
 
 /// Validates that `territory` and `kind` match a pending battle and battle order is respected.
-pub fn validate(state: &GameState<'_>, board: &BoardTopology, territory: TerritoryDef<'_>, kind: BattleKind) -> Result<PendingBattle, CombatError> {
+pub fn validate<'a>(state: &GameState<'a>, board: &BoardTopology, territory: TerritoryDef<'a>, kind: BattleKind) -> Result<PendingBattle<'a>, CombatError> {
     let territory_id = territory.id;
     let pending = state.pending_battles(board);
     let chosen =
-        pending.iter().find(|battle| battle.territory == territory_id && battle.kind == kind).copied().ok_or(CombatError::NotContested(territory_id))?;
+        pending.iter().find(|battle| battle.territory.id == territory_id && battle.kind == kind).copied().ok_or(CombatError::NotContested(territory_id))?;
     check_battle_order(&pending, &chosen)?;
     Ok(chosen)
 }

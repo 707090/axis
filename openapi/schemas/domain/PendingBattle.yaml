@@ -1,7 +1,14 @@
 type: object
-required: [territory, kind]
+required: [territory, kind, trivial]
 properties:
   territory:
     $ref: './TerritoryId.yaml'
   kind:
     $ref: './BattleKind.yaml'
+  trivial:
+    type: boolean
+    description: >
+      True when this pending battle has no real fight (empty/AAA-only land takeover,
+      transport-only sea sink, or amphibious with clear seas and trivial land). The
+      engine auto-resolves resolvable trivial battles; clients may label them but
+      players do not submit ResolveCombat for them.

@@ -114,7 +114,7 @@ mod tests {
     use crate::action::{BattleKind, MovementError, NextPhaseError, PendingBattle, TurnPhase};
     use crate::domain::api::convert::{wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
-    use crate::domain::catalog::{TerritoryId, UnitId};
+    use crate::domain::catalog::{CatalogResolved, TerritoryDef, TerritoryId, UnitId};
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
@@ -446,7 +446,10 @@ mod tests {
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
         assert_eq!(
             state.pending_battles(&ruleset.board),
-            vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
+            vec![PendingBattle::new(
+                TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(1)),
+                BattleKind::Regular
+            )]
         );
     }
 
@@ -486,7 +489,10 @@ mod tests {
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
         assert_eq!(
             state.pending_battles(&ruleset.board),
-            vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
+            vec![PendingBattle::new(
+                TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(1)),
+                BattleKind::Regular
+            )]
         );
     }
 
@@ -525,7 +531,10 @@ mod tests {
         assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
         assert_eq!(
             state.pending_battles(&ruleset.board),
-            vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
+            vec![PendingBattle::new(
+                TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(1)),
+                BattleKind::Regular
+            )]
         );
     }
 }

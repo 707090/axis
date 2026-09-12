@@ -73,10 +73,11 @@ fn decode_live_state<'a>(loaded: &'a LoadedRuleset, state_json: &str) -> Result<
     Ok(game_state_from_openapi(&loaded.catalogs, &wire)?)
 }
 
-fn pending_battle_to_openapi(battle: crate::action::PendingBattle) -> openapi_gen::PendingBattle {
+fn pending_battle_to_openapi(battle: crate::action::PendingBattle<'_>) -> openapi_gen::PendingBattle {
     openapi_gen::PendingBattle {
-        territory: battle.territory.get(),
+        territory: battle.territory.id.get(),
         kind: battle_kind_to_openapi(battle.kind),
+        trivial: battle.trivial,
     }
 }
 

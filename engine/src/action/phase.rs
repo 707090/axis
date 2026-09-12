@@ -1,4 +1,4 @@
-use crate::domain::catalog::TerritoryId;
+use crate::domain::catalog::TerritoryDef;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TurnPhase {
@@ -31,17 +31,29 @@ pub enum BattleKind {
     Regular,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
-pub struct PendingBattle {
-    pub territory: TerritoryId,
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct PendingBattle<'a> {
+    pub territory: TerritoryDef<'a>,
     pub kind: BattleKind,
+    /// No dice / casualty UI — empty or AAA-only land takeover, transport-only sea, or
+    /// amphibious with clear seas and trivial land. Engine auto-resolves when resolvable.
+    pub trivial: bool,
 }
 
-impl PendingBattle {
-    pub fn new(territory: impl Into<TerritoryId>, kind: BattleKind) -> Self {
+impl<'a> PendingBattle<'a> {
+    pub fn new(territory: TerritoryDef<'a>, kind: BattleKind) -> Self {
         Self {
-            territory: territory.into(),
+            territory,
             kind,
+            trivial: false,
+        }
+    }
+
+    pub fn trivial(territory: TerritoryDef<'a>, kind: BattleKind) -> Self {
+        Self {
+            territory,
+            kind,
+            trivial: true,
         }
     }
 }
