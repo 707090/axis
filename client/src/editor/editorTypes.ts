@@ -52,8 +52,18 @@ export type EditorExportPayload = {
 export const BOARD_WIDTH = 1024
 export const BOARD_HEIGHT = 667
 
-/** Hit radius in board-space units for selecting dots. */
-export const DOT_HIT_RADIUS = 6
+/**
+ * Dot marker radii in screen pixels. Divided by view zoom when drawing so
+ * markers stay small on screen as you zoom in.
+ */
+export const DOT_RADIUS_DEFAULT = 1.5
+export const DOT_RADIUS_TERRITORY = 1.75
+export const DOT_RADIUS_EMPHASIS = 2
+export const DOT_RADIUS_WAYPOINT = 1.25
+export const DOT_RADIUS_ORTHO_GHOST = 1.5
+
+/** Hit radius in screen pixels for selecting dots (scaled by 1/zoom in board space). */
+export const DOT_HIT_RADIUS = 8
 
 export const EMPTY_PATH_DRAFT: PathDraft = {
   startDotId: null,

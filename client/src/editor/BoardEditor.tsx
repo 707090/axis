@@ -4,6 +4,11 @@ import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
   DOT_HIT_RADIUS,
+  DOT_RADIUS_DEFAULT,
+  DOT_RADIUS_EMPHASIS,
+  DOT_RADIUS_ORTHO_GHOST,
+  DOT_RADIUS_TERRITORY,
+  DOT_RADIUS_WAYPOINT,
   EDITOR_STORAGE_KEY,
   EMPTY_PATH_DRAFT,
   type BorderSection,
@@ -520,7 +525,7 @@ export function BoardEditor() {
               coords[0],
               coords[1],
               dotsRef.current,
-              DOT_HIT_RADIUS,
+              DOT_HIT_RADIUS / transformRef.current.zoom,
             )
             if (hit && hit.id !== anchorId) {
               let axis = orthoAxisRef.current
@@ -704,7 +709,12 @@ export function BoardEditor() {
 
     if (currentMode === 'path') {
       const draft = pathDraftRef.current
-      const hit = findNearestDot(x, y, dotsRef.current, DOT_HIT_RADIUS)
+      const hit = findNearestDot(
+        x,
+        y,
+        dotsRef.current,
+        DOT_HIT_RADIUS / transformRef.current.zoom,
+      )
 
       if (!draft.startDotId) {
         if (!hit) return
@@ -764,7 +774,12 @@ export function BoardEditor() {
     }
 
     // Select mode
-    const hit = findNearestDot(x, y, dotsRef.current, DOT_HIT_RADIUS)
+    const hit = findNearestDot(
+      x,
+      y,
+      dotsRef.current,
+      DOT_HIT_RADIUS / transformRef.current.zoom,
+    )
     setSelectedDotId(hit?.id ?? null)
     setSelectedPathId(null)
   }
@@ -884,6 +899,8 @@ export function BoardEditor() {
       : mode === 'create'
         ? 'Create: Shift+click H/V snap · Shift+right-click dot for square corner'
         : 'Select a dot, then Assign to add it to the territory'
+
+  const invZoom = 1 / transform.zoom
 
   return (
     <div className="board-editor">
@@ -1036,7 +1053,8 @@ export function BoardEditor() {
                   className="editor-waypoint"
                   cx={wx}
                   cy={wy}
-                  r={2.5}
+                  r={DOT_RADIUS_WAYPOINT * invZoom}
+                  style={{ strokeWidth: 0.75 * invZoom }}
                 />
               ))}
 
@@ -1048,12 +1066,14 @@ export function BoardEditor() {
                     y1={selectedDot.y}
                     x2={orthoPreview[0]}
                     y2={orthoPreview[1]}
+                    style={{ strokeWidth: invZoom }}
                   />
                   <circle
                     className="editor-ortho-ghost"
                     cx={orthoPreview[0]}
                     cy={orthoPreview[1]}
-                    r={3.5}
+                    r={DOT_RADIUS_ORTHO_GHOST * invZoom}
+                    style={{ strokeWidth: 0.9 * invZoom }}
                   />
                 </g>
               ) : null}
@@ -1067,22 +1087,39 @@ export function BoardEditor() {
                   ? activeTerritoryDotIds.indexOf(dot.id)
                   : -1
                 let className = 'editor-dot'
-                if (isStart || isEnd) className += ' editor-dot--endpoint'
-                else if (selected) className += ' editor-dot--selected'
-                else if (inTerritory) className += ' editor-dot--territory'
+                let radius = DOT_RADIUS_DEFAULT
+                let strokeWidth = 0.75
+                if (isStart || isEnd) {
+                  className += ' editor-dot--endpoint'
+                  radius = DOT_RADIUS_EMPHASIS
+                  strokeWidth = 1
+                } else if (selected) {
+                  className += ' editor-dot--selected'
+                  radius = DOT_RADIUS_EMPHASIS
+                  strokeWidth = 1
+                } else if (inTerritory) {
+                  className += ' editor-dot--territory'
+                  radius = DOT_RADIUS_TERRITORY
+                  strokeWidth = 0.85
+                }
                 return (
                   <g key={dot.id}>
                     <circle
                       className={className}
                       cx={dot.x}
                       cy={dot.y}
-                      r={isStart || isEnd || selected ? 4.5 : inTerritory ? 4 : 3.5}
+                      r={radius * invZoom}
+                      style={{ strokeWidth: strokeWidth * invZoom }}
                     />
                     {orderIndex >= 0 && mode !== 'path' ? (
                       <text
                         className="editor-dot-label"
-                        x={dot.x + 6}
-                        y={dot.y - 6}
+                        x={dot.x + 6 * invZoom}
+                        y={dot.y - 6 * invZoom}
+                        style={{
+                          fontSize: 9 * invZoom,
+                          strokeWidth: 2 * invZoom,
+                        }}
                       >
                         {orderIndex + 1}
                       </text>
