@@ -17,13 +17,7 @@ use crate::random::CombatRng;
 impl<'a> GameState<'a> {
     /// Apply one action. `rng` supplies combat dice; it mints a fresh public sub-seed per roll
     /// batch (see [`crate::random`]).
-    pub fn next_phase(
-        &mut self,
-        catalogs: &'a Catalogs,
-        ruleset: &'a Ruleset,
-        action: PhaseAction<'a>,
-        rng: &mut dyn CombatRng,
-    ) -> Result<(), NextPhaseError> {
+    pub fn next_phase(&mut self, catalogs: &'a Catalogs, ruleset: &'a Ruleset, action: PhaseAction<'a>, rng: &mut dyn CombatRng) -> Result<(), NextPhaseError> {
         if action.phase() != self.phase {
             return Err(NextPhaseError::WrongPhase {
                 expected: self.phase,
@@ -35,7 +29,7 @@ impl<'a> GameState<'a> {
 
         self.phase = match action {
             PhaseAction::Purchase(action) => self.attempt_purchase(action)?,
-            PhaseAction::CombatMove(movement) => self.attempt_combat_move(catalogs, &ruleset.board, movement, rng)?,
+            PhaseAction::CombatMove(movement) => self.attempt_combat_move(catalogs, &ruleset.board, movement)?,
             PhaseAction::ResolveCombat { territory, kind } => self.attempt_resolve_combat(&ruleset.board, territory, kind, rng)?,
             PhaseAction::SelectBombardCasualties(casualties) => self.attempt_bombard_casualties(&ruleset.board, &casualties, rng)?,
             PhaseAction::SelectAaaCasualties(casualties) => self.attempt_aaa_casualties(&ruleset.board, &casualties, rng)?,
@@ -50,7 +44,7 @@ impl<'a> GameState<'a> {
             PhaseAction::SelectDefenderCasualties(casualties) => self.attempt_casualties(&ruleset.board, &casualties, BattleSide::Defender, rng)?,
             PhaseAction::SelectAttackerCasualties(casualties) => self.attempt_casualties(&ruleset.board, &casualties, BattleSide::Attacker, rng)?,
             PhaseAction::AttackerCombatDecision { order } => self.attempt_attacker_combat_decision(&ruleset.board, order, rng)?,
-            PhaseAction::NoncombatMove(movement) => self.attempt_noncombat_move(catalogs, &ruleset.board, movement, rng)?,
+            PhaseAction::NoncombatMove(movement) => self.attempt_noncombat_move(catalogs, &ruleset.board, movement)?,
             PhaseAction::Mobilization(action) => self.attempt_mobilization(&ruleset.board, action)?,
         };
 
@@ -81,24 +75,12 @@ impl<'a> GameState<'a> {
         Ok(TurnPhase::CombatMove)
     }
 
-    fn attempt_combat_move(
-        &mut self,
-        catalogs: &'a Catalogs,
-        board: &BoardTopology,
-        orders: CombatMoveOrders<'a>,
-        rng: &mut dyn CombatRng,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_combat_move(&mut self, catalogs: &'a Catalogs, board: &BoardTopology, orders: CombatMoveOrders<'a>) -> Result<TurnPhase, NextPhaseError> {
         movement::apply_combat_move_orders(self, catalogs, board, &orders)?;
-        self.after_pending_resolved(board, rng)
+        self.after_pending_resolved(board)
     }
 
-    fn attempt_noncombat_move(
-        &mut self,
-        catalogs: &Catalogs,
-        board: &BoardTopology,
-        movement: UnitMoves<'a>,
-        _rng: &mut dyn CombatRng,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_noncombat_move(&mut self, catalogs: &Catalogs, board: &BoardTopology, movement: UnitMoves<'a>) -> Result<TurnPhase, NextPhaseError> {
         self.board.flatten_overlays_to_default()?;
         movement::apply_noncombat_move(self, catalogs, board, &movement)?;
         air_carrier::stow_aircraft_on_carriers(self);
@@ -124,7 +106,7 @@ impl<'a> GameState<'a> {
         let pending = combat::resolve::validate(self, board, territory, kind)?;
         if pending.trivial {
             combat::resolve_trivial_battle(self, board, pending)?;
-            return self.after_pending_resolved(board, rng);
+            return self.after_pending_resolved(board);
         }
 
         let active_battle = combat::resolve::create_active_battle(self, board, territory, kind)?;
@@ -231,7 +213,12 @@ impl<'a> GameState<'a> {
         }
     }
 
-    fn attempt_attacker_combat_decision(&mut self, board: &BoardTopology, order: AttackOrder<'a>, rng: &mut dyn CombatRng) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_attacker_combat_decision(
+        &mut self,
+        board: &BoardTopology,
+        order: AttackOrder<'a>,
+        rng: &mut dyn CombatRng,
+    ) -> Result<TurnPhase, NextPhaseError> {
         combat::decision::validate(self, board, order)?;
 
         match order {
@@ -368,12 +355,12 @@ impl<'a> GameState<'a> {
             combat::decision::capture_territory(self, territory)?;
         }
 
-        self.after_pending_resolved(board, rng)
+        self.after_pending_resolved(board)
     }
 
     /// After a battle (trivial or otherwise) finishes: drain newly-resolvable trivials, then
     /// CombatSelectBattle or NoncombatMove.
-    fn after_pending_resolved(&mut self, board: &BoardTopology, rng: &mut dyn CombatRng) -> Result<TurnPhase, NextPhaseError> {
+    fn after_pending_resolved(&mut self, board: &BoardTopology) -> Result<TurnPhase, NextPhaseError> {
         combat::drain_resolvable_trivial_battles(self, board)?;
         if self.pending_battles(board).is_empty() {
             self.board.flatten_overlays_to_default()?;

@@ -13,6 +13,7 @@ use axis_engine::domain::api::openapi_gen::{
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::state::GameState;
+use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{combat_move, pending_battle, resolve_combat_kind, select_defender_casualties};
 
@@ -22,6 +23,7 @@ const DESTROYER: u16 = 2;
 
 #[test]
 fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
+    let mut rng = TestCombatRng::new();
     let loaded = LoadedRuleset::from_parts(
         "trivial-empty-land",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
@@ -44,6 +46,7 @@ fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
             catalogs,
             ruleset,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
+            &mut rng,
         )
         .unwrap();
 
@@ -54,6 +57,7 @@ fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
 
 #[test]
 fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
+    let mut rng = TestCombatRng::new();
     let loaded = LoadedRuleset::from_parts(
         "trivial-aaa-land",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
@@ -85,6 +89,7 @@ fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
             catalogs,
             ruleset,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
+            &mut rng,
         )
         .unwrap();
 
@@ -98,6 +103,7 @@ fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
 
 #[test]
 fn transport_only_sea_auto_sinks_transports_and_cargo() {
+    let mut rng = TestCombatRng::new();
     let loaded = LoadedRuleset::from_parts(
         "trivial-transport-sea",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
@@ -143,6 +149,7 @@ fn transport_only_sea_auto_sinks_transports_and_cargo() {
             catalogs,
             ruleset,
             &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER, 1))]),
+            &mut rng,
         )
         .unwrap();
 
@@ -156,6 +163,7 @@ fn transport_only_sea_auto_sinks_transports_and_cargo() {
 
 #[test]
 fn amphibious_empty_beach_with_clear_seas_auto_captures() {
+    let mut rng = TestCombatRng::new();
     let loaded = LoadedRuleset::from_parts(
         "trivial-amphib-empty",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
@@ -205,6 +213,7 @@ fn amphibious_empty_beach_with_clear_seas_auto_captures() {
                 [wire_load(0u16, wire_stack_new(RED, INFANTRY, 1)), wire_unload(2u16)],
                 wire_stack_carrier(RED, TRANSPORT, Vec::new()),
             )]),
+            &mut rng,
         )
         .unwrap();
 
@@ -214,6 +223,7 @@ fn amphibious_empty_beach_with_clear_seas_auto_captures() {
 
 #[test]
 fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
+    let mut rng = TestCombatRng::new();
     let loaded = LoadedRuleset::from_parts(
         "trivial-amphib-sea-first",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
@@ -269,6 +279,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
                 wire_stack_carrier(RED, 1u16, Vec::new()),
             )]),
+            &mut rng,
         )
         .unwrap();
 
@@ -280,13 +291,14 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
     );
     assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(BLUE));
 
-    state.play_wire(catalogs, ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious)).unwrap();
+    state.play_wire(catalogs, ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties);
     state
         .play_wire(
             catalogs,
             ruleset,
             &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, 2u16, 1))),
+            &mut rng,
         )
         .unwrap();
 
@@ -297,6 +309,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
 
 #[test]
 fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
+    let mut rng = TestCombatRng::new();
     let loaded = LoadedRuleset::from_parts(
         "trivial-behind-amphib",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
@@ -354,6 +367,7 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
                 ),
                 wire_move_new([0u16, 3u16], wire_stack_new(RED, 0u16, 1)),
             ]),
+            &mut rng,
         )
         .unwrap();
 
@@ -369,13 +383,14 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
     );
     assert_eq!(state.owner(TerritoryId::new(3)).map(|p| p.id.get()), Some(BLUE));
 
-    state.play_wire(catalogs, ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious)).unwrap();
+    state.play_wire(catalogs, ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties);
     state
         .play_wire(
             catalogs,
             ruleset,
             &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, 0u16, 1))),
+            &mut rng,
         )
         .unwrap();
 
@@ -387,6 +402,7 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
 
 #[test]
 fn trivial_flag_survives_wire_round_trip_when_blocked_by_amphibious() {
+    let mut rng = TestCombatRng::new();
     let loaded = LoadedRuleset::from_parts(
         "trivial-parity",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
@@ -443,6 +459,7 @@ fn trivial_flag_survives_wire_round_trip_when_blocked_by_amphibious() {
                 ),
                 wire_move_new([0u16, 3u16], wire_stack_new(RED, 0u16, 1)),
             ]),
+            &mut rng,
         )
         .unwrap();
 

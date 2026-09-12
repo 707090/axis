@@ -49,6 +49,7 @@ mod tests {
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::stack::{AbilityState, UnitStack};
+    use crate::random::TestCombatRng;
     use crate::test_support::industrial_complex;
 
     const AXIS: u16 = 0;
@@ -95,20 +96,26 @@ mod tests {
         let loaded = sbr_ruleset();
         let stacks = vec![bomber_stack(&loaded, 5)];
         let attacker = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(RED)));
-        let mut seed = 0u64;
-        let mut probe = 0u64;
-        roll_hits(&mut probe, 5, 1);
-        roll_facility_aaa(&stacks, &mut seed, attacker);
-        assert_eq!(seed, probe);
+        let mut rng = TestCombatRng::new();
+        rng.begin_batch();
+
+        rng.all_ones();
+        assert_eq!(roll_facility_aaa(&stacks, &mut rng, attacker), 5);
+        rng.all_sixes();
+        assert_eq!(roll_facility_aaa(&stacks, &mut rng, attacker), 0);
     }
 
     #[test]
-    fn seed_3_facility_aaa_misses_and_bomber_scores_damage() {
+    fn bombing_damage_sums_one_die_per_bomber() {
         let loaded = sbr_ruleset();
-        let stacks = vec![bomber_stack(&loaded, 1)];
+        let stacks = vec![bomber_stack(&loaded, 3)];
         let attacker = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(RED)));
-        let mut seed = 3u64;
-        assert_eq!(roll_facility_aaa(&stacks, &mut seed, attacker), 0);
-        assert_eq!(roll_bombing_damage(&stacks, &mut seed, attacker), 2);
+        let mut rng = TestCombatRng::new();
+        rng.begin_batch();
+
+        rng.all_sixes();
+        assert_eq!(roll_bombing_damage(&stacks, &mut rng, attacker), 18);
+        rng.all_ones();
+        assert_eq!(roll_bombing_damage(&stacks, &mut rng, attacker), 3);
     }
 }

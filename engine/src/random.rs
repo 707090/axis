@@ -1,21 +1,41 @@
 //! Combat randomness: a secret master seed that mints one public sub-seed per roll batch.
 //!
 //! A *batch* is a group of dice with no player decision inside it (shore bombardment, one AAA
-//! volley, one combat round's fire, one strategic-bombing damage roll). Each batch gets a fresh
-//! [`RollSeed`] derived from the secret master; only the sub-seed is published, so clients can
-//! reproduce dice that already happened without being able to predict the next batch.
+//! volley, one combat round's simultaneous fire, one strategic-bombing damage roll). Each batch
+//! gets a fresh [`RollSeed`] derived from the secret master, and only the sub-seed is published.
+//! Rolls that already happened are therefore reproducible by anyone, while the next batch stays
+//! unpredictable — an attacker cannot preview the coming round before choosing to press.
 
-/// Public per-batch sub-seed. Safe to send to clients once its rolls have resolved.
+use hkdf::Hkdf;
+use rand_chacha::ChaCha20Rng;
+use rand_chacha::rand_core::{Rng, SeedableRng};
+use sha2::Sha256;
+
+/// Domain separation for batch-seed derivation. Bump if the derivation changes meaning.
+const BATCH_INFO: &[u8] = b"axis-roll-batch-v1";
+
+/// Largest multiple of 6 that fits in a `u32`; draws at or above it are rejected so every face is
+/// equally likely (plain `% 6` favours low faces).
+const D6_LIMIT: u32 = u32::MAX - (u32::MAX % 6) - 5;
+
+/// Public per-batch sub-seed. Safe to publish once its rolls have resolved.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct RollSeed(pub [u8; 32]);
 
 impl RollSeed {
     pub fn to_hex(&self) -> String {
-        todo!("lowercase hex, 64 chars")
+        self.0.iter().map(|byte| format!("{byte:02x}")).collect()
     }
 
     pub fn from_hex(hex: &str) -> Option<Self> {
-        todo!()
+        if hex.len() != 64 {
+            return None;
+        }
+        let mut bytes = [0u8; 32];
+        for (byte, pair) in bytes.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {
+            *byte = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
+        }
+        Some(Self(bytes))
     }
 }
 
@@ -31,49 +51,101 @@ pub trait CombatRng {
 
 /// Roll `dice` d6 in the current batch and count results `<= threshold`.
 pub fn roll_hits(rng: &mut dyn CombatRng, dice: u16, threshold: u16) -> u16 {
-    todo!()
+    let threshold = u8::try_from(threshold).unwrap_or(u8::MAX);
+    let mut hits = 0u16;
+    for _ in 0..dice {
+        if rng.roll_d6() <= threshold {
+            hits += 1;
+        }
+    }
+    hits
+}
+
+/// ChaCha20 stream for the batch currently in progress.
+///
+/// Rolling before any batch has started would draw dice that no published sub-seed can reproduce,
+/// silently breaking every later replay, so it panics instead.
+#[derive(Clone, Debug, Default)]
+struct BatchStream(Option<ChaCha20Rng>);
+
+impl BatchStream {
+    fn restart(&mut self, seed: RollSeed) {
+        self.0 = Some(ChaCha20Rng::from_seed(seed.0));
+    }
+
+    fn roll_d6(&mut self) -> u8 {
+        let stream = self.0.as_mut().expect("roll_d6 outside a roll batch; call begin_batch first");
+        loop {
+            let draw = stream.next_u32();
+            if draw < D6_LIMIT {
+                return (draw % 6) as u8 + 1;
+            }
+        }
+    }
 }
 
 /// Production RNG: HKDF-SHA256 batch derivation from a secret 32-byte master, ChaCha20 per batch.
 ///
-/// The master never leaves the server; leaking a batch seed reveals that batch's dice only.
+/// The master never leaves the server. Leaking a batch seed reveals that batch's dice and nothing
+/// else — batch seeds cannot be walked forwards or backwards without the master.
 #[derive(Clone, Debug)]
 pub struct SecureMasterRng {
     master: [u8; 32],
     next_batch: u64,
-    // stream: ChaCha20Rng seeded from the current batch seed
+    stream: BatchStream,
 }
 
 impl SecureMasterRng {
     pub fn from_master(master: [u8; 32]) -> Self {
-        todo!()
+        Self {
+            master,
+            next_batch: 0,
+            stream: BatchStream::default(),
+        }
     }
 }
 
 impl CombatRng for SecureMasterRng {
     fn begin_batch(&mut self) -> RollSeed {
-        todo!("HKDF-SHA256(master, info=axis-roll-batch-v1, counter) -> seed; reseed ChaCha20")
+        let mut info = [0u8; BATCH_INFO.len() + 8];
+        info[..BATCH_INFO.len()].copy_from_slice(BATCH_INFO);
+        info[BATCH_INFO.len()..].copy_from_slice(&self.next_batch.to_be_bytes());
+
+        let mut seed = [0u8; 32];
+        Hkdf::<Sha256>::new(None, &self.master).expand(&info, &mut seed).expect("32 bytes is within HKDF-SHA256 output limits");
+
+        self.next_batch += 1;
+        let seed = RollSeed(seed);
+        self.stream.restart(seed);
+        seed
     }
 
     fn roll_d6(&mut self) -> u8 {
-        todo!("unbiased 1..=6 by rejection sampling on batch stream bytes")
+        self.stream.roll_d6()
     }
 }
 
 /// Replays a game from its public roll log — no master seed required.
 ///
-/// Used to rebuild historical state (client scrub, server verification). Exhausting the log means
-/// the replay diverged from the recorded game; callers check [`Self::missing`].
+/// This is the audit / scrub path: identical dice to the live game, with no ability to roll anything
+/// new. Running past the end of the log means the replay diverged from the recorded game, which
+/// callers detect via [`Self::missing`].
 #[derive(Clone, Debug)]
 pub struct ReplayRng {
     batches: Vec<RollSeed>,
     next: usize,
     missing: usize,
+    stream: BatchStream,
 }
 
 impl ReplayRng {
     pub fn new(batches: Vec<RollSeed>) -> Self {
-        todo!()
+        Self {
+            batches,
+            next: 0,
+            missing: 0,
+            stream: BatchStream::default(),
+        }
     }
 
     /// Batch seeds consumed so far.
@@ -81,7 +153,7 @@ impl ReplayRng {
         self.next
     }
 
-    /// `begin_batch` calls that ran past the end of the log (nonzero means desync).
+    /// Batches requested past the end of the log. Nonzero means desync.
     pub fn missing(&self) -> usize {
         self.missing
     }
@@ -89,62 +161,101 @@ impl ReplayRng {
 
 impl CombatRng for ReplayRng {
     fn begin_batch(&mut self) -> RollSeed {
-        todo!("take next logged seed, or count a miss and return a zero seed")
+        let seed = match self.batches.get(self.next) {
+            Some(&seed) => {
+                self.next += 1;
+                seed
+            }
+            None => {
+                self.missing += 1;
+                RollSeed([0u8; 32])
+            }
+        };
+        self.stream.restart(seed);
+        seed
     }
 
     fn roll_d6(&mut self) -> u8 {
-        todo!()
+        self.stream.roll_d6()
     }
 }
 
-/// Test RNG that can be swapped between real (reproducible) dice and forced faces mid-game.
+/// Test RNG that can be swapped between reproducible dice and forced faces mid-game.
 ///
 /// ```ignore
 /// let mut rng = TestCombatRng::new();
 /// rng.all_ones();
-/// session.play_wire(resolve_combat(territory))?; // AAA hits with every die
+/// state.play_wire(catalogs, ruleset, &resolve_combat(sea), &mut rng)?;  // AAA hits with every die
 /// rng.all_sixes();
-/// session.play_wire(select_aaa_casualties(...))?; // bombing damage is maximal
+/// state.play_wire(catalogs, ruleset, &select_aaa_casualty(..), &mut rng)?; // max bombing damage
 /// ```
 #[derive(Clone, Debug)]
 pub struct TestCombatRng {
     inner: SecureMasterRng,
-    forced: Option<u8>,
+    forced: Vec<u8>,
+    next_forced: usize,
 }
 
 impl TestCombatRng {
-    /// Reproducible dice from a fixed master seed.
+    /// Reproducible pseudo-random dice from a fixed master seed.
     pub fn new() -> Self {
-        todo!()
+        Self::from_master([0xa5; 32])
     }
 
-    /// Every die comes up 1 until changed (all hits at any threshold).
+    pub fn from_master(master: [u8; 32]) -> Self {
+        Self {
+            inner: SecureMasterRng::from_master(master),
+            forced: Vec::new(),
+            next_forced: 0,
+        }
+    }
+
+    /// Every die comes up 1 until changed — a hit at any threshold.
     pub fn all_ones(&mut self) {
-        todo!()
+        self.constant(1);
     }
 
-    /// Every die comes up 6 until changed (misses at any threshold below 6; max bombing damage).
+    /// Every die comes up 6 until changed — a miss below threshold 6, and maximal bombing damage.
     pub fn all_sixes(&mut self) {
-        todo!()
+        self.constant(6);
     }
 
     pub fn constant(&mut self, face: u8) {
-        todo!()
+        self.faces([face]);
+    }
+
+    /// Hand out `faces` in order, cycling once exhausted — for "one of these two dice hits" cases
+    /// that a single forced face cannot express.
+    pub fn faces(&mut self, faces: impl IntoIterator<Item = u8>) {
+        self.forced = faces.into_iter().collect();
+        self.next_forced = 0;
     }
 
     /// Back to reproducible pseudo-random dice.
     pub fn real_dice(&mut self) {
-        todo!()
+        self.faces([]);
+    }
+}
+
+impl Default for TestCombatRng {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
 impl CombatRng for TestCombatRng {
     fn begin_batch(&mut self) -> RollSeed {
-        todo!("always delegate so the roll log has the same shape as production")
+        // Always delegate, so the roll log has production shape even when faces are forced.
+        self.inner.begin_batch()
     }
 
     fn roll_d6(&mut self) -> u8 {
-        todo!()
+        if self.forced.is_empty() {
+            return self.inner.roll_d6();
+        }
+        let face = self.forced[self.next_forced % self.forced.len()];
+        self.next_forced += 1;
+        face
     }
 }
 
@@ -166,7 +277,7 @@ impl CombatRng for RecordingRng<'_> {
     }
 }
 
-/// Owned RNG for a [`Session`](crate::domain::Session); `Session` stays `Clone`/`Debug`.
+/// Owned RNG for a [`Session`](crate::domain::Session), which stays `Clone`/`Debug`.
 #[derive(Clone, Debug)]
 pub enum CombatRngBox {
     Secure(SecureMasterRng),
@@ -176,10 +287,142 @@ pub enum CombatRngBox {
 
 impl CombatRng for CombatRngBox {
     fn begin_batch(&mut self) -> RollSeed {
-        todo!("delegate per variant")
+        match self {
+            Self::Secure(rng) => rng.begin_batch(),
+            Self::Test(rng) => rng.begin_batch(),
+            Self::Replay(rng) => rng.begin_batch(),
+        }
     }
 
     fn roll_d6(&mut self) -> u8 {
-        todo!("delegate per variant")
+        match self {
+            Self::Secure(rng) => rng.roll_d6(),
+            Self::Test(rng) => rng.roll_d6(),
+            Self::Replay(rng) => rng.roll_d6(),
+        }
+    }
+}
+
+impl From<SecureMasterRng> for CombatRngBox {
+    fn from(rng: SecureMasterRng) -> Self {
+        Self::Secure(rng)
+    }
+}
+
+impl From<TestCombatRng> for CombatRngBox {
+    fn from(rng: TestCombatRng) -> Self {
+        Self::Test(rng)
+    }
+}
+
+impl From<ReplayRng> for CombatRngBox {
+    fn from(rng: ReplayRng) -> Self {
+        Self::Replay(rng)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roll_seed_hex_round_trips() {
+        let seed = RollSeed([7u8; 32]);
+        let hex = seed.to_hex();
+        assert_eq!(hex.len(), 64);
+        assert_eq!(RollSeed::from_hex(&hex), Some(seed));
+        assert_eq!(RollSeed::from_hex("beef"), None);
+        assert_eq!(RollSeed::from_hex(&"z".repeat(64)), None);
+    }
+
+    #[test]
+    fn batches_are_distinct_and_reproducible_from_their_seed() {
+        let mut live = SecureMasterRng::from_master([1u8; 32]);
+        let first = live.begin_batch();
+        let first_dice: Vec<u8> = (0..8).map(|_| live.roll_d6()).collect();
+        let second = live.begin_batch();
+        let second_dice: Vec<u8> = (0..8).map(|_| live.roll_d6()).collect();
+        assert_ne!(first, second, "each batch must get a fresh sub-seed");
+
+        // A client holding only the published sub-seeds reproduces the same dice.
+        let mut replay = ReplayRng::new(vec![first, second]);
+        replay.begin_batch();
+        assert_eq!((0..8).map(|_| replay.roll_d6()).collect::<Vec<_>>(), first_dice);
+        replay.begin_batch();
+        assert_eq!((0..8).map(|_| replay.roll_d6()).collect::<Vec<_>>(), second_dice);
+        assert_eq!(replay.missing(), 0);
+        assert_eq!(replay.consumed(), 2);
+    }
+
+    #[test]
+    fn published_batch_does_not_reveal_the_next_one() {
+        let mut master = SecureMasterRng::from_master([2u8; 32]);
+        let published = master.begin_batch();
+        let next = master.begin_batch();
+
+        // Everything a client can see about the resolved batch, run forward as far as it likes.
+        let mut peek = ReplayRng::new(vec![published]);
+        peek.begin_batch();
+        let peeked: Vec<u8> = (0..64).map(|_| peek.roll_d6()).collect();
+
+        let mut actual = ReplayRng::new(vec![next]);
+        actual.begin_batch();
+        let actual_dice: Vec<u8> = (0..64).map(|_| actual.roll_d6()).collect();
+        assert_ne!(peeked, actual_dice);
+    }
+
+    #[test]
+    fn replay_past_the_end_of_the_log_is_reported() {
+        let mut replay = ReplayRng::new(vec![RollSeed([3u8; 32])]);
+        replay.begin_batch();
+        replay.begin_batch();
+        assert_eq!(replay.missing(), 1);
+    }
+
+    #[test]
+    fn recording_captures_every_batch_seed() {
+        let mut inner = SecureMasterRng::from_master([4u8; 32]);
+        let mut log = Vec::new();
+        let mut recording = RecordingRng {
+            inner: &mut inner,
+            log: &mut log,
+        };
+        let first = recording.begin_batch();
+        recording.roll_d6();
+        let second = recording.begin_batch();
+        assert_eq!(log, vec![first, second]);
+    }
+
+    #[test]
+    fn forced_faces_apply_until_changed() {
+        let mut rng = TestCombatRng::new();
+        rng.all_ones();
+        rng.begin_batch();
+        assert!((0..20).all(|_| rng.roll_d6() == 1));
+        assert_eq!(roll_hits(&mut rng, 5, 1), 5);
+
+        rng.all_sixes();
+        assert!((0..20).all(|_| rng.roll_d6() == 6));
+        assert_eq!(roll_hits(&mut rng, 5, 5), 0);
+
+        rng.faces([1, 6]);
+        assert_eq!((0..4).map(|_| rng.roll_d6()).collect::<Vec<_>>(), vec![1, 6, 1, 6]);
+        assert_eq!(roll_hits(&mut rng, 4, 1), 2, "half the dice hit at threshold 1");
+
+        rng.real_dice();
+        assert!((0..60).map(|_| rng.roll_d6()).any(|face| face != 6));
+    }
+
+    #[test]
+    fn dice_cover_every_face_within_range() {
+        let mut rng = SecureMasterRng::from_master([5u8; 32]);
+        rng.begin_batch();
+        let mut seen = [false; 6];
+        for _ in 0..600 {
+            let face = rng.roll_d6();
+            assert!((1..=6).contains(&face));
+            seen[face as usize - 1] = true;
+        }
+        assert!(seen.iter().all(|&hit| hit));
     }
 }

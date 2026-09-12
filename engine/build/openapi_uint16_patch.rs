@@ -105,7 +105,6 @@ pub type StructureId = i64;
     pub fuel: i64,
     pub round: i64,
     pub history_len: i64,
-    pub rng_seed: i64,
 pub ipc: Vec<i64>,
     pub starting_ipc: i64,
     pub ipc_value: i64,
@@ -140,7 +139,6 @@ pub ipc: Vec<i64>,
         assert!(out.contains("pub min: u16,"));
         assert!(out.contains("pub max: u16,"));
         assert!(out.contains("pub history_len: i64,"));
-        assert!(out.contains("pub rng_seed: i64,"));
         assert!(out.contains("pub ipc: Vec<u16>,"));
         assert!(out.contains("BTreeMap<String, u16>"));
         assert!(already_native_uint16(&out));

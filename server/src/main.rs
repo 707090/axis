@@ -486,7 +486,7 @@ mod tests {
     fn entry_with_keys(loaded: &'static LoadedRuleset, request: &CreateGameRequest) -> GameEntry<'static> {
         let (seat_keys, seat_keys_wire) = parse_seat_keys(loaded, request).unwrap();
         GameEntry {
-            session: Session::new(&loaded.catalogs, &loaded.ruleset),
+            session: Session::secure(&loaded.catalogs, &loaded.ruleset, [7u8; 32]),
             seat_keys,
             seat_keys_wire,
             updates: new_game_updates(),
@@ -574,7 +574,7 @@ mod tests {
             panic!("create_game failed");
         };
         let game_id = created.id.clone();
-        assert_eq!(created.history_len, 0);
+        assert!(created.history.is_empty());
 
         let (mut ws_a, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/games/{game_id}/ws")).await.expect("websocket connect A");
         let (mut ws_b, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/games/{game_id}/ws")).await.expect("websocket connect B");
@@ -586,7 +586,7 @@ mod tests {
             };
             let hello_json: serde_json::Value = serde_json::from_str(&hello).unwrap();
             assert_eq!(hello_json["id"], game_id);
-            assert_eq!(hello_json["history_len"], 0);
+            assert_eq!(hello_json["history"].as_array().unwrap().len(), 0);
         }
 
         let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
@@ -600,7 +600,7 @@ mod tests {
         let PlayActionResponse::Ok(played) = app_state.play_action(game_id.clone(), play).await else {
             panic!("play_action failed");
         };
-        assert_eq!(played.history_len, 1);
+        assert_eq!(played.history.len(), 1);
 
         for (label, ws) in [("A", &mut ws_a), ("B", &mut ws_b)] {
             let pushed = match ws.next().await {
@@ -609,7 +609,7 @@ mod tests {
             };
             let pushed_json: serde_json::Value = serde_json::from_str(&pushed).unwrap();
             assert_eq!(pushed_json["id"], game_id);
-            assert_eq!(pushed_json["history_len"], 1);
+            assert_eq!(pushed_json["history"].as_array().unwrap().len(), 1);
         }
     }
 }

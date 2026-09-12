@@ -436,6 +436,7 @@ mod tests {
     use crate::domain::api::convert::{wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::loaded::LoadedRuleset;
+    use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
     use crate::test_support::{empty_combat_move, transport};
 
@@ -580,11 +581,12 @@ mod tests {
 
     #[test]
     fn wrong_phase_action_is_rejected() {
+        let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
-        let err = state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap_err();
+        let err = state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {

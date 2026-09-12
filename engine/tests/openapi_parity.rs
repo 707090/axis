@@ -71,7 +71,7 @@ fn invalid_mobilization_territory_key_is_rejected() {
 fn game_state_with_null_control_converts_to_openapi() {
     let loaded = LoadedRuleset::example_tiny();
     let catalogs = &loaded.catalogs;
-    let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 42);
+    let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
     state.control = BTreeMap::new();
     state.control.insert(
         TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0))),
@@ -89,7 +89,6 @@ fn game_state_with_null_control_converts_to_openapi() {
 
     let openapi = game_state_to_openapi(catalogs, &state).unwrap();
     assert_eq!(openapi.current_power, 0);
-    assert_eq!(openapi.rng_seed, 42u64);
     assert_eq!(openapi.control.additional_properties.get("0"), Some(&0));
     assert!(!openapi.control.additional_properties.contains_key("1"));
     assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
@@ -164,7 +163,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
 fn game_state_wire_round_trips() {
     let loaded = LoadedRuleset::example_tiny();
     let catalogs = &loaded.catalogs;
-    let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 99);
+    let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
     state.pending_purchases = Purchases {
         units: UnitStacks::from_wire(&catalogs, &unit_stacks_single(wire_stack_new(0u16, 0u16, 1))).unwrap(),

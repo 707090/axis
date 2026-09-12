@@ -19,6 +19,7 @@ use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::stack::{PlacedUnitStacks, UnitStack, UnitStacks};
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::{PlacedStructures, StructurePlacement};
+use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{
     air_assault_linear_loaded, air_fuel_empty_enemy_b_loaded, air_fuel_in_carrier_cargo, air_fuel_loaded, air_fuel_on_map, air_fuel_red_vs_blue_loaded,
@@ -31,10 +32,11 @@ use axis_engine::test_support::{
 
 #[test]
 fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
+    let mut rng = TestCombatRng::new();
     let loaded = air_fuel_red_vs_blue_loaded();
     let catalogs = &loaded.catalogs;
     let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded_with_seed(catalogs, ruleset, 0);
+    let mut state = GameState::from_loaded(catalogs, ruleset);
     state.phase = TurnPhase::CombatMove;
     const FIGHTER: u16 = 0;
     const BLUE_INFANTRY: u16 = 1;
@@ -44,16 +46,18 @@ fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
             catalogs,
             ruleset,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
+            &mut rng,
         )
         .unwrap();
     assert_eq!(red_fighter_fuel(&state, HOME_B), Some(3));
-    resolve_regular_battle_to_noncombat(&mut state, catalogs, ruleset, TerritoryId::new(HOME_B), FIGHTER, BLUE_INFANTRY);
+    resolve_regular_battle_to_noncombat(&mut state, catalogs, ruleset, TerritoryId::new(HOME_B), FIGHTER, BLUE_INFANTRY, &mut rng);
 
     let err = state
         .play_wire(
             catalogs,
             ruleset,
             &noncombat_move(vec![wire_move_new([HOME_B, HOME_A, HOME_B], wire_stack_aircraft(RED, FIGHTER, 1, 1))]),
+            &mut rng,
         )
         .unwrap_err();
     assert_eq!(
@@ -70,6 +74,7 @@ fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
             catalogs,
             ruleset,
             &noncombat_move(vec![wire_move_new([HOME_B, HOME_A], wire_stack_aircraft(RED, FIGHTER, 1, 3))]),
+            &mut rng,
         )
         .unwrap();
     assert_eq!(red_fighter_fuel(&state, HOME_A), Some(2));
@@ -77,6 +82,7 @@ fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
 
 #[test]
 fn noncombat_allows_unmoved_half_after_partial_combat_move() {
+    let mut rng = TestCombatRng::new();
     let loaded = LoadedRuleset::from_parts(
         "partial-combat-then-noncombat",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
@@ -102,6 +108,7 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
             catalogs,
             ruleset,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2))]),
+            &mut rng,
         )
         .unwrap();
 
@@ -110,6 +117,7 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
             catalogs,
             ruleset,
             &noncombat_move(vec![wire_move_new([HOME_A, HOME_C], wire_stack_new(RED, INFANTRY, 1))]),
+            &mut rng,
         )
         .unwrap();
 
@@ -126,6 +134,7 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
 
 #[test]
 fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
+    let mut rng = TestCombatRng::new();
     let loaded = two_land_loaded();
     let catalogs = &loaded.catalogs;
     let ruleset = &loaded.ruleset;
@@ -149,6 +158,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
             catalogs,
             ruleset,
             &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
+            &mut rng,
         )
         .unwrap();
     assert_eq!(state.phase, TurnPhase::Mobilization);
@@ -162,6 +172,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
             catalogs,
             ruleset,
             &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
+            &mut rng,
         )
         .unwrap_err();
     assert_eq!(
@@ -178,7 +189,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
         UnitStacks::from_vec(vec![UnitStack::new(red, infantry, 1), UnitStack::new(red, infantry, 2).with_moved(true)]),
     );
     state.phase = TurnPhase::Mobilization;
-    state.play_wire(catalogs, ruleset, &empty_mobilization()).unwrap();
+    state.play_wire(catalogs, ruleset, &empty_mobilization(), &mut rng).unwrap();
 
     let stacks = state.board.stacks_in(home_a);
     assert_eq!(stacks.len(), 1);
@@ -188,6 +199,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
 
 #[test]
 fn allows_contested_sea_escape() {
+    let mut rng = TestCombatRng::new();
     const SUBMARINE_UNIT: u16 = 0;
     const DESTROYER_UNIT: u16 = 1;
     let loaded = LoadedRuleset::from_parts(
@@ -221,6 +233,7 @@ fn allows_contested_sea_escape() {
             catalogs,
             ruleset,
             &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, SUBMARINE_UNIT, 1))]),
+            &mut rng,
         )
         .unwrap();
 
@@ -231,6 +244,7 @@ fn allows_contested_sea_escape() {
 
 #[test]
 fn allows_destroyer_contested_sea_escape() {
+    let mut rng = TestCombatRng::new();
     const DESTROYER_UNIT: u16 = 0;
     let loaded = LoadedRuleset::from_parts(
         "destroyer-sea-escape",
@@ -254,6 +268,7 @@ fn allows_destroyer_contested_sea_escape() {
             catalogs,
             ruleset,
             &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER_UNIT, 1))]),
+            &mut rng,
         )
         .unwrap();
 
@@ -264,6 +279,7 @@ fn allows_destroyer_contested_sea_escape() {
 
 #[test]
 fn allows_contested_sea_escape_from_destroyer() {
+    let mut rng = TestCombatRng::new();
     const TRANSPORT_UNIT: u16 = 0;
     const DESTROYER_UNIT: u16 = 1;
     let loaded = LoadedRuleset::from_parts(
@@ -297,6 +313,7 @@ fn allows_contested_sea_escape_from_destroyer() {
             catalogs,
             ruleset,
             &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, TRANSPORT_UNIT, 1))]),
+            &mut rng,
         )
         .unwrap();
 

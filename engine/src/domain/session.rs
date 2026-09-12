@@ -4,7 +4,7 @@ use super::state::GameState;
 use crate::action::{NextPhaseError, PhaseAction};
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen;
-use crate::random::{CombatRngBox, RecordingRng, RollSeed, SecureMasterRng};
+use crate::random::{CombatRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterRng};
 
 /// Live match bound to borrowed catalogs and ruleset: board state plus an append-only action log.
 ///
@@ -37,9 +37,14 @@ pub struct Session<'a> {
 pub enum ReplayError {
     Phase(NextPhaseError),
     /// Replay wanted more roll batches than the log holds.
-    RollLogExhausted { missing: usize },
+    RollLogExhausted {
+        missing: usize,
+    },
     /// Replay finished without consuming the whole log.
-    RollLogUnconsumed { consumed: usize, logged: usize },
+    RollLogUnconsumed {
+        consumed: usize,
+        logged: usize,
+    },
 }
 
 impl<'a> Session<'a> {
@@ -63,7 +68,12 @@ impl<'a> Session<'a> {
     /// Apply a resolved phase action, recording any minted batch seeds. Does not append to history.
     pub fn play(&mut self, action: PhaseAction<'a>) -> Result<(), NextPhaseError> {
         let Self {
-            catalogs, ruleset, state, roll_log, rng, ..
+            catalogs,
+            ruleset,
+            state,
+            roll_log,
+            rng,
+            ..
         } = self;
         let mut recording = RecordingRng { inner: rng, log: roll_log };
         state.next_phase(catalogs, ruleset, action, &mut recording)
@@ -87,7 +97,27 @@ impl<'a> Session<'a> {
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
         roll_log: Vec<RollSeed>,
     ) -> Result<Self, ReplayError> {
-        todo!("play each action under ReplayRng(roll_log), then reject leftover/missing batches")
+        let logged = roll_log.len();
+        let mut session = Self::new(catalogs, ruleset, ReplayRng::new(roll_log).into());
+        for entry in history {
+            session.play_wire(entry).map_err(ReplayError::Phase)?;
+        }
+
+        // `play` records whatever the ReplayRng hands back, so a faithful replay rebuilds the log it
+        // was given; a shortfall or overrun means the replay diverged from the live game.
+        let CombatRngBox::Replay(rng) = &session.rng else {
+            unreachable!("replay_from_log installs a ReplayRng");
+        };
+        if rng.missing() > 0 {
+            return Err(ReplayError::RollLogExhausted { missing: rng.missing() });
+        }
+        if rng.consumed() != logged {
+            return Err(ReplayError::RollLogUnconsumed {
+                consumed: rng.consumed(),
+                logged,
+            });
+        }
+        Ok(session)
     }
 }
 
@@ -98,6 +128,7 @@ mod tests {
     use crate::action::TurnPhase;
     use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
     use crate::domain::loaded::LoadedRuleset;
+    use crate::random::TestCombatRng;
     use crate::test_support::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack};
 
     const RED: u16 = 0;
@@ -117,7 +148,7 @@ mod tests {
     #[test]
     fn play_appends_on_success() {
         let loaded = LoadedRuleset::example_tiny();
-        let mut session = Session::new(&loaded.catalogs, &loaded.ruleset);
+        let mut session = Session::new(&loaded.catalogs, &loaded.ruleset, TestCombatRng::new().into());
         assert!(session.history.is_empty());
 
         for action in red_full_turn() {
@@ -132,7 +163,7 @@ mod tests {
     #[test]
     fn failed_play_does_not_append() {
         let loaded = LoadedRuleset::example_tiny();
-        let mut session = Session::new(&loaded.catalogs, &loaded.ruleset);
+        let mut session = Session::new(&loaded.catalogs, &loaded.ruleset, TestCombatRng::new().into());
         let err = session.play_wire(empty_combat_move()).unwrap_err();
         assert_eq!(
             err,
@@ -146,16 +177,40 @@ mod tests {
         assert_eq!(session.state.ipc_of(PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(RED)))), 20);
     }
 
-    #[test]
-    fn replay_matches_live_state() {
-        let loaded = LoadedRuleset::example_tiny();
-        let mut live = Session::new(&loaded.catalogs, &loaded.ruleset);
+    fn live_red_turn(loaded: &LoadedRuleset) -> Session<'_> {
+        // A secret master seed, as a real game would have.
+        let mut live = Session::secure(&loaded.catalogs, &loaded.ruleset, [9u8; 32]);
         for action in red_full_turn() {
             live.play_wire(action).unwrap();
         }
+        live
+    }
 
-        let rebuilt = Session::replay(&loaded.catalogs, &loaded.ruleset, live.history.clone()).unwrap();
+    #[test]
+    fn replay_from_public_record_matches_live_state() {
+        let loaded = LoadedRuleset::example_tiny();
+        let live = live_red_turn(&loaded);
+
+        let rebuilt = Session::replay_from_log(&loaded.catalogs, &loaded.ruleset, live.history.clone(), live.roll_log.clone()).unwrap();
         assert_eq!(rebuilt.state, live.state);
         assert_eq!(rebuilt.history.len(), live.history.len());
+        assert_eq!(rebuilt.roll_log, live.roll_log);
+    }
+
+    #[test]
+    fn replay_rejects_a_roll_log_that_does_not_match_the_history() {
+        let loaded = LoadedRuleset::example_tiny();
+        let live = live_red_turn(&loaded);
+
+        let mut padded = live.roll_log.clone();
+        padded.push(RollSeed([0xcd; 32]));
+        let err = Session::replay_from_log(&loaded.catalogs, &loaded.ruleset, live.history.clone(), padded).unwrap_err();
+        assert_eq!(
+            err,
+            ReplayError::RollLogUnconsumed {
+                consumed: live.roll_log.len(),
+                logged: live.roll_log.len() + 1,
+            }
+        );
     }
 }

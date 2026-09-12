@@ -1009,7 +1009,7 @@ mod tests {
     fn game_state_converts_control_and_stacks_explicitly() {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 42);
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
         state.control = BTreeMap::new();
         state.control.insert(
             TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0))),
@@ -1026,7 +1026,6 @@ mod tests {
         assert!(!openapi.control.additional_properties.contains_key("1"));
         assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
         assert_eq!(openapi.current_power, 0);
-        assert_eq!(openapi.rng_seed, 42u64);
         assert_eq!(openapi.phase, openapi_gen::TurnPhase::CombatMove);
         assert!(openapi.active_battle.is_none());
         assert!(!openapi.board.default.additional_properties.is_empty());
@@ -1036,7 +1035,7 @@ mod tests {
     fn pending_purchases_encode() {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded_with_seed(catalogs, &loaded.ruleset, 1);
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
         state.pending_purchases = Purchases {
             units: UnitStacks::from_wire(&catalogs, &unit_stacks_single(wire_stack_new(0u16, 0u16, 2))).unwrap(),
             ..Purchases::new()

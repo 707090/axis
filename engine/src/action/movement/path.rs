@@ -228,6 +228,7 @@ mod tests {
     use crate::domain::catalog::{CatalogResolved, PowerDef, TerritoryDef, TerritoryId};
     use crate::domain::loaded::LoadedRuleset;
     use crate::domain::state::GameState;
+    use crate::random::TestCombatRng;
     use crate::test_support::ids::{ALLIES, AXIS, BLUE, FIGHTER, INFANTRY, RED};
     use crate::test_support::{combat_move, empty_combat_move, noncombat_move};
 
@@ -255,6 +256,7 @@ mod tests {
 
     #[test]
     fn rejects_air_over_impassable_intermediate() {
+        let mut rng = TestCombatRng::new();
         let loaded = three_land_with_neutral_middle();
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
@@ -266,6 +268,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::MovementError(MovementError::ImpassableTerritory(TerritoryId::new(1))));
@@ -273,12 +276,13 @@ mod tests {
 
     #[test]
     fn rejects_land_through_impassable_intermediate() {
+        let mut rng = TestCombatRng::new();
         let loaded = three_land_with_neutral_middle();
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
@@ -286,6 +290,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::MovementError(MovementError::ImpassableTerritory(TerritoryId::new(1))));
@@ -293,12 +298,13 @@ mod tests {
 
     #[test]
     fn rejects_land_noncombat_into_impassable() {
+        let mut rng = TestCombatRng::new();
         let loaded = three_land_with_neutral_middle();
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
@@ -306,6 +312,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, INFANTRY, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::MovementError(MovementError::ImpassableTerritory(TerritoryId::new(1))));
@@ -313,12 +320,13 @@ mod tests {
 
     #[test]
     fn allows_path_around_impassable() {
+        let mut rng = TestCombatRng::new();
         let loaded = three_land_with_neutral_middle();
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
@@ -326,6 +334,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
+                &mut rng,
             )
             .unwrap();
 
@@ -334,6 +343,7 @@ mod tests {
 
     #[test]
     fn rejects_combat_air_over_impassable_intermediate() {
+        let mut rng = TestCombatRng::new();
         const AIR_FIGHTER: u16 = 0;
         let loaded = LoadedRuleset::from_parts(
             "impassable-air-combat",
@@ -360,6 +370,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::MovementError(MovementError::ImpassableTerritory(TerritoryId::new(1))));
@@ -396,6 +407,7 @@ mod tests {
 
     #[test]
     fn allows_tank_blitz_through_empty_enemy_intermediate() {
+        let mut rng = TestCombatRng::new();
         const TANK: u16 = 0;
         let loaded = three_land_enemy_middle();
         let catalogs = &loaded.catalogs;
@@ -408,6 +420,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
+                &mut rng,
             )
             .unwrap();
 
@@ -416,13 +429,14 @@ mod tests {
 
     #[test]
     fn rejects_tank_blitz_during_noncombat_move() {
+        let mut rng = TestCombatRng::new();
         const TANK: u16 = 0;
         let loaded = three_land_enemy_middle();
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
@@ -430,6 +444,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
@@ -437,13 +452,14 @@ mod tests {
 
     #[test]
     fn rejects_infantry_through_empty_enemy_intermediate() {
+        let mut rng = TestCombatRng::new();
         const INFANTRY: u16 = 1;
         let loaded = three_land_enemy_middle();
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
@@ -451,6 +467,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
@@ -458,6 +475,7 @@ mod tests {
 
     #[test]
     fn rejects_tank_blitz_through_enemy_with_units() {
+        let mut rng = TestCombatRng::new();
         const TANK: u16 = 0;
         const INFANTRY: u16 = 1;
         let loaded = LoadedRuleset::from_parts(
@@ -495,6 +513,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
@@ -502,6 +521,7 @@ mod tests {
 
     #[test]
     fn allows_tank_blitz_through_two_empty_enemy_intermediates() {
+        let mut rng = TestCombatRng::new();
         const TANK: u16 = 0;
         let loaded = LoadedRuleset::from_parts(
             "double-blitz",
@@ -536,6 +556,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16, 3u16], wire_stack_new(RED, TANK, 1))]),
+                &mut rng,
             )
             .unwrap();
 
@@ -558,12 +579,13 @@ mod tests {
 
     #[test]
     fn allows_sea_through_friendly_canal() {
+        let mut rng = TestCombatRng::new();
         let loaded = two_sea_canal(Some(RED));
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
@@ -571,6 +593,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
+                &mut rng,
             )
             .unwrap();
 
@@ -579,12 +602,13 @@ mod tests {
 
     #[test]
     fn rejects_sea_through_enemy_canal() {
+        let mut rng = TestCombatRng::new();
         let loaded = two_sea_canal(Some(BLUE));
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
@@ -592,6 +616,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert_eq!(
@@ -607,12 +632,13 @@ mod tests {
 
     #[test]
     fn rejects_sea_through_unowned_canal() {
+        let mut rng = TestCombatRng::new();
         let loaded = two_sea_canal(None);
         let catalogs = &loaded.catalogs;
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
@@ -620,6 +646,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert!(matches!(err, NextPhaseError::MovementError(MovementError::CanalClosed { .. })));
@@ -627,6 +654,7 @@ mod tests {
 
     #[test]
     fn rejects_sea_when_one_of_two_controllers_is_hostile() {
+        let mut rng = TestCombatRng::new();
         let loaded = crate::test_support::RulesetBuilder::new("suez")
             .alliances_axis_allies()
             .powers_red_blue()
@@ -643,7 +671,7 @@ mod tests {
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
@@ -651,6 +679,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert!(matches!(err, NextPhaseError::MovementError(MovementError::CanalClosed { blocker, .. }) if blocker == TerritoryId::new(3)));
@@ -658,6 +687,7 @@ mod tests {
 
     #[test]
     fn allows_air_over_closed_canal() {
+        let mut rng = TestCombatRng::new();
         let loaded = crate::test_support::RulesetBuilder::new("air-canal")
             .alliances_axis_allies()
             .powers_red_blue()
@@ -674,7 +704,7 @@ mod tests {
         let ruleset = &loaded.ruleset;
         let mut state = GameState::from_loaded(catalogs, ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
@@ -682,6 +712,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([3u16, 0u16, 1u16, 3u16], wire_stack_aircraft(RED, 0u16, 1, 4))]),
+                &mut rng,
             )
             .unwrap();
 
@@ -690,6 +721,7 @@ mod tests {
 
     #[test]
     fn sea_canal_uses_turn_start_control_not_current() {
+        let mut rng = TestCombatRng::new();
         use crate::domain::catalog::PowerId;
 
         let loaded = two_sea_canal(Some(BLUE));
@@ -701,7 +733,7 @@ mod tests {
         state.control.insert(bank, red);
 
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, ruleset, &empty_combat_move()).unwrap();
+        state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
@@ -709,6 +741,7 @@ mod tests {
                 catalogs,
                 ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
+                &mut rng,
             )
             .unwrap_err();
         assert!(matches!(err, NextPhaseError::MovementError(MovementError::CanalClosed { .. })));
