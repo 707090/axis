@@ -1,12 +1,19 @@
-import { useCallback, useEffect, useState } from 'react'
-import { ApiError, getGame, playAction } from '../api/games'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  ApiError,
+  gameWebSocketUrl,
+  getGame,
+  parseGameWsMessage,
+  playAction,
+} from '../api/games'
 import type { GameResponse, PhaseAction, PowerId } from '../api/types'
 import { powerName } from '../board/catalog'
 import { isSeatKeyValid, signPhaseAction } from '../auth/seatKeys'
 import { PlayerGameView } from './PlayerGameView'
 import './SeatApp.css'
 
-const POLL_MS = 3000
+const WS_RECONNECT_MIN_MS = 500
+const WS_RECONNECT_MAX_MS = 8000
 
 export type SeatAppProps = {
   gameId: string
@@ -20,12 +27,23 @@ export function SeatApp({ gameId, power, privateKey }: SeatAppProps) {
   const [game, setGame] = useState<GameResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const gameRef = useRef<GameResponse | null>(null)
 
   const keyValid = isSeatKeyValid(privateKey)
 
+  const applyGame = useCallback((next: GameResponse) => {
+    const current = gameRef.current
+    if (current && next.history_len <= current.history_len) {
+      return
+    }
+    gameRef.current = next
+    setGame(next)
+  }, [])
+
   const refresh = useCallback(async () => {
-    setGame(await getGame(gameId))
-  }, [gameId])
+    const next = await getGame(gameId)
+    applyGame(next)
+  }, [applyGame, gameId])
 
   useEffect(() => {
     if (!keyValid) return
@@ -39,15 +57,68 @@ export function SeatApp({ gameId, power, privateKey }: SeatAppProps) {
     })
   }, [refresh, keyValid])
 
-  // Poll so a player sees opponents' moves without reloading.
+  // Live board sync: full GameResponse snapshots after opponent commits.
   useEffect(() => {
     if (!keyValid) return
-    const timer = window.setInterval(() => {
-      if (busy) return
-      void refresh().catch(() => {})
-    }, POLL_MS)
-    return () => window.clearInterval(timer)
-  }, [refresh, busy, keyValid])
+
+    let cancelled = false
+    let socket: WebSocket | null = null
+    let reconnectTimer: number | undefined
+    let backoffMs = WS_RECONNECT_MIN_MS
+
+    const clearReconnect = () => {
+      if (reconnectTimer !== undefined) {
+        window.clearTimeout(reconnectTimer)
+        reconnectTimer = undefined
+      }
+    }
+
+    const scheduleReconnect = () => {
+      clearReconnect()
+      reconnectTimer = window.setTimeout(() => {
+        void connect()
+      }, backoffMs)
+      backoffMs = Math.min(backoffMs * 2, WS_RECONNECT_MAX_MS)
+    }
+
+    const connect = async () => {
+      if (cancelled) return
+      // Heal gaps from broadcasts missed while disconnected.
+      await refresh().catch(() => {})
+      if (cancelled) return
+
+      const ws = new WebSocket(gameWebSocketUrl(gameId))
+      socket = ws
+
+      ws.onopen = () => {
+        backoffMs = WS_RECONNECT_MIN_MS
+      }
+
+      ws.onmessage = (event) => {
+        if (typeof event.data !== 'string') return
+        const next = parseGameWsMessage(event.data)
+        if (next) applyGame(next)
+      }
+
+      ws.onclose = () => {
+        if (socket === ws) socket = null
+        if (!cancelled) scheduleReconnect()
+      }
+
+      ws.onerror = () => {
+        ws.close()
+      }
+    }
+
+    void connect()
+
+    return () => {
+      cancelled = true
+      clearReconnect()
+      socket?.close()
+      socket = null
+    }
+  }, [applyGame, gameId, keyValid, refresh])
 
   async function onAction(action: PhaseAction) {
     if (!game) return
@@ -55,13 +126,12 @@ export function SeatApp({ gameId, power, privateKey }: SeatAppProps) {
     setError(null)
     try {
       const signature = await signPhaseAction(gameId, game.history_len, action, privateKey)
-      setGame(
-        await playAction(gameId, {
-          action,
-          history_len: game.history_len,
-          signature,
-        }),
-      )
+      const next = await playAction(gameId, {
+        action,
+        history_len: game.history_len,
+        signature,
+      })
+      applyGame(next)
     } catch (err) {
       setError(
         err instanceof ApiError || err instanceof Error ? err.message : String(err),

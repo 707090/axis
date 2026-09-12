@@ -40,7 +40,7 @@ npm run dev
 
 Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games` are proxied to `http://127.0.0.1:3000`.
 
-`POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. The hotseat client generates keys on create and stores them in `localStorage`.
+`POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. Seat clients subscribe to live board snapshots on `GET /games/{id}/ws` (full `GameResponse` JSON after commits). The hotseat client generates keys on create and stores them in `localStorage`.
 
 Optional: set `VITE_API_BASE_URL` (e.g. `http://127.0.0.1:3000`) to call the API without the proxy.
 
