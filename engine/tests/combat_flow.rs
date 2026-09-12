@@ -80,7 +80,7 @@ fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
 #[test]
 fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
     let mut rng = TestCombatRng::new();
-    rng.all_ones();
+    rng.constant(1);
     const AAA: u16 = 0;
     const FIGHTER: u16 = 1;
     const INFANTRY: u16 = 2;

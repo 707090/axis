@@ -176,7 +176,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
     // Dice alternate 1, 6: bombard's single die hits (threshold 6), then exactly one of AAA's two
     // dice hits (threshold 1) — see `bombard_then_aaa_still_fires`. Round 1 keeps cycling, which is
     // fine because this test only cares that the staged casualty survives until then.
-    rng.faces([1, 6]);
+    rng.force_rolls_cycling([1, 6]);
     let mut state = GameState::from_loaded(catalogs, ruleset);
     place(&mut state, BoardLayer::Default, channel, red, unit(&loaded, BATTLESHIP), 1);
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&loaded, INFANTRY), 1);
@@ -277,7 +277,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
 #[test]
 fn bombard_then_aaa_still_fires() {
     let mut rng = TestCombatRng::new();
-    rng.all_ones();
+    rng.constant(1);
     let loaded = bombard_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = &loaded.ruleset;

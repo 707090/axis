@@ -99,9 +99,9 @@ mod tests {
         let mut rng = TestCombatRng::new();
         rng.begin_batch();
 
-        rng.all_ones();
+        rng.constant(1);
         assert_eq!(roll_facility_aaa(&stacks, &mut rng, attacker), 5);
-        rng.all_sixes();
+        rng.constant(6);
         assert_eq!(roll_facility_aaa(&stacks, &mut rng, attacker), 0);
     }
 
@@ -113,9 +113,9 @@ mod tests {
         let mut rng = TestCombatRng::new();
         rng.begin_batch();
 
-        rng.all_sixes();
+        rng.constant(6);
         assert_eq!(roll_bombing_damage(&stacks, &mut rng, attacker), 18);
-        rng.all_ones();
+        rng.constant(1);
         assert_eq!(roll_bombing_damage(&stacks, &mut rng, attacker), 3);
     }
 }

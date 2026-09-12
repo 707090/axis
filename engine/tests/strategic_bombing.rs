@@ -148,7 +148,7 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
 #[test]
 fn sbr_uses_facility_aa_not_ground_aaa() {
     let mut rng = TestCombatRng::new();
-    rng.all_ones();
+    rng.constant(1);
     const SBR_BOMBER: u16 = 0;
     const SBR_AAA: u16 = 1;
 

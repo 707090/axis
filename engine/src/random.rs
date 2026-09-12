@@ -180,13 +180,13 @@ impl CombatRng for ReplayRng {
     }
 }
 
-/// Test RNG that can be swapped between reproducible dice and forced faces mid-game.
+/// Test RNG that can be swapped between reproducible dice and forced rolls mid-game.
 ///
 /// ```ignore
 /// let mut rng = TestCombatRng::new();
-/// rng.all_ones();
+/// rng.constant(1);
 /// state.play_wire(catalogs, ruleset, &resolve_combat(sea), &mut rng)?;  // AAA hits with every die
-/// rng.all_sixes();
+/// rng.constant(6);
 /// state.play_wire(catalogs, ruleset, &select_aaa_casualty(..), &mut rng)?; // max bombing damage
 /// ```
 #[derive(Clone, Debug)]
@@ -210,30 +210,21 @@ impl TestCombatRng {
         }
     }
 
-    /// Every die comes up 1 until changed — a hit at any threshold.
-    pub fn all_ones(&mut self) {
-        self.constant(1);
-    }
-
-    /// Every die comes up 6 until changed — a miss below threshold 6, and maximal bombing damage.
-    pub fn all_sixes(&mut self) {
-        self.constant(6);
-    }
-
+    /// Every subsequent die shows `face` until the forcing is changed.
     pub fn constant(&mut self, face: u8) {
-        self.faces([face]);
+        self.force_rolls_cycling([face]);
     }
 
-    /// Hand out `faces` in order, cycling once exhausted — for "one of these two dice hits" cases
-    /// that a single forced face cannot express.
-    pub fn faces(&mut self, faces: impl IntoIterator<Item = u8>) {
-        self.forced = faces.into_iter().collect();
+    /// Hand out these roll results in order, cycling once exhausted — for cases a single forced
+    /// face cannot express (e.g. exactly one of two AAA dice hits).
+    pub fn force_rolls_cycling(&mut self, rolls: impl IntoIterator<Item = u8>) {
+        self.forced = rolls.into_iter().collect();
         self.next_forced = 0;
     }
 
     /// Back to reproducible pseudo-random dice.
     pub fn real_dice(&mut self) {
-        self.faces([]);
+        self.force_rolls_cycling([]);
     }
 }
 
@@ -245,7 +236,7 @@ impl Default for TestCombatRng {
 
 impl CombatRng for TestCombatRng {
     fn begin_batch(&mut self) -> RollSeed {
-        // Always delegate, so the roll log has production shape even when faces are forced.
+        // Always delegate, so the roll log has production shape even when rolls are forced.
         self.inner.begin_batch()
     }
 
@@ -394,18 +385,18 @@ mod tests {
     }
 
     #[test]
-    fn forced_faces_apply_until_changed() {
+    fn forced_rolls_apply_until_changed() {
         let mut rng = TestCombatRng::new();
-        rng.all_ones();
+        rng.constant(1);
         rng.begin_batch();
         assert!((0..20).all(|_| rng.roll_d6() == 1));
         assert_eq!(roll_hits(&mut rng, 5, 1), 5);
 
-        rng.all_sixes();
+        rng.constant(6);
         assert!((0..20).all(|_| rng.roll_d6() == 6));
         assert_eq!(roll_hits(&mut rng, 5, 5), 0);
 
-        rng.faces([1, 6]);
+        rng.force_rolls_cycling([1, 6]);
         assert_eq!((0..4).map(|_| rng.roll_d6()).collect::<Vec<_>>(), vec![1, 6, 1, 6]);
         assert_eq!(roll_hits(&mut rng, 4, 1), 2, "half the dice hit at threshold 1");
 
