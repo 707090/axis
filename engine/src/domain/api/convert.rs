@@ -17,6 +17,7 @@ use crate::domain::stack::{LayeredUnitStacks, MAX_UNIT_MOVE_PATH_LEN, MoveAction
 use crate::domain::state::GameState;
 use crate::domain::structure::{PlacedStructures, StructurePlacement};
 use crate::domain::turn_history::TurnHistory;
+use crate::random::RollSeed;
 
 mod error;
 
@@ -122,6 +123,7 @@ fn active_battle_to_openapi(catalogs: &Catalogs, battle: &ActiveBattle<'_>) -> o
         round: battle.round,
         attacker_hits: combat_hits_to_openapi(&battle.attacker_hits),
         defender_hits: combat_hits_to_openapi(&battle.defender_hits),
+        roll_seed: battle.roll_seed.as_ref().map(RollSeed::to_hex),
         defender_actor: battle.defender_actor.id.get(),
         staged_casualties: layered_unit_stacks_to_openapi(catalogs, &battle.staged_casualties),
         amphibious_target: battle.amphibious_target.map(|territory| territory.id.get()),
@@ -227,7 +229,6 @@ pub fn game_state_to_openapi(catalogs: &Catalogs, state: &GameState<'_>) -> Resu
         current_power: state.current_power().id.get(),
         phase: turn_phase_to_openapi(state.phase),
         pending_purchases: Purchases::to_wire(&catalogs, &state.pending_purchases),
-        rng_seed: state.rng_seed,
         active_battle: state.active_battle.as_ref().map(|battle| active_battle_to_openapi(catalogs, battle)),
         turn_history: turn_history_to_openapi(&state.turn_history),
     })
@@ -297,6 +298,10 @@ fn combat_hits_from_openapi(hits: &openapi_gen::CombatHits) -> Result<CombatHits
     Ok(CombatHits { by_unit })
 }
 
+fn parse_roll_seed(hex: &str) -> Result<RollSeed, ConvertError> {
+    RollSeed::from_hex(hex).ok_or_else(|| ConvertError::InvalidWire(format!("invalid roll seed {hex:?}")))
+}
+
 fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::ActiveBattle) -> Result<ActiveBattle<'a>, ConvertError> {
     let territory = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(battle.territory))).map_err(ConvertError::from_validate)?;
     let defender_actor = PowerDef::from_wire(&catalogs, &(PowerId::new(battle.defender_actor))).map_err(ConvertError::from_validate)?;
@@ -306,6 +311,7 @@ fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::
         round: battle.round,
         attacker_hits: combat_hits_from_openapi(&battle.attacker_hits)?,
         defender_hits: combat_hits_from_openapi(&battle.defender_hits)?,
+        roll_seed: battle.roll_seed.as_deref().map(parse_roll_seed).transpose()?,
         defender_actor,
         staged_casualties: layered_unit_stacks_from_openapi(catalogs, &battle.staged_casualties)?,
         amphibious_target: battle
@@ -343,7 +349,6 @@ pub fn game_state_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen::G
         current_power,
         turn_phase_from_openapi(wire.phase.clone()),
         pending_purchases,
-        wire.rng_seed,
         active_battle,
         turn_history,
     ))

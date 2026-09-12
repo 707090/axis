@@ -22,17 +22,12 @@ pub struct GameState<'a> {
     pub(crate) current_power: PowerDef<'a>,
     pub phase: TurnPhase,
     pub pending_purchases: Purchases<'a>,
-    pub rng_seed: u64,
     pub active_battle: Option<ActiveBattle<'a>>,
     pub turn_history: TurnHistory<'a>,
 }
 
 impl<'a> GameState<'a> {
     pub fn from_loaded(catalogs: &'a Catalogs, ruleset: &'a Ruleset) -> Self {
-        Self::from_loaded_with_seed(catalogs, ruleset, 0)
-    }
-
-    pub fn from_loaded_with_seed(catalogs: &'a Catalogs, ruleset: &'a Ruleset, rng_seed: u64) -> Self {
         let mut control = BTreeMap::new();
         for territory in catalogs.iter_territories() {
             if let Some(owner) = territory.original_owner {
@@ -67,7 +62,6 @@ impl<'a> GameState<'a> {
             current_power: PowerDef::expect_from_wire(&catalogs, &(PowerId::from_index(0))),
             phase: TurnPhase::Purchase,
             pending_purchases: Purchases::new(),
-            rng_seed,
             active_battle: None,
             turn_history,
         }
@@ -82,7 +76,6 @@ impl<'a> GameState<'a> {
         current_power: PowerDef<'a>,
         phase: TurnPhase,
         pending_purchases: Purchases<'a>,
-        rng_seed: u64,
         active_battle: Option<ActiveBattle<'a>>,
         turn_history: TurnHistory<'a>,
     ) -> Self {
@@ -94,7 +87,6 @@ impl<'a> GameState<'a> {
             current_power,
             phase,
             pending_purchases,
-            rng_seed,
             active_battle,
             turn_history,
         }

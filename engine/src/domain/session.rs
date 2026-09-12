@@ -4,6 +4,7 @@ use super::state::GameState;
 use crate::action::{NextPhaseError, PhaseAction};
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen;
+use crate::random::{CombatRngBox, RecordingRng, RollSeed, SecureMasterRng};
 
 /// Live match bound to borrowed catalogs and ruleset: board state plus an append-only action log.
 ///
@@ -24,26 +25,48 @@ pub struct Session<'a> {
     pub ruleset: &'a Ruleset,
     pub state: GameState<'a>,
     pub history: Vec<openapi_gen::PhaseAction>,
+    /// Public per-batch sub-seeds in mint order. Safe to publish: `history` + `roll_log` replay the
+    /// whole game without the master seed.
+    pub roll_log: Vec<RollSeed>,
+    /// Secret in production. Never serialized — publishing it would let clients predict future dice.
+    pub rng: CombatRngBox,
+}
+
+/// Replaying recorded history against a recorded roll log went off the rails.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ReplayError {
+    Phase(NextPhaseError),
+    /// Replay wanted more roll batches than the log holds.
+    RollLogExhausted { missing: usize },
+    /// Replay finished without consuming the whole log.
+    RollLogUnconsumed { consumed: usize, logged: usize },
 }
 
 impl<'a> Session<'a> {
-    pub fn new(catalogs: &'a Catalogs, ruleset: &'a Ruleset) -> Self {
-        Self::with_seed(catalogs, ruleset, 0)
-    }
-
-    pub fn with_seed(catalogs: &'a Catalogs, ruleset: &'a Ruleset, rng_seed: u64) -> Self {
-        let state = GameState::from_loaded_with_seed(catalogs, ruleset, rng_seed);
+    pub fn new(catalogs: &'a Catalogs, ruleset: &'a Ruleset, rng: CombatRngBox) -> Self {
+        let state = GameState::from_loaded(catalogs, ruleset);
         Self {
             catalogs,
             ruleset,
             state,
             history: Vec::new(),
+            roll_log: Vec::new(),
+            rng,
         }
     }
 
-    /// Apply a resolved phase action. Does not append to [`Session::history`].
+    /// Live game whose dice come from a secret master seed (callers supply CSPRNG bytes).
+    pub fn secure(catalogs: &'a Catalogs, ruleset: &'a Ruleset, master: [u8; 32]) -> Self {
+        Self::new(catalogs, ruleset, CombatRngBox::Secure(SecureMasterRng::from_master(master)))
+    }
+
+    /// Apply a resolved phase action, recording any minted batch seeds. Does not append to history.
     pub fn play(&mut self, action: PhaseAction<'a>) -> Result<(), NextPhaseError> {
-        self.state.next_phase(self.catalogs, self.ruleset, action)
+        let Self {
+            catalogs, ruleset, state, roll_log, rng, ..
+        } = self;
+        let mut recording = RecordingRng { inner: rng, log: roll_log };
+        state.next_phase(catalogs, ruleset, action, &mut recording)
     }
 
     /// Resolve a wire action, apply it, and append the wire payload to history on success.
@@ -54,25 +77,17 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
-    /// Rebuild a session by replaying OpenAPI wire history from a fresh ruleset setup.
-    pub fn replay(catalogs: &'a Catalogs, ruleset: &'a Ruleset, history: impl IntoIterator<Item = openapi_gen::PhaseAction>) -> Result<Self, NextPhaseError> {
-        Self::replay_with_seed(catalogs, ruleset, 0, history)
-    }
-
-    pub fn replay_with_seed(
+    /// Rebuild a session from its public record — wire history plus roll log, no master seed.
+    ///
+    /// This is the client-scrub / audit path: identical dice to the live game, with no ability to
+    /// roll anything new.
+    pub fn replay_from_log(
         catalogs: &'a Catalogs,
         ruleset: &'a Ruleset,
-        rng_seed: u64,
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
-    ) -> Result<Self, NextPhaseError> {
-        let history: Vec<openapi_gen::PhaseAction> = history.into_iter().collect();
-        let mut session = Self::with_seed(catalogs, ruleset, rng_seed);
-        for entry in &history {
-            let action = convert::phase_action_from_openapi(catalogs, ruleset, entry)?;
-            session.play(action)?;
-        }
-        session.history = history;
-        Ok(session)
+        roll_log: Vec<RollSeed>,
+    ) -> Result<Self, ReplayError> {
+        todo!("play each action under ReplayRng(roll_log), then reject leftover/missing batches")
     }
 }
 

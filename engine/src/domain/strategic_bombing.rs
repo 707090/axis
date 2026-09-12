@@ -1,7 +1,7 @@
 use super::catalog::PowerDef;
 use super::stack::{UnitStack, UnitStackSlice};
 use crate::domain::api::openapi_gen::UnitAbilityTag;
-use crate::random::{roll_d6, roll_hits};
+use crate::random::{CombatRng, roll_hits};
 
 pub fn raiding_bomber_count(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> u16 {
     stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber).count_units()
@@ -13,16 +13,16 @@ pub fn facility_aaa_can_fire(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -
 
 /// Industrial-complex AA during a strategic bombing raid: one die per raiding strategic bomber.
 /// Ground-stack AAA does not participate.
-pub fn roll_facility_aaa(stacks: &[UnitStack<'_>], seed: &mut u64, attacker: PowerDef<'_>) -> u16 {
+pub fn roll_facility_aaa(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, attacker: PowerDef<'_>) -> u16 {
     let bombers = raiding_bomber_count(stacks, attacker);
-    roll_hits(seed, bombers, 1)
+    roll_hits(rng, bombers, 1)
 }
 
-pub fn roll_bombing_damage(stacks: &[UnitStack<'_>], seed: &mut u64, attacker: PowerDef<'_>) -> u16 {
+pub fn roll_bombing_damage(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, attacker: PowerDef<'_>) -> u16 {
     let mut hits = 0u16;
     for stack in stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber) {
         for _ in 0..stack.count {
-            hits = hits.saturating_add(roll_d6(seed) as u16);
+            hits = hits.saturating_add(rng.roll_d6() as u16);
         }
     }
     hits

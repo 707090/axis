@@ -5,6 +5,7 @@ use crate::domain::combat::{
 };
 use crate::domain::stack::{LayeredUnitStacks, UnitPred, UnitStack, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
+use crate::random::CombatRng;
 
 use super::CombatError;
 
@@ -137,23 +138,36 @@ pub fn resolve_staged_casualties<'a>(state: &mut GameState<'a>) -> Result<(), Co
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
 ///
 /// Caller must ensure an active battle exists.
-pub fn roll_aaa(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>]) -> Result<bool, CombatError> {
+pub fn roll_aaa(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng) -> Result<bool, CombatError> {
     let attacker = state.current_power();
-    let hits = combat_roll_aaa(battle_stacks, &mut state.rng_seed, attacker);
+    let seed = rng.begin_batch();
+    let hits = combat_roll_aaa(battle_stacks, rng, attacker);
     let has_hits = !hits.is_empty();
-    state.active_battle.as_mut().expect("roll_aaa requires active battle").defender_hits = hits;
+    let battle = state.active_battle.as_mut().expect("roll_aaa requires active battle");
+    battle.roll_seed = Some(seed);
+    battle.defender_hits = hits;
     Ok(has_hits)
 }
 
 /// Roll attacker and defender hits for stacks matching `include`, storing results on the active battle.
 ///
 /// Caller must ensure an active battle exists.
-pub fn roll_and_store_hits(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>], include: impl UnitPred) -> Result<(), CombatError> {
+///
+/// Both sides fire inside one batch: the defender's return fire is simultaneous, so it must not be
+/// separately predictable from the attacker's.
+pub fn roll_and_store_hits(
+    state: &mut GameState<'_>,
+    battle_stacks: &[UnitStack<'_>],
+    include: impl UnitPred,
+    rng: &mut dyn CombatRng,
+) -> Result<(), CombatError> {
     let rolling: Vec<_> = battle_stacks.filter_units(include).cloned().collect();
     let current_power = state.current_power();
-    let attacker_hits = roll_side(&rolling, &mut state.rng_seed, current_power, BattleSide::Attacker);
-    let defender_hits = roll_side(&rolling, &mut state.rng_seed, current_power, BattleSide::Defender);
+    let seed = rng.begin_batch();
+    let attacker_hits = roll_side(&rolling, rng, current_power, BattleSide::Attacker);
+    let defender_hits = roll_side(&rolling, rng, current_power, BattleSide::Defender);
     let battle = state.active_battle.as_mut().expect("roll_and_store_hits requires active battle");
+    battle.roll_seed = Some(seed);
     battle.attacker_hits = attacker_hits;
     battle.defender_hits = defender_hits;
     Ok(())
