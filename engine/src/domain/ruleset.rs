@@ -414,7 +414,7 @@ fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::U
             let carrier_unit = crate::domain::api::convert::wire_stack_unit(stack);
             if let Ok(unit) = UnitDef::from_wire(&catalogs, &(carrier_unit)) {
                 if let Some(profile) = unit.cargo_profile() {
-                    if !super::cargo::wire_cargo_matches(profile, cargo) {
+                    if !super::stack::wire_cargo_matches(profile, cargo) {
                         errors.push(ValidateError::InvalidSetupCargo { territory, carrier_unit });
                     }
                 }

@@ -1,6 +1,6 @@
 //! Client-facing query helpers over OpenAPI JSON (used by the WASM ABI).
 
-use crate::action::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
+use crate::action::movement::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 use crate::action::movement::{legal_travel_destinations, shortest_travel_path};
 use crate::action::{BattleKind, TurnPhase};
 use crate::domain::api::convert::{ConvertError, game_state_from_openapi, turn_phase_from_openapi};
@@ -73,7 +73,7 @@ fn decode_live_state<'a>(loaded: &'a LoadedRuleset, state_json: &str) -> Result<
     Ok(game_state_from_openapi(&loaded.catalogs, &wire)?)
 }
 
-fn pending_battle_to_openapi(battle: crate::action::PendingBattle) -> openapi_gen::PendingBattle {
+fn pending_battle_to_openapi(battle: crate::domain::PendingBattle) -> openapi_gen::PendingBattle {
     openapi_gen::PendingBattle {
         territory: battle.territory.get(),
         kind: battle_kind_to_openapi(battle.kind),
@@ -89,8 +89,7 @@ pub fn pending_battles_json(loaded: &LoadedRuleset, state_json: &str) -> Result<
 /// Pending battles that may be resolved now (battle-order filtered).
 pub fn resolvable_battles_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<openapi_gen::PendingBattle>, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
-    let pending = live.pending_battles(&loaded.ruleset().board);
-    Ok(crate::action::resolvable_battles(&pending).into_iter().map(pending_battle_to_openapi).collect())
+    Ok(live.resolvable_battles(&loaded.ruleset().board).into_iter().map(pending_battle_to_openapi).collect())
 }
 
 /// Reconstruct live state from wire JSON and return OpenAPI `MobilizationSite` values.

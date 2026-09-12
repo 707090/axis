@@ -1,6 +1,5 @@
-use crate::domain::board_layer::BoardLayer;
 use crate::domain::combat::{BattleSide, with_active_submersible};
-use crate::domain::stack::{LayeredUnitStacks, UnitStackSlice, UnitStacks};
+use crate::domain::stack::{BoardLayer, LayeredUnitStacks, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
 
 use super::CombatError;
@@ -32,9 +31,9 @@ mod tests {
     use crate::domain::api::convert::wire_stack_new;
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
-    use crate::domain::board_layer::BoardLayer;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::combat::BattleSide;
+    use crate::domain::stack::BoardLayer;
     use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;

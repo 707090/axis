@@ -14,8 +14,8 @@ use axis_engine::domain::api::openapi_gen::{
     Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
     UnitFilterInclude,
 };
-use axis_engine::domain::board_layer::BoardLayer;
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use axis_engine::domain::stack::BoardLayer;
 use axis_engine::domain::stack::UnitStack;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::turn_history::TurnHistory;

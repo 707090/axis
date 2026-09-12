@@ -1,7 +1,7 @@
-use super::super::air_landing::check_air_noncombat_destination;
-use super::super::phase::TurnPhase;
+use super::air_landing::check_air_noncombat_destination;
 use super::error::MovementError;
 use super::path::{check_destination_passable, check_path_intermediates_passable, is_valid_travel_destination, plan_unit_move_path};
+use crate::action::phase::TurnPhase;
 use crate::domain::board::BoardTopology;
 use crate::domain::stack::UnitMoves;
 use crate::domain::state::GameState;

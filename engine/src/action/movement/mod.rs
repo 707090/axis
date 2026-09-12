@@ -1,19 +1,22 @@
+pub mod air_carrier;
+pub mod air_landing;
 mod combat;
+pub mod combat_move;
 mod commit;
 mod error;
+pub mod load;
 mod noncombat;
 mod path;
 mod travel_search;
 
-pub(crate) use commit::commit_bombard_commitments;
-pub use error::MovementError;
-pub use travel_search::{legal_travel_destinations, shortest_travel_path};
-
-use super::combat_move::CombatMoveOrders;
 use super::phase::TurnPhase;
 use crate::domain::board::BoardTopology;
 use crate::domain::stack::UnitMoves;
 use crate::domain::state::GameState;
+pub use combat_move::{BombardCommitment, CombatMoveOrders};
+pub(crate) use commit::commit_bombard_commitments;
+pub use error::MovementError;
+pub use travel_search::{legal_travel_destinations, shortest_travel_path};
 
 /// Apply combat-move and strategic-bombing orders atomically.
 ///

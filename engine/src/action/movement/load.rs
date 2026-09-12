@@ -1,10 +1,9 @@
-use crate::action::movement::MovementError;
+use super::MovementError;
 use crate::action::phase::TurnPhase;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
-use crate::domain::cargo::cargo_matches;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
-use crate::domain::stack::{MoveAction, UnitStack};
+use crate::domain::stack::{BoardLayer, MoveAction, UnitStack, cargo_matches};
 use crate::domain::state::GameState;
 
 pub fn validate_only_one_unload_step<'a>(path: &[MoveAction<'a>]) -> Result<(), MovementError> {
@@ -144,8 +143,8 @@ pub fn apply_unload_step<'a>(state: &mut GameState<'a>, carrier: &mut UnitStack<
     }
     let unloaded = std::mem::take(hold);
     let layer = match phase {
-        TurnPhase::CombatMove => crate::domain::BoardLayer::Beaches,
-        TurnPhase::NoncombatMove => crate::domain::BoardLayer::Default,
+        TurnPhase::CombatMove => BoardLayer::Beaches,
+        TurnPhase::NoncombatMove => BoardLayer::Default,
         _ => return Err(MovementError::InvalidLoadPhase),
     };
     for stack in unloaded.iter() {
@@ -229,7 +228,7 @@ pub fn legal_load_cargo<'a>(
     carrier: &UnitStack<'a>,
     phase: TurnPhase,
 ) -> Vec<UnitStack<'a>> {
-    use crate::domain::cargo::cargo_remaining_capacity_for_unit;
+    use crate::domain::stack::cargo_remaining_capacity_for_unit;
 
     if !matches!(phase, TurnPhase::CombatMove | TurnPhase::NoncombatMove) {
         return Vec::new();

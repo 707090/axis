@@ -1,13 +1,11 @@
 use std::collections::BTreeMap;
 
-use super::movement;
-use super::movement::MovementError;
-use super::phase::TurnPhase;
+use super::MovementError;
+use crate::action::phase::TurnPhase;
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::board::BoardTopology;
-use crate::domain::cargo::cargo_remaining_capacity_for_unit;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
-use crate::domain::stack::{UnitMove, UnitMoves, UnitStack, UnitStacks};
+use crate::domain::stack::{UnitMove, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
 use crate::domain::state::GameState;
 
 /// Remaining aircraft cargo capacity at each sea zone, keyed by territory.
@@ -60,7 +58,7 @@ pub fn compute_potential_acc_landing_capacity(
     let carrier_moves: Vec<_> = combat_assault_orders.moves.iter().filter(|unit_move| unit_move.stack.unit.cargo_profile().is_some()).cloned().collect();
     if !carrier_moves.is_empty() {
         let moves = UnitMoves::new(carrier_moves);
-        if movement::apply_relocation_scratch(&mut scratch, board, &moves, TurnPhase::CombatMove).is_err() {
+        if super::apply_relocation_scratch(&mut scratch, board, &moves, TurnPhase::CombatMove).is_err() {
             return AccLandingCapacity::default();
         }
     }
@@ -104,7 +102,7 @@ pub fn compute_actual_acc_landing_capacity(
     let carrier_moves: Vec<_> = noncombat_orders.moves.iter().filter(|unit_move| unit_move.stack.unit.cargo_profile().is_some()).cloned().collect();
     if !carrier_moves.is_empty() {
         let moves = UnitMoves::new(carrier_moves);
-        if movement::apply_relocation_scratch(&mut scratch, board, &moves, TurnPhase::NoncombatMove).is_err() {
+        if super::apply_relocation_scratch(&mut scratch, board, &moves, TurnPhase::NoncombatMove).is_err() {
             return AccLandingCapacity::default();
         }
     }

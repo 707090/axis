@@ -9,8 +9,8 @@ use crate::domain::api::openapi_gen::{
     CombatStats, HitConstraint, Structure, Territory, TerritoryKind, TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityCargo, UnitAbilityTag,
     UnitDomain,
 };
-use crate::domain::cargo::unit_matches_filter;
 use crate::domain::ruleset::ValidateError;
+use crate::domain::stack::unit_matches_filter;
 
 #[derive(Clone, Copy, Debug, Educe)]
 #[educe(PartialEq, Eq, PartialOrd, Ord, Hash)]

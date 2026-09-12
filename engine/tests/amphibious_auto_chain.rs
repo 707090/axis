@@ -10,7 +10,8 @@
 //! rather than combat-roll mechanics, which `combat_flow.rs` and `amphibious_bombardment.rs`
 //! already cover.
 
-use axis_engine::action::{BattleKind, PendingBattle, TurnPhase};
+use axis_engine::action::{BattleKind, TurnPhase};
+use axis_engine::domain::PendingBattle;
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
 use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::{

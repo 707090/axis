@@ -90,7 +90,7 @@ pub fn begin_next_round(state: &mut GameState<'_>) -> Result<(), CombatError> {
 }
 
 /// Move Default-layer (overland) attackers from the active battle territory to an adjacent retreat destination.
-/// Beached attackers on [`crate::domain::BoardLayer::Beaches`] stay in place.
+/// Beached attackers on [`crate::domain::stack::BoardLayer::Beaches`] stay in place.
 pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: TerritoryDef<'a>) -> Result<(), CombatError> {
     let mut to_move = UnitStacks::new();
     for stack in state.active_battle_default_attacker_stacks() {

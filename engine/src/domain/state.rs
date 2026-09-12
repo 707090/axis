@@ -1,14 +1,13 @@
 use std::collections::BTreeMap;
 
 use super::board::BoardTopology;
-use super::board_layer::{BoardLayer, BoardPlacements, empty_board_placements};
 use super::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use super::combat::ActiveBattle;
 use super::ruleset::Ruleset;
-use super::stack::{BattleSide, UnitPred, UnitStack, UnitStackSlice};
+use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitPred, UnitStack, UnitStackSlice, empty_board_placements};
 use super::structure::{PlacedStructures, StructurePlacement};
 use super::turn_history::TurnHistory;
-use crate::action::{BattleKind, CombatError, PendingBattle, TurnPhase};
+use crate::action::{BattleKind, CombatError, TurnPhase};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::purchases::Purchases;
 
@@ -187,45 +186,9 @@ impl<'a> GameState<'a> {
         self.ipc.get_mut(power.id.as_usize()).expect("valid power has IPC wallet")
     }
 
-    /// Pending battles for the current power.
-    ///
-    /// An amphibious assault is exposed as a single `PendingBattle` keyed by the
-    /// **land** territory, not the invading sea zone(s) — selecting it resolves the
-    /// whole sequence (see `attempt_resolve_combat`/`end_battle`). A sea zone that's
-    /// invading some land is subsumed into that land's entry rather than listed on
-    /// its own.
-    pub fn pending_battles(&self, board: &BoardTopology<'a>) -> Vec<PendingBattle> {
-        let mut battles = Vec::new();
-        for (territory, stacks) in self.board.layer(BoardLayer::StructureAirspace).iter() {
-            if stacks.filter_units(BattleSide::attacking(self.current_power)).has_any() {
-                battles.push(PendingBattle::new(territory.id, BattleKind::StrategicBombing));
-            }
-        }
-        let mut seen_land_or_sea = std::collections::BTreeSet::new();
-        for layer in [BoardLayer::Default, BoardLayer::Beaches] {
-            for (territory, _) in self.board.layer(layer).iter() {
-                if !seen_land_or_sea.insert(territory.id) {
-                    continue;
-                }
-                // Skip sea zones that are part of an amphibious assault (they'll be resolved as part of the land battle).
-                if territory.kind == TerritoryKind::Sea && self.is_amphibious_assault_sea_zone(&territory) {
-                    continue;
-                }
-                if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(&territory, board) {
-                    if self.next_amphibious_step(*territory, board).is_some() {
-                        battles.push(PendingBattle::new(territory.id, BattleKind::Amphibious));
-                    }
-                } else if self.is_contested(territory.id) {
-                    battles.push(PendingBattle::new(territory.id, BattleKind::Regular));
-                }
-            }
-        }
-        battles
-    }
-
     /// Sea zone where the active power has transports that unloaded into hostile adjacent land
     /// a — subsumed into the invaded land's own pending battle rather than listed separately (see `pending_battles`).
-    fn is_amphibious_assault_sea_zone(&self, sea: &TerritoryDef<'a>) -> bool {
+    pub(crate) fn is_amphibious_assault_sea_zone(&self, sea: &TerritoryDef<'a>) -> bool {
         sea.kind == TerritoryKind::Sea && self.turn_history.combat_unloads().iter().any(|(from, _, _)| from == &sea.id)
     }
 

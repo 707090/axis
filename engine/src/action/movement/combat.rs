@@ -1,9 +1,9 @@
-use super::super::air_landing::check_air_combat_landing_reachable;
-use super::super::combat_move::CombatMoveOrders;
-use super::super::phase::TurnPhase;
+use super::air_landing::check_air_combat_landing_reachable;
+use super::combat_move::CombatMoveOrders;
 use super::error::MovementError;
+use super::load::validate_unloading_to_hostile_land;
 use super::path::{check_destination_passable, check_path_intermediates_passable, is_valid_travel_destination, plan_unit_move_path};
-use crate::action::load::validate_unloading_to_hostile_land;
+use crate::action::phase::TurnPhase;
 use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
@@ -100,7 +100,8 @@ pub(super) fn plan_combat_move_orders(state: &GameState<'_>, board: &BoardTopolo
 
 #[cfg(test)]
 mod tests {
-    use crate::action::{BattleKind, MovementError, NextPhaseError, PendingBattle, TurnPhase};
+    use crate::action::{BattleKind, MovementError, NextPhaseError, TurnPhase};
+    use crate::domain::PendingBattle;
     use crate::domain::api::convert::{wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};

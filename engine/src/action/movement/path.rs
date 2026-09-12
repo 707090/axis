@@ -1,6 +1,6 @@
-use super::super::load;
-use super::super::phase::TurnPhase;
 use super::error::MovementError;
+use super::load;
+use crate::action::phase::TurnPhase;
 use crate::domain::BattleSide;
 use crate::domain::api::openapi_gen::{TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;

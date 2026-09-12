@@ -1,4 +1,4 @@
-use crate::domain::catalog::TerritoryId;
+use std::fmt;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TurnPhase {
@@ -24,24 +24,21 @@ pub enum TurnPhase {
     Mobilization,
 }
 
+/// Combat resolve priority is variant declaration order (derived [`Ord`]): strategic bombing,
+/// then amphibious, then regular.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
 pub enum BattleKind {
-    Amphibious,
     StrategicBombing,
+    Amphibious,
     Regular,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
-pub struct PendingBattle {
-    pub territory: TerritoryId,
-    pub kind: BattleKind,
-}
-
-impl PendingBattle {
-    pub fn new(territory: impl Into<TerritoryId>, kind: BattleKind) -> Self {
-        Self {
-            territory: territory.into(),
-            kind,
-        }
+impl fmt::Display for BattleKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::StrategicBombing => "strategic bombing raids",
+            Self::Amphibious => "amphibious assaults",
+            Self::Regular => "regular battles",
+        })
     }
 }

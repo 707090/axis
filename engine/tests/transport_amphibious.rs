@@ -1,4 +1,4 @@
-use axis_engine::action::{BattleKind, CombatError, MovementError, NextPhaseError, TurnPhase, check_battle_order};
+use axis_engine::action::{BattleKind, CombatError, MovementError, NextPhaseError, TurnPhase};
 use axis_engine::domain::api::convert::{
     empty_purchases, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
 };
@@ -7,11 +7,11 @@ use axis_engine::domain::api::openapi_gen::{
     Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
     UnitFilterInclude,
 };
-use axis_engine::domain::board_layer::BoardLayer;
 use axis_engine::domain::catalog::{Catalogs, PowerId, TerritoryId};
 use axis_engine::domain::combat::ActiveBattle;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 use axis_engine::domain::ruleset::Ruleset;
+use axis_engine::domain::stack::BoardLayer;
 use axis_engine::domain::state::GameState;
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{combat_move, noncombat_move, resolve_combat_kind, retreat, select_defender_casualties, transport_ruleset};

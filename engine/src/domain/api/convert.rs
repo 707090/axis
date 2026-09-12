@@ -6,14 +6,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::openapi_gen;
-use crate::action::{AttackOrder, BattleKind, BombardCommitment, CombatMoveOrders, MobilizationAction, PhaseAction, PurchaseAction, TurnPhase};
+use crate::action::movement::{BombardCommitment, CombatMoveOrders};
+use crate::action::{AttackOrder, BattleKind, MobilizationAction, PhaseAction, PurchaseAction, TurnPhase};
 use crate::domain::api::loaded::LoadedRuleset;
-use crate::domain::board_layer::{BoardLayer, BoardPlacements, empty_board_placements};
 use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use crate::domain::combat::{ActiveBattle, CombatHits};
 use crate::domain::purchases::Purchases;
 use crate::domain::ruleset::{Ruleset, ValidateError};
-use crate::domain::stack::{LayeredUnitStacks, MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStack, UnitStacks};
+use crate::domain::stack::{
+    BoardLayer, BoardPlacements, LayeredUnitStacks, MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStack,
+    UnitStacks, empty_board_placements,
+};
 use crate::domain::state::GameState;
 use crate::domain::structure::{PlacedStructures, StructurePlacement};
 use crate::domain::turn_history::TurnHistory;

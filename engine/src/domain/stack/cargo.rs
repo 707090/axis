@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
-use super::catalog::UnitId;
-use super::stack::UnitStacks;
+use super::UnitStacks;
 use crate::domain::api::openapi_gen::{
     CargoLayout, CargoSlot, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude, UnitStacks as WireUnitStacks,
 };
+use crate::domain::catalog::UnitId;
 
 pub fn unit_matches_filter(unit_id: UnitId, filter: &UnitFilter) -> bool {
     let id = unit_id.get();

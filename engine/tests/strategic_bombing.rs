@@ -1,8 +1,7 @@
 use std::collections::BTreeMap;
 
 use axis_engine::action::{
-    BattleKind, CombatError, MobilizationAction, MobilizationError, MovementError, NextPhaseError, PendingBattle, PurchaseAction, PurchaseError, TurnPhase,
-    check_battle_order,
+    BattleKind, CombatError, MobilizationAction, MobilizationError, MovementError, NextPhaseError, PurchaseAction, PurchaseError, TurnPhase,
 };
 use axis_engine::domain::api::convert::{
     empty_purchases, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
@@ -14,6 +13,7 @@ use axis_engine::domain::api::openapi_gen::{
 };
 use axis_engine::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, UnitId};
 use axis_engine::domain::state::GameState;
+use axis_engine::domain::{PendingBattle, check_battle_order};
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{combat_move_with_sbr, industrial_complex, resolve_combat_kind, sbr_ruleset, split_bomber_ruleset};
 
@@ -78,8 +78,13 @@ fn split_bombers_identical_path_create_regular_and_sbr_pending() {
         .unwrap();
 
     let pending = state.pending_battles(&ruleset.board);
-    assert!(pending.contains(&PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)));
-    assert!(pending.contains(&PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::Regular)));
+    assert_eq!(
+        pending,
+        vec![
+            PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
+            PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::Regular),
+        ]
+    );
     assert_eq!(
         state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit.id == UnitId::new(BOMBER)).map(|s| s.count).sum::<u16>(),
         1
@@ -95,9 +100,10 @@ fn sbr_must_resolve_before_regular_battle() {
     ];
     assert_eq!(
         check_battle_order(&pending, &pending[1]).unwrap_err(),
-        CombatError::SbrMustResolveFirst {
+        CombatError::MustResolveFirst {
             territory: TerritoryId::new(HOME_A),
             kind: BattleKind::Regular,
+            required: BattleKind::StrategicBombing,
         }
     );
 }

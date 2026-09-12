@@ -94,7 +94,7 @@ pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker:
 /// Empty outside submerge phases or when no active battle / no eligible subs.
 pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState<'a>) -> crate::domain::stack::LayeredUnitStacks<'a> {
     use crate::action::TurnPhase;
-    use crate::domain::board_layer::BoardLayer;
+    use crate::domain::stack::BoardLayer;
     use crate::domain::stack::LayeredUnitStacks;
 
     let side = match state.phase {
@@ -217,7 +217,7 @@ pub fn roll_side<'a>(stacks: &[UnitStack<'a>], seed: &mut u64, attacker: PowerDe
 /// `docs/backlog/backend/support-assignment-priority.md` for multi-Support preference.
 fn support_roll_segments<'a>(side_stacks: &[&UnitStack<'a>], all_stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide) -> Vec<Vec<(u16, u16)>> {
     use crate::domain::api::openapi_gen::{UnitAbilityBase, UnitAbilitySupportStat};
-    use crate::domain::cargo::unit_matches_filter;
+    use crate::domain::stack::unit_matches_filter;
 
     let want_stat = match side {
         BattleSide::Attacker => UnitAbilitySupportStat::Attack,
@@ -364,7 +364,7 @@ fn hit_can_apply(
 /// AAA casualty phases further restrict to air units (phase-enforced, not firer constraint).
 /// Eligible stacks are keyed under their board layer (SBR → structure_airspace; land → default and beaches).
 pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'a>) -> crate::domain::stack::LayeredUnitStacks<'a> {
-    use crate::domain::board_layer::BoardLayer;
+    use crate::domain::stack::BoardLayer;
     use crate::domain::stack::LayeredUnitStacks;
 
     let Some(required) = required_casualty_selection(state) else {
@@ -1164,8 +1164,8 @@ mod tests {
     #[test]
     fn apply_casualty_damages_then_destroys_battleship() {
         use crate::action::BattleKind;
-        use crate::domain::board_layer::BoardLayer;
         use crate::domain::catalog::TerritoryId;
+        use crate::domain::stack::BoardLayer;
         use crate::domain::stack::LayeredUnitStacks;
         use crate::domain::state::GameState;
 

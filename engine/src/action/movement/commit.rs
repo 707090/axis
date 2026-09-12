@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
-use super::super::combat_move::BombardCommitment;
-use super::super::load;
-use super::super::phase::TurnPhase;
+use super::combat_move::BombardCommitment;
 use super::error::MovementError;
+use super::load;
+use crate::action::phase::TurnPhase;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryId, UnitId};
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};

@@ -6,12 +6,11 @@ use crate::domain::catalog::TerritoryDef;
 use crate::domain::combat::{ActiveBattle, choose_defender_actor_from_stacks};
 use crate::domain::state::GameState;
 
-use crate::action::air_carrier;
-use crate::action::phase::PendingBattle;
+use crate::action::movement::air_carrier;
 use crate::domain::api::openapi_gen::TerritoryKind;
+use crate::domain::pending_battle::{PendingBattle, check_battle_order};
 
 use super::CombatError;
-use super::battle_order::check_battle_order;
 
 /// Validates that `territory` and `kind` match a pending battle and battle order is respected.
 pub fn validate(state: &GameState<'_>, board: &BoardTopology<'_>, territory: TerritoryDef<'_>, kind: BattleKind) -> Result<PendingBattle, CombatError> {

@@ -3,7 +3,8 @@
 //! `game_state_from_openapi` must recompute the same pending battles as the
 //! live state (derived field is not on the wire snapshot).
 
-use axis_engine::action::{BattleKind, PendingBattle, TurnPhase};
+use axis_engine::action::{BattleKind, TurnPhase};
+use axis_engine::domain::PendingBattle;
 use axis_engine::domain::api::convert::{
     game_state_from_openapi, game_state_to_openapi, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload,
 };
@@ -28,8 +29,8 @@ fn assert_pending_battles_parity(catalogs: &Catalogs, ruleset: &Ruleset<'_>, sta
         "reconstructed state must recompute the same pending_battles"
     );
     assert_eq!(
-        axis_engine::action::resolvable_battles(&restored.pending_battles(&ruleset.board)),
-        axis_engine::action::resolvable_battles(&live),
+        restored.resolvable_battles(&ruleset.board),
+        state.resolvable_battles(&ruleset.board),
         "reconstructed state must recompute the same resolvable_battles"
     );
 }
@@ -158,8 +159,13 @@ fn split_sbr_and_regular_pending_survives_wire_round_trip() {
         .unwrap();
 
     let pending = state.pending_battles(&ruleset.board);
-    assert!(pending.contains(&PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing)));
-    assert!(pending.contains(&PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::Regular)));
+    assert_eq!(
+        pending,
+        vec![
+            PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
+            PendingBattle::new(TerritoryId::new(HOME_B), BattleKind::Regular),
+        ]
+    );
     assert_pending_battles_parity(catalogs, &ruleset, &state);
 }
 

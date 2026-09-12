@@ -1,9 +1,6 @@
 use std::collections::BTreeMap;
 
-use axis_engine::action::{
-    BattleKind, MobilizationAction, MobilizationError, MovementError, NextPhaseError, PendingBattle, PurchaseAction, PurchaseError, TurnPhase,
-    check_battle_order,
-};
+use axis_engine::action::{BattleKind, MobilizationAction, MobilizationError, MovementError, NextPhaseError, PurchaseAction, PurchaseError, TurnPhase};
 use axis_engine::domain::api::convert::{
     empty_purchases, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
 };
