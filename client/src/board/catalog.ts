@@ -49,10 +49,15 @@ export function ensureGeometry(): Promise<void> {
     return Promise.resolve()
   }
 
-  geometryPromise = fetch(url)
+  const base = import.meta.env.BASE_URL ?? '/'
+  const href = /^(https?:)?\/\//i.test(url)
+    ? url
+    : `${base.endsWith('/') ? base : `${base}/`}${url.replace(/^\//, '')}`
+
+  geometryPromise = fetch(href)
     .then(async (res) => {
       if (!res.ok) {
-        throw new Error(`Failed to load geometry from ${url}: ${res.status} ${res.statusText}`)
+        throw new Error(`Failed to load geometry from ${href}: ${res.status} ${res.statusText}`)
       }
       const data = (await res.json()) as Partial<BakedGeometry>
       geometryLabels = Array.isArray(data.labels) ? data.labels : []
