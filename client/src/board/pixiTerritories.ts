@@ -48,6 +48,7 @@ export type TerritoryLayer = {
   fills: Graphics
   selection: Graphics
   hover: Graphics
+  glowFilter: Filter
   shapes: TerritoryShape[]
   /** Identity of the last state whose control map was painted into `fills`; undefined before the first paint. */
   paintedState: GameState | null | undefined
@@ -115,7 +116,6 @@ export function buildTerritoryLayer(
   const hover = new Graphics()
   selection.eventMode = 'none'
   hover.eventMode = 'none'
-  hover.filters = [glowFilter]
   hover.visible = false
   container.addChild(fills, selection, hover)
 
@@ -131,6 +131,7 @@ export function buildTerritoryLayer(
     fills,
     selection,
     hover,
+    glowFilter,
     shapes,
     paintedState: undefined,
     paintedSelected: null,
@@ -206,10 +207,14 @@ export function syncTerritoryFills(
   // Hover redraws when the target, its owner, or its selected styling may have changed.
   if (layer.paintedHovered !== hoveredId || stateChanged || selectionChanged) {
     layer.paintedHovered = hoveredId
+    // Detach the filter before Graphics.clear() — filtered contexts leave null
+    // entries in Pixi's render group and crash validateRenderables.
+    layer.hover.filters = null
     layer.hover.clear()
     const shape = layer.shapes.find((entry) => entry.id === hoveredId)
     layer.hover.visible = shape !== undefined
     if (shape) {
+      layer.hover.filters = [layer.glowFilter]
       const info = describeTerritory(shape.id)
       const owner = state?.control[shape.id] ?? null
       const selected = hoveredId === selectedId

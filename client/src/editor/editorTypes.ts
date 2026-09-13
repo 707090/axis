@@ -73,14 +73,23 @@ export const BOARD_HEIGHT = 667
 export const DEFAULT_VIEW_BOX = `0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`
 
 /**
- * Dot marker radii in screen pixels. Divided by view zoom when drawing so
- * markers stay small on screen as you zoom in.
+ * Marker radii in screen pixels. Divided by view zoom when drawing so they
+ * stay that size on screen as you zoom in.
  */
-export const DOT_RADIUS_DEFAULT = 1
-export const DOT_RADIUS_TERRITORY = 1.15
-export const DOT_RADIUS_EMPHASIS = 1.35
-export const DOT_RADIUS_WAYPOINT = 0.9
-export const DOT_RADIUS_ORTHO_GHOST = 1
+export const DOT_RADIUS_DEFAULT = 4
+export const DOT_RADIUS_TERRITORY = 4.5
+export const DOT_RADIUS_EMPHASIS = 5
+export const DOT_RADIUS_WAYPOINT = 3
+export const DOT_RADIUS_ORTHO_GHOST = 4
+
+/** Border path stroke in screen pixels — half the matching dot radius. */
+export const BORDER_STROKE_WIDTH = DOT_RADIUS_DEFAULT / 2
+export const BORDER_STROKE_WIDTH_DRAFT = DOT_RADIUS_TERRITORY / 2
+export const BORDER_STROKE_WIDTH_SELECTED = DOT_RADIUS_EMPHASIS / 2
+
+/** Order-index label next to a territory's dots, in screen pixels. */
+export const DOT_LABEL_FONT_SIZE = 18
+export const DOT_LABEL_OFFSET = 7
 
 /** Hit radius in screen pixels for selecting dots (scaled by 1/zoom in board space). */
 export const DOT_HIT_RADIUS = 8
