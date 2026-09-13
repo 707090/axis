@@ -9,7 +9,7 @@ primary_region = 'iad'
 [build]
 
 [env]
-  AXIS_RULESET = '/app/config/aa_1942.json'
+  AXIS_RULESET = '/app/config/aa_1942_larry_harris.json'
   AXIS_STATIC_DIR = '/app/static'
   PORT = '8080'
 
