@@ -1,7 +1,7 @@
 use std::fmt;
 
-use crate::action::BattleKind;
 use crate::domain::catalog::{Catalogs, TerritoryId, territory_name};
+use crate::domain::combat::BattleKind;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CombatError {

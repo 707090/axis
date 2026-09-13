@@ -3,7 +3,6 @@
 //! `game_state_from_openapi` must recompute the same pending battles as the
 //! live state (derived field is not on the wire snapshot).
 
-use axis_engine::action::{BattleKind, TurnPhase};
 use axis_engine::domain::PendingBattle;
 use axis_engine::domain::api::convert::{
     game_state_from_openapi, game_state_to_openapi, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload,
@@ -14,6 +13,8 @@ use axis_engine::domain::api::openapi_gen::{
     UnitFilterInclude,
 };
 use axis_engine::domain::catalog::{Catalogs, TerritoryId};
+use axis_engine::domain::combat::BattleKind;
+use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;

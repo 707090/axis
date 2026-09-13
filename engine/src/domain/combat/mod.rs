@@ -1,13 +1,35 @@
 use std::collections::BTreeMap;
+use std::fmt;
+
+pub mod combat_error;
 
 use super::catalog::{PowerDef, TerritoryId, UnitDef, UnitId};
 use super::stack::{UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
-use crate::action::CombatError;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
 
 use crate::random::{CombatRng, roll_hits};
 
 pub use super::stack::{BattleSide, BattleSidePred, with_active_first_strike, with_active_submersible};
+pub use combat_error::CombatError;
+
+/// Combat resolve priority is variant declaration order (derived [`Ord`]): strategic bombing,
+/// then amphibious, then regular.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
+pub enum BattleKind {
+    StrategicBombing,
+    Amphibious,
+    Regular,
+}
+
+impl fmt::Display for BattleKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::StrategicBombing => "strategic bombing raids",
+            Self::Amphibious => "amphibious assaults",
+            Self::Regular => "regular battles",
+        })
+    }
+}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CombatHits {
@@ -33,7 +55,7 @@ impl CombatHits {
 ///
 /// Empty outside submerge phases or when no active battle / no eligible subs.
 pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState<'a>) -> crate::domain::stack::LayeredUnitStacks<'a> {
-    use crate::action::TurnPhase;
+    use crate::domain::phase::TurnPhase;
     use crate::domain::stack::BoardLayer;
     use crate::domain::stack::LayeredUnitStacks;
 
@@ -265,7 +287,7 @@ pub struct RequiredCasualtySelection {
 
 /// Phase-driven required casualty assignment for the UI / WASM query ABI.
 pub fn required_casualty_selection(state: &crate::domain::state::GameState<'_>) -> Option<RequiredCasualtySelection> {
-    use crate::action::TurnPhase;
+    use crate::domain::phase::TurnPhase;
 
     let battle = state.active_battle.as_ref()?;
     let (side, hits) = match state.phase {
@@ -319,9 +341,9 @@ pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'
         return LayeredUnitStacks::new();
     };
     let attacker = state.current_power();
-    let aaa_phase = matches!(state.phase, crate::action::TurnPhase::CombatAaaCasualties);
+    let aaa_phase = matches!(state.phase, crate::domain::phase::TurnPhase::CombatAaaCasualties);
 
-    let layers = if battle.kind == crate::action::BattleKind::StrategicBombing {
+    let layers = if battle.kind == crate::domain::combat::BattleKind::StrategicBombing {
         &[BoardLayer::StructureAirspace][..]
     } else {
         &[BoardLayer::Default, BoardLayer::Beaches][..]
@@ -982,7 +1004,7 @@ mod tests {
 
     #[test]
     fn aa_1942_artillery_declares_support() {
-        let loaded = crate::domain::api::loaded::LoadedRuleset::from_json(include_str!("../../config/aa_1942.json")).expect("aa_1942");
+        let loaded = crate::domain::api::loaded::LoadedRuleset::from_json(include_str!("../../../config/aa_1942.json")).expect("aa_1942");
         let artillery = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(1)));
         assert!(artillery.has_ability(UnitAbility::support(
             crate::domain::api::openapi_gen::UnitAbilitySupportStat::Attack,
@@ -1083,9 +1105,9 @@ mod tests {
 
     #[test]
     fn apply_casualty_damages_then_destroys_battleship() {
-        use crate::action::BattleKind;
         use crate::domain::active_battle::ActiveBattle;
         use crate::domain::catalog::{TerritoryDef, TerritoryId};
+        use crate::domain::combat::BattleKind;
         use crate::domain::stack::BoardLayer;
         use crate::domain::stack::LayeredUnitStacks;
         use crate::domain::state::GameState;

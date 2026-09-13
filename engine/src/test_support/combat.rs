@@ -1,6 +1,6 @@
-use crate::action::TurnPhase;
 use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
 use crate::domain::catalog::{Catalogs, PowerId, TerritoryId};
+use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::Ruleset;
 use crate::domain::state::GameState;
 use crate::random::CombatRng;

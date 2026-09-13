@@ -1,10 +1,10 @@
-use crate::action::TurnPhase;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
-use super::CombatError;
+use crate::domain::combat::CombatError;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AttackOrder<'a> {

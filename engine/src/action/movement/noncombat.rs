@@ -1,8 +1,8 @@
 use super::air_landing::check_air_noncombat_destination;
 use super::error::MovementError;
 use super::path::{check_destination_passable, check_path_intermediates_passable, is_valid_travel_destination, plan_unit_move_path};
-use crate::action::phase::TurnPhase;
 use crate::domain::board::BoardTopology;
+use crate::domain::phase::TurnPhase;
 use crate::domain::stack::UnitMoves;
 use crate::domain::state::GameState;
 
@@ -28,11 +28,12 @@ pub(super) fn plan_noncombat_moves(state: &GameState<'_>, board: &BoardTopology<
 
 #[cfg(test)]
 mod tests {
-    use crate::action::{MovementError, NextPhaseError, TurnPhase};
+    use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+    use crate::domain::phase::TurnPhase;
     use crate::domain::state::GameState;
     use crate::random::TestCombatRng;
     use crate::test_support::ids::*;

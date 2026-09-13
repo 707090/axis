@@ -7,8 +7,10 @@ use super::ruleset::Ruleset;
 use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitPred, UnitStack, UnitStackSlice, empty_board_placements};
 use super::structure::{PlacedStructures, StructurePlacement};
 use super::turn_history::TurnHistory;
-use crate::action::{BattleKind, CombatError, TurnPhase};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
+use crate::domain::combat::BattleKind;
+use crate::domain::combat::CombatError;
+use crate::domain::phase::TurnPhase;
 use crate::domain::purchases::Purchases;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -130,7 +132,7 @@ impl<'a> GameState<'a> {
     /// Defender-controlled combat phases use [`ActiveBattle::defender_actor`]; all other
     /// phases use [`Self::current_power`].
     pub fn acting_power(&self) -> PowerDef<'a> {
-        use crate::action::TurnPhase;
+        use crate::domain::phase::TurnPhase;
         match self.phase {
             TurnPhase::CombatDefenderSubmerge
             | TurnPhase::CombatDefenderFirstStrikeCasualties
@@ -293,11 +295,12 @@ mod tests {
     use super::super::catalog::{PowerId, TerritoryId, UnitId};
     use super::super::stack::UnitStack;
     use super::*;
-    use crate::action::{NextPhaseError, TurnPhase};
+    use crate::action::NextPhaseError;
     use crate::domain::UnitDef;
     use crate::domain::api::convert::{wire_stack_carrier, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+    use crate::domain::phase::TurnPhase;
     use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
     use crate::test_support::{empty_combat_move, transport};

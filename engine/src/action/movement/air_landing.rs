@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
 use super::MovementError;
-use crate::action::phase::TurnPhase;
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
+use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{UnitMove, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
 use crate::domain::state::GameState;
 
@@ -260,11 +260,12 @@ pub fn check_active_power_aircraft_landed(state: &GameState<'_>) -> Result<(), M
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::{MovementError, NextPhaseError, TurnPhase};
+    use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, Power, Territory};
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitId};
+    use crate::domain::phase::TurnPhase;
     use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
     use crate::domain::state::GameState;
     use crate::random::TestCombatRng;

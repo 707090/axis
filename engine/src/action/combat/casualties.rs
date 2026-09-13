@@ -4,7 +4,7 @@ use crate::domain::combat::{BattleSide, CombatHits, consume_casualty_intent, eli
 use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
-use super::CombatError;
+use crate::domain::combat::CombatError;
 
 /// Last-casualty units may not be removed while other eligible units remain.
 ///

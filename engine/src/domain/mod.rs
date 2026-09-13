@@ -4,6 +4,7 @@ pub mod board;
 pub mod catalog;
 pub mod combat;
 pub mod pending_battle;
+pub mod phase;
 pub mod purchases;
 pub mod ruleset;
 pub mod session;

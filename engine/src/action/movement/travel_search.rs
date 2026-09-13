@@ -4,11 +4,11 @@
 //! [`super::path`] so search stays aligned with submit-time validation.
 //! Load/unload and air combat landing across a move batch are out of scope.
 
-use super::super::phase::TurnPhase;
 use super::path::{check_canal_edge, check_domain_on_territory, check_territory_passable, is_valid_travel_destination, travel_budget};
 use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::TerritoryId;
+use crate::domain::phase::TurnPhase;
 use crate::domain::stack::UnitStack;
 use crate::domain::state::GameState;
 
@@ -147,13 +147,13 @@ pub fn shortest_travel_path<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::TurnPhase;
     use crate::domain::api::convert::{wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{
         Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
     };
     use crate::domain::catalog::CatalogResolved;
+    use crate::domain::phase::TurnPhase;
     use crate::domain::stack::UnitStack;
     use crate::domain::state::GameState;
     use crate::test_support::ids::{ALLIES, AXIS, BLUE, RED};

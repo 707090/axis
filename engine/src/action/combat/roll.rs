@@ -5,7 +5,7 @@ use crate::domain::stack::{UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::random::{CombatRng, roll_hits};
 
-use super::CombatError;
+use crate::domain::combat::CombatError;
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
 ///

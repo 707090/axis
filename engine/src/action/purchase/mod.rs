@@ -111,10 +111,11 @@ pub fn apply<'a>(state: &mut GameState<'a>, action: PurchaseAction<'a>) -> Resul
 #[cfg(test)]
 mod tests {
     use super::apply;
-    use crate::action::{NextPhaseError, PurchaseAction, PurchaseError, TurnPhase};
+    use crate::action::{NextPhaseError, PurchaseAction, PurchaseError};
     use crate::domain::api::convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
+    use crate::domain::phase::TurnPhase;
     use crate::domain::stack::{UnitStack, UnitStacks};
     use crate::domain::state::GameState;
     use crate::random::TestCombatRng;
