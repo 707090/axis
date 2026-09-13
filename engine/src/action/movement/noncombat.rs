@@ -280,6 +280,89 @@ mod tests {
     }
 
     #[test]
+    fn rejects_unmoved_aircraft_on_enemy_land_after_noncombat() {
+        let mut rng = TestCombatRng::new();
+        let loaded = air_fuel_red_vs_blue_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        const AIR_FIGHTER: u16 = 0;
+        const BLUE_INFANTRY: u16 = 1;
+
+        state.play_wire(catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
+                &mut rng,
+            )
+            .unwrap();
+        resolve_regular_battle_to_noncombat(&mut state, catalogs, &ruleset, TerritoryId::new(HOME_B), AIR_FIGHTER, BLUE_INFANTRY, &mut rng);
+
+        let err = state.play_wire(catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::AirNotLanded {
+                unit: UnitId::new(AIR_FIGHTER),
+                territory: TerritoryId::new(HOME_B),
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_unmoved_aircraft_on_captured_land_after_noncombat() {
+        let mut rng = TestCombatRng::new();
+        const AIR_FIGHTER: u16 = 0;
+        const INFANTRY: u16 = 1;
+        let loaded = LoadedRuleset::from_parts(
+            "ncm-air-on-captured-land",
+            vec![Alliance::new("Axis"), Alliance::new("Allies")],
+            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            vec![
+                Unit::new("Fighter", UnitDomain::Air, CombatStats::new(6, 4, 4, 10), HitConstraint::Any, []),
+                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(6, 0, 1, 3), HitConstraint::Any, []),
+            ],
+            vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
+            vec![],
+            vec![(HOME_A, HOME_B)],
+            vec![
+                (HOME_A, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)),
+                (HOME_A, wire_stack_new(RED, INFANTRY, 1)),
+                (HOME_B, wire_stack_new(BLUE, INFANTRY, 1)),
+            ],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("ncm-air-on-captured-land ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+
+        state.play_wire(catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &combat_move(vec![
+                    wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1)),
+                    wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)),
+                ]),
+                &mut rng,
+            )
+            .unwrap();
+        resolve_regular_battle_to_noncombat(&mut state, catalogs, &ruleset, TerritoryId::new(HOME_B), INFANTRY, INFANTRY, &mut rng);
+
+        let err = state.play_wire(catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::AirNotLanded {
+                unit: UnitId::new(AIR_FIGHTER),
+                territory: TerritoryId::new(HOME_B),
+            })
+        );
+    }
+
+    #[test]
     fn allows_aircraft_on_ally_land_after_noncombat_move() {
         let mut rng = TestCombatRng::new();
         let loaded = air_fuel_red_vs_blue_loaded();

@@ -162,7 +162,7 @@ impl MovementError {
                 format!("territory `{}` is not a valid air landing destination", territory_name(catalogs, *territory))
             }
             Self::AirNotLanded { unit, territory } => format!(
-                "unit `{}` is still in sea zone `{}` and must land on a carrier or ally land",
+                "unit `{}` at `{}` is not on a valid landing (ally land held since turn start, or a carrier)",
                 unit_name(catalogs, *unit),
                 territory_name(catalogs, *territory)
             ),
@@ -258,7 +258,12 @@ impl fmt::Display for MovementError {
                 "unit `{unit}` at `{destination}` has {remaining} fuel remaining but no legal landing zone in range"
             ),
             Self::InvalidAirLandingDestination(territory) => write!(f, "territory `{territory}` is not a valid air landing destination"),
-            Self::AirNotLanded { unit, territory } => write!(f, "unit `{unit}` is still in sea zone `{territory}` and must land on a carrier or ally land"),
+            Self::AirNotLanded { unit, territory } => {
+                write!(
+                    f,
+                    "unit `{unit}` at `{territory}` is not on a valid landing (ally land held since turn start, or a carrier)"
+                )
+            }
             Self::NoMoveLoading { unit } => write!(f, "unit `{unit}` cannot load or unload during movement"),
             Self::NonCarrierUnit { unit } => write!(f, "unit `{unit}` is not a cargo carrier"),
             Self::HostileUnloadRequired => write!(f, "combat move load/unload requires a hostile or neutral unload in the path"),

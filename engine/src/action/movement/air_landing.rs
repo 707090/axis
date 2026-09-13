@@ -233,19 +233,18 @@ pub fn check_air_noncombat_destination(
     }
 }
 
-/// Reject when the active power still has aircraft on the map in a sea zone.
+/// Reject when any of the active power's on-map aircraft is not on a legal landing.
 ///
-/// Stowed carrier cargo is not checked here — [`super::air_carrier::stow_aircraft_on_carriers`]
+/// After noncombat commit and carrier stow, every remaining aircraft must sit on ally land that
+/// was alliance-controlled at turn start. Sea leftovers (failed stow) and enemy or newly captured
+/// land all fail. Stowed carrier cargo is not on the map — [`super::air_carrier::stow_aircraft_on_carriers`]
 /// runs immediately before this audit.
 pub fn check_active_power_aircraft_landed(state: &GameState<'_>) -> Result<(), MovementError> {
     let power = state.current_power();
 
     for (territory, stacks) in state.board.stacks().iter() {
-        if territory.kind != TerritoryKind::Sea {
-            continue;
-        }
         for stack in stacks.iter() {
-            if stack.abilities.fuel.is_some() && stack.power.id == power.id {
+            if stack.spends_fuel() && stack.power.id == power.id && !is_ally_land_landing_zone(state, power, *territory) {
                 return Err(MovementError::AirNotLanded {
                     unit: stack.unit.id,
                     territory: territory.id,
