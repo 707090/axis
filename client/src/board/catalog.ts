@@ -1,6 +1,6 @@
-import type { PowerId, StructureId, TerritoryId, UnitId, UnitStackIds } from '../api/types'
+import type { PowerId, StructureId, TerritoryId, TerritoryTrait, UnitId, UnitStackIds } from '../api/types'
 import type { BoardGeometry, RulesetFile, Territory } from './types'
-import { territoryIpc, territoryKind, territoryName } from './types'
+import { territoryIpc, territoryKind, territoryName, territoryTraits } from './types'
 import rulesetJson from '../data/aa_1942.json'
 import bakedTerritoryPaths from '../data/aa_1942_territory_paths.json'
 
@@ -99,6 +99,10 @@ export function structureAbbrev(id: StructureId): string {
   return STRUCTURE_ABBREV[id] ?? `S${id}`
 }
 
+export function structureCost(id: StructureId): number {
+  return ruleset.catalogs.structures[id]?.cost ?? 0
+}
+
 /** Territory label centroid in baked board world space, or null if missing. */
 export function labelPosition(id: TerritoryId): readonly [number, number] | null {
   const labels = geometryLabels
@@ -156,16 +160,23 @@ export function describeTerritory(id: TerritoryId): {
   name: string
   kind: 'Land' | 'Sea'
   ipc: number
+  traits: TerritoryTrait[]
 } {
   const territory = getTerritory(id)
   if (!territory) {
-    return { name: `Territory ${id}`, kind: 'Land', ipc: 0 }
+    return { name: `Territory ${id}`, kind: 'Land', ipc: 0, traits: [] }
   }
   return {
     name: territoryName(territory),
     kind: territoryKind(territory),
     ipc: territoryIpc(territory),
+    traits: [...territoryTraits(territory)],
   }
+}
+
+export function hasTrait(id: TerritoryId, trait: TerritoryTrait): boolean {
+  const territory = getTerritory(id)
+  return territory !== undefined && territoryTraits(territory).includes(trait)
 }
 
 export function stackCount(stack: UnitStackIds): number {
