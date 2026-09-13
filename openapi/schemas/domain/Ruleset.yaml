@@ -19,7 +19,7 @@ properties:
   structure_setup:
     type: object
     additionalProperties:
-      $ref: './StructureId.yaml'
+      $ref: './StructurePlacement.yaml'
     propertyNames:
       type: string
       pattern: '^[0-9]+$'

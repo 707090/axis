@@ -1,15 +1,14 @@
 use std::collections::BTreeMap;
 
+use super::active_battle::ActiveBattle;
 use super::board::BoardTopology;
-use super::board_layer::{BoardLayer, BoardPlacements, empty_board_placements};
-use super::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId};
-use super::combat::ActiveBattle;
+use super::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use super::ruleset::Ruleset;
-use super::stack::{BattleSide, UnitPred, UnitStack, UnitStackSlice, UnitStacks};
+use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitPred, UnitStack, UnitStackSlice, empty_board_placements};
 use super::structure::{PlacedStructures, StructurePlacement};
 use super::turn_history::TurnHistory;
-use crate::action::{BattleKind, CombatError, PendingBattle, TurnPhase};
-use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
+use crate::action::{BattleKind, CombatError, TurnPhase};
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::purchases::Purchases;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -27,7 +26,7 @@ pub struct GameState<'a> {
 }
 
 impl<'a> GameState<'a> {
-    pub fn from_loaded(catalogs: &'a Catalogs, ruleset: &'a Ruleset) -> Self {
+    pub fn from_loaded(catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> Self {
         let mut control = BTreeMap::new();
         for territory in catalogs.iter_territories() {
             if let Some(owner) = territory.original_owner {
@@ -37,20 +36,8 @@ impl<'a> GameState<'a> {
         let ipc: Vec<u16> = catalogs.iter_powers().map(|power| power.starting_ipc).collect();
 
         let mut board = empty_board_placements();
-        for (territory_id, territory_stacks) in &ruleset.unit_setup {
-            let territory = TerritoryDef::expect_from_wire(&catalogs, &(*territory_id));
-            let resolved = UnitStacks::from_wire(&catalogs, territory_stacks).expect("validated setup");
-            for stack in resolved {
-                board[BoardLayer::Default].merge(territory, stack).expect("validated setup");
-            }
-        }
-
-        let mut structures = PlacedStructures::new();
-        for (territory_id, structure_id) in &ruleset.structure_setup {
-            let territory = TerritoryDef::expect_from_wire(&catalogs, &(*territory_id));
-            let structure = StructureDef::expect_from_wire(&catalogs, &(*structure_id));
-            structures.insert(territory, StructurePlacement { structure, damage: 0 });
-        }
+        board[BoardLayer::Default] = ruleset.unit_setup.clone();
+        let structures = ruleset.structure_setup.clone();
 
         let turn_history = TurnHistory::begin_turn(&control);
 
@@ -191,151 +178,35 @@ impl<'a> GameState<'a> {
         self.ipc.get_mut(power.id.as_usize()).expect("valid power has IPC wallet")
     }
 
-    /// Pending battles for the current power.
-    ///
-    /// An amphibious assault is exposed as a single `PendingBattle` keyed by the
-    /// **land** territory, not the invading sea zone(s) — selecting it resolves the
-    /// whole sequence (see `attempt_resolve_combat`/`end_battle`). A sea zone that's
-    /// invading some land is subsumed into that land's entry rather than listed on
-    /// its own.
-    ///
-    /// Includes trivial takeovers/sinks (empty or AAA-only land, transport-only seas)
-    /// so Conduct Combat still captures/sinks even when no dice are rolled.
-    pub fn pending_battles(&self, board: &BoardTopology) -> Vec<PendingBattle<'a>> {
-        let mut battles = Vec::new();
-        for (territory, stacks) in self.board.layer(BoardLayer::StructureAirspace).iter() {
-            if stacks.filter_units(BattleSide::attacking(self.current_power)).has_any() {
-                battles.push(PendingBattle::new(*territory, BattleKind::StrategicBombing));
-            }
-        }
-        let mut seen_land_or_sea = std::collections::BTreeSet::new();
-        for layer in [BoardLayer::Default, BoardLayer::Beaches] {
-            for (territory, _) in self.board.layer(layer).iter() {
-                if !seen_land_or_sea.insert(territory.id) {
-                    continue;
-                }
-                // Skip sea zones that are part of an amphibious assault (they'll be resolved as part of the land battle).
-                if territory.kind == TerritoryKind::Sea && self.is_amphibious_assault_sea_zone(&territory) {
-                    continue;
-                }
-                if territory.kind == TerritoryKind::Land && self.was_amphibious_assault_target(&territory, board) {
-                    if self.next_amphibious_step(*territory, board).is_some() {
-                        let trivial = self.is_trivial_amphibious(*territory, board);
-                        battles.push(if trivial {
-                            PendingBattle::trivial(*territory, BattleKind::Amphibious)
-                        } else {
-                            PendingBattle::new(*territory, BattleKind::Amphibious)
-                        });
-                    }
-                } else if self.is_contested(territory.id) {
-                    let trivial = self.is_trivial_regular(*territory);
-                    battles.push(if trivial {
-                        PendingBattle::trivial(*territory, BattleKind::Regular)
-                    } else {
-                        PendingBattle::new(*territory, BattleKind::Regular)
-                    });
-                } else if self.is_trivial_land_takeover(*territory) {
-                    battles.push(PendingBattle::trivial(*territory, BattleKind::Regular));
-                }
-            }
-        }
-        battles
-    }
-
-    /// Hostile land with attacking land units and no real fight (empty or AAA-only, no air).
-    pub(crate) fn is_trivial_land_takeover(&self, territory: TerritoryDef<'a>) -> bool {
-        territory.kind == TerritoryKind::Land && self.is_territory_hostile(territory, self.current_power) && self.land_step_is_trivial(territory.id)
-    }
-
-    /// Regular pending battle with no dice: trivial land takeover, or transport-only sea sink.
-    pub(crate) fn is_trivial_regular(&self, territory: TerritoryDef<'a>) -> bool {
-        match territory.kind {
-            TerritoryKind::Land => self.is_trivial_land_takeover(territory),
-            TerritoryKind::Sea => self.is_trivial_transport_only_sea(territory.id),
-        }
-    }
-
-    /// Amphibious is trivial only when no sea combat remains and the land step is trivial.
-    pub(crate) fn is_trivial_amphibious(&self, land: TerritoryDef<'a>, board: &BoardTopology) -> bool {
-        self.next_contested_invading_sea(&land, board).is_none() && self.land_step_is_trivial(land.id)
-    }
-
-    /// Attacking land present, and defenders empty or AAA-only that cannot fire.
-    fn land_step_is_trivial(&self, territory: TerritoryId) -> bool {
-        let stacks = self.board.fighting_stacks_at(territory);
-        let attacker = self.current_power;
-        if !stacks.filter_units(BattleSide::attacking(attacker) & UnitDomain::Land).has_any() {
-            return false;
-        }
-        let defenders: Vec<_> = stacks.filter_units(BattleSide::defending(attacker)).cloned().collect();
-        if defenders.is_empty() {
-            return true;
-        }
-        // TODO(docs/backlog/backend/trivial-pending-battles.md): identifying AAA-only defenders via
-        // UnitAbilityTag::AntiAircraft (and "cannot fire" as no attacking air) is 1942 rules
-        // overfitting — prefer an edition-generic "can this side fight?" model.
-        let all_aaa = defenders.iter().all(|s| s.unit.has_ability(UnitAbilityTag::AntiAircraft));
-        all_aaa && !stacks.filter_units(attacker & UnitDomain::Air).has_any()
-    }
-
-    /// Warships present against defenders that are all transports (Passive + cargo).
-    fn is_trivial_transport_only_sea(&self, territory: TerritoryId) -> bool {
-        let stacks = self.board.stacks_in(territory);
-        let attacker = self.current_power;
-        if !stacks.filter_units(BattleSide::attacking(attacker)).has_any() {
-            return false;
-        }
-        let defenders: Vec<_> = stacks.filter_units(BattleSide::defending(attacker)).cloned().collect();
-        if defenders.is_empty() {
-            return false;
-        }
-        // TODO(docs/backlog/backend/trivial-pending-battles.md): identifying transports via
-        // UnitAbilityTag::Passive + cargo carrier is 1942 rules overfitting — prefer an
-        // edition-generic combat-role model.
-        let all_transports = defenders.iter().all(Self::is_transport_unit);
-        if !all_transports {
-            return false;
-        }
-        // Transport-only vs transport-only coexist; only warships (non-transports) sink them.
-        stacks.filter_units(BattleSide::attacking(attacker)).any(|s| !Self::is_transport_unit(s))
-    }
-
-    fn is_transport_unit(stack: &UnitStack<'_>) -> bool {
-        stack.unit.has_ability(UnitAbilityTag::Passive) && stack.unit.cargo_profile().is_some()
-    }
-
     /// Sea zone where the active power has transports that unloaded into hostile adjacent land
     /// a — subsumed into the invaded land's own pending battle rather than listed separately (see `pending_battles`).
-    fn is_amphibious_assault_sea_zone(&self, sea: &TerritoryDef<'a>) -> bool {
+    pub(crate) fn is_amphibious_assault_sea_zone(&self, sea: &TerritoryDef<'a>) -> bool {
         sea.kind == TerritoryKind::Sea && self.turn_history.combat_unloads().iter().any(|(from, _, _)| from == &sea.id)
     }
 
     /// Sea zones the active power unloaded combat units into `land` from this turn — contested or
     /// not. This is what makes `land` "an amphibious assault target"; whether any of those zones
     /// still needs a sea battle fought is a separate question (see `next_contested_invading_sea`).
-    fn invading_sea_zones<'b>(&'b self, land: &'b TerritoryDef<'a>, board: &'b BoardTopology) -> impl Iterator<Item = TerritoryId> + 'b {
-        board.neighbors(land.id).iter().filter_map(move |&sea_id| self.turn_history.combat_unloaded_between(sea_id, land.id).then_some(sea_id))
+    fn invading_sea_zones<'b>(&'b self, land: &'b TerritoryDef<'a>, board: &'b BoardTopology<'a>) -> impl Iterator<Item = TerritoryId> + 'b {
+        let land_id = land.id;
+        board.neighbors(land_id).iter().copied().map(|sea| sea.id).filter(move |&sea| self.turn_history.combat_unloaded_between(sea, land_id))
     }
 
-    pub(crate) fn was_amphibious_assault_target(&self, land: &TerritoryDef<'a>, board: &BoardTopology) -> bool {
+    pub(crate) fn was_amphibious_assault_target(&self, land: &TerritoryDef<'a>, board: &BoardTopology<'a>) -> bool {
         self.invading_sea_zones(land, board).next().is_some()
     }
 
     // TODO: hardcoded to lowest territory id; should let the player choose which
     // contested invading sea zone to resolve first when a land has more than one.
-    pub(crate) fn next_contested_invading_sea(&self, land: &TerritoryDef<'a>, board: &BoardTopology) -> Option<TerritoryDef<'a>> {
-        self.invading_sea_zones(land, board)
-            .filter(|sea| self.is_contested(*sea))
-            .map(|sea_id| self.territory_def_on_map(sea_id))
-            .find(Option::is_some)
-            .flatten()
+    pub(crate) fn next_contested_invading_sea(&self, land: &TerritoryDef<'a>, board: &BoardTopology<'a>) -> Option<TerritoryDef<'a>> {
+        self.invading_sea_zones(land, board).filter(|&sea| self.is_contested(sea)).map(|sea_id| board.territory(sea_id)).next()
     }
 
     /// The next concrete step to resolve `land`'s amphibious assault: another contested invading
     /// sea zone, or (once those are clear — including immediately, if none were ever contested)
     /// the land battle itself if it's still contested or still needs a trivial capture.
     /// `None` once the whole assault is done.
-    pub(crate) fn next_amphibious_step(&self, land: TerritoryDef<'a>, board: &BoardTopology) -> Option<TerritoryDef<'a>> {
+    pub(crate) fn next_amphibious_step(&self, land: TerritoryDef<'a>, board: &BoardTopology<'a>) -> Option<TerritoryDef<'a>> {
         if let Some(sea) = self.next_contested_invading_sea(&land, board) {
             Some(sea)
         } else if self.is_contested(land.id) || self.is_trivial_land_takeover(land) {
@@ -343,15 +214,6 @@ impl<'a> GameState<'a> {
         } else {
             None
         }
-    }
-
-    fn territory_def_on_map(&self, id: TerritoryId) -> Option<TerritoryDef<'a>> {
-        for layer in [BoardLayer::Default, BoardLayer::Beaches] {
-            if let Some((territory, _)) = self.board.layer(layer).iter().find(|(territory, _)| territory.id == id) {
-                return Some(*territory);
-            }
-        }
-        None
     }
 
     pub(crate) fn is_contested(&self, territory: TerritoryId) -> bool {
@@ -434,8 +296,8 @@ mod tests {
     use crate::action::{NextPhaseError, TurnPhase};
     use crate::domain::UnitDef;
     use crate::domain::api::convert::{wire_stack_carrier, wire_stack_new};
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
-    use crate::domain::loaded::LoadedRuleset;
     use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
     use crate::test_support::{empty_combat_move, transport};
@@ -444,8 +306,8 @@ mod tests {
     fn from_example_tiny() {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        let state = GameState::from_loaded(catalogs, ruleset);
+        let ruleset = loaded.ruleset();
+        let state = GameState::from_loaded(catalogs, &ruleset);
 
         assert_eq!(state.owner(TerritoryId::new(EASTLAND)).unwrap().id, PowerId::new(RED));
         assert_eq!(state.owner(TerritoryId::new(WESTLAND)).unwrap().id, PowerId::new(BLUE));
@@ -480,7 +342,7 @@ mod tests {
     fn is_territory_hostile_land_by_control_and_sea_by_enemy_units() {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
@@ -507,7 +369,7 @@ mod tests {
     fn is_territory_friendly_land_by_alliance_and_sea_by_no_enemy_units() {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
@@ -537,7 +399,7 @@ mod tests {
     fn is_territory_owned_by_requires_exact_power() {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let state = GameState::from_loaded(catalogs, &loaded.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
 
@@ -570,7 +432,7 @@ mod tests {
         )
         .expect("passive-enemy-attackable ruleset");
         let catalogs = &loaded.catalogs;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let state = GameState::from_loaded(catalogs, &loaded.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
 
@@ -584,9 +446,9 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        let mut state = GameState::from_loaded(catalogs, ruleset);
-        let err = state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap_err();
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let err = state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {
@@ -617,9 +479,9 @@ mod tests {
         )
         .expect("carrier cargo stacks are distinct from generic stacks");
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
+        let ruleset = loaded.ruleset();
 
-        let state = GameState::from_loaded(catalogs, ruleset);
+        let state = GameState::from_loaded(catalogs, &ruleset);
         assert_eq!(state.board.stacks_in(TerritoryId::new(0)).len(), 1);
         assert_eq!(state.board.stacks_in(TerritoryId::new(1)).len(), 1);
         assert!(state.board.stacks_in(TerritoryId::new(0))[0].abilities.fuel.is_none());
@@ -647,7 +509,7 @@ mod tests {
         )
         .expect("repair-bb ruleset");
         let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));

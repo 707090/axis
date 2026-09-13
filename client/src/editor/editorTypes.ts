@@ -56,7 +56,14 @@ export type EditorExportPayload = {
 /** Playtime geometry served at ruleset `geometry_url` after bake. */
 export type BakedGeometry = {
   version: 1
-  view_box: string
+  width: number
+  height: number
+  normalize: {
+    offsetX: number
+    offsetY: number
+    scale: number
+  }
+  /** Label positions already in baked board space. */
   labels: Point2[]
   paths: Array<{ id: number; d: string }>
 }
@@ -65,8 +72,18 @@ export const BOARD_WIDTH = 1024
 export const BOARD_HEIGHT = 667
 export const DEFAULT_VIEW_BOX = `0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`
 
-/** Hit radius in board-space units for selecting dots. */
-export const DOT_HIT_RADIUS = 6
+/**
+ * Dot marker radii in screen pixels. Divided by view zoom when drawing so
+ * markers stay small on screen as you zoom in.
+ */
+export const DOT_RADIUS_DEFAULT = 1
+export const DOT_RADIUS_TERRITORY = 1.15
+export const DOT_RADIUS_EMPHASIS = 1.35
+export const DOT_RADIUS_WAYPOINT = 0.9
+export const DOT_RADIUS_ORTHO_GHOST = 1
+
+/** Hit radius in screen pixels for selecting dots (scaled by 1/zoom in board space). */
+export const DOT_HIT_RADIUS = 8
 
 export const EMPTY_PATH_DRAFT: PathDraft = {
   startDotId: null,

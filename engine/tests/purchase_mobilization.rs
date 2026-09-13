@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use axis_engine::action::{MobilizationAction, TurnPhase};
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_stack_new};
+use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitId};
-use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders};
 use axis_engine::domain::stack::UnitStacks;
 use axis_engine::domain::state::GameState;
@@ -17,17 +17,17 @@ fn full_turn_purchase_skip_moves_mobilize() {
     let mut rng = TestCombatRng::new();
     let loaded = LoadedRuleset::example_tiny();
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
 
-    state.play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
-    state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(catalogs, &ruleset, &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
+    state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
-    state.play_wire(catalogs, ruleset, &empty_noncombat_move(), &mut rng).unwrap();
+    state.play_wire(catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &mobilization_on(TerritoryId::new(EASTLAND), unit_stacks_single(wire_stack_new(RED, INFANTRY, 1))),
             &mut rng,
         )
@@ -48,8 +48,8 @@ fn full_turn_purchase_skip_moves_mobilize() {
 fn purchase_structure_and_mobilize_on_eligible_territory() {
     let loaded = LoadedRuleset::example_tiny();
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
     let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
     state.structures = PlacedStructures::new();
@@ -64,7 +64,7 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
 
     state.phase = TurnPhase::Mobilization;
     let action = MobilizationAction::new(BTreeMap::new(), BTreeMap::from([(eastland, StructurePlacement { structure: ic, damage: 0 })]));
-    axis_engine::action::mobilization::apply(&mut state, &loaded.ruleset.board, action).unwrap();
+    axis_engine::action::mobilization::apply(&mut state, &loaded.ruleset().board, action).unwrap();
     assert!(state.pending_purchases.is_empty());
     let placement = state.structure_at(eastland.id).expect("IC placed");
     assert_eq!(placement.structure, ic);

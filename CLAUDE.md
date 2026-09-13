@@ -4,16 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Axis & Allies (1942 Second Edition) implemented as a Rust rules engine + HTTP server, with a React web client. See [`docs/reference_1942_2e_rules.md`]-equivalent (official rulebook) for the ruleset this engine implements — `engine/config/aa_1942.json` is the default loaded ruleset.
+Axis & Allies (1942 Second Edition) implemented as a Rust rules engine + HTTP server, with a React web client. The default loaded ruleset is `engine/config/aa_1942.json` (1942 Second Edition).
 
 Workspace layout (Cargo workspace at repo root, members `engine` and `server`):
 
 - `openapi/` — OpenAPI 3.1 source of truth (`openapi.yaml`); the schema drives both Rust and TypeScript codegen.
 - `engine/` (`axis-engine`) — the rules engine library. OpenAPI Rust types and (with the `http` feature) Axum router scaffolding are generated into `OUT_DIR` by `engine/build.rs` on every `cargo build` — nothing under `openapi_gen` is hand-written or committed.
-- `server/` (`axis-server`) — Axum HTTP binary; thin adapter over `axis-engine` (in-memory multi-game session store, Ed25519 action signing/verification, static file serving for the built client).
+- `server/` (`axis-server`) — Axum HTTP binary; thin adapter over `axis-engine` (in-memory hot cache + durable event-log store via Tigris/S3 or filesystem, Ed25519 action signing/verification, static file serving for the built client).
 - `client/` — React + Vite + TypeScript SPA. Also compiles `axis-engine` to WASM (`wasm` feature) for client-side query/preview logic, and generates its own TS API types from the same OpenAPI spec.
 - `postman/` — API collection for manual testing of `axis-server`.
-- `docs/` — gitignored but present on disk; `docs/backlog/` (deferred work) and `docs/summary/` (research notes) exist even though `git status`/indexed search show nothing there. Verify with `Read`/`ls`, not Glob/Grep, before concluding something is missing.
+- Backlog lives on the **Axis** Trello board (https://trello.com/b/sUbHXXbv/axis), not in-repo markdown. See `.cursor/rules/backlog-maintenance.mdc`.
 
 ## Commands
 
@@ -31,7 +31,7 @@ cargo test -p axis-server                 # server tests
 
 Integration tests under `engine/tests/` require the `test-support` feature (each is registered in `engine/Cargo.toml` with `required-features = ["test-support"]`); `cargo test -p axis-engine` builds it automatically for the test profile. Shared test helpers live in `engine/src/test_support/` (ruleset builders, wire-format helpers, unit/structure/combat fixtures).
 
-Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_RULESET` (defaults to `engine/config/aa_1942.json`), `AXIS_STATIC_DIR` (serves a built SPA as fallback after `/games` and `/debug`), `AXIS_ENABLE_DEBUG=1` (required for debug-dump endpoints, optional `AXIS_DEBUG_DUMP_DIR`).
+Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_RULESET` (defaults to `engine/config/aa_1942.json`), `AXIS_STATIC_DIR` (serves a built SPA as fallback after `/games` and `/debug`), `AXIS_ENABLE_DEBUG=1` (required for debug-dump endpoints, optional `AXIS_DEBUG_DUMP_DIR`), `AXIS_GAME_STORE_DIR` (filesystem event-log store), or Tigris/S3 (`BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`).
 
 ### Client (TypeScript/React)
 
@@ -49,11 +49,11 @@ npm run generate:api      # bundles ../openapi/openapi.yaml, regenerates src/api
 npm run bake:territory-paths  # unbaked_*.json → public/geometry/*.json (paths + labels; gitignored)
 ```
 
-Dev server (`http://localhost:5173`) proxies `/games` requests to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy. `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. The hotseat client generates keys on game creation and stores them in `localStorage`.
+Dev server (`http://localhost:5173`) proxies `/games` requests to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy. `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. The lobby at `/` creates games and stores seat keys in `localStorage` for share links; `/admin` is the board editor; play via `/game` seat links.
 
 ### Deploy
 
-Same-origin Docker image (`axis-server` binary serving `client/dist`); see [README.md](README.md#deploy-flyio) for `fly.toml`/`flyctl` steps. Games are in-memory — a machine restart or redeploy clears them.
+Same-origin Docker image (`axis-server` binary serving `client/dist`); see [README.md](README.md#deploy-flyio) for `fly.toml`/`flyctl` steps. Games persist to Tigris (or `AXIS_GAME_STORE_DIR`) as event-log JSON; without a store they remain in-memory only.
 
 ## Architecture
 
@@ -67,16 +67,15 @@ Same-origin Docker image (`axis-server` binary serving `client/dist`); see [READ
 
 ### Server (`server/`)
 
-Single-file (`main.rs`) Axum adapter: in-memory `HashMap<Uuid, GameEntry>` of sessions behind an `RwLock`, Ed25519 seat-key verification for game creation and signed action submission, and static-file fallback serving for the built client. All game rules logic lives in `axis-engine`; the server itself has none.
+Single-file (`main.rs`) Axum adapter plus `store/` backends: in-memory `HashMap<Uuid, GameEntry>` hot cache behind an `RwLock`, durable event-log blobs (Tigris/S3 or filesystem), Ed25519 seat-key verification for game creation and signed action submission, and static-file fallback serving for the built client. All game rules logic lives in `axis-engine`; the server itself has none.
 
 ### Client (`client/`)
 
-Feature-folder structure under `src/` mirroring the engine's action domains (`movement/`, `combat/`, `mobilization/`, `purchase/`, plus `board/`, `units/`, `game/`, `editor/`, `admin/`, `auth/`). `src/engine/pkg/` (gitignored) is the WASM build of `axis-engine`; `src/api/generated/` (gitignored) is the OpenAPI-generated TS client/types. Board rendering uses Pixi.js; territory geometry is baked from `client/public/geometry/unbaked_*.json` into `client/public/geometry/*.json` (paths + labels) and loaded at runtime via ruleset `geometry_url`.
+Feature-folder structure under `src/` mirroring the engine's action domains (`movement/`, `combat/`, `mobilization/`, `purchase/`, plus `board/`, `units/`, `game/`, `lobby/`, `editor/`, `admin/`, `auth/`). `src/engine/pkg/` (gitignored) is the WASM build of `axis-engine`; `src/api/generated/` (gitignored) is the OpenAPI-generated TS client/types. Board rendering uses Pixi.js; territory geometry is baked from `client/public/geometry/unbaked_*.json` into `client/public/geometry/*.json` (normalized paths + labels) and loaded at runtime via ruleset `geometry_url`.
 
 ## Working conventions
 
 - **rustfmt**: config lives only at the workspace root (`rustfmt.toml`, `max_width = 160`); ignore any per-crate config. Run `cargo fmt --all` from repo root before presenting a commit diff — do not skip this.
 - **Helper functions**: don't extract 1–2 line wrappers (a single `match`, field access, thin `map`/`filter`) used at one call site. Only extract when called from more than one site, or the body is substantial (~5+ lines).
-- **`docs/`**: gitignored but present on disk. Treat `docs/backlog/` and `docs/summary/` as existing unless a direct `Read` on a known path fails — an empty Glob/Grep result there does not mean the folder is missing.
-- **Backlog** (`docs/backlog/`): tracks deferred 1942 2e feature work and engine gaps. `backend/` = engine/server-only; `frontend/` = client-only; root = shared/uncategorized 1942 work; `later_editions/` = deferred cross-edition work (prefer engine-generic designs here so future editions stay cheap). Default backlog files are full-format; use short format (problem statement + optional code/rules refs only) when the user asks for short items. If a plan surfaces out-of-scope future work, ask whether to file it here. When the user says "move this to future work," create the backlog file and remove the item from the current plan/todos — don't leave it in both places. When implementing backlog work, update or delete the corresponding file before closing out.
-- **Research summaries** (`docs/summary/`): after a substantive research/investigation answer, ask whether to save a distilled summary (kebab-case `.md`, opening context paragraph + findings) — not turn-by-turn transcript.
+- **Backlog** (Trello **Axis** board): deferred 1942 2e feature work and engine gaps. Lists: Backend / Frontend / Later Editions / Low Priority / Shared. Full vs short card format, launch-link procedures, and close-out rules: `.cursor/rules/backlog-maintenance.mdc`. If a plan surfaces out-of-scope future work, ask whether to file a card. When the user says "move this to future work," create the card (with launch links) and remove the item from the current plan/todos. Do not use `docs/` for backlog.
+- **Research summaries**: after a substantive research/investigation answer, ask whether to capture a distilled summary as a Trello card (see `.cursor/rules/research-summary-prompt.mdc`) — not turn-by-turn transcript; not under `docs/`.

@@ -1,18 +1,20 @@
 import { Container, Graphics, GraphicsPath } from 'pixi.js'
 import type { GameState, TerritoryId } from '../api/types'
-import { controlFill, describeTerritory } from './catalog'
+import {
+  BOARD_HEIGHT,
+  BOARD_SPACE_SCALE,
+  BOARD_WIDTH,
+  controlFill,
+  describeTerritory,
+} from './catalog'
 
-export const BOARD_WIDTH = 1024
-export const BOARD_HEIGHT = 667
+export { BOARD_HEIGHT, BOARD_SPACE_SCALE, BOARD_WIDTH }
 
-const FILL_ALPHA = 0.58
-const HOVER_ALPHA = 0.72
-const SELECTED_ALPHA = 0.78
+const FILL_ALPHA = 1
+const HOVER_ALPHA = 1
+const SELECTED_ALPHA = 1
 const STROKE = 0x2a3324
 const STROKE_SELECTED = 0x111111
-const STROKE_WIDTH = .5
-const STROKE_HOVER = .8
-const STROKE_SELECTED_WIDTH = 1
 
 export type TerritoryPath = {
   id: TerritoryId
@@ -23,6 +25,15 @@ export type TerritoryGraphic = {
   id: TerritoryId
   graphics: Graphics
   path: GraphicsPath
+}
+
+function strokeWidths() {
+  const s = BOARD_SPACE_SCALE
+  return {
+    base: 0.5 * s,
+    hover: 0.8 * s,
+    selected: 1 * s,
+  }
 }
 
 function paintTerritory(
@@ -37,11 +48,12 @@ function paintTerritory(
     : hovered
       ? HOVER_ALPHA
       : FILL_ALPHA
+  const widths = strokeWidths()
   const strokeWidth = selected
-    ? STROKE_SELECTED_WIDTH
+    ? widths.selected
     : hovered
-      ? STROKE_HOVER
-      : STROKE_WIDTH
+      ? widths.hover
+      : widths.base
   const strokeColor = selected ? STROKE_SELECTED : STROKE
 
   graphics.clear()
@@ -58,7 +70,7 @@ function paintTerritory(
 
 /**
  * Build interactive territory Graphics from SVG path strings.
- * Logical coordinates match the board viewBox (1024×667).
+ * Logical coordinates match the baked board space (`BOARD_WIDTH`×`BOARD_HEIGHT`).
  */
 export function buildTerritoryLayer(
   paths: TerritoryPath[],

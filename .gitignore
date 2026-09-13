@@ -1,6 +1,7 @@
 /target
 /server/target
 /engine/target
+/.game-store
 client/node_modules
 client/dist
 client/src/api/generated/

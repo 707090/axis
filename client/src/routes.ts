@@ -1,19 +1,19 @@
-/** Minimal history-API routing: home console, `/editor`, and per-seat `/game` links. */
+/** Minimal history-API routing: lobby, `/editor`, and per-seat `/game` links. */
 
 import { useEffect, useState } from 'react'
 import type { PowerId } from './api/types'
 import { toBase64Url } from './auth/seatKeys'
 
 export type Route =
-  | { kind: 'home' }
+  | { kind: 'lobby' }
   | { kind: 'editor' }
   | { kind: 'seat'; gameId: string; power: PowerId; key: string }
   | { kind: 'notFound'; path: string }
 
 export function parseRoute(url: URL): Route {
   const path = url.pathname.replace(/\/+$/, '') || '/'
-  if (path === '/') return { kind: 'home' }
-  if (path === '/editor') return { kind: 'editor' }
+  if (path === '/') return { kind: 'lobby' }
+  if (path === '/editor' || path === '/admin') return { kind: 'editor' }
   if (path === '/game') {
     const gameId = url.searchParams.get('id')
     const power = Number(url.searchParams.get('power'))

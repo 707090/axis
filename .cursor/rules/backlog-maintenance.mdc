@@ -1,41 +1,51 @@
 ---
-description: Maintain docs/backlog for deferred work; prompt and sync with plans
+description: Maintain Axis Trello backlog; prompt and sync with plans; launch-link procedures
 alwaysApply: true
 ---
 
-# Backlog maintenance
+# Backlog maintenance (Trello)
 
-## Scope
+Source of truth is the **Axis** Trello board — not markdown under `docs/` (that tree is retired; do not create or update backlog files there).
 
-- **`docs/backlog/`** — 1942 2e feature work and engine gaps for the current ruleset.
-- **`docs/backlog/backend/`** — server / rules engine only (`engine/`, and `server/` for HTTP). Completing an item here does not imply client or full-stack delivery.
-- **`docs/backlog/frontend/`** — client UI (`client/`) only. Completing an item here does not imply engine or HTTP changes unless a related backend item says so.
-- **`docs/backlog/later_editions/`** — deferred items for other A&A editions or cross-edition infrastructure not required for 1942 2e. Prefer engine-generic designs so adding editions stays cheap.
+- Board: https://trello.com/b/sUbHXXbv/axis
+- Use the **user-trello** MCP (`trelloRead*` / `trelloWrite*`) for all backlog reads and writes.
+
+## Lists (scope)
+
+| List | Scope |
+| --- | --- |
+| **Backend** | Rules engine (`engine/`) and HTTP server (`server/`). Not client/full-stack unless a Frontend card says so. |
+| **Frontend** | Client UI (`client/`) only. |
+| **Later Editions** | Other A&A editions or cross-edition infrastructure not required for 1942 2e. Prefer engine-generic designs. |
+| **Low Priority** | Deferrable / polish / speculative engine work. |
+| **Shared** | Shared or uncategorized 1942 2e work. |
 
 ## When to prompt
 
-If a plan or discussion defines future work that is **out of scope** or not in current agent todos, ask whether to add backlog item(s) under `docs/backlog/` (or `frontend/` / `backend/` / `later_editions/` as appropriate).
+If a plan or discussion defines future work that is **out of scope** or not in current agent todos, ask whether to add a Trello backlog card on the Axis board (correct list above).
 
 ## "Move this to future work"
 
 When the user says this (or equivalent) about in-scope plan content:
 
-1. Create a backlog file in the correct folder (`docs/backlog/backend/` for server-only, `docs/backlog/frontend/` for client-only, `docs/backlog/` for shared/uncategorized 1942 work, `docs/backlog/later_editions/` for later editions).
+1. Create a card on the correct list (Backend / Frontend / Later Editions / Low Priority / Shared).
 2. **Remove that item from the current plan/todos**—do not leave it in both places.
+3. Apply the **Launch links** procedure below so the new card is immediately actionable.
 
-## Backlog file format
+## Card content format
 
-One file per item, kebab-case filename. Default to the **full** format unless the user asks for a **short** backlog item.
+Default to the **full** format unless the user asks for a **short** backlog item.
 
 ### Full (default)
 
-Substantive (~2–3× a one-line stub):
+Substantive (~2–3× a one-line stub), in the card description and/or a **Continued sections** checklist when over the description limit:
 
-- Problem statement and why deferred
+- Problem statement
 - Suggested approach
 - **File/code references** (paths, modules, hooks)
-- Links to related `docs/summary/` research when applicable
 - Edition/rules context where relevant
+
+Never include a “why deferred” section (or equivalent rationale for postponing).
 
 ### Short (when requested)
 
@@ -45,14 +55,100 @@ Much shorter. Include only:
 - Code references — only if relevant
 - Edition/rules / version context — only if relevant
 
-Do **not** pad short items with suggested approach, research links, or other full-format sections.
+Do **not** pad short items with suggested approach or other full-format sections.
 
-Cross-links between backlog files must use the correct relative path (`later_editions/foo.md` from the parent folder, `../bar.md` from inside `later_editions/`, `../frontend/foo.md` from `backend/`, etc.).
+Trello card **description max length is 2048 characters**. Put overflow in a checklist named **Continued sections** (one checklist item per `##` section, or a single overflow item). Description limit also applies to comments; the MCP may not support `add_comment`—prefer checklists for continuations.
 
-Code TODOs may reference the full backlog path (e.g. `docs/backlog/later_editions/contextual-load-rules.md`).
+Code TODOs may reference the Trello card URL (e.g. `https://trello.com/c/…`).
 
 ## When implementing backlog work
 
-Before closing the task, update the relevant backlog file (mark done, trim scope) or delete it if fully delivered.
+Before closing the task, update the card (trim scope / note delivery) via `trelloWriteCard`, or archive / `mark_done` if fully delivered.
 
-See `docs/backlog/README.md` for folder purpose.
+## Launch links (required on every backlog card)
+
+Every backlog card description must start with two markdown links (Cloud first, then Local), then a blank line, then the writeup. Re-generate links whenever the card **name** or **URL** changes.
+
+### Constants
+
+| | |
+| --- | --- |
+| Repo | `https://github.com/707090/axis` |
+| Ref | `master` |
+| Cloud proxy + `make_link.py` | `~/ubuntu_dotfiles/cursor/cloud_agent_proxy/` (default base `http://127.0.0.1:8765`) |
+| Local prompt base | `https://cursor.com/link/prompt` |
+
+Do **not** put `CURSOR_API_KEY` in Trello or in the URL. Optional `CLOUD_AGENT_PROXY_TOKEN` from the proxy `.env` must be included as `token=` on cloud links only when configured.
+
+Prompts must stay **generic** (do not mention the product/board name “Axis” in the prompt text). Identify the item by title + Trello URL only.
+
+### Prompt templates (exact)
+
+**Cloud** (trimmed — API already forces plan mode via `mode=plan`):
+
+```text
+Backlog item: {title}
+Trello: {url}
+
+Read this Trello card (description and any Continued sections checklist) via Trello MCP if available, then produce a concrete plan to execute it end-to-end in this repository. Do not implement.
+```
+
+**Local** (strong Plan-mode wording — deeplinks cannot set mode):
+
+```text
+Backlog item: {title}
+Trello: {url}
+
+Before doing anything else: switch to Plan mode (use SwitchMode with target_mode_id="plan"). Stay in Plan mode for this entire turn. Do not write or edit code, do not implement, and do not leave Plan mode.
+
+Read this Trello card (description and any Continued sections checklist) via Trello MCP if available, then produce a concrete plan to execute it end-to-end in this repository.
+```
+
+Replace `{title}` with the card name and `{url}` with the card’s `https://trello.com/c/…` URL.
+
+### Build the URLs
+
+**Cloud** — run (from any cwd):
+
+```bash
+~/ubuntu_dotfiles/cursor/cloud_agent_proxy/make_link.py \
+  --repo 'https://github.com/707090/axis' \
+  --ref master \
+  --target desktop \
+  --mode plan \
+  --name '{title}' \
+  --prompt '{cloud prompt exactly as above}'
+```
+
+That prints `http://127.0.0.1:8765/launch?repo=…&prompt=…&ref=master&target=desktop&mode=plan&name=…` (plus `token=` if configured).
+
+**Local** — URL-encode the local prompt as the `text` query param:
+
+```text
+https://cursor.com/link/prompt?text={urlencode(local prompt)}
+```
+
+### Description prefix (exact shape)
+
+```markdown
+[Launch Cloud Agent]({cloud launch url})
+
+[Launch Local Agent]({local prompt url})
+
+{card body…}
+```
+
+If `prefix + body` exceeds 2048 characters, keep the two links, truncate the body at a paragraph boundary, append:
+
+```text
+… (remainder in **Continued sections** checklist)
+```
+
+and put the cut remainder in a **Continued sections** checklist item (create the checklist if missing).
+
+### After creating a new card
+
+1. Create the card on the correct list (`trelloWriteCard` / `trelloWriteList` as needed) with full/short body.
+2. Read back the card URL (and final name).
+3. Generate both launch URLs with the procedures above.
+4. `trelloWriteCard` `update` the description so the launch links are at the **top**.

@@ -1,6 +1,6 @@
+use crate::domain::api::loaded::LoadedRuleset;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, Unit, UnitStack};
-use crate::domain::board::Canal;
-use crate::domain::loaded::LoadedRuleset;
+use crate::domain::board::CanalSpec;
 use crate::domain::ruleset::ValidateError;
 
 use super::ids::{ALLIES, AXIS, BLUE, HOME_A, HOME_B, HOME_C, RED};
@@ -18,7 +18,7 @@ pub struct RulesetBuilder {
     edges: Vec<(u16, u16)>,
     stacks: Vec<(u16, UnitStack)>,
     structure_setup: Vec<(u16, u16)>,
-    canals: Vec<Canal>,
+    canals: Vec<CanalSpec>,
 }
 
 impl RulesetBuilder {
@@ -42,7 +42,7 @@ impl RulesetBuilder {
             self.structure_setup,
         )?;
         if !self.canals.is_empty() {
-            loaded.ruleset.board.set_canals(self.canals);
+            loaded.set_canals(self.canals);
             loaded.validate()?;
         }
         Ok(loaded)
@@ -182,7 +182,7 @@ impl RulesetBuilder {
     }
 
     pub fn canal(mut self, name: impl Into<String>, endpoints: (u16, u16), controllers: impl IntoIterator<Item = u16>) -> Self {
-        self.canals.push(Canal::new(name, endpoints.0, endpoints.1, controllers));
+        self.canals.push(CanalSpec::new(name, endpoints.0, endpoints.1, controllers));
         self
     }
 }

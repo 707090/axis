@@ -1,9 +1,5 @@
-pub mod air_carrier;
-pub mod air_landing;
 pub mod combat;
-pub mod combat_move;
 pub mod error;
-pub mod load;
 pub mod mobilization;
 pub mod movement;
 pub mod phase;
@@ -13,13 +9,13 @@ mod transition;
 use crate::domain::catalog::TerritoryDef;
 use crate::domain::stack::UnitMoves;
 
-pub use combat::{AttackOrder, CombatError, check_battle_order, legal_retreat_destinations, resolvable_battles};
-pub use combat_move::{BombardCommitment, CombatMoveOrders};
+use movement::CombatMoveOrders;
+
+pub use combat::{AttackOrder, CombatError, legal_retreat_destinations};
 pub use error::NextPhaseError;
-pub use load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 pub use mobilization::{MobilizationAction, MobilizationError, MobilizationPlacements};
 pub use movement::MovementError;
-pub use phase::{BattleKind, PendingBattle, TurnPhase};
+pub use phase::{BattleKind, TurnPhase};
 pub use purchase::PurchaseAction;
 pub use purchase::PurchaseError;
 

@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use educe::Educe;
 
+use super::board_placements::BoardLayer;
 use super::unit_stacks::UnitStacks;
-use crate::domain::board_layer::BoardLayer;
 
 /// Unit stacks keyed by [`BoardLayer`] (casualty / submerge selections).
 #[derive(Clone, Debug, Default, Eq, PartialEq, Educe)]

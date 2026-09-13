@@ -70,7 +70,6 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
   }, [
     state.phase,
     battleTerritoryId,
-    state.active_battle?.round,
     eligibleKeys,
     mustTakeAll,
     assignTotal,
@@ -79,7 +78,7 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
   useEffect(() => {
     setOrderKind('Press')
     setRetreatTerritory(null)
-  }, [state.phase, battleTerritoryId, state.active_battle?.round, retreatDestKey])
+  }, [state.phase, battleTerritoryId, retreatDestKey])
 
   const selectedTotal = Object.values(counts).reduce((sum, count) => sum + count, 0)
 

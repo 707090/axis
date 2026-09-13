@@ -10,16 +10,18 @@ path = "src/main.rs"
 [dependencies]
 axis-engine = { path = "../engine", features = ["http"] }
 axum = { version = "0.8", features = ["ws"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs"] }
 tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.151"
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 base64 = "0.22"
 rand = "0.8"
+rust-s3 = { version = "0.35", default-features = false, features = ["tokio-rustls-tls"] }
 
 [dev-dependencies]
 axis-engine = { path = "../engine", features = ["http", "test-support"] }

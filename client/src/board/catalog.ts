@@ -1,14 +1,14 @@
-import type { PowerId, TerritoryId, UnitId, UnitStackIds } from '../api/types'
-import type { BakedGeometry, EditorExportPayload } from '../editor/editorTypes'
+import type { PowerId, StructureId, TerritoryId, TerritoryTrait, UnitId, UnitStackIds } from '../api/types'
+import type { BakedGeometry } from '../editor/editorTypes'
 import type { RulesetFile, Territory } from './types'
-import { territoryIpc, territoryKind, territoryName } from './types'
+import { territoryIpc, territoryKind, territoryName, territoryTraits } from './types'
 import rulesetJson from '../data/aa_1942.json'
 
 export const ruleset = rulesetJson as unknown as RulesetFile
 
 export const POWER_COLORS: Record<number, string> = {
   0: '#c45c4a', // Soviet Union
-  1: '#363636', // Germany
+  1: '#4a4a4a', // Germany (~10% lighter than #363636)
   2: '#f0ed90', // United Kingdom
   3: '#ca9c03', // Japan
   4: '#2d9941', // United States
@@ -16,12 +16,18 @@ export const POWER_COLORS: Record<number, string> = {
 
 export const NEUTRAL_LAND = '#e9e9e9'
 export const NEUTRAL_SEA = '#66acdb'
-export const UNOWNED_LAND = '#ff0000'
+/** Uncontrolled land (true neutrals / unowned) — light gray, not a warning red. */
+export const UNOWNED_LAND = '#d4d4d4'
 
 export type TerritoryPath = {
   id: number
   d: string
 }
+
+/** Board world size / scale — set by `ensureGeometry` before the board mounts. */
+export let BOARD_WIDTH = 100
+export let BOARD_HEIGHT = 100
+export let BOARD_SPACE_SCALE = 1
 
 let geometryLabels: ReadonlyArray<readonly [number, number]> | null = null
 let geometryPaths: ReadonlyArray<TerritoryPath> | null = null
@@ -29,8 +35,8 @@ let geometryPromise: Promise<void> | null = null
 
 /**
  * Fetch baked map geometry from `ruleset.geometry_url` when set.
- * The JSON has no OpenAPI schema; play uses `labels` + `paths`.
- * Idempotent.
+ * The JSON has no OpenAPI schema; play uses normalized `labels` + `paths`.
+ * Idempotent. Must resolve before board modules read `BOARD_*` / paths.
  */
 export function ensureGeometry(): Promise<void> {
   if (geometryLabels && geometryPaths) return Promise.resolve()
@@ -48,12 +54,16 @@ export function ensureGeometry(): Promise<void> {
       if (!res.ok) {
         throw new Error(`Failed to load geometry from ${url}: ${res.status} ${res.statusText}`)
       }
-      const data = (await res.json()) as Partial<BakedGeometry> &
-        Partial<EditorExportPayload>
+      const data = (await res.json()) as Partial<BakedGeometry>
       geometryLabels = Array.isArray(data.labels) ? data.labels : []
       geometryPaths = Array.isArray(data.paths)
         ? data.paths.map((p) => ({ id: p.id, d: p.d }))
         : []
+      if (typeof data.width === 'number' && data.width > 0) BOARD_WIDTH = data.width
+      if (typeof data.height === 'number' && data.height > 0) BOARD_HEIGHT = data.height
+      if (data.normalize && typeof data.normalize.scale === 'number' && data.normalize.scale > 0) {
+        BOARD_SPACE_SCALE = data.normalize.scale
+      }
     })
     .catch((err) => {
       geometryPromise = null
@@ -101,13 +111,28 @@ export function unitCost(id: UnitId): number {
   return ruleset.catalogs.units[id]?.stats.cost ?? 0
 }
 
-/** Territory label centroid in board world space (1024×667), or null if missing. */
+export function structureName(id: StructureId): string {
+  return ruleset.catalogs.structures[id]?.name ?? `Structure ${id}`
+}
+
+/** Short map labels for structure tokens (IC, …). */
+const STRUCTURE_ABBREV: Record<number, string> = {
+  0: 'IC',
+}
+
+export function structureAbbrev(id: StructureId): string {
+  return STRUCTURE_ABBREV[id] ?? `S${id}`
+}
+
+export function structureCost(id: StructureId): number {
+  return ruleset.catalogs.structures[id]?.cost ?? 0
+}
+
+/** Territory label centroid in baked board world space, or null if missing. */
 export function labelPosition(id: TerritoryId): readonly [number, number] | null {
   const labels = geometryLabels
   if (!labels || id < 0 || id >= labels.length) return null
-  const pos = labels[id]
-  if (!pos || pos.length < 2) return null
-  return pos
+  return labels[id]
 }
 
 /** Readable text fill for a power (or other) hex background. */
@@ -120,6 +145,17 @@ export function contrastInk(hex: string): number {
   // Relative luminance (sRGB approx.)
   const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
   return luminance > 0.55 ? 0x111111 : 0xffffff
+}
+
+/** Slightly darken a `#rrggbb` power color for stack / structure chips. */
+export function darkenHex(hex: string, factor = 0.82): string {
+  const raw = hex.startsWith('#') ? hex.slice(1) : hex
+  if (raw.length !== 6) return hex
+  const channel = (start: number) =>
+    Math.max(0, Math.min(255, Math.round(Number.parseInt(raw.slice(start, start + 2), 16) * factor)))
+      .toString(16)
+      .padStart(2, '0')
+  return `#${channel(0)}${channel(2)}${channel(4)}`
 }
 
 const territoryAdjacency = buildAdjacency(ruleset.ruleset.board.edges)
@@ -149,16 +185,23 @@ export function describeTerritory(id: TerritoryId): {
   name: string
   kind: 'Land' | 'Sea'
   ipc: number
+  traits: TerritoryTrait[]
 } {
   const territory = getTerritory(id)
   if (!territory) {
-    return { name: `Territory ${id}`, kind: 'Land', ipc: 0 }
+    return { name: `Territory ${id}`, kind: 'Land', ipc: 0, traits: [] }
   }
   return {
     name: territoryName(territory),
     kind: territoryKind(territory),
     ipc: territoryIpc(territory),
+    traits: [...territoryTraits(territory)],
   }
+}
+
+export function hasTrait(id: TerritoryId, trait: TerritoryTrait): boolean {
+  const territory = getTerritory(id)
+  return territory !== undefined && territoryTraits(territory).includes(trait)
 }
 
 export function stackCount(stack: UnitStackIds): number {

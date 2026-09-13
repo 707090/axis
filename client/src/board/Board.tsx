@@ -7,22 +7,22 @@ import {
 } from 'react'
 import {
   Application,
-  Assets,
   Container,
-  Sprite,
   type Filter,
   type Graphics,
 } from 'pixi.js'
-import type { BoardLayer, GameState, TerritoryId, UnitMove, UnitStacks } from '../api/types'
+import type { BoardLayer, GameState, TerritoryId, TerritoryTrait, UnitMove, UnitStacks } from '../api/types'
 import type { SelectedStack, StackDraftKey } from '../movement/moveQueue'
 import { BOARD_LAYERS, stackDraftKey, stacksAt } from '../movement/moveQueue'
 import {
   controlFill,
   describeTerritory,
   formatStack,
+  NEUTRAL_SEA,
   powerName,
   ruleset,
   stackCount,
+  structureName,
   territoryPaths,
 } from './catalog'
 import {
@@ -38,6 +38,11 @@ import {
   syncTokenLayer,
   type HoveredStack,
 } from './pixiTokens'
+import {
+  buildStructureLayer,
+  setStructureTextResolution,
+  syncStructureLayer,
+} from './pixiStructures'
 import {
   buildMovePathLayer,
   setMovePathTextResolution,
@@ -55,10 +60,13 @@ import {
   setGlowPointer,
   setGlowRadius,
 } from './territoryGlowFilter'
-import boardMap from '../assets/aa_1942_board.jpg'
 import './Board.css'
 
-const MAX_ZOOM = 12
+/**
+ * Max zoom as a multiple of the cover-fit floor. Absolute zoom is pixels per
+ * board unit, so a fixed cap would collapse after path normalization.
+ */
+const MAX_ZOOM_FACTOR = 12
 const PAN_DRAG_THRESHOLD_PX = 4
 
 type ViewTransform = {
@@ -70,6 +78,10 @@ type ViewTransform = {
 function fitZoom(viewportW: number, viewportH: number): number {
   if (viewportW <= 0 || viewportH <= 0) return 1
   return Math.max(viewportW / BOARD_WIDTH, viewportH / BOARD_HEIGHT)
+}
+
+function maxZoom(minZoom: number): number {
+  return minZoom * MAX_ZOOM_FACTOR
 }
 
 function clampPan(
@@ -112,7 +124,15 @@ function centeredTransform(
 ): ViewTransform {
   return {
     zoom,
-    pan: clampPan({ x: 0, y: 0 }, zoom, viewportW, viewportH),
+    pan: clampPan(
+      {
+        x: (viewportW - BOARD_WIDTH * zoom) / 2,
+        y: (viewportH - BOARD_HEIGHT * zoom) / 2,
+      },
+      zoom,
+      viewportW,
+      viewportH,
+    ),
   }
 }
 
@@ -166,12 +186,21 @@ function layerLabel(layer: string): string {
   }
 }
 
+const TRAIT_LABEL: Partial<Record<TerritoryTrait, string>> = {
+  VictoryCity: 'Victory city',
+  Capital: 'Capital',
+}
+
 export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetailProps) {
   const selected = selectedId === null ? null : describeTerritory(selectedId)
   const selectedStacks =
     selectedId === null ? [] : stacksFor(state, selectedId)
   const selectedOwner =
     selectedId === null || !state ? null : (state.control[selectedId] ?? null)
+  const selectedStructure =
+    selectedId === null || !state
+      ? null
+      : (state.structures[String(selectedId)] ?? null)
 
   return (
     <section className="panel board-detail-panel">
@@ -201,6 +230,32 @@ export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetail
           <div>
             <dt>Control</dt>
             <dd>{powerName(selectedOwner)}</dd>
+          </div>
+          <div>
+            <dt>Traits</dt>
+            <dd>
+              {selected.traits.length === 0 ? (
+                '—'
+              ) : (
+                <span className="territory-trait-list">
+                  {selected.traits.map((trait) => (
+                    <span key={trait} className={`territory-trait-tag territory-trait-${trait}`}>
+                      {TRAIT_LABEL[trait] ?? trait}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Structure</dt>
+            <dd>
+              {selectedStructure
+                ? selectedStructure.damage > 0
+                  ? `${structureName(selectedStructure.structure)} (${selectedStructure.damage} damage)`
+                  : structureName(selectedStructure.structure)
+                : '—'}
+            </dd>
           </div>
           <div>
             <dt>Stacks</dt>
@@ -266,6 +321,7 @@ type BoardRuntime = {
   world: Container | null
   graphics: TerritoryGraphic[]
   labelLayer: Container | null
+  structureLayer: Container | null
   tokenLayer: Container | null
   movePathLayer: Container | null
   glowFilter: Filter | null
@@ -365,7 +421,7 @@ export function Board({
       ) {
         next = centeredTransform(nextMin, vw, vh)
       } else {
-        const zoom = Math.min(MAX_ZOOM, Math.max(nextMin, prev.zoom))
+        const zoom = Math.min(maxZoom(nextMin), Math.max(nextMin, prev.zoom))
         next = {
           zoom,
           pan: clampPan(prev.pan, zoom, vw, vh),
@@ -417,7 +473,7 @@ export function Board({
       const clampedFactor = Math.min(Math.max(rawFactor, 0.75), 1.35)
       const newZoom = Math.min(
         Math.max(oldZoom * clampedFactor, minZoom),
-        MAX_ZOOM,
+        maxZoom(minZoom),
       )
       const actualFactor = newZoom / oldZoom
       if (actualFactor === 1) return
@@ -538,6 +594,7 @@ export function Board({
       world: null,
       graphics: [],
       labelLayer: null,
+      structureLayer: null,
       tokenLayer: null,
       movePathLayer: null,
       glowFilter: null,
@@ -564,6 +621,9 @@ export function Board({
         this.world.scale.set(view.zoom)
         if (this.labelLayer) {
           setTerritoryLabelView(this.labelLayer, view.zoom)
+        }
+        if (this.structureLayer) {
+          setStructureTextResolution(this.structureLayer, view.zoom)
         }
         if (this.tokenLayer) {
           setTokenTextResolution(this.tokenLayer, view.zoom)
@@ -592,7 +652,7 @@ export function Board({
         this.app.render()
       },
       paint() {
-        if (!this.ready || !this.tokenLayer || !this.movePathLayer) return
+        if (!this.ready || !this.structureLayer || !this.tokenLayer || !this.movePathLayer) return
         syncTerritoryFills(
           this.graphics,
           this.state,
@@ -601,6 +661,7 @@ export function Board({
         )
         this.applyGlow()
         // Chip destroy fires pointerout; keep hover across rebuild so wheel peel stays active.
+        syncStructureLayer(this.structureLayer, this.state)
         suppressHoverStackClearRef.current = true
         syncTokenLayer(
           this.tokenLayer,
@@ -660,7 +721,8 @@ export function Board({
       await runtime.app.init({
         width,
         height,
-        backgroundAlpha: 0,
+        background: NEUTRAL_SEA,
+        backgroundAlpha: 1,
         antialias: true,
         resolution: Math.min(window.devicePixelRatio || 1, 2),
         autoDensity: true,
@@ -676,16 +738,6 @@ export function Board({
 
       const world = new Container()
       runtime.world = world
-
-      const boardTexture = await Assets.load(boardMap)
-      if (cancelled) {
-        runtime.app.destroy(true)
-        return
-      }
-      const background = new Sprite(boardTexture)
-      background.width = BOARD_WIDTH
-      background.height = BOARD_HEIGHT
-      background.eventMode = 'none'
 
       const { layer, graphics } = buildTerritoryLayer(
         [...territoryPaths()],
@@ -709,13 +761,15 @@ export function Board({
       runtime.glowFilter = glowFilter
       const labelLayer = buildTerritoryLabelLayer()
       runtime.labelLayer = labelLayer
+      const structureLayer = buildStructureLayer()
+      runtime.structureLayer = structureLayer
       const tokenLayer = buildTokenLayer()
       runtime.tokenLayer = tokenLayer
       const movePathLayer = buildMovePathLayer()
       runtime.movePathLayer = movePathLayer
 
-      // Background → territories → name/IPC → tokens → move trails.
-      world.addChild(background, layer, labelLayer, tokenLayer, movePathLayer)
+      // Territories → name/IPC → tokens → structures → move trails.
+      world.addChild(layer, labelLayer, tokenLayer, structureLayer, movePathLayer)
       runtime.app.stage.addChild(world)
 
       if (cancelled) {
@@ -725,6 +779,10 @@ export function Board({
 
       host.appendChild(runtime.app.canvas)
       runtime.app.canvas.classList.add('board-pixi-canvas')
+      if (import.meta.env.DEV) {
+        ;(runtime.app.canvas as HTMLCanvasElement & { __axisRuntime?: BoardRuntime }).__axisRuntime =
+          runtime
+      }
 
       function onContextMenu(event: Event) {
         event.preventDefault()

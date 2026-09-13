@@ -1,3 +1,5 @@
+mod board_placements;
+mod cargo;
 mod error;
 mod layered;
 mod movement;
@@ -6,6 +8,11 @@ mod unit_predicate;
 mod unit_stack;
 mod unit_stacks;
 
+pub use board_placements::{BOARD_LAYER_COUNT, BoardLayer, BoardPlacements, empty_board_placements};
+pub use cargo::{
+    cargo_accepts_unit, cargo_has_capacity_for_unit, cargo_matches, cargo_remaining_capacity_for_unit, counts_from_stacks, counts_from_wire, layout_matches,
+    unit_matches_filter, wire_cargo_matches,
+};
 pub use error::StackError;
 pub use layered::LayeredUnitStacks;
 pub(crate) use movement::MAX_UNIT_MOVE_PATH_LEN;

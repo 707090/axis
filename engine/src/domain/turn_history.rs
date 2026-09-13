@@ -142,9 +142,9 @@ impl<'a> TurnHistory<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
     use crate::domain::catalog::{CatalogResolved, PowerId};
-    use crate::domain::loaded::LoadedRuleset;
     use crate::domain::stack::UnitMove;
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
@@ -153,8 +153,8 @@ mod tests {
     fn begin_turn_snapshots_control_and_clears_combat_log() {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
         state.turn_history.record_attack_source(TerritoryId::new(WESTLAND), TerritoryId::new(EASTLAND));
 
         state.turn_history = TurnHistory::begin_turn(&state.control);
@@ -179,8 +179,8 @@ mod tests {
         )
         .expect("ruleset");
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        let state = GameState::from_loaded(catalogs, ruleset);
+        let ruleset = loaded.ruleset();
+        let state = GameState::from_loaded(catalogs, &ruleset);
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
@@ -197,8 +197,8 @@ mod tests {
     fn record_combat_unit_move_tracks_multihop_attack_source() {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        let state = GameState::from_loaded(catalogs, ruleset);
+        let ruleset = loaded.ruleset();
+        let state = GameState::from_loaded(catalogs, &ruleset);
         let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
         let stack = state.board.stacks_in(east.id)[0].clone();

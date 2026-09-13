@@ -1,0 +1,26 @@
+.lobby {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.lobby-header h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  letter-spacing: 0.04em;
+}
+
+.lobby-header p {
+  margin: 0.35rem 0 0;
+}
+
+.lobby-section-title {
+  margin: 0.85rem 0 0.4rem;
+  font-size: 0.95rem;
+  color: #4a5240;
+}

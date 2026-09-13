@@ -14,13 +14,10 @@ pub enum CombatError {
     InvalidSubmerge,
     InvalidRetreat(TerritoryId),
     NotContested(TerritoryId),
-    AmphibiousMustResolveFirst {
+    MustResolveFirst {
         territory: TerritoryId,
         kind: BattleKind,
-    },
-    SbrMustResolveFirst {
-        territory: TerritoryId,
-        kind: BattleKind,
+        required: BattleKind,
     },
     /// Active SBR battle has no bombable structure (invariant / bad state).
     InvalidBombingTarget(TerritoryId),
@@ -40,14 +37,15 @@ impl CombatError {
             Self::NotContested(territory) => {
                 format!("territory `{}` is not a pending battle", territory_name(catalogs, *territory))
             }
-            Self::AmphibiousMustResolveFirst { territory, kind } => format!(
-                "cannot resolve {kind:?} battle in `{}` while amphibious assaults remain. Any sea combats that are a part of an amphibious assault are resolved as part of the land battle, not separately.",
-                territory_name(catalogs, *territory)
-            ),
-            Self::SbrMustResolveFirst { territory, kind } => format!(
-                "cannot resolve {kind:?} battle in `{}` while strategic bombing raids remain",
-                territory_name(catalogs, *territory)
-            ),
+            Self::MustResolveFirst { territory, kind, required } => {
+                let place = territory_name(catalogs, *territory);
+                match required {
+                    BattleKind::Amphibious => format!(
+                        "cannot resolve {kind:?} battle in `{place}` while {required} remain. Any sea combats that are a part of an amphibious assault are resolved as part of the land battle, not separately."
+                    ),
+                    _ => format!("cannot resolve {kind:?} battle in `{place}` while {required} remain"),
+                }
+            }
             Self::InvalidBombingTarget(territory) => {
                 format!("territory `{}` has no valid bombing target", territory_name(catalogs, *territory))
             }
@@ -65,11 +63,8 @@ impl fmt::Display for CombatError {
             Self::InvalidSubmerge => write!(f, "invalid submerge selection"),
             Self::InvalidRetreat(territory) => write!(f, "invalid retreat destination `{territory}`"),
             Self::NotContested(territory) => write!(f, "territory `{territory}` is not a pending battle"),
-            Self::AmphibiousMustResolveFirst { territory, kind } => {
-                write!(f, "cannot resolve {kind:?} battle in `{territory}` while amphibious assaults remain")
-            }
-            Self::SbrMustResolveFirst { territory, kind } => {
-                write!(f, "cannot resolve {kind:?} battle in `{territory}` while strategic bombing raids remain")
+            Self::MustResolveFirst { territory, kind, required } => {
+                write!(f, "cannot resolve {kind:?} battle in `{territory}` while {required} remain")
             }
             Self::InvalidBombingTarget(territory) => write!(f, "territory `{territory}` has no valid bombing target"),
         }

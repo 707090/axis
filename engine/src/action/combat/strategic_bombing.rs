@@ -1,11 +1,13 @@
-use crate::domain::stack::UnitStack;
+use crate::domain::api::openapi_gen::UnitAbilityTag;
+use crate::domain::catalog::UnitId;
+use crate::domain::combat::CombatHits;
+use crate::domain::stack::UnitStackSlice;
 use crate::domain::state::GameState;
-use crate::domain::strategic_bombing::{facility_aaa_can_fire, facility_aaa_hits_to_combat_hits, roll_bombing_damage, roll_facility_aaa};
 use crate::domain::structure::{apply_bombing_damage, bombing_damage_cap, has_bombing_target};
 use crate::random::CombatRng;
 
 use super::CombatError;
-use super::casualties;
+use super::roll::{roll_bombing_damage, roll_facility_aaa};
 
 pub enum SbrRaidStep {
     FacilityAaaCasualties,
@@ -16,29 +18,23 @@ pub enum SbrRaidStep {
 pub fn begin_raid(state: &mut GameState<'_>, rng: &mut dyn CombatRng) -> Result<SbrRaidStep, CombatError> {
     let battle_stacks = state.active_battle_stacks_owned()?;
     let current_power = state.current_power();
-    if facility_aaa_can_fire(&battle_stacks, current_power) {
+    let num_bombers = battle_stacks.filter_units(current_power & UnitAbilityTag::StrategicBomber).count_units();
+    if num_bombers > 0 {
         let seed = rng.begin_batch();
         let hits = roll_facility_aaa(&battle_stacks, rng, current_power);
         let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
         battle.roll_seed = Some(seed);
         if hits > 0 {
-            battle.defender_hits = facility_aaa_hits_to_combat_hits(hits);
+            let mut combat_hits = CombatHits::default();
+            // No firer unit for industrial AA; assignment is air-only via AAA phase validation.
+            *combat_hits.by_unit.entry(UnitId::new(0)).or_insert(0) += hits;
+
+            battle.defender_hits = combat_hits;
             return Ok(SbrRaidStep::FacilityAaaCasualties);
         }
     }
     apply_structure_damage(state, rng)?;
     Ok(SbrRaidStep::Complete)
-}
-
-/// Apply bomber casualties from facility AA; caller ends the battle afterward.
-pub fn apply_aaa_casualties<'a>(
-    state: &mut GameState<'a>,
-    battle_stacks: &[UnitStack<'a>],
-    casualties: &crate::domain::stack::LayeredUnitStacks<'a>,
-    rng: &mut dyn CombatRng,
-) -> Result<(), CombatError> {
-    casualties::apply_aaa(state, battle_stacks, casualties)?;
-    apply_structure_damage(state, rng)
 }
 
 /// Roll industrial damage from surviving raiders and write `StructurePlacement.damage`.

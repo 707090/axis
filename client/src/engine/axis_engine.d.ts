@@ -55,5 +55,6 @@ declare module '*axis_engine.js' {
       phase_json: string,
     ): string
     carrier_can_accept_cargoes(carrier_json: string, additions_json: string): boolean
+    combat_dice(seed_hex: string, count: number): Uint8Array
   }
 }
