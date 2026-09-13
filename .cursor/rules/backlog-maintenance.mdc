@@ -8,14 +8,15 @@ alwaysApply: true
 Source of truth is the **Axis** Trello board — not markdown under `docs/` (that tree is retired; do not create or update backlog files there).
 
 - Board: https://trello.com/b/sUbHXXbv/axis
-- Use the **user-trello** MCP (`trelloRead*` / `trelloWrite*`) for all backlog reads and writes.
+- Use the Trello MCP (`trelloRead*` / `trelloWrite*`) for all backlog reads and writes.
 
 ## Lists (scope)
 
 | List | Scope |
 | --- | --- |
 | **Backend** | Rules engine (`engine/`) and HTTP server (`server/`). Not client/full-stack unless a Frontend card says so. |
-| **Frontend** | Client UI (`client/`) only. |
+| **Frontend** | Game client UI (`client/`) only. |
+| **Lobby** | Lobby SPA (`lobby/`), lobby OpenAPI (`openapi/lobby.yaml`), and lobby HTTP that is not game-rules work. |
 | **Later Editions** | Other A&A editions or cross-edition infrastructure not required for 1942 2e. Prefer engine-generic designs. |
 | **Low Priority** | Deferrable / polish / speculative engine work. |
 | **Shared** | Shared or uncategorized 1942 2e work. |
@@ -28,7 +29,7 @@ If a plan or discussion defines future work that is **out of scope** or not in c
 
 When the user says this (or equivalent) about in-scope plan content:
 
-1. Create a card on the correct list (Backend / Frontend / Later Editions / Low Priority / Shared).
+1. Create a card on the correct list (Backend / Frontend / Lobby / Later Editions / Low Priority / Shared).
 2. **Remove that item from the current plan/todos**—do not leave it in both places.
 3. Apply the **Launch links** procedure below so the new card is immediately actionable.
 
