@@ -76,6 +76,20 @@ const MAX_ZOOM_FACTOR = 12
 const PAN_DRAG_THRESHOLD_PX = 4
 const TOUCH_PAN_THRESHOLD_PX = 8
 
+/**
+ * Tear down a board Application without clearing Pixi's process-wide pools.
+ * `app.destroy(true)` sets `releaseGlobalResources`, which empties the shared
+ * TexturePool while React StrictMode may already have another Application's
+ * canvas-text textures checked out — later hover renders then crash in
+ * `TexturePool.returnTexture` (`_texturePool[key]` undefined).
+ */
+function destroyBoardApp(app: Application): void {
+  app.destroy(
+    { removeView: true, releaseGlobalResources: false },
+    { children: true },
+  )
+}
+
 type ViewTransform = {
   zoom: number
   pan: { x: number; y: number }
@@ -749,8 +763,17 @@ export function Board({
     if (!host) return
 
     let cancelled = false
+    let appDestroyed = false
     let resizeObserver: ResizeObserver | null = null
     let removeCanvasListeners: (() => void) | null = null
+
+    function destroyApp() {
+      if (appDestroyed) return
+      // init() may still be in flight — only destroy once the renderer exists.
+      if (!runtime.app.renderer) return
+      appDestroyed = true
+      destroyBoardApp(runtime.app)
+    }
 
     const runtime: BoardRuntime = {
       app: new Application(),
@@ -805,6 +828,11 @@ export function Board({
       },
       paintFills() {
         if (!this.ready) return
+        // Detach glow before Graphics.clear() — filtered contexts leave null
+        // entries in Pixi's render group and crash validateRenderables.
+        if (this.glowFilter && this.glowTarget) {
+          this.glowTarget = bindGlowFilter(this.glowFilter, this.glowTarget, null)
+        }
         syncTerritoryFills(
           this.graphics,
           this.state,
@@ -816,6 +844,9 @@ export function Board({
       },
       paint() {
         if (!this.ready || !this.structureLayer || !this.tokenLayer || !this.movePathLayer) return
+        if (this.glowFilter && this.glowTarget) {
+          this.glowTarget = bindGlowFilter(this.glowFilter, this.glowTarget, null)
+        }
         syncTerritoryFills(
           this.graphics,
           this.state,
@@ -863,7 +894,11 @@ export function Board({
               const current = runtimeRef.current
               if (!current) return
               current.hoveredId = id
-              current.paintFills()
+              // Defer past Pixi's event dispatch — clear+render inside pointerover
+              // corrupts the active render group (null renderable / renderPipeId).
+              queueMicrotask(() => {
+                if (runtimeRef.current === current) current.paintFills()
+              })
             },
             onHoverStack: (stack) => {
               if (stack === null && suppressHoverStackClearRef.current) return
@@ -893,7 +928,7 @@ export function Board({
         preference: 'webgl',
       })
       if (cancelled) {
-        runtime.app.destroy(true)
+        destroyApp()
         return
       }
 
@@ -914,7 +949,11 @@ export function Board({
           const current = runtimeRef.current
           if (!current) return
           current.hoveredId = id
-          current.paintFills()
+          // Defer past Pixi's event dispatch — clear+render inside pointerover
+          // corrupts the active render group (null renderable / renderPipeId).
+          queueMicrotask(() => {
+            if (runtimeRef.current === current) current.paintFills()
+          })
         },
         (id) => {
           if (suppressQueueRef.current) return
@@ -938,7 +977,7 @@ export function Board({
       runtime.app.stage.addChild(world)
 
       if (cancelled) {
-        runtime.app.destroy(true)
+        destroyApp()
         return
       }
 
@@ -1008,9 +1047,7 @@ export function Board({
       resizeObserver?.disconnect()
       removeCanvasListeners?.()
       runtimeRef.current = null
-      if (runtime.ready) {
-        runtime.app.destroy(true)
-      }
+      destroyApp()
     }
   }, [])
 

@@ -1,10 +1,22 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import boardMap from '../assets/aa_1942_board.jpg'
 import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
+  BORDER_STROKE_WIDTH,
+  BORDER_STROKE_WIDTH_DRAFT,
+  BORDER_STROKE_WIDTH_SELECTED,
   DEFAULT_VIEW_BOX,
   DOT_HIT_RADIUS,
+  DOT_LABEL_FONT_SIZE,
+  DOT_LABEL_OFFSET,
   DOT_RADIUS_DEFAULT,
   DOT_RADIUS_EMPHASIS,
   DOT_RADIUS_ORTHO_GHOST,
@@ -39,6 +51,24 @@ import './BoardEditor.css'
 type ViewTransform = {
   zoom: number
   pan: { x: number; y: number }
+}
+
+const MIN_ZOOM = 0.25
+const MAX_ZOOM = 12
+
+/** Scale the board to fill the viewport on one axis (contain) and center it. */
+function fitBoardToViewport(width: number, height: number): ViewTransform {
+  if (width <= 0 || height <= 0) {
+    return { zoom: 1, pan: { x: 0, y: 0 } }
+  }
+  const zoom = Math.min(width / BOARD_WIDTH, height / BOARD_HEIGHT)
+  return {
+    zoom,
+    pan: {
+      x: (width - BOARD_WIDTH * zoom) / 2,
+      y: (height - BOARD_HEIGHT * zoom) / 2,
+    },
+  }
 }
 
 function nextDotId(): string {
@@ -189,6 +219,27 @@ export function BoardEditor() {
   const transformRef = useRef<ViewTransform>(transform)
   transformRef.current = transform
 
+  // Fit the board to the viewport on first layout (contain + center).
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current
+    if (!viewport) return
+
+    const applyFit = () => {
+      const { width, height } = viewport.getBoundingClientRect()
+      if (width <= 0 || height <= 0) return false
+      setTransform(fitBoardToViewport(width, height))
+      return true
+    }
+
+    if (applyFit()) return
+
+    const observer = new ResizeObserver(() => {
+      if (applyFit()) observer.disconnect()
+    })
+    observer.observe(viewport)
+    return () => observer.disconnect()
+  }, [])
+
   const modeRef = useRef<EditorMode>(mode)
   modeRef.current = mode
 
@@ -306,7 +357,7 @@ export function BoardEditor() {
       const rawFactor = Math.exp(delta)
       const clampedFactor = Math.min(Math.max(rawFactor, 0.75), 1.35)
 
-      const newZoom = Math.min(Math.max(oldZoom * clampedFactor, 0.4), 12.0)
+      const newZoom = Math.min(Math.max(oldZoom * clampedFactor, MIN_ZOOM), MAX_ZOOM)
       const actualFactor = newZoom / oldZoom
 
       const newPanX = cursorX - (cursorX - current.pan.x) * actualFactor
@@ -918,7 +969,7 @@ export function BoardEditor() {
     const current = transformRef.current
     const oldZoom = current.zoom
 
-    const newZoom = Math.min(Math.max(oldZoom * factor, 0.4), 12.0)
+    const newZoom = Math.min(Math.max(oldZoom * factor, MIN_ZOOM), MAX_ZOOM)
     const actualFactor = newZoom / oldZoom
 
     const newPanX = cursorX - (cursorX - current.pan.x) * actualFactor
@@ -931,7 +982,10 @@ export function BoardEditor() {
   }, [])
 
   const handleResetView = useCallback(() => {
-    setTransform({ zoom: 1.0, pan: { x: 0, y: 0 } })
+    const viewport = viewportRef.current
+    if (!viewport) return
+    const { width, height } = viewport.getBoundingClientRect()
+    setTransform(fitBoardToViewport(width, height))
   }, [])
 
   const selectedDot = selectedDotId
@@ -1097,6 +1151,12 @@ export function BoardEditor() {
                   }
                   d={section.pathD}
                   fill="none"
+                  style={{
+                    strokeWidth:
+                      (section.id === selectedPathId
+                        ? BORDER_STROKE_WIDTH_SELECTED
+                        : BORDER_STROKE_WIDTH) * invZoom,
+                  }}
                 />
               ))}
 
@@ -1105,6 +1165,10 @@ export function BoardEditor() {
                   className="editor-border-path editor-border-path--draft"
                   d={draftPathD}
                   fill="none"
+                  style={{
+                    strokeWidth: BORDER_STROKE_WIDTH_DRAFT * invZoom,
+                    strokeDasharray: `${4 * invZoom} ${3 * invZoom}`,
+                  }}
                 />
               ) : null}
 
@@ -1115,7 +1179,7 @@ export function BoardEditor() {
                   cx={wx}
                   cy={wy}
                   r={DOT_RADIUS_WAYPOINT * invZoom}
-                  style={{ strokeWidth: 0.5 * invZoom }}
+                  style={{ strokeWidth: invZoom }}
                 />
               ))}
 
@@ -1127,14 +1191,17 @@ export function BoardEditor() {
                     y1={selectedDot.y}
                     x2={orthoPreview[0]}
                     y2={orthoPreview[1]}
-                    style={{ strokeWidth: 0.75 * invZoom }}
+                    style={{
+                      strokeWidth: BORDER_STROKE_WIDTH * invZoom,
+                      strokeDasharray: `${3 * invZoom} ${2 * invZoom}`,
+                    }}
                   />
                   <circle
                     className="editor-ortho-ghost"
                     cx={orthoPreview[0]}
                     cy={orthoPreview[1]}
                     r={DOT_RADIUS_ORTHO_GHOST * invZoom}
-                    style={{ strokeWidth: 0.6 * invZoom }}
+                    style={{ strokeWidth: BORDER_STROKE_WIDTH * invZoom }}
                   />
                 </g>
               ) : null}
@@ -1149,19 +1216,15 @@ export function BoardEditor() {
                   : -1
                 let className = 'editor-dot'
                 let radius = DOT_RADIUS_DEFAULT
-                let strokeWidth = 0.5
                 if (isStart || isEnd) {
                   className += ' editor-dot--endpoint'
                   radius = DOT_RADIUS_EMPHASIS
-                  strokeWidth = 0.65
                 } else if (selected) {
                   className += ' editor-dot--selected'
                   radius = DOT_RADIUS_EMPHASIS
-                  strokeWidth = 0.65
                 } else if (inTerritory) {
                   className += ' editor-dot--territory'
                   radius = DOT_RADIUS_TERRITORY
-                  strokeWidth = 0.55
                 }
                 return (
                   <g key={dot.id}>
@@ -1170,16 +1233,16 @@ export function BoardEditor() {
                       cx={dot.x}
                       cy={dot.y}
                       r={radius * invZoom}
-                      style={{ strokeWidth: strokeWidth * invZoom }}
+                      style={{ strokeWidth: invZoom }}
                     />
                     {orderIndex >= 0 && mode !== 'path' ? (
                       <text
                         className="editor-dot-label"
-                        x={dot.x + 6 * invZoom}
-                        y={dot.y - 6 * invZoom}
+                        x={dot.x + DOT_LABEL_OFFSET * invZoom}
+                        y={dot.y - DOT_LABEL_OFFSET * invZoom}
                         style={{
-                          fontSize: 7 * invZoom,
-                          strokeWidth: 1.5 * invZoom,
+                          fontSize: DOT_LABEL_FONT_SIZE * invZoom,
+                          strokeWidth: invZoom,
                         }}
                       >
                         {orderIndex + 1}
@@ -1193,6 +1256,7 @@ export function BoardEditor() {
                 if (!pos || pos.length < 2) return null
                 const [lx, ly] = pos
                 const selected = territoryId === selectedTerritoryId
+                const arm = 5 * invZoom
                 return (
                   <g
                     key={`label-${territoryId}`}
@@ -1201,10 +1265,17 @@ export function BoardEditor() {
                         ? 'editor-label-marker editor-label-marker--selected'
                         : 'editor-label-marker'
                     }
+                    style={{
+                      strokeWidth: (selected ? 1.75 : 1.35) * invZoom,
+                    }}
                   >
-                    <line x1={lx - 5} y1={ly} x2={lx + 5} y2={ly} />
-                    <line x1={lx} y1={ly - 5} x2={lx} y2={ly + 5} />
-                    <circle cx={lx} cy={ly} r={selected ? 3.5 : 2.5} />
+                    <line x1={lx - arm} y1={ly} x2={lx + arm} y2={ly} />
+                    <line x1={lx} y1={ly - arm} x2={lx} y2={ly + arm} />
+                    <circle
+                      cx={lx}
+                      cy={ly}
+                      r={(selected ? 3.5 : 2.5) * invZoom}
+                    />
                   </g>
                 )
               })}
