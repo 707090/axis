@@ -34,24 +34,26 @@ function quantizeTextResolution(value: number): number {
   return TEXT_RESOLUTION_MAX
 }
 
+/** Every trail, load/unload marker and count badge is drawn into one Graphics. */
+export type MovePathLayer = {
+  container: Container
+  shapes: Graphics
+  texts: Text[]
+}
+
 /**
  * Match trail count-label raster density to the board camera zoom.
  * Same approach as stack chips: Pixi Text is canvas-baked, not SDF.
  */
 export function setMovePathTextResolution(
-  layer: Container,
+  layer: MovePathLayer,
   zoom: number,
   devicePixelRatio = window.devicePixelRatio || 1,
 ): void {
   const next = quantizeTextResolution(zoom * devicePixelRatio)
   if (next === pathTextResolution) return
   pathTextResolution = next
-  for (const group of layer.children) {
-    if (!(group instanceof Container)) continue
-    for (const child of group.children) {
-      if (child instanceof Text) child.resolution = next
-    }
-  }
+  for (const text of layer.texts) text.resolution = next
 }
 
 export type PathVertexKind = 'travel' | 'load' | 'unload' | 'sea'
@@ -112,11 +114,12 @@ export function groupMoveTrails(moves: readonly UnitMove[]): MoveTrail[] {
   return [...byPath.values()]
 }
 
-export function buildMovePathLayer(): Container {
-  const layer = new Container()
-  layer.eventMode = 'none'
-  layer.sortableChildren = false
-  return layer
+export function buildMovePathLayer(): MovePathLayer {
+  const container = new Container()
+  container.eventMode = 'none'
+  const shapes = new Graphics()
+  container.addChild(shapes)
+  return { container, shapes, texts: [] }
 }
 
 function insetPoint(
@@ -208,12 +211,16 @@ function drawPolyline(
  * Non-interactive: hits pass through to territories and tokens.
  */
 export function syncMovePathLayer(
-  layer: Container,
+  layer: MovePathLayer,
   draftMoves: readonly UnitMove[],
 ): void {
-  for (const child of layer.removeChildren()) {
-    child.destroy({ children: true })
+  const graphics = layer.shapes
+  graphics.clear()
+  for (const text of layer.texts) {
+    layer.container.removeChild(text)
+    text.destroy()
   }
+  layer.texts = []
 
   const trails = groupMoveTrails(draftMoves)
   for (const trail of trails) {
@@ -241,30 +248,23 @@ export function syncMovePathLayer(
     }
     points.push([x1, y1])
 
-    const group = new Container()
-    group.eventMode = 'none'
-
-    const graphics = new Graphics()
     if (points.length === 2) {
       drawArrow(graphics, points[0]![0], points[0]![1], points[1]![0], points[1]![1])
     } else {
       drawPolyline(graphics, points)
     }
-    group.addChild(graphics)
 
     for (let i = 0; i < trail.kinds.length; i++) {
       const kind = trail.kinds[i]
       if (kind !== 'load' && kind !== 'unload') continue
       const pt = worldPoints[i]
       if (!pt) continue
-      const marker = new Graphics()
-      marker.circle(pt[0], pt[1], MARKER_RADIUS)
-      marker.fill({
+      graphics.circle(pt[0], pt[1], MARKER_RADIUS)
+      graphics.fill({
         color: kind === 'load' ? LOAD_MARKER_COLOR : UNLOAD_MARKER_COLOR,
         alpha: 0.95,
       })
-      marker.stroke({ width: MARKER_STROKE_W, color: 0x0b1a24, alpha: 0.85 })
-      group.addChild(marker)
+      graphics.stroke({ width: MARKER_STROKE_W, color: 0x0b1a24, alpha: 0.85 })
     }
 
     if (trail.count > 1) {
@@ -287,18 +287,16 @@ export function syncMovePathLayer(
       label.x = midX
       label.y = midY
 
-      const badge = new Graphics()
-      badge.roundRect(
+      graphics.roundRect(
         midX - label.width / 2 - COUNT_BADGE_PAD,
         midY - label.height / 2 - COUNT_BADGE_PAD,
         label.width + COUNT_BADGE_PAD * 2,
         label.height + COUNT_BADGE_PAD * 2,
         COUNT_BADGE_RADIUS,
       )
-      badge.fill({ color: TRAIL_COLOR, alpha: 0.95 })
-      group.addChild(badge, label)
+      graphics.fill({ color: TRAIL_COLOR, alpha: 0.95 })
+      layer.container.addChild(label)
+      layer.texts.push(label)
     }
-
-    layer.addChild(group)
   }
 }

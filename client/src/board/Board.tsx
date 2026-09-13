@@ -5,12 +5,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import {
-  Application,
-  Container,
-  type Filter,
-  type Graphics,
-} from 'pixi.js'
+import { Application, Container, type Filter } from 'pixi.js'
 import type { BoardLayer, GameState, TerritoryId, TerritoryTrait, UnitMove, UnitStacks } from '../api/types'
 import type { SelectedStack, StackDraftKey } from '../movement/moveQueue'
 import { BOARD_LAYERS, stackDraftKey, stacksAt } from '../movement/moveQueue'
@@ -30,27 +25,31 @@ import {
   BOARD_WIDTH,
   buildTerritoryLayer,
   syncTerritoryFills,
-  type TerritoryGraphic,
+  type TerritoryLayer,
 } from './pixiTerritories'
 import {
   buildTokenLayer,
   setTokenTextResolution,
   syncTokenLayer,
   type HoveredStack,
+  type TokenLayer,
 } from './pixiTokens'
 import {
   buildStructureLayer,
   setStructureTextResolution,
   syncStructureLayer,
+  type StructureLayer,
 } from './pixiStructures'
 import {
   buildMovePathLayer,
   setMovePathTextResolution,
   syncMovePathLayer,
+  type MovePathLayer,
 } from './pixiMovePaths'
 import {
   buildTerritoryLabelLayer,
   setTerritoryLabelView,
+  type TerritoryLabelLayer,
 } from './pixiTerritoryLabels'
 import {
   cancelLongPress,
@@ -59,7 +58,6 @@ import {
   trackLongPressMove,
 } from './touchGestures'
 import {
-  bindGlowFilter,
   clearGlowPointer,
   createTerritoryGlowFilter,
   glowRadiusForView,
@@ -340,13 +338,12 @@ export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetail
 type BoardRuntime = {
   app: Application
   world: Container | null
-  graphics: TerritoryGraphic[]
-  labelLayer: Container | null
-  structureLayer: Container | null
-  tokenLayer: Container | null
-  movePathLayer: Container | null
+  territoryLayer: TerritoryLayer | null
+  labelLayer: TerritoryLabelLayer | null
+  structureLayer: StructureLayer | null
+  tokenLayer: TokenLayer | null
+  movePathLayer: MovePathLayer | null
   glowFilter: Filter | null
-  glowTarget: Graphics | null
   hoveredId: TerritoryId | null
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
@@ -358,7 +355,6 @@ type BoardRuntime = {
   paintFills: () => void
   /** Full sync: fills + stack tokens + move trails. */
   paint: () => void
-  applyGlow: () => void
   applyView: (transform: ViewTransform) => void
 }
 
@@ -778,13 +774,12 @@ export function Board({
     const runtime: BoardRuntime = {
       app: new Application(),
       world: null,
-      graphics: [],
+      territoryLayer: null,
       labelLayer: null,
       structureLayer: null,
       tokenLayer: null,
       movePathLayer: null,
       glowFilter: null,
-      glowTarget: null,
       hoveredId: null,
       selectedId: selectedRef.current,
       selectedStack: selectedStackRef.current,
@@ -792,15 +787,6 @@ export function Board({
       draftMoves: draftMovesRef.current,
       state: stateRef.current,
       ready: false,
-      applyGlow() {
-        if (!this.glowFilter) return
-        const next =
-          this.hoveredId === null
-            ? null
-            : (this.graphics.find((entry) => entry.id === this.hoveredId)
-                ?.graphics ?? null)
-        this.glowTarget = bindGlowFilter(this.glowFilter, this.glowTarget, next)
-      },
       applyView(view) {
         if (!this.ready || !this.world) return
         this.world.position.set(view.pan.x, view.pan.y)
@@ -827,33 +813,30 @@ export function Board({
         this.app.render()
       },
       paintFills() {
-        if (!this.ready) return
-        // Detach glow before Graphics.clear() — filtered contexts leave null
-        // entries in Pixi's render group and crash validateRenderables.
-        if (this.glowFilter && this.glowTarget) {
-          this.glowTarget = bindGlowFilter(this.glowFilter, this.glowTarget, null)
-        }
+        if (!this.ready || !this.territoryLayer) return
         syncTerritoryFills(
-          this.graphics,
+          this.territoryLayer,
           this.state,
           this.selectedId,
           this.hoveredId,
         )
-        this.applyGlow()
         this.app.render()
       },
       paint() {
-        if (!this.ready || !this.structureLayer || !this.tokenLayer || !this.movePathLayer) return
-        if (this.glowFilter && this.glowTarget) {
-          this.glowTarget = bindGlowFilter(this.glowFilter, this.glowTarget, null)
-        }
+        if (
+          !this.ready ||
+          !this.territoryLayer ||
+          !this.structureLayer ||
+          !this.tokenLayer ||
+          !this.movePathLayer
+        )
+          return
         syncTerritoryFills(
-          this.graphics,
+          this.territoryLayer,
           this.state,
           this.selectedId,
           this.hoveredId,
         )
-        this.applyGlow()
         // Chip destroy fires pointerout; keep hover across rebuild so wheel peel stays active.
         syncStructureLayer(this.structureLayer, this.state)
         suppressHoverStackClearRef.current = true
@@ -938,8 +921,11 @@ export function Board({
       const world = new Container()
       runtime.world = world
 
-      const { layer, graphics } = buildTerritoryLayer(
+      const glowFilter = createTerritoryGlowFilter()
+      runtime.glowFilter = glowFilter
+      const territoryLayer = buildTerritoryLayer(
         [...territoryPaths()],
+        glowFilter,
         (id) => {
           if (tapSuppressed()) return
           onSelectTerritoryRef.current(id)
@@ -960,9 +946,7 @@ export function Board({
           onQueueMoveToRef.current(id)
         },
       )
-      runtime.graphics = graphics
-      const glowFilter = createTerritoryGlowFilter()
-      runtime.glowFilter = glowFilter
+      runtime.territoryLayer = territoryLayer
       const labelLayer = buildTerritoryLabelLayer()
       runtime.labelLayer = labelLayer
       const structureLayer = buildStructureLayer()
@@ -973,7 +957,13 @@ export function Board({
       runtime.movePathLayer = movePathLayer
 
       // Territories → name/IPC → tokens → structures → move trails.
-      world.addChild(layer, labelLayer, tokenLayer, structureLayer, movePathLayer)
+      world.addChild(
+        territoryLayer.container,
+        labelLayer.container,
+        tokenLayer.container,
+        structureLayer.container,
+        movePathLayer.container,
+      )
       runtime.app.stage.addChild(world)
 
       if (cancelled) {
