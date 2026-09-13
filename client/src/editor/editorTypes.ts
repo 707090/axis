@@ -42,15 +42,35 @@ export type PathDraft = {
   editingPathId: string | null
 }
 
+/** Authored (unbaked) map geometry — board editor export / bake input. */
 export type EditorExportPayload = {
   version: 1
+  view_box: string
   dots: IntersectionDot[]
   territoryDots: TerritoryDots
   borderSections: Record<string, BorderSection>
+  /** Source-space label positions, indexed by territory id. */
+  labels: Point2[]
+}
+
+/** Playtime geometry served at ruleset `geometry_url` after bake. */
+export type BakedGeometry = {
+  version: 1
+  width: number
+  height: number
+  normalize: {
+    offsetX: number
+    offsetY: number
+    scale: number
+  }
+  /** Label positions already in baked board space. */
+  labels: Point2[]
+  paths: Array<{ id: number; d: string }>
 }
 
 export const BOARD_WIDTH = 1024
 export const BOARD_HEIGHT = 667
+export const DEFAULT_VIEW_BOX = `0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`
 
 /**
  * Dot marker radii in screen pixels. Divided by view zoom when drawing so

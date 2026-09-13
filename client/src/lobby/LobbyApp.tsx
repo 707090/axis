@@ -123,7 +123,7 @@ export function LobbyApp() {
           Create a game and share seat links. Open a link in another tab or browser to play.
         </p>
         <p>
-          <a href="/admin">Board editor</a>
+          <a href="/editor">Board editor</a>
         </p>
       </header>
 

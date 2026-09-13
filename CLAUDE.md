@@ -46,7 +46,7 @@ npm run dev              # predev runs build:wasm + generate:api + bake:territor
 npm run build             # tsc -b && vite build (prebuild runs the same three generators first)
 npm run build:wasm        # wasm-pack build ../engine --features wasm -> client/src/engine/pkg/ (gitignored)
 npm run generate:api      # bundles ../openapi/openapi.yaml, regenerates src/api/generated/ (gitignored) via @hey-api/openapi-ts (pinned 0.73 for Node 18)
-npm run bake:territory-paths  # stitches editor border sections into Pixi path strings (gitignored output)
+npm run bake:territory-paths  # unbaked_*.json → public/geometry/*.json (paths + labels; gitignored)
 ```
 
 Dev server (`http://localhost:5173`) proxies `/games` requests to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy. `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. The lobby at `/` creates games and stores seat keys in `localStorage` for share links; `/admin` is the board editor; play via `/game` seat links.
@@ -71,7 +71,7 @@ Single-file (`main.rs`) Axum adapter plus `store/` backends: in-memory `HashMap<
 
 ### Client (`client/`)
 
-Feature-folder structure under `src/` mirroring the engine's action domains (`movement/`, `combat/`, `mobilization/`, `purchase/`, plus `board/`, `units/`, `game/`, `lobby/`, `editor/`, `admin/`, `auth/`). `src/engine/pkg/` (gitignored) is the WASM build of `axis-engine`; `src/api/generated/` (gitignored) is the OpenAPI-generated TS client/types. Board rendering uses Pixi.js; territory geometry is baked from `client/public/geometry` border-section data at build time.
+Feature-folder structure under `src/` mirroring the engine's action domains (`movement/`, `combat/`, `mobilization/`, `purchase/`, plus `board/`, `units/`, `game/`, `lobby/`, `editor/`, `admin/`, `auth/`). `src/engine/pkg/` (gitignored) is the WASM build of `axis-engine`; `src/api/generated/` (gitignored) is the OpenAPI-generated TS client/types. Board rendering uses Pixi.js; territory geometry is baked from `client/public/geometry/unbaked_*.json` into `client/public/geometry/*.json` (normalized paths + labels) and loaded at runtime via ruleset `geometry_url`.
 
 ## Working conventions
 

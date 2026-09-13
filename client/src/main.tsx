@@ -1,7 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.tsx'
 import { ensureGeometry } from './board/catalog'
 import { ensureEngine } from './engine'
 
@@ -14,7 +13,9 @@ status.textContent = 'Loading…'
 rootEl.append(status)
 
 void Promise.all([ensureEngine(), ensureGeometry()])
-  .then(() => {
+  .then(async () => {
+    // Load App (and board modules) only after geometry sets BOARD_* / paths.
+    const { default: App } = await import('./App.tsx')
     createRoot(rootEl).render(
       <StrictMode>
         <App />

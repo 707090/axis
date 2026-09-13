@@ -1,8 +1,8 @@
 import type { PowerId, StructureId, TerritoryId, TerritoryTrait, UnitId, UnitStackIds } from '../api/types'
-import type { BoardGeometry, RulesetFile, Territory } from './types'
+import type { BakedGeometry } from '../editor/editorTypes'
+import type { RulesetFile, Territory } from './types'
 import { territoryIpc, territoryKind, territoryName, territoryTraits } from './types'
 import rulesetJson from '../data/aa_1942.json'
-import bakedTerritoryPaths from '../data/aa_1942_territory_paths.json'
 
 export const ruleset = rulesetJson as unknown as RulesetFile
 
@@ -19,17 +19,33 @@ export const NEUTRAL_SEA = '#66acdb'
 /** Uncontrolled land (true neutrals / unowned) — light gray, not a warning red. */
 export const UNOWNED_LAND = '#d4d4d4'
 
+export type TerritoryPath = {
+  id: number
+  d: string
+}
+
+/** Board world size / scale — set by `ensureGeometry` before the board mounts. */
+export let BOARD_WIDTH = 100
+export let BOARD_HEIGHT = 100
+export let BOARD_SPACE_SCALE = 1
+
 let geometryLabels: ReadonlyArray<readonly [number, number]> | null = null
+let geometryPaths: ReadonlyArray<TerritoryPath> | null = null
 let geometryPromise: Promise<void> | null = null
 
-/** Fetch map geometry from `ruleset.geometry_url` when set. Idempotent. */
+/**
+ * Fetch baked map geometry from `ruleset.geometry_url` when set.
+ * The JSON has no OpenAPI schema; play uses normalized `labels` + `paths`.
+ * Idempotent. Must resolve before board modules read `BOARD_*` / paths.
+ */
 export function ensureGeometry(): Promise<void> {
-  if (geometryLabels) return Promise.resolve()
+  if (geometryLabels && geometryPaths) return Promise.resolve()
   if (geometryPromise) return geometryPromise
 
   const url = ruleset.ruleset.geometry_url
   if (!url) {
     geometryLabels = []
+    geometryPaths = []
     return Promise.resolve()
   }
 
@@ -38,12 +54,16 @@ export function ensureGeometry(): Promise<void> {
       if (!res.ok) {
         throw new Error(`Failed to load geometry from ${url}: ${res.status} ${res.statusText}`)
       }
-      const data = (await res.json()) as BoardGeometry
-      // Geometry labels are authored in source SVG space; match path normalize.
-      const { offsetX, offsetY, scale } = bakedTerritoryPaths.normalize
-      geometryLabels = data.labels.map(
-        ([x, y]) => [(x - offsetX) * scale, (y - offsetY) * scale] as const,
-      )
+      const data = (await res.json()) as Partial<BakedGeometry>
+      geometryLabels = Array.isArray(data.labels) ? data.labels : []
+      geometryPaths = Array.isArray(data.paths)
+        ? data.paths.map((p) => ({ id: p.id, d: p.d }))
+        : []
+      if (typeof data.width === 'number' && data.width > 0) BOARD_WIDTH = data.width
+      if (typeof data.height === 'number' && data.height > 0) BOARD_HEIGHT = data.height
+      if (data.normalize && typeof data.normalize.scale === 'number' && data.normalize.scale > 0) {
+        BOARD_SPACE_SCALE = data.normalize.scale
+      }
     })
     .catch((err) => {
       geometryPromise = null
@@ -51,6 +71,11 @@ export function ensureGeometry(): Promise<void> {
     })
 
   return geometryPromise
+}
+
+/** Baked territory outlines loaded by `ensureGeometry`, or empty if not ready. */
+export function territoryPaths(): ReadonlyArray<TerritoryPath> {
+  return geometryPaths ?? []
 }
 
 export function powerName(id: PowerId | null | undefined): string {

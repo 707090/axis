@@ -42,7 +42,7 @@ npm install
 npm run dev
 ```
 
-`npm run build:wasm` (also hooked as part of `predev` / `prebuild`) builds `axis-engine` with the `wasm` feature into `client/src/engine/pkg/` (gitignored). `npm run generate:api` bundles `../openapi/openapi.yaml` then regenerates `src/api/generated/` (gitignored). `npm run bake:territory-paths` stitches editor border sections into closed Pixi path strings at `src/data/aa_1942_territory_paths.json` (gitignored).
+`npm run build:wasm` (also hooked as part of `predev` / `prebuild`) builds `axis-engine` with the `wasm` feature into `client/src/engine/pkg/` (gitignored). `npm run generate:api` bundles `../openapi/openapi.yaml` then regenerates `src/api/generated/` (gitignored). `npm run bake:territory-paths` stitches authored `public/geometry/unbaked_aa_1942.json` into baked playtime geometry at `public/geometry/aa_1942.json` (gitignored; served via ruleset `geometry_url`).
 
 Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games` are proxied to `http://127.0.0.1:3000`.
 

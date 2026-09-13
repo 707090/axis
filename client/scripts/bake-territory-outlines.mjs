@@ -1,13 +1,16 @@
 /**
- * Stitch editor border sections + SVG hex stubs into closed Pixi path `d`
- * strings, then normalize coordinates from the dots' bounding box:
- *   1. offset so (minX, minY) → (0, 0)
- *   2. uniform scale so maxY → NORMALIZED_HEIGHT (width → 0–N)
+ * Stitch authored (unbaked) board geometry + SVG hex stubs into closed Pixi
+ * path `d` strings, normalize from the dots' bounding box, then write the
+ * baked playtime geometry file served at `geometry_url`.
  *
  * Run via `npm run bake:territory-paths` (also hooked from predev / prebuild).
- * Output lives at `engine/config/aa_1942_territory_paths.json` (via the
- * `client/src/data` symlink). Game View loads the JSON; it does not reassemble
- * topology.
+ *
+ *   public/geometry/unbaked_aa_1942.json  → editor / authoring source
+ *   public/geometry/aa_1942.json          → baked (normalized paths + labels)
+ *
+ * Normalize:
+ *   1. offset so (minX, minY) → (0, 0)
+ *   2. uniform scale so maxY → NORMALIZED_HEIGHT (width → 0–N)
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -15,8 +18,8 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const svgPath = join(root, 'src/data/aa_1942.svg')
-const sectionsPath = join(root, 'src/data/aa_1942_border_sections.json')
-const outPath = join(root, 'src/data/aa_1942_territory_paths.json')
+const unbakedPath = join(root, 'public/geometry/unbaked_aa_1942.json')
+const bakedPath = join(root, 'public/geometry/aa_1942.json')
 
 /** Destination vertical extent after normalize (SVG user units). */
 const NORMALIZED_HEIGHT = 100
@@ -141,7 +144,7 @@ function buildTerritoryOutlineD(territoryId, payload) {
 
 function buildTerritoryOutlines(payload) {
   const out = []
-  for (const key of Object.keys(payload.territoryDots)) {
+  for (const key of Object.keys(payload.territoryDots ?? {})) {
     const id = Number(key)
     if (!Number.isFinite(id)) continue
     const d = buildTerritoryOutlineD(id, payload)
@@ -165,7 +168,7 @@ function mergeTerritoryPaths(base, overlays) {
  */
 function dotsBounds(dots) {
   if (!Array.isArray(dots) || dots.length === 0) {
-    throw new Error('border sections payload has no dots')
+    throw new Error('unbaked geometry has no dots')
   }
   let minX = Infinity
   let minY = Infinity
@@ -237,15 +240,28 @@ function normalizeTerritoryPaths(paths, transform) {
   }))
 }
 
+function normalizeLabels(labels, transform) {
+  const { offsetX, offsetY, scale } = transform
+  if (!Array.isArray(labels)) return []
+  return labels.map((pos) => {
+    if (!Array.isArray(pos) || pos.length < 2) return null
+    const x = Number(pos[0])
+    const y = Number(pos[1])
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null
+    return [Number(fmt((x - offsetX) * scale)), Number(fmt((y - offsetY) * scale))]
+  })
+}
+
 function bake() {
   const svgRaw = readFileSync(svgPath, 'utf8')
-  const payload = JSON.parse(readFileSync(sectionsPath, 'utf8'))
+  const payload = JSON.parse(readFileSync(unbakedPath, 'utf8'))
   const bounds = dotsBounds(payload.dots)
   const transform = normalizeTransform(bounds)
   const base = parseTerritoryPathsFromSvg(svgRaw)
   const overlays = buildTerritoryOutlines(payload)
   const merged = mergeTerritoryPaths(base, overlays).sort((a, b) => a.id - b.id)
   const paths = normalizeTerritoryPaths(merged, transform)
+  const labels = normalizeLabels(payload.labels, transform)
 
   const overlayIds = new Set(overlays.map((p) => p.id))
   const authored = paths.filter((p) => overlayIds.has(p.id)).length
@@ -258,15 +274,16 @@ function bake() {
     normalize: {
       offsetX: Number(fmt(transform.offsetX)),
       offsetY: Number(fmt(transform.offsetY)),
-      // Keep full precision — path bake and label/chip scale must match.
+      // Keep full precision — path bake and any residual source-space math must match.
       scale: transform.scale,
     },
+    labels,
     paths,
   }
-  writeFileSync(outPath, `${JSON.stringify(output, null, 2)}\n`)
+  writeFileSync(bakedPath, `${JSON.stringify(output, null, 2)}\n`)
 
   console.log(
-    `baked ${paths.length} territory paths (${authored} from border sections, ${paths.length - authored} svg stubs) → ${outPath} [${transform.width}×${transform.height}]` +
+    `baked ${paths.length} territory paths (${authored} from geometry rings, ${paths.length - authored} svg stubs) → ${bakedPath} [${transform.width}×${transform.height}]` +
       ` (dots offset ${fmt(transform.offsetX)},${fmt(transform.offsetY)}; scale ${fmt(transform.scale)})`,
   )
 }
