@@ -3,12 +3,13 @@
 //! Seat clients can subscribe to live board updates via `GET /games/{id}/ws`, which pushes
 //! full `GameResponse` JSON snapshots after successful signed `POST /games/{id}/actions` commits.
 
+mod lobby;
 mod store;
 
 use std::collections::HashMap;
 use std::env;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,6 +27,7 @@ use axis_engine::random::RollSeed;
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
+use axum::http::header::{CONTENT_TYPE, HeaderName};
 use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::get;
@@ -41,7 +43,10 @@ use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
 
+use lobby::LobbyData;
 use store::{GameStore, PersistedGame};
+
+const X_PLAYER_NAME: HeaderName = HeaderName::from_static("x-player-name");
 
 /// How many recent commit snapshots to retain for late subscribers / slow clients.
 const GAME_BROADCAST_CAPACITY: usize = 32;
@@ -60,15 +65,30 @@ struct GameEntry<'a> {
     updates: broadcast::Sender<String>,
 }
 
-struct AppState {
+pub(crate) struct AppState {
     loaded: &'static LoadedRuleset,
     games: RwLock<HashMap<Uuid, GameEntry<'static>>>,
     store: Arc<dyn GameStore>,
+    lobby: RwLock<LobbyData>,
 }
 
 #[derive(Clone)]
-struct ApiState {
+pub(crate) struct ApiState {
     inner: Arc<AppState>,
+}
+
+impl ApiState {
+    #[cfg(test)]
+    pub(crate) fn new_for_tests(loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>) -> Self {
+        Self {
+            inner: Arc::new(AppState {
+                loaded,
+                games: RwLock::new(HashMap::new()),
+                store,
+                lobby: RwLock::new(LobbyData::default()),
+            }),
+        }
+    }
 }
 
 fn not_found() -> ErrorBody {
@@ -563,8 +583,49 @@ fn listen_addr() -> SocketAddr {
     SocketAddr::from(([0, 0, 0, 0], port))
 }
 
-fn api_router(app_state: ApiState) -> Router {
-    Router::new().route("/games/{id}/ws", get(game_ws_handler)).with_state(app_state.clone()).merge(build_router(app_state.clone(), app_state))
+pub(crate) fn api_router(app_state: ApiState) -> Router {
+    Router::new()
+        .route("/games/{id}/ws", get(game_ws_handler))
+        .with_state(app_state.clone())
+        .merge(build_router(app_state.clone(), app_state.clone()))
+        .merge(lobby::router(app_state))
+}
+
+fn cors_layer() -> CorsLayer {
+    CorsLayer::new()
+        .allow_origin([
+            HeaderValue::from_static("http://localhost:5173"),
+            HeaderValue::from_static("http://127.0.0.1:5173"),
+            HeaderValue::from_static("http://localhost:5174"),
+            HeaderValue::from_static("http://127.0.0.1:5174"),
+        ])
+        .allow_methods([Method::GET, Method::POST, Method::DELETE])
+        .allow_headers([CONTENT_TYPE, X_PLAYER_NAME])
+}
+
+fn spa_dir_service(dir: &FsPath) -> ServeDir<ServeFile> {
+    let index = dir.join("index.html");
+    ServeDir::new(dir).append_index_html_on_directories(true).fallback(ServeFile::new(index))
+}
+
+/// Lobby SPA at `/` when `AXIS_LOBBY_STATIC_DIR` is set; game client at `/play` when both dirs are set.
+/// With only `AXIS_STATIC_DIR` (current Docker image), files stay at `/` for backward compatibility.
+fn with_static_fallback(api: Router, lobby_dir: Option<PathBuf>, play_dir: Option<PathBuf>) -> Router {
+    match (lobby_dir, play_dir) {
+        (Some(lobby), Some(play)) => {
+            tracing::info!(lobby = %lobby.display(), play = %play.display(), "serving lobby at / and game client at /play");
+            api.nest_service("/play", spa_dir_service(&play)).fallback_service(spa_dir_service(&lobby))
+        }
+        (Some(lobby), None) => {
+            tracing::info!(path = %lobby.display(), "serving lobby static files at /");
+            api.fallback_service(spa_dir_service(&lobby))
+        }
+        (None, Some(play)) => {
+            tracing::info!(path = %play.display(), "serving static files");
+            api.fallback_service(spa_dir_service(&play))
+        }
+        (None, None) => api,
+    }
 }
 
 #[tokio::main]
@@ -586,36 +647,22 @@ async fn main() {
             loaded,
             games: RwLock::new(HashMap::new()),
             store,
+            lobby: RwLock::new(LobbyData::default()),
         }),
     };
+    lobby::hydrate(&app_state).await;
 
-    let cors = CorsLayer::new()
-        .allow_origin([
-            HeaderValue::from_static("http://localhost:5173"),
-            HeaderValue::from_static("http://127.0.0.1:5173"),
-        ])
-        .allow_methods([Method::GET, Method::POST, Method::DELETE])
-        .allow_headers([axum::http::header::CONTENT_TYPE]);
-
-    let api = api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors);
+    let api = api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors_layer());
+    let app = with_static_fallback(
+        api,
+        env::var_os("AXIS_LOBBY_STATIC_DIR").map(PathBuf::from),
+        env::var_os("AXIS_STATIC_DIR").map(PathBuf::from),
+    );
 
     let addr = listen_addr();
     tracing::info!(%addr, "listening");
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap_or_else(|err| panic!("failed to bind {addr}: {err}"));
-
-    match env::var_os("AXIS_STATIC_DIR") {
-        Some(dir) => {
-            let dir = PathBuf::from(dir);
-            tracing::info!(path = %dir.display(), "serving static files");
-            let index = dir.join("index.html");
-            let serve = ServeDir::new(&dir).append_index_html_on_directories(true).fallback(ServeFile::new(index));
-            let app = api.fallback_service(serve);
-            axum::serve(listener, app).await.unwrap_or_else(|err| panic!("server error: {err}"));
-        }
-        None => {
-            axum::serve(listener, api).await.unwrap_or_else(|err| panic!("server error: {err}"));
-        }
-    }
+    axum::serve(listener, app).await.unwrap_or_else(|err| panic!("server error: {err}"));
 }
 
 #[cfg(test)]
@@ -709,13 +756,7 @@ mod tests {
         use tokio_tungstenite::tungstenite::Message as WsMessage;
 
         let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
-        let app_state = ApiState {
-            inner: Arc::new(AppState {
-                loaded,
-                games: RwLock::new(HashMap::new()),
-                store: Arc::new(store::MemoryGameStore::new()),
-            }),
-        };
+        let app_state = ApiState::new_for_tests(loaded, Arc::new(store::MemoryGameStore::new()));
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -773,13 +814,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("axis-game-store-{}", Uuid::new_v4()));
         let store = Arc::new(store::FsGameStore::new(&dir));
         let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
-        let app_state = ApiState {
-            inner: Arc::new(AppState {
-                loaded,
-                games: RwLock::new(HashMap::new()),
-                store,
-            }),
-        };
+        let app_state = ApiState::new_for_tests(loaded, store);
 
         let (signing, request) = sample_keys(loaded.catalogs.powers.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
@@ -825,5 +860,71 @@ mod tests {
         assert_eq!(played2.history.len(), 2);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn cors_allows_vite_lobby_origin_and_player_name_header() {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
+        let app = api_router(ApiState::new_for_tests(loaded, Arc::new(store::MemoryGameStore::new()))).layer(cors_layer());
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("OPTIONS")
+                    .uri("/lobby/rooms")
+                    .header("Origin", "http://localhost:5174")
+                    .header("Access-Control-Request-Method", "GET")
+                    .header("Access-Control-Request-Headers", "x-player-name")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers().get("access-control-allow-origin").unwrap(), "http://localhost:5174");
+        let allowed = response.headers().get("access-control-allow-headers").unwrap().to_str().unwrap().to_ascii_lowercase();
+        assert!(allowed.contains("x-player-name"), "{allowed}");
+    }
+
+    #[tokio::test]
+    async fn dual_static_serves_lobby_at_root_and_game_client_under_play() {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let lobby_dir = std::env::temp_dir().join(format!("axis-lobby-static-{}", Uuid::new_v4()));
+        let play_dir = std::env::temp_dir().join(format!("axis-play-static-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&lobby_dir).unwrap();
+        std::fs::create_dir_all(&play_dir).unwrap();
+        std::fs::write(lobby_dir.join("index.html"), "<html>lobby-root</html>").unwrap();
+        std::fs::write(play_dir.join("index.html"), "<html>play-client</html>").unwrap();
+
+        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
+        let app = with_static_fallback(
+            api_router(ApiState::new_for_tests(loaded, Arc::new(store::MemoryGameStore::new()))),
+            Some(lobby_dir.clone()),
+            Some(play_dir.clone()),
+        );
+
+        async fn get_text(app: Router, uri: &str) -> (StatusCode, String) {
+            let response = app.oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap();
+            let status = response.status();
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            (status, String::from_utf8_lossy(&bytes).into_owned())
+        }
+
+        let (status, body) = get_text(app.clone(), "/").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains("lobby-root"), "{body}");
+
+        let (status, body) = get_text(app.clone(), "/play/").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains("play-client"), "{body}");
+
+        let _ = std::fs::remove_dir_all(&lobby_dir);
+        let _ = std::fs::remove_dir_all(&play_dir);
     }
 }

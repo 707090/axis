@@ -9,10 +9,12 @@ use uuid::Uuid;
 
 use super::GameStore;
 use super::record::PersistedGame;
+use super::validate_blob_key;
 
 #[derive(Clone, Default)]
 pub struct MemoryGameStore {
     games: Arc<RwLock<HashMap<Uuid, PersistedGame>>>,
+    blobs: Arc<RwLock<HashMap<String, Vec<u8>>>>,
 }
 
 impl MemoryGameStore {
@@ -40,5 +42,26 @@ impl GameStore for MemoryGameStore {
 
     async fn list_ids(&self) -> Result<Vec<Uuid>, String> {
         Ok(self.games.read().await.keys().copied().collect())
+    }
+
+    async fn put_bytes(&self, key: &str, bytes: &[u8]) -> Result<(), String> {
+        validate_blob_key(key)?;
+        self.blobs.write().await.insert(key.to_string(), bytes.to_vec());
+        Ok(())
+    }
+
+    async fn get_bytes(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
+        validate_blob_key(key)?;
+        Ok(self.blobs.read().await.get(key).cloned())
+    }
+
+    async fn delete_bytes(&self, key: &str) -> Result<(), String> {
+        validate_blob_key(key)?;
+        self.blobs.write().await.remove(key);
+        Ok(())
+    }
+
+    async fn list_keys(&self, prefix: &str) -> Result<Vec<String>, String> {
+        Ok(self.blobs.read().await.keys().filter(|key| key.starts_with(prefix)).cloned().collect())
     }
 }

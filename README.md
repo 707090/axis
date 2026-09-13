@@ -26,7 +26,9 @@ Game persistence (optional):
 - **Tigris / S3:** set `BUCKET_NAME` (or `AWS_BUCKET_NAME`), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and usually `AWS_ENDPOINT_URL_S3` + `AWS_REGION=auto` (as `fly storage create` injects).
 - If neither is set, games stay in-memory only (process restart clears them).
 
-When `AXIS_STATIC_DIR` points at a built SPA (`client/dist`), the server serves those files as a fallback after `/games` and `/debug`. Debug dumps require `AXIS_ENABLE_DEBUG=1` (optional `AXIS_DEBUG_DUMP_DIR`).
+When `AXIS_STATIC_DIR` points at a built SPA (`client/dist`), the server serves those files as a fallback after `/games`, `/lobby`, and `/debug`. Set `AXIS_LOBBY_STATIC_DIR` as well to serve the lobby SPA at `/` and the game client at `/play`. Debug dumps require `AXIS_ENABLE_DEBUG=1` (optional `AXIS_DEBUG_DUMP_DIR`).
+
+Lobby HTTP (`/lobby/*`) uses typed identity via `X-Player-Name` (except `POST /lobby/session`, which upserts `{ name }`). Host start mints Ed25519 keys, creates a game in-process, and `GET /lobby/me/games` returns that player's private keys. Players and rooms persist beside games (`lobby/players/`, `lobby/rooms/` in the same store). CORS allows Vite on ports 5173 and 5174 and the `X-Player-Name` header.
 
 OpenAPI Rust models and Axum scaffolding are regenerated automatically during `cargo build -p axis-engine` from `openapi/openapi.yaml` (not committed).
 
