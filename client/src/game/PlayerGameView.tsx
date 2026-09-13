@@ -39,6 +39,8 @@ export function PlayerGameView({
   onAction,
 }: PlayerGameViewProps) {
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
+  // Compact layout only: the sidebar is a drawer over the board.
+  const [panelsOpen, setPanelsOpen] = useState(false)
   const moveDraft = useMoveDraft(game.state)
 
   const acting = actingSeatPower(game.state)
@@ -49,7 +51,7 @@ export function PlayerGameView({
     game.state.phase === 'Mobilization' ? fetchMobilizationData(game.state) : null
 
   return (
-    <div className="player-game-view">
+    <div className={panelsOpen ? 'player-game-view is-drawer-open' : 'player-game-view'}>
       <div className="player-game-main">
         <div className="perspective-bar">
           {onPerspectiveChange ? (
@@ -70,6 +72,14 @@ export function PlayerGameView({
           ) : (
             <span className="perspective-label">{powerName(perspectivePower)}</span>
           )}
+          <button
+            type="button"
+            className="panels-toggle"
+            aria-expanded={panelsOpen}
+            onClick={() => setPanelsOpen((open) => !open)}
+          >
+            {panelsOpen ? 'Hide panels' : 'Panels'}
+          </button>
           <span className="perspective-ipc">
             Bank: {perspectiveIpc} IPC
             {!canAct ? (
@@ -100,6 +110,12 @@ export function PlayerGameView({
           />
         </div>
       </div>
+
+      <div
+        className="player-game-scrim"
+        role="presentation"
+        onClick={() => setPanelsOpen(false)}
+      />
 
       <aside className="player-game-sidebar">
         <section className="panel">

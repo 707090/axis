@@ -10,6 +10,7 @@ import type { GameResponse, PhaseAction, PowerId } from '../api/types'
 import { powerName } from '../board/catalog'
 import { isSeatKeyValid, signPhaseAction } from '../auth/seatKeys'
 import { PlayerGameView } from './PlayerGameView'
+import { RotateGate } from './RotateGate'
 import './SeatApp.css'
 
 const WS_RECONNECT_MIN_MS = 500
@@ -154,6 +155,7 @@ export function SeatApp({ gameId, power, privateKey }: SeatAppProps) {
 
   return (
     <div className="seat-app">
+      <RotateGate />
       <div className="seat-app-banner">
         <strong>{powerName(power)}</strong>
         <code>{gameId}</code>
