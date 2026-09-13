@@ -78,6 +78,7 @@ pub(crate) struct ApiState {
 }
 
 impl ApiState {
+    #[cfg(test)]
     pub(crate) fn new_for_tests(loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>) -> Self {
         Self {
             inner: Arc::new(AppState {
