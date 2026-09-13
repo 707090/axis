@@ -1,5 +1,6 @@
-import { Container, Graphics, Rectangle, Text, type FederatedPointerEvent } from 'pixi.js'
+import { Container, Graphics, GraphicsPath, Matrix, Rectangle, Text, type FederatedPointerEvent } from 'pixi.js'
 import type { BoardLayer, GameState, TerritoryId, UnitStackIds } from '../api/types'
+import { unitSilhouette, type UnitSilhouette } from '../units/silhouettes'
 import {
   BOARD_LAYERS,
   canSelectStackAfterDraft,
@@ -23,13 +24,15 @@ import { BOARD_SPACE_SCALE } from './pixiTerritories'
 import { beginLongPress } from './touchGestures'
 
 const S = BOARD_SPACE_SCALE
-const CHIP_H = 11 * S
-const CHIP_PAD_X = 3 * S
+const CHIP_H = 14 * S
+const CHIP_PAD_X = 2.5 * S
 const CHIP_GAP = 1 * S
 const CHIP_RADIUS = 2 * S
 const BADGE_W = 3.5 * S
 const FONT_SIZE = 8 * S
-const CHIP_MIN_WIDTH = 22 * S
+const CHIP_MIN_WIDTH = 16 * S
+const ICON_PAD = 1.5 * S
+const ICON_TEXT_GAP = 1.5 * S
 const STROKE_SELECTED_W = 2 * S
 const STROKE_QUEUED_W = 1.75 * S
 const STROKE_DEFAULT_W = 1 * S
@@ -63,10 +66,10 @@ function quantizeTextResolution(value: number): number {
 }
 
 /**
- * Every chip body and badge on the board is drawn into one Graphics so the
- * whole token pass is a single batched geometry. Labels stay individual Text
- * sprites; interaction uses render-less hit Containers instead of per-chip
- * display trees.
+ * Every chip body, badge, and unit silhouette on the board is drawn into one
+ * Graphics so the whole token pass is a single batched geometry. Count labels
+ * stay individual Text sprites; interaction uses render-less hit Containers
+ * instead of per-chip display trees.
  */
 export type TokenLayer = {
   container: Container
@@ -90,9 +93,13 @@ export function setTokenTextResolution(
   for (const text of layer.texts) text.resolution = next
 }
 
-function stackLabel(stack: UnitStackIds, displayCount: number): string {
-  const abbrev = unitAbbrev(stackUnit(stack))
+function stackLabel(stack: UnitStackIds, displayCount: number, hasIcon: boolean): string {
   const damaged = stack.abilities?.sustain_damage === true
+  if (hasIcon) {
+    if (displayCount > 0) return damaged ? `${displayCount}*` : String(displayCount)
+    return damaged ? '*' : ''
+  }
+  const abbrev = unitAbbrev(stackUnit(stack))
   // Bare abbrev means 0 remaining (emptied-by-draft origin chip). Count ≥ 1 always shows ×N.
   const base = displayCount > 0 ? `${abbrev}×${displayCount}` : abbrev
   return damaged ? `${base}*` : base
@@ -105,8 +112,10 @@ function chipStroke(selected: boolean, queued: boolean, selectable: boolean): nu
 }
 
 type ChipSpec = {
-  text: Text
+  text: Text | null
   fill: string
+  ink: number
+  icon: UnitSilhouette | undefined
   badgeColor: number | undefined
   width: number
   selected: boolean
@@ -124,28 +133,41 @@ function measureChip(
 ): ChipSpec {
   const power = stackPower(stack)
   const fill = darkenHex(POWER_COLORS[power] ?? '#888888')
+  const ink = contrastInk(fill)
   const badgeColor = LAYER_BADGE[boardLayer]
+  const icon = unitSilhouette(stackUnit(stack))
+  const label = stackLabel(stack, displayCount, icon !== undefined)
 
-  const text = new Text({
-    text: stackLabel(stack, displayCount),
-    resolution: tokenTextResolution,
-    style: {
-      fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-      fontSize: FONT_SIZE,
-      fontWeight: '700',
-      fill: contrastInk(fill),
-      align: 'center',
-    },
-  })
-  text.anchor.set(0.5)
+  let text: Text | null = null
+  if (label) {
+    text = new Text({
+      text: label,
+      resolution: tokenTextResolution,
+      style: {
+        fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+        fontSize: FONT_SIZE,
+        fontWeight: '700',
+        fill: ink,
+        align: 'center',
+      },
+    })
+    text.anchor.set(0.5)
+  }
 
-  const textWidth = Math.max(CHIP_MIN_WIDTH, text.width + CHIP_PAD_X * 2)
   const badgePad = badgeColor === undefined ? 0 : BADGE_W
+  const textW = text?.width ?? 0
+  let inner = textW
+  if (icon) {
+    const iconW = (CHIP_H - ICON_PAD * 2) * icon.aspect
+    inner = iconW + (textW > 0 ? ICON_TEXT_GAP + textW : 0)
+  }
   return {
     text,
     fill,
+    ink,
+    icon,
     badgeColor,
-    width: textWidth + badgePad,
+    width: Math.max(CHIP_MIN_WIDTH, inner + CHIP_PAD_X * 2) + badgePad,
     selected,
     queued,
     selectable,
@@ -180,11 +202,24 @@ function drawChip(g: Graphics, spec: ChipSpec, cx: number, cy: number): Rectangl
     g.fill({ color: spec.fill, alpha: 0.92 })
   }
 
-  spec.text.position.set(
-    cx + (spec.badgeColor === undefined ? 0 : (BADGE_W * scale) / 2),
-    cy,
-  )
-  spec.text.scale.set(scale)
+  const badgeOffset = spec.badgeColor === undefined ? 0 : BADGE_W * scale
+  if (spec.icon) {
+    const iconH = (CHIP_H - ICON_PAD * 2) * scale
+    const iconW = iconH * spec.icon.aspect
+    const iconX = x + CHIP_PAD_X * scale + badgeOffset
+    const iconY = y + ICON_PAD * scale
+    const placed = new GraphicsPath([], true)
+    placed.addPath(spec.icon.path, new Matrix(iconH, 0, 0, iconH, iconX, iconY))
+    g.path(placed)
+    g.fill({ color: spec.ink })
+    if (spec.text) {
+      spec.text.scale.set(scale)
+      spec.text.position.set(iconX + iconW + ICON_TEXT_GAP * scale + spec.text.width / 2, cy)
+    }
+  } else if (spec.text) {
+    spec.text.position.set(cx + badgeOffset / 2, cy)
+    spec.text.scale.set(scale)
+  }
   return new Rectangle(x, y, w, h)
 }
 
@@ -335,8 +370,10 @@ export function syncTokenLayer(
       const chipX = cx - totalW / 2 + col * colPitch + maxColWidth / 2
       const chipY = cy + originY - totalH / 2 + row * (CHIP_H + CHIP_GAP) + CHIP_H / 2
       const footprint = drawChip(layer.shapes, spec, chipX, chipY)
-      layer.container.addChild(spec.text)
-      layer.texts.push(spec.text)
+      if (spec.text) {
+        layer.container.addChild(spec.text)
+        layer.texts.push(spec.text)
+      }
 
       // Unselectable chips pass hits through to territory inspect / destination queue.
       if (!spec.selectable) continue

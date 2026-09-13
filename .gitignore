@@ -12,4 +12,5 @@ client/.openapi.bundled.yaml
 openapi/node_modules
 docs/
 tmp_processing/
+scripts/unit-silhouettes/.deps/
 

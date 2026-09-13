@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { unitSilhouetteByName } from './silhouettes'
 import './UnitCountStepperList.css'
 
 export type UnitCountItem = {
@@ -53,13 +54,27 @@ export function UnitCountStepperList({
         const canDecrease = count > 0
         const canIncrease = count < item.max
 
+        const silhouette = unitSilhouetteByName(item.name)
         return (
           <li key={item.id} className="unit-stepper-row">
             <span className="unit-stepper-label">
-              <span className="unit-stepper-name">{item.name}</span>
-              {item.detail ? (
-                <span className="unit-stepper-detail muted">{item.detail}</span>
+              {silhouette ? (
+                <span
+                  className={
+                    silhouette.aspect === 2
+                      ? 'unit-stepper-icon unit-stepper-icon-wide'
+                      : 'unit-stepper-icon'
+                  }
+                  aria-hidden="true"
+                  dangerouslySetInnerHTML={{ __html: silhouette.svg }}
+                />
               ) : null}
+              <span className="unit-stepper-text">
+                <span className="unit-stepper-name">{item.name}</span>
+                {item.detail ? (
+                  <span className="unit-stepper-detail muted">{item.detail}</span>
+                ) : null}
+              </span>
             </span>
             <div className="unit-stepper-controls">
               <button
