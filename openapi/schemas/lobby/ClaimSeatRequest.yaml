@@ -1,0 +1,6 @@
+type: object
+required: [power_id]
+properties:
+  power_id:
+    type: integer
+    format: uint16

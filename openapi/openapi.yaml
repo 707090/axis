@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Axis Server API
+  title: Game API
   version: 0.1.0
   description: HTTP API for multi-game Axis & Allies sessions.
 servers:
