@@ -1,11 +1,11 @@
 //! A game's public record — wire history plus the roll log — must reproduce the game exactly,
 //! without ever handing a client the secret master seed it was rolled from.
 
-use axis_engine::action::TurnPhase;
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_stack_new};
 use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
+use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::session::{ReplayError, Session};
 use axis_engine::domain::state::GameState;
 use axis_engine::random::RollSeed;

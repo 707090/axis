@@ -202,11 +202,12 @@ pub fn stow_aircraft_on_carriers(state: &mut GameState<'_>) {
 
 #[cfg(test)]
 mod tests {
-    use crate::action::{BattleKind, TurnPhase};
     use crate::domain::api::convert::{empty_purchases, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::TerritoryId;
+    use crate::domain::combat::BattleKind;
+    use crate::domain::phase::TurnPhase;
     use crate::domain::state::GameState;
     use crate::random::TestCombatRng;
     use crate::test_support::ids::*;

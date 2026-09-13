@@ -1,5 +1,3 @@
-use std::fmt;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TurnPhase {
     Purchase,
@@ -22,23 +20,4 @@ pub enum TurnPhase {
     CombatAttackerDecision,
     NoncombatMove,
     Mobilization,
-}
-
-/// Combat resolve priority is variant declaration order (derived [`Ord`]): strategic bombing,
-/// then amphibious, then regular.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
-pub enum BattleKind {
-    StrategicBombing,
-    Amphibious,
-    Regular,
-}
-
-impl fmt::Display for BattleKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::StrategicBombing => "strategic bombing raids",
-            Self::Amphibious => "amphibious assaults",
-            Self::Regular => "regular battles",
-        })
-    }
 }

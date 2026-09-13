@@ -2,7 +2,7 @@ use crate::domain::combat::{BattleSide, with_active_submersible};
 use crate::domain::stack::{BoardLayer, LayeredUnitStacks, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
 
-use super::CombatError;
+use crate::domain::combat::CombatError;
 
 /// Move selected stacks from Default into the Submerged board layer.
 pub fn apply<'a>(state: &mut GameState<'a>, selection: &LayeredUnitStacks<'a>, side: BattleSide) -> Result<(), CombatError> {
@@ -26,13 +26,14 @@ pub fn apply<'a>(state: &mut GameState<'a>, selection: &LayeredUnitStacks<'a>, s
 
 #[cfg(test)]
 mod tests {
-    use super::{CombatError, apply};
-    use crate::action::TurnPhase;
+    use super::apply;
     use crate::domain::api::convert::wire_stack_new;
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::combat::BattleSide;
+    use crate::domain::combat::CombatError;
+    use crate::domain::phase::TurnPhase;
     use crate::domain::stack::BoardLayer;
     use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
     use crate::domain::state::GameState;

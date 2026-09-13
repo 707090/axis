@@ -1,10 +1,13 @@
-use axis_engine::action::{BattleKind, CombatError, NextPhaseError, TurnPhase};
+use axis_engine::action::NextPhaseError;
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new};
 use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::{
     Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
 };
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryId, UnitId};
+use axis_engine::domain::combat::BattleKind;
+use axis_engine::domain::combat::CombatError;
+use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::{RecordingRng, RollSeed, TestCombatRng};

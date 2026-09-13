@@ -152,10 +152,10 @@ impl<'a> Session<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::TurnPhase;
     use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId};
+    use crate::domain::phase::TurnPhase;
     use crate::test_support::ids::{INFANTRY, RED};
     use crate::test_support::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack, purchase_stacks};
 

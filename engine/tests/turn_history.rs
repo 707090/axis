@@ -1,4 +1,4 @@
-use axis_engine::action::{CombatError, MobilizationError, NextPhaseError, TurnPhase};
+use axis_engine::action::{MobilizationError, NextPhaseError};
 use axis_engine::domain::api::convert::{empty_purchases, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::{
@@ -6,6 +6,8 @@ use axis_engine::domain::api::openapi_gen::{
     UnitFilterInclude,
 };
 use axis_engine::domain::catalog::{CatalogResolved, StructureDef, StructureId, TerritoryDef, TerritoryId};
+use axis_engine::domain::combat::CombatError;
+use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::StructurePlacement;
 use axis_engine::random::TestCombatRng;

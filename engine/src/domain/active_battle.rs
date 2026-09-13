@@ -7,8 +7,9 @@ use super::pending_battle::{PendingBattle, check_battle_order};
 use super::stack::{BattleSide, LayeredUnitStacks, UnitStack, UnitStackSlice};
 use super::state::GameState;
 use crate::action::movement::air_carrier;
-use crate::action::{BattleKind, CombatError};
 use crate::domain::api::openapi_gen::TerritoryKind;
+use crate::domain::combat::BattleKind;
+use crate::domain::combat::CombatError;
 use crate::random::RollSeed;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -128,10 +129,11 @@ pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::{NextPhaseError, TurnPhase};
+    use crate::action::NextPhaseError;
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitDef, UnitId};
+    use crate::domain::phase::TurnPhase;
     use crate::domain::stack::UnitStack;
     use crate::random::TestCombatRng;
     use crate::test_support::ids::*;

@@ -2,20 +2,20 @@ pub mod combat;
 pub mod error;
 pub mod mobilization;
 pub mod movement;
-pub mod phase;
 pub mod purchase;
 mod transition;
 
 use crate::domain::catalog::TerritoryDef;
+use crate::domain::combat::BattleKind;
+use crate::domain::phase::TurnPhase;
 use crate::domain::stack::UnitMoves;
 
 use movement::CombatMoveOrders;
 
-pub use combat::{AttackOrder, CombatError, legal_retreat_destinations};
+pub use combat::{AttackOrder, legal_retreat_destinations};
 pub use error::NextPhaseError;
 pub use mobilization::{MobilizationAction, MobilizationError, MobilizationPlacements};
 pub use movement::MovementError;
-pub use phase::{BattleKind, TurnPhase};
 pub use purchase::PurchaseAction;
 pub use purchase::PurchaseError;
 

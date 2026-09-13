@@ -3,16 +3,17 @@ use std::fmt;
 use crate::domain::api::convert::ConvertError;
 use crate::domain::catalog::Catalogs;
 
-use super::combat::CombatError;
 use super::mobilization::MobilizationError;
 use super::movement::MovementError;
 use super::purchase::PurchaseError;
+use crate::domain::combat::CombatError;
+use crate::domain::phase::TurnPhase;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum NextPhaseError {
     WrongPhase {
-        expected: super::phase::TurnPhase,
-        got: super::phase::TurnPhase,
+        expected: TurnPhase,
+        got: TurnPhase,
     },
     MovementError(MovementError),
     Mobilization(MobilizationError),
