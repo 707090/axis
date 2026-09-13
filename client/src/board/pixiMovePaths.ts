@@ -1,19 +1,24 @@
 import { Container, Graphics, Text } from 'pixi.js'
 import type { TerritoryId, UnitMove } from '../api/types'
 import { labelPosition } from './catalog'
+import { BOARD_SPACE_SCALE } from './pixiTerritories'
 
+const S = BOARD_SPACE_SCALE
 /** Match queued chip stroke so trails read as the same feedback channel. */
 const TRAIL_COLOR = 0x9fd4ff
-const TRAIL_WIDTH = 2
+const TRAIL_WIDTH = 2 * S
 const TRAIL_ALPHA = 0.85
-const ARROW_LEN = 10
-const ARROW_HALF_WIDTH = 5
+const ARROW_LEN = 10 * S
+const ARROW_HALF_WIDTH = 5 * S
 /** Pull endpoints inward so the shaft clears chip centroids a bit. */
-const END_INSET = 8
-const COUNT_FONT_SIZE = 9
+const END_INSET = 8 * S
+const COUNT_FONT_SIZE = 9 * S
 const LOAD_MARKER_COLOR = 0x6bcb77
 const UNLOAD_MARKER_COLOR = 0xf4a261
-const MARKER_RADIUS = 5
+const MARKER_RADIUS = 5 * S
+const MARKER_STROKE_W = 1.5 * S
+const COUNT_BADGE_PAD = 3 * S
+const COUNT_BADGE_RADIUS = 3 * S
 
 /** Canvas text is raster; keep a stepped resolution so zoom stays sharp without thrashing. */
 const TEXT_RESOLUTION_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24] as const
@@ -258,7 +263,7 @@ export function syncMovePathLayer(
         color: kind === 'load' ? LOAD_MARKER_COLOR : UNLOAD_MARKER_COLOR,
         alpha: 0.95,
       })
-      marker.stroke({ width: 1.5, color: 0x0b1a24, alpha: 0.85 })
+      marker.stroke({ width: MARKER_STROKE_W, color: 0x0b1a24, alpha: 0.85 })
       group.addChild(marker)
     }
 
@@ -282,14 +287,13 @@ export function syncMovePathLayer(
       label.x = midX
       label.y = midY
 
-      const pad = 3
       const badge = new Graphics()
       badge.roundRect(
-        midX - label.width / 2 - pad,
-        midY - label.height / 2 - pad,
-        label.width + pad * 2,
-        label.height + pad * 2,
-        3,
+        midX - label.width / 2 - COUNT_BADGE_PAD,
+        midY - label.height / 2 - COUNT_BADGE_PAD,
+        label.width + COUNT_BADGE_PAD * 2,
+        label.height + COUNT_BADGE_PAD * 2,
+        COUNT_BADGE_RADIUS,
       )
       badge.fill({ color: TRAIL_COLOR, alpha: 0.95 })
       group.addChild(badge, label)

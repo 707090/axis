@@ -1,18 +1,26 @@
 import { Container, Graphics, GraphicsPath } from 'pixi.js'
 import type { GameState, TerritoryId } from '../api/types'
+import bakedTerritoryPaths from '../data/aa_1942_territory_paths.json'
 import { controlFill, describeTerritory } from './catalog'
 
-export const BOARD_WIDTH = 1024
-export const BOARD_HEIGHT = 667
+/** Board world size matches baked path coordinate space (height normalized to 100). */
+export const BOARD_WIDTH = bakedTerritoryPaths.width
+export const BOARD_HEIGHT = bakedTerritoryPaths.height
 
-const FILL_ALPHA = 0.58
-const HOVER_ALPHA = 0.72
-const SELECTED_ALPHA = 0.78
+/**
+ * Lengths authored in source SVG / editor space scale into baked board space
+ * (same factor as path normalize).
+ */
+export const BOARD_SPACE_SCALE = bakedTerritoryPaths.normalize.scale
+
+const FILL_ALPHA = 1
+const HOVER_ALPHA = 1
+const SELECTED_ALPHA = 1
 const STROKE = 0x2a3324
 const STROKE_SELECTED = 0x111111
-const STROKE_WIDTH = .5
-const STROKE_HOVER = .8
-const STROKE_SELECTED_WIDTH = 1
+const STROKE_WIDTH = 0.5 * BOARD_SPACE_SCALE
+const STROKE_HOVER = 0.8 * BOARD_SPACE_SCALE
+const STROKE_SELECTED_WIDTH = 1 * BOARD_SPACE_SCALE
 
 export type TerritoryPath = {
   id: TerritoryId
@@ -58,7 +66,7 @@ function paintTerritory(
 
 /**
  * Build interactive territory Graphics from SVG path strings.
- * Logical coordinates match the board viewBox (1024×667).
+ * Logical coordinates match the baked board space (`BOARD_WIDTH`×`BOARD_HEIGHT`).
  */
 export function buildTerritoryLayer(
   paths: TerritoryPath[],

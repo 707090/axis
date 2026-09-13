@@ -1,9 +1,14 @@
 import { Container, Text } from 'pixi.js'
 import { describeTerritory, labelPosition, ruleset } from './catalog'
+import { BOARD_SPACE_SCALE } from './pixiTerritories'
 
-const NAME_FONT_SIZE = 8
-const IPC_FONT_SIZE = 7
-const LINE_GAP = 1
+const S = BOARD_SPACE_SCALE
+const NAME_FONT_SIZE = 8 * S
+const IPC_FONT_SIZE = 7 * S
+const LINE_GAP = 1 * S
+const NAME_STROKE_W = 2.5 * S
+const IPC_STROKE_W = 2 * S
+const NAME_WRAP_WIDTH = 72 * S
 /** Soften label growth under camera zoom so chips stay readable. */
 const ZOOM_SCALE_POWER = 0.45
 
@@ -80,10 +85,10 @@ export function buildTerritoryLabelLayer(): Container {
         fontWeight: '700',
         fill: 0xffffff,
         align: 'center',
-        stroke: { color: 0x1a1f16, width: 2.5 },
+        stroke: { color: 0x1a1f16, width: NAME_STROKE_W },
         wordWrap: true,
-        wordWrapWidth: 72,
-        lineHeight: NAME_FONT_SIZE + 1,
+        wordWrapWidth: NAME_WRAP_WIDTH,
+        lineHeight: NAME_FONT_SIZE + S,
       },
     })
     name.anchor.set(0.5, 1)
@@ -97,7 +102,7 @@ export function buildTerritoryLabelLayer(): Container {
         fontWeight: '700',
         fill: 0xfff3c4,
         align: 'center',
-        stroke: { color: 0x1a1f16, width: 2 },
+        stroke: { color: 0x1a1f16, width: IPC_STROKE_W },
       },
     })
     ipc.anchor.set(0.5, 0)

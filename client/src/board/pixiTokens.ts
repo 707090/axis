@@ -10,19 +10,28 @@ import {
 import {
   POWER_COLORS,
   contrastInk,
+  darkenHex,
   labelPosition,
   stackCount,
   stackPower,
   stackUnit,
   unitAbbrev,
 } from './catalog'
+import { BOARD_SPACE_SCALE } from './pixiTerritories'
 
-const CHIP_H = 11
-const CHIP_PAD_X = 3
-const CHIP_GAP = 1
-const CHIP_RADIUS = 2
-const BADGE_W = 3.5
-const FONT_SIZE = 8
+const S = BOARD_SPACE_SCALE
+const CHIP_H = 11 * S
+const CHIP_PAD_X = 3 * S
+const CHIP_GAP = 1 * S
+const CHIP_RADIUS = 2 * S
+const BADGE_W = 3.5 * S
+const FONT_SIZE = 8 * S
+const CHIP_MIN_WIDTH = 22 * S
+const STROKE_SELECTED_W = 2 * S
+const STROKE_QUEUED_W = 1.75 * S
+const STROKE_DEFAULT_W = 1 * S
+const BADGE_JOIN = CHIP_RADIUS + 0.5 * S
+const STACK_ORIGIN_Y = CHIP_H / 2 + 2 * S
 const DEFAULT_STROKE = 0x2a3324
 const UNSELECTABLE_STROKE = 0x9aa194
 const SELECTED_STROKE = 0xfff1a8
@@ -94,7 +103,7 @@ function buildChip(
   displayCount: number,
 ): Container {
   const power = stackPower(stack)
-  const fill = POWER_COLORS[power] ?? '#888888'
+  const fill = darkenHex(POWER_COLORS[power] ?? '#888888')
   const ink = contrastInk(fill)
   const label = stackLabel(stack, displayCount)
   const badgeColor = LAYER_BADGE[boardLayer]
@@ -112,14 +121,14 @@ function buildChip(
   })
   text.anchor.set(0.5)
 
-  const textWidth = Math.max(22, text.width + CHIP_PAD_X * 2)
+  const textWidth = Math.max(CHIP_MIN_WIDTH, text.width + CHIP_PAD_X * 2)
   const badgePad = badgeColor === undefined ? 0 : BADGE_W
   const width = textWidth + badgePad
   const bg = new Graphics()
   bg.roundRect(-width / 2, -CHIP_H / 2, width, CHIP_H, CHIP_RADIUS)
   bg.fill({ color: fill, alpha: 0.92 })
   bg.stroke({
-    width: selected ? 2 : queued ? 1.75 : 1,
+    width: selected ? STROKE_SELECTED_W : queued ? STROKE_QUEUED_W : STROKE_DEFAULT_W,
     color: chipStroke(selected, queued, selectable),
     alpha: selectable ? 1 : 0.7,
   })
@@ -132,7 +141,7 @@ function buildChip(
     badge.roundRect(x, y, BADGE_W + CHIP_RADIUS, CHIP_H, CHIP_RADIUS)
     badge.fill({ color: badgeColor, alpha: 0.95 })
     // Square off the badge's right edge so it reads as a left-side tab.
-    badge.rect(x + BADGE_W, y, CHIP_RADIUS + 0.5, CHIP_H)
+    badge.rect(x + BADGE_W, y, BADGE_JOIN, CHIP_H)
     badge.fill({ color: fill, alpha: 0.92 })
     const chip = new Container()
     chip.addChild(bg, badge, text)
@@ -248,7 +257,7 @@ export function syncTokenLayer(
     const rows = Math.ceil(ordered.length / cols)
     const totalH = rows * CHIP_H + (rows - 1) * CHIP_GAP
     // Anchor just below the printed label centroid so names stay readable.
-    const originY = CHIP_H / 2 + 2
+    const originY = STACK_ORIGIN_Y
 
     let maxColWidth = 0
     const chips: { chip: Container; col: number; row: number }[] = []

@@ -7,9 +7,7 @@ import {
 } from 'react'
 import {
   Application,
-  Assets,
   Container,
-  Sprite,
   type Filter,
   type Graphics,
 } from 'pixi.js'
@@ -20,6 +18,7 @@ import {
   controlFill,
   describeTerritory,
   formatStack,
+  NEUTRAL_SEA,
   powerName,
   ruleset,
   stackCount,
@@ -61,13 +60,16 @@ import {
   setGlowPointer,
   setGlowRadius,
 } from './territoryGlowFilter'
-import boardMap from '../assets/aa_1942_board.jpg'
 import bakedTerritoryPaths from '../data/aa_1942_territory_paths.json'
 import './Board.css'
 
 const territoryPaths = bakedTerritoryPaths.paths as TerritoryPath[]
 
-const MAX_ZOOM = 12
+/**
+ * Max zoom as a multiple of the cover-fit floor. Absolute zoom is pixels per
+ * board unit, so a fixed cap would collapse after path normalization.
+ */
+const MAX_ZOOM_FACTOR = 12
 const PAN_DRAG_THRESHOLD_PX = 4
 
 type ViewTransform = {
@@ -79,6 +81,10 @@ type ViewTransform = {
 function fitZoom(viewportW: number, viewportH: number): number {
   if (viewportW <= 0 || viewportH <= 0) return 1
   return Math.max(viewportW / BOARD_WIDTH, viewportH / BOARD_HEIGHT)
+}
+
+function maxZoom(minZoom: number): number {
+  return minZoom * MAX_ZOOM_FACTOR
 }
 
 function clampPan(
@@ -121,7 +127,15 @@ function centeredTransform(
 ): ViewTransform {
   return {
     zoom,
-    pan: clampPan({ x: 0, y: 0 }, zoom, viewportW, viewportH),
+    pan: clampPan(
+      {
+        x: (viewportW - BOARD_WIDTH * zoom) / 2,
+        y: (viewportH - BOARD_HEIGHT * zoom) / 2,
+      },
+      zoom,
+      viewportW,
+      viewportH,
+    ),
   }
 }
 
@@ -389,7 +403,7 @@ export function Board({
       ) {
         next = centeredTransform(nextMin, vw, vh)
       } else {
-        const zoom = Math.min(MAX_ZOOM, Math.max(nextMin, prev.zoom))
+        const zoom = Math.min(maxZoom(nextMin), Math.max(nextMin, prev.zoom))
         next = {
           zoom,
           pan: clampPan(prev.pan, zoom, vw, vh),
@@ -441,7 +455,7 @@ export function Board({
       const clampedFactor = Math.min(Math.max(rawFactor, 0.75), 1.35)
       const newZoom = Math.min(
         Math.max(oldZoom * clampedFactor, minZoom),
-        MAX_ZOOM,
+        maxZoom(minZoom),
       )
       const actualFactor = newZoom / oldZoom
       if (actualFactor === 1) return
@@ -689,7 +703,8 @@ export function Board({
       await runtime.app.init({
         width,
         height,
-        backgroundAlpha: 0,
+        background: NEUTRAL_SEA,
+        backgroundAlpha: 1,
         antialias: true,
         resolution: Math.min(window.devicePixelRatio || 1, 2),
         autoDensity: true,
@@ -705,16 +720,6 @@ export function Board({
 
       const world = new Container()
       runtime.world = world
-
-      const boardTexture = await Assets.load(boardMap)
-      if (cancelled) {
-        runtime.app.destroy(true)
-        return
-      }
-      const background = new Sprite(boardTexture)
-      background.width = BOARD_WIDTH
-      background.height = BOARD_HEIGHT
-      background.eventMode = 'none'
 
       const { layer, graphics } = buildTerritoryLayer(
         territoryPaths,
@@ -745,8 +750,8 @@ export function Board({
       const movePathLayer = buildMovePathLayer()
       runtime.movePathLayer = movePathLayer
 
-      // Background → territories → name/IPC → tokens → structures → move trails.
-      world.addChild(background, layer, labelLayer, tokenLayer, structureLayer, movePathLayer)
+      // Territories → name/IPC → tokens → structures → move trails.
+      world.addChild(layer, labelLayer, tokenLayer, structureLayer, movePathLayer)
       runtime.app.stage.addChild(world)
 
       if (cancelled) {

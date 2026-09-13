@@ -3,22 +3,33 @@ import type { GameState, StructureId, TerritoryId } from '../api/types'
 import {
   POWER_COLORS,
   contrastInk,
+  darkenHex,
   labelPosition,
   structureAbbrev,
 } from './catalog'
+import { BOARD_SPACE_SCALE } from './pixiTerritories'
 
-const CHIP_H = 12
-const CHIP_PAD_X = 3
-const CHIP_RADIUS = 2
-const TAB_W = 3.5
-const FONT_SIZE = 9
-const DAMAGE_FONT_SIZE = 9
+const S = BOARD_SPACE_SCALE
+const CHIP_H = 12 * S
+const CHIP_PAD_X = 3 * S
+const CHIP_RADIUS = 2 * S
+const TAB_W = 3.5 * S
+const TAB_JOIN = CHIP_RADIUS + 0.5 * S
+const FONT_SIZE = 9 * S
+const DAMAGE_FONT_SIZE = 9 * S
+const CHIP_MIN_WIDTH = 16 * S
+const CHIP_STROKE_W = 1.25 * S
 const CHIP_FILL = '#f4f1e6'
 const DEFAULT_STROKE = 0x2a3324
 /** Left of the IPC value, just below the label centroid. */
-const OFFSET_X = -28
-const OFFSET_Y = -4
+const OFFSET_X = -28 * S
+const OFFSET_Y = -4 * S
 const DAMAGE_BADGE_COLOR = 0xf5d0a0
+const DAMAGE_PAD = 2.5 * S
+const DAMAGE_MIN_W = 11 * S
+const DAMAGE_MIN_H = 10 * S
+const DAMAGE_RADIUS = 3 * S
+const DAMAGE_GAP = 2 * S
 
 /** Canvas text is raster; keep a stepped resolution so zoom stays sharp without thrashing. */
 const TEXT_RESOLUTION_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24] as const
@@ -83,13 +94,13 @@ function buildStructureChip(
   // Make room for the power-color tab on the left.
   text.x = TAB_W / 2
 
-  const textWidth = Math.max(16, text.width + CHIP_PAD_X * 2)
+  const textWidth = Math.max(CHIP_MIN_WIDTH, text.width + CHIP_PAD_X * 2)
   const width = textWidth + TAB_W
   const bg = new Graphics()
   bg.roundRect(-width / 2, -CHIP_H / 2, width, CHIP_H, CHIP_RADIUS)
   bg.fill({ color: CHIP_FILL, alpha: 0.96 })
   bg.stroke({
-    width: 1.25,
+    width: CHIP_STROKE_W,
     color: DEFAULT_STROKE,
     alpha: 0.95,
   })
@@ -100,7 +111,7 @@ function buildStructureChip(
   tab.roundRect(tabX, tabY, TAB_W + CHIP_RADIUS, CHIP_H, CHIP_RADIUS)
   tab.fill({ color: powerColor, alpha: 0.98 })
   // Square off the tab's right edge so it reads as a left-side stripe.
-  tab.rect(tabX + TAB_W, tabY, CHIP_RADIUS + 0.5, CHIP_H)
+  tab.rect(tabX + TAB_W, tabY, TAB_JOIN, CHIP_H)
   tab.fill({ color: CHIP_FILL, alpha: 0.96 })
 
   const chip = new Container()
@@ -120,18 +131,17 @@ function buildStructureChip(
       },
     })
     damageText.anchor.set(0.5)
-    const pad = 2.5
-    const badgeW = Math.max(11, damageText.width + pad * 2)
-    const badgeH = Math.max(10, damageText.height + pad)
+    const badgeW = Math.max(DAMAGE_MIN_W, damageText.width + DAMAGE_PAD * 2)
+    const badgeH = Math.max(DAMAGE_MIN_H, damageText.height + DAMAGE_PAD)
     const badge = new Graphics()
-    badge.roundRect(-badgeW / 2, -badgeH / 2, badgeW, badgeH, 3)
+    badge.roundRect(-badgeW / 2, -badgeH / 2, badgeW, badgeH, DAMAGE_RADIUS)
     badge.fill({ color: DAMAGE_BADGE_COLOR, alpha: 0.98 })
-    badge.stroke({ width: 1.25, color: 0x1a1f16, alpha: 0.9 })
+    badge.stroke({ width: CHIP_STROKE_W, color: 0x1a1f16, alpha: 0.9 })
     const badgeGroup = new Container()
     badgeGroup.eventMode = 'none'
     // Sit above the chip, clear of unit stacks that fan below the label centroid.
     badgeGroup.x = 0
-    badgeGroup.y = -CHIP_H / 2 - badgeH / 2 - 2
+    badgeGroup.y = -CHIP_H / 2 - badgeH / 2 - DAMAGE_GAP
     badgeGroup.addChild(badge, damageText)
     chip.addChild(badgeGroup)
   }
@@ -169,7 +179,7 @@ export function syncStructureLayer(layer: Container, state: GameState | null): v
     if (!pos) continue
 
     const owner = state.control[String(id)] ?? state.control[id]
-    const powerColor = POWER_COLORS[owner as number] ?? '#888888'
+    const powerColor = darkenHex(POWER_COLORS[owner as number] ?? '#888888')
     const chip = buildStructureChip(placement.structure, powerColor, placement.damage)
 
     const [cx, cy] = pos
