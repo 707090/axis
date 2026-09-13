@@ -1,4 +1,4 @@
-import type { Territory, TerritoryKind } from '../api/types'
+import type { Territory, TerritoryKind, TerritoryTrait } from '../api/types'
 
 /** Frontend map geometry (fetched via ruleset.geometry_url; not part of the API). */
 export type BoardGeometry = {
@@ -34,4 +34,8 @@ export function territoryKind(territory: Territory): TerritoryKind {
 
 export function territoryIpc(territory: Territory): number {
   return 'Land' in territory ? territory.Land.ipc_value : 0
+}
+
+export function territoryTraits(territory: Territory): readonly TerritoryTrait[] {
+  return 'Land' in territory ? territory.Land.traits : []
 }
