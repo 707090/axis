@@ -87,8 +87,8 @@ impl<'a> UnitMoves<'a> {
 mod tests {
     use super::*;
     use crate::domain::api::convert::{self, ConvertError, wire_move_with_actions, wire_stack_new, wire_travel, wire_unload};
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::catalog::{TerritoryId, UnitId};
-    use crate::domain::loaded::LoadedRuleset;
 
     #[test]
     fn resolve_rejects_load_unload_on_non_carrier() {

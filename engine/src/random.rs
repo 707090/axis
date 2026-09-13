@@ -61,6 +61,15 @@ pub fn roll_hits(rng: &mut dyn CombatRng, dice: u16, threshold: u16) -> u16 {
     hits
 }
 
+/// Expand a published batch seed into `count` d6 faces for UI / audit.
+///
+/// Does not mint a new batch — restarts a [`ReplayRng`] on `seed` and draws `count` dice.
+pub fn dice_from_seed(seed: RollSeed, count: u16) -> Vec<u8> {
+    let mut rng = ReplayRng::new(vec![seed]);
+    let _ = rng.begin_batch();
+    (0..count).map(|_| rng.roll_d6()).collect()
+}
+
 /// ChaCha20 stream for the batch currently in progress.
 ///
 /// Rolling before any batch has started would draw dice that no published sub-seed can reproduce,
@@ -97,9 +106,14 @@ pub struct SecureMasterRng {
 
 impl SecureMasterRng {
     pub fn from_master(master: [u8; 32]) -> Self {
+        Self::from_master_at(master, 0)
+    }
+
+    /// Resume minting after `next_batch` batches have already been published (e.g. after reload).
+    pub fn from_master_at(master: [u8; 32], next_batch: u64) -> Self {
         Self {
             master,
-            next_batch: 0,
+            next_batch,
             stream: BatchStream::default(),
         }
     }
@@ -327,6 +341,15 @@ mod tests {
     }
 
     #[test]
+    fn dice_from_seed_matches_live_batch_draws() {
+        let mut live = SecureMasterRng::from_master([9u8; 32]);
+        let seed = live.begin_batch();
+        let expected: Vec<u8> = (0..12).map(|_| live.roll_d6()).collect();
+        assert_eq!(dice_from_seed(seed, 12), expected);
+        assert!((1..=6).contains(&dice_from_seed(seed, 1)[0]));
+    }
+
+    #[test]
     fn batches_are_distinct_and_reproducible_from_their_seed() {
         let mut live = SecureMasterRng::from_master([1u8; 32]);
         let first = live.begin_batch();
@@ -343,6 +366,18 @@ mod tests {
         assert_eq!((0..8).map(|_| replay.roll_d6()).collect::<Vec<_>>(), second_dice);
         assert_eq!(replay.missing(), 0);
         assert_eq!(replay.consumed(), 2);
+    }
+
+    #[test]
+    fn from_master_at_continues_the_batch_sequence() {
+        let master = [9u8; 32];
+        let mut control = SecureMasterRng::from_master(master);
+        let _ = control.begin_batch();
+        let _ = control.begin_batch();
+        let expected = control.begin_batch();
+
+        let mut resumed = SecureMasterRng::from_master_at(master, 2);
+        assert_eq!(resumed.begin_batch(), expected);
     }
 
     #[test]

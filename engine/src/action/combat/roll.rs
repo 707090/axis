@@ -1,24 +1,77 @@
-use super::catalog::PowerDef;
-use super::stack::{UnitStack, UnitStackSlice};
 use crate::domain::api::openapi_gen::UnitAbilityTag;
+use crate::domain::catalog::PowerDef;
+use crate::domain::combat::{BattleSide, bombard_eligible_ships, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
+use crate::domain::stack::{UnitStack, UnitStackSlice};
+use crate::domain::state::GameState;
 use crate::random::{CombatRng, roll_hits};
 
-pub fn raiding_bomber_count(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> u16 {
-    stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber).count_units()
+use super::CombatError;
+
+/// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
+///
+/// Caller must ensure an active battle exists.
+pub fn roll_aaa(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng) -> Result<bool, CombatError> {
+    let attacker = state.current_power();
+    let seed = rng.begin_batch();
+    let hits = combat_roll_aaa(battle_stacks, rng, attacker);
+    let has_hits = !hits.is_empty();
+    let battle = state.active_battle.as_mut().expect("roll_aaa requires active battle");
+    battle.roll_seed = Some(seed);
+    battle.defender_hits = hits;
+    Ok(has_hits)
 }
 
-pub fn facility_aaa_can_fire(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> bool {
-    raiding_bomber_count(stacks, attacker) > 0
+/// Roll shore-bombardment opening fire if eligible. Returns `true` when the defender must
+/// select casualties.
+///
+/// Caller must ensure an active battle exists.
+pub fn roll_bombard(state: &mut GameState<'_>, rng: &mut dyn CombatRng) -> Result<bool, CombatError> {
+    let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
+    if state.turn_history.bombard_commitments_for(battle.territory.id).next().is_none() {
+        return Ok(false);
+    }
+    let land = battle.territory.id;
+    let ships = bombard_eligible_ships(state, land);
+    let seed = rng.begin_batch();
+    let hits = domain_roll_bombard(&ships, rng);
+    let has_hits = !hits.is_empty();
+    let battle = state.active_battle.as_mut().expect("checked above");
+    battle.roll_seed = Some(seed);
+    battle.attacker_hits = hits;
+    Ok(has_hits)
+}
+
+/// Roll attacker and defender hits for the given stacks, storing results on the active battle.
+///
+/// Caller must ensure an active battle exists and pass only the stacks that should fire this roll.
+///
+/// Both sides fire inside one batch: the defender's return fire is simultaneous, so it must not be
+/// separately predictable from the attacker's.
+pub fn roll_and_store_hits(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng) -> Result<(), CombatError> {
+    let current_power = state.current_power();
+    let seed = rng.begin_batch();
+    let attacker_hits = roll_side(battle_stacks, rng, current_power, BattleSide::Attacker);
+    let defender_hits = roll_side(battle_stacks, rng, current_power, BattleSide::Defender);
+    let battle = state.active_battle.as_mut().expect("roll_and_store_hits requires active battle");
+    battle.roll_seed = Some(seed);
+    battle.attacker_hits = attacker_hits;
+    battle.defender_hits = defender_hits;
+    Ok(())
+}
+
+fn raiding_bomber_count(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> u16 {
+    stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber).count_units()
 }
 
 /// Industrial-complex AA during a strategic bombing raid: one die per raiding strategic bomber.
 /// Ground-stack AAA does not participate.
-pub fn roll_facility_aaa(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, attacker: PowerDef<'_>) -> u16 {
+pub(crate) fn roll_facility_aaa(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, attacker: PowerDef<'_>) -> u16 {
     let bombers = raiding_bomber_count(stacks, attacker);
     roll_hits(rng, bombers, 1)
 }
 
-pub fn roll_bombing_damage(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, attacker: PowerDef<'_>) -> u16 {
+/// One d6 of industrial damage per surviving raiding strategic bomber.
+pub(crate) fn roll_bombing_damage(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, attacker: PowerDef<'_>) -> u16 {
     let mut hits = 0u16;
     for stack in stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber) {
         for _ in 0..stack.count {
@@ -28,26 +81,13 @@ pub fn roll_bombing_damage(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, at
     hits
 }
 
-/// Hits from facility AA apply only to raiding air units (AAA casualty phase).
-///
-/// TODO(docs/backlog/backend/facility-aaa-combat-hits.md): replace UnitId(0) sentinel with an
-/// explicit non-unit CombatHits source for industrial AA.
-pub fn facility_aaa_hits_to_combat_hits(hits: u16) -> super::combat::CombatHits {
-    let mut combat_hits = super::combat::CombatHits::default();
-    if hits > 0 {
-        // No firer unit for industrial AA; assignment is air-only via AAA phase validation.
-        *combat_hits.by_unit.entry(crate::domain::catalog::UnitId::new(0)).or_insert(0) += hits;
-    }
-    combat_hits
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::domain::api::convert::wire_stack_new;
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
-    use crate::domain::loaded::LoadedRuleset;
     use crate::domain::stack::{AbilityState, UnitStack};
     use crate::random::TestCombatRng;
     use crate::test_support::industrial_complex;

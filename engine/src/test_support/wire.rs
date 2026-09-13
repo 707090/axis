@@ -11,8 +11,8 @@ use crate::domain::api::convert::{
     wire_bombard_commitment, wire_stack_new,
 };
 use crate::domain::api::openapi_gen;
-use crate::domain::board_layer::BoardLayer;
 use crate::domain::catalog::TerritoryId;
+use crate::domain::stack::BoardLayer;
 
 pub use crate::domain::api::convert::{wire_stack_aircraft, wire_stack_carrier, wire_stack_new as wire_stack};
 

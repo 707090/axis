@@ -301,9 +301,9 @@ impl<'a> Sub<u16> for &UnitStack<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::UnitAbilityTag;
     use crate::domain::catalog::{PowerId, UnitId};
-    use crate::domain::loaded::LoadedRuleset;
 
     #[test]
     fn spends_fuel_for_air_stacks_only() {

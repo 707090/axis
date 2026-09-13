@@ -211,7 +211,10 @@
       ]
     },
     "structure_setup": {
-      "0": 0
+      "0": {
+        "structure": 0,
+        "damage": 0
+      }
     }
   }
 }

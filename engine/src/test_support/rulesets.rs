@@ -1,6 +1,6 @@
 use crate::domain::api::convert::{wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
+use crate::domain::api::loaded::LoadedRuleset;
 use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
-use crate::domain::loaded::LoadedRuleset;
 
 use super::ids::{BLUE, BOMBER, HOME_A, HOME_B, HOME_C, INFANTRY, RED};
 use super::ruleset_builder::{RulesetBuilder, red_blue, red_blue_channel, red_solo};

@@ -1,4 +1,4 @@
-use crate::domain::catalog::TerritoryDef;
+use std::fmt;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TurnPhase {
@@ -24,36 +24,21 @@ pub enum TurnPhase {
     Mobilization,
 }
 
+/// Combat resolve priority is variant declaration order (derived [`Ord`]): strategic bombing,
+/// then amphibious, then regular.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
 pub enum BattleKind {
-    Amphibious,
     StrategicBombing,
+    Amphibious,
     Regular,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-pub struct PendingBattle<'a> {
-    pub territory: TerritoryDef<'a>,
-    pub kind: BattleKind,
-    /// No dice / casualty UI — empty or AAA-only land takeover, transport-only sea, or
-    /// amphibious with clear seas and trivial land. Engine auto-resolves when resolvable.
-    pub trivial: bool,
-}
-
-impl<'a> PendingBattle<'a> {
-    pub fn new(territory: TerritoryDef<'a>, kind: BattleKind) -> Self {
-        Self {
-            territory,
-            kind,
-            trivial: false,
-        }
-    }
-
-    pub fn trivial(territory: TerritoryDef<'a>, kind: BattleKind) -> Self {
-        Self {
-            territory,
-            kind,
-            trivial: true,
-        }
+impl fmt::Display for BattleKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::StrategicBombing => "strategic bombing raids",
+            Self::Amphibious => "amphibious assaults",
+            Self::Regular => "regular battles",
+        })
     }
 }

@@ -3,9 +3,9 @@
 
 use axis_engine::action::TurnPhase;
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_stack_new};
+use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
-use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::session::{ReplayError, Session};
 use axis_engine::domain::state::GameState;
 use axis_engine::random::RollSeed;
@@ -72,11 +72,11 @@ fn casualty_stacks(power: u16, hits: u16) -> openapi_gen::UnitStacks {
 #[test]
 fn a_fought_battle_replays_from_its_public_record_alone() {
     let loaded = pitched_battle_loaded();
-    let mut live = Session::secure(&loaded.catalogs, &loaded.ruleset, MASTER);
+    let mut live = Session::secure(&loaded, MASTER);
     fight_out_home_a(&mut live);
     assert!(live.roll_log.len() > 1, "a multi-round battle mints a batch seed per roll batch");
 
-    let rebuilt = Session::replay_from_log(&loaded.catalogs, &loaded.ruleset, live.history.clone(), live.roll_log.clone()).unwrap();
+    let rebuilt = Session::replay_from_log(&loaded, live.history.clone(), live.roll_log.clone()).unwrap();
 
     assert_eq!(rebuilt.state, live.state, "replayed dice land exactly where the live dice landed");
     assert_eq!(rebuilt.roll_log, live.roll_log);
@@ -88,7 +88,7 @@ fn a_fought_battle_replays_from_its_public_record_alone() {
 #[test]
 fn a_press_prompt_publishes_no_seed_for_the_round_it_is_deciding() {
     let loaded = pitched_battle_loaded();
-    let mut session = Session::secure(&loaded.catalogs, &loaded.ruleset, MASTER);
+    let mut session = Session::secure(&loaded, MASTER);
     for action in [purchase_stack(RED, INFANTRY, 0), empty_combat_move(), resolve_combat(TerritoryId::new(HOME_A))] {
         session.play_wire(action).unwrap();
     }
@@ -133,13 +133,13 @@ fn a_press_prompt_publishes_no_seed_for_the_round_it_is_deciding() {
 #[test]
 fn replay_reports_a_roll_log_too_short_for_its_history() {
     let loaded = pitched_battle_loaded();
-    let mut live = Session::secure(&loaded.catalogs, &loaded.ruleset, MASTER);
+    let mut live = Session::secure(&loaded, MASTER);
     fight_out_home_a(&mut live);
 
     let mut truncated = live.roll_log.clone();
     let dropped = truncated.pop().expect("battle logged at least one batch");
     assert_ne!(dropped, RollSeed([0; 32]));
 
-    let err = Session::replay_from_log(&loaded.catalogs, &loaded.ruleset, live.history.clone(), truncated).unwrap_err();
+    let err = Session::replay_from_log(&loaded, live.history.clone(), truncated).unwrap_err();
     assert_eq!(err, ReplayError::RollLogExhausted { missing: 1 });
 }

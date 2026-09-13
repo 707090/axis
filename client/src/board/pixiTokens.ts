@@ -74,7 +74,8 @@ export function setTokenTextResolution(
 function stackLabel(stack: UnitStackIds, displayCount: number): string {
   const abbrev = unitAbbrev(stackUnit(stack))
   const damaged = stack.abilities?.sustain_damage === true
-  const base = displayCount > 1 ? `${abbrev}×${displayCount}` : abbrev
+  // Bare abbrev means 0 remaining (emptied-by-draft origin chip). Count ≥ 1 always shows ×N.
+  const base = displayCount > 0 ? `${abbrev}×${displayCount}` : abbrev
   return damaged ? `${base}*` : base
 }
 

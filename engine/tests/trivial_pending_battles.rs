@@ -1,17 +1,17 @@
 //! Trivial pending battles: empty/AAA-only land takeovers and transport-only seas auto-resolve
 //! without player ResolveCombat, respecting battle order.
 
-use axis_engine::action::{BattleKind, PendingBattle, TurnPhase};
+use axis_engine::action::{BattleKind, TurnPhase};
 use axis_engine::domain::api::convert::{
     game_state_from_openapi, game_state_to_openapi, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new,
     wire_unload,
 };
+use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::{
     Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
     UnitFilterInclude,
 };
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
-use axis_engine::domain::loaded::LoadedRuleset;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::*;
@@ -37,14 +37,14 @@ fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
     )
     .expect("ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
             &mut rng,
         )
@@ -80,14 +80,14 @@ fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
     )
     .expect("ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
             &mut rng,
         )
@@ -140,14 +140,14 @@ fn transport_only_sea_auto_sinks_transports_and_cargo() {
     )
     .expect("ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER, 1))]),
             &mut rng,
         )
@@ -200,14 +200,14 @@ fn amphibious_empty_beach_with_clear_seas_auto_captures() {
     )
     .expect("ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, INFANTRY, 1)), wire_unload(2u16)],
@@ -266,14 +266,14 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
     )
     .expect("ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
@@ -286,17 +286,17 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
     assert_eq!(
         state.pending_battles(&ruleset.board),
-        vec![pending_battle(catalogs, 2u16, BattleKind::Amphibious)],
+        vec![pending_battle(2u16, BattleKind::Amphibious)],
         "contested sea keeps the assault non-trivial"
     );
     assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(BLUE));
 
-    state.play_wire(catalogs, ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
+    state.play_wire(catalogs, &ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties);
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, 2u16, 1))),
             &mut rng,
         )
@@ -351,14 +351,14 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
     )
     .expect("ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![
                 wire_move_with_actions(
                     1u16,
@@ -374,21 +374,21 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
     let pending = state.pending_battles(&ruleset.board);
     assert!(
-        pending.iter().any(|b| b.territory.id == TerritoryId::new(2) && b.kind == BattleKind::Amphibious && !b.trivial),
+        pending.iter().any(|b| b.territory == TerritoryId::new(2) && b.kind == BattleKind::Amphibious && !b.trivial),
         "contested beach amphibious is non-trivial: {pending:?}"
     );
     assert!(
-        pending.iter().any(|b| b.territory.id == TerritoryId::new(3) && b.kind == BattleKind::Regular && b.trivial),
+        pending.iter().any(|b| b.territory == TerritoryId::new(3) && b.kind == BattleKind::Regular && b.trivial),
         "empty land waits behind amphibious: {pending:?}"
     );
     assert_eq!(state.owner(TerritoryId::new(3)).map(|p| p.id.get()), Some(BLUE));
 
-    state.play_wire(catalogs, ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
+    state.play_wire(catalogs, &ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties);
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, 0u16, 1))),
             &mut rng,
         )
@@ -444,13 +444,13 @@ fn trivial_flag_survives_wire_round_trip_when_blocked_by_amphibious() {
     )
     .expect("ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![
                 wire_move_with_actions(
                     1u16,

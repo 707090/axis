@@ -1,17 +1,15 @@
-use axis_engine::action::{BattleKind, CombatError, MovementError, NextPhaseError, TurnPhase, check_battle_order};
+use axis_engine::action::{BattleKind, CombatError, MovementError, NextPhaseError, TurnPhase};
 use axis_engine::domain::api::convert::{
-    empty_purchases, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
+    unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload,
 };
+use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
+    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
     UnitFilterInclude,
 };
-use axis_engine::domain::board_layer::BoardLayer;
 use axis_engine::domain::catalog::{Catalogs, PowerId, TerritoryId};
-use axis_engine::domain::combat::ActiveBattle;
-use axis_engine::domain::loaded::LoadedRuleset;
-use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 use axis_engine::domain::ruleset::Ruleset;
+use axis_engine::domain::stack::BoardLayer;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::*;
@@ -22,14 +20,14 @@ fn transport_load_and_unload_noncombat() {
     let mut rng = TestCombatRng::new();
     let loaded = transport_ruleset();
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::NoncombatMove;
 
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
@@ -90,14 +88,14 @@ fn combat_unload_places_cargo_on_beaches() {
     )
     .expect("amphibious beaches ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_unload(2u16)],
@@ -110,7 +108,7 @@ fn combat_unload_places_cargo_on_beaches() {
     let land = TerritoryId::new(2);
     assert!(state.board.stacks_in(land).iter().all(|s| s.power.id.get() == BLUE));
     assert_eq!(state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>(), 2);
-    assert!(state.pending_battles(&ruleset.board).iter().any(|b| b.territory.id == land && b.kind == BattleKind::Amphibious));
+    assert!(state.pending_battles(&ruleset.board).iter().any(|b| b.territory == land && b.kind == BattleKind::Amphibious));
 }
 
 #[test]
@@ -158,14 +156,14 @@ fn combat_amphibious_unload_classifies_contested_sea_battle() {
     )
     .expect("amphibious ruleset");
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_unload(2u16)],
@@ -175,7 +173,7 @@ fn combat_amphibious_unload_classifies_contested_sea_battle() {
         )
         .unwrap();
 
-    assert!(state.pending_battles(&ruleset.board).iter().any(|battle| { battle.territory.id == TerritoryId::new(2) && battle.kind == BattleKind::Amphibious }));
+    assert!(state.pending_battles(&ruleset.board).iter().any(|battle| { battle.territory == TerritoryId::new(2) && battle.kind == BattleKind::Amphibious }));
 }
 
 #[test]
@@ -183,14 +181,14 @@ fn rejects_combat_transport_without_hostile_unload() {
     let mut rng = TestCombatRng::new();
     let loaded = transport_ruleset();
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     let err = state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1))],
@@ -252,9 +250,9 @@ fn beach_assault_ruleset(with_overland_neighbor: bool) -> LoadedRuleset {
     .expect("beach assault ruleset")
 }
 
-fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, ruleset: &'a Ruleset, land: TerritoryId) {
+fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>, land: TerritoryId) {
     let mut rng = TestCombatRng::new();
-    state.play_wire(catalogs, ruleset, &resolve_combat_kind(land, BattleKind::Amphibious), &mut rng).unwrap();
+    state.play_wire(catalogs, &ruleset, &resolve_combat_kind(land, BattleKind::Amphibious), &mut rng).unwrap();
     while state.phase != TurnPhase::CombatAttackerDecision {
         match state.phase {
             TurnPhase::CombatDefenderCasualties => {
@@ -263,7 +261,7 @@ fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'
                 state
                     .play_wire(
                         catalogs,
-                        ruleset,
+                        &ruleset,
                         &select_defender_casualties(if hits > 0 && blue_left > 0 {
                             unit_stacks_single(wire_stack_new(BLUE, 0u16, hits.min(blue_left)))
                         } else {
@@ -306,7 +304,7 @@ fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'
                 state
                     .play_wire(
                         catalogs,
-                        ruleset,
+                        &ruleset,
                         &axis_engine::domain::api::convert::phase_action_select_attacker_casualties(casualties),
                         &mut rng,
                     )
@@ -332,13 +330,13 @@ fn pure_beach_retreat_is_rejected() {
     let mut rng = TestCombatRng::new();
     let loaded = beach_assault_ruleset(false);
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_unload(2u16)],
@@ -349,8 +347,8 @@ fn pure_beach_retreat_is_rejected() {
         .unwrap();
 
     let land = TerritoryId::new(2);
-    play_to_attacker_decision_on_land(&mut state, catalogs, ruleset, land);
-    let err = state.play_wire(catalogs, ruleset, &retreat(TerritoryId::new(0)), &mut rng).unwrap_err();
+    play_to_attacker_decision_on_land(&mut state, catalogs, &ruleset, land);
+    let err = state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(0)), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(0))));
     assert!(state.active_battle.is_some());
     assert!(!state.board.stacks_in_beaches(land).is_empty());
@@ -361,13 +359,13 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
     let mut rng = TestCombatRng::new();
     let loaded = beach_assault_ruleset(true);
     let catalogs = &loaded.catalogs;
-    let ruleset = &loaded.ruleset;
-    let mut state = GameState::from_loaded(catalogs, ruleset);
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &combat_move(vec![
                 wire_move_with_actions(
                     1u16,
@@ -384,7 +382,7 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
     assert!(!state.board.stacks_in_beaches(land).is_empty());
     assert!(state.board.stacks_in(land).iter().any(|s| s.power.id.get() == RED));
 
-    play_to_attacker_decision_on_land(&mut state, catalogs, ruleset, land);
+    play_to_attacker_decision_on_land(&mut state, catalogs, &ruleset, land);
     // Casualties already assigned in CombatAttackerCasualties; decision is order-only.
     // Ensure survivors remain on both overland and beach for a continuing battle after retreat.
     let overland = state.board.stacks_in(land).iter().filter(|s| s.power.id.get() == RED).map(|s| s.count).sum::<u16>();
@@ -394,7 +392,7 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
     state
         .play_wire(
             catalogs,
-            ruleset,
+            &ruleset,
             &axis_engine::domain::api::convert::phase_action_attacker_retreat(TerritoryId::new(3)),
             &mut rng,
         )
