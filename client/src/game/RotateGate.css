@@ -1,0 +1,42 @@
+.rotate-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: #1b2733;
+  color: #f2f5f8;
+}
+
+.rotate-gate-card {
+  max-width: 22rem;
+  text-align: center;
+}
+
+.rotate-gate-icon {
+  font-size: 2.75rem;
+  line-height: 1;
+  margin-bottom: 0.75rem;
+}
+
+.rotate-gate-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+.rotate-gate-card p {
+  margin: 0 0 1.1rem;
+  color: #c6d2de;
+  font-size: 0.95rem;
+}
+
+.rotate-gate-card button {
+  font: inherit;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid #4a6fa5;
+  border-radius: 4px;
+  background: #2b4c7e;
+  color: #ffffff;
+}

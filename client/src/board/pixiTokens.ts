@@ -1,4 +1,4 @@
-import { Container, Graphics, Text } from 'pixi.js'
+import { Container, Graphics, Text, type FederatedPointerEvent } from 'pixi.js'
 import type { BoardLayer, GameState, TerritoryId, UnitStackIds } from '../api/types'
 import {
   BOARD_LAYERS,
@@ -18,6 +18,7 @@ import {
   unitAbbrev,
 } from './catalog'
 import { BOARD_SPACE_SCALE } from './pixiTerritories'
+import { beginLongPress } from './touchGestures'
 
 const S = BOARD_SPACE_SCALE
 const CHIP_H = 11 * S
@@ -300,6 +301,11 @@ export function syncTokenLayer(
           event.preventDefault()
           event.stopPropagation()
           handlers.onQueueMoveTo(id)
+        })
+        chip.on('pointerdown', (event: FederatedPointerEvent) => {
+          if (event.pointerType === 'mouse') return
+          event.stopPropagation()
+          beginLongPress(event.global.x, event.global.y, () => handlers.onQueueMoveTo(id))
         })
         chip.on('pointerover', () => {
           handlers.onHover(id)
