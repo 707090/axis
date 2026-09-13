@@ -46,6 +46,7 @@ import {
   territoriesSharingDots,
 } from './pathUtils'
 import { TerritoryPanel } from './TerritoryPanel'
+import { appPath } from '../routes'
 import './BoardEditor.css'
 
 type ViewTransform = {
@@ -1013,7 +1014,7 @@ export function BoardEditor() {
     <div className="board-editor-shell">
       <header className="board-editor-shell-header">
         <h1>Board editor</h1>
-        <a href="/">Back to lobby</a>
+        <a href={appPath('/')}>Home</a>
       </header>
       <div className="board-editor">
       <div className="board-editor-main">

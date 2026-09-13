@@ -1,19 +1,14 @@
 import { client } from './generated/client.gen'
 import {
-  createGame as createGameSdk,
-  deleteGame as deleteGameSdk,
   dumpGameState as dumpGameStateSdk,
   getGame as getGameSdk,
-  listGames as listGamesSdk,
   playAction as playActionSdk,
 } from './generated/sdk.gen'
 import type {
   ApiErrorBody,
-  CreateGameRequest,
   GameResponse,
   GameState,
   GameStateDumpResponse,
-  GameSummary,
   SignedPhaseAction,
 } from './types'
 
@@ -107,20 +102,8 @@ export function parseGameWsMessage(data: string): GameResponse | null {
   }
 }
 
-export async function listGames(): Promise<GameSummary[]> {
-  return unwrap(await listGamesSdk())
-}
-
-export async function createGame(body: CreateGameRequest): Promise<GameResponse> {
-  return unwrapGame(await createGameSdk({ body }))
-}
-
 export async function getGame(id: string): Promise<GameResponse> {
   return unwrapGame(await getGameSdk({ path: { id } }))
-}
-
-export async function deleteGame(id: string): Promise<void> {
-  await unwrap(await deleteGameSdk({ path: { id } }))
 }
 
 export async function playAction(

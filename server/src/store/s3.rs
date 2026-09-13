@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::GameStore;
 use super::record::{PersistedGame, object_key};
+use super::validate_blob_key;
 
 #[derive(Clone, Debug)]
 pub struct S3GameStore {
@@ -101,5 +102,58 @@ impl GameStore for S3GameStore {
             }
         }
         Ok(ids)
+    }
+
+    async fn put_bytes(&self, key: &str, bytes: &[u8]) -> Result<(), String> {
+        validate_blob_key(key)?;
+        let response = self.bucket.put_object_with_content_type(key, bytes, "application/json").await.map_err(|err| format!("S3 put_object {key}: {err}"))?;
+        if response.status_code() >= 300 {
+            return Err(format!("S3 put_object {key}: HTTP {}", response.status_code()));
+        }
+        Ok(())
+    }
+
+    async fn get_bytes(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
+        validate_blob_key(key)?;
+        match self.bucket.get_object(key).await {
+            Ok(response) => {
+                if response.status_code() == 404 {
+                    return Ok(None);
+                }
+                if response.status_code() >= 300 {
+                    return Err(format!("S3 get_object {key}: HTTP {}", response.status_code()));
+                }
+                Ok(Some(response.as_slice().to_vec()))
+            }
+            Err(err) => {
+                let msg = err.to_string();
+                if msg.contains("404") || msg.contains("NoSuchKey") || msg.contains("Not Found") {
+                    return Ok(None);
+                }
+                Err(format!("S3 get_object {key}: {err}"))
+            }
+        }
+    }
+
+    async fn delete_bytes(&self, key: &str) -> Result<(), String> {
+        validate_blob_key(key)?;
+        let response = self.bucket.delete_object(key).await.map_err(|err| format!("S3 delete_object {key}: {err}"))?;
+        if response.status_code() >= 300 && response.status_code() != 404 {
+            return Err(format!("S3 delete_object {key}: HTTP {}", response.status_code()));
+        }
+        Ok(())
+    }
+
+    async fn list_keys(&self, prefix: &str) -> Result<Vec<String>, String> {
+        let listed = self.bucket.list(prefix.to_string(), None).await.map_err(|err| format!("S3 list {prefix}: {err}"))?;
+        let mut keys = Vec::new();
+        for page in listed {
+            for object in page.contents {
+                if object.key.starts_with(prefix) && !object.key.ends_with(".tmp") {
+                    keys.push(object.key);
+                }
+            }
+        }
+        Ok(keys)
     }
 }

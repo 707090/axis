@@ -1,0 +1,7 @@
+type: object
+required: [game_id]
+properties:
+  game_id:
+    type: string
+    format: uuid
+    description: Game API session created by host start.

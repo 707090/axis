@@ -1,18 +1,22 @@
-/** Minimal history-API routing: lobby, `/editor`, and per-seat `/game` links. */
+/** Minimal history-API routing: `/` pointer, `/editor`, and per-seat `/game` links. */
 
 import { useEffect, useState } from 'react'
 import type { PowerId } from './api/types'
-import { toBase64Url } from './auth/seatKeys'
 
 export type Route =
-  | { kind: 'lobby' }
+  | { kind: 'pointer' }
   | { kind: 'editor' }
   | { kind: 'seat'; gameId: string; power: PowerId; key: string }
   | { kind: 'notFound'; path: string }
 
-export function parseRoute(url: URL): Route {
-  const path = url.pathname.replace(/\/+$/, '') || '/'
-  if (path === '/') return { kind: 'lobby' }
+export function parseRoute(url: URL, base: string = import.meta.env.BASE_URL ?? '/'): Route {
+  const normalizedBase = base.replace(/\/+$/, '')
+  let path = url.pathname
+  if (normalizedBase && (path === normalizedBase || path.startsWith(`${normalizedBase}/`))) {
+    path = path.slice(normalizedBase.length)
+  }
+  path = path.replace(/\/+$/, '') || '/'
+  if (path === '/') return { kind: 'pointer' }
   if (path === '/editor' || path === '/admin') return { kind: 'editor' }
   if (path === '/game') {
     const gameId = url.searchParams.get('id')
@@ -40,11 +44,39 @@ export function navigate(path: string): void {
   window.dispatchEvent(new PopStateEvent('popstate'))
 }
 
+/** In-app path under Vite `base` (dev `/editor`, prod `/play/editor`). */
+export function appPath(suffix: string, base: string = import.meta.env.BASE_URL ?? '/'): string {
+  const root = base.endsWith('/') ? base : `${base}/`
+  return `${root}${suffix.replace(/^\//, '')}`
+}
+
+/**
+ * Lobby SPA URL. Same-origin `/` in production; Vite 5174 in dev.
+ * Override with `VITE_LOBBY_ORIGIN`.
+ */
+export function lobbyUrl(): string {
+  const configured = import.meta.env.VITE_LOBBY_ORIGIN
+  if (typeof configured === 'string' && configured.length > 0) {
+    return configured.endsWith('/') ? configured : `${configured}/`
+  }
+  if (import.meta.env.DEV) {
+    return 'http://127.0.0.1:5174/'
+  }
+  return '/'
+}
+
 /** Absolute `/game` URL for one seat; the private key travels base64url-encoded. */
-export function seatUrl(gameId: string, power: PowerId, privateKeyB64: string): string {
-  const url = new URL('/game', window.location.origin)
+export function seatUrl(
+  gameId: string,
+  power: PowerId,
+  privateKeyB64: string,
+  origin: string = typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
+  base: string = import.meta.env.BASE_URL ?? '/',
+): string {
+  const root = base.endsWith('/') ? base : `${base}/`
+  const url = new URL('game', `${origin}${root}`)
   url.searchParams.set('id', gameId)
   url.searchParams.set('power', String(power))
-  url.searchParams.set('key', toBase64Url(privateKeyB64))
+  url.searchParams.set('key', privateKeyB64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''))
   return url.toString()
 }

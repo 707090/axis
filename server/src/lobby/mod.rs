@@ -1,0 +1,609 @@
+//! Lobby HTTP API: typed-name players, rooms, seat claims, and host start.
+
+mod persist;
+mod types;
+
+use axis_engine::domain::api::openapi_gen::CreateGameRequest;
+use axis_engine::domain::api::openapi_gen::server::{CreateGameResponse, GamesApi};
+use axum::Json;
+use axum::Router;
+use axum::body::Bytes;
+use axum::extract::{FromRequest, FromRequestParts, Path, Request, State};
+use axum::http::StatusCode;
+use axum::http::request::Parts;
+use axum::response::IntoResponse;
+use axum::routing::{delete, get, post};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD_NO_PAD;
+use ed25519_dalek::SigningKey;
+use rand::rngs::OsRng;
+use uuid::Uuid;
+
+use persist::{load_lobby, persist_player, persist_room};
+use types::{
+    ClaimSeatRequest, CreateRoomRequest, CreateSessionRequest, ErrorBody, PLAYER_NAME_MAX_CHARS, PersistedPlayer, Player, PlayerGame, Room, RoomSeat,
+    RoomStatus, RulesetSummary, StartRoomResponse,
+};
+
+pub use types::LobbyData;
+
+use crate::ApiState;
+
+type LobbyError = (StatusCode, Json<ErrorBody>);
+
+fn unauthorized(msg: impl Into<String>) -> LobbyError {
+    (StatusCode::UNAUTHORIZED, Json(ErrorBody::new(msg)))
+}
+
+fn bad_request(msg: impl Into<String>) -> LobbyError {
+    (StatusCode::BAD_REQUEST, Json(ErrorBody::new(msg)))
+}
+
+fn not_found(msg: impl Into<String>) -> LobbyError {
+    (StatusCode::NOT_FOUND, Json(ErrorBody::new(msg)))
+}
+
+fn forbidden(msg: impl Into<String>) -> LobbyError {
+    (StatusCode::FORBIDDEN, Json(ErrorBody::new(msg)))
+}
+
+fn persist_failed(what: &str, err: String) -> LobbyError {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(ErrorBody::new(format!("failed to persist {what}: {err}"))),
+    )
+}
+
+fn normalize_player_name(raw: &str) -> Result<String, String> {
+    let name = raw.trim();
+    let chars = name.chars().count();
+    if name.is_empty() {
+        return Err("name must not be empty".into());
+    }
+    if chars > PLAYER_NAME_MAX_CHARS {
+        return Err(format!("name must be at most {PLAYER_NAME_MAX_CHARS} characters"));
+    }
+    Ok(name.to_string())
+}
+
+fn parse_room_id(id: &str) -> Result<Uuid, LobbyError> {
+    Uuid::parse_str(id).map_err(|_| not_found("room not found"))
+}
+
+struct Json400<T>(T);
+
+impl<S, T> FromRequest<S> for Json400<T>
+where
+    S: Send + Sync,
+    T: serde::de::DeserializeOwned,
+{
+    type Rejection = LobbyError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let bytes = Bytes::from_request(req, state).await.map_err(|err| bad_request(err.to_string()))?;
+        let value = serde_json::from_slice(&bytes).map_err(|err| bad_request(err.to_string()))?;
+        Ok(Json400(value))
+    }
+}
+
+struct PlayerName(String);
+
+impl<S> FromRequestParts<S> for PlayerName
+where
+    S: Send + Sync,
+{
+    type Rejection = LobbyError;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        let Some(value) = parts.headers.get("x-player-name") else {
+            return Err(unauthorized("missing X-Player-Name"));
+        };
+        let raw = value.to_str().map_err(|_| unauthorized("invalid X-Player-Name"))?;
+        match normalize_player_name(raw) {
+            Ok(name) => Ok(PlayerName(name)),
+            Err(_) => Err(unauthorized("invalid X-Player-Name")),
+        }
+    }
+}
+
+struct KnownPlayer(String);
+
+impl FromRequestParts<ApiState> for KnownPlayer {
+    type Rejection = LobbyError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &ApiState) -> Result<Self, Self::Rejection> {
+        let PlayerName(name) = PlayerName::from_request_parts(parts, state).await?;
+        let lobby = state.inner.lobby.read().await;
+        if lobby.players.contains_key(&name) {
+            Ok(KnownPlayer(name))
+        } else {
+            Err(unauthorized("unknown X-Player-Name"))
+        }
+    }
+}
+
+pub fn router(state: ApiState) -> Router {
+    Router::new()
+        .route("/lobby/session", post(create_session).get(get_session))
+        .route("/lobby/rulesets", get(list_rulesets))
+        .route("/lobby/rooms", get(list_rooms).post(create_room))
+        .route("/lobby/rooms/{id}", get(get_room))
+        .route("/lobby/rooms/{id}/seats", post(claim_seat))
+        .route("/lobby/rooms/{id}/seats/{power_id}", delete(leave_seat))
+        .route("/lobby/rooms/{id}/start", post(start_room))
+        .route("/lobby/me/games", get(list_my_games))
+        .with_state(state)
+}
+
+pub async fn hydrate(state: &ApiState) {
+    match load_lobby(&*state.inner.store).await {
+        Ok(data) => {
+            let players = data.players.len();
+            let rooms = data.rooms.len();
+            *state.inner.lobby.write().await = data;
+            tracing::info!(players, rooms, "hydrated lobby from store");
+        }
+        Err(err) => tracing::error!(error = %err, "failed to hydrate lobby from store"),
+    }
+}
+
+async fn create_session(State(state): State<ApiState>, Json400(body): Json400<CreateSessionRequest>) -> Result<Json<Player>, LobbyError> {
+    let name = normalize_player_name(&body.name).map_err(bad_request)?;
+    let player = {
+        let mut lobby = state.inner.lobby.write().await;
+        lobby.players.entry(name.clone()).or_insert_with(|| PersistedPlayer::new(name)).clone()
+    };
+    persist_player(&*state.inner.store, &player).await.map_err(|err| persist_failed("player", err))?;
+    Ok(Json(player.public()))
+}
+
+async fn get_session(State(state): State<ApiState>, PlayerName(name): PlayerName) -> Result<Json<Player>, LobbyError> {
+    let lobby = state.inner.lobby.read().await;
+    lobby.players.get(&name).map(|player| Json(player.public())).ok_or_else(|| not_found("player not found"))
+}
+
+async fn list_rulesets(State(state): State<ApiState>, _player: KnownPlayer) -> Json<Vec<RulesetSummary>> {
+    Json(vec![RulesetSummary {
+        id: state.inner.loaded.name.clone(),
+    }])
+}
+
+async fn list_rooms(State(state): State<ApiState>, _player: KnownPlayer) -> Json<Vec<Room>> {
+    let lobby = state.inner.lobby.read().await;
+    let mut rooms: Vec<Room> = lobby.rooms.values().filter(|room| room.status == RoomStatus::Open).cloned().collect();
+    rooms.sort_by(|a, b| a.id.cmp(&b.id));
+    Json(rooms)
+}
+
+async fn create_room(
+    State(state): State<ApiState>,
+    KnownPlayer(host): KnownPlayer,
+    Json400(body): Json400<CreateRoomRequest>,
+) -> Result<Json<Room>, LobbyError> {
+    if body.settings.ruleset_id != state.inner.loaded.name {
+        return Err(bad_request(format!("unknown ruleset_id {:?}", body.settings.ruleset_id)));
+    }
+    let id = Uuid::new_v4();
+    let seats = state
+        .inner
+        .loaded
+        .catalogs
+        .powers
+        .iter()
+        .enumerate()
+        .map(|(index, power)| RoomSeat {
+            power_id: index as u16,
+            power_name: power.name.clone(),
+            player_name: None,
+        })
+        .collect();
+    let room = Room {
+        id: id.to_string(),
+        host_name: host,
+        status: RoomStatus::Open,
+        game_id: None,
+        settings: body.settings,
+        seats,
+    };
+    state.inner.lobby.write().await.rooms.insert(id, room.clone());
+    persist_room(&*state.inner.store, &room).await.map_err(|err| persist_failed("room", err))?;
+    Ok(Json(room))
+}
+
+async fn get_room(State(state): State<ApiState>, Path(id): Path<String>, _player: KnownPlayer) -> Result<Json<Room>, LobbyError> {
+    let id = parse_room_id(&id)?;
+    let lobby = state.inner.lobby.read().await;
+    lobby.rooms.get(&id).cloned().map(Json).ok_or_else(|| not_found("room not found"))
+}
+
+async fn claim_seat(
+    State(state): State<ApiState>,
+    Path(id): Path<String>,
+    KnownPlayer(name): KnownPlayer,
+    Json400(body): Json400<ClaimSeatRequest>,
+) -> Result<Json<Room>, LobbyError> {
+    let id = parse_room_id(&id)?;
+    let room = {
+        let mut lobby = state.inner.lobby.write().await;
+        let room = lobby.rooms.get_mut(&id).ok_or_else(|| not_found("room not found"))?;
+        if room.status != RoomStatus::Open {
+            return Err(bad_request("room already started"));
+        }
+        let seat = room.seats.iter_mut().find(|seat| seat.power_id == body.power_id).ok_or_else(|| not_found("seat not found"))?;
+        if seat.player_name.is_some() {
+            return Err(bad_request("seat already claimed"));
+        }
+        seat.player_name = Some(name);
+        room.clone()
+    };
+    persist_room(&*state.inner.store, &room).await.map_err(|err| persist_failed("room", err))?;
+    Ok(Json(room))
+}
+
+async fn leave_seat(
+    State(state): State<ApiState>,
+    Path((id, power_id)): Path<(String, u16)>,
+    KnownPlayer(name): KnownPlayer,
+) -> Result<impl IntoResponse, LobbyError> {
+    let id = parse_room_id(&id)?;
+    let room = {
+        let mut lobby = state.inner.lobby.write().await;
+        let room = lobby.rooms.get_mut(&id).ok_or_else(|| not_found("room not found"))?;
+        if room.status != RoomStatus::Open {
+            return Err(bad_request("room already started"));
+        }
+        let seat = room.seats.iter_mut().find(|seat| seat.power_id == power_id).ok_or_else(|| not_found("seat not found"))?;
+        match &seat.player_name {
+            Some(occupant) if occupant == &name => seat.player_name = None,
+            Some(_) => return Err(bad_request("seat is claimed by another player")),
+            None => return Err(bad_request("seat is empty")),
+        }
+        room.clone()
+    };
+    persist_room(&*state.inner.store, &room).await.map_err(|err| persist_failed("room", err))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, KnownPlayer(name): KnownPlayer) -> Result<Json<StartRoomResponse>, LobbyError> {
+    let id = parse_room_id(&id)?;
+    let mut lobby = state.inner.lobby.write().await;
+    let room = lobby.rooms.get(&id).ok_or_else(|| not_found("room not found"))?;
+    if room.host_name != name {
+        return Err(forbidden("only the host can start this room"));
+    }
+    if room.status != RoomStatus::Open {
+        return Err(bad_request("room already started"));
+    }
+    if room.seats.iter().any(|seat| seat.player_name.is_none()) {
+        return Err(bad_request("all seats must be claimed before start"));
+    }
+
+    let seats = room.seats.clone();
+    let ruleset_id = room.settings.ruleset_id.clone();
+    let mut seat_keys = Vec::with_capacity(seats.len());
+    let mut issued: Vec<(String, PlayerGame)> = Vec::with_capacity(seats.len());
+    for seat in &seats {
+        let signing = SigningKey::generate(&mut OsRng);
+        let public_key = STANDARD_NO_PAD.encode(signing.verifying_key().as_bytes());
+        let private_key = STANDARD_NO_PAD.encode(signing.to_bytes());
+        seat_keys.push(public_key.clone());
+        issued.push((
+            seat.player_name.clone().expect("seats were checked filled"),
+            PlayerGame {
+                game_id: String::new(),
+                power_id: seat.power_id,
+                power_name: seat.power_name.clone(),
+                ruleset_id: ruleset_id.clone(),
+                public_key,
+                private_key,
+            },
+        ));
+    }
+
+    let created = match state.create_game(CreateGameRequest { seat_keys }).await {
+        CreateGameResponse::Ok(body) => body,
+        CreateGameResponse::BadRequest(err) => return Err(bad_request(err.error)),
+        CreateGameResponse::InternalServerError(err) => {
+            return Err((StatusCode::INTERNAL_SERVER_ERROR, Json(ErrorBody::new(err.error))));
+        }
+    };
+    let game_id = created.id.clone();
+    for (_, game) in &mut issued {
+        game.game_id = game_id.clone();
+    }
+
+    let room = lobby.rooms.get_mut(&id).expect("room still present under write lock");
+    room.status = RoomStatus::Started;
+    room.game_id = Some(game_id.clone());
+    let room_snapshot = room.clone();
+
+    let mut players_to_persist = Vec::new();
+    for (player_name, game) in issued {
+        if let Some(player) = lobby.players.get_mut(&player_name) {
+            player.games.push(game);
+            players_to_persist.push(player.clone());
+        }
+    }
+    drop(lobby);
+
+    if let Err(err) = persist_room(&*state.inner.store, &room_snapshot).await {
+        tracing::error!(error = %err, %game_id, "failed to persist started room");
+    }
+    for player in &players_to_persist {
+        if let Err(err) = persist_player(&*state.inner.store, player).await {
+            tracing::error!(error = %err, player = %player.name, "failed to persist player keys");
+        }
+    }
+
+    Ok(Json(StartRoomResponse { game_id }))
+}
+
+async fn list_my_games(State(state): State<ApiState>, KnownPlayer(name): KnownPlayer) -> Json<Vec<PlayerGame>> {
+    let lobby = state.inner.lobby.read().await;
+    Json(lobby.players.get(&name).map(|player| player.games.clone()).unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    use axis_engine::domain::api::loaded::LoadedRuleset;
+    use axum::body::Body;
+    use axum::http::{Method, Request, header};
+    use serde_json::{Value, json};
+    use tower::ServiceExt;
+
+    use crate::store;
+
+    fn test_app() -> (ApiState, Router) {
+        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
+        let state = ApiState::new_for_tests(loaded, Arc::new(store::MemoryGameStore::new()));
+        let app = crate::api_router(state.clone());
+        (state, app)
+    }
+
+    async fn call(app: &Router, req: Request<Body>) -> (StatusCode, Value) {
+        let response = app.clone().oneshot(req).await.unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let json = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap_or(Value::String(String::from_utf8_lossy(&bytes).into_owned()))
+        };
+        (status, json)
+    }
+
+    fn json_req(method: Method, uri: &str, player: Option<&str>, body: Option<Value>) -> Request<Body> {
+        let mut builder = Request::builder().method(method).uri(uri);
+        if let Some(name) = player {
+            builder = builder.header("x-player-name", name);
+        }
+        if body.is_some() {
+            builder = builder.header(header::CONTENT_TYPE, "application/json");
+        }
+        let bytes = body.map(|v| serde_json::to_vec(&v).unwrap()).unwrap_or_default();
+        builder.body(Body::from(bytes)).unwrap()
+    }
+
+    async fn login(app: &Router, name: &str) -> Value {
+        let (status, json) = call(app, json_req(Method::POST, "/lobby/session", None, Some(json!({ "name": name })))).await;
+        assert_eq!(status, StatusCode::OK, "{json}");
+        json
+    }
+
+    #[tokio::test]
+    async fn session_upserts_trimmed_name_and_get_session() {
+        let (_state, app) = test_app();
+        let created = login(&app, "  Alice  ").await;
+        assert_eq!(created["name"], "Alice");
+        assert_eq!(created["rating"], 1000);
+
+        let again = login(&app, "Alice").await;
+        assert_eq!(again["name"], "Alice");
+
+        let (status, json) = call(&app, json_req(Method::GET, "/lobby/session", Some("Alice"), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["name"], "Alice");
+
+        let (status, _) = call(&app, json_req(Method::GET, "/lobby/session", None, None)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+        let (status, _) = call(&app, json_req(Method::GET, "/lobby/session", Some("Bob"), None)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn create_session_rejects_empty_and_overlong_names() {
+        let (_state, app) = test_app();
+        let (status, _) = call(&app, json_req(Method::POST, "/lobby/session", None, Some(json!({ "name": "   " })))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let long = "a".repeat(33);
+        let (status, _) = call(&app, json_req(Method::POST, "/lobby/session", None, Some(json!({ "name": long })))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn rulesets_rooms_claim_leave_and_start() {
+        let (_state, app) = test_app();
+        login(&app, "Host").await;
+        login(&app, "Guest").await;
+
+        let (status, rulesets) = call(&app, json_req(Method::GET, "/lobby/rulesets", Some("Host"), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(rulesets, json!([{ "id": "tiny" }]));
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                "/lobby/rooms",
+                Some("Host"),
+                Some(json!({ "settings": { "ruleset_id": "nope" } })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let (status, room) = call(
+            &app,
+            json_req(
+                Method::POST,
+                "/lobby/rooms",
+                Some("Host"),
+                Some(json!({ "settings": { "ruleset_id": "tiny" } })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{room}");
+        assert_eq!(room["host_name"], "Host");
+        assert_eq!(room["status"], "open");
+        assert!(room["game_id"].is_null());
+        assert_eq!(room["seats"].as_array().unwrap().len(), 2);
+        assert_eq!(room["seats"][0]["power_name"], "Red Empire");
+        assert!(room["seats"][0]["player_name"].is_null());
+        let room_id = room["id"].as_str().unwrap().to_string();
+
+        let (status, listed) = call(&app, json_req(Method::GET, "/lobby/rooms", Some("Guest"), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(listed.as_array().unwrap().len(), 1);
+
+        let (status, _) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some("Guest"), None)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+
+        let (status, _) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some("Host"), None)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let (status, claimed) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/seats"),
+                Some("Host"),
+                Some(json!({ "power_id": 0 })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{claimed}");
+        assert_eq!(claimed["seats"][0]["player_name"], "Host");
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/seats"),
+                Some("Guest"),
+                Some(json!({ "power_id": 0 })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let (status, _) = call(&app, json_req(Method::DELETE, &format!("/lobby/rooms/{room_id}/seats/0"), Some("Guest"), None)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let (status, _) = call(&app, json_req(Method::DELETE, &format!("/lobby/rooms/{room_id}/seats/0"), Some("Host"), None)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/seats"),
+                Some("Host"),
+                Some(json!({ "power_id": 0 })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/seats"),
+                Some("Guest"),
+                Some(json!({ "power_id": 1 })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some("Host"), None)).await;
+        assert_eq!(status, StatusCode::OK, "{started}");
+        let game_id = started["game_id"].as_str().unwrap();
+        assert!(!game_id.is_empty());
+
+        let (status, listed) = call(&app, json_req(Method::GET, "/lobby/rooms", Some("Host"), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(listed.as_array().unwrap().is_empty());
+
+        let (status, detail) = call(&app, json_req(Method::GET, &format!("/lobby/rooms/{room_id}"), Some("Host"), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(detail["status"], "started");
+        assert_eq!(detail["game_id"], game_id);
+
+        let (status, games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some("Host"), None)).await;
+        assert_eq!(status, StatusCode::OK, "{games}");
+        assert_eq!(games.as_array().unwrap().len(), 1);
+        assert_eq!(games[0]["power_id"], 0);
+        assert_eq!(games[0]["power_name"], "Red Empire");
+        assert!(!games[0]["public_key"].as_str().unwrap().is_empty());
+        assert!(!games[0]["private_key"].as_str().unwrap().is_empty());
+
+        let (status, guest_games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some("Guest"), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(guest_games.as_array().unwrap().len(), 1);
+        assert_eq!(guest_games[0]["power_id"], 1);
+
+        let (status, game) = call(&app, json_req(Method::GET, &format!("/games/{game_id}"), None, None)).await;
+        assert_eq!(status, StatusCode::OK, "{game}");
+        assert_eq!(game["seat_keys"][0], games[0]["public_key"]);
+        assert_eq!(game["seat_keys"][1], guest_games[0]["public_key"]);
+    }
+
+    #[tokio::test]
+    async fn unknown_player_is_unauthorized_on_lobby_routes() {
+        let (_state, app) = test_app();
+        let (status, _) = call(&app, json_req(Method::GET, "/lobby/rooms", Some("Nobody"), None)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn lobby_persists_across_cache_clear() {
+        let dir = std::env::temp_dir().join(format!("axis-lobby-store-{}", Uuid::new_v4()));
+        let store = Arc::new(store::FsGameStore::new(&dir));
+        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
+        let state = ApiState::new_for_tests(loaded, store.clone());
+        let app = crate::api_router(state.clone());
+
+        login(&app, "Host").await;
+        let (status, room) = call(
+            &app,
+            json_req(
+                Method::POST,
+                "/lobby/rooms",
+                Some("Host"),
+                Some(json!({ "settings": { "ruleset_id": "tiny" } })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let room_id = room["id"].as_str().unwrap().to_string();
+
+        state.inner.lobby.write().await.players.clear();
+        state.inner.lobby.write().await.rooms.clear();
+        hydrate(&state).await;
+
+        let (status, json) = call(&app, json_req(Method::GET, "/lobby/session", Some("Host"), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["name"], "Host");
+
+        let (status, detail) = call(&app, json_req(Method::GET, &format!("/lobby/rooms/{room_id}"), Some("Host"), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(detail["id"], room_id);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

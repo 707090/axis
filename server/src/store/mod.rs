@@ -1,4 +1,7 @@
 //! Durable game persistence backends (Tigris/S3, filesystem, or in-memory).
+//!
+//! Lobby players/rooms are stored beside games as JSON blobs
+//! (`lobby/players/{name}.json`, `lobby/rooms/{uuid}.json`) via [`GameStore::put_bytes`].
 
 mod fs;
 mod memory;
@@ -13,12 +16,28 @@ pub use s3::S3GameStore;
 use async_trait::async_trait;
 use uuid::Uuid;
 
+/// Reject empty keys, absolute paths, and `..` segments so blob keys cannot escape the store root.
+pub(crate) fn validate_blob_key(key: &str) -> Result<(), String> {
+    if key.is_empty() || key.starts_with('/') || key.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..") {
+        return Err(format!("invalid object key {key:?}"));
+    }
+    Ok(())
+}
+
 #[async_trait]
 pub trait GameStore: Send + Sync {
     async fn put(&self, game: &PersistedGame) -> Result<(), String>;
     async fn get(&self, id: Uuid) -> Result<Option<PersistedGame>, String>;
     async fn delete(&self, id: Uuid) -> Result<(), String>;
     async fn list_ids(&self) -> Result<Vec<Uuid>, String>;
+
+    /// Write an opaque JSON (or other) blob at `key` (relative, `/`-separated).
+    async fn put_bytes(&self, key: &str, bytes: &[u8]) -> Result<(), String>;
+    async fn get_bytes(&self, key: &str) -> Result<Option<Vec<u8>>, String>;
+    #[allow(dead_code)]
+    async fn delete_bytes(&self, key: &str) -> Result<(), String>;
+    /// Keys under `prefix` (typically a directory prefix ending in `/`).
+    async fn list_keys(&self, prefix: &str) -> Result<Vec<String>, String>;
 }
 
 /// Prefer Tigris/S3 when bucket + credentials are present; else filesystem; else memory.
