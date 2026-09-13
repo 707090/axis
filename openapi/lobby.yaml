@@ -14,6 +14,8 @@ info:
     / AI start, multiple loaded rulesets.
 servers:
   - url: http://127.0.0.1:3000
+# Typed identity is the X-Player-Name header parameter, not an OpenAPI security scheme.
+security: []
 tags:
   - name: Session
     description: Typed-name player upsert and current player
