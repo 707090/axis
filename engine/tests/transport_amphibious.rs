@@ -1,4 +1,4 @@
-use axis_engine::action::{BattleKind, CombatError, MovementError, NextPhaseError, TurnPhase};
+use axis_engine::action::{MovementError, NextPhaseError};
 use axis_engine::domain::api::convert::{
     unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload,
 };
@@ -8,6 +8,9 @@ use axis_engine::domain::api::openapi_gen::{
     UnitFilterInclude,
 };
 use axis_engine::domain::catalog::{Catalogs, PowerId, TerritoryId};
+use axis_engine::domain::combat::BattleKind;
+use axis_engine::domain::combat::CombatError;
+use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::stack::BoardLayer;
 use axis_engine::domain::state::GameState;

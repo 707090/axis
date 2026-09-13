@@ -19,10 +19,10 @@ pub use structures::industrial_complex;
 pub use units::*;
 pub use wire::*;
 
-use crate::action::BattleKind;
 use crate::domain::PendingBattle;
 use crate::domain::api::openapi_gen::{Territory, TerritoryKind};
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::combat::BattleKind;
 
 /// Build a [`PendingBattle`] for test assertions (wire encoding stays id-based).
 pub fn pending_battle(territory: impl Into<TerritoryId>, kind: BattleKind) -> PendingBattle {

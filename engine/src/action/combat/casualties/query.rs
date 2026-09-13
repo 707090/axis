@@ -1,6 +1,6 @@
-use crate::action::{BattleKind, TurnPhase};
 use crate::domain::api::openapi_gen::{HitConstraint, UnitDomain};
-use crate::domain::combat::BattleSide;
+use crate::domain::combat::{BattleKind, BattleSide};
+use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BattleSidePred, BoardLayer, LayeredUnitStacks, UnitStack, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
 

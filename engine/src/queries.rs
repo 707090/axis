@@ -2,11 +2,12 @@
 
 use crate::action::movement::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 use crate::action::movement::{legal_travel_destinations, shortest_travel_path};
-use crate::action::{BattleKind, TurnPhase};
 use crate::domain::api::convert::{ConvertError, game_state_from_openapi, turn_phase_from_openapi};
 use crate::domain::api::loaded::{LoadedRuleset, RulesetLoadError};
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId};
+use crate::domain::combat::BattleKind;
+use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::ValidateError;
 use crate::domain::stack::UnitStack;
 

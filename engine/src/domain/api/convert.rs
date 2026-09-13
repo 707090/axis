@@ -7,11 +7,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::openapi_gen;
 use crate::action::movement::{BombardCommitment, CombatMoveOrders};
-use crate::action::{AttackOrder, BattleKind, MobilizationAction, PhaseAction, PurchaseAction, TurnPhase};
+use crate::action::{AttackOrder, MobilizationAction, PhaseAction, PurchaseAction};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::loaded::LoadedRuleset;
 use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatHits;
+use crate::domain::phase::TurnPhase;
 use crate::domain::purchases::Purchases;
 use crate::domain::ruleset::{Ruleset, ValidateError};
 use crate::domain::stack::{

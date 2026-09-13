@@ -1,5 +1,5 @@
-use crate::action::combat::CombatError;
 use crate::domain::combat::BattleSide;
+use crate::domain::combat::CombatError;
 use crate::domain::stack::{BoardLayer, UnitStack};
 use crate::domain::state::GameState;
 

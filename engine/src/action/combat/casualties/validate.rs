@@ -1,6 +1,6 @@
-use crate::action::combat::CombatError;
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 use crate::domain::catalog::{PowerDef, UnitDef};
+use crate::domain::combat::CombatError;
 use crate::domain::combat::{BattleSide, CombatHits};
 use crate::domain::stack::{BoardLayer, LayeredUnitStacks, UnitStack, UnitStacks};
 

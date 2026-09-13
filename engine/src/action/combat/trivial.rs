@@ -1,12 +1,12 @@
 //! Auto-resolve pending battles that have no real fight (trivial takeovers / transport sinks).
 
-use crate::action::BattleKind;
-use crate::action::combat::CombatError;
 use crate::action::combat::decision::capture_territory;
 use crate::domain::PendingBattle;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::TerritoryDef;
+use crate::domain::combat::BattleKind;
+use crate::domain::combat::CombatError;
 use crate::domain::stack::{BattleSide, BoardLayer, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 

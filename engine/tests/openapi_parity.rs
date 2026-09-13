@@ -1,6 +1,6 @@
 //! OpenAPI wire action resolve and GameState encoding checks.
 
-use axis_engine::action::{PhaseAction, TurnPhase};
+use axis_engine::action::PhaseAction;
 use axis_engine::domain::api::convert::{
     ConvertError, TerritoryKeyContext, game_state_from_openapi, game_state_to_openapi, phase_action_from_openapi, turn_history_from_openapi,
     unit_stacks_single, wire_stack_new,
@@ -8,6 +8,7 @@ use axis_engine::domain::api::convert::{
 use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen;
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
+use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::purchases::Purchases;
 use axis_engine::domain::stack::UnitStacks;
 use axis_engine::domain::state::GameState;

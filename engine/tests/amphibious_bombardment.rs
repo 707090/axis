@@ -7,7 +7,7 @@
 //! sidesteps unrelated fuel/landing-reachability setup and keeps the bombard-specific behavior
 //! under direct, deterministic control (seed-chosen so `roll_hits` outcomes are known).
 
-use axis_engine::action::{BattleKind, MovementError, NextPhaseError, TurnPhase};
+use axis_engine::action::{MovementError, NextPhaseError};
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
 use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::{
@@ -15,6 +15,8 @@ use axis_engine::domain::api::openapi_gen::{
     UnitFilterInclude,
 };
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use axis_engine::domain::combat::BattleKind;
+use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::stack::BoardLayer;
 use axis_engine::domain::stack::UnitStack;
 use axis_engine::domain::state::GameState;

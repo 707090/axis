@@ -1,8 +1,10 @@
-use axis_engine::action::{BattleKind, CombatError, TurnPhase};
 use axis_engine::domain::api::convert::{wire_move_new, wire_stack_new};
 use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
 use axis_engine::domain::catalog::{TerritoryId, UnitId};
+use axis_engine::domain::combat::BattleKind;
+use axis_engine::domain::combat::CombatError;
+use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::{PendingBattle, check_battle_order};
 use axis_engine::random::TestCombatRng;

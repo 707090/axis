@@ -2,9 +2,9 @@ use super::board::BoardTopology;
 use super::catalog::{TerritoryDef, TerritoryId};
 use super::stack::UnitStack;
 use super::state::GameState;
-use crate::action::BattleKind;
-use crate::action::CombatError;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
+use crate::domain::combat::BattleKind;
+use crate::domain::combat::CombatError;
 use crate::domain::stack::{BattleSide, BoardLayer, UnitStackSlice};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, serde::Serialize, serde::Deserialize)]
@@ -187,8 +187,10 @@ pub fn check_battle_order(pending: &[PendingBattle], chosen: &PendingBattle) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::{BattleKind, CombatError, NextPhaseError};
+    use crate::action::NextPhaseError;
     use crate::domain::catalog::TerritoryId;
+    use crate::domain::combat::BattleKind;
+    use crate::domain::combat::CombatError;
 
     #[test]
     fn pending_battle_ord_is_kind_then_territory() {

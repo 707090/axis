@@ -1,10 +1,10 @@
 use super::error::MovementError;
 use super::load;
-use crate::action::phase::TurnPhase;
 use crate::domain::BattleSide;
 use crate::domain::api::openapi_gen::{TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 
@@ -221,13 +221,14 @@ pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology<'
 
 #[cfg(test)]
 mod tests {
-    use crate::action::{MovementError, NextPhaseError, TurnPhase};
+    use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::{wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{
         Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
     };
     use crate::domain::catalog::{CatalogResolved, PowerDef, TerritoryDef, TerritoryId};
+    use crate::domain::phase::TurnPhase;
     use crate::domain::state::GameState;
     use crate::random::TestCombatRng;
     use crate::test_support::ids::{ALLIES, AXIS, BLUE, FIGHTER, INFANTRY, RED};

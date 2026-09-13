@@ -1,15 +1,16 @@
 use crate::action::combat::ValidatedCasualties;
 use crate::action::movement::{CombatMoveOrders, air_carrier, air_landing};
-use crate::action::{
-    AttackOrder, BattleKind, CombatError, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, TurnPhase, combat, mobilization, movement, purchase,
-};
+use crate::action::{AttackOrder, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, combat, mobilization, movement, purchase};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::api::openapi_gen::{self, TerritoryKind};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{Catalogs, TerritoryDef};
+use crate::domain::combat::BattleKind;
+use crate::domain::combat::CombatError;
 use crate::domain::combat::{with_active_first_strike, with_active_submersible};
+use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::Ruleset;
 use crate::domain::stack::{BattleSide, LayeredUnitStacks, UnitMoves, UnitStackSlice};
 use crate::domain::state::GameState;

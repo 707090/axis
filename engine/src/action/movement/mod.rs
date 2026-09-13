@@ -9,8 +9,8 @@ mod noncombat;
 mod path;
 mod travel_search;
 
-use super::phase::TurnPhase;
 use crate::domain::board::BoardTopology;
+use crate::domain::phase::TurnPhase;
 use crate::domain::stack::UnitMoves;
 use crate::domain::state::GameState;
 pub use combat_move::{BombardCommitment, CombatMoveOrders};

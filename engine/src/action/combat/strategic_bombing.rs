@@ -6,8 +6,8 @@ use crate::domain::state::GameState;
 use crate::domain::structure::{apply_bombing_damage, bombing_damage_cap, has_bombing_target};
 use crate::random::CombatRng;
 
-use super::CombatError;
 use super::roll::{roll_bombing_damage, roll_facility_aaa};
+use crate::domain::combat::CombatError;
 
 pub enum SbrRaidStep {
     FacilityAaaCasualties,

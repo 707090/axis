@@ -1,6 +1,6 @@
-use crate::action::combat::CombatError;
 use crate::domain::api::openapi_gen::HitConstraint;
 use crate::domain::catalog::{PowerDef, UnitDef, UnitId};
+use crate::domain::combat::CombatError;
 use crate::domain::combat::{BattleSide, CombatHits};
 use crate::domain::stack::{UnitStack, enemy_has_suppressor};
 

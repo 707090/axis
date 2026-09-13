@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::action::BattleKind;
 use crate::domain::api::convert::{
     WireMobilizationPlacements, layered_unit_stacks_on, phase_action_attacker_press, phase_action_attacker_retreat, phase_action_combat_move,
     phase_action_mobilization, phase_action_noncombat_move, phase_action_purchase, phase_action_resolve_combat, phase_action_select_aaa_casualties,
@@ -12,6 +11,7 @@ use crate::domain::api::convert::{
 };
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::TerritoryId;
+use crate::domain::combat::BattleKind;
 use crate::domain::stack::BoardLayer;
 
 pub use crate::domain::api::convert::{wire_stack_aircraft, wire_stack_carrier, wire_stack_new as wire_stack};
