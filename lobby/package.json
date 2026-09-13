@@ -1,0 +1,31 @@
+{
+  "name": "lobby",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=18.18"
+  },
+  "scripts": {
+    "generate:api": "npm run bundle:api && openapi-ts -f openapi-ts.config.ts && node ./scripts/patch-generated.mjs",
+    "bundle:api": "../openapi/node_modules/.bin/redocly bundle ../openapi/lobby.yaml --output .openapi.bundled.yaml",
+    "predev": "npm run generate:api",
+    "dev": "vite",
+    "prebuild": "npm run generate:api",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "0.73.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "~5.8.2",
+    "vite": "^5.4.11"
+  }
+}
