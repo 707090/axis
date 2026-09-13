@@ -107,15 +107,15 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
     let b = state.board.stacks_in(TerritoryId::new(HOME_B));
     assert_eq!(b.len(), 1);
     assert_eq!(b[0].count, 2);
-    assert!(b[0].moved);
+    assert!(!b[0].moved);
     let c = state.board.stacks_in(TerritoryId::new(HOME_C));
     assert_eq!(c.len(), 1);
     assert_eq!(c[0].count, 1);
-    assert!(c[0].moved);
+    assert!(!c[0].moved);
 }
 
 #[test]
-fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
+fn retreated_attackers_stay_split_from_unmoved_until_noncombat_merge_up() {
     let mut rng = TestCombatRng::new();
     let loaded = two_land_loaded();
     let catalogs = &loaded.catalogs;
@@ -144,26 +144,10 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
         )
         .unwrap();
     assert_eq!(state.phase, TurnPhase::Mobilization);
-    assert!(state.board.stacks_in(home_a).iter().all(|s| s.moved));
-    assert_eq!(state.board.stacks_in(home_a).iter().map(|s| s.count).sum::<u16>(), 2);
-
-    // Remaining retreated units cannot move again (already spent).
-    state.phase = TurnPhase::NoncombatMove;
-    let err = state
-        .play_wire(
-            catalogs,
-            &ruleset,
-            &noncombat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 1))]),
-            &mut rng,
-        )
-        .unwrap_err();
-    assert_eq!(
-        err,
-        NextPhaseError::MovementError(MovementError::AlreadyMoved {
-            territory: home_a,
-            unit: UnitId::new(INFANTRY),
-        })
-    );
+    let remaining = state.board.stacks_in(home_a);
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].count, 2);
+    assert!(!remaining[0].moved);
 
     // Restore a moved/unmoved split and finish the turn to merge-up.
     state.board.stacks_mut().insert(
@@ -177,6 +161,98 @@ fn retreated_attackers_stay_split_from_unmoved_until_merge_up() {
     assert_eq!(stacks.len(), 1);
     assert_eq!(stacks[0].count, 3);
     assert!(!stacks[0].moved);
+}
+
+#[test]
+fn combat_move_merges_infantry_from_different_origins() {
+    let mut rng = TestCombatRng::new();
+    let loaded = LoadedRuleset::from_parts(
+        "combat-two-origin-merge",
+        vec![Alliance::new("Axis"), Alliance::new("Allies")],
+        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
+        vec![
+            Territory::land("Home A", 2, RED),
+            Territory::land("Home B", 2, BLUE),
+            Territory::land("Home C", 2, RED),
+        ],
+        vec![],
+        vec![(HOME_A, HOME_B), (HOME_C, HOME_B)],
+        vec![
+            (HOME_A, wire_stack_new(RED, INFANTRY, 2)),
+            (HOME_B, wire_stack_new(BLUE, INFANTRY, 1)),
+            (HOME_C, wire_stack_new(RED, INFANTRY, 3)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("combat-two-origin-merge ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![
+                wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2)),
+                wire_move_new([HOME_C, HOME_B], wire_stack_new(RED, INFANTRY, 3)),
+            ]),
+            &mut rng,
+        )
+        .unwrap();
+
+    let attackers: Vec<_> = state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.power.id == PowerId::new(RED)).collect();
+    assert_eq!(attackers.len(), 1);
+    assert_eq!(attackers[0].count, 5);
+    assert!(attackers[0].moved);
+}
+
+#[test]
+fn noncombat_move_merges_infantry_from_different_origins() {
+    let mut rng = TestCombatRng::new();
+    let loaded = LoadedRuleset::from_parts(
+        "ncm-two-origin-merge",
+        vec![Alliance::new("Axis")],
+        vec![Power::new("Red", AXIS, 20)],
+        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
+        vec![
+            Territory::land("Home A", 2, RED),
+            Territory::land("Home B", 2, RED),
+            Territory::land("Home C", 2, RED),
+        ],
+        vec![],
+        vec![(HOME_A, HOME_B), (HOME_C, HOME_B)],
+        vec![
+            (HOME_A, wire_stack_new(RED, INFANTRY, 2)),
+            (HOME_B, wire_stack_new(RED, INFANTRY, 1)),
+            (HOME_C, wire_stack_new(RED, INFANTRY, 3)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("ncm-two-origin-merge ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::NoncombatMove;
+
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &noncombat_move(vec![
+                wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 2)),
+                wire_move_new([HOME_C, HOME_B], wire_stack_new(RED, INFANTRY, 3)),
+            ]),
+            &mut rng,
+        )
+        .unwrap();
+
+    let b = state.board.stacks_in(TerritoryId::new(HOME_B));
+    assert_eq!(b.len(), 1);
+    assert_eq!(b[0].count, 6);
+    assert!(!b[0].moved);
 }
 
 #[test]

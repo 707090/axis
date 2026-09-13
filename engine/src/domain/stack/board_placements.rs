@@ -316,10 +316,21 @@ impl<'a> BoardPlacements<'a> {
         }
     }
 
+    /// Re-merge equal identities in every layer (including cargo).
+    pub(crate) fn consolidate_stacks(&mut self) {
+        for layer in BoardLayer::ALL {
+            for stacks in self.layer_mut(layer).values_mut() {
+                stacks.consolidate();
+            }
+        }
+    }
+
     /// Clear spent-movement flags for `power` and merge stacks that only differed by `moved`.
     pub(crate) fn merge_up_moved(&mut self, power: PowerDef<'a>) {
-        for stacks in self.stacks_mut().values_mut() {
-            stacks.merge_up_for(power);
+        for layer in BoardLayer::ALL {
+            for stacks in self.layer_mut(layer).values_mut() {
+                stacks.merge_up_for(power);
+            }
         }
     }
 

@@ -95,6 +95,9 @@ impl<'a> GameState<'a> {
         movement::apply_noncombat_move(self, board, &movement)?;
         air_carrier::stow_aircraft_on_carriers(self);
         air_landing::check_active_power_aircraft_landed(self)?;
+        // Land/sea cannot move again this turn; collapse moved vs unmoved splits now
+        // instead of waiting until after mobilization.
+        self.board.merge_up_moved(self.current_power);
         Ok(TurnPhase::Mobilization)
     }
 

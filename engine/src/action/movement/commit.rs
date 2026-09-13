@@ -54,6 +54,7 @@ pub(super) fn commit_relocation<'a>(
     for unit_move in &movement.moves {
         commit_unit_move(state, board, unit_move, phase)?;
     }
+    state.board.consolidate_stacks();
     Ok(())
 }
 
@@ -66,6 +67,7 @@ pub(super) fn commit_sbr_relocation<'a>(state: &mut GameState<'a>, movement: &Un
         let placed = unit_move.stack.clone().spend_fuel(unit_move.hops())?;
         state.board.add_stack_to_airspace(dest, placed)?;
     }
+    state.board.consolidate_stacks();
     Ok(())
 }
 

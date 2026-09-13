@@ -43,7 +43,7 @@ fn transport_load_and_unload_noncombat() {
     let beach = state.board.stacks_in(TerritoryId::new(2));
     assert_eq!(beach.len(), 1);
     assert_eq!(beach[0].count, 1);
-    assert!(beach[0].moved);
+    assert!(!beach[0].moved);
     let transport = state.board.stacks_in(TerritoryId::new(1))[0].clone();
     assert!(transport.abilities.cargo.as_ref().is_some_and(|c| c.is_empty()));
 }

@@ -69,7 +69,7 @@ mod tests {
         let b = state.board.stacks_in(TerritoryId::new(HOME_B));
         assert_eq!(b.len(), 1);
         assert_eq!(b[0].count, 2);
-        assert!(b[0].moved);
+        assert!(!b[0].moved);
         assert_eq!(b[0].power.id, PowerId::new(RED));
     }
 

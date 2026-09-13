@@ -171,7 +171,7 @@ impl<'a> CatalogResolved<'a> for UnitStacks<'a> {
         let mut out = UnitStacks::new();
         for stack in stacks.iter() {
             if crate::domain::api::convert::wire_stack_count(stack) > 0 {
-                out.push(UnitStack::from_wire(&catalogs, stack)?);
+                out.merge(UnitStack::from_wire(&catalogs, stack)?);
             }
         }
         Ok(out)
@@ -239,5 +239,19 @@ mod tests {
         stacks.merge(carrier);
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count, 2);
+    }
+
+    #[test]
+    fn from_wire_merges_compatible_stacks() {
+        let loaded = LoadedRuleset::example_tiny();
+        let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
+        let infantry = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0)));
+        let wire = crate::domain::api::convert::unit_stacks_from_wire([
+            UnitStack::to_wire(&loaded.catalogs, &UnitStack::new(red, infantry, 2)),
+            UnitStack::to_wire(&loaded.catalogs, &UnitStack::new(red, infantry, 3)),
+        ]);
+        let stacks = UnitStacks::from_wire(&loaded.catalogs, &wire).expect("from_wire");
+        assert_eq!(stacks.len(), 1);
+        assert_eq!(stacks[0].count, 5);
     }
 }
