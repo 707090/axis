@@ -240,41 +240,6 @@ impl<'a> GameState<'a> {
         self.board.remove_matching_in_layer(layer, territory, stack).map_err(|_| CombatError::BadCasualties)
     }
 
-    /// Apply one casualty stack in the active battle: damage sustain units or destroy.
-    ///
-    /// - `sustain_damage: false` → flip undamaged ships to damaged (stay on board).
-    /// - `sustain_damage: true` → destroy damaged ships, or undamaged ships at 2-hit cost (already validated).
-    /// - no sustain → remove matching unit identity.
-    pub(crate) fn apply_casualty_in_active_battle_at_layer(&mut self, layer: BoardLayer, casualty: &UnitStack<'a>) -> Result<(), CombatError> {
-        let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-        let territory = battle.territory;
-        let territory_id = territory.id;
-        let Some(stacks) = self.board.layer_mut(layer).get_mut(&territory_id) else {
-            return Err(CombatError::BadCasualties);
-        };
-
-        if casualty.is_sustain_damage_intent() {
-            let taken = stacks.take_unit(casualty).map_err(|_| CombatError::BadCasualties)?;
-            stacks.merge(taken.with_sustain_damage(true));
-        } else if casualty.abilities.sustain_damage == Some(true) {
-            match stacks.take_unit(casualty) {
-                Ok(_) => {}
-                Err(_) => {
-                    let undamaged = casualty.with_sustain_damage(false);
-                    stacks.take_unit(&undamaged).map_err(|_| CombatError::BadCasualties)?;
-                }
-            }
-        } else {
-            stacks.take_unit(casualty).map_err(|_| CombatError::BadCasualties)?;
-        }
-
-        let empty = stacks.is_empty();
-        if empty {
-            self.board.layer_mut(layer).remove(&territory_id);
-        }
-        Ok(())
-    }
-
     pub(crate) fn collect_income(&mut self) {
         let mut income = 0u16;
         for (territory, owner) in &self.control {

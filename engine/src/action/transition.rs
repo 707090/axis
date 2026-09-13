@@ -1,3 +1,4 @@
+use crate::action::combat::ValidatedCasualties;
 use crate::action::movement::{CombatMoveOrders, air_carrier, air_landing};
 use crate::action::{
     AttackOrder, BattleKind, CombatError, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, TurnPhase, combat, mobilization, movement, purchase,
@@ -128,13 +129,13 @@ impl<'a> GameState<'a> {
                 return Ok(TurnPhase::CombatBombardCasualties);
             }
         }
-        self.roll_aaa_or_begin_round(board, rng)
+        self.attempt_aaa_defense(board, rng)
     }
 
     /// Shared tail of battle-opening: AAA opening fire, then round 1 (or an immediate casualty
     /// phase). Reached both fresh off `attempt_resolve_combat` and after bombard casualties
     /// resolve, so AAA still gets its chance even when bombard fired first.
-    fn roll_aaa_or_begin_round(&mut self, board: &BoardTopology<'a>, rng: &mut dyn CombatRng) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_aaa_defense(&mut self, board: &BoardTopology<'a>, rng: &mut dyn CombatRng) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         if combat::roll::roll_aaa(self, &battle_stacks, rng)? {
             Ok(TurnPhase::CombatAaaCasualties)
@@ -150,8 +151,9 @@ impl<'a> GameState<'a> {
         rng: &mut dyn CombatRng,
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        combat::casualties::stage_casualties(self, &battle_stacks, casualties, BattleSide::Defender)?;
-        self.roll_aaa_or_begin_round(board, rng)
+        let casualties = ValidatedCasualties::new(casualties.clone());
+        combat::casualties::stage_casualties(self, &battle_stacks, &casualties, BattleSide::Defender)?;
+        self.attempt_aaa_defense(board, rng)
     }
 
     fn begin_sbr_raid(&mut self, board: &BoardTopology<'a>, rng: &mut dyn CombatRng) -> Result<TurnPhase, NextPhaseError> {
@@ -182,13 +184,14 @@ impl<'a> GameState<'a> {
         rng: &mut dyn CombatRng,
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
+        let casualties = ValidatedCasualties::new(casualties.clone());
         let is_sbr = self.active_battle.as_ref().is_some_and(|battle| battle.kind == BattleKind::StrategicBombing);
         if is_sbr {
-            combat::casualties::apply_aaa(self, &battle_stacks, casualties)?;
+            combat::casualties::apply_aaa(self, &battle_stacks, &casualties)?;
             combat::strategic_bombing::apply_structure_damage(self, rng)?;
             return self.end_battle(board, rng);
         }
-        combat::casualties::apply_aaa(self, &battle_stacks, casualties)?;
+        combat::casualties::apply_aaa(self, &battle_stacks, &casualties)?;
         self.begin_combat_round(board, rng)
     }
 
@@ -200,7 +203,8 @@ impl<'a> GameState<'a> {
         rng: &mut dyn CombatRng,
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        combat::casualties::apply(self, &battle_stacks, casualties, side)?;
+        let casualties = ValidatedCasualties::new(casualties.clone());
+        combat::casualties::apply(self, &battle_stacks, &casualties, side)?;
         match side {
             BattleSide::Defender => self.enter_attacker_first_strike_casualties(board, rng),
             BattleSide::Attacker => self.execute_general_combat(board, rng),
@@ -215,7 +219,8 @@ impl<'a> GameState<'a> {
         rng: &mut dyn CombatRng,
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        combat::casualties::apply(self, &battle_stacks, casualties, side)?;
+        let casualties = ValidatedCasualties::new(casualties.clone());
+        combat::casualties::apply(self, &battle_stacks, &casualties, side)?;
         match side {
             BattleSide::Defender => self.enter_attacker_casualties_or_order(board, rng),
             BattleSide::Attacker => self.enter_attacker_order_or_end(board, rng),

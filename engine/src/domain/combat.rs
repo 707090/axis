@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
 
-use super::catalog::{PowerDef, TerritoryId, UnitDef, UnitId};
-use super::stack::{UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
-use crate::action::CombatError;
-use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
+use super::catalog::{PowerDef, TerritoryId, UnitId};
+use super::stack::{UnitStack, UnitStackSlice, enemy_has_suppressor};
+use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 
 use crate::random::{CombatRng, roll_hits};
 
@@ -208,259 +207,16 @@ fn support_roll_segments<'a>(side_stacks: &[&UnitStack<'a>], all_stacks: &[UnitS
     segments
 }
 
-/// Take a casualty intent from `eligible`.
-///
-/// - Exact identity match → 1 hit per ship (damage undamaged, destroy damaged, or normal kill).
-/// - Destroy intent (`sustain_damage: true`) with no damaged match → 2 hits per ship against undamaged.
-fn take_casualty_intent<'a>(eligible: &mut UnitStacks<'a>, casualty: &UnitStack<'a>) -> Result<(UnitStack<'a>, u16), CombatError> {
-    match eligible.take_unit(casualty) {
-        Ok(taken) => Ok((taken, 1)),
-        Err(_) if casualty.abilities.sustain_damage == Some(true) => {
-            let undamaged = casualty.with_sustain_damage(false);
-            let taken = eligible.take_unit(&undamaged).map_err(|_| CombatError::BadCasualties)?;
-            Ok((taken, 2))
-        }
-        Err(_) => Err(CombatError::BadCasualties),
-    }
-}
-
-/// Apply casualty intent to an eligible pool, leaving damaged ships when the intent was damage-only.
-///
-/// Returns hit slots (one [`UnitDef`] per hit cost) for assignment / overkill checks.
-pub(crate) fn consume_casualty_intent<'a>(eligible: &mut UnitStacks<'a>, casualty: &UnitStack<'a>) -> Result<Vec<UnitDef<'a>>, CombatError> {
-    let (taken, cost_per) = take_casualty_intent(eligible, casualty)?;
-    let mut slots = Vec::with_capacity(taken.count as usize * cost_per as usize);
-    for _ in 0..taken.count {
-        for _ in 0..cost_per {
-            slots.push(taken.unit);
-        }
-    }
-    // Damaged ships remain on the board and can still absorb further hits this phase.
-    if casualty.is_sustain_damage_intent() {
-        eligible.merge(taken.with_sustain_damage(true));
-    }
-    Ok(slots)
-}
-
-fn expand_absorb_slots<'a>(stacks: &UnitStacks<'a>) -> Vec<UnitDef<'a>> {
-    stacks
-        .iter()
-        .flat_map(|stack| {
-            let per = stack.absorb_capacity() as usize;
-            std::iter::repeat_n(stack.unit, stack.count as usize * per)
-        })
-        .collect()
-}
-
-pub fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], side: BattleSidePred<'a>) -> UnitStacks<'a> {
-    stacks.filter_units(side).collect_stacks()
-}
-
-/// Side and hit bucket the active power must assign in the current casualty phase.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RequiredCasualtySelection {
-    pub side: BattleSide,
-    pub hits: CombatHits,
-}
-
-/// Phase-driven required casualty assignment for the UI / WASM query ABI.
-pub fn required_casualty_selection(state: &crate::domain::state::GameState<'_>) -> Option<RequiredCasualtySelection> {
-    use crate::action::TurnPhase;
-
-    let battle = state.active_battle.as_ref()?;
-    let (side, hits) = match state.phase {
-        TurnPhase::CombatBombardCasualties => (BattleSide::Defender, &battle.attacker_hits),
-        TurnPhase::CombatAaaCasualties => (BattleSide::Attacker, &battle.defender_hits),
-        TurnPhase::CombatDefenderFirstStrikeCasualties => (BattleSide::Defender, &battle.attacker_hits),
-        TurnPhase::CombatAttackerFirstStrikeCasualties => (BattleSide::Attacker, &battle.defender_hits),
-        TurnPhase::CombatDefenderCasualties => (BattleSide::Defender, &battle.attacker_hits),
-        TurnPhase::CombatAttackerCasualties => (BattleSide::Attacker, &battle.defender_hits),
-        _ => return None,
-    };
-    Some(RequiredCasualtySelection { side, hits: hits.clone() })
-}
-
-fn lookup_firer<'a>(stacks: &'a [UnitStack<'_>], unit_id: UnitId) -> Option<UnitDef<'a>> {
-    stacks.iter().find(|s| s.unit.id == unit_id).map(|s| s.unit)
-}
-
-fn hit_can_apply(
-    constraint: HitConstraint,
-    firer_id: UnitId,
-    target: UnitDef<'_>,
-    stacks: &[UnitStack<'_>],
-    attacker: PowerDef<'_>,
-    target_side: BattleSide,
-) -> bool {
-    if !constraint.can_hit(target) {
-        return false;
-    }
-    let enemy_has = enemy_has_suppressor(stacks, attacker, target_side);
-    !target.active_immunity_blocks(firer_id, &enemy_has)
-}
-
-/// Eligible stacks for the current required casualty selection (empty when none required).
-///
-/// Filters to units that can absorb at least one hit in the required bucket.
-/// AAA casualty phases further restrict to air units (phase-enforced, not firer constraint).
-/// Eligible stacks are keyed under their board layer (SBR → structure_airspace; land → default and beaches).
-pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'a>) -> crate::domain::stack::LayeredUnitStacks<'a> {
-    use crate::domain::stack::BoardLayer;
-    use crate::domain::stack::LayeredUnitStacks;
-
-    let Some(required) = required_casualty_selection(state) else {
-        return LayeredUnitStacks::new();
-    };
-    let battle = match state.active_battle.as_ref() {
-        Some(battle) => battle,
-        None => return LayeredUnitStacks::new(),
-    };
-    let Ok(battle_stacks) = state.active_battle_stacks_owned() else {
-        return LayeredUnitStacks::new();
-    };
-    let attacker = state.current_power();
-    let aaa_phase = matches!(state.phase, crate::action::TurnPhase::CombatAaaCasualties);
-
-    let layers = if battle.kind == crate::action::BattleKind::StrategicBombing {
-        &[BoardLayer::StructureAirspace][..]
-    } else {
-        &[BoardLayer::Default, BoardLayer::Beaches][..]
-    };
-
-    let mut out = LayeredUnitStacks::new();
-    for &layer in layers {
-        let layer_stacks = state.board.stacks_in_layer(layer, battle.territory.id);
-        let eligible = eligible_casualties(layer_stacks, required.side.relative_to(attacker));
-        let flat = UnitStacks::from_vec(
-            eligible
-                .iter()
-                .filter(|stack| {
-                    if aaa_phase && stack.unit.domain != UnitDomain::Air {
-                        return false;
-                    }
-                    required.hits.by_unit.keys().any(|&firer_id| {
-                        let constraint = lookup_firer(&battle_stacks, firer_id).map(|u| u.hit_constraint).unwrap_or(HitConstraint::Any);
-                        hit_can_apply(constraint, firer_id, stack.unit, &battle_stacks, attacker, required.side)
-                    })
-                })
-                .cloned()
-                .collect(),
-        );
-        if !flat.is_empty() {
-            out.insert(layer, flat);
-        }
-    }
-    out
-}
-
-/// Validate casualties for `side` against hits scored on that side.
-///
-/// Excess hits beyond units that can absorb them are wasted (overkill): the player must still
-/// remove every remaining unit that could take an unassigned hit.
-///
-/// SustainDamage: undamaged ships absorb two hits (damage intent = 1, destroy-undamaged intent = 2).
-///
-/// When `restrict_domain` is `Some`, only units in that domain are eligible (AAA air casualties).
-pub fn validate_casualties<'a>(
-    stacks: &[UnitStack<'a>],
-    attacker: PowerDef<'a>,
-    hits: &CombatHits,
-    casualties: &[UnitStack<'a>],
-    side: BattleSide,
-    restrict_domain: Option<UnitDomain>,
-) -> Result<(), CombatError> {
-    let eligible_stacks: Vec<_> = eligible_casualties(stacks, side.relative_to(attacker))
-        .iter()
-        .filter(|stack| restrict_domain.is_none_or(|domain| stack.unit.domain == domain))
-        .cloned()
-        .collect();
-    let mut eligible = UnitStacks::from_vec(eligible_stacks);
-    let mut slots = Vec::new();
-    for stack in casualties {
-        slots.extend(consume_casualty_intent(&mut eligible, stack)?);
-    }
-
-    let remaining = expand_absorb_slots(&eligible);
-    assign_hits_allowing_overkill(hits, stacks, attacker, side, &slots, &remaining)
-}
-
-/// AAA casualty selection: only air units may be taken (phase-enforced, not firer hit_constraint).
-pub fn validate_aaa_casualties<'a>(
-    stacks: &[UnitStack<'a>],
-    attacker: PowerDef<'a>,
-    hits: &CombatHits,
-    casualties: &[UnitStack<'a>],
-) -> Result<(), CombatError> {
-    if casualties.iter().any(|stack| stack.unit.domain != UnitDomain::Air) {
-        return Err(CombatError::BadCasualties);
-    }
-    validate_casualties(stacks, attacker, hits, casualties, BattleSide::Attacker, Some(UnitDomain::Air))
-}
-
-fn constraint_assign_priority(constraint: HitConstraint) -> u8 {
-    match constraint {
-        HitConstraint::Air | HitConstraint::Sea => 0,
-        HitConstraint::Any => 1,
-    }
-}
-
-fn expand_hits_by_priority<'a>(hits: &CombatHits, stacks: &'a [UnitStack<'a>]) -> Vec<(UnitId, HitConstraint)> {
-    let mut remaining_hits: Vec<(UnitId, HitConstraint)> = Vec::new();
-    for (&unit_id, &count) in &hits.by_unit {
-        let constraint = lookup_firer(stacks, unit_id).map(|u| u.hit_constraint).unwrap_or(HitConstraint::Any);
-        for _ in 0..count {
-            remaining_hits.push((unit_id, constraint));
-        }
-    }
-    remaining_hits.sort_by_key(|&(_, c)| constraint_assign_priority(c));
-    remaining_hits
-}
-
-/// Assign hits to casualty slots. Leftover hits are allowed only when no remaining eligible unit
-/// could absorb them. Every casualty slot must receive a hit.
-fn assign_hits_allowing_overkill(
-    hits: &CombatHits,
-    stacks: &[UnitStack<'_>],
-    attacker: PowerDef<'_>,
-    target_side: BattleSide,
-    slots: &[UnitDef<'_>],
-    remaining_eligible: &[UnitDef<'_>],
-) -> Result<(), CombatError> {
-    let mut remaining_slots: Vec<UnitDef<'_>> = slots.to_vec();
-    let mut unassigned_hits: Vec<(UnitId, HitConstraint)> = Vec::new();
-
-    for (firer_id, constraint) in expand_hits_by_priority(hits, stacks) {
-        let idx = remaining_slots.iter().position(|&unit| hit_can_apply(constraint, firer_id, unit, stacks, attacker, target_side));
-        match idx {
-            Some(i) => {
-                remaining_slots.swap_remove(i);
-            }
-            None => unassigned_hits.push((firer_id, constraint)),
-        }
-    }
-
-    if !remaining_slots.is_empty() {
-        return Err(CombatError::BadCasualties);
-    }
-
-    for (firer_id, constraint) in unassigned_hits {
-        if remaining_eligible.iter().any(|&unit| hit_can_apply(constraint, firer_id, unit, stacks, attacker, target_side)) {
-            return Err(CombatError::BadCasualties);
-        }
-    }
-
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::action::CombatError;
     use crate::action::combat::casualties::{validate, validate_aaa};
     use crate::domain::api::loaded::LoadedRuleset;
-    use crate::domain::api::openapi_gen::{Alliance, CombatStats, Power, Territory, Unit, UnitAbility, UnitAbilityTag};
+    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag};
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
-    use crate::domain::catalog::{CatalogResolved, PowerId, UnitId};
-    use crate::domain::stack::UnitPred;
+    use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
+    use crate::domain::stack::{UnitPred, UnitStacks};
 
     const AXIS: u16 = 0;
     const ALLIES: u16 = 1;
@@ -590,7 +346,10 @@ mod tests {
         let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let transport = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(TRANSPORT)));
-        let casualties = vec![UnitStack::new(blue, transport, 1)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(blue, transport, 1)]),
+        );
 
         let err = validate(&stacks, attacker, &hits_any(1), &casualties, BattleSide::Defender).unwrap_err();
         assert_eq!(err, CombatError::TransportBeforeWarship);
@@ -604,7 +363,10 @@ mod tests {
         let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let destroyer = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(DESTROYER)));
-        let casualties = vec![UnitStack::new(blue, destroyer, 1)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer, 1)]),
+        );
 
         validate(&stacks, attacker, &hits_any(1), &casualties, BattleSide::Defender).unwrap();
     }
@@ -618,7 +380,10 @@ mod tests {
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let destroyer = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(DESTROYER)));
         let transport = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(TRANSPORT)));
-        let casualties = vec![UnitStack::new(blue, destroyer, 1), UnitStack::new(blue, transport, 1)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer, 1), UnitStack::new(blue, transport, 1)]),
+        );
 
         validate(&stacks, attacker, &hits_any(2), &casualties, BattleSide::Defender).unwrap();
     }
@@ -632,7 +397,10 @@ mod tests {
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let destroyer = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(DESTROYER)));
         let transport = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(TRANSPORT)));
-        let casualties = vec![UnitStack::new(blue, destroyer, 1), UnitStack::new(blue, transport, 1)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer, 1), UnitStack::new(blue, transport, 1)]),
+        );
 
         let err = validate(&stacks, attacker, &hits_any(2), &casualties, BattleSide::Defender).unwrap_err();
         assert_eq!(err, CombatError::TransportBeforeWarship);
@@ -646,7 +414,10 @@ mod tests {
         let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let transport = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(TRANSPORT)));
-        let casualties = vec![UnitStack::new(red, transport, 1)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(red, transport, 1)]),
+        );
 
         let err = validate(&stacks, attacker, &hits_any(1), &casualties, BattleSide::Attacker).unwrap_err();
         assert_eq!(err, CombatError::TransportBeforeWarship);
@@ -660,7 +431,10 @@ mod tests {
         let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let destroyer = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(DESTROYER)));
-        let casualties = vec![UnitStack::new(blue, destroyer, 1)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer, 1)]),
+        );
 
         validate(&stacks, attacker, &hits_any(3), &casualties, BattleSide::Defender).unwrap();
     }
@@ -673,7 +447,10 @@ mod tests {
         let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let destroyer = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(DESTROYER)));
-        let casualties = vec![UnitStack::new(blue, destroyer, 1)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer, 1)]),
+        );
 
         let err = validate(&stacks, attacker, &hits_any(3), &casualties, BattleSide::Defender).unwrap_err();
         assert_eq!(err, CombatError::BadCasualties);
@@ -686,7 +463,7 @@ mod tests {
         let stacks = mixed_sea_stacks(&loaded, 1, 0, 0, 0);
         let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
 
-        validate(&stacks, attacker, &hits_any(2), &[], BattleSide::Defender).unwrap();
+        validate(&stacks, attacker, &hits_any(2), &crate::domain::LayeredUnitStacks::new(), BattleSide::Defender).unwrap();
     }
 
     #[test]
@@ -714,7 +491,10 @@ mod tests {
         let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, infantry, 2)];
         let mut hits = CombatHits::default();
         add_unit_hits(&mut hits, UnitId::new(0), 3);
-        let casualties = vec![UnitStack::new(red, fighter, 1)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(red, fighter, 1)]),
+        );
 
         validate_aaa(&stacks, red, &hits, &casualties).unwrap();
     }
@@ -842,13 +622,16 @@ mod tests {
         let stacks = vec![UnitStack::new(red, fighter, 1), UnitStack::new(blue, sub, 1)];
         let mut hits = CombatHits::default();
         add_unit_hits(&mut hits, UnitId::new(FIGHTER), 1);
-        let casualties = vec![UnitStack::new(blue, sub, 1)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(blue, sub, 1)]),
+        );
 
         assert_eq!(
             validate(&stacks, red, &hits, &casualties, BattleSide::Defender).unwrap_err(),
             CombatError::BadCasualties
         );
-        validate(&stacks, red, &hits, &[], BattleSide::Defender).unwrap();
+        validate(&stacks, red, &hits, &crate::domain::LayeredUnitStacks::new(), BattleSide::Defender).unwrap();
     }
 
     #[test]
@@ -863,7 +646,10 @@ mod tests {
         let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(red, fighter, 1), UnitStack::new(blue, sub, 1)];
         let mut hits = CombatHits::default();
         add_unit_hits(&mut hits, UnitId::new(FIGHTER), 1);
-        let casualties = vec![UnitStack::new(blue, sub, 1)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(blue, sub, 1)]),
+        );
 
         validate(&stacks, red, &hits, &casualties, BattleSide::Defender).unwrap();
     }
@@ -879,7 +665,10 @@ mod tests {
         let stacks = vec![UnitStack::new(red, strike, 1), UnitStack::new(blue, sub, 1)];
         let mut hits = CombatHits::default();
         add_unit_hits(&mut hits, UnitId::new(STRIKE_BOAT), 1);
-        let casualties = vec![UnitStack::new(blue, sub, 1)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(blue, sub, 1)]),
+        );
 
         validate(&stacks, red, &hits, &casualties, BattleSide::Defender).unwrap();
     }
@@ -1025,7 +814,10 @@ mod tests {
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let stacks = vec![UnitStack::new(red, battleship, 1), UnitStack::new(blue, battleship, 1)];
-        let casualties = vec![UnitStack::new(blue, battleship, 1)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(blue, battleship, 1)]),
+        );
         validate(&stacks, red, &hits_any(1), &casualties, BattleSide::Defender).unwrap();
     }
 
@@ -1037,7 +829,10 @@ mod tests {
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let stacks = vec![UnitStack::new(red, battleship, 1), UnitStack::new(blue, battleship, 1)];
-        let casualties = vec![UnitStack::new(blue, battleship, 1)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(blue, battleship, 1)]),
+        );
         let err = validate(&stacks, red, &hits_any(2), &casualties, BattleSide::Defender).unwrap_err();
         assert_eq!(err, CombatError::BadCasualties);
     }
@@ -1050,7 +845,10 @@ mod tests {
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let stacks = vec![UnitStack::new(red, battleship, 1), UnitStack::new(blue, battleship, 1)];
-        let casualties = vec![UnitStack::new(blue, battleship, 1).with_sustain_damage(true)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(blue, battleship, 1).with_sustain_damage(true)]),
+        );
         validate(&stacks, red, &hits_any(2), &casualties, BattleSide::Defender).unwrap();
     }
 
@@ -1065,7 +863,10 @@ mod tests {
             UnitStack::new(red, battleship, 1),
             UnitStack::new(blue, battleship, 1).with_sustain_damage(true),
         ];
-        let casualties = vec![UnitStack::new(blue, battleship, 1).with_sustain_damage(true)];
+        let casualties = crate::domain::LayeredUnitStacks::from_layer(
+            crate::domain::stack::BoardLayer::Default,
+            UnitStacks::from_vec(vec![UnitStack::new(blue, battleship, 1).with_sustain_damage(true)]),
+        );
         validate(&stacks, red, &hits_any(1), &casualties, BattleSide::Defender).unwrap();
     }
 
@@ -1105,6 +906,7 @@ mod tests {
         state.active_battle = Some(battle);
 
         let damage = LayeredUnitStacks::from_layer(BoardLayer::Default, UnitStacks::single(UnitStack::new(blue, battleship, 1)));
+        let damage = crate::action::combat::ValidatedCasualties::new(damage);
         let stacks = state.active_battle_stacks_owned().unwrap();
         crate::action::combat::casualties::apply(&mut state, &stacks, &damage, BattleSide::Defender).unwrap();
 
@@ -1118,6 +920,7 @@ mod tests {
             BoardLayer::Default,
             UnitStacks::single(UnitStack::new(blue, battleship, 1).with_sustain_damage(true)),
         );
+        let destroy = crate::action::combat::ValidatedCasualties::new(destroy);
         let stacks = state.active_battle_stacks_owned().unwrap();
         crate::action::combat::casualties::apply(&mut state, &stacks, &destroy, BattleSide::Defender).unwrap();
 

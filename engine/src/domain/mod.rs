@@ -12,12 +12,13 @@ pub mod state;
 pub mod structure;
 pub mod turn_history;
 
+pub use crate::action::combat::casualties::eligible_casualties;
 pub use active_battle::ActiveBattle;
 pub use board::{BoardTopology, Canal, CanalSpec};
 pub use catalog::{
     AllianceDef, AllianceId, CatalogResolved, Catalogs, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId,
 };
-pub use combat::{CombatHits, RequiredCasualtySelection, eligible_casualties, eligible_casualty_stacks, eligible_submerge_stacks, required_casualty_selection};
+pub use combat::{CombatHits, eligible_submerge_stacks};
 pub use pending_battle::{PendingBattle, check_battle_order};
 pub use purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 pub use ruleset::{CatalogKind, Ruleset, ValidateError};

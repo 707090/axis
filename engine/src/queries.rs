@@ -149,8 +149,8 @@ fn battle_side_to_openapi(side: crate::domain::BattleSide) -> openapi_gen::Battl
 
 /// Required casualty side/hits plus eligible stacks for the current phase.
 pub fn casualty_selection_json(loaded: &LoadedRuleset, state_json: &str) -> Result<openapi_gen::CasualtySelection, QueryError> {
+    use crate::action::combat::casualties::{eligible_casualty_stacks, required_casualty_selection};
     use crate::domain::api::convert::{combat_hits_to_openapi, layered_unit_stacks_to_openapi};
-    use crate::domain::{eligible_casualty_stacks, required_casualty_selection};
 
     let live = decode_live_state(loaded, state_json)?;
     let required = required_casualty_selection(&live).map(|selection| openapi_gen::RequiredCasualtySelection {
