@@ -21,6 +21,29 @@ export function isCarrierStack(stack: UnitStack): boolean {
   return stack.abilities.cargo !== undefined && stack.abilities.cargo !== null
 }
 
+/**
+ * Land units leave the selection pool once fully queued. A transport/carrier with a
+ * queued path stays selectable so load, travel, and unload can still be interleaved.
+ */
+export function canSelectStackAfterDraft(
+  stack: UnitStack,
+  remaining: number,
+  drafted: number,
+): boolean {
+  return remaining > 0 || (isCarrierStack(stack) && drafted > 0)
+}
+
+/** Chip/row count: leftover units, or the drafted carrier so it does not look spent. */
+export function stackDraftDisplayCount(
+  stack: UnitStack,
+  remaining: number,
+  drafted: number,
+): number {
+  if (remaining > 0) return remaining
+  if (isCarrierStack(stack) && drafted > 0) return drafted
+  return 0
+}
+
 function unitMovement(stack: UnitStack): number {
   const fuel = stack.abilities.fuel
   if (fuel !== undefined && fuel !== null) return Number(fuel)

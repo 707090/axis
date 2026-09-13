@@ -2,7 +2,9 @@ import { Container, Graphics, Rectangle, Text, type FederatedPointerEvent } from
 import type { BoardLayer, GameState, TerritoryId, UnitStackIds } from '../api/types'
 import {
   BOARD_LAYERS,
+  canSelectStackAfterDraft,
   isMovableStack,
+  stackDraftDisplayCount,
   stackDraftKey,
   type SelectedStack,
   type StackDraftKey,
@@ -311,9 +313,12 @@ export function syncTokenLayer(
         stackIndex,
         selectedCount: 1,
       })
-      // Fully queued stacks stay visible (queued stroke) but are not re-selectable.
-      const selectable = movable && remaining > 0
-      const displayCount = selected ? selectedStack.selectedCount : remaining
+      // Fully queued land units stay visible but are not re-selectable.
+      // Transports remain selectable so further load/travel/unload can be queued.
+      const selectable = movable && canSelectStackAfterDraft(stack, remaining, drafted)
+      const displayCount = selected
+        ? selectedStack.selectedCount
+        : stackDraftDisplayCount(stack, remaining, drafted)
       const spec = measureChip(stack, boardLayer, selected, queued, selectable, displayCount)
       maxColWidth = Math.max(maxColWidth, spec.width * (selected ? SELECTED_SCALE : 1))
       chips.push({

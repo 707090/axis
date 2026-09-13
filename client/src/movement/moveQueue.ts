@@ -345,6 +345,21 @@ export function useMoveDraft(state: GameState | null) {
       selectedStack.stackIndex,
     )
     if (remaining < 1) {
+      const primary = isCarrierStack(stack)
+        ? primaryStackDraft(
+            action,
+            slots,
+            selectedStack.territoryId,
+            selectedStack.stackIndex,
+          )
+        : undefined
+      if (primary) {
+        const n = primary.move.stack.count
+        if (selectedStack.selectedCount !== n) {
+          setSelectedStack({ ...selectedStack, selectedCount: n })
+        }
+        return
+      }
       setSelectedStack(null)
       return
     }
@@ -425,35 +440,70 @@ export function useMoveDraft(state: GameState | null) {
       const tip = existing ? pathSeaTip(existing) : origin
       const carrier = existing ? carrierAfterPath(existing) : stack
       const kind = classifyCarrierDestination(state, tip, carrier, destination, state.phase)
-      if (kind === 'load') {
-        const candidates = loadCargoCandidates(state, tip, destination, carrier, state.phase)
-        setCargoPick({ landId: destination, candidates })
+      const selectedSame =
+        selectedStack &&
+        selectedStack.territoryId === origin &&
+        selectedStack.layer === 'default' &&
+        selectedStack.stackIndex === stackIndex
+      const count =
+        existing?.stack.count ??
+        Math.max(
+          1,
+          selectedSame
+            ? Math.min(selectedStack.selectedCount, remaining > 0 ? remaining : stack.count)
+            : remaining > 0
+              ? remaining
+              : stack.count,
+        )
+      const keepSelected = (selectedCount: number) => {
         setSelectedStack({
           territoryId: origin,
           layer: 'default',
           stackIndex,
-          selectedCount: Math.max(1, remaining > 0 ? remaining : stack.count),
+          selectedCount: Math.max(1, selectedCount),
         })
+      }
+      if (kind === 'load') {
+        const candidates = loadCargoCandidates(state, tip, destination, carrier, state.phase)
+        setCargoPick({ landId: destination, candidates })
+        keepSelected(count)
         return
       }
       if (kind === 'unload') {
-        const base = existing ?? emptyUnitMove(origin, stack)
+        const base = existing ?? emptyUnitMove(origin, stackWithCount(stack, count))
         const move = appendUnloadToMove(base, destination)
         const next = upsertDraftMove(action, slots, key, move)
         setAction(next.action)
         setSlots(next.slots)
         setCargoPick(null)
+        keepSelected(move.stack.count)
         return
       }
-      if (kind === 'travel' && existing && pathHasTransportStep(existing)) {
-        const move = appendTravelToMove(state, existing, destination, state.phase)
+      if (kind === 'travel') {
+        const travelStack = stackWithCount(stack, count)
+        let move: UnitMove | null
+        if (existing && pathHasTransportStep(existing)) {
+          move = appendTravelToMove(state, existing, destination, state.phase)
+        } else if (existing && existing.path.length > 0) {
+          move = replaceTravelMove(state, origin, existing.stack, destination, state.phase)
+        } else {
+          move =
+            appendTravelToMove(
+              state,
+              emptyUnitMove(origin, travelStack),
+              destination,
+              state.phase,
+            ) ?? replaceTravelMove(state, origin, travelStack, destination, state.phase)
+        }
         if (!move) return
         const next = upsertDraftMove(action, slots, key, move)
         setAction(next.action)
         setSlots(next.slots)
         setCargoPick(null)
+        keepSelected(move.stack.count)
         return
       }
+      return
     }
 
     const stackMoves = movesForStack(action, slots, origin, stackIndex)
@@ -564,6 +614,10 @@ export function useMoveDraft(state: GameState | null) {
         setAction(next.action)
         setSlots(next.slots)
         setCargoPick(null)
+        setSelectedStack({
+          ...selectedStack,
+          selectedCount: move.stack.count,
+        })
         return true
       }
       if (kind === 'travel') {
@@ -599,25 +653,10 @@ export function useMoveDraft(state: GameState | null) {
         setAction(next.action)
         setSlots(next.slots)
         setCargoPick(null)
-
-        const nextRemaining = Math.max(
-          0,
-          stackCount(stack) -
-            draftedCountForStack(
-              next.action,
-              next.slots,
-              selectedStack.territoryId,
-              selectedStack.stackIndex,
-            ),
-        )
-        if (nextRemaining < 1) {
-          setSelectedStack(null)
-        } else {
-          setSelectedStack({
-            ...selectedStack,
-            selectedCount: nextRemaining,
-          })
-        }
+        setSelectedStack({
+          ...selectedStack,
+          selectedCount: move.stack.count,
+        })
         return true
       }
       return false
@@ -708,6 +747,10 @@ export function useMoveDraft(state: GameState | null) {
     setAction(next.action)
     setSlots(next.slots)
     setCargoPick(null)
+    setSelectedStack({
+      ...selectedStack,
+      selectedCount: move.stack.count,
+    })
     return true
   }, [state, selectedStack, action, slots, cargoPick])
 
@@ -774,6 +817,10 @@ export function useMoveDraft(state: GameState | null) {
     setAction(next.action)
     setSlots(next.slots)
     setCargoPick(null)
+    setSelectedStack({
+      ...selectedStack,
+      selectedCount: move.stack.count,
+    })
     return true
   }, [state, selectedStack, action, slots])
 
@@ -943,5 +990,7 @@ export {
   carrierTravelLands,
   carrierUnloadLands,
   isCarrierStack,
+  canSelectStackAfterDraft,
+  stackDraftDisplayCount,
   pathSeaTip,
 } from './movePath'

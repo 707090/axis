@@ -5,11 +5,13 @@
 import type { UnitMove, UnitStack } from '../api/types'
 import {
   appendUnloadToMove,
+  canSelectStackAfterDraft,
   carrierAfterPath,
   emptyUnitMove,
   pathHasTransportStep,
   pathSeaTip,
   popLastMoveStep,
+  stackDraftDisplayCount,
   travelHopCount,
 } from './movePath'
 
@@ -79,5 +81,15 @@ assert(tankAfter.abilities.cargo === undefined, 'non-carrier must not gain cargo
 const popped = popLastMoveStep(move)
 assert(popped && popped.path.length === 2, 'pop last step')
 assert(popLastMoveStep({ origin: 10, stack: transport, path: [{ kind: 'Travel', territory: 11 }] }) === null, 'pop sole step clears')
+
+assert(canSelectStackAfterDraft(tank, 1, 0), 'land leftover selectable')
+assert(!canSelectStackAfterDraft(tank, 0, 1), 'fully queued land not selectable')
+assert(stackDraftDisplayCount(tank, 0, 1) === 0, 'queued land shows empty')
+assert(canSelectStackAfterDraft(transport, 1, 0), 'undrafted transport selectable')
+assert(
+  canSelectStackAfterDraft(transport, 0, 1),
+  'fully queued transport stays selectable for more load/travel/unload',
+)
+assert(stackDraftDisplayCount(transport, 0, 1) === 1, 'queued transport still shows its count')
 
 console.log('movePath.draft.test.ts: ok')

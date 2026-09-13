@@ -8,7 +8,12 @@ import {
 import { Application, Container, type Filter } from 'pixi.js'
 import type { BoardLayer, GameState, TerritoryId, TerritoryTrait, UnitMove, UnitStacks } from '../api/types'
 import type { SelectedStack, StackDraftKey } from '../movement/moveQueue'
-import { BOARD_LAYERS, stackDraftKey, stacksAt } from '../movement/moveQueue'
+import {
+  BOARD_LAYERS,
+  canSelectStackAfterDraft,
+  stackDraftKey,
+  stacksAt,
+} from '../movement/moveQueue'
 import {
   controlFill,
   describeTerritory,
@@ -861,7 +866,16 @@ export function Board({
                     ) ?? 0)
                   : 0
               const remaining = Math.max(0, full - drafted)
-              if (remaining < 1) return
+              if (remaining < 1) {
+                if (!stack || !canSelectStackAfterDraft(stack, remaining, drafted)) return
+                onSelectStackRef.current({
+                  territoryId,
+                  layer,
+                  stackIndex,
+                  selectedCount: drafted,
+                })
+                return
+              }
               onSelectStackRef.current({
                 territoryId,
                 layer,
