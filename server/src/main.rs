@@ -25,9 +25,10 @@ use axis_engine::domain::api::openapi_gen::{CreateGameRequest, ErrorBody, GameRe
 use axis_engine::random::RollSeed;
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, State};
-use axum::http::{HeaderValue, Method, StatusCode};
-use axum::response::IntoResponse;
+use axum::extract::{Path, Request, State};
+use axum::http::{HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
@@ -595,7 +596,7 @@ async fn main() {
             HeaderValue::from_static("http://127.0.0.1:5173"),
         ])
         .allow_methods([Method::GET, Method::POST, Method::DELETE])
-        .allow_headers([axum::http::header::CONTENT_TYPE]);
+        .allow_headers([header::CONTENT_TYPE]);
 
     let api = api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors);
 
@@ -609,13 +610,33 @@ async fn main() {
             tracing::info!(path = %dir.display(), "serving static files");
             let index = dir.join("index.html");
             let serve = ServeDir::new(&dir).append_index_html_on_directories(true).fallback(ServeFile::new(index));
-            let app = api.fallback_service(serve);
+            // Fly's HTTP proxy zstd-compresses static files. That can hang wasm
+            // compile and JSON parse with HTTP 200 and no console error.
+            // `Content-Encoding: none` tells the proxy to pass files through.
+            let app = api.fallback_service(serve).layer(middleware::from_fn(skip_fly_compression_for_static));
             axum::serve(listener, app).await.unwrap_or_else(|err| panic!("server error: {err}"));
         }
         None => {
             axum::serve(listener, api).await.unwrap_or_else(|err| panic!("server error: {err}"));
         }
     }
+}
+
+/// Opt static assets out of Fly proxy zstd so browsers cannot hang on wasm/json/js decode.
+async fn skip_fly_compression_for_static(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let skip = response.headers().get(header::CONTENT_TYPE).and_then(|value| value.to_str().ok()).is_some_and(|content_type| {
+        content_type.starts_with("application/wasm")
+            || content_type.starts_with("application/json")
+            || content_type.starts_with("text/html")
+            || content_type.starts_with("text/javascript")
+            || content_type.starts_with("application/javascript")
+            || content_type.starts_with("text/css")
+    });
+    if skip {
+        response.headers_mut().insert(header::CONTENT_ENCODING, HeaderValue::from_static("none"));
+    }
+    response
 }
 
 #[cfg(test)]

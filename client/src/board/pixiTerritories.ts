@@ -49,7 +49,7 @@ export type TerritoryLayer = {
   fills: Graphics
   selection: Graphics
   hover: Graphics
-  glowFilter: Filter
+  glowFilter: Filter | null
   shapes: TerritoryShape[]
   /** Identity of the last state whose control map was painted into `fills`; undefined before the first paint. */
   paintedState: GameState | null | undefined
@@ -106,7 +106,7 @@ export function territoryAt(
  */
 export function buildTerritoryLayer(
   paths: TerritoryPath[],
-  glowFilter: Filter,
+  glowFilter: Filter | null,
   onSelect: (id: TerritoryId) => void,
   onHover: (id: TerritoryId | null) => void,
   onRightClick?: (id: TerritoryId) => void,
@@ -221,7 +221,7 @@ export function syncTerritoryFills(
     const shape = layer.shapes.find((entry) => entry.id === hoveredId)
     layer.hover.visible = shape !== undefined
     if (shape) {
-      layer.hover.filters = [layer.glowFilter]
+      layer.hover.filters = layer.glowFilter ? [layer.glowFilter] : null
       const info = describeTerritory(shape.id)
       const owner = state?.control[shape.id] ?? null
       const selected = hoveredId === selectedId

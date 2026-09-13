@@ -1,6 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import './board/Board.css'
+import './game/SeatApp.css'
+import './game/PlayerGameView.css'
 import { ensureGeometry } from './board/catalog'
 import { ensureEngine } from './engine'
 

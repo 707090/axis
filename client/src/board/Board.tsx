@@ -845,64 +845,68 @@ export function Board({
         // Chip destroy fires pointerout; keep hover across rebuild so wheel peel stays active.
         syncStructureLayer(this.structureLayer, this.state)
         suppressHoverStackClearRef.current = true
-        syncTokenLayer(
-          this.tokenLayer,
-          this.state,
-          this.selectedStack,
-          this.draftedByStack,
-          {
-            onSelectStack: (territoryId, layer, stackIndex) => {
-              if (tapSuppressed()) return
-              onSelectTerritoryRef.current(territoryId)
-              const stacks = stateRef.current
-                ? stacksAt(stateRef.current, territoryId, layer)
-                : undefined
-              const stack = stacks?.[stackIndex]
-              const full = stack ? stackCount(stack) : 1
-              const drafted =
-                layer === 'default'
-                  ? (draftedByStackRef.current.get(
-                      stackDraftKey(territoryId, stackIndex),
-                    ) ?? 0)
-                  : 0
-              const remaining = Math.max(0, full - drafted)
-              if (remaining < 1) {
-                if (!stack || !canSelectStackAfterDraft(stack, remaining, drafted)) return
+        try {
+          syncTokenLayer(
+            this.tokenLayer,
+            this.state,
+            this.selectedStack,
+            this.draftedByStack,
+            {
+              onSelectStack: (territoryId, layer, stackIndex) => {
+                if (tapSuppressed()) return
+                onSelectTerritoryRef.current(territoryId)
+                const stacks = stateRef.current
+                  ? stacksAt(stateRef.current, territoryId, layer)
+                  : undefined
+                const stack = stacks?.[stackIndex]
+                const full = stack ? stackCount(stack) : 1
+                const drafted =
+                  layer === 'default'
+                    ? (draftedByStackRef.current.get(
+                        stackDraftKey(territoryId, stackIndex),
+                      ) ?? 0)
+                    : 0
+                const remaining = Math.max(0, full - drafted)
+                if (remaining < 1) {
+                  if (!stack || !canSelectStackAfterDraft(stack, remaining, drafted)) return
+                  onSelectStackRef.current({
+                    territoryId,
+                    layer,
+                    stackIndex,
+                    selectedCount: drafted,
+                  })
+                  return
+                }
                 onSelectStackRef.current({
                   territoryId,
                   layer,
                   stackIndex,
-                  selectedCount: drafted,
+                  selectedCount: remaining,
                 })
-                return
-              }
-              onSelectStackRef.current({
-                territoryId,
-                layer,
-                stackIndex,
-                selectedCount: remaining,
-              })
+              },
+              onQueueMoveTo: (id) => {
+                if (suppressQueueRef.current) return
+                onQueueMoveToRef.current(id)
+              },
+              onHover: (id) => {
+                const current = runtimeRef.current
+                if (!current) return
+                current.hoveredId = id
+                // Defer past Pixi's event dispatch — clear+render inside pointerover
+                // corrupts the active render group (null renderable / renderPipeId).
+                queueMicrotask(() => {
+                  if (runtimeRef.current === current) current.paintFills()
+                })
+              },
+              onHoverStack: (stack) => {
+                if (stack === null && suppressHoverStackClearRef.current) return
+                hoveredStackRef.current = stack
+              },
             },
-            onQueueMoveTo: (id) => {
-              if (suppressQueueRef.current) return
-              onQueueMoveToRef.current(id)
-            },
-            onHover: (id) => {
-              const current = runtimeRef.current
-              if (!current) return
-              current.hoveredId = id
-              // Defer past Pixi's event dispatch — clear+render inside pointerover
-              // corrupts the active render group (null renderable / renderPipeId).
-              queueMicrotask(() => {
-                if (runtimeRef.current === current) current.paintFills()
-              })
-            },
-            onHoverStack: (stack) => {
-              if (stack === null && suppressHoverStackClearRef.current) return
-              hoveredStackRef.current = stack
-            },
-          },
-        )
+          )
+        } catch (err) {
+          console.error('Token layer sync failed', err)
+        }
         suppressHoverStackClearRef.current = false
         syncMovePathLayer(this.movePathLayer, this.draftMoves)
         this.app.render()
@@ -911,19 +915,31 @@ export function Board({
     runtimeRef.current = runtime
 
     void (async () => {
+      for (let i = 0; i < 120; i++) {
+        if (cancelled) return
+        if (host.clientWidth > 1 && host.clientHeight > 1) break
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      }
       const width = Math.max(1, host.clientWidth)
       const height = Math.max(1, host.clientHeight)
 
-      await runtime.app.init({
+      const initOptions = {
         width,
         height,
         background: NEUTRAL_SEA,
         backgroundAlpha: 1,
-        antialias: true,
         resolution: Math.min(window.devicePixelRatio || 1, 2),
         autoDensity: true,
-        preference: 'webgl',
-      })
+        preference: 'webgl' as const,
+      }
+      try {
+        await runtime.app.init({ ...initOptions, antialias: true })
+      } catch (err) {
+        console.warn('Pixi WebGL init with antialias failed, retrying', err)
+        if (runtime.app.renderer) destroyBoardApp(runtime.app)
+        runtime.app = new Application()
+        await runtime.app.init({ ...initOptions, antialias: false, resolution: 1 })
+      }
       if (cancelled) {
         destroyApp()
         return
@@ -935,7 +951,12 @@ export function Board({
       const world = new Container()
       runtime.world = world
 
-      const glowFilter = createTerritoryGlowFilter()
+      let glowFilter: Filter | null = null
+      try {
+        glowFilter = createTerritoryGlowFilter()
+      } catch (err) {
+        console.error('Territory glow filter failed', err)
+      }
       runtime.glowFilter = glowFilter
       const territoryLayer = buildTerritoryLayer(
         [...territoryPaths()],
@@ -1041,10 +1062,19 @@ export function Board({
       runtime.ready = true
       layout()
       runtime.paint()
+      requestAnimationFrame(layout)
 
       resizeObserver = new ResizeObserver(layout)
       resizeObserver.observe(host)
-    })()
+    })().catch((err: unknown) => {
+      if (cancelled) return
+      console.error('Board Pixi init failed', err)
+      host.replaceChildren()
+      const status = document.createElement('p')
+      status.className = 'boot-status boot-error'
+      status.textContent = err instanceof Error ? err.message : String(err)
+      host.append(status)
+    })
 
     return () => {
       cancelled = true

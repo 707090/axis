@@ -22,28 +22,33 @@ export type UnitSilhouette = {
   svg: string
 }
 
-function silhouetteFromSvg(svg: string, aspect = 1): UnitSilhouette {
-  const viewBoxMatch = /viewBox="([^"]+)"/.exec(svg)
-  const pathMatch = /\sd="([^"]+)"/.exec(svg)
-  if (!viewBoxMatch || !pathMatch) {
-    throw new Error('unit silhouette SVG is missing viewBox or path data')
+function silhouetteFromSvg(svg: string, aspect = 1): UnitSilhouette | undefined {
+  try {
+    const viewBoxMatch = /viewBox="([^"]+)"/.exec(svg)
+    const pathMatch = /\sd="([^"]+)"/.exec(svg)
+    if (!viewBoxMatch || !pathMatch) {
+      throw new Error('unit silhouette SVG is missing viewBox or path data')
+    }
+    const parts = viewBoxMatch[1].split(/[\s,]+/).map(Number)
+    const x = parts[0]
+    const y = parts[1]
+    const w = parts[2]
+    const h = parts[3]
+    if (x === undefined || y === undefined || w === undefined || h === undefined || !(h > 0)) {
+      throw new Error('unit silhouette SVG has an invalid viewBox')
+    }
+    const path = new GraphicsPath(pathMatch[1], true)
+    // Land: unit square. Naval: 2×1. Path coords are height-1 so Pixi can scale by iconH.
+    const slotW = aspect
+    const s = Math.min(slotW / w, 1 / h)
+    path.transform(
+      new Matrix(s, 0, 0, s, -x * s + (slotW - w * s) / 2, -y * s + (1 - h * s) / 2),
+    )
+    return { path, aspect, svg }
+  } catch (err) {
+    console.error(err)
+    return undefined
   }
-  const parts = viewBoxMatch[1].split(/[\s,]+/).map(Number)
-  const x = parts[0]
-  const y = parts[1]
-  const w = parts[2]
-  const h = parts[3]
-  if (x === undefined || y === undefined || w === undefined || h === undefined || !(h > 0)) {
-    throw new Error('unit silhouette SVG has an invalid viewBox')
-  }
-  const path = new GraphicsPath(pathMatch[1], true)
-  // Land: unit square. Naval: 2×1. Path coords are height-1 so Pixi can scale by iconH.
-  const slotW = aspect
-  const s = Math.min(slotW / w, 1 / h)
-  path.transform(
-    new Matrix(s, 0, 0, s, -x * s + (slotW - w * s) / 2, -y * s + (1 - h * s) / 2),
-  )
-  return { path, aspect, svg }
 }
 
 /**
@@ -51,7 +56,7 @@ function silhouetteFromSvg(svg: string, aspect = 1): UnitSilhouette {
  * not in 1942 2e yet; their art is kept so a later edition can pick them up by
  * name. 1942 2e's Bomber is the four-engine heavy.
  */
-const SILHOUETTES: Record<string, UnitSilhouette> = {
+const SILHOUETTES: Record<string, UnitSilhouette | undefined> = {
   Infantry: silhouetteFromSvg(infantrySvg),
   Artillery: silhouetteFromSvg(artillerySvg),
   Tank: silhouetteFromSvg(tankSvg),

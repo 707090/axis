@@ -12,6 +12,7 @@ import type {
   UnitStack,
 } from '../api/types'
 import rulesetJson from '../data/aa_1942.json'
+import wasmUrl from './pkg/axis_engine_bg.wasm?url'
 
 export type MovePhase = 'CombatMove' | 'NoncombatMove'
 
@@ -80,7 +81,13 @@ export function ensureEngine(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
       const mod = (await import('./pkg/axis_engine.js')) as WasmModule
-      await mod.default()
+      // Instantiate from bytes so Fly/CDN Content-Encoding (zstd) cannot hang
+      // WebAssembly.instantiateStreaming with a 200 application/wasm response.
+      const wasmResponse = await fetch(wasmUrl)
+      if (!wasmResponse.ok) {
+        throw new Error(`Failed to load engine wasm: ${wasmResponse.status} ${wasmResponse.statusText}`)
+      }
+      await mod.default(await wasmResponse.arrayBuffer())
       queries = new mod.WasmQueries(JSON.stringify(rulesetJson))
     })().catch((err) => {
       initPromise = null
