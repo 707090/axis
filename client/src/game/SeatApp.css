@@ -3,6 +3,7 @@
   flex-direction: column;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -25,6 +26,18 @@
 
 .seat-app-status {
   padding: 1rem;
+}
+
+@media (max-width: 900px), (max-height: 560px) {
+  .seat-app-banner {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.78rem;
+  }
+
+  .seat-app-banner code {
+    /* The game id is noise on a phone-sized banner. */
+    display: none;
+  }
 }
 
 .seat-app .error {

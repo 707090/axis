@@ -52,6 +52,12 @@ import {
   type TerritoryLabelLayer,
 } from './pixiTerritoryLabels'
 import {
+  cancelLongPress,
+  clearLongPressFired,
+  longPressJustFired,
+  trackLongPressMove,
+} from './touchGestures'
+import {
   clearGlowPointer,
   createTerritoryGlowFilter,
   glowRadiusForView,
@@ -66,6 +72,7 @@ import './Board.css'
  */
 const MAX_ZOOM_FACTOR = 12
 const PAN_DRAG_THRESHOLD_PX = 4
+const TOUCH_PAN_THRESHOLD_PX = 8
 
 /**
  * Tear down a board Application without clearing Pixi's process-wide pools.
@@ -399,6 +406,25 @@ export function Board({
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const panStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
   const panMovedRef = useRef(false)
+  const suppressTapRef = useRef(false)
+  const touchPointsRef = useRef(new Map<number, { x: number; y: number }>())
+  const touchPanRef = useRef<{
+    startX: number
+    startY: number
+    startPan: { x: number; y: number }
+    moved: boolean
+  } | null>(null)
+  const pinchRef = useRef<{
+    startDistance: number
+    startZoom: number
+    startPan: { x: number; y: number }
+    startMid: { x: number; y: number }
+  } | null>(null)
+
+  /** A pan or pinch swallows the tap Pixi emits on release. */
+  function tapSuppressed(): boolean {
+    return suppressTapRef.current || longPressJustFired()
+  }
 
   function commitTransform(next: ViewTransform) {
     transformRef.current = next
@@ -523,7 +549,136 @@ export function Board({
     }
   }, [])
 
+  /** Viewport-local midpoint of the two active touches. */
+  function touchMidpoint(
+    a: { x: number; y: number },
+    b: { x: number; y: number },
+  ): { x: number; y: number } {
+    const rect = viewportRef.current?.getBoundingClientRect()
+    return {
+      x: (a.x + b.x) / 2 - (rect?.left ?? 0),
+      y: (a.y + b.y) / 2 - (rect?.top ?? 0),
+    }
+  }
+
+  function handleTouchDown(event: ReactPointerEvent<HTMLDivElement>) {
+    const points = touchPointsRef.current
+    points.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    if (points.size === 1) {
+      clearLongPressFired()
+      suppressTapRef.current = false
+      touchPanRef.current = {
+        startX: event.clientX,
+        startY: event.clientY,
+        startPan: { ...transformRef.current.pan },
+        moved: false,
+      }
+      return
+    }
+    if (points.size === 2) {
+      // Second finger: pinch takes over, and neither a tap nor a long press applies.
+      cancelLongPress()
+      suppressTapRef.current = true
+      touchPanRef.current = null
+      const [a, b] = [...points.values()]
+      if (!a || !b) return
+      pinchRef.current = {
+        startDistance: Math.hypot(b.x - a.x, b.y - a.y),
+        startZoom: transformRef.current.zoom,
+        startPan: { ...transformRef.current.pan },
+        startMid: touchMidpoint(a, b),
+      }
+    }
+  }
+
+  function handleTouchMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const points = touchPointsRef.current
+    if (!points.has(event.pointerId)) return
+    points.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    trackLongPressMove(event.clientX, event.clientY)
+
+    const viewport = viewportRef.current
+    if (!viewport) return
+    const vw = viewport.clientWidth
+    const vh = viewport.clientHeight
+
+    const pinch = pinchRef.current
+    if (pinch && points.size >= 2) {
+      const [a, b] = [...points.values()]
+      if (!a || !b || pinch.startDistance <= 0) return
+      const minZoom = minZoomRef.current
+      const zoom = Math.min(
+        Math.max(
+          (pinch.startZoom * Math.hypot(b.x - a.x, b.y - a.y)) / pinch.startDistance,
+          minZoom,
+        ),
+        maxZoom(minZoom),
+      )
+      const factor = zoom / pinch.startZoom
+      const mid = touchMidpoint(a, b)
+      commitTransform({
+        zoom,
+        // Anchor the board point under the initial midpoint, then follow the
+        // midpoint so a two-finger drag pans while zooming.
+        pan: clampPan(
+          {
+            x: mid.x - (pinch.startMid.x - pinch.startPan.x) * factor,
+            y: mid.y - (pinch.startMid.y - pinch.startPan.y) * factor,
+          },
+          zoom,
+          vw,
+          vh,
+        ),
+      })
+      return
+    }
+
+    const pan = touchPanRef.current
+    if (!pan || points.size !== 1) return
+    const dx = event.clientX - pan.startX
+    const dy = event.clientY - pan.startY
+    if (!pan.moved) {
+      if (Math.hypot(dx, dy) < TOUCH_PAN_THRESHOLD_PX) return
+      pan.moved = true
+      suppressTapRef.current = true
+      suppressQueueRef.current = true
+      cancelLongPress()
+      setIsPanning(true)
+    }
+
+    const zoom = transformRef.current.zoom
+    commitTransform({
+      zoom,
+      pan: clampPan(
+        { x: pan.startPan.x + dx, y: pan.startPan.y + dy },
+        zoom,
+        vw,
+        vh,
+      ),
+    })
+  }
+
+  function handleTouchUp(event: ReactPointerEvent<HTMLDivElement>) {
+    const points = touchPointsRef.current
+    points.delete(event.pointerId)
+    cancelLongPress()
+    if (points.size < 2) pinchRef.current = null
+    if (points.size > 0) return
+
+    touchPanRef.current = null
+    setIsPanning(false)
+    // Pixi emits its tap/queue events on this same release; clear after that tick.
+    queueMicrotask(() => {
+      suppressTapRef.current = false
+      suppressQueueRef.current = false
+    })
+  }
+
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== 'mouse') {
+      handleTouchDown(event)
+      return
+    }
     // Right-drag pans (editor-style). Plain right-click still queues moves via Pixi.
     if (event.button !== 2) return
     isPanningRef.current = true
@@ -533,6 +688,10 @@ export function Board({
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== 'mouse') {
+      handleTouchMove(event)
+      return
+    }
     if (!isPanningRef.current || !dragStartRef.current) return
     if ((event.buttons & 2) === 0) {
       isPanningRef.current = false
@@ -587,6 +746,10 @@ export function Board({
   }
 
   function handlePointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== 'mouse') {
+      handleTouchUp(event)
+      return
+    }
     if (event.button !== 2) return
     endPanGesture(event)
   }
@@ -684,6 +847,7 @@ export function Board({
           this.draftedByStack,
           {
             onSelectStack: (territoryId, layer, stackIndex) => {
+              if (tapSuppressed()) return
               onSelectTerritoryRef.current(territoryId)
               const stacks = stateRef.current
                 ? stacksAt(stateRef.current, territoryId, layer)
@@ -763,6 +927,7 @@ export function Board({
         [...territoryPaths()],
         glowFilter,
         (id) => {
+          if (tapSuppressed()) return
           onSelectTerritoryRef.current(id)
           onSelectStackRef.current(null)
         },

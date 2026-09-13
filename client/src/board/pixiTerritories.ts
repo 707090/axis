@@ -8,6 +8,7 @@ import {
   type FederatedPointerEvent,
 } from 'pixi.js'
 import type { GameState, TerritoryId } from '../api/types'
+import { beginLongPress } from './touchGestures'
 import {
   BOARD_HEIGHT,
   BOARD_SPACE_SCALE,
@@ -168,6 +169,12 @@ export function buildTerritoryLayer(
       event.preventDefault()
       const id = resolve(event)
       if (id !== null) onRightClick(id)
+    })
+    fills.on('pointerdown', (event: FederatedPointerEvent) => {
+      if (event.pointerType === 'mouse') return
+      const id = resolve(event)
+      if (id === null) return
+      beginLongPress(event.global.x, event.global.y, () => onRightClick(id))
     })
   }
 

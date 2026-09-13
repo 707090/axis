@@ -16,10 +16,14 @@
 body {
   margin: 0;
   min-width: 320px;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
 }
 
 #root {
   height: 100vh;
+  /* Mobile browser chrome: dvh tracks the visible viewport. */
+  height: 100dvh;
   overflow: hidden;
 }
 
