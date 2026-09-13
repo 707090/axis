@@ -1,0 +1,301 @@
+openapi: 3.1.0
+info:
+  title: Lobby API
+  version: 0.1.0
+  description: >
+    Player identity, open rooms, and seat handoff into the Game API.
+    This spec does not $ref Game API or domain schemas (GameState, PhaseAction,
+    catalogs, and so on). Identity is a typed name via X-Player-Name (except
+    POST /lobby/session). Rating is stored (default 1000) and is never updated
+    in v1.
+
+    Future (omitted, not implemented): dice roll mode, initial setup, bidding,
+    victory conditions, room chat, real authentication, Elo updates, empty-seat
+    / AI start, multiple loaded rulesets.
+servers:
+  - url: http://127.0.0.1:3000
+tags:
+  - name: Session
+    description: Typed-name player upsert and current player
+  - name: Rulesets
+    description: Rulesets this server process can host
+  - name: Rooms
+    description: Open rooms, seat claims, and host start
+  - name: Me
+    description: Games the current player belongs to, including seat keys
+paths:
+  /lobby/session:
+    post:
+      tags: [Session]
+      operationId: createSession
+      summary: Upsert a player by typed name
+      description: >
+        Creates the player if the name is new, otherwise returns the existing
+        player. Does not use X-Player-Name; identity is the request body `name`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/lobby/CreateSessionRequest.yaml'
+      responses:
+        '200':
+          description: Player name and rating
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/Player.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    get:
+      tags: [Session]
+      operationId: getSession
+      summary: Current player from X-Player-Name
+      parameters:
+        - $ref: '#/components/parameters/PlayerName'
+      responses:
+        '200':
+          description: Player name and rating
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/Player.yaml'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /lobby/rulesets:
+    get:
+      tags: [Rulesets]
+      operationId: listRulesets
+      summary: Rulesets this server can host
+      description: >
+        v1 returns the single ruleset loaded via AXIS_RULESET. Room
+        `settings.ruleset_id` must match one of these ids.
+      parameters:
+        - $ref: '#/components/parameters/PlayerName'
+      responses:
+        '200':
+          description: Hostable rulesets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: './schemas/lobby/RulesetSummary.yaml'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /lobby/rooms:
+    get:
+      tags: [Rooms]
+      operationId: listRooms
+      summary: List open rooms
+      description: Rooms that have not been started. Started rooms are omitted.
+      parameters:
+        - $ref: '#/components/parameters/PlayerName'
+      responses:
+        '200':
+          description: Open rooms
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: './schemas/lobby/Room.yaml'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Rooms]
+      operationId: createRoom
+      summary: Create a room
+      description: Caller (X-Player-Name) becomes the host. Seats are filled from the ruleset with empty player names.
+      parameters:
+        - $ref: '#/components/parameters/PlayerName'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/lobby/CreateRoomRequest.yaml'
+      responses:
+        '200':
+          description: Created room
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/Room.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /lobby/rooms/{id}:
+    parameters:
+      - $ref: '#/components/parameters/RoomId'
+    get:
+      tags: [Rooms]
+      operationId: getRoom
+      summary: Room detail
+      parameters:
+        - $ref: '#/components/parameters/PlayerName'
+      responses:
+        '200':
+          description: Room
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/Room.yaml'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /lobby/rooms/{id}/seats:
+    parameters:
+      - $ref: '#/components/parameters/RoomId'
+    post:
+      tags: [Rooms]
+      operationId: claimSeat
+      summary: Claim a power seat
+      parameters:
+        - $ref: '#/components/parameters/PlayerName'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/lobby/ClaimSeatRequest.yaml'
+      responses:
+        '200':
+          description: Updated room
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/Room.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /lobby/rooms/{id}/seats/{power_id}:
+    parameters:
+      - $ref: '#/components/parameters/RoomId'
+      - $ref: '#/components/parameters/PowerId'
+    delete:
+      tags: [Rooms]
+      operationId: leaveSeat
+      summary: Leave a claimed seat
+      parameters:
+        - $ref: '#/components/parameters/PlayerName'
+      responses:
+        '204':
+          description: Seat released
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /lobby/rooms/{id}/start:
+    parameters:
+      - $ref: '#/components/parameters/RoomId'
+    post:
+      tags: [Rooms]
+      operationId: startRoom
+      summary: Start the engine game
+      description: >
+        Host only. Every seat must be claimed (v1 has no empty seats or AI).
+        Mints an Ed25519 keypair per claimed seat, creates the Game API session
+        with public keys only, and stores private keys on each player for
+        GET /lobby/me/games.
+      parameters:
+        - $ref: '#/components/parameters/PlayerName'
+      responses:
+        '200':
+          description: Created game id
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/StartRoomResponse.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /lobby/me/games:
+    get:
+      tags: [Me]
+      operationId: listMyGames
+      summary: Games this player is in
+      description: >
+        Includes Ed25519 public and private keys (unpadded base64, same encoding
+        as Game API seat keys) so the lobby can hand off to the game SPA seat URL.
+      parameters:
+        - $ref: '#/components/parameters/PlayerName'
+      responses:
+        '200':
+          description: Seat memberships with keys
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: './schemas/lobby/PlayerGame.yaml'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+  parameters:
+    PlayerName:
+      name: X-Player-Name
+      in: header
+      required: true
+      description: >
+        Typed player identity. Anyone who sends this name is that player
+        (including their stored private keys).
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 32
+    RoomId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PowerId:
+      name: power_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: uint16
+
+  responses:
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: './schemas/lobby/ErrorBody.yaml'
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: './schemas/lobby/ErrorBody.yaml'
+    Unauthorized:
+      description: Missing or unknown X-Player-Name
+      content:
+        application/json:
+          schema:
+            $ref: './schemas/lobby/ErrorBody.yaml'
+    Forbidden:
+      description: Caller is not allowed to perform this action
+      content:
+        application/json:
+          schema:
+            $ref: './schemas/lobby/ErrorBody.yaml'

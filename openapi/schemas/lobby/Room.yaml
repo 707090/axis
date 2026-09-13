@@ -1,0 +1,24 @@
+type: object
+required: [id, host_name, status, game_id, settings, seats]
+properties:
+  id:
+    type: string
+    format: uuid
+  host_name:
+    type: string
+    minLength: 1
+    maxLength: 32
+  status:
+    $ref: './RoomStatus.yaml'
+  game_id:
+    anyOf:
+      - type: string
+        format: uuid
+      - type: 'null'
+    description: Engine game id after host start; null while the room is open.
+  settings:
+    $ref: './RoomSettings.yaml'
+  seats:
+    type: array
+    items:
+      $ref: './RoomSeat.yaml'

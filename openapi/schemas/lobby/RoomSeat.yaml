@@ -1,0 +1,16 @@
+type: object
+required: [power_id, power_name, player_name]
+properties:
+  power_id:
+    type: integer
+    format: uint16
+    description: Catalog power index. Defined here so the lobby spec does not $ref Game API types.
+  power_name:
+    type: string
+    minLength: 1
+    description: Display name from the loaded ruleset. Lobby UI must not load engine catalogs.
+  player_name:
+    type:
+      - string
+      - 'null'
+    description: Claiming player, or null if the seat is empty.

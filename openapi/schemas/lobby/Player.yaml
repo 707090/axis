@@ -1,0 +1,11 @@
+type: object
+required: [name, rating]
+properties:
+  name:
+    type: string
+    minLength: 1
+    maxLength: 32
+  rating:
+    type: integer
+    format: uint16
+    description: Stored rating. Default 1000. Never updated in v1.
