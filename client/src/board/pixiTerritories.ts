@@ -1,4 +1,12 @@
-import { Container, Graphics, GraphicsPath } from 'pixi.js'
+import {
+  Container,
+  Graphics,
+  GraphicsContext,
+  GraphicsPath,
+  Rectangle,
+  type Filter,
+  type FederatedPointerEvent,
+} from 'pixi.js'
 import type { GameState, TerritoryId } from '../api/types'
 import {
   BOARD_HEIGHT,
@@ -11,8 +19,6 @@ import {
 export { BOARD_HEIGHT, BOARD_SPACE_SCALE, BOARD_WIDTH }
 
 const FILL_ALPHA = 1
-const HOVER_ALPHA = 1
-const SELECTED_ALPHA = 1
 const STROKE = 0x2a3324
 const STROKE_SELECTED = 0x111111
 
@@ -21,10 +27,32 @@ export type TerritoryPath = {
   d: string
 }
 
-export type TerritoryGraphic = {
+type TerritoryShape = {
   id: TerritoryId
-  graphics: Graphics
   path: GraphicsPath
+  /** Never rendered; only used for `containsPoint` hit tests. */
+  hit: GraphicsContext
+}
+
+/**
+ * All territories share three Graphics so the GPU sees a few batches instead
+ * of one geometry per territory:
+ * - `fills`: every territory fill + base border. Rebuilt only when control changes.
+ * - `selection`: the selected territory's heavier border.
+ * - `hover`: the hovered territory redrawn on top with the glow filter bound.
+ *   Redrawing only that shape keeps the halo inside its own filter texture, so
+ *   it cannot bleed across borders.
+ */
+export type TerritoryLayer = {
+  container: Container
+  fills: Graphics
+  selection: Graphics
+  hover: Graphics
+  shapes: TerritoryShape[]
+  /** Identity of the last state whose control map was painted into `fills`; undefined before the first paint. */
+  paintedState: GameState | null | undefined
+  paintedSelected: TerritoryId | null
+  paintedHovered: TerritoryId | null
 }
 
 function strokeWidths() {
@@ -36,31 +64,17 @@ function strokeWidths() {
   }
 }
 
-function paintTerritory(
-  graphic: TerritoryGraphic,
-  fill: string,
-  selected: boolean,
-  hovered: boolean,
+function drawTerritory(
+  g: Graphics,
+  path: GraphicsPath,
+  fill: string | null,
+  strokeWidth: number,
+  strokeColor: number,
 ): void {
-  const { graphics, path } = graphic
-  const alpha = selected
-    ? SELECTED_ALPHA
-    : hovered
-      ? HOVER_ALPHA
-      : FILL_ALPHA
-  const widths = strokeWidths()
-  const strokeWidth = selected
-    ? widths.selected
-    : hovered
-      ? widths.hover
-      : widths.base
-  const strokeColor = selected ? STROKE_SELECTED : STROKE
-
-  graphics.clear()
-  graphics.path(path)
-  graphics.fill({ color: fill, alpha })
+  g.path(path)
+  if (fill !== null) g.fill({ color: fill, alpha: FILL_ALPHA })
   // Keep stroke inside the territory so shared borders don't fight over outside pixels.
-  graphics.stroke({
+  g.stroke({
     width: strokeWidth,
     color: strokeColor,
     alpha: 1,
@@ -68,58 +82,144 @@ function paintTerritory(
   })
 }
 
+export function territoryAt(
+  layer: TerritoryLayer,
+  x: number,
+  y: number,
+): TerritoryId | null {
+  const point = { x, y }
+  // Last drawn wins, matching Pixi's child hit order.
+  for (let i = layer.shapes.length - 1; i >= 0; i--) {
+    const shape = layer.shapes[i]!
+    if (shape.hit.containsPoint(point)) return shape.id
+  }
+  return null
+}
+
 /**
- * Build interactive territory Graphics from SVG path strings.
+ * Build the batched territory layer from SVG path strings.
  * Logical coordinates match the baked board space (`BOARD_WIDTH`×`BOARD_HEIGHT`).
+ * A single board-sized hit area routes pointer events; the territory under the
+ * pointer is resolved with per-shape `containsPoint` tests.
  */
 export function buildTerritoryLayer(
   paths: TerritoryPath[],
+  glowFilter: Filter,
   onSelect: (id: TerritoryId) => void,
   onHover: (id: TerritoryId | null) => void,
   onRightClick?: (id: TerritoryId) => void,
-): { layer: Container; graphics: TerritoryGraphic[] } {
-  const layer = new Container()
-  const graphics: TerritoryGraphic[] = []
+): TerritoryLayer {
+  const container = new Container()
+  const fills = new Graphics()
+  const selection = new Graphics()
+  const hover = new Graphics()
+  selection.eventMode = 'none'
+  hover.eventMode = 'none'
+  hover.filters = [glowFilter]
+  hover.visible = false
+  container.addChild(fills, selection, hover)
 
-  for (const { id, d } of paths) {
+  const shapes: TerritoryShape[] = paths.map(({ id, d }) => {
     const path = new GraphicsPath(d)
-    const g = new Graphics()
-    g.eventMode = 'static'
-    g.cursor = 'pointer'
-    g.on('pointertap', () => onSelect(id))
-    g.on('pointerover', () => onHover(id))
-    g.on('pointerout', () => onHover(null))
-    if (onRightClick) {
-      g.on('rightclick', (event) => {
-        event.preventDefault()
-        onRightClick(id)
-      })
-    }
+    const hit = new GraphicsContext()
+    hit.path(path).fill(0)
+    return { id, path, hit }
+  })
 
-    const entry: TerritoryGraphic = { id, graphics: g, path }
-    const info = describeTerritory(id)
-    paintTerritory(entry, controlFill(null, info.kind), false, false)
-    graphics.push(entry)
-    layer.addChild(g)
+  const layer: TerritoryLayer = {
+    container,
+    fills,
+    selection,
+    hover,
+    shapes,
+    paintedState: undefined,
+    paintedSelected: null,
+    paintedHovered: null,
   }
 
-  return { layer, graphics }
+  fills.eventMode = 'static'
+  fills.cursor = 'pointer'
+  fills.hitArea = new Rectangle(0, 0, BOARD_WIDTH, BOARD_HEIGHT)
+  let pointerId: TerritoryId | null = null
+  const resolve = (event: FederatedPointerEvent): TerritoryId | null => {
+    const local = event.getLocalPosition(fills)
+    return territoryAt(layer, local.x, local.y)
+  }
+  const track = (event: FederatedPointerEvent) => {
+    const next = resolve(event)
+    if (next === pointerId) return
+    pointerId = next
+    onHover(next)
+  }
+  fills.on('pointerover', track)
+  fills.on('pointermove', track)
+  fills.on('pointerout', () => {
+    if (pointerId === null) return
+    pointerId = null
+    onHover(null)
+  })
+  fills.on('pointertap', (event) => {
+    const id = resolve(event)
+    if (id !== null) onSelect(id)
+  })
+  if (onRightClick) {
+    fills.on('rightclick', (event) => {
+      event.preventDefault()
+      const id = resolve(event)
+      if (id !== null) onRightClick(id)
+    })
+  }
+
+  syncTerritoryFills(layer, null, null, null)
+  return layer
 }
 
 export function syncTerritoryFills(
-  graphics: TerritoryGraphic[],
+  layer: TerritoryLayer,
   state: GameState | null,
   selectedId: TerritoryId | null,
   hoveredId: TerritoryId | null,
 ): void {
-  for (const entry of graphics) {
-    const info = describeTerritory(entry.id)
-    const owner = state?.control[entry.id] ?? null
-    paintTerritory(
-      entry,
-      controlFill(owner, info.kind),
-      selectedId === entry.id,
-      hoveredId === entry.id,
-    )
+  const widths = strokeWidths()
+
+  const stateChanged = layer.paintedState !== state
+  if (stateChanged) {
+    layer.paintedState = state
+    layer.fills.clear()
+    for (const { id, path } of layer.shapes) {
+      const info = describeTerritory(id)
+      const owner = state?.control[id] ?? null
+      drawTerritory(layer.fills, path, controlFill(owner, info.kind), widths.base, STROKE)
+    }
+  }
+
+  const selectionChanged = layer.paintedSelected !== selectedId
+  if (selectionChanged) {
+    layer.paintedSelected = selectedId
+    layer.selection.clear()
+    const shape = layer.shapes.find((entry) => entry.id === selectedId)
+    if (shape) {
+      drawTerritory(layer.selection, shape.path, null, widths.selected, STROKE_SELECTED)
+    }
+  }
+
+  // Hover redraws when the target, its owner, or its selected styling may have changed.
+  if (layer.paintedHovered !== hoveredId || stateChanged || selectionChanged) {
+    layer.paintedHovered = hoveredId
+    layer.hover.clear()
+    const shape = layer.shapes.find((entry) => entry.id === hoveredId)
+    layer.hover.visible = shape !== undefined
+    if (shape) {
+      const info = describeTerritory(shape.id)
+      const owner = state?.control[shape.id] ?? null
+      const selected = hoveredId === selectedId
+      drawTerritory(
+        layer.hover,
+        shape.path,
+        controlFill(owner, info.kind),
+        selected ? widths.selected : widths.hover,
+        selected ? STROKE_SELECTED : STROKE,
+      )
+    }
   }
 }
