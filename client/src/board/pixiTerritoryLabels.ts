@@ -1,9 +1,20 @@
-import { Container, Text } from 'pixi.js'
+import { Container, Graphics, Text } from 'pixi.js'
 import { describeTerritory, labelPosition, ruleset } from './catalog'
+import { BOARD_SPACE_SCALE } from './pixiTerritories'
 
-const NAME_FONT_SIZE = 8
-const IPC_FONT_SIZE = 7
-const LINE_GAP = 1
+const S = BOARD_SPACE_SCALE
+const NAME_FONT_SIZE = 8 * S
+const IPC_FONT_SIZE = 7 * S
+const LINE_GAP = 1 * S
+const NAME_STROKE_W = 2.5 * S
+const IPC_STROKE_W = 2 * S
+const NAME_WRAP_WIDTH = 72 * S
+const STAR_RADIUS = 6 * S
+const STAR_INNER = STAR_RADIUS * 0.382
+const STAR_GAP = 1 * S
+const STAR_STROKE_W = 1 * S
+const STAR_FILL = 0xffd24a
+const STAR_STROKE = 0x1a1f16
 /** Soften label growth under camera zoom so chips stay readable. */
 const ZOOM_SCALE_POWER = 0.45
 
@@ -25,38 +36,88 @@ function labelLocalScale(zoom: number): number {
   return 1 / Math.pow(Math.max(zoom, 0.5), ZOOM_SCALE_POWER)
 }
 
+type StarSpec = {
+  cx: number
+  cy: number
+  /** Offset above the label centroid before local label scaling. */
+  offsetY: number
+}
+
+/**
+ * Label groups scale with zoom individually, so victory-city stars are
+ * redrawn into one shared Graphics at the current label scale instead of
+ * living as one Graphics per group.
+ */
+export type TerritoryLabelLayer = {
+  container: Container
+  groups: Container[]
+  texts: Text[]
+  stars: Graphics
+  starSpecs: StarSpec[]
+  starScale: number
+}
+
+function drawStars(layer: TerritoryLabelLayer, scale: number): void {
+  if (scale === layer.starScale) return
+  layer.starScale = scale
+  const g = layer.stars
+  g.clear()
+  const outer = STAR_RADIUS * scale
+  const inner = STAR_INNER * scale
+  for (const { cx, cy, offsetY } of layer.starSpecs) {
+    const y0 = cy + offsetY * scale
+    for (let i = 0; i < 5; i++) {
+      const outerAngle = -Math.PI / 2 + (i * 2 * Math.PI) / 5
+      const innerAngle = outerAngle + Math.PI / 5
+      const ox = cx + Math.cos(outerAngle) * outer
+      const oy = y0 + Math.sin(outerAngle) * outer
+      const ix = cx + Math.cos(innerAngle) * inner
+      const iy = y0 + Math.sin(innerAngle) * inner
+      if (i === 0) g.moveTo(ox, oy)
+      else g.lineTo(ox, oy)
+      g.lineTo(ix, iy)
+    }
+    g.closePath()
+    g.fill({ color: STAR_FILL })
+    g.stroke({ color: STAR_STROKE, width: STAR_STROKE_W * scale })
+  }
+}
+
 /**
  * Match territory label raster density to the board camera zoom, and soften
  * world growth so names/IPC stay readable without covering unit chips.
  */
 export function setTerritoryLabelView(
-  layer: Container,
+  layer: TerritoryLabelLayer,
   zoom: number,
   devicePixelRatio = window.devicePixelRatio || 1,
 ): void {
   const scale = labelLocalScale(zoom)
   const next = quantizeTextResolution(zoom * scale * devicePixelRatio)
-  const resolutionChanged = next !== labelTextResolution
-  if (resolutionChanged) labelTextResolution = next
-
-  for (const group of layer.children) {
-    if (!(group instanceof Container)) continue
-    group.scale.set(scale)
-    if (!resolutionChanged) continue
-    for (const child of group.children) {
-      if (child instanceof Text) child.resolution = next
-    }
+  if (next !== labelTextResolution) {
+    labelTextResolution = next
+    for (const text of layer.texts) text.resolution = next
   }
+  for (const group of layer.groups) group.scale.set(scale)
+  drawStars(layer, scale)
 }
 
 /**
  * Static Pixi layer: land territory name + IPC at geometry label centroids.
  * Sea zones are omitted to avoid clutter; IPC is land-only.
  */
-export function buildTerritoryLabelLayer(): Container {
-  const layer = new Container()
-  layer.eventMode = 'none'
-  layer.sortableChildren = false
+export function buildTerritoryLabelLayer(): TerritoryLabelLayer {
+  const container = new Container()
+  container.eventMode = 'none'
+  const stars = new Graphics()
+  const layer: TerritoryLabelLayer = {
+    container,
+    groups: [],
+    texts: [],
+    stars,
+    starSpecs: [],
+    starScale: 0,
+  }
 
   const count = ruleset.catalogs.territories.length
   for (let id = 0; id < count; id++) {
@@ -80,10 +141,10 @@ export function buildTerritoryLabelLayer(): Container {
         fontWeight: '700',
         fill: 0xffffff,
         align: 'center',
-        stroke: { color: 0x1a1f16, width: 2.5 },
+        stroke: { color: 0x1a1f16, width: NAME_STROKE_W },
         wordWrap: true,
-        wordWrapWidth: 72,
-        lineHeight: NAME_FONT_SIZE + 1,
+        wordWrapWidth: NAME_WRAP_WIDTH,
+        lineHeight: NAME_FONT_SIZE + S,
       },
     })
     name.anchor.set(0.5, 1)
@@ -97,7 +158,7 @@ export function buildTerritoryLabelLayer(): Container {
         fontWeight: '700',
         fill: 0xfff3c4,
         align: 'center',
-        stroke: { color: 0x1a1f16, width: 2 },
+        stroke: { color: 0x1a1f16, width: IPC_STROKE_W },
       },
     })
     ipc.anchor.set(0.5, 0)
@@ -107,8 +168,21 @@ export function buildTerritoryLabelLayer(): Container {
     ipc.y = LINE_GAP / 2
 
     group.addChild(name, ipc)
-    layer.addChild(group)
+    if (info.traits.includes('VictoryCity')) {
+      // Sit above the name so unit chips at the centroid do not cover the marker.
+      layer.starSpecs.push({
+        cx,
+        cy,
+        offsetY: name.y - name.height - STAR_GAP - STAR_RADIUS,
+      })
+    }
+    container.addChild(group)
+    layer.groups.push(group)
+    layer.texts.push(name, ipc)
   }
 
+  // Stars sit above every label group so names never cover them.
+  container.addChild(stars)
+  drawStars(layer, 1)
   return layer
 }

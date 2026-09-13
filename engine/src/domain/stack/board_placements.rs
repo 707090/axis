@@ -3,9 +3,9 @@
 use std::fmt;
 use std::ops::{Index, IndexMut};
 
+use super::{PlacedUnitStacks, StackError, UnitStack, UnitStacks};
 use crate::action::MovementError;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
-use crate::domain::stack::{PlacedUnitStacks, StackError, UnitStack, UnitStacks};
 
 /// Number of [`BoardLayer`] variants; length of [`BoardPlacements`].
 pub const BOARD_LAYER_COUNT: usize = 4;

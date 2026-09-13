@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use super::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
-use super::stack::{LayeredUnitStacks, UnitPred, UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
+use super::catalog::{PowerDef, TerritoryId, UnitDef, UnitId};
+use super::stack::{UnitStack, UnitStackSlice, UnitStacks, enemy_has_suppressor};
 use crate::action::CombatError;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitAbilityTag, UnitDomain};
 
-use crate::random::{CombatRng, RollSeed, roll_hits};
+use crate::random::{CombatRng, roll_hits};
 
 pub use super::stack::{BattleSide, BattleSidePred, with_active_first_strike, with_active_submersible};
 
@@ -29,77 +29,12 @@ impl CombatHits {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ActiveBattle<'a> {
-    pub territory: TerritoryDef<'a>,
-    pub kind: crate::action::BattleKind,
-    pub round: u16,
-    pub attacker_hits: CombatHits,
-    pub defender_hits: CombatHits,
-    /// Public sub-seed of the most recent roll batch in this battle, or `None` before its first
-    /// roll. Replaying it reproduces the dice behind the current hit buckets; it says nothing
-    /// about the next batch, so the attacker cannot preview a press before deciding.
-    pub roll_seed: Option<RollSeed>,
-    /// Sole defending seat for defender-controlled phases of this battle.
-    pub defender_actor: PowerDef<'a>,
-    /// Casualties chosen but not yet removed from the board.
-    ///
-    /// A staged casualty stays a live participant — still present for `active_battle_stacks_owned`
-    /// and still eligible to roll — until [`crate::action::combat::casualties::resolve_staged_casualties`]
-    /// applies it. This models rules where a side assigns casualties *before* rolling return fire
-    /// (the assigned units still get to fight that round before dying), which is how shore
-    /// bombardment's opening-fire casualties work. General combat currently rolls both sides' hits
-    /// simultaneously rather than assign-then-roll, so only bombard uses this today; it's shaped as
-    /// general infrastructure so a future round-order refactor can reuse it.
-    pub staged_casualties: LayeredUnitStacks<'a>,
-    /// Set whenever this battle is a step of an amphibious assault (a sea-zone
-    /// battle serving a landing, or the landing's own land battle — including the
-    /// zero-sea-combat case where the land battle *is* the first and only step) —
-    /// the land territory the assault is ultimately for. `attempt_resolve_combat`
-    /// (bombard-in-sequence) and `end_battle` (auto-chaining) key off this.
-    pub amphibious_target: Option<TerritoryDef<'a>>,
-}
-
-impl<'a> ActiveBattle<'a> {
-    pub fn new(
-        territory: TerritoryDef<'a>,
-        kind: crate::action::BattleKind,
-        defender_actor: PowerDef<'a>,
-        amphibious_target: Option<TerritoryDef<'a>>,
-    ) -> Self {
-        Self {
-            territory,
-            kind,
-            round: 1,
-            attacker_hits: CombatHits::default(),
-            defender_hits: CombatHits::default(),
-            roll_seed: None,
-            defender_actor,
-            staged_casualties: LayeredUnitStacks::default(),
-            amphibious_target,
-        }
-    }
-}
-
-/// Among powers with defending stacks present, pick the lowest [`PowerId`](super::catalog::PowerId).
-pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker: PowerDef<'a>) -> Result<PowerDef<'a>, CombatError> {
-    let mut best: Option<PowerDef<'a>> = None;
-    for stack in stacks.filter_units(BattleSide::defending(attacker)) {
-        match best {
-            None => best = Some(stack.power),
-            Some(current) if stack.power.id < current.id => best = Some(stack.power),
-            Some(_) => {}
-        }
-    }
-    best.ok_or(CombatError::NoDefenderActor)
-}
-
 /// Eligible submerge selection for the current attacker/defender submerge phase (Default layer).
 ///
 /// Empty outside submerge phases or when no active battle / no eligible subs.
 pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState<'a>) -> crate::domain::stack::LayeredUnitStacks<'a> {
     use crate::action::TurnPhase;
-    use crate::domain::board_layer::BoardLayer;
+    use crate::domain::stack::BoardLayer;
     use crate::domain::stack::LayeredUnitStacks;
 
     let side = match state.phase {
@@ -146,21 +81,18 @@ pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], rng: &mut dyn CombatRng, attacker:
 /// (sea, land) unload cap, so each ship can be committed to only one assault; this additionally
 /// clamps each committed unit type to however many are still actually present in its sea zone at
 /// resolution time, in case something unrelated to naval combat removed them since commit.
-pub fn bombard_eligible_ships<'a>(
-    board: &crate::domain::board_layer::BoardPlacements<'a>,
-    turn_history: &crate::domain::turn_history::TurnHistory<'a>,
-    attacker: PowerDef<'a>,
-    land: TerritoryId,
-) -> Vec<(UnitStack<'a>, u16)> {
+pub fn bombard_eligible_ships<'a>(state: &crate::domain::state::GameState<'a>, land: TerritoryId) -> Vec<(UnitStack<'a>, u16)> {
+    let attacker = state.current_power();
+
     let mut committed: BTreeMap<(TerritoryId, UnitId), u16> = BTreeMap::new();
-    for (sea, unit, count) in turn_history.bombard_commitments_for(land) {
+    for (sea, unit, count) in state.turn_history.bombard_commitments_for(land) {
         let entry = committed.entry((sea, unit)).or_insert(0);
         *entry = entry.saturating_add(count);
     }
 
     let mut out: Vec<(UnitStack<'a>, u16)> = Vec::new();
     for ((sea, unit), requested) in committed {
-        let Some(stack) = board.stacks_in(sea).filter_units(BattleSide::attacking(attacker)).find(|s| s.unit.id == unit) else {
+        let Some(stack) = state.board.stacks_in(sea).filter_units(BattleSide::attacking(attacker)).find(|s| s.unit.id == unit) else {
             continue;
         };
         let Some(attack_value) = stack.unit.bombard_attack() else {
@@ -179,7 +111,8 @@ pub fn bombard_eligible_ships<'a>(
 ///
 /// Hits are recorded per firer unit id as attacker fire against the defender — unlike AAA (fired
 /// by the defender), bombard is fired by the attacker's ships, so callers store the result on
-/// [`ActiveBattle::attacker_hits`] and casualty selection reuses the ordinary defender-casualty path.
+/// [`crate::domain::active_battle::ActiveBattle::attacker_hits`] and casualty selection reuses the
+/// ordinary defender-casualty path.
 pub fn roll_bombard(ships: &[(UnitStack<'_>, u16)], rng: &mut dyn CombatRng) -> CombatHits {
     let mut hits = CombatHits::default();
     for (stack, attack_value) in ships {
@@ -225,7 +158,7 @@ pub fn roll_side<'a>(stacks: &[UnitStack<'a>], rng: &mut dyn CombatRng, attacker
 /// `docs/backlog/backend/support-assignment-priority.md` for multi-Support preference.
 fn support_roll_segments<'a>(side_stacks: &[&UnitStack<'a>], all_stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide) -> Vec<Vec<(u16, u16)>> {
     use crate::domain::api::openapi_gen::{UnitAbilityBase, UnitAbilitySupportStat};
-    use crate::domain::cargo::unit_matches_filter;
+    use crate::domain::stack::unit_matches_filter;
 
     let want_stat = match side {
         BattleSide::Attacker => UnitAbilitySupportStat::Attack,
@@ -372,7 +305,7 @@ fn hit_can_apply(
 /// AAA casualty phases further restrict to air units (phase-enforced, not firer constraint).
 /// Eligible stacks are keyed under their board layer (SBR → structure_airspace; land → default and beaches).
 pub fn eligible_casualty_stacks<'a>(state: &'a crate::domain::state::GameState<'a>) -> crate::domain::stack::LayeredUnitStacks<'a> {
-    use crate::domain::board_layer::BoardLayer;
+    use crate::domain::stack::BoardLayer;
     use crate::domain::stack::LayeredUnitStacks;
 
     let Some(required) = required_casualty_selection(state) else {
@@ -523,10 +456,11 @@ fn assign_hits_allowing_overkill(
 mod tests {
     use super::*;
     use crate::action::combat::casualties::{validate, validate_aaa};
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, Power, Territory, Unit, UnitAbility, UnitAbilityTag};
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitId};
-    use crate::domain::loaded::LoadedRuleset;
+    use crate::domain::stack::UnitPred;
 
     const AXIS: u16 = 0;
     const ALLIES: u16 = 1;
@@ -783,28 +717,6 @@ mod tests {
         let casualties = vec![UnitStack::new(red, fighter, 1)];
 
         validate_aaa(&stacks, red, &hits, &casualties).unwrap();
-    }
-
-    #[test]
-    fn choose_defender_actor_picks_lowest_power_id_among_defenders() {
-        let loaded = sea_battle_loaded();
-        let catalogs = &loaded.catalogs;
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
-        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
-        let stacks = vec![UnitStack::new(red, destroyer, 1), UnitStack::new(blue, destroyer, 2)];
-        let actor = choose_defender_actor_from_stacks(&stacks, red).unwrap();
-        assert_eq!(actor.id, blue.id);
-    }
-
-    #[test]
-    fn choose_defender_actor_errors_when_no_defenders() {
-        let loaded = sea_battle_loaded();
-        let catalogs = &loaded.catalogs;
-        let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
-        let stacks = vec![UnitStack::new(red, destroyer, 1)];
-        assert_eq!(choose_defender_actor_from_stacks(&stacks, red).unwrap_err(), CombatError::NoDefenderActor);
     }
 
     const SUB: u16 = 1;
@@ -1070,7 +982,7 @@ mod tests {
 
     #[test]
     fn aa_1942_artillery_declares_support() {
-        let loaded = crate::domain::loaded::LoadedRuleset::from_json(include_str!("../../config/aa_1942.json")).expect("aa_1942");
+        let loaded = crate::domain::api::loaded::LoadedRuleset::from_json(include_str!("../../config/aa_1942.json")).expect("aa_1942");
         let artillery = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(1)));
         assert!(artillery.has_ability(UnitAbility::support(
             crate::domain::api::openapi_gen::UnitAbilitySupportStat::Attack,
@@ -1172,14 +1084,15 @@ mod tests {
     #[test]
     fn apply_casualty_damages_then_destroys_battleship() {
         use crate::action::BattleKind;
-        use crate::domain::board_layer::BoardLayer;
-        use crate::domain::catalog::TerritoryId;
+        use crate::domain::active_battle::ActiveBattle;
+        use crate::domain::catalog::{TerritoryDef, TerritoryId};
+        use crate::domain::stack::BoardLayer;
         use crate::domain::stack::LayeredUnitStacks;
         use crate::domain::state::GameState;
 
         let loaded = sustain_sea_loaded();
         let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
@@ -1193,8 +1106,7 @@ mod tests {
 
         let damage = LayeredUnitStacks::from_layer(BoardLayer::Default, UnitStacks::single(UnitStack::new(blue, battleship, 1)));
         let stacks = state.active_battle_stacks_owned().unwrap();
-        let battle = state.active_battle.as_mut().unwrap();
-        crate::action::combat::casualties::apply(&mut state.board, battle, state.current_power, &stacks, &damage, BattleSide::Defender).unwrap();
+        crate::action::combat::casualties::apply(&mut state, &stacks, &damage, BattleSide::Defender).unwrap();
 
         let after_damage: Vec<_> = state.board.stacks_in(sea.id).iter().filter(|s| s.power.id == blue.id).cloned().collect();
         assert_eq!(after_damage.len(), 1);
@@ -1207,8 +1119,7 @@ mod tests {
             UnitStacks::single(UnitStack::new(blue, battleship, 1).with_sustain_damage(true)),
         );
         let stacks = state.active_battle_stacks_owned().unwrap();
-        let battle = state.active_battle.as_mut().unwrap();
-        crate::action::combat::casualties::apply(&mut state.board, battle, state.current_power, &stacks, &destroy, BattleSide::Defender).unwrap();
+        crate::action::combat::casualties::apply(&mut state, &stacks, &destroy, BattleSide::Defender).unwrap();
 
         assert!(!state.board.stacks_in(sea.id).iter().any(|s| s.power.id == blue.id));
     }

@@ -36,7 +36,7 @@ export function SubmergePanel({ state, busy, canAct, onSubmit }: SubmergePanelPr
 
   useEffect(() => {
     setCounts(emptyCounts(eligibleKeys.split('|').filter(Boolean)))
-  }, [state.phase, battleTerritoryId, state.active_battle?.round, eligibleKeys])
+  }, [state.phase, battleTerritoryId, eligibleKeys])
 
   if (!inSubmerge || !state.active_battle) {
     return null

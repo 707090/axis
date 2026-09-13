@@ -113,8 +113,8 @@ mod tests {
     use super::apply;
     use crate::action::{NextPhaseError, PurchaseAction, PurchaseError, TurnPhase};
     use crate::domain::api::convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
-    use crate::domain::loaded::LoadedRuleset;
     use crate::domain::stack::{UnitStack, UnitStacks};
     use crate::domain::state::GameState;
     use crate::random::TestCombatRng;
@@ -126,9 +126,9 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        let mut state = GameState::from_loaded(catalogs, ruleset);
-        state.play_wire(catalogs, ruleset, &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.play_wire(catalogs, &ruleset, &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)))), 17);
         assert_eq!(
@@ -148,8 +148,8 @@ mod tests {
 
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
@@ -171,8 +171,8 @@ mod tests {
 
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 1;
@@ -191,9 +191,9 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        let mut state = GameState::from_loaded(catalogs, ruleset);
-        let err = state.play_wire(catalogs, ruleset, &purchase_stack(BLUE, INFANTRY, 2), &mut rng).unwrap_err();
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let err = state.play_wire(catalogs, &ruleset, &purchase_stack(BLUE, INFANTRY, 2), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ForeignPlacement));
     }
 
@@ -202,12 +202,12 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
         let err = state
             .play_wire(
                 catalogs,
-                ruleset,
+                &ruleset,
                 &wire_purchase(unit_stacks_single(wire_stack_carrier(
                     RED,
                     TRANSPORT,

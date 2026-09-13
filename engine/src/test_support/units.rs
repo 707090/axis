@@ -1,9 +1,9 @@
 use crate::domain::api::convert::{unit_stacks_single, wire_stack_aircraft};
+use crate::domain::api::loaded::LoadedRuleset;
 use crate::domain::api::openapi_gen::{
     CargoLayout, CargoSlot, CombatStats, HitConstraint, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
 };
 use crate::domain::catalog::{PowerId, TerritoryId};
-use crate::domain::loaded::LoadedRuleset;
 use crate::domain::state::GameState;
 
 use super::ids::{DESTROYER, FIGHTER, INFANTRY, RED, TRANSPORT};

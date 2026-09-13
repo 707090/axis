@@ -19,15 +19,18 @@ properties:
   structure_setup:
     type: object
     additionalProperties:
-      $ref: './StructureId.yaml'
+      $ref: './StructurePlacement.yaml'
     propertyNames:
       type: string
       pattern: '^[0-9]+$'
   geometry_url:
     type: string
     description: >
-      Optional client-relative URL path to a BoardGeometry JSON file
-      (svg, view_box, labels). Frontend-only; the engine ignores this field.
+      Optional client-relative URL path to the baked map geometry JSON
+      (territory paths + labels). Produced by the client bake step from
+      the authored unbaked_* geometry file. No OpenAPI schema for that
+      file; the client fetches and interprets it directly. Frontend-only;
+      the engine ignores this field.
 description: >
   Scenario rules: display name, board topology, starting unit and structure
   placements, and optional URL for frontend map geometry.

@@ -1,23 +1,22 @@
 //! Auto-resolve pending battles that have no real fight (trivial takeovers / transport sinks).
 
+use crate::action::BattleKind;
 use crate::action::combat::CombatError;
-use crate::action::combat::battle_order::resolvable_battles;
 use crate::action::combat::decision::capture_territory;
-use crate::action::phase::{BattleKind, PendingBattle};
+use crate::domain::PendingBattle;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::board_layer::BoardLayer;
 use crate::domain::catalog::TerritoryDef;
-use crate::domain::stack::{BattleSide, UnitStack, UnitStackSlice};
+use crate::domain::stack::{BattleSide, BoardLayer, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 
-/// Apply outcomes for one trivial pending battle without opening an [`ActiveBattle`](crate::domain::combat::ActiveBattle).
-pub fn resolve_trivial_battle<'a>(state: &mut GameState<'a>, _board: &BoardTopology, battle: PendingBattle<'a>) -> Result<(), CombatError> {
+/// Apply outcomes for one trivial pending battle without opening an [`ActiveBattle`](crate::domain::active_battle::ActiveBattle).
+pub fn resolve_trivial_battle<'a>(state: &mut GameState<'a>, board: &BoardTopology<'a>, battle: PendingBattle) -> Result<(), CombatError> {
     debug_assert!(battle.trivial, "resolve_trivial_battle called for non-trivial pending battle");
-    let territory = battle.territory;
+    let territory = board.territory(battle.territory);
 
     match battle.kind {
-        BattleKind::StrategicBombing => Err(CombatError::NotContested(territory.id)),
+        BattleKind::StrategicBombing => Err(CombatError::NotContested(battle.territory)),
         BattleKind::Amphibious => {
             debug_assert!(territory.kind == TerritoryKind::Land);
             resolve_trivial_land(state, territory)
@@ -30,10 +29,9 @@ pub fn resolve_trivial_battle<'a>(state: &mut GameState<'a>, _board: &BoardTopol
 }
 
 /// Drain every currently-resolvable trivial pending battle (battle-order aware).
-pub fn drain_resolvable_trivial_battles<'a>(state: &mut GameState<'a>, board: &BoardTopology) -> Result<(), CombatError> {
+pub fn drain_resolvable_trivial_battles<'a>(state: &mut GameState<'a>, board: &BoardTopology<'a>) -> Result<(), CombatError> {
     loop {
-        let pending = state.pending_battles(board);
-        let trivial: Vec<PendingBattle<'a>> = resolvable_battles(&pending).into_iter().filter(|b| b.trivial).collect();
+        let trivial: Vec<PendingBattle> = state.resolvable_battles(board).into_iter().filter(|b| b.trivial).collect();
         if trivial.is_empty() {
             return Ok(());
         }
@@ -74,8 +72,7 @@ fn destroy_defending_aaa<'a>(state: &mut GameState<'a>, territory: TerritoryDef<
 
 fn resolve_trivial_transport_sea<'a>(state: &mut GameState<'a>, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
     let attacker = state.current_power();
-    // TODO(docs/backlog/backend/trivial-pending-battles.md): Passive + cargo carrier is 1942
-    // rules overfitting for "transport" — prefer an edition-generic combat-role model.
+    // Passive + cargo carrier is 1942 rules overfitting for "transport".
     let transports: Vec<UnitStack<'a>> = state
         .board
         .stacks_in(territory.id)

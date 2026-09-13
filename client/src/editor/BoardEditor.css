@@ -1,3 +1,41 @@
+.board-editor-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background-color: #1a1a1a;
+  color: #e1e1e1;
+}
+
+.board-editor-shell-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.55rem 1rem;
+  background: #242424;
+  border-bottom: 1px solid #333;
+  flex: 0 0 auto;
+}
+
+.board-editor-shell-header h1 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.board-editor-shell-header a {
+  color: #93c5fd;
+  text-decoration: none;
+  font-size: 0.88rem;
+}
+
+.board-editor-shell-header a:hover {
+  text-decoration: underline;
+}
+
 .board-editor {
   display: flex;
   flex: 1;
@@ -181,49 +219,60 @@
 .editor-dot {
   fill: #f6e05e;
   stroke: #1a202c;
-  stroke-width: 1.25;
 }
 
 .editor-dot--territory {
   fill: #63b3ed;
   stroke: #1a365d;
-  stroke-width: 1.35;
 }
 
 .editor-dot--selected {
   fill: #fc8181;
   stroke: #fff;
-  stroke-width: 1.75;
 }
 
 .editor-dot--endpoint {
   fill: #9f7aea;
   stroke: #fff;
+}
+
+.editor-label-marker {
+  fill: none;
+  stroke: #f6ad55;
+  stroke-width: 1.35;
+  pointer-events: none;
+}
+
+.editor-label-marker circle {
+  fill: rgba(246, 173, 85, 0.35);
+}
+
+.editor-label-marker--selected {
+  stroke: #fc8181;
   stroke-width: 1.75;
+}
+
+.editor-label-marker--selected circle {
+  fill: rgba(252, 129, 129, 0.45);
 }
 
 .editor-waypoint {
   fill: #48bb78;
   stroke: #1a202c;
-  stroke-width: 1;
 }
 
 .editor-ortho-guide {
   stroke: #63b3ed;
-  stroke-width: 1;
-  stroke-dasharray: 3 2;
   opacity: 0.9;
 }
 
 .editor-ortho-ghost {
   fill: rgba(99, 179, 237, 0.45);
   stroke: #63b3ed;
-  stroke-width: 1.5;
 }
 
 .editor-border-path {
   stroke: #f6ad55;
-  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
   opacity: 0.9;
@@ -231,23 +280,18 @@
 
 .editor-border-path--selected {
   stroke: #fc8181;
-  stroke-width: 2.25;
 }
 
 .editor-border-path--draft {
   stroke: #68d391;
-  stroke-width: 1.75;
-  stroke-dasharray: 4 3;
 }
 
 .editor-dot-label {
   fill: #ebf8ff;
-  font-size: 9px;
   font-weight: 700;
   font-family: system-ui, sans-serif;
   paint-order: stroke;
   stroke: #1a202c;
-  stroke-width: 2px;
   pointer-events: none;
 }
 
@@ -321,6 +365,16 @@
 .assign-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.label-place-btn--armed {
+  background-color: #744210;
+  border-color: #f6ad55;
+  color: #fefcbf;
+}
+
+.label-place-btn--armed:hover {
+  background-color: #975a16;
 }
 
 .territory-hint {
@@ -502,8 +556,17 @@
   margin-bottom: 10px;
 }
 
+.io-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
 .path-io .tool-btn,
-.path-io .import-label {
+.path-io .import-label,
+.io-row .tool-btn,
+.io-row .import-label {
   flex: 1;
   text-align: center;
   padding: 6px 8px;

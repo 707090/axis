@@ -1,12 +1,12 @@
 //! Client-facing query helpers over OpenAPI JSON (used by the WASM ABI).
 
-use crate::action::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
+use crate::action::movement::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 use crate::action::movement::{legal_travel_destinations, shortest_travel_path};
 use crate::action::{BattleKind, TurnPhase};
 use crate::domain::api::convert::{ConvertError, game_state_from_openapi, turn_phase_from_openapi};
+use crate::domain::api::loaded::{LoadedRuleset, RulesetLoadError};
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId};
-use crate::domain::loaded::{LoadedRuleset, RulesetLoadError};
 use crate::domain::ruleset::ValidateError;
 use crate::domain::stack::UnitStack;
 
@@ -73,9 +73,9 @@ fn decode_live_state<'a>(loaded: &'a LoadedRuleset, state_json: &str) -> Result<
     Ok(game_state_from_openapi(&loaded.catalogs, &wire)?)
 }
 
-fn pending_battle_to_openapi(battle: crate::action::PendingBattle<'_>) -> openapi_gen::PendingBattle {
+fn pending_battle_to_openapi(battle: crate::domain::PendingBattle) -> openapi_gen::PendingBattle {
     openapi_gen::PendingBattle {
-        territory: battle.territory.id.get(),
+        territory: battle.territory.get(),
         kind: battle_kind_to_openapi(battle.kind),
         trivial: battle.trivial,
     }
@@ -84,14 +84,13 @@ fn pending_battle_to_openapi(battle: crate::action::PendingBattle<'_>) -> openap
 /// Reconstruct live state from wire JSON and return OpenAPI `PendingBattle` values.
 pub fn pending_battles_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<openapi_gen::PendingBattle>, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
-    Ok(live.pending_battles(&loaded.ruleset.board).into_iter().map(pending_battle_to_openapi).collect())
+    Ok(live.pending_battles(&loaded.ruleset().board).into_iter().map(pending_battle_to_openapi).collect())
 }
 
 /// Pending battles that may be resolved now (battle-order filtered).
 pub fn resolvable_battles_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<openapi_gen::PendingBattle>, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
-    let pending = live.pending_battles(&loaded.ruleset.board);
-    Ok(crate::action::resolvable_battles(&pending).into_iter().map(pending_battle_to_openapi).collect())
+    Ok(live.resolvable_battles(&loaded.ruleset().board).into_iter().map(pending_battle_to_openapi).collect())
 }
 
 /// Reconstruct live state from wire JSON and return OpenAPI `MobilizationSite` values.
@@ -166,7 +165,7 @@ pub fn casualty_selection_json(loaded: &LoadedRuleset, state_json: &str) -> Resu
 /// Legal retreat destinations for the current attacker combat decision (territory ids).
 pub fn legal_retreat_destinations_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<u16>, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
-    Ok(crate::action::legal_retreat_destinations(&live, &loaded.ruleset.board, &loaded.catalogs).into_iter().map(|id| id.get()).collect())
+    Ok(crate::action::legal_retreat_destinations(&live, &loaded.ruleset().board).into_iter().map(|id| id.get()).collect())
 }
 
 /// Eligible submersible stacks for the current attacker/defender submerge phase.
@@ -222,7 +221,7 @@ pub fn legal_travel_destinations_json(
     phase_json: &str,
 ) -> Result<Vec<u16>, QueryError> {
     let (live, origin, stack, phase) = decode_travel_search_inputs(loaded, state_json, origin, stack_json, phase_json)?;
-    Ok(legal_travel_destinations(&live, &loaded.catalogs, &loaded.ruleset.board, origin, &stack, phase).into_iter().map(|id| id.get()).collect())
+    Ok(legal_travel_destinations(&live, &loaded.ruleset().board, origin, &stack, phase).into_iter().map(|id| id.get()).collect())
 }
 
 /// Shortest Travel-only path including `origin`, or `None` if unreachable / invalid dest.
@@ -238,16 +237,10 @@ pub fn shortest_travel_path_json(
 ) -> Result<Option<Vec<u16>>, QueryError> {
     let (live, origin, stack, phase) = decode_travel_search_inputs(loaded, state_json, origin, stack_json, phase_json)?;
     let _ = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(destination)))?;
-    Ok(shortest_travel_path(
-        &live,
-        &loaded.catalogs,
-        &loaded.ruleset.board,
-        origin,
-        TerritoryId::new(destination),
-        &stack,
-        phase,
+    Ok(
+        shortest_travel_path(&live, &loaded.ruleset().board, origin, TerritoryId::new(destination), &stack, phase)
+            .map(|path| path.into_iter().map(|id| id.get()).collect()),
     )
-    .map(|path| path.into_iter().map(|id| id.get()).collect()))
 }
 
 fn decode_load_search_inputs<'a>(
@@ -263,13 +256,13 @@ fn decode_load_search_inputs<'a>(
 /// Legal load lands adjacent to `at` for a carrier `stack` in `phase`.
 pub fn legal_load_destinations_json(loaded: &LoadedRuleset, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<Vec<u16>, QueryError> {
     let (live, at, stack, phase) = decode_load_search_inputs(loaded, state_json, at, stack_json, phase_json)?;
-    Ok(legal_load_destinations(&live, &loaded.catalogs, &loaded.ruleset.board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
+    Ok(legal_load_destinations(&live, &loaded.ruleset().board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
 }
 
 /// Legal unload lands adjacent to `at` for a carrier `stack` in `phase`.
 pub fn legal_unload_destinations_json(loaded: &LoadedRuleset, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<Vec<u16>, QueryError> {
     let (live, at, stack, phase) = decode_load_search_inputs(loaded, state_json, at, stack_json, phase_json)?;
-    Ok(legal_unload_destinations(&live, &loaded.catalogs, &loaded.ruleset.board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
+    Ok(legal_unload_destinations(&live, &loaded.ruleset().board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
 }
 
 /// Max loadable land stacks from `land` onto carrier at `at` (counts are solo maxima).
@@ -283,7 +276,7 @@ pub fn legal_load_cargo_json(
 ) -> Result<Vec<openapi_gen::UnitStack>, QueryError> {
     let (live, at, stack, phase) = decode_load_search_inputs(loaded, state_json, at, stack_json, phase_json)?;
     let _ = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(land)))?;
-    let cargo = legal_load_cargo(&live, &loaded.catalogs, &loaded.ruleset.board, at, TerritoryId::new(land), &stack, phase);
+    let cargo = legal_load_cargo(&live, &loaded.ruleset().board, at, TerritoryId::new(land), &stack, phase);
     Ok(cargo.iter().map(|s| UnitStack::to_wire(&loaded.catalogs, s)).collect())
 }
 
@@ -310,7 +303,7 @@ mod load_query_tests {
     #[test]
     fn load_destinations_and_cargo_for_empty_transport() {
         let loaded = transport_ruleset();
-        let mut state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset);
+        let mut state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset());
         state.phase = TurnPhase::NoncombatMove;
         let state_json = serde_json::to_string(&crate::domain::api::convert::game_state_to_openapi(&loaded.catalogs, &state).unwrap()).unwrap();
         let carrier = wire_stack_carrier(RED, 1u16, Vec::new());
@@ -332,7 +325,7 @@ mod load_query_tests {
     #[test]
     fn unload_destinations_when_cargo_aboard() {
         let loaded = transport_ruleset();
-        let mut state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset);
+        let mut state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset());
         state.phase = TurnPhase::NoncombatMove;
         let carrier = wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)));
         let state_json = serde_json::to_string(&crate::domain::api::convert::game_state_to_openapi(&loaded.catalogs, &state).unwrap()).unwrap();

@@ -6,14 +6,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::openapi_gen;
-use crate::action::{AttackOrder, BattleKind, BombardCommitment, CombatMoveOrders, MobilizationAction, PhaseAction, PurchaseAction, TurnPhase};
-use crate::domain::board_layer::{BoardLayer, BoardPlacements, empty_board_placements};
-use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId};
-use crate::domain::combat::{ActiveBattle, CombatHits};
-use crate::domain::loaded::LoadedRuleset;
+use crate::action::movement::{BombardCommitment, CombatMoveOrders};
+use crate::action::{AttackOrder, BattleKind, MobilizationAction, PhaseAction, PurchaseAction, TurnPhase};
+use crate::domain::active_battle::ActiveBattle;
+use crate::domain::api::loaded::LoadedRuleset;
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use crate::domain::combat::CombatHits;
 use crate::domain::purchases::Purchases;
 use crate::domain::ruleset::{Ruleset, ValidateError};
-use crate::domain::stack::{LayeredUnitStacks, MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStack, UnitStacks};
+use crate::domain::stack::{
+    BoardLayer, BoardPlacements, LayeredUnitStacks, MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStack,
+    UnitStacks, empty_board_placements,
+};
 use crate::domain::state::GameState;
 use crate::domain::structure::{PlacedStructures, StructurePlacement};
 use crate::domain::turn_history::TurnHistory;
@@ -120,7 +124,6 @@ fn active_battle_to_openapi(catalogs: &Catalogs, battle: &ActiveBattle<'_>) -> o
     openapi_gen::ActiveBattle {
         territory: battle.territory.id.get(),
         kind: battle_kind_to_openapi(battle.kind),
-        round: battle.round,
         attacker_hits: combat_hits_to_openapi(&battle.attacker_hits),
         defender_hits: combat_hits_to_openapi(&battle.defender_hits),
         roll_seed: battle.roll_seed.as_ref().map(RollSeed::to_hex),
@@ -308,7 +311,6 @@ fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::
     Ok(ActiveBattle {
         territory,
         kind: battle_kind_from_openapi(battle.kind.clone()),
-        round: battle.round,
         attacker_hits: combat_hits_from_openapi(&battle.attacker_hits)?,
         defender_hits: combat_hits_from_openapi(&battle.defender_hits)?,
         roll_seed: battle.roll_seed.as_deref().map(parse_roll_seed).transpose()?,
@@ -569,22 +571,24 @@ pub fn ruleset_unit_setup_to_wire(setup: &BTreeMap<TerritoryId, openapi_gen::Uni
     openapi_gen::RulesetUnitSetup { additional_properties }
 }
 
-pub fn parse_ruleset_structure_setup(setup: &openapi_gen::RulesetStructureSetup) -> Result<BTreeMap<TerritoryId, StructureId>, ConvertError> {
+pub fn parse_ruleset_structure_setup(
+    setup: &openapi_gen::RulesetStructureSetup,
+) -> Result<BTreeMap<TerritoryId, openapi_gen::StructurePlacement>, ConvertError> {
     let mut out = BTreeMap::new();
-    for (key, structure) in &setup.additional_properties {
+    for (key, placement) in &setup.additional_properties {
         let territory = key.parse::<u16>().map_err(|_| ConvertError::InvalidTerritoryKey {
             key: key.clone(),
             context: TerritoryKeyContext::StructureSetup,
         })?;
-        out.insert(TerritoryId::new(territory), StructureId::new(*structure));
+        out.insert(TerritoryId::new(territory), placement.clone());
     }
     Ok(out)
 }
 
-pub fn ruleset_structure_setup_to_wire(setup: &BTreeMap<TerritoryId, StructureId>) -> openapi_gen::RulesetStructureSetup {
+pub fn ruleset_structure_setup_to_wire(setup: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>) -> openapi_gen::RulesetStructureSetup {
     let mut additional_properties = BTreeMap::new();
-    for (territory, structure) in setup {
-        additional_properties.insert(territory.get().to_string(), structure.get());
+    for (territory, placement) in setup {
+        additional_properties.insert(territory.get().to_string(), placement.clone());
     }
     openapi_gen::RulesetStructureSetup { additional_properties }
 }
@@ -746,7 +750,7 @@ pub fn attack_order_from_openapi<'a>(catalogs: &'a Catalogs, order: &openapi_gen
 /// engine code may treat the returned refs as belonging to `catalogs`.
 pub fn phase_action_from_openapi<'a>(
     catalogs: &'a Catalogs,
-    _ruleset: &'a Ruleset,
+    _ruleset: &Ruleset<'a>,
     action: &openapi_gen::PhaseAction,
 ) -> Result<PhaseAction<'a>, ConvertError> {
     let _ = _ruleset;
@@ -1001,7 +1005,7 @@ pub fn phase_action_mobilization(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::purchases::Purchases;
     use crate::domain::stack::StackError;
 
@@ -1009,7 +1013,7 @@ mod tests {
     fn game_state_converts_control_and_stacks_explicitly() {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         state.control = BTreeMap::new();
         state.control.insert(
             TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0))),
@@ -1035,7 +1039,7 @@ mod tests {
     fn pending_purchases_encode() {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset);
+        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         state.pending_purchases = Purchases {
             units: UnitStacks::from_wire(&catalogs, &unit_stacks_single(wire_stack_new(0u16, 0u16, 2))).unwrap(),
             ..Purchases::new()

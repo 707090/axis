@@ -2,7 +2,6 @@ type: object
 required:
   - territory
   - kind
-  - round
   - attacker_hits
   - defender_hits
   - defender_actor
@@ -12,9 +11,6 @@ properties:
     $ref: './TerritoryId.yaml'
   kind:
     $ref: './BattleKind.yaml'
-  round:
-    type: integer
-    format: uint16
   attacker_hits:
     $ref: './CombatHits.yaml'
   defender_hits:

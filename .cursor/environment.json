@@ -1,0 +1,17 @@
+{
+  "name": "axis",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "install": "set -euo pipefail\n(cd openapi && npm ci)\n(cd client && npm ci)\ncargo fetch\ncargo build -p axis-engine\ncargo build -p axis-server\ncargo test -p axis-engine --no-run\n",
+  "ports": [
+    {
+      "name": "axis-server",
+      "port": 3000
+    },
+    {
+      "name": "vite",
+      "port": 5173
+    }
+  ]
+}

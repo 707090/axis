@@ -1,9 +1,27 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import boardMap from '../assets/aa_1942_board.jpg'
 import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
+  BORDER_STROKE_WIDTH,
+  BORDER_STROKE_WIDTH_DRAFT,
+  BORDER_STROKE_WIDTH_SELECTED,
+  DEFAULT_VIEW_BOX,
   DOT_HIT_RADIUS,
+  DOT_LABEL_FONT_SIZE,
+  DOT_LABEL_OFFSET,
+  DOT_RADIUS_DEFAULT,
+  DOT_RADIUS_EMPHASIS,
+  DOT_RADIUS_ORTHO_GHOST,
+  DOT_RADIUS_TERRITORY,
+  DOT_RADIUS_WAYPOINT,
   EDITOR_STORAGE_KEY,
   EMPTY_PATH_DRAFT,
   type BorderSection,
@@ -33,6 +51,24 @@ import './BoardEditor.css'
 type ViewTransform = {
   zoom: number
   pan: { x: number; y: number }
+}
+
+const MIN_ZOOM = 0.25
+const MAX_ZOOM = 12
+
+/** Scale the board to fill the viewport on one axis (contain) and center it. */
+function fitBoardToViewport(width: number, height: number): ViewTransform {
+  if (width <= 0 || height <= 0) {
+    return { zoom: 1, pan: { x: 0, y: 0 } }
+  }
+  const zoom = Math.min(width / BOARD_WIDTH, height / BOARD_HEIGHT)
+  return {
+    zoom,
+    pan: {
+      x: (width - BOARD_WIDTH * zoom) / 2,
+      y: (height - BOARD_HEIGHT * zoom) / 2,
+    },
+  }
 }
 
 function nextDotId(): string {
@@ -162,6 +198,13 @@ export function BoardEditor() {
   const [borderSections, setBorderSections] = useState<
     Record<string, BorderSection>
   >(() => stored?.borderSections ?? {})
+  const [labels, setLabels] = useState<Point2[]>(() =>
+    Array.isArray(stored?.labels) ? stored.labels : [],
+  )
+  const [viewBox, setViewBox] = useState(
+    () => stored?.view_box ?? DEFAULT_VIEW_BOX,
+  )
+  const [pendingLabelPlacement, setPendingLabelPlacement] = useState(false)
   const [pathDraft, setPathDraft] = useState<PathDraft>(EMPTY_PATH_DRAFT)
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null)
   /** Shift-ortho snap preview while placing dots in Create mode. */
@@ -175,6 +218,27 @@ export function BoardEditor() {
 
   const transformRef = useRef<ViewTransform>(transform)
   transformRef.current = transform
+
+  // Fit the board to the viewport on first layout (contain + center).
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current
+    if (!viewport) return
+
+    const applyFit = () => {
+      const { width, height } = viewport.getBoundingClientRect()
+      if (width <= 0 || height <= 0) return false
+      setTransform(fitBoardToViewport(width, height))
+      return true
+    }
+
+    if (applyFit()) return
+
+    const observer = new ResizeObserver(() => {
+      if (applyFit()) observer.disconnect()
+    })
+    observer.observe(viewport)
+    return () => observer.disconnect()
+  }, [])
 
   const modeRef = useRef<EditorMode>(mode)
   modeRef.current = mode
@@ -199,6 +263,9 @@ export function BoardEditor() {
 
   const selectedPathIdRef = useRef(selectedPathId)
   selectedPathIdRef.current = selectedPathId
+
+  const pendingLabelPlacementRef = useRef(pendingLabelPlacement)
+  pendingLabelPlacementRef.current = pendingLabelPlacement
 
   const isPanningRef = useRef(false)
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
@@ -262,12 +329,14 @@ export function BoardEditor() {
   useEffect(() => {
     const payload: EditorExportPayload = {
       version: 1,
+      view_box: viewBox,
       dots,
       territoryDots,
       borderSections,
+      labels,
     }
     localStorage.setItem(EDITOR_STORAGE_KEY, JSON.stringify(payload))
-  }, [dots, territoryDots, borderSections])
+  }, [dots, territoryDots, borderSections, labels, viewBox])
 
   // Smooth wheel zoom centered on cursor
   useEffect(() => {
@@ -288,7 +357,7 @@ export function BoardEditor() {
       const rawFactor = Math.exp(delta)
       const clampedFactor = Math.min(Math.max(rawFactor, 0.75), 1.35)
 
-      const newZoom = Math.min(Math.max(oldZoom * clampedFactor, 0.4), 12.0)
+      const newZoom = Math.min(Math.max(oldZoom * clampedFactor, MIN_ZOOM), MAX_ZOOM)
       const actualFactor = newZoom / oldZoom
 
       const newPanX = cursorX - (cursorX - current.pan.x) * actualFactor
@@ -448,6 +517,12 @@ export function BoardEditor() {
         }
       }
 
+      if (e.key === 'Escape' && pendingLabelPlacementRef.current) {
+        e.preventDefault()
+        setPendingLabelPlacement(false)
+        return
+      }
+
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
 
       if (selectedPathIdRef.current && modeRef.current !== 'path') {
@@ -520,7 +595,7 @@ export function BoardEditor() {
               coords[0],
               coords[1],
               dotsRef.current,
-              DOT_HIT_RADIUS,
+              DOT_HIT_RADIUS / transformRef.current.zoom,
             )
             if (hit && hit.id !== anchorId) {
               let axis = orthoAxisRef.current
@@ -685,6 +760,20 @@ export function BoardEditor() {
     const [x, y] = coords
     const currentMode = modeRef.current
 
+    if (
+      pendingLabelPlacementRef.current &&
+      (currentMode === 'create' || currentMode === 'select')
+    ) {
+      const territoryId = selectedTerritoryIdRef.current
+      setLabels((prev) => {
+        const next = prev.slice()
+        next[territoryId] = [x, y]
+        return next
+      })
+      setPendingLabelPlacement(false)
+      return
+    }
+
     if (currentMode === 'create') {
       let placeX = x
       let placeY = y
@@ -704,7 +793,12 @@ export function BoardEditor() {
 
     if (currentMode === 'path') {
       const draft = pathDraftRef.current
-      const hit = findNearestDot(x, y, dotsRef.current, DOT_HIT_RADIUS)
+      const hit = findNearestDot(
+        x,
+        y,
+        dotsRef.current,
+        DOT_HIT_RADIUS / transformRef.current.zoom,
+      )
 
       if (!draft.startDotId) {
         if (!hit) return
@@ -764,7 +858,12 @@ export function BoardEditor() {
     }
 
     // Select mode
-    const hit = findNearestDot(x, y, dotsRef.current, DOT_HIT_RADIUS)
+    const hit = findNearestDot(
+      x,
+      y,
+      dotsRef.current,
+      DOT_HIT_RADIUS / transformRef.current.zoom,
+    )
     setSelectedDotId(hit?.id ?? null)
     setSelectedPathId(null)
   }
@@ -814,9 +913,11 @@ export function BoardEditor() {
   const handleExport = useCallback(() => {
     const payload: EditorExportPayload = {
       version: 1,
+      view_box: viewBox,
       dots,
       territoryDots,
       borderSections,
+      labels,
     }
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json',
@@ -824,23 +925,37 @@ export function BoardEditor() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'aa_1942_border_sections.json'
+    a.download = 'unbaked_aa_1942.json'
     a.click()
     URL.revokeObjectURL(url)
-  }, [dots, territoryDots, borderSections])
+  }, [dots, territoryDots, borderSections, labels, viewBox])
 
   const handleImportFile = useCallback(async (file: File) => {
     const text = await file.text()
-    const data = JSON.parse(text) as EditorExportPayload
-    if (!data || data.version !== 1 || !Array.isArray(data.dots)) {
-      throw new Error('Invalid editor export file')
+    const data = JSON.parse(text) as Partial<EditorExportPayload> & {
+      version?: number
+      svg?: string
     }
-    setDots(data.dots)
+    const hasLabels = Array.isArray(data.labels)
+    const hasDots = Array.isArray(data.dots)
+    const legacyLabelsOnly = hasLabels && !hasDots && data.version === undefined
+    if (!data || (data.version !== 1 && !legacyLabelsOnly)) {
+      throw new Error('Invalid geometry file (expected version 1)')
+    }
+    // Legacy slim geometry (labels only) or full editor export / border-sections.
+    setDots(hasDots ? data.dots! : [])
     setTerritoryDots(data.territoryDots ?? {})
     setBorderSections(data.borderSections ?? {})
+    setLabels(hasLabels ? data.labels! : [])
+    setViewBox(
+      typeof data.view_box === 'string' && data.view_box.length > 0
+        ? data.view_box
+        : DEFAULT_VIEW_BOX,
+    )
     setPathDraft(EMPTY_PATH_DRAFT)
     setSelectedDotId(null)
     setSelectedPathId(null)
+    setPendingLabelPlacement(false)
   }, [])
 
   const handleStepZoom = useCallback((factor: number) => {
@@ -854,7 +969,7 @@ export function BoardEditor() {
     const current = transformRef.current
     const oldZoom = current.zoom
 
-    const newZoom = Math.min(Math.max(oldZoom * factor, 0.4), 12.0)
+    const newZoom = Math.min(Math.max(oldZoom * factor, MIN_ZOOM), MAX_ZOOM)
     const actualFactor = newZoom / oldZoom
 
     const newPanX = cursorX - (cursorX - current.pan.x) * actualFactor
@@ -867,15 +982,19 @@ export function BoardEditor() {
   }, [])
 
   const handleResetView = useCallback(() => {
-    setTransform({ zoom: 1.0, pan: { x: 0, y: 0 } })
+    const viewport = viewportRef.current
+    if (!viewport) return
+    const { width, height } = viewport.getBoundingClientRect()
+    setTransform(fitBoardToViewport(width, height))
   }, [])
 
   const selectedDot = selectedDotId
     ? (dots.find((d) => d.id === selectedDotId) ?? null)
     : null
 
-  const toolbarHint =
-    mode === 'path'
+  const toolbarHint = pendingLabelPlacement
+    ? 'Click the map to set the label location · Esc to cancel'
+    : mode === 'path'
       ? !pathDraft.startDotId
         ? 'Path mode: click start intersection'
         : !pathDraft.endDotId
@@ -885,12 +1004,22 @@ export function BoardEditor() {
         ? 'Create: Shift+click H/V snap · Shift+right-click dot for square corner'
         : 'Select a dot, then Assign to add it to the territory'
 
+  const selectedLabel =
+    selectedTerritoryId < labels.length ? labels[selectedTerritoryId] ?? null : null
+
+  const invZoom = 1 / transform.zoom
+
   return (
-    <div className="board-editor">
+    <div className="board-editor-shell">
+      <header className="board-editor-shell-header">
+        <h1>Board editor</h1>
+        <a href="/">Back to lobby</a>
+      </header>
+      <div className="board-editor">
       <div className="board-editor-main">
         <div className="board-editor-toolbar">
           <div className="toolbar-left">
-            <h2>Vector Board Editor — Step 4</h2>
+            <h2>Vector Board Editor</h2>
             <div className="mode-controls" role="group" aria-label="Editor mode">
               <button
                 type="button"
@@ -900,6 +1029,7 @@ export function BoardEditor() {
                 onClick={() => {
                   setMode('create')
                   setPathDraft(EMPTY_PATH_DRAFT)
+                  setPendingLabelPlacement(false)
                 }}
               >
                 Create
@@ -913,6 +1043,7 @@ export function BoardEditor() {
                   setMode('select')
                   setPathDraft(EMPTY_PATH_DRAFT)
                   setOrthoPreview(null)
+                  setPendingLabelPlacement(false)
                 }}
               >
                 Select
@@ -925,6 +1056,7 @@ export function BoardEditor() {
                 onClick={() => {
                   setMode('path')
                   setOrthoPreview(null)
+                  setPendingLabelPlacement(false)
                 }}
               >
                 Path
@@ -1019,6 +1151,12 @@ export function BoardEditor() {
                   }
                   d={section.pathD}
                   fill="none"
+                  style={{
+                    strokeWidth:
+                      (section.id === selectedPathId
+                        ? BORDER_STROKE_WIDTH_SELECTED
+                        : BORDER_STROKE_WIDTH) * invZoom,
+                  }}
                 />
               ))}
 
@@ -1027,6 +1165,10 @@ export function BoardEditor() {
                   className="editor-border-path editor-border-path--draft"
                   d={draftPathD}
                   fill="none"
+                  style={{
+                    strokeWidth: BORDER_STROKE_WIDTH_DRAFT * invZoom,
+                    strokeDasharray: `${4 * invZoom} ${3 * invZoom}`,
+                  }}
                 />
               ) : null}
 
@@ -1036,7 +1178,8 @@ export function BoardEditor() {
                   className="editor-waypoint"
                   cx={wx}
                   cy={wy}
-                  r={2.5}
+                  r={DOT_RADIUS_WAYPOINT * invZoom}
+                  style={{ strokeWidth: invZoom }}
                 />
               ))}
 
@@ -1048,12 +1191,17 @@ export function BoardEditor() {
                     y1={selectedDot.y}
                     x2={orthoPreview[0]}
                     y2={orthoPreview[1]}
+                    style={{
+                      strokeWidth: BORDER_STROKE_WIDTH * invZoom,
+                      strokeDasharray: `${3 * invZoom} ${2 * invZoom}`,
+                    }}
                   />
                   <circle
                     className="editor-ortho-ghost"
                     cx={orthoPreview[0]}
                     cy={orthoPreview[1]}
-                    r={3.5}
+                    r={DOT_RADIUS_ORTHO_GHOST * invZoom}
+                    style={{ strokeWidth: BORDER_STROKE_WIDTH * invZoom }}
                   />
                 </g>
               ) : null}
@@ -1067,26 +1215,67 @@ export function BoardEditor() {
                   ? activeTerritoryDotIds.indexOf(dot.id)
                   : -1
                 let className = 'editor-dot'
-                if (isStart || isEnd) className += ' editor-dot--endpoint'
-                else if (selected) className += ' editor-dot--selected'
-                else if (inTerritory) className += ' editor-dot--territory'
+                let radius = DOT_RADIUS_DEFAULT
+                if (isStart || isEnd) {
+                  className += ' editor-dot--endpoint'
+                  radius = DOT_RADIUS_EMPHASIS
+                } else if (selected) {
+                  className += ' editor-dot--selected'
+                  radius = DOT_RADIUS_EMPHASIS
+                } else if (inTerritory) {
+                  className += ' editor-dot--territory'
+                  radius = DOT_RADIUS_TERRITORY
+                }
                 return (
                   <g key={dot.id}>
                     <circle
                       className={className}
                       cx={dot.x}
                       cy={dot.y}
-                      r={isStart || isEnd || selected ? 4.5 : inTerritory ? 4 : 3.5}
+                      r={radius * invZoom}
+                      style={{ strokeWidth: invZoom }}
                     />
                     {orderIndex >= 0 && mode !== 'path' ? (
                       <text
                         className="editor-dot-label"
-                        x={dot.x + 6}
-                        y={dot.y - 6}
+                        x={dot.x + DOT_LABEL_OFFSET * invZoom}
+                        y={dot.y - DOT_LABEL_OFFSET * invZoom}
+                        style={{
+                          fontSize: DOT_LABEL_FONT_SIZE * invZoom,
+                          strokeWidth: invZoom,
+                        }}
                       >
                         {orderIndex + 1}
                       </text>
                     ) : null}
+                  </g>
+                )
+              })}
+
+              {labels.map((pos, territoryId) => {
+                if (!pos || pos.length < 2) return null
+                const [lx, ly] = pos
+                const selected = territoryId === selectedTerritoryId
+                const arm = 5 * invZoom
+                return (
+                  <g
+                    key={`label-${territoryId}`}
+                    className={
+                      selected
+                        ? 'editor-label-marker editor-label-marker--selected'
+                        : 'editor-label-marker'
+                    }
+                    style={{
+                      strokeWidth: (selected ? 1.75 : 1.35) * invZoom,
+                    }}
+                  >
+                    <line x1={lx - arm} y1={ly} x2={lx + arm} y2={ly} />
+                    <line x1={lx} y1={ly - arm} x2={lx} y2={ly + arm} />
+                    <circle
+                      cx={lx}
+                      cy={ly}
+                      r={(selected ? 3.5 : 2.5) * invZoom}
+                    />
                   </g>
                 )
               })}
@@ -1151,7 +1340,10 @@ export function BoardEditor() {
           <>
             <TerritoryPanel
               selectedTerritoryId={selectedTerritoryId}
-              onSelectTerritory={setSelectedTerritoryId}
+              onSelectTerritory={(id) => {
+                setSelectedTerritoryId(id)
+                setPendingLabelPlacement(false)
+              }}
               territoryDotIds={activeTerritoryDotIds}
               dotsById={dotsById}
               selectedDotId={selectedDotId}
@@ -1164,9 +1356,46 @@ export function BoardEditor() {
               onMoveDot={handleMoveDot}
               canAssignSelected={canAssignSelected}
               closedRingTerritoryIds={closedRings}
+              labelPosition={selectedLabel}
+              pendingLabelPlacement={pendingLabelPlacement}
+              onArmLabelPlacement={() =>
+                setPendingLabelPlacement((prev) => !prev)
+              }
             />
 
             <div className="sidebar-divider" />
+
+            <div className="io-row">
+              <button
+                type="button"
+                className="tool-btn reset-btn"
+                onClick={handleExport}
+              >
+                Export JSON
+              </button>
+              <label className="tool-btn reset-btn import-label">
+                Import JSON
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (file) {
+                      void handleImportFile(file).catch((err) => {
+                        console.error(err)
+                        window.alert(
+                          err instanceof Error
+                            ? err.message
+                            : 'Failed to import JSON',
+                        )
+                      })
+                    }
+                  }}
+                />
+              </label>
+            </div>
 
             <h3>All dots ({dots.length})</h3>
             <p className="muted">
@@ -1207,6 +1436,7 @@ export function BoardEditor() {
           </>
         )}
       </aside>
+    </div>
     </div>
   )
 }

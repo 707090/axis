@@ -1,31 +1,25 @@
-use crate::domain::board_layer::{BoardLayer, BoardPlacements};
-use crate::domain::catalog::PowerDef;
-use crate::domain::combat::{ActiveBattle, BattleSide, with_active_submersible};
-use crate::domain::stack::{LayeredUnitStacks, UnitStackSlice, UnitStacks};
+use crate::domain::combat::{BattleSide, with_active_submersible};
+use crate::domain::stack::{BoardLayer, LayeredUnitStacks, UnitStackSlice, UnitStacks};
+use crate::domain::state::GameState;
 
 use super::CombatError;
 
 /// Move selected stacks from Default into the Submerged board layer.
-pub fn apply<'a>(
-    board: &mut BoardPlacements<'a>,
-    battle: &ActiveBattle<'a>,
-    current_power: PowerDef<'a>,
-    selection: &LayeredUnitStacks<'a>,
-    side: BattleSide,
-) -> Result<(), CombatError> {
+pub fn apply<'a>(state: &mut GameState<'a>, selection: &LayeredUnitStacks<'a>, side: BattleSide) -> Result<(), CombatError> {
     if selection.iter().any(|(layer, stacks)| *layer != BoardLayer::Default && !stacks.is_empty()) {
         return Err(CombatError::InvalidSubmerge);
     }
     let Some(default_layer_selection) = selection.get(&BoardLayer::Default) else {
         return Ok(());
     };
-    let territory = battle.territory;
-    let battle_stacks = board.stacks_in_layer(BoardLayer::Default, territory.id);
+    let territory = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?.territory;
+    let current_power = state.current_power();
+    let battle_stacks = state.board.stacks_in_layer(BoardLayer::Default, territory.id);
     let mut submersibles: UnitStacks<'_> =
         battle_stacks.filter_units(side.relative_to(current_power) & with_active_submersible(battle_stacks, current_power)).collect_stacks();
     for stack in default_layer_selection.iter() {
         submersibles.take_unit(stack).map_err(|_| CombatError::InvalidSubmerge)?;
-        board.transfer_board_layer(territory, BoardLayer::Default, BoardLayer::Submerged, stack.clone()).map_err(|_| CombatError::InvalidSubmerge)?;
+        state.board.transfer_board_layer(territory, BoardLayer::Default, BoardLayer::Submerged, stack.clone()).map_err(|_| CombatError::InvalidSubmerge)?;
     }
     Ok(())
 }
@@ -35,11 +29,11 @@ mod tests {
     use super::{CombatError, apply};
     use crate::action::TurnPhase;
     use crate::domain::api::convert::wire_stack_new;
+    use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
-    use crate::domain::board_layer::BoardLayer;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::combat::BattleSide;
-    use crate::domain::loaded::LoadedRuleset;
+    use crate::domain::stack::BoardLayer;
     use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
     use crate::domain::state::GameState;
     use crate::random::TestCombatRng;
@@ -72,21 +66,16 @@ mod tests {
         )
         .expect("sea battle with subs");
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
-        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
-        state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
+        state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
 
         let blue = PowerDef::expect_from_wire(catalogs, &PowerId::new(BLUE));
         let sub = UnitDef::expect_from_wire(catalogs, &UnitId::new(SUB));
         let selection = LayeredUnitStacks::from_layer(BoardLayer::Submerged, UnitStacks::single(UnitStack::new(blue, sub, 1)));
-        let battle = state.active_battle.as_ref().expect("active battle");
-        let current_power = state.current_power;
 
-        assert_eq!(
-            apply(&mut state.board, battle, current_power, &selection, BattleSide::Defender),
-            Err(CombatError::InvalidSubmerge)
-        );
+        assert_eq!(apply(&mut state, &selection, BattleSide::Defender), Err(CombatError::InvalidSubmerge));
     }
 
     #[test]
@@ -115,21 +104,21 @@ mod tests {
         )
         .expect("sea battle with subs");
         let catalogs = &loaded.catalogs;
-        let ruleset = &loaded.ruleset;
+        let ruleset = loaded.ruleset();
 
-        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
-        state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
+        state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::CombatAttackerSubmerge);
 
-        state.play_wire(catalogs, ruleset, &select_attacker_submerge_stack(RED, SUB, 2), &mut rng).unwrap();
+        state.play_wire(catalogs, &ruleset, &select_attacker_submerge_stack(RED, SUB, 2), &mut rng).unwrap();
         assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power.id != PowerId::new(RED)));
         assert_eq!(
             state.board.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(SEA)).iter().map(|s| s.count).sum::<u16>(),
             2
         );
 
-        state.play_wire(catalogs, ruleset, &select_defender_submerge_stack(BLUE, SUB, 1), &mut rng).unwrap();
+        state.play_wire(catalogs, &ruleset, &select_defender_submerge_stack(BLUE, SUB, 1), &mut rng).unwrap();
 
         // Sole pending battle ended → flatten_overlays_to_default merges Submerged into Default.
         assert!(state.active_battle.is_none());

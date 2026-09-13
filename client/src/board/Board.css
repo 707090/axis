@@ -11,7 +11,7 @@
   touch-action: none;
   user-select: none;
   cursor: grab;
-  background: #c5d4e0;
+  background: #66acdb;
 }
 
 .board-map-wrap--panning {
@@ -92,6 +92,32 @@
 .stack-layer-submerged {
   background: #3b82f6;
   color: #ffffff;
+}
+
+.territory-trait-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.territory-trait-tag {
+  display: inline-block;
+  padding: 0 0.3rem;
+  border-radius: 2px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.25;
+  vertical-align: middle;
+  color: #1a1a1a;
+  border: 1px solid #2a3324;
+}
+
+.territory-trait-VictoryCity {
+  background: #ffd24a;
+}
+
+.territory-trait-Capital {
+  background: #fff3c4;
 }
 
 .board-legend {

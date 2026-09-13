@@ -1,5 +1,5 @@
 ---
-description: Prompt to save research summaries after investigation reports
+description: Prompt to capture research summaries after investigation reports
 alwaysApply: true
 ---
 
@@ -7,14 +7,14 @@ alwaysApply: true
 
 When the user asks a research or investigation question and you produce a substantive findings report:
 
-1. Before ending the turn, ask whether to save a distilled summary under `docs/summary/`.
-2. If yes, write one kebab-case markdown file (e.g. `transport-cargo-across-editions.md`).
+1. Before ending the turn, ask whether to capture a distilled summary as a Trello card on the Axis board (https://trello.com/b/sUbHXXbv/axis), typically on **Shared** or **Low Priority**.
+2. If yes, create the card (full or short backlog format per `.cursor/rules/backlog-maintenance.mdc`) and apply the **Launch links** procedure from that rule.
 3. If no, do nothing.
+
+Do **not** write research notes under `docs/` (retired).
 
 ## Content shape
 
 - **Opening context (required):** A short paragraph (a few sentences) stating what was asked and why it mattered—enough to orient a future reader.
 - **Body:** Distilled findings, comparison tables, edition notes, engine implications.
 - **Not:** Turn-by-turn dialogue, tool-call narration, or exhaustive quote dumps.
-
-See `docs/summary/README.md` for folder purpose.

@@ -16,10 +16,14 @@
 body {
   margin: 0;
   min-width: 320px;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
 }
 
 #root {
   height: 100vh;
+  /* Mobile browser chrome: dvh tracks the visible viewport. */
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -37,7 +41,7 @@ code {
   font-size: 0.9em;
 }
 
-/* Shared panel chrome used by both the admin console and the single-seat view. */
+/* Shared panel chrome used by the home console and the single-seat view. */
 .panel {
   background: #f7f8f4;
   border: 1px solid #c5ccb8;
@@ -104,4 +108,63 @@ code {
 button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* Shared game list / seat-link chrome (lobby). */
+.game-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.game-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.game-list li.selected .linkish {
+  font-weight: 700;
+}
+
+.linkish {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #2b4c7e;
+  cursor: pointer;
+  text-align: left;
+  word-break: break-all;
+  font: inherit;
+}
+
+.danger {
+  background: #f5e6e4;
+  border: 1px solid #c45c4a;
+  color: #7a2e22;
+  padding: 0.2rem 0.45rem;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.seat-link-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.seat-link-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.88rem;
 }

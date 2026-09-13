@@ -1,4 +1,4 @@
-import { Filter, type Filter as PixiFilter, type Graphics } from 'pixi.js'
+import { Filter, type Filter as PixiFilter } from 'pixi.js'
 
 const VERTEX = `
 in vec2 aPosition;
@@ -65,7 +65,8 @@ function uniformsOf(filter: PixiFilter): GlowUniforms {
 
 /**
  * WebGL filter that brightens pixels of one territory near the pointer.
- * Bind it to the hovered Graphics so the halo cannot cross borders.
+ * Bound to the hover overlay Graphics, which only ever draws the hovered
+ * territory, so the halo cannot cross borders.
  */
 export function createTerritoryGlowFilter(): PixiFilter {
   return Filter.from({
@@ -100,22 +101,6 @@ export function clearGlowPointer(filter: PixiFilter): void {
 
 export function setGlowRadius(filter: PixiFilter, radius: number): void {
   uniformsOf(filter).uRadius = radius
-}
-
-/**
- * Attach the glow to a single Graphics (the hovered territory).
- * Neighboring territories are not in that object's filter texture, so the
- * halo cannot bleed across borders.
- */
-export function bindGlowFilter(
-  filter: PixiFilter,
-  previous: Graphics | null,
-  next: Graphics | null,
-): Graphics | null {
-  if (previous === next) return next
-  if (previous) previous.filters = null
-  if (next) next.filters = [filter]
-  return next
 }
 
 /** Keep the halo a similar fraction of the board as the canvas resizes. */

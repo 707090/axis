@@ -42,18 +42,57 @@ export type PathDraft = {
   editingPathId: string | null
 }
 
+/** Authored (unbaked) map geometry — board editor export / bake input. */
 export type EditorExportPayload = {
   version: 1
+  view_box: string
   dots: IntersectionDot[]
   territoryDots: TerritoryDots
   borderSections: Record<string, BorderSection>
+  /** Source-space label positions, indexed by territory id. */
+  labels: Point2[]
+}
+
+/** Playtime geometry served at ruleset `geometry_url` after bake. */
+export type BakedGeometry = {
+  version: 1
+  width: number
+  height: number
+  normalize: {
+    offsetX: number
+    offsetY: number
+    scale: number
+  }
+  /** Label positions already in baked board space. */
+  labels: Point2[]
+  paths: Array<{ id: number; d: string }>
 }
 
 export const BOARD_WIDTH = 1024
 export const BOARD_HEIGHT = 667
+export const DEFAULT_VIEW_BOX = `0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`
 
-/** Hit radius in board-space units for selecting dots. */
-export const DOT_HIT_RADIUS = 6
+/**
+ * Marker radii in screen pixels. Divided by view zoom when drawing so they
+ * stay that size on screen as you zoom in.
+ */
+export const DOT_RADIUS_DEFAULT = 4
+export const DOT_RADIUS_TERRITORY = 4.5
+export const DOT_RADIUS_EMPHASIS = 5
+export const DOT_RADIUS_WAYPOINT = 3
+export const DOT_RADIUS_ORTHO_GHOST = 4
+
+/** Border path stroke in screen pixels — half the matching dot radius. */
+export const BORDER_STROKE_WIDTH = DOT_RADIUS_DEFAULT / 2
+export const BORDER_STROKE_WIDTH_DRAFT = DOT_RADIUS_TERRITORY / 2
+export const BORDER_STROKE_WIDTH_SELECTED = DOT_RADIUS_EMPHASIS / 2
+
+/** Order-index label next to a territory's dots, in screen pixels. */
+export const DOT_LABEL_FONT_SIZE = 18
+export const DOT_LABEL_OFFSET = 7
+
+/** Hit radius in screen pixels for selecting dots (scaled by 1/zoom in board space). */
+export const DOT_HIT_RADIUS = 8
 
 export const EMPTY_PATH_DRAFT: PathDraft = {
   startDotId: null,

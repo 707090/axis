@@ -5,64 +5,88 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import {
-  Application,
-  Assets,
-  Container,
-  Sprite,
-  type Filter,
-  type Graphics,
-} from 'pixi.js'
-import type { BoardLayer, GameState, TerritoryId, UnitMove, UnitStacks } from '../api/types'
+import { Application, Container, type Filter } from 'pixi.js'
+import type { BoardLayer, GameState, TerritoryId, TerritoryTrait, UnitMove, UnitStacks } from '../api/types'
 import type { SelectedStack, StackDraftKey } from '../movement/moveQueue'
 import { BOARD_LAYERS, stackDraftKey, stacksAt } from '../movement/moveQueue'
 import {
   controlFill,
   describeTerritory,
   formatStack,
+  NEUTRAL_SEA,
   powerName,
   ruleset,
   stackCount,
+  structureName,
+  territoryPaths,
 } from './catalog'
 import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
   buildTerritoryLayer,
   syncTerritoryFills,
-  type TerritoryGraphic,
-  type TerritoryPath,
+  type TerritoryLayer,
 } from './pixiTerritories'
 import {
   buildTokenLayer,
   setTokenTextResolution,
   syncTokenLayer,
   type HoveredStack,
+  type TokenLayer,
 } from './pixiTokens'
+import {
+  buildStructureLayer,
+  setStructureTextResolution,
+  syncStructureLayer,
+  type StructureLayer,
+} from './pixiStructures'
 import {
   buildMovePathLayer,
   setMovePathTextResolution,
   syncMovePathLayer,
+  type MovePathLayer,
 } from './pixiMovePaths'
 import {
   buildTerritoryLabelLayer,
   setTerritoryLabelView,
+  type TerritoryLabelLayer,
 } from './pixiTerritoryLabels'
 import {
-  bindGlowFilter,
+  cancelLongPress,
+  clearLongPressFired,
+  longPressJustFired,
+  trackLongPressMove,
+} from './touchGestures'
+import {
   clearGlowPointer,
   createTerritoryGlowFilter,
   glowRadiusForView,
   setGlowPointer,
   setGlowRadius,
 } from './territoryGlowFilter'
-import boardMap from '../assets/aa_1942_board.jpg'
-import bakedTerritoryPaths from '../data/aa_1942_territory_paths.json'
 import './Board.css'
 
-const territoryPaths = bakedTerritoryPaths.paths as TerritoryPath[]
-
-const MAX_ZOOM = 12
+/**
+ * Max zoom as a multiple of the cover-fit floor. Absolute zoom is pixels per
+ * board unit, so a fixed cap would collapse after path normalization.
+ */
+const MAX_ZOOM_FACTOR = 12
 const PAN_DRAG_THRESHOLD_PX = 4
+const TOUCH_PAN_THRESHOLD_PX = 8
+
+/**
+ * Tear down a board Application without clearing Pixi's process-wide pools.
+ * `app.destroy(true)` sets `releaseGlobalResources`, which empties the shared
+ * TexturePool while React StrictMode may already have another Application's
+ * canvas-text textures checked out — later hover renders then crash in
+ * `TexturePool.returnTexture` (`_texturePool[key]` undefined).
+ */
+function destroyBoardApp(app: Application): void {
+  app.destroy(
+    { removeView: true, releaseGlobalResources: false },
+    { children: true },
+  )
+}
 
 type ViewTransform = {
   zoom: number
@@ -73,6 +97,10 @@ type ViewTransform = {
 function fitZoom(viewportW: number, viewportH: number): number {
   if (viewportW <= 0 || viewportH <= 0) return 1
   return Math.max(viewportW / BOARD_WIDTH, viewportH / BOARD_HEIGHT)
+}
+
+function maxZoom(minZoom: number): number {
+  return minZoom * MAX_ZOOM_FACTOR
 }
 
 function clampPan(
@@ -115,7 +143,15 @@ function centeredTransform(
 ): ViewTransform {
   return {
     zoom,
-    pan: clampPan({ x: 0, y: 0 }, zoom, viewportW, viewportH),
+    pan: clampPan(
+      {
+        x: (viewportW - BOARD_WIDTH * zoom) / 2,
+        y: (viewportH - BOARD_HEIGHT * zoom) / 2,
+      },
+      zoom,
+      viewportW,
+      viewportH,
+    ),
   }
 }
 
@@ -169,12 +205,21 @@ function layerLabel(layer: string): string {
   }
 }
 
+const TRAIT_LABEL: Partial<Record<TerritoryTrait, string>> = {
+  VictoryCity: 'Victory city',
+  Capital: 'Capital',
+}
+
 export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetailProps) {
   const selected = selectedId === null ? null : describeTerritory(selectedId)
   const selectedStacks =
     selectedId === null ? [] : stacksFor(state, selectedId)
   const selectedOwner =
     selectedId === null || !state ? null : (state.control[selectedId] ?? null)
+  const selectedStructure =
+    selectedId === null || !state
+      ? null
+      : (state.structures[String(selectedId)] ?? null)
 
   return (
     <section className="panel board-detail-panel">
@@ -204,6 +249,32 @@ export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetail
           <div>
             <dt>Control</dt>
             <dd>{powerName(selectedOwner)}</dd>
+          </div>
+          <div>
+            <dt>Traits</dt>
+            <dd>
+              {selected.traits.length === 0 ? (
+                '—'
+              ) : (
+                <span className="territory-trait-list">
+                  {selected.traits.map((trait) => (
+                    <span key={trait} className={`territory-trait-tag territory-trait-${trait}`}>
+                      {TRAIT_LABEL[trait] ?? trait}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Structure</dt>
+            <dd>
+              {selectedStructure
+                ? selectedStructure.damage > 0
+                  ? `${structureName(selectedStructure.structure)} (${selectedStructure.damage} damage)`
+                  : structureName(selectedStructure.structure)
+                : '—'}
+            </dd>
           </div>
           <div>
             <dt>Stacks</dt>
@@ -267,12 +338,12 @@ export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetail
 type BoardRuntime = {
   app: Application
   world: Container | null
-  graphics: TerritoryGraphic[]
-  labelLayer: Container | null
-  tokenLayer: Container | null
-  movePathLayer: Container | null
+  territoryLayer: TerritoryLayer | null
+  labelLayer: TerritoryLabelLayer | null
+  structureLayer: StructureLayer | null
+  tokenLayer: TokenLayer | null
+  movePathLayer: MovePathLayer | null
   glowFilter: Filter | null
-  glowTarget: Graphics | null
   hoveredId: TerritoryId | null
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
@@ -284,7 +355,6 @@ type BoardRuntime = {
   paintFills: () => void
   /** Full sync: fills + stack tokens + move trails. */
   paint: () => void
-  applyGlow: () => void
   applyView: (transform: ViewTransform) => void
 }
 
@@ -336,6 +406,25 @@ export function Board({
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const panStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
   const panMovedRef = useRef(false)
+  const suppressTapRef = useRef(false)
+  const touchPointsRef = useRef(new Map<number, { x: number; y: number }>())
+  const touchPanRef = useRef<{
+    startX: number
+    startY: number
+    startPan: { x: number; y: number }
+    moved: boolean
+  } | null>(null)
+  const pinchRef = useRef<{
+    startDistance: number
+    startZoom: number
+    startPan: { x: number; y: number }
+    startMid: { x: number; y: number }
+  } | null>(null)
+
+  /** A pan or pinch swallows the tap Pixi emits on release. */
+  function tapSuppressed(): boolean {
+    return suppressTapRef.current || longPressJustFired()
+  }
 
   function commitTransform(next: ViewTransform) {
     transformRef.current = next
@@ -368,7 +457,7 @@ export function Board({
       ) {
         next = centeredTransform(nextMin, vw, vh)
       } else {
-        const zoom = Math.min(MAX_ZOOM, Math.max(nextMin, prev.zoom))
+        const zoom = Math.min(maxZoom(nextMin), Math.max(nextMin, prev.zoom))
         next = {
           zoom,
           pan: clampPan(prev.pan, zoom, vw, vh),
@@ -420,7 +509,7 @@ export function Board({
       const clampedFactor = Math.min(Math.max(rawFactor, 0.75), 1.35)
       const newZoom = Math.min(
         Math.max(oldZoom * clampedFactor, minZoom),
-        MAX_ZOOM,
+        maxZoom(minZoom),
       )
       const actualFactor = newZoom / oldZoom
       if (actualFactor === 1) return
@@ -460,7 +549,136 @@ export function Board({
     }
   }, [])
 
+  /** Viewport-local midpoint of the two active touches. */
+  function touchMidpoint(
+    a: { x: number; y: number },
+    b: { x: number; y: number },
+  ): { x: number; y: number } {
+    const rect = viewportRef.current?.getBoundingClientRect()
+    return {
+      x: (a.x + b.x) / 2 - (rect?.left ?? 0),
+      y: (a.y + b.y) / 2 - (rect?.top ?? 0),
+    }
+  }
+
+  function handleTouchDown(event: ReactPointerEvent<HTMLDivElement>) {
+    const points = touchPointsRef.current
+    points.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    if (points.size === 1) {
+      clearLongPressFired()
+      suppressTapRef.current = false
+      touchPanRef.current = {
+        startX: event.clientX,
+        startY: event.clientY,
+        startPan: { ...transformRef.current.pan },
+        moved: false,
+      }
+      return
+    }
+    if (points.size === 2) {
+      // Second finger: pinch takes over, and neither a tap nor a long press applies.
+      cancelLongPress()
+      suppressTapRef.current = true
+      touchPanRef.current = null
+      const [a, b] = [...points.values()]
+      if (!a || !b) return
+      pinchRef.current = {
+        startDistance: Math.hypot(b.x - a.x, b.y - a.y),
+        startZoom: transformRef.current.zoom,
+        startPan: { ...transformRef.current.pan },
+        startMid: touchMidpoint(a, b),
+      }
+    }
+  }
+
+  function handleTouchMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const points = touchPointsRef.current
+    if (!points.has(event.pointerId)) return
+    points.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    trackLongPressMove(event.clientX, event.clientY)
+
+    const viewport = viewportRef.current
+    if (!viewport) return
+    const vw = viewport.clientWidth
+    const vh = viewport.clientHeight
+
+    const pinch = pinchRef.current
+    if (pinch && points.size >= 2) {
+      const [a, b] = [...points.values()]
+      if (!a || !b || pinch.startDistance <= 0) return
+      const minZoom = minZoomRef.current
+      const zoom = Math.min(
+        Math.max(
+          (pinch.startZoom * Math.hypot(b.x - a.x, b.y - a.y)) / pinch.startDistance,
+          minZoom,
+        ),
+        maxZoom(minZoom),
+      )
+      const factor = zoom / pinch.startZoom
+      const mid = touchMidpoint(a, b)
+      commitTransform({
+        zoom,
+        // Anchor the board point under the initial midpoint, then follow the
+        // midpoint so a two-finger drag pans while zooming.
+        pan: clampPan(
+          {
+            x: mid.x - (pinch.startMid.x - pinch.startPan.x) * factor,
+            y: mid.y - (pinch.startMid.y - pinch.startPan.y) * factor,
+          },
+          zoom,
+          vw,
+          vh,
+        ),
+      })
+      return
+    }
+
+    const pan = touchPanRef.current
+    if (!pan || points.size !== 1) return
+    const dx = event.clientX - pan.startX
+    const dy = event.clientY - pan.startY
+    if (!pan.moved) {
+      if (Math.hypot(dx, dy) < TOUCH_PAN_THRESHOLD_PX) return
+      pan.moved = true
+      suppressTapRef.current = true
+      suppressQueueRef.current = true
+      cancelLongPress()
+      setIsPanning(true)
+    }
+
+    const zoom = transformRef.current.zoom
+    commitTransform({
+      zoom,
+      pan: clampPan(
+        { x: pan.startPan.x + dx, y: pan.startPan.y + dy },
+        zoom,
+        vw,
+        vh,
+      ),
+    })
+  }
+
+  function handleTouchUp(event: ReactPointerEvent<HTMLDivElement>) {
+    const points = touchPointsRef.current
+    points.delete(event.pointerId)
+    cancelLongPress()
+    if (points.size < 2) pinchRef.current = null
+    if (points.size > 0) return
+
+    touchPanRef.current = null
+    setIsPanning(false)
+    // Pixi emits its tap/queue events on this same release; clear after that tick.
+    queueMicrotask(() => {
+      suppressTapRef.current = false
+      suppressQueueRef.current = false
+    })
+  }
+
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== 'mouse') {
+      handleTouchDown(event)
+      return
+    }
     // Right-drag pans (editor-style). Plain right-click still queues moves via Pixi.
     if (event.button !== 2) return
     isPanningRef.current = true
@@ -470,6 +688,10 @@ export function Board({
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== 'mouse') {
+      handleTouchMove(event)
+      return
+    }
     if (!isPanningRef.current || !dragStartRef.current) return
     if ((event.buttons & 2) === 0) {
       isPanningRef.current = false
@@ -524,6 +746,10 @@ export function Board({
   }
 
   function handlePointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== 'mouse') {
+      handleTouchUp(event)
+      return
+    }
     if (event.button !== 2) return
     endPanGesture(event)
   }
@@ -533,18 +759,27 @@ export function Board({
     if (!host) return
 
     let cancelled = false
+    let appDestroyed = false
     let resizeObserver: ResizeObserver | null = null
     let removeCanvasListeners: (() => void) | null = null
+
+    function destroyApp() {
+      if (appDestroyed) return
+      // init() may still be in flight — only destroy once the renderer exists.
+      if (!runtime.app.renderer) return
+      appDestroyed = true
+      destroyBoardApp(runtime.app)
+    }
 
     const runtime: BoardRuntime = {
       app: new Application(),
       world: null,
-      graphics: [],
+      territoryLayer: null,
       labelLayer: null,
+      structureLayer: null,
       tokenLayer: null,
       movePathLayer: null,
       glowFilter: null,
-      glowTarget: null,
       hoveredId: null,
       selectedId: selectedRef.current,
       selectedStack: selectedStackRef.current,
@@ -552,21 +787,15 @@ export function Board({
       draftMoves: draftMovesRef.current,
       state: stateRef.current,
       ready: false,
-      applyGlow() {
-        if (!this.glowFilter) return
-        const next =
-          this.hoveredId === null
-            ? null
-            : (this.graphics.find((entry) => entry.id === this.hoveredId)
-                ?.graphics ?? null)
-        this.glowTarget = bindGlowFilter(this.glowFilter, this.glowTarget, next)
-      },
       applyView(view) {
         if (!this.ready || !this.world) return
         this.world.position.set(view.pan.x, view.pan.y)
         this.world.scale.set(view.zoom)
         if (this.labelLayer) {
           setTerritoryLabelView(this.labelLayer, view.zoom)
+        }
+        if (this.structureLayer) {
+          setStructureTextResolution(this.structureLayer, view.zoom)
         }
         if (this.tokenLayer) {
           setTokenTextResolution(this.tokenLayer, view.zoom)
@@ -584,26 +813,32 @@ export function Board({
         this.app.render()
       },
       paintFills() {
-        if (!this.ready) return
+        if (!this.ready || !this.territoryLayer) return
         syncTerritoryFills(
-          this.graphics,
+          this.territoryLayer,
           this.state,
           this.selectedId,
           this.hoveredId,
         )
-        this.applyGlow()
         this.app.render()
       },
       paint() {
-        if (!this.ready || !this.tokenLayer || !this.movePathLayer) return
+        if (
+          !this.ready ||
+          !this.territoryLayer ||
+          !this.structureLayer ||
+          !this.tokenLayer ||
+          !this.movePathLayer
+        )
+          return
         syncTerritoryFills(
-          this.graphics,
+          this.territoryLayer,
           this.state,
           this.selectedId,
           this.hoveredId,
         )
-        this.applyGlow()
         // Chip destroy fires pointerout; keep hover across rebuild so wheel peel stays active.
+        syncStructureLayer(this.structureLayer, this.state)
         suppressHoverStackClearRef.current = true
         syncTokenLayer(
           this.tokenLayer,
@@ -612,6 +847,7 @@ export function Board({
           this.draftedByStack,
           {
             onSelectStack: (territoryId, layer, stackIndex) => {
+              if (tapSuppressed()) return
               onSelectTerritoryRef.current(territoryId)
               const stacks = stateRef.current
                 ? stacksAt(stateRef.current, territoryId, layer)
@@ -641,7 +877,11 @@ export function Board({
               const current = runtimeRef.current
               if (!current) return
               current.hoveredId = id
-              current.paintFills()
+              // Defer past Pixi's event dispatch — clear+render inside pointerover
+              // corrupts the active render group (null renderable / renderPipeId).
+              queueMicrotask(() => {
+                if (runtimeRef.current === current) current.paintFills()
+              })
             },
             onHoverStack: (stack) => {
               if (stack === null && suppressHoverStackClearRef.current) return
@@ -663,14 +903,15 @@ export function Board({
       await runtime.app.init({
         width,
         height,
-        backgroundAlpha: 0,
+        background: NEUTRAL_SEA,
+        backgroundAlpha: 1,
         antialias: true,
         resolution: Math.min(window.devicePixelRatio || 1, 2),
         autoDensity: true,
         preference: 'webgl',
       })
       if (cancelled) {
-        runtime.app.destroy(true)
+        destroyApp()
         return
       }
 
@@ -680,19 +921,13 @@ export function Board({
       const world = new Container()
       runtime.world = world
 
-      const boardTexture = await Assets.load(boardMap)
-      if (cancelled) {
-        runtime.app.destroy(true)
-        return
-      }
-      const background = new Sprite(boardTexture)
-      background.width = BOARD_WIDTH
-      background.height = BOARD_HEIGHT
-      background.eventMode = 'none'
-
-      const { layer, graphics } = buildTerritoryLayer(
-        territoryPaths,
+      const glowFilter = createTerritoryGlowFilter()
+      runtime.glowFilter = glowFilter
+      const territoryLayer = buildTerritoryLayer(
+        [...territoryPaths()],
+        glowFilter,
         (id) => {
+          if (tapSuppressed()) return
           onSelectTerritoryRef.current(id)
           onSelectStackRef.current(null)
         },
@@ -700,34 +935,48 @@ export function Board({
           const current = runtimeRef.current
           if (!current) return
           current.hoveredId = id
-          current.paintFills()
+          // Defer past Pixi's event dispatch — clear+render inside pointerover
+          // corrupts the active render group (null renderable / renderPipeId).
+          queueMicrotask(() => {
+            if (runtimeRef.current === current) current.paintFills()
+          })
         },
         (id) => {
           if (suppressQueueRef.current) return
           onQueueMoveToRef.current(id)
         },
       )
-      runtime.graphics = graphics
-      const glowFilter = createTerritoryGlowFilter()
-      runtime.glowFilter = glowFilter
+      runtime.territoryLayer = territoryLayer
       const labelLayer = buildTerritoryLabelLayer()
       runtime.labelLayer = labelLayer
+      const structureLayer = buildStructureLayer()
+      runtime.structureLayer = structureLayer
       const tokenLayer = buildTokenLayer()
       runtime.tokenLayer = tokenLayer
       const movePathLayer = buildMovePathLayer()
       runtime.movePathLayer = movePathLayer
 
-      // Background → territories → name/IPC → tokens → move trails.
-      world.addChild(background, layer, labelLayer, tokenLayer, movePathLayer)
+      // Territories → name/IPC → tokens → structures → move trails.
+      world.addChild(
+        territoryLayer.container,
+        labelLayer.container,
+        tokenLayer.container,
+        structureLayer.container,
+        movePathLayer.container,
+      )
       runtime.app.stage.addChild(world)
 
       if (cancelled) {
-        runtime.app.destroy(true)
+        destroyApp()
         return
       }
 
       host.appendChild(runtime.app.canvas)
       runtime.app.canvas.classList.add('board-pixi-canvas')
+      if (import.meta.env.DEV) {
+        ;(runtime.app.canvas as HTMLCanvasElement & { __axisRuntime?: BoardRuntime }).__axisRuntime =
+          runtime
+      }
 
       function onContextMenu(event: Event) {
         event.preventDefault()
@@ -788,9 +1037,7 @@ export function Board({
       resizeObserver?.disconnect()
       removeCanvasListeners?.()
       runtimeRef.current = null
-      if (runtime.ready) {
-        runtime.app.destroy(true)
-      }
+      destroyApp()
     }
   }, [])
 

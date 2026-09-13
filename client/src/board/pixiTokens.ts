@@ -1,4 +1,4 @@
-import { Container, Graphics, Text } from 'pixi.js'
+import { Container, Graphics, Rectangle, Text, type FederatedPointerEvent } from 'pixi.js'
 import type { BoardLayer, GameState, TerritoryId, UnitStackIds } from '../api/types'
 import {
   BOARD_LAYERS,
@@ -10,19 +10,30 @@ import {
 import {
   POWER_COLORS,
   contrastInk,
+  darkenHex,
   labelPosition,
   stackCount,
   stackPower,
   stackUnit,
   unitAbbrev,
 } from './catalog'
+import { BOARD_SPACE_SCALE } from './pixiTerritories'
+import { beginLongPress } from './touchGestures'
 
-const CHIP_H = 11
-const CHIP_PAD_X = 3
-const CHIP_GAP = 1
-const CHIP_RADIUS = 2
-const BADGE_W = 3.5
-const FONT_SIZE = 8
+const S = BOARD_SPACE_SCALE
+const CHIP_H = 11 * S
+const CHIP_PAD_X = 3 * S
+const CHIP_GAP = 1 * S
+const CHIP_RADIUS = 2 * S
+const BADGE_W = 3.5 * S
+const FONT_SIZE = 8 * S
+const CHIP_MIN_WIDTH = 22 * S
+const STROKE_SELECTED_W = 2 * S
+const STROKE_QUEUED_W = 1.75 * S
+const STROKE_DEFAULT_W = 1 * S
+const BADGE_JOIN = CHIP_RADIUS + 0.5 * S
+const STACK_ORIGIN_Y = CHIP_H / 2 + 2 * S
+const SELECTED_SCALE = 1.08
 const DEFAULT_STROKE = 0x2a3324
 const UNSELECTABLE_STROKE = 0x9aa194
 const SELECTED_STROKE = 0xfff1a8
@@ -50,31 +61,38 @@ function quantizeTextResolution(value: number): number {
 }
 
 /**
+ * Every chip body and badge on the board is drawn into one Graphics so the
+ * whole token pass is a single batched geometry. Labels stay individual Text
+ * sprites; interaction uses render-less hit Containers instead of per-chip
+ * display trees.
+ */
+export type TokenLayer = {
+  container: Container
+  shapes: Graphics
+  texts: Text[]
+  hits: Container
+}
+
+/**
  * Match token label raster density to the board camera zoom.
  * Pixi Text is canvas-baked (not SDF); raising resolution keeps glyphs crisp under world scale.
  */
 export function setTokenTextResolution(
-  layer: Container,
+  layer: TokenLayer,
   zoom: number,
   devicePixelRatio = window.devicePixelRatio || 1,
 ): void {
   const next = quantizeTextResolution(zoom * devicePixelRatio)
   if (next === tokenTextResolution) return
   tokenTextResolution = next
-  for (const group of layer.children) {
-    for (const chip of group.children) {
-      if (!(chip instanceof Container)) continue
-      for (const child of chip.children) {
-        if (child instanceof Text) child.resolution = next
-      }
-    }
-  }
+  for (const text of layer.texts) text.resolution = next
 }
 
 function stackLabel(stack: UnitStackIds, displayCount: number): string {
   const abbrev = unitAbbrev(stackUnit(stack))
   const damaged = stack.abilities?.sustain_damage === true
-  const base = displayCount > 1 ? `${abbrev}×${displayCount}` : abbrev
+  // Bare abbrev means 0 remaining (emptied-by-draft origin chip). Count ≥ 1 always shows ×N.
+  const base = displayCount > 0 ? `${abbrev}×${displayCount}` : abbrev
   return damaged ? `${base}*` : base
 }
 
@@ -84,69 +102,88 @@ function chipStroke(selected: boolean, queued: boolean, selectable: boolean): nu
   return selectable ? DEFAULT_STROKE : UNSELECTABLE_STROKE
 }
 
-function buildChip(
+type ChipSpec = {
+  text: Text
+  fill: string
+  badgeColor: number | undefined
+  width: number
+  selected: boolean
+  queued: boolean
+  selectable: boolean
+}
+
+function measureChip(
   stack: UnitStackIds,
   boardLayer: BoardLayer,
   selected: boolean,
   queued: boolean,
   selectable: boolean,
   displayCount: number,
-): Container {
+): ChipSpec {
   const power = stackPower(stack)
-  const fill = POWER_COLORS[power] ?? '#888888'
-  const ink = contrastInk(fill)
-  const label = stackLabel(stack, displayCount)
+  const fill = darkenHex(POWER_COLORS[power] ?? '#888888')
   const badgeColor = LAYER_BADGE[boardLayer]
 
   const text = new Text({
-    text: label,
+    text: stackLabel(stack, displayCount),
     resolution: tokenTextResolution,
     style: {
       fontFamily: 'ui-sans-serif, system-ui, sans-serif',
       fontSize: FONT_SIZE,
       fontWeight: '700',
-      fill: ink,
+      fill: contrastInk(fill),
       align: 'center',
     },
   })
   text.anchor.set(0.5)
 
-  const textWidth = Math.max(22, text.width + CHIP_PAD_X * 2)
+  const textWidth = Math.max(CHIP_MIN_WIDTH, text.width + CHIP_PAD_X * 2)
   const badgePad = badgeColor === undefined ? 0 : BADGE_W
-  const width = textWidth + badgePad
-  const bg = new Graphics()
-  bg.roundRect(-width / 2, -CHIP_H / 2, width, CHIP_H, CHIP_RADIUS)
-  bg.fill({ color: fill, alpha: 0.92 })
-  bg.stroke({
-    width: selected ? 2 : queued ? 1.75 : 1,
-    color: chipStroke(selected, queued, selectable),
-    alpha: selectable ? 1 : 0.7,
+  return {
+    text,
+    fill,
+    badgeColor,
+    width: textWidth + badgePad,
+    selected,
+    queued,
+    selectable,
+  }
+}
+
+/** Draw a chip centered at (cx, cy) into the shared Graphics; returns its footprint. */
+function drawChip(g: Graphics, spec: ChipSpec, cx: number, cy: number): Rectangle {
+  const scale = spec.selected ? SELECTED_SCALE : 1
+  const w = spec.width * scale
+  const h = CHIP_H * scale
+  const r = CHIP_RADIUS * scale
+  const x = cx - w / 2
+  const y = cy - h / 2
+
+  g.roundRect(x, y, w, h, r)
+  g.fill({ color: spec.fill, alpha: 0.92 })
+  g.stroke({
+    width:
+      (spec.selected ? STROKE_SELECTED_W : spec.queued ? STROKE_QUEUED_W : STROKE_DEFAULT_W) *
+      scale,
+    color: chipStroke(spec.selected, spec.queued, spec.selectable),
+    alpha: spec.selectable ? 1 : 0.7,
   })
 
-  if (badgeColor !== undefined) {
-    text.x = badgePad / 2
-    const badge = new Graphics()
-    const x = -width / 2
-    const y = -CHIP_H / 2
-    badge.roundRect(x, y, BADGE_W + CHIP_RADIUS, CHIP_H, CHIP_RADIUS)
-    badge.fill({ color: badgeColor, alpha: 0.95 })
+  if (spec.badgeColor !== undefined) {
+    const badgeW = BADGE_W * scale
+    g.roundRect(x, y, badgeW + r, h, r)
+    g.fill({ color: spec.badgeColor, alpha: 0.95 })
     // Square off the badge's right edge so it reads as a left-side tab.
-    badge.rect(x + BADGE_W, y, CHIP_RADIUS + 0.5, CHIP_H)
-    badge.fill({ color: fill, alpha: 0.92 })
-    const chip = new Container()
-    chip.addChild(bg, badge, text)
-    if (selected) {
-      chip.scale.set(1.08)
-    }
-    return chip
+    g.rect(x + badgeW, y, BADGE_JOIN * scale, h)
+    g.fill({ color: spec.fill, alpha: 0.92 })
   }
 
-  const chip = new Container()
-  chip.addChild(bg, text)
-  if (selected) {
-    chip.scale.set(1.08)
-  }
-  return chip
+  spec.text.position.set(
+    cx + (spec.badgeColor === undefined ? 0 : (BADGE_W * scale) / 2),
+    cy,
+  )
+  spec.text.scale.set(scale)
+  return new Rectangle(x, y, w, h)
 }
 
 export type HoveredStack = {
@@ -173,11 +210,15 @@ export type TokenLayerHandlers = {
  * others use a muted border and pass hits through to territory inspect /
  * destination queue.
  */
-export function buildTokenLayer(): Container {
-  const layer = new Container()
-  layer.eventMode = 'passive'
-  layer.sortableChildren = false
-  return layer
+export function buildTokenLayer(): TokenLayer {
+  const container = new Container()
+  container.eventMode = 'passive'
+  const shapes = new Graphics()
+  shapes.eventMode = 'none'
+  const hits = new Container()
+  hits.eventMode = 'passive'
+  container.addChild(shapes, hits)
+  return { container, shapes, texts: [], hits }
 }
 
 type LaidOutStack = {
@@ -211,14 +252,20 @@ function territoryIdsWithStacks(state: GameState): TerritoryId[] {
 }
 
 export function syncTokenLayer(
-  layer: Container,
+  layer: TokenLayer,
   state: GameState | null,
   selectedStack: SelectedStack | null,
   draftedByStack: ReadonlyMap<StackDraftKey, number>,
   handlers: TokenLayerHandlers,
 ): void {
-  for (const child of layer.removeChildren()) {
-    child.destroy({ children: true })
+  layer.shapes.clear()
+  for (const text of layer.texts) {
+    layer.container.removeChild(text)
+    text.destroy()
+  }
+  layer.texts = []
+  for (const hit of layer.hits.removeChildren()) {
+    hit.destroy()
   }
   if (!state) return
 
@@ -238,20 +285,16 @@ export function syncTokenLayer(
     })
 
     const [cx, cy] = pos
-    const group = new Container()
-    group.x = cx
-    group.y = cy
-    group.eventMode = 'passive'
-
     const cols = ordered.length > 3 ? 2 : 1
     const rows = Math.ceil(ordered.length / cols)
     const totalH = rows * CHIP_H + (rows - 1) * CHIP_GAP
     // Anchor just below the printed label centroid so names stay readable.
-    const originY = CHIP_H / 2 + 2
+    const originY = STACK_ORIGIN_Y
 
     let maxColWidth = 0
-    const chips: { chip: Container; col: number; row: number }[] = []
-    ordered.forEach(({ stack, layer: boardLayer, stackIndex }, layoutIndex) => {
+    const chips: { spec: ChipSpec; entry: LaidOutStack; col: number; row: number }[] = []
+    ordered.forEach((entry, layoutIndex) => {
+      const { stack, layer: boardLayer, stackIndex } = entry
       const selected =
         selectedStack?.territoryId === id &&
         selectedStack.layer === boardLayer &&
@@ -271,53 +314,55 @@ export function syncTokenLayer(
       // Fully queued stacks stay visible (queued stroke) but are not re-selectable.
       const selectable = movable && remaining > 0
       const displayCount = selected ? selectedStack.selectedCount : remaining
-      const chip = buildChip(
-        stack,
-        boardLayer,
-        selected,
-        queued,
-        selectable,
-        displayCount,
-      )
-      if (selectable) {
-        chip.eventMode = 'static'
-        chip.cursor = 'pointer'
-        chip.on('pointertap', (event) => {
-          event.stopPropagation()
-          handlers.onSelectStack(id, boardLayer, stackIndex)
-        })
-        chip.on('rightclick', (event) => {
-          event.preventDefault()
-          event.stopPropagation()
-          handlers.onQueueMoveTo(id)
-        })
-        chip.on('pointerover', () => {
-          handlers.onHover(id)
-          handlers.onHoverStack({ territoryId: id, layer: boardLayer, stackIndex })
-        })
-        chip.on('pointerout', () => {
-          handlers.onHover(null)
-          handlers.onHoverStack(null)
-        })
-      } else {
-        // Let territory hit-testing handle inspect / destination queue.
-        chip.eventMode = 'none'
-      }
-
-      const col = layoutIndex % cols
-      const row = Math.floor(layoutIndex / cols)
-      maxColWidth = Math.max(maxColWidth, chip.width)
-      chips.push({ chip, col, row })
-      group.addChild(chip)
+      const spec = measureChip(stack, boardLayer, selected, queued, selectable, displayCount)
+      maxColWidth = Math.max(maxColWidth, spec.width * (selected ? SELECTED_SCALE : 1))
+      chips.push({
+        spec,
+        entry,
+        col: layoutIndex % cols,
+        row: Math.floor(layoutIndex / cols),
+      })
     })
 
     const colPitch = maxColWidth + CHIP_GAP
     const totalW = cols * maxColWidth + (cols - 1) * CHIP_GAP
-    for (const { chip, col, row } of chips) {
-      chip.x = -totalW / 2 + col * colPitch + maxColWidth / 2
-      chip.y = originY - totalH / 2 + row * (CHIP_H + CHIP_GAP) + CHIP_H / 2
-    }
+    for (const { spec, entry, col, row } of chips) {
+      const chipX = cx - totalW / 2 + col * colPitch + maxColWidth / 2
+      const chipY = cy + originY - totalH / 2 + row * (CHIP_H + CHIP_GAP) + CHIP_H / 2
+      const footprint = drawChip(layer.shapes, spec, chipX, chipY)
+      layer.container.addChild(spec.text)
+      layer.texts.push(spec.text)
 
-    layer.addChild(group)
+      // Unselectable chips pass hits through to territory inspect / destination queue.
+      if (!spec.selectable) continue
+      const { layer: boardLayer, stackIndex } = entry
+      const hit = new Container()
+      hit.eventMode = 'static'
+      hit.cursor = 'pointer'
+      hit.hitArea = footprint
+      hit.on('pointertap', (event) => {
+        event.stopPropagation()
+        handlers.onSelectStack(id, boardLayer, stackIndex)
+      })
+      hit.on('rightclick', (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        handlers.onQueueMoveTo(id)
+      })
+      hit.on('pointerdown', (event: FederatedPointerEvent) => {
+        if (event.pointerType === 'mouse') return
+        event.stopPropagation()
+        beginLongPress(event.global.x, event.global.y, () => handlers.onQueueMoveTo(id))
+      })
+      hit.on('pointerover', () => {
+        handlers.onHover(id)
+        handlers.onHoverStack({ territoryId: id, layer: boardLayer, stackIndex })
+      })
+      hit.on('pointerout', () => {
+        handlers.onHover(null)
+        handlers.onHoverStack(null)
+      })
+      layer.hits.addChild(hit)
+    }
   }
 }
