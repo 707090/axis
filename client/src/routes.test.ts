@@ -67,6 +67,10 @@ assert(appPath('/editor', '/') === '/editor', 'dev editor path')
 assert(appPath('/editor', '/play/') === '/play/editor', 'prod editor path')
 assert(appPath('/game', '/play/') === '/play/game', 'prod game path')
 assert(appPath('/', '/play/') === '/play/', 'prod home path')
+assert(
+  appPath('/geometry/aa_1942.json', '/play/') === '/play/geometry/aa_1942.json',
+  'prod geometry path',
+)
 
 {
   const url = new URL(seatUrl('gid', 2, 'abc+def/', origin, '/play/'))
