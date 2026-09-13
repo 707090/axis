@@ -3,6 +3,7 @@ import boardMap from '../assets/aa_1942_board.jpg'
 import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
+  DEFAULT_VIEW_BOX,
   DOT_HIT_RADIUS,
   EDITOR_STORAGE_KEY,
   EMPTY_PATH_DRAFT,
@@ -162,6 +163,13 @@ export function BoardEditor() {
   const [borderSections, setBorderSections] = useState<
     Record<string, BorderSection>
   >(() => stored?.borderSections ?? {})
+  const [labels, setLabels] = useState<Point2[]>(() =>
+    Array.isArray(stored?.labels) ? stored.labels : [],
+  )
+  const [viewBox, setViewBox] = useState(
+    () => stored?.view_box ?? DEFAULT_VIEW_BOX,
+  )
+  const [pendingLabelPlacement, setPendingLabelPlacement] = useState(false)
   const [pathDraft, setPathDraft] = useState<PathDraft>(EMPTY_PATH_DRAFT)
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null)
   /** Shift-ortho snap preview while placing dots in Create mode. */
@@ -199,6 +207,9 @@ export function BoardEditor() {
 
   const selectedPathIdRef = useRef(selectedPathId)
   selectedPathIdRef.current = selectedPathId
+
+  const pendingLabelPlacementRef = useRef(pendingLabelPlacement)
+  pendingLabelPlacementRef.current = pendingLabelPlacement
 
   const isPanningRef = useRef(false)
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
@@ -262,12 +273,14 @@ export function BoardEditor() {
   useEffect(() => {
     const payload: EditorExportPayload = {
       version: 1,
+      view_box: viewBox,
       dots,
       territoryDots,
       borderSections,
+      labels,
     }
     localStorage.setItem(EDITOR_STORAGE_KEY, JSON.stringify(payload))
-  }, [dots, territoryDots, borderSections])
+  }, [dots, territoryDots, borderSections, labels, viewBox])
 
   // Smooth wheel zoom centered on cursor
   useEffect(() => {
@@ -446,6 +459,12 @@ export function BoardEditor() {
           }
           return
         }
+      }
+
+      if (e.key === 'Escape' && pendingLabelPlacementRef.current) {
+        e.preventDefault()
+        setPendingLabelPlacement(false)
+        return
       }
 
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
@@ -685,6 +704,20 @@ export function BoardEditor() {
     const [x, y] = coords
     const currentMode = modeRef.current
 
+    if (
+      pendingLabelPlacementRef.current &&
+      (currentMode === 'create' || currentMode === 'select')
+    ) {
+      const territoryId = selectedTerritoryIdRef.current
+      setLabels((prev) => {
+        const next = prev.slice()
+        next[territoryId] = [x, y]
+        return next
+      })
+      setPendingLabelPlacement(false)
+      return
+    }
+
     if (currentMode === 'create') {
       let placeX = x
       let placeY = y
@@ -814,9 +847,11 @@ export function BoardEditor() {
   const handleExport = useCallback(() => {
     const payload: EditorExportPayload = {
       version: 1,
+      view_box: viewBox,
       dots,
       territoryDots,
       borderSections,
+      labels,
     }
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json',
@@ -824,23 +859,37 @@ export function BoardEditor() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'aa_1942_border_sections.json'
+    a.download = 'aa_1942.json'
     a.click()
     URL.revokeObjectURL(url)
-  }, [dots, territoryDots, borderSections])
+  }, [dots, territoryDots, borderSections, labels, viewBox])
 
   const handleImportFile = useCallback(async (file: File) => {
     const text = await file.text()
-    const data = JSON.parse(text) as EditorExportPayload
-    if (!data || data.version !== 1 || !Array.isArray(data.dots)) {
-      throw new Error('Invalid editor export file')
+    const data = JSON.parse(text) as Partial<EditorExportPayload> & {
+      version?: number
+      svg?: string
     }
-    setDots(data.dots)
+    const hasLabels = Array.isArray(data.labels)
+    const hasDots = Array.isArray(data.dots)
+    const legacyLabelsOnly = hasLabels && !hasDots && data.version === undefined
+    if (!data || (data.version !== 1 && !legacyLabelsOnly)) {
+      throw new Error('Invalid geometry file (expected version 1)')
+    }
+    // Legacy slim geometry (labels only) or full editor export / border-sections.
+    setDots(hasDots ? data.dots! : [])
     setTerritoryDots(data.territoryDots ?? {})
     setBorderSections(data.borderSections ?? {})
+    setLabels(hasLabels ? data.labels! : [])
+    setViewBox(
+      typeof data.view_box === 'string' && data.view_box.length > 0
+        ? data.view_box
+        : DEFAULT_VIEW_BOX,
+    )
     setPathDraft(EMPTY_PATH_DRAFT)
     setSelectedDotId(null)
     setSelectedPathId(null)
+    setPendingLabelPlacement(false)
   }, [])
 
   const handleStepZoom = useCallback((factor: number) => {
@@ -874,8 +923,9 @@ export function BoardEditor() {
     ? (dots.find((d) => d.id === selectedDotId) ?? null)
     : null
 
-  const toolbarHint =
-    mode === 'path'
+  const toolbarHint = pendingLabelPlacement
+    ? 'Click the map to set the label location · Esc to cancel'
+    : mode === 'path'
       ? !pathDraft.startDotId
         ? 'Path mode: click start intersection'
         : !pathDraft.endDotId
@@ -885,12 +935,20 @@ export function BoardEditor() {
         ? 'Create: Shift+click H/V snap · Shift+right-click dot for square corner'
         : 'Select a dot, then Assign to add it to the territory'
 
+  const selectedLabel =
+    selectedTerritoryId < labels.length ? labels[selectedTerritoryId] ?? null : null
+
   return (
-    <div className="board-editor">
+    <div className="board-editor-shell">
+      <header className="board-editor-shell-header">
+        <h1>Board editor</h1>
+        <a href="/">Back to home</a>
+      </header>
+      <div className="board-editor">
       <div className="board-editor-main">
         <div className="board-editor-toolbar">
           <div className="toolbar-left">
-            <h2>Vector Board Editor — Step 4</h2>
+            <h2>Vector Board Editor</h2>
             <div className="mode-controls" role="group" aria-label="Editor mode">
               <button
                 type="button"
@@ -900,6 +958,7 @@ export function BoardEditor() {
                 onClick={() => {
                   setMode('create')
                   setPathDraft(EMPTY_PATH_DRAFT)
+                  setPendingLabelPlacement(false)
                 }}
               >
                 Create
@@ -913,6 +972,7 @@ export function BoardEditor() {
                   setMode('select')
                   setPathDraft(EMPTY_PATH_DRAFT)
                   setOrthoPreview(null)
+                  setPendingLabelPlacement(false)
                 }}
               >
                 Select
@@ -925,6 +985,7 @@ export function BoardEditor() {
                 onClick={() => {
                   setMode('path')
                   setOrthoPreview(null)
+                  setPendingLabelPlacement(false)
                 }}
               >
                 Path
@@ -1090,6 +1151,26 @@ export function BoardEditor() {
                   </g>
                 )
               })}
+
+              {labels.map((pos, territoryId) => {
+                if (!pos || pos.length < 2) return null
+                const [lx, ly] = pos
+                const selected = territoryId === selectedTerritoryId
+                return (
+                  <g
+                    key={`label-${territoryId}`}
+                    className={
+                      selected
+                        ? 'editor-label-marker editor-label-marker--selected'
+                        : 'editor-label-marker'
+                    }
+                  >
+                    <line x1={lx - 5} y1={ly} x2={lx + 5} y2={ly} />
+                    <line x1={lx} y1={ly - 5} x2={lx} y2={ly + 5} />
+                    <circle cx={lx} cy={ly} r={selected ? 3.5 : 2.5} />
+                  </g>
+                )
+              })}
             </svg>
           </div>
         </div>
@@ -1151,7 +1232,10 @@ export function BoardEditor() {
           <>
             <TerritoryPanel
               selectedTerritoryId={selectedTerritoryId}
-              onSelectTerritory={setSelectedTerritoryId}
+              onSelectTerritory={(id) => {
+                setSelectedTerritoryId(id)
+                setPendingLabelPlacement(false)
+              }}
               territoryDotIds={activeTerritoryDotIds}
               dotsById={dotsById}
               selectedDotId={selectedDotId}
@@ -1164,9 +1248,46 @@ export function BoardEditor() {
               onMoveDot={handleMoveDot}
               canAssignSelected={canAssignSelected}
               closedRingTerritoryIds={closedRings}
+              labelPosition={selectedLabel}
+              pendingLabelPlacement={pendingLabelPlacement}
+              onArmLabelPlacement={() =>
+                setPendingLabelPlacement((prev) => !prev)
+              }
             />
 
             <div className="sidebar-divider" />
+
+            <div className="io-row">
+              <button
+                type="button"
+                className="tool-btn reset-btn"
+                onClick={handleExport}
+              >
+                Export JSON
+              </button>
+              <label className="tool-btn reset-btn import-label">
+                Import JSON
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (file) {
+                      void handleImportFile(file).catch((err) => {
+                        console.error(err)
+                        window.alert(
+                          err instanceof Error
+                            ? err.message
+                            : 'Failed to import JSON',
+                        )
+                      })
+                    }
+                  }}
+                />
+              </label>
+            </div>
 
             <h3>All dots ({dots.length})</h3>
             <p className="muted">
@@ -1207,6 +1328,7 @@ export function BoardEditor() {
           </>
         )}
       </aside>
+    </div>
     </div>
   )
 }

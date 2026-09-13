@@ -1,5 +1,6 @@
 import type { PowerId, TerritoryId, UnitId, UnitStackIds } from '../api/types'
-import type { BoardGeometry, RulesetFile, Territory } from './types'
+import type { EditorExportPayload } from '../editor/editorTypes'
+import type { RulesetFile, Territory } from './types'
 import { territoryIpc, territoryKind, territoryName } from './types'
 import rulesetJson from '../data/aa_1942.json'
 
@@ -20,7 +21,11 @@ export const UNOWNED_LAND = '#ff0000'
 let geometryLabels: ReadonlyArray<readonly [number, number]> | null = null
 let geometryPromise: Promise<void> | null = null
 
-/** Fetch map geometry from `ruleset.geometry_url` when set. Idempotent. */
+/**
+ * Fetch authored map geometry from `ruleset.geometry_url` when set.
+ * The JSON has no OpenAPI schema; only `labels` are used at play time.
+ * Idempotent.
+ */
 export function ensureGeometry(): Promise<void> {
   if (geometryLabels) return Promise.resolve()
   if (geometryPromise) return geometryPromise
@@ -36,8 +41,8 @@ export function ensureGeometry(): Promise<void> {
       if (!res.ok) {
         throw new Error(`Failed to load geometry from ${url}: ${res.status} ${res.statusText}`)
       }
-      const data = (await res.json()) as BoardGeometry
-      geometryLabels = data.labels
+      const data = (await res.json()) as Partial<EditorExportPayload>
+      geometryLabels = Array.isArray(data.labels) ? data.labels : []
     })
     .catch((err) => {
       geometryPromise = null
@@ -84,7 +89,9 @@ export function unitCost(id: UnitId): number {
 export function labelPosition(id: TerritoryId): readonly [number, number] | null {
   const labels = geometryLabels
   if (!labels || id < 0 || id >= labels.length) return null
-  return labels[id]
+  const pos = labels[id]
+  if (!pos || pos.length < 2) return null
+  return pos
 }
 
 /** Readable text fill for a power (or other) hex background. */

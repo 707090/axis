@@ -1,12 +1,5 @@
 import type { Territory, TerritoryKind } from '../api/types'
 
-/** Frontend map geometry (fetched via ruleset.geometry_url; not part of the API). */
-export type BoardGeometry = {
-  svg: string
-  view_box: string
-  labels: Array<[number, number]>
-}
-
 export type {
   Alliance,
   BoardTopology,

@@ -37,7 +37,7 @@ code {
   font-size: 0.9em;
 }
 
-/* Shared panel chrome used by both the admin console and the single-seat view. */
+/* Shared panel chrome used by the home console and the single-seat view. */
 .panel {
   background: #f7f8f4;
   border: 1px solid #c5ccb8;

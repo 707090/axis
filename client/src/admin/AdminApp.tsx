@@ -10,7 +10,6 @@ import {
 } from '../api/games'
 import type { GameResponse, GameSummary, PhaseAction, PowerId } from '../api/types'
 import { powerName, ruleset, unitName } from '../board/catalog'
-import { BoardEditor } from '../editor/BoardEditor'
 import { PlayerGameView } from '../game/PlayerGameView'
 import {
   actingSeatPower,
@@ -25,7 +24,6 @@ import './AdminApp.css'
 
 /** Hotseat console: manage games, switch between all seats, and hand out seat links. */
 export function AdminApp() {
-  const [viewMode, setViewMode] = useState<'game' | 'editor'>('game')
   const [games, setGames] = useState<GameSummary[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [game, setGame] = useState<GameResponse | null>(null)
@@ -98,7 +96,6 @@ export function AdminApp() {
       setGame(created)
       setSelectedId(created.id)
       setPerspectivePower(created.state.current_power)
-      setViewMode('game')
       await refreshList()
     })
   }
@@ -106,7 +103,6 @@ export function AdminApp() {
   async function onSelect(id: string) {
     await withBusy(async () => {
       await loadGame(id)
-      setViewMode('game')
     })
   }
 
@@ -179,13 +175,9 @@ export function AdminApp() {
         <header className="header">
           <div className="header-top">
             <h1>Axis</h1>
-            <button
-              type="button"
-              className="view-toggle-btn"
-              onClick={() => setViewMode((v) => (v === 'game' ? 'editor' : 'game'))}
-            >
-              {viewMode === 'editor' ? 'Game View' : 'Board Editor'}
-            </button>
+            <a className="view-toggle-btn" href="/editor">
+              Board editor
+            </a>
           </div>
           <p>Minimal client for <code>axis-server</code></p>
         </header>
@@ -318,9 +310,7 @@ export function AdminApp() {
       </aside>
 
       <div className="app-stage">
-        {viewMode === 'editor' ? (
-          <BoardEditor />
-        ) : game ? (
+        {game ? (
           <PlayerGameView
             game={game}
             perspectivePower={perspectivePower}

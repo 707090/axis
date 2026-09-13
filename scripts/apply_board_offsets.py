@@ -16,8 +16,8 @@ Use this after dragging territories in the client board UI and copying the
 
 ## Apply offsets
 
-Updates `client/src/data/aa_1942.svg` and
-`client/public/geometry/aa_1942.json` (label centroids).
+Updates `client/src/data/aa_1942.svg` and label centroids in
+`client/public/geometry/aa_1942.json` (the unified authored geometry file).
 
 From a JSON file:
 

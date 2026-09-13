@@ -42,15 +42,20 @@ export type PathDraft = {
   editingPathId: string | null
 }
 
+/** Authored map geometry — board editor export and ruleset `geometry_url` target. */
 export type EditorExportPayload = {
   version: 1
+  view_box: string
   dots: IntersectionDot[]
   territoryDots: TerritoryDots
   borderSections: Record<string, BorderSection>
+  /** Source-space label positions, indexed by territory id. */
+  labels: Point2[]
 }
 
 export const BOARD_WIDTH = 1024
 export const BOARD_HEIGHT = 667
+export const DEFAULT_VIEW_BOX = `0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`
 
 /** Hit radius in board-space units for selecting dots. */
 export const DOT_HIT_RADIUS = 6

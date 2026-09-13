@@ -1,4 +1,4 @@
-import type { IntersectionDot } from './editorTypes'
+import type { IntersectionDot, Point2 } from './editorTypes'
 import {
   partitionTerritoryOptions,
   type TerritoryOption,
@@ -17,6 +17,9 @@ type TerritoryPanelProps = {
   canAssignSelected: boolean
   /** Territories whose dots + paths form a closed ring. */
   closedRingTerritoryIds: ReadonlySet<number>
+  labelPosition: Point2 | null
+  pendingLabelPlacement: boolean
+  onArmLabelPlacement: () => void
 }
 
 function renderOption(opt: TerritoryOption) {
@@ -39,6 +42,9 @@ export function TerritoryPanel({
   onMoveDot,
   canAssignSelected,
   closedRingTerritoryIds,
+  labelPosition,
+  pendingLabelPlacement,
+  onArmLabelPlacement,
 }: TerritoryPanelProps) {
   const { inProgress, completeRings } = partitionTerritoryOptions(
     closedRingTerritoryIds,
@@ -79,6 +85,29 @@ export function TerritoryPanel({
       >
         Assign selected dot
       </button>
+
+      <button
+        type="button"
+        className={
+          pendingLabelPlacement
+            ? 'tool-btn assign-btn label-place-btn label-place-btn--armed'
+            : 'tool-btn assign-btn label-place-btn'
+        }
+        onClick={onArmLabelPlacement}
+        title="Arm placement, then click the map to set this territory's label"
+      >
+        {pendingLabelPlacement ? 'Click map to place…' : 'Set label location'}
+      </button>
+      <p className="muted territory-hint">
+        Label:{' '}
+        {labelPosition ? (
+          <code className="log-coord">
+            [{labelPosition[0]}, {labelPosition[1]}]
+          </code>
+        ) : (
+          'not set'
+        )}
+      </p>
 
       <p className="muted territory-hint">
         New dots in Create mode are appended here. Use Assign to add an
