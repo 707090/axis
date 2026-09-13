@@ -42,7 +42,7 @@ export type PathDraft = {
   editingPathId: string | null
 }
 
-/** Authored map geometry — board editor export and ruleset `geometry_url` target. */
+/** Authored (unbaked) map geometry — board editor export / bake input. */
 export type EditorExportPayload = {
   version: 1
   view_box: string
@@ -51,6 +51,14 @@ export type EditorExportPayload = {
   borderSections: Record<string, BorderSection>
   /** Source-space label positions, indexed by territory id. */
   labels: Point2[]
+}
+
+/** Playtime geometry served at ruleset `geometry_url` after bake. */
+export type BakedGeometry = {
+  version: 1
+  view_box: string
+  labels: Point2[]
+  paths: Array<{ id: number; d: string }>
 }
 
 export const BOARD_WIDTH = 1024

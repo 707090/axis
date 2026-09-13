@@ -1,8 +1,11 @@
 /**
- * Stitch authored board geometry (border sections) + SVG hex stubs into closed
- * Pixi path `d` strings. Run via `npm run bake:territory-paths` (also hooked
- * from predev / prebuild). Game View loads the output JSON; it does not
- * reassemble topology. Labels stay in the geometry file (fetched at runtime).
+ * Stitch authored (unbaked) board geometry + SVG hex stubs into closed Pixi
+ * path `d` strings, then write the baked playtime geometry file served at
+ * `geometry_url`. Run via `npm run bake:territory-paths` (also hooked from
+ * predev / prebuild).
+ *
+ *   public/geometry/unbaked_aa_1942.json  → editor / authoring source
+ *   public/geometry/aa_1942.json          → baked (paths + labels) for play
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -10,9 +13,8 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const svgPath = join(root, 'src/data/aa_1942.svg')
-/** Ruleset-linked authored geometry (same file the board editor exports). */
-const geometryPath = join(root, 'public/geometry/aa_1942.json')
-const outPath = join(root, 'src/data/aa_1942_territory_paths.json')
+const unbakedPath = join(root, 'public/geometry/unbaked_aa_1942.json')
+const bakedPath = join(root, 'public/geometry/aa_1942.json')
 
 const TOKEN_RE = /[MLC]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?/g
 
@@ -154,7 +156,7 @@ function mergeTerritoryPaths(base, overlays) {
 
 function bake() {
   const svgRaw = readFileSync(svgPath, 'utf8')
-  const payload = JSON.parse(readFileSync(geometryPath, 'utf8'))
+  const payload = JSON.parse(readFileSync(unbakedPath, 'utf8'))
   const base = parseTerritoryPathsFromSvg(svgRaw)
   const overlays = buildTerritoryOutlines(payload)
   const paths = mergeTerritoryPaths(base, overlays).sort((a, b) => a.id - b.id)
@@ -165,12 +167,17 @@ function bake() {
   const output = {
     version: 1,
     generatedBy: 'scripts/bake-territory-outlines.mjs',
+    view_box:
+      typeof payload.view_box === 'string' && payload.view_box.length > 0
+        ? payload.view_box
+        : '0 0 1024 667',
+    labels: Array.isArray(payload.labels) ? payload.labels : [],
     paths,
   }
-  writeFileSync(outPath, `${JSON.stringify(output, null, 2)}\n`)
+  writeFileSync(bakedPath, `${JSON.stringify(output, null, 2)}\n`)
 
   console.log(
-    `baked ${paths.length} territory paths (${authored} from geometry rings, ${paths.length - authored} svg stubs) → ${outPath}`,
+    `baked ${paths.length} territory paths (${authored} from geometry rings, ${paths.length - authored} svg stubs) → ${bakedPath}`,
   )
 }
 

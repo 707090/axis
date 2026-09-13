@@ -5,8 +5,8 @@ client/node_modules
 client/dist
 client/src/api/generated/
 client/src/engine/pkg/
-client/src/data/aa_1942_territory_paths.json
-engine/config/aa_1942_territory_paths.json
+# Baked playtime geometry (from unbaked_*.json via npm run bake:territory-paths)
+client/public/geometry/aa_1942.json
 client/.openapi.bundled.yaml
 openapi/node_modules
 docs/

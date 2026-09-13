@@ -859,7 +859,7 @@ export function BoardEditor() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'aa_1942.json'
+    a.download = 'unbaked_aa_1942.json'
     a.click()
     URL.revokeObjectURL(url)
   }, [dots, territoryDots, borderSections, labels, viewBox])

@@ -23,6 +23,7 @@ import {
   powerName,
   ruleset,
   stackCount,
+  territoryPaths,
 } from './catalog'
 import {
   BOARD_HEIGHT,
@@ -30,7 +31,6 @@ import {
   buildTerritoryLayer,
   syncTerritoryFills,
   type TerritoryGraphic,
-  type TerritoryPath,
 } from './pixiTerritories'
 import {
   buildTokenLayer,
@@ -56,10 +56,7 @@ import {
   setGlowRadius,
 } from './territoryGlowFilter'
 import boardMap from '../assets/aa_1942_board.jpg'
-import bakedTerritoryPaths from '../data/aa_1942_territory_paths.json'
 import './Board.css'
-
-const territoryPaths = bakedTerritoryPaths.paths as TerritoryPath[]
 
 const MAX_ZOOM = 12
 const PAN_DRAG_THRESHOLD_PX = 4
@@ -691,7 +688,7 @@ export function Board({
       background.eventMode = 'none'
 
       const { layer, graphics } = buildTerritoryLayer(
-        territoryPaths,
+        [...territoryPaths()],
         (id) => {
           onSelectTerritoryRef.current(id)
           onSelectStackRef.current(null)

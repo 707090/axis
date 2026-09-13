@@ -26,10 +26,11 @@ properties:
   geometry_url:
     type: string
     description: >
-      Optional client-relative URL path to the authored map geometry JSON
-      (labels, border sections, etc.). No OpenAPI schema for that file;
-      the client fetches and interprets it directly. Frontend-only; the
-      engine ignores this field.
+      Optional client-relative URL path to the baked map geometry JSON
+      (territory paths + labels). Produced by the client bake step from
+      the authored unbaked_* geometry file. No OpenAPI schema for that
+      file; the client fetches and interprets it directly. Frontend-only;
+      the engine ignores this field.
 description: >
   Scenario rules: display name, board topology, starting unit and structure
   placements, and optional URL for frontend map geometry.

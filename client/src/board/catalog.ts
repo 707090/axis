@@ -1,5 +1,5 @@
 import type { PowerId, TerritoryId, UnitId, UnitStackIds } from '../api/types'
-import type { EditorExportPayload } from '../editor/editorTypes'
+import type { BakedGeometry, EditorExportPayload } from '../editor/editorTypes'
 import type { RulesetFile, Territory } from './types'
 import { territoryIpc, territoryKind, territoryName } from './types'
 import rulesetJson from '../data/aa_1942.json'
@@ -18,21 +18,28 @@ export const NEUTRAL_LAND = '#e9e9e9'
 export const NEUTRAL_SEA = '#66acdb'
 export const UNOWNED_LAND = '#ff0000'
 
+export type TerritoryPath = {
+  id: number
+  d: string
+}
+
 let geometryLabels: ReadonlyArray<readonly [number, number]> | null = null
+let geometryPaths: ReadonlyArray<TerritoryPath> | null = null
 let geometryPromise: Promise<void> | null = null
 
 /**
- * Fetch authored map geometry from `ruleset.geometry_url` when set.
- * The JSON has no OpenAPI schema; only `labels` are used at play time.
+ * Fetch baked map geometry from `ruleset.geometry_url` when set.
+ * The JSON has no OpenAPI schema; play uses `labels` + `paths`.
  * Idempotent.
  */
 export function ensureGeometry(): Promise<void> {
-  if (geometryLabels) return Promise.resolve()
+  if (geometryLabels && geometryPaths) return Promise.resolve()
   if (geometryPromise) return geometryPromise
 
   const url = ruleset.ruleset.geometry_url
   if (!url) {
     geometryLabels = []
+    geometryPaths = []
     return Promise.resolve()
   }
 
@@ -41,8 +48,12 @@ export function ensureGeometry(): Promise<void> {
       if (!res.ok) {
         throw new Error(`Failed to load geometry from ${url}: ${res.status} ${res.statusText}`)
       }
-      const data = (await res.json()) as Partial<EditorExportPayload>
+      const data = (await res.json()) as Partial<BakedGeometry> &
+        Partial<EditorExportPayload>
       geometryLabels = Array.isArray(data.labels) ? data.labels : []
+      geometryPaths = Array.isArray(data.paths)
+        ? data.paths.map((p) => ({ id: p.id, d: p.d }))
+        : []
     })
     .catch((err) => {
       geometryPromise = null
@@ -50,6 +61,11 @@ export function ensureGeometry(): Promise<void> {
     })
 
   return geometryPromise
+}
+
+/** Baked territory outlines loaded by `ensureGeometry`, or empty if not ready. */
+export function territoryPaths(): ReadonlyArray<TerritoryPath> {
+  return geometryPaths ?? []
 }
 
 export function powerName(id: PowerId | null | undefined): string {

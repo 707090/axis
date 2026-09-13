@@ -17,7 +17,8 @@ Use this after dragging territories in the client board UI and copying the
 ## Apply offsets
 
 Updates `client/src/data/aa_1942.svg` and label centroids in
-`client/public/geometry/aa_1942.json` (the unified authored geometry file).
+`client/public/geometry/unbaked_aa_1942.json` (authored geometry; re-bake
+afterward so playtime `aa_1942.json` picks up the new labels).
 
 From a JSON file:
 
@@ -61,7 +62,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SVG_PATH = ROOT / "client/src/data/aa_1942.svg"
-GEOMETRY_PATH = ROOT / "client/public/geometry/aa_1942.json"
+GEOMETRY_PATH = ROOT / "client/public/geometry/unbaked_aa_1942.json"
 
 NUM_RE = re.compile(r"-?\d+(?:\.\d+)?")
 
