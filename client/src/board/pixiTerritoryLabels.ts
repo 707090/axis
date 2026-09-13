@@ -1,9 +1,14 @@
-import { Container, Text } from 'pixi.js'
+import { Container, Graphics, Text } from 'pixi.js'
 import { describeTerritory, labelPosition, ruleset } from './catalog'
 
 const NAME_FONT_SIZE = 8
 const IPC_FONT_SIZE = 7
 const LINE_GAP = 1
+const STAR_RADIUS = 6
+const STAR_INNER = STAR_RADIUS * 0.382
+const STAR_GAP = 1
+const STAR_FILL = 0xffd24a
+const STAR_STROKE = 0x1a1f16
 /** Soften label growth under camera zoom so chips stay readable. */
 const ZOOM_SCALE_POWER = 0.45
 
@@ -107,6 +112,27 @@ export function buildTerritoryLabelLayer(): Container {
     ipc.y = LINE_GAP / 2
 
     group.addChild(name, ipc)
+    if (info.traits.includes('VictoryCity')) {
+      const star = new Graphics()
+      star.eventMode = 'none'
+      for (let i = 0; i < 5; i++) {
+        const outerAngle = -Math.PI / 2 + (i * 2 * Math.PI) / 5
+        const innerAngle = outerAngle + Math.PI / 5
+        const ox = Math.cos(outerAngle) * STAR_RADIUS
+        const oy = Math.sin(outerAngle) * STAR_RADIUS
+        const ix = Math.cos(innerAngle) * STAR_INNER
+        const iy = Math.sin(innerAngle) * STAR_INNER
+        if (i === 0) star.moveTo(ox, oy)
+        else star.lineTo(ox, oy)
+        star.lineTo(ix, iy)
+      }
+      star.closePath()
+      star.fill({ color: STAR_FILL })
+      star.stroke({ color: STAR_STROKE, width: 1 })
+      // Sit above the name so unit chips at the centroid do not cover the marker.
+      star.y = name.y - name.height - STAR_GAP - STAR_RADIUS
+      group.addChild(star)
+    }
     layer.addChild(group)
   }
 

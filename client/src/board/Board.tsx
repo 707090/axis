@@ -13,7 +13,7 @@ import {
   type Filter,
   type Graphics,
 } from 'pixi.js'
-import type { BoardLayer, GameState, TerritoryId, UnitMove, UnitStacks } from '../api/types'
+import type { BoardLayer, GameState, TerritoryId, TerritoryTrait, UnitMove, UnitStacks } from '../api/types'
 import type { SelectedStack, StackDraftKey } from '../movement/moveQueue'
 import { BOARD_LAYERS, stackDraftKey, stacksAt } from '../movement/moveQueue'
 import {
@@ -175,6 +175,11 @@ function layerLabel(layer: string): string {
   }
 }
 
+const TRAIT_LABEL: Partial<Record<TerritoryTrait, string>> = {
+  VictoryCity: 'Victory city',
+  Capital: 'Capital',
+}
+
 export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetailProps) {
   const selected = selectedId === null ? null : describeTerritory(selectedId)
   const selectedStacks =
@@ -214,6 +219,22 @@ export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetail
           <div>
             <dt>Control</dt>
             <dd>{powerName(selectedOwner)}</dd>
+          </div>
+          <div>
+            <dt>Traits</dt>
+            <dd>
+              {selected.traits.length === 0 ? (
+                '—'
+              ) : (
+                <span className="territory-trait-list">
+                  {selected.traits.map((trait) => (
+                    <span key={trait} className={`territory-trait-tag territory-trait-${trait}`}>
+                      {TRAIT_LABEL[trait] ?? trait}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </dd>
           </div>
           <div>
             <dt>Structure</dt>
