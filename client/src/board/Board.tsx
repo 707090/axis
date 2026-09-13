@@ -23,6 +23,7 @@ import {
   ruleset,
   stackCount,
   structureName,
+  territoryPaths,
 } from './catalog'
 import {
   BOARD_HEIGHT,
@@ -30,7 +31,6 @@ import {
   buildTerritoryLayer,
   syncTerritoryFills,
   type TerritoryGraphic,
-  type TerritoryPath,
 } from './pixiTerritories'
 import {
   buildTokenLayer,
@@ -60,10 +60,7 @@ import {
   setGlowPointer,
   setGlowRadius,
 } from './territoryGlowFilter'
-import bakedTerritoryPaths from '../data/aa_1942_territory_paths.json'
 import './Board.css'
-
-const territoryPaths = bakedTerritoryPaths.paths as TerritoryPath[]
 
 /**
  * Max zoom as a multiple of the cover-fit floor. Absolute zoom is pixels per
@@ -743,7 +740,7 @@ export function Board({
       runtime.world = world
 
       const { layer, graphics } = buildTerritoryLayer(
-        territoryPaths,
+        [...territoryPaths()],
         (id) => {
           onSelectTerritoryRef.current(id)
           onSelectStackRef.current(null)

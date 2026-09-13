@@ -1,4 +1,4 @@
-import { AdminApp } from './admin/AdminApp'
+import { BoardEditor } from './editor/BoardEditor'
 import { SeatApp } from './game/SeatApp'
 import { LobbyApp } from './lobby/LobbyApp'
 import { useRoute } from './routes'
@@ -12,13 +12,15 @@ export default function App() {
   if (route.kind === 'lobby') {
     return <LobbyApp />
   }
-  if (route.kind === 'admin') {
-    return <AdminApp />
+  if (route.kind === 'editor') {
+    return <BoardEditor />
   }
 
   return (
     <p className="muted" style={{ padding: '2rem' }}>
       No page at <code>{route.path}</code>. <a href="/">Go to lobby</a>
+      {' · '}
+      <a href="/editor">Board editor</a>
     </p>
   )
 }

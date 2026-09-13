@@ -1,26 +1,20 @@
 import { Container, Graphics, GraphicsPath } from 'pixi.js'
 import type { GameState, TerritoryId } from '../api/types'
-import bakedTerritoryPaths from '../data/aa_1942_territory_paths.json'
-import { controlFill, describeTerritory } from './catalog'
+import {
+  BOARD_HEIGHT,
+  BOARD_SPACE_SCALE,
+  BOARD_WIDTH,
+  controlFill,
+  describeTerritory,
+} from './catalog'
 
-/** Board world size matches baked path coordinate space (height normalized to 100). */
-export const BOARD_WIDTH = bakedTerritoryPaths.width
-export const BOARD_HEIGHT = bakedTerritoryPaths.height
-
-/**
- * Lengths authored in source SVG / editor space scale into baked board space
- * (same factor as path normalize).
- */
-export const BOARD_SPACE_SCALE = bakedTerritoryPaths.normalize.scale
+export { BOARD_HEIGHT, BOARD_SPACE_SCALE, BOARD_WIDTH }
 
 const FILL_ALPHA = 1
 const HOVER_ALPHA = 1
 const SELECTED_ALPHA = 1
 const STROKE = 0x2a3324
 const STROKE_SELECTED = 0x111111
-const STROKE_WIDTH = 0.5 * BOARD_SPACE_SCALE
-const STROKE_HOVER = 0.8 * BOARD_SPACE_SCALE
-const STROKE_SELECTED_WIDTH = 1 * BOARD_SPACE_SCALE
 
 export type TerritoryPath = {
   id: TerritoryId
@@ -31,6 +25,15 @@ export type TerritoryGraphic = {
   id: TerritoryId
   graphics: Graphics
   path: GraphicsPath
+}
+
+function strokeWidths() {
+  const s = BOARD_SPACE_SCALE
+  return {
+    base: 0.5 * s,
+    hover: 0.8 * s,
+    selected: 1 * s,
+  }
 }
 
 function paintTerritory(
@@ -45,11 +48,12 @@ function paintTerritory(
     : hovered
       ? HOVER_ALPHA
       : FILL_ALPHA
+  const widths = strokeWidths()
   const strokeWidth = selected
-    ? STROKE_SELECTED_WIDTH
+    ? widths.selected
     : hovered
-      ? STROKE_HOVER
-      : STROKE_WIDTH
+      ? widths.hover
+      : widths.base
   const strokeColor = selected ? STROKE_SELECTED : STROKE
 
   graphics.clear()
