@@ -29,7 +29,7 @@ mod tests {
     use super::apply;
     use crate::domain::api::convert::wire_stack_new;
     use crate::domain::api::loaded::LoadedRuleset;
-    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+    use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::combat::BattleSide;
     use crate::domain::combat::CombatError;
@@ -39,7 +39,7 @@ mod tests {
     use crate::domain::state::GameState;
     use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
-    use crate::test_support::{resolve_combat, select_attacker_submerge_stack, select_defender_submerge_stack};
+    use crate::test_support::{alliances_axis_allies, powers_red_blue, resolve_combat, select_attacker_submerge_stack, select_defender_submerge_stack};
 
     #[test]
     fn rejects_submerge_selection_from_non_default_layer() {
@@ -50,8 +50,8 @@ mod tests {
 
         let loaded = LoadedRuleset::from_parts(
             "submerge-layer",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            alliances_axis_allies(),
+            powers_red_blue(),
             vec![Unit::new(
                 "Submarine",
                 UnitDomain::Sea,
@@ -88,8 +88,8 @@ mod tests {
 
         let loaded = LoadedRuleset::from_parts(
             "submerge",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            alliances_axis_allies(),
+            powers_red_blue(),
             vec![Unit::new(
                 "Submarine",
                 UnitDomain::Sea,

@@ -1,10 +1,7 @@
 use axis_engine::action::{MobilizationError, NextPhaseError};
 use axis_engine::domain::api::convert::{empty_purchases, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::loaded::LoadedRuleset;
-use axis_engine::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
-    UnitFilterInclude,
-};
+use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::{CatalogResolved, StructureDef, StructureId, TerritoryDef, TerritoryId};
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::TurnPhase;
@@ -13,7 +10,8 @@ use axis_engine::domain::structure::StructurePlacement;
 use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{
-    combat_move, empty_combat_move, empty_noncombat_move, mobilization_on, noncombat_move, purchase_orders, purchase_stack, resolve_combat, retreat,
+    MISS, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, combat_move, empty_combat_move, empty_noncombat_move, mobilization_on,
+    noncombat_move, powers_red_blue, purchase_orders, purchase_stack, resolve_combat, retreat,
 };
 
 #[test]
@@ -52,9 +50,9 @@ fn air_landing_rejects_ally_territory_lost_since_turn_start() {
     const FIGHTER: u16 = 0;
     let loaded = LoadedRuleset::from_parts(
         "ally-landing-turn-history",
-        vec![Alliance::new("Axis"), Alliance::new("Allies")],
-        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, [])],
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_FIGHTER.clone()],
         vec![Territory::land("Red Home", 2, RED), Territory::land("Blue Home", 2, BLUE)],
         vec![],
         vec![(RED_HOME, BLUE_HOME)],
@@ -93,28 +91,9 @@ fn land_combat_without_combat_unload_is_not_amphibious_sea_battle() {
     const TRANSPORT: u16 = 1;
     let loaded = LoadedRuleset::from_parts(
         "walked-not-amphibious",
-        vec![Alliance::new("Axis"), Alliance::new("Allies")],
-        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![
-            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-            Unit::new(
-                "Transport",
-                UnitDomain::Sea,
-                CombatStats::new(0, 0, 2, 7),
-                HitConstraint::Any,
-                [
-                    UnitAbility::named(UnitAbilityTag::MoveLoading),
-                    UnitAbility::named(UnitAbilityTag::Passive),
-                    UnitAbility::cargo([CargoLayout {
-                        slots: vec![CargoSlot {
-                            min: 0,
-                            max: 2,
-                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
-                        }],
-                    }]),
-                ],
-            ),
-        ],
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
         vec![
             Territory::land("Red Shore", 1, RED),
             Territory::land("Blue Beach", 1, BLUE),
@@ -152,15 +131,15 @@ fn land_combat_without_combat_unload_is_not_amphibious_sea_battle() {
 #[test]
 fn retreat_rejects_destination_not_used_as_attack_source() {
     let mut rng = TestCombatRng::new();
-    rng.constant(6);
+    rng.constant(MISS);
     const LAND_A: u16 = 0;
     const LAND_B: u16 = 1;
     const LAND_C: u16 = 2;
     let loaded = LoadedRuleset::from_parts(
         "retreat-attack-source",
-        vec![Alliance::new("Axis"), Alliance::new("Allies")],
-        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone()],
         vec![
             Territory::land("Land A", 2, RED),
             Territory::land("Land B", 2, BLUE),
@@ -194,12 +173,12 @@ fn retreat_rejects_destination_not_used_as_attack_source() {
 #[test]
 fn retreat_allows_destination_matching_combat_move_origin() {
     let mut rng = TestCombatRng::new();
-    rng.constant(6);
+    rng.constant(MISS);
     let loaded = LoadedRuleset::from_parts(
         "retreat-turn-history",
-        vec![Alliance::new("Axis"), Alliance::new("Allies")],
-        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone()],
         vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
         vec![],
         vec![(HOME_A, HOME_B)],
@@ -234,19 +213,16 @@ fn retreat_allows_destination_matching_combat_move_origin() {
 #[test]
 fn retreat_rejects_air_only_attack_source() {
     let mut rng = TestCombatRng::new();
-    rng.constant(6);
+    rng.constant(MISS);
     const LAND_A: u16 = 0;
     const LAND_B: u16 = 1;
     const LAND_C: u16 = 2;
     const FIGHTER: u16 = 1;
     let loaded = LoadedRuleset::from_parts(
         "retreat-air-source",
-        vec![Alliance::new("Axis"), Alliance::new("Allies")],
-        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![
-            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-            Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
-        ],
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_FIGHTER.clone()],
         vec![
             Territory::land("Land A", 2, RED),
             Territory::land("Land B", 2, BLUE),

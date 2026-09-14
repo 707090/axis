@@ -433,45 +433,15 @@ mod tests {
     use super::*;
     use crate::domain::api::convert::wire_stack_carrier;
     use crate::domain::api::loaded::LoadedRuleset;
-    use crate::domain::api::openapi_gen::{
-        Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
-    };
-    use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
+    use crate::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
     use crate::test_support::RulesetBuilder;
-    const AXIS: u16 = 0;
+    use crate::test_support::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
     const RED: u16 = 0;
     const INFANTRY: u16 = 0;
     const FIGHTER: u16 = 0;
     const TRANSPORT: u16 = 0;
     const HOME: u16 = 0;
     const SEA: u16 = 1;
-
-    fn infantry() -> Unit {
-        Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])
-    }
-
-    fn transport() -> Unit {
-        Unit::new(
-            "Transport",
-            UnitDomain::Sea,
-            CombatStats::new(0, 0, 2, 7),
-            HitConstraint::Any,
-            [
-                UnitAbility::named(UnitAbilityTag::Passive),
-                UnitAbility::cargo(vec![CargoLayout {
-                    slots: vec![CargoSlot {
-                        min: 0,
-                        max: 2,
-                        filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
-                    }],
-                }]),
-            ],
-        )
-    }
-
-    fn fighter() -> Unit {
-        Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, [])
-    }
 
     #[test]
     fn example_tiny_is_valid() {
@@ -554,9 +524,9 @@ mod tests {
     fn rejects_unknown_alliance() {
         let errors = LoadedRuleset::from_parts(
             "bad",
-            vec![Alliance::new("Axis")],
+            alliances_axis(),
             vec![Power::new("Red", 9u16, 0)],
-            vec![infantry()],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land("Home", 1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -571,9 +541,9 @@ mod tests {
     fn rejects_self_adjacency_and_missing_territory() {
         let errors = LoadedRuleset::from_parts(
             "bad",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 0)],
-            vec![infantry()],
+            alliances_axis(),
+            vec![power_red(0)],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land("Home", 1, RED)],
             vec![],
             vec![(HOME, HOME), (HOME, 9u16)],
@@ -589,9 +559,9 @@ mod tests {
     fn rejects_land_unit_on_sea() {
         let errors = LoadedRuleset::from_parts(
             "bad",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 0)],
-            vec![infantry()],
+            alliances_axis(),
+            vec![power_red(0)],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land("Home", 1, RED), Territory::sea("Sea Zone 1")],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -606,9 +576,9 @@ mod tests {
     fn rejects_sea_unit_on_land() {
         let errors = LoadedRuleset::from_parts(
             "bad",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 0)],
-            vec![transport()],
+            alliances_axis(),
+            vec![power_red(0)],
+            vec![UNIT_TRANSPORT.clone()],
             vec![Territory::land("Home", 1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -623,9 +593,9 @@ mod tests {
     fn rejects_structure_on_sea() {
         let errors = LoadedRuleset::from_parts(
             "bad",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 0)],
-            vec![infantry()],
+            alliances_axis(),
+            vec![power_red(0)],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::sea("Sea Zone 1")],
             vec![crate::test_support::industrial_complex()],
             Vec::<(u16, u16)>::new(),
@@ -650,9 +620,9 @@ mod tests {
     fn allows_air_on_land_and_sea() {
         let loaded = LoadedRuleset::from_parts(
             "ok",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 0)],
-            vec![fighter()],
+            alliances_axis(),
+            vec![power_red(0)],
+            vec![UNIT_FIGHTER.clone()],
             vec![Territory::land("Home", 1, RED), Territory::sea("Sea Zone 1")],
             vec![],
             vec![(HOME, SEA)],
@@ -670,9 +640,9 @@ mod tests {
     fn rejects_duplicate_names() {
         let errors = LoadedRuleset::from_parts(
             "bad",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 0), Power::new("Red", AXIS, 0)],
-            vec![infantry()],
+            alliances_axis(),
+            vec![power_red(0), power_red(0)],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land("Home", 1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -687,9 +657,9 @@ mod tests {
     fn rejects_duplicate_connection() {
         let errors = LoadedRuleset::from_parts(
             "bad",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 0)],
-            vec![infantry()],
+            alliances_axis(),
+            vec![power_red(0)],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land("A", 1, RED), Territory::land("B", 1, RED)],
             vec![],
             vec![(0u16, 1u16), (1u16, 0u16)],
@@ -703,9 +673,9 @@ mod tests {
     #[test]
     fn rejects_canal_endpoints_not_adjacent() {
         let errors = RulesetBuilder::new("bad")
-            .alliances_axis_only()
-            .power_red_only()
-            .unit(infantry())
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .unit(&UNIT_INFANTRY)
             .sea("West")
             .sea("East")
             .land("Bank", 1, RED)
@@ -719,9 +689,9 @@ mod tests {
     #[test]
     fn rejects_canal_land_endpoint() {
         let errors = RulesetBuilder::new("bad")
-            .alliances_axis_only()
-            .power_red_only()
-            .unit(infantry())
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .unit(&UNIT_INFANTRY)
             .land("West", 1, RED)
             .sea("East")
             .land("Bank", 1, RED)
@@ -735,9 +705,9 @@ mod tests {
     #[test]
     fn rejects_canal_sea_controller() {
         let errors = RulesetBuilder::new("bad")
-            .alliances_axis_only()
-            .power_red_only()
-            .unit(infantry())
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .unit(&UNIT_INFANTRY)
             .sea("West")
             .sea("East")
             .sea("Bank")
@@ -751,9 +721,9 @@ mod tests {
     #[test]
     fn rejects_duplicate_canal_on_same_edge() {
         let errors = RulesetBuilder::new("bad")
-            .alliances_axis_only()
-            .power_red_only()
-            .unit(infantry())
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .unit(&UNIT_INFANTRY)
             .sea("West")
             .sea("East")
             .land("Bank", 1, RED)
@@ -769,9 +739,9 @@ mod tests {
     fn rejects_unknown_placement_refs() {
         let errors = LoadedRuleset::from_parts(
             "bad",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 0)],
-            vec![infantry()],
+            alliances_axis(),
+            vec![power_red(0)],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land("Home", 1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -792,9 +762,9 @@ mod tests {
     fn rejects_mergible_setup_stacks() {
         let errors = LoadedRuleset::from_parts(
             "bad",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 0)],
-            vec![infantry()],
+            alliances_axis(),
+            vec![power_red(0)],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land("Home", 1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -812,9 +782,9 @@ mod tests {
     fn rejects_mergible_carrier_duplicates() {
         let errors = LoadedRuleset::from_parts(
             "ok",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 0)],
-            vec![transport()],
+            alliances_axis(),
+            vec![power_red(0)],
+            vec![UNIT_TRANSPORT.clone()],
             vec![Territory::sea("Ocean")],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -854,9 +824,9 @@ mod tests {
     fn rejects_duplicate_carrier_stacks_in_setup() {
         let errors = LoadedRuleset::from_parts(
             "carriers",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 10)],
-            vec![transport()],
+            alliances_axis(),
+            vec![power_red(10)],
+            vec![UNIT_TRANSPORT.clone()],
             vec![Territory::sea("Ocean")],
             vec![],
             Vec::<(u16, u16)>::new(),

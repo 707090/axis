@@ -149,15 +149,15 @@ mod tests {
     use super::*;
     use crate::domain::api::convert::{wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
-    use crate::domain::api::openapi_gen::{
-        Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
-    };
+    use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::UnitStack;
     use crate::domain::state::GameState;
-    use crate::test_support::ids::{ALLIES, AXIS, BLUE, RED};
-    use crate::test_support::{destroyer_unit, fighter_unit};
+    use crate::test_support::ids::{BLUE, RED};
+    use crate::test_support::{
+        UNIT_AAA, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
+    };
 
     fn stack_from_wire<'a>(catalogs: &'a crate::domain::catalog::Catalogs, power: u16, unit: u16, count: u16) -> UnitStack<'a> {
         UnitStack::from_wire(&catalogs, &wire_stack_new(power, unit, count)).expect("stack")
@@ -170,8 +170,8 @@ mod tests {
     fn three_friendly_land() -> LoadedRuleset {
         LoadedRuleset::from_parts(
             "three-friendly",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 20)],
+            alliances_axis(),
+            powers_red(),
             vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, [])],
             vec![Territory::land("A", 1, RED), Territory::land("B", 1, RED), Territory::land("C", 1, RED)],
             vec![],
@@ -202,9 +202,9 @@ mod tests {
     fn movement_limit_blocks_third_hop() {
         let loaded = LoadedRuleset::from_parts(
             "movement-1",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 20)],
-            vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
+            alliances_axis(),
+            powers_red(),
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land("A", 1, RED), Territory::land("B", 1, RED), Territory::land("C", 1, RED)],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
@@ -226,13 +226,13 @@ mod tests {
     #[test]
     fn canal_block_excludes_destinations() {
         let loaded = crate::test_support::RulesetBuilder::new("canal-search")
-            .alliances_axis_allies()
-            .powers_red_blue()
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
             .sea("West Sea")
             .sea("East Sea")
             .land("Bank", 1, BLUE)
             .edges([(0, 1), (0, 2), (1, 2)])
-            .unit(destroyer_unit())
+            .unit(&UNIT_DESTROYER)
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal-search");
@@ -250,13 +250,13 @@ mod tests {
     #[test]
     fn friendly_canal_allows_sea_path() {
         let loaded = crate::test_support::RulesetBuilder::new("canal-open")
-            .alliances_axis_allies()
-            .powers_red_blue()
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
             .sea("West Sea")
             .sea("East Sea")
             .land("Bank", 1, RED)
             .edges([(0, 1), (0, 2), (1, 2)])
-            .unit(destroyer_unit())
+            .unit(&UNIT_DESTROYER)
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal-open");
@@ -279,15 +279,9 @@ mod tests {
         const TANK: u16 = 0;
         let loaded = LoadedRuleset::from_parts(
             "blitz-search",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![Unit::new(
-                "Tank",
-                UnitDomain::Land,
-                CombatStats::new(3, 3, 2, 6),
-                HitConstraint::Any,
-                [UnitAbility::named(UnitAbilityTag::Blitz)],
-            )],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_TANK.clone()],
             vec![
                 Territory::land("Home A", 2, RED),
                 Territory::land("Enemy B", 2, BLUE),
@@ -318,15 +312,9 @@ mod tests {
         const TANK: u16 = 0;
         let loaded = LoadedRuleset::from_parts(
             "no-blitz-ncm",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![Unit::new(
-                "Tank",
-                UnitDomain::Land,
-                CombatStats::new(3, 3, 2, 6),
-                HitConstraint::Any,
-                [UnitAbility::named(UnitAbilityTag::Blitz)],
-            )],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_TANK.clone()],
             vec![
                 Territory::land("Home A", 2, RED),
                 Territory::land("Enemy B", 2, BLUE),
@@ -352,9 +340,9 @@ mod tests {
     fn fuel_limits_air_reach() {
         let loaded = LoadedRuleset::from_parts(
             "fuel-search",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 20)],
-            vec![fighter_unit()],
+            alliances_axis(),
+            powers_red(),
+            vec![UNIT_FIGHTER.clone()],
             vec![
                 Territory::land("A", 1, RED),
                 Territory::land("B", 1, RED),
@@ -382,9 +370,9 @@ mod tests {
     fn combat_vs_noncombat_destination_filtering() {
         let loaded = LoadedRuleset::from_parts(
             "phase-dest",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
             vec![],
             vec![(0u16, 1u16)],
@@ -410,9 +398,9 @@ mod tests {
         const DESTROYER: u16 = 0;
         let loaded = LoadedRuleset::from_parts(
             "escape-search",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, [])],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_DESTROYER.clone()],
             vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
             vec![],
             vec![(0u16, 1u16)],
@@ -434,8 +422,8 @@ mod tests {
     fn impassable_blocks_path_and_destination() {
         let loaded = LoadedRuleset::from_parts(
             "impassable-search",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 20)],
+            alliances_axis(),
+            powers_red(),
             vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, [])],
             vec![
                 Territory::land("A", 1, RED),
@@ -468,15 +456,9 @@ mod tests {
         const AAA: u16 = 0;
         let loaded = LoadedRuleset::from_parts(
             "aaa-search",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![Unit::new(
-                "AAA",
-                UnitDomain::Land,
-                CombatStats::new(0, 0, 1, 5),
-                HitConstraint::Any,
-                [UnitAbility::named(UnitAbilityTag::AntiAircraft)],
-            )],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_AAA.clone()],
             vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
             vec![],
             vec![(0u16, 1u16)],

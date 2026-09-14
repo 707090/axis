@@ -265,8 +265,9 @@ impl<'a> BoardTopology<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
-    use crate::test_support::ids::{AXIS, RED};
+    use crate::domain::api::openapi_gen::Territory;
+    use crate::test_support::ids::RED;
+    use crate::test_support::{UNIT_INFANTRY, alliances_axis, powers_red};
 
     fn tid(n: u16) -> TerritoryId {
         TerritoryId::new(n)
@@ -274,14 +275,7 @@ mod tests {
 
     fn catalogs_with_n_lands(n: usize) -> Catalogs {
         let territories: Vec<_> = (0..n).map(|i| Territory::land(format!("T{i}"), 1, RED)).collect();
-        Catalogs::from_parts(
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 20)],
-            vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
-            territories,
-            vec![],
-        )
-        .expect("catalogs")
+        Catalogs::from_parts(alliances_axis(), powers_red(), vec![UNIT_INFANTRY.clone()], territories, vec![]).expect("catalogs")
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use axis_engine::domain::api::convert::{wire_move_new, wire_stack_new};
 use axis_engine::domain::api::loaded::LoadedRuleset;
-use axis_engine::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::{TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
@@ -9,7 +9,10 @@ use axis_engine::domain::state::GameState;
 use axis_engine::domain::{PendingBattle, check_battle_order};
 use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{combat_move_with_sbr, industrial_complex, pending_battle, resolve_combat_kind, sbr_ruleset, split_bomber_ruleset};
+use axis_engine::test_support::{
+    HIT, UNIT_AAA, UNIT_BOMBER, alliances_axis_allies, combat_move_with_sbr, industrial_complex, pending_battle, powers_red_blue, resolve_combat_kind,
+    sbr_ruleset, split_bomber_ruleset,
+};
 
 #[test]
 fn sbr_combat_move_places_bomber_in_structure_airspace() {
@@ -145,30 +148,15 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
 #[test]
 fn sbr_uses_facility_aa_not_ground_aaa() {
     let mut rng = TestCombatRng::new();
-    rng.constant(1);
+    rng.constant(HIT);
     const SBR_BOMBER: u16 = 0;
     const SBR_AAA: u16 = 1;
 
     let loaded = LoadedRuleset::from_parts(
         "sbr-ground-aaa",
-        vec![Alliance::new("Axis"), Alliance::new("Allies")],
-        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![
-            Unit::new(
-                "Bomber",
-                UnitDomain::Air,
-                CombatStats::new(4, 1, 6, 12),
-                HitConstraint::Air,
-                [UnitAbilityTag::StrategicBomber.into()],
-            ),
-            Unit::new(
-                "AAA",
-                UnitDomain::Land,
-                CombatStats::new(0, 1, 1, 5),
-                HitConstraint::Air,
-                [UnitAbility::named(UnitAbilityTag::AntiAircraft)],
-            ),
-        ],
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_BOMBER.clone(), UNIT_AAA.clone()],
         vec![Territory::land("Home A", 3, RED), Territory::land("Home B", 2, BLUE)],
         vec![industrial_complex()],
         vec![(HOME_A, HOME_B)],

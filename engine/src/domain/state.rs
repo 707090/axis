@@ -264,11 +264,13 @@ mod tests {
     use crate::domain::UnitDef;
     use crate::domain::api::convert::{wire_stack_carrier, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
-    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+    use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::phase::TurnPhase;
     use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
-    use crate::test_support::{empty_combat_move, transport};
+    use crate::test_support::{
+        UNIT_BATTLESHIP, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, empty_combat_move, power_red, powers_red, powers_red_blue,
+    };
 
     #[test]
     fn from_example_tiny() {
@@ -383,8 +385,8 @@ mod tests {
         const SUBMARINE_UNIT: u16 = 0;
         let loaded = LoadedRuleset::from_parts(
             "passive-enemy-attackable",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            alliances_axis_allies(),
+            powers_red_blue(),
             vec![Unit::new(
                 "Submarine",
                 UnitDomain::Sea,
@@ -430,12 +432,9 @@ mod tests {
     fn keeps_generic_and_carrier_stacks_distinct() {
         let loaded = LoadedRuleset::from_parts(
             "special",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 10)],
-            vec![
-                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-                transport(),
-            ],
+            alliances_axis(),
+            vec![power_red(10)],
+            vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
             vec![Territory::land("Home", 1, RED), Territory::sea("Coast")],
             vec![],
             vec![(0u16, 1u16)],
@@ -460,15 +459,9 @@ mod tests {
     fn repair_sustained_damage_clears_damaged_battleships_and_merges() {
         let loaded = LoadedRuleset::from_parts(
             "repair-bb",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 20)],
-            vec![Unit::new(
-                "Battleship",
-                UnitDomain::Sea,
-                CombatStats::new(4, 4, 2, 20),
-                HitConstraint::Any,
-                [UnitAbility::named(UnitAbilityTag::SustainDamage)],
-            )],
+            alliances_axis(),
+            powers_red(),
+            vec![UNIT_BATTLESHIP.clone()],
             vec![Territory::sea("Sea Zone")],
             vec![],
             Vec::<(u16, u16)>::new(),

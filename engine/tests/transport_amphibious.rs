@@ -3,10 +3,7 @@ use axis_engine::domain::api::convert::{
     unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload,
 };
 use axis_engine::domain::api::loaded::LoadedRuleset;
-use axis_engine::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
-    UnitFilterInclude,
-};
+use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::{Catalogs, PowerId, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
@@ -16,7 +13,10 @@ use axis_engine::domain::stack::BoardLayer;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{combat_move, noncombat_move, resolve_combat_kind, retreat, select_defender_casualties, transport_ruleset};
+use axis_engine::test_support::{
+    MISS, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, combat_move, noncombat_move, powers_red_blue, resolve_combat_kind, retreat,
+    select_defender_casualties, transport_ruleset,
+};
 
 #[test]
 fn transport_load_and_unload_noncombat() {
@@ -53,28 +53,9 @@ fn combat_unload_places_cargo_on_beaches() {
     let mut rng = TestCombatRng::new();
     let loaded = LoadedRuleset::from_parts(
         "amphibious-beaches",
-        vec![Alliance::new("Axis"), Alliance::new("Allies")],
-        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![
-            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-            Unit::new(
-                "Transport",
-                UnitDomain::Sea,
-                CombatStats::new(0, 0, 2, 7),
-                HitConstraint::Any,
-                [
-                    UnitAbility::named(UnitAbilityTag::MoveLoading),
-                    UnitAbility::named(UnitAbilityTag::Passive),
-                    UnitAbility::cargo([CargoLayout {
-                        slots: vec![CargoSlot {
-                            min: 0,
-                            max: 2,
-                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![0] }),
-                        }],
-                    }]),
-                ],
-            ),
-        ],
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
         vec![
             Territory::land("Red Shore", 1, RED),
             Territory::sea("Channel"),
@@ -119,29 +100,9 @@ fn combat_amphibious_unload_classifies_contested_sea_battle() {
     let mut rng = TestCombatRng::new();
     let loaded = LoadedRuleset::from_parts(
         "amphibious",
-        vec![Alliance::new("Axis"), Alliance::new("Allies")],
-        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![
-            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-            Unit::new(
-                "Transport",
-                UnitDomain::Sea,
-                CombatStats::new(0, 0, 2, 7),
-                HitConstraint::Any,
-                [
-                    UnitAbility::named(UnitAbilityTag::MoveLoading),
-                    UnitAbility::named(UnitAbilityTag::Passive),
-                    UnitAbility::cargo([CargoLayout {
-                        slots: vec![CargoSlot {
-                            min: 0,
-                            max: 2,
-                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![0] }),
-                        }],
-                    }]),
-                ],
-            ),
-            Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(3, 3, 2, 8), HitConstraint::Any, []),
-        ],
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone()],
         vec![
             Territory::land("Red Shore", 1, RED),
             Territory::sea("Channel"),
@@ -222,28 +183,9 @@ fn beach_assault_ruleset(with_overland_neighbor: bool) -> LoadedRuleset {
     }
     LoadedRuleset::from_parts(
         "beach-assault",
-        vec![Alliance::new("Axis"), Alliance::new("Allies")],
-        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![
-            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-            Unit::new(
-                "Transport",
-                UnitDomain::Sea,
-                CombatStats::new(0, 0, 2, 7),
-                HitConstraint::Any,
-                [
-                    UnitAbility::named(UnitAbilityTag::MoveLoading),
-                    UnitAbility::named(UnitAbilityTag::Passive),
-                    UnitAbility::cargo([CargoLayout {
-                        slots: vec![CargoSlot {
-                            min: 0,
-                            max: 2,
-                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![0] }),
-                        }],
-                    }]),
-                ],
-            ),
-        ],
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
         territories,
         vec![],
         edges,
@@ -254,7 +196,7 @@ fn beach_assault_ruleset(with_overland_neighbor: bool) -> LoadedRuleset {
 }
 
 fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>, land: TerritoryId, rng: &mut TestCombatRng) {
-    rng.constant(6);
+    rng.constant(MISS);
     state.play_wire(catalogs, &ruleset, &resolve_combat_kind(land, BattleKind::Amphibious), rng).unwrap();
     while state.phase != TurnPhase::CombatAttackerDecision {
         match state.phase {

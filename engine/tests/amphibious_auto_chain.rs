@@ -12,20 +12,17 @@
 
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
 use axis_engine::domain::api::loaded::LoadedRuleset;
-use axis_engine::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, TerritoryKind, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
-    UnitFilterInclude,
-};
+use axis_engine::domain::api::openapi_gen::{Territory, TerritoryKind, Unit};
 use axis_engine::domain::catalog::{Catalogs, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
-use axis_engine::test_support::ids::{ALLIES, AXIS, BLUE, RED};
+use axis_engine::test_support::ids::{BLUE, RED};
 use axis_engine::test_support::{
-    battleship_unit, bombard_commitment, combat_move, combat_move_with_bombard, destroyer_unit, infantry_unit, pending_battle, resolve_combat_kind,
-    select_defender_casualties,
+    HIT, MISS, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, bombard_commitment, combat_move,
+    combat_move_with_bombard, pending_battle, powers_red_blue, resolve_combat_kind, select_defender_casualties,
 };
 
 const INFANTRY: u16 = 0;
@@ -34,28 +31,7 @@ const DESTROYER: u16 = 2;
 const BATTLESHIP: u16 = 3;
 
 fn catalog_units() -> Vec<Unit> {
-    vec![
-        infantry_unit(),
-        Unit::new(
-            "Transport",
-            UnitDomain::Sea,
-            CombatStats::new(0, 0, 2, 7),
-            HitConstraint::Any,
-            [
-                UnitAbility::named(UnitAbilityTag::MoveLoading),
-                UnitAbility::named(UnitAbilityTag::Passive),
-                UnitAbility::cargo([CargoLayout {
-                    slots: vec![CargoSlot {
-                        min: 0,
-                        max: 2,
-                        filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
-                    }],
-                }]),
-            ],
-        ),
-        destroyer_unit(),
-        battleship_unit(),
-    ]
+    vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone(), UNIT_BATTLESHIP.clone()]
 }
 
 fn build(
@@ -66,8 +42,8 @@ fn build(
 ) -> LoadedRuleset {
     LoadedRuleset::from_parts(
         name,
-        vec![Alliance::new("Axis"), Alliance::new("Allies")],
-        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+        alliances_axis_allies(),
+        powers_red_blue(),
         catalog_units(),
         territories,
         vec![],
@@ -129,7 +105,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
     let mut rng = TestCombatRng::new();
     // Channel: transport (atk 0) + destroyer (atk 2) vs destroyer (def 2). Ones miss on the
     // transport and hit the destroyer; the trailing 6 misses the defender.
-    rng.force_rolls_cycling([1, 1, 6]);
+    rng.force_rolls_cycling([HIT, HIT, MISS]);
     let loaded = single_channel_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -165,7 +141,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
 
     // Answering Channel's defender casualties auto-chains straight into the land battle — no
     // second `ResolveCombat` was issued. Land is 2 infantry (atk 1) vs 1 infantry (def 2).
-    rng.force_rolls_cycling([1, 6, 6]);
+    rng.force_rolls_cycling([HIT, MISS, MISS]);
     answer_defender_casualties(&mut state, catalogs, &ruleset, &mut rng);
 
     let battle = state.active_battle.as_ref().expect("auto-chained straight into the land battle");
@@ -195,7 +171,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
 #[test]
 fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
     let mut rng = TestCombatRng::new();
-    rng.force_rolls_cycling([1, 1, 6]);
+    rng.force_rolls_cycling([HIT, HIT, MISS]);
     let loaded = build(
         "amphibious-auto-chain-two-seas",
         vec![
@@ -258,7 +234,7 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
     assert_eq!(second_battle.kind, BattleKind::Amphibious);
 
     // Both sea zones clear — now auto-chained into the land battle itself (4 infantry vs 1).
-    rng.force_rolls_cycling([1, 1, 1, 1, 6]);
+    rng.force_rolls_cycling([HIT, HIT, HIT, HIT, MISS]);
     answer_defender_casualties(&mut state, catalogs, &ruleset, &mut rng);
     let land_battle = state.active_battle.as_ref().expect("auto-chained into the land battle");
     assert_eq!(land_battle.territory.id, TerritoryId::new(3));
@@ -276,7 +252,7 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
 fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
     let mut rng = TestCombatRng::new();
     // Two transports (atk 0) + destroyer vs destroyer.
-    rng.force_rolls_cycling([1, 1, 1, 6]);
+    rng.force_rolls_cycling([HIT, HIT, HIT, MISS]);
     let mut two_transports = wire_stack_carrier(RED, TRANSPORT, Vec::new());
     two_transports.count = 2;
     let loaded = build(
@@ -329,7 +305,7 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
     state.play_wire(catalogs, &ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
     assert_eq!(state.active_battle.as_ref().unwrap().territory.id, TerritoryId::new(1));
     // Land A is 2 infantry vs 1; those dice are rolled as this answer auto-chains.
-    rng.force_rolls_cycling([1, 6, 6]);
+    rng.force_rolls_cycling([HIT, MISS, MISS]);
     answer_defender_casualties(&mut state, catalogs, &ruleset, &mut rng);
 
     // Land A auto-continues into its own land battle...
@@ -381,7 +357,7 @@ fn bombard_via_chain_ruleset() -> LoadedRuleset {
 #[test]
 fn bombard_fires_after_the_auto_chained_sea_battle() {
     let mut rng = TestCombatRng::new();
-    rng.force_rolls_cycling([1, 1, 6]);
+    rng.force_rolls_cycling([HIT, HIT, MISS]);
     let loaded = bombard_via_chain_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -443,7 +419,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
 #[test]
 fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
     let mut rng = TestCombatRng::new();
-    rng.constant(1);
+    rng.constant(HIT);
     let loaded = build(
         "amphibious-auto-chain-bombard-no-sea-combat",
         vec![

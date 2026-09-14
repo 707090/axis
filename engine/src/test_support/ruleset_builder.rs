@@ -3,8 +3,9 @@ use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, Uni
 use crate::domain::board::CanalSpec;
 use crate::domain::ruleset::ValidateError;
 
-use super::ids::{ALLIES, AXIS, BLUE, HOME_A, HOME_B, HOME_C, RED};
-use super::units::{catalog_unit, infantry_unit};
+use super::catalog::{UNIT_INFANTRY, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue};
+use super::ids::{BLUE, HOME_A, HOME_B, HOME_C, RED};
+use super::units::catalog_unit;
 
 /// Fluent builder for [`LoadedRuleset::from_parts`] used in tests.
 #[derive(Clone, Debug, Default)]
@@ -62,14 +63,8 @@ impl RulesetBuilder {
         self
     }
 
-    pub fn alliances_axis_allies(mut self) -> Self {
-        self.alliances.push(Alliance::new("Axis"));
-        self.alliances.push(Alliance::new("Allies"));
-        self
-    }
-
-    pub fn alliances_axis_only(mut self) -> Self {
-        self.alliances.push(Alliance::new("Axis"));
+    pub fn alliances(mut self, alliances: impl IntoIterator<Item = Alliance>) -> Self {
+        self.alliances.extend(alliances);
         self
     }
 
@@ -78,14 +73,8 @@ impl RulesetBuilder {
         self
     }
 
-    pub fn powers_red_blue(mut self) -> Self {
-        self.powers.push(Power::new("Red", AXIS, 20));
-        self.powers.push(Power::new("Blue", ALLIES, 20));
-        self
-    }
-
-    pub fn power_red_only(mut self) -> Self {
-        self.powers.push(Power::new("Red", AXIS, 20));
+    pub fn powers(mut self, powers: impl IntoIterator<Item = Power>) -> Self {
+        self.powers.extend(powers);
         self
     }
 
@@ -98,8 +87,8 @@ impl RulesetBuilder {
         self.unit(unit)
     }
 
-    pub fn units(mut self, units: impl IntoIterator<Item = Unit>) -> Self {
-        self.units.extend(units);
+    pub fn units(mut self, units: impl IntoIterator<Item = impl IntoRulesetUnit>) -> Self {
+        self.units.extend(units.into_iter().map(IntoRulesetUnit::into_unit));
         self
     }
 
@@ -189,22 +178,31 @@ impl RulesetBuilder {
 
 /// Axis vs Allies on two adjacent land territories; catalog includes infantry.
 pub fn red_blue() -> RulesetBuilder {
-    RulesetBuilder::new("red-blue").alliances_axis_allies().powers_red_blue().two_land_home_ab(RED, BLUE).edge(HOME_A, HOME_B).unit(infantry_unit())
+    RulesetBuilder::new("red-blue")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .two_land_home_ab(RED, BLUE)
+        .edge(HOME_A, HOME_B)
+        .unit(&UNIT_INFANTRY)
 }
 
 /// Single-axis power with red home land and adjacent sea (territory ids 0/1).
 pub fn red_land_sea() -> RulesetBuilder {
-    RulesetBuilder::new("red-land-sea").alliances_axis_only().power_red_only().land("Red Home", 2, RED).sea("Channel").edge(HOME_A, 1)
+    RulesetBuilder::new("red-land-sea").alliances(alliances_axis()).powers(powers_red()).land("Red Home", 2, RED).sea("Channel").edge(HOME_A, 1)
 }
 
 /// Single-axis power on two adjacent red land territories; catalog includes infantry.
 pub fn red_solo() -> RulesetBuilder {
-    RulesetBuilder::new("red-solo").alliances_axis_only().power_red_only().two_land_home_ab(RED, RED).edge(HOME_A, HOME_B).unit(infantry_unit())
+    RulesetBuilder::new("red-solo").alliances(alliances_axis()).powers(powers_red()).two_land_home_ab(RED, RED).edge(HOME_A, HOME_B).unit(&UNIT_INFANTRY)
 }
 
 /// Axis vs Allies with red home, channel, and blue home (territory ids 0/1/2).
 pub fn red_blue_channel() -> RulesetBuilder {
-    RulesetBuilder::new("red-blue-channel").alliances_axis_allies().powers_red_blue().linear_land_sea_land().edges([(HOME_A, 1), (1, HOME_C)])
+    RulesetBuilder::new("red-blue-channel")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .linear_land_sea_land()
+        .edges([(HOME_A, 1), (1, HOME_C)])
 }
 
 /// Accepts a catalog [`Unit`] or a catalog unit id (e.g. [`super::ids::DESTROYER`]).
@@ -215,6 +213,18 @@ pub trait IntoRulesetUnit {
 impl IntoRulesetUnit for Unit {
     fn into_unit(self) -> Unit {
         self
+    }
+}
+
+impl IntoRulesetUnit for &Unit {
+    fn into_unit(self) -> Unit {
+        self.clone()
+    }
+}
+
+impl IntoRulesetUnit for &std::sync::LazyLock<Unit> {
+    fn into_unit(self) -> Unit {
+        (**self).clone()
     }
 }
 

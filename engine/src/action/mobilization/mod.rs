@@ -220,7 +220,7 @@ mod tests {
     use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
     use crate::test_support::{
-        carrier_for_fighter, destroyer_unit, empty_combat_move, empty_noncombat_move, fighter_unit, industrial_complex, mobilization, mobilization_from,
+        UNIT_DESTROYER, UNIT_FIGHTER, carrier_for_fighter, empty_combat_move, empty_noncombat_move, industrial_complex, mobilization, mobilization_from,
         mobilization_on, purchase_stack, purchase_stacks, red_land_sea,
     };
 
@@ -381,7 +381,7 @@ mod tests {
             .name("sea-mobilize-carrier")
             .structure(industrial_complex())
             .structure_at(HOME_A, 0)
-            .units([fighter_unit(), carrier_for_fighter(FIGHTER)])
+            .units([UNIT_FIGHTER.clone(), carrier_for_fighter(FIGHTER)])
             .stack(1, wire_stack_carrier(RED, CARRIER, Vec::new()))
             .expect_build("sea-mobilize-carrier ruleset")
     }
@@ -421,7 +421,7 @@ mod tests {
             .name("sea-mobilize-no-carrier")
             .structure(industrial_complex())
             .structure_at(HOME_A, 0)
-            .unit(fighter_unit())
+            .unit(&UNIT_FIGHTER)
             .expect_build("sea-mobilize-no-carrier ruleset");
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
@@ -451,7 +451,7 @@ mod tests {
             .name("sea-mobilize-new-carrier")
             .structure(industrial_complex())
             .structure_at(HOME_A, 0)
-            .units([fighter_unit(), carrier_for_fighter(0)])
+            .units([UNIT_FIGHTER.clone(), carrier_for_fighter(0)])
             .expect_build("sea-mobilize-new-carrier ruleset");
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
@@ -523,7 +523,7 @@ mod tests {
             .structure(industrial_complex())
             .structure_at(HOME_A, 0)
             .sea("Far Sea")
-            .unit(destroyer_unit())
+            .unit(&UNIT_DESTROYER)
             .expect_build("far-sea-mobilize ruleset");
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();

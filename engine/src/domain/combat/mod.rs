@@ -235,49 +235,21 @@ mod tests {
     use super::*;
     use crate::action::combat::casualties::{validate, validate_aaa};
     use crate::domain::api::loaded::LoadedRuleset;
-    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag};
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
+    use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag};
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
     use crate::domain::stack::{UnitPred, UnitStacks};
+    use crate::test_support::{
+        UNIT_ARTILLERY, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, powers_red,
+        powers_red_blue,
+    };
 
-    const AXIS: u16 = 0;
-    const ALLIES: u16 = 1;
     const RED: u16 = 0;
     const BLUE: u16 = 1;
     const DESTROYER: u16 = 0;
     const TRANSPORT: u16 = 1;
     const NAV_TRANSPORT: u16 = 0;
     const NAV_CARRIER: u16 = 1;
-
-    fn transport_unit() -> Unit {
-        Unit::new(
-            "Transport",
-            UnitDomain::Sea,
-            CombatStats::new(0, 0, 2, 7),
-            HitConstraint::Any,
-            [
-                UnitAbility::named(UnitAbilityTag::LastCasualty),
-                UnitAbility::named(UnitAbilityTag::Passive),
-                UnitAbility::cargo([CargoLayout {
-                    slots: vec![CargoSlot {
-                        min: 0,
-                        max: 2,
-                        filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![0] }),
-                    }],
-                }]),
-            ],
-        )
-    }
-
-    fn destroyer_unit() -> Unit {
-        Unit::new(
-            "Destroyer",
-            UnitDomain::Sea,
-            CombatStats::new(2, 2, 2, 8),
-            HitConstraint::Any,
-            [UnitAbility::named(UnitAbilityTag::AntiSubmarine)],
-        )
-    }
 
     fn carrier_unit() -> Unit {
         Unit::new(
@@ -295,16 +267,12 @@ mod tests {
         )
     }
 
-    fn fighter_unit() -> Unit {
-        Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, [])
-    }
-
     fn sea_battle_loaded() -> LoadedRuleset {
         LoadedRuleset::from_parts(
             "sea",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![destroyer_unit(), transport_unit()],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_DESTROYER.clone(), UNIT_TRANSPORT.clone()],
             vec![Territory::sea("Sea Zone")],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -346,9 +314,9 @@ mod tests {
     fn last_casualty_excludes_carriers() {
         let loaded = LoadedRuleset::from_parts(
             "naval",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 20)],
-            vec![transport_unit(), carrier_unit(), fighter_unit()],
+            alliances_axis(),
+            powers_red(),
+            vec![UNIT_TRANSPORT.clone(), carrier_unit(), UNIT_FIGHTER.clone()],
             vec![Territory::sea("Sea Zone")],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -492,12 +460,9 @@ mod tests {
     fn air_hits_do_not_force_land_casualties() {
         let loaded = LoadedRuleset::from_parts(
             "air",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![
-                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-                Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
-            ],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_INFANTRY.clone(), UNIT_FIGHTER.clone()],
             vec![Territory::land("Territory", 2, BLUE)],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -553,9 +518,9 @@ mod tests {
     fn asw_battle_loaded() -> LoadedRuleset {
         LoadedRuleset::from_parts(
             "asw",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![destroyer_unit(), submarine_unit(), fighter_unit(), strike_boat_unit()],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_DESTROYER.clone(), submarine_unit(), UNIT_FIGHTER.clone(), strike_boat_unit()],
             vec![Territory::sea("Sea Zone")],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -698,31 +663,12 @@ mod tests {
     const INFANTRY: u16 = 0;
     const ARTILLERY: u16 = 1;
 
-    fn infantry_unit() -> Unit {
-        Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])
-    }
-
-    fn artillery_unit() -> Unit {
-        Unit::new(
-            "Artillery",
-            UnitDomain::Land,
-            CombatStats::new(2, 2, 1, 4),
-            HitConstraint::Any,
-            [UnitAbility::support(
-                crate::domain::api::openapi_gen::UnitAbilitySupportStat::Attack,
-                1,
-                1,
-                UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
-            )],
-        )
-    }
-
     fn support_battle_loaded() -> LoadedRuleset {
         LoadedRuleset::from_parts(
             "support",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![infantry_unit(), artillery_unit()],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_INFANTRY.clone(), UNIT_ARTILLERY.clone()],
             vec![Territory::land("Territory", 2, BLUE)],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -803,22 +749,12 @@ mod tests {
         )));
     }
 
-    fn battleship_unit() -> Unit {
-        Unit::new(
-            "Battleship",
-            UnitDomain::Sea,
-            CombatStats::new(4, 4, 2, 20),
-            HitConstraint::Any,
-            [UnitAbility::named(UnitAbilityTag::SustainDamage)],
-        )
-    }
-
     fn sustain_sea_loaded() -> LoadedRuleset {
         LoadedRuleset::from_parts(
             "sustain-sea",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![battleship_unit(), destroyer_unit()],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_BATTLESHIP.clone(), UNIT_DESTROYER.clone()],
             vec![Territory::sea("Sea Zone")],
             vec![],
             Vec::<(u16, u16)>::new(),

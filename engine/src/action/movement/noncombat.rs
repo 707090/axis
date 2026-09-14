@@ -31,15 +31,16 @@ mod tests {
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
-    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+    use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::state::GameState;
     use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
     use crate::test_support::{
-        air_fuel_in_carrier_cargo, air_fuel_on_map, air_fuel_red_vs_blue_loaded, air_sea_landing_loaded, carrier_for_fighter, combat_move, empty_combat_move,
-        empty_noncombat_move, fighter_unit, noncombat_move, purchase_orders, red_fighter_fuel, resolve_regular_battle_to_noncombat, two_land_loaded,
+        HIT, MISS, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, air_fuel_in_carrier_cargo, air_fuel_on_map, air_fuel_red_vs_blue_loaded,
+        air_sea_landing_loaded, alliances_axis, alliances_axis_allies, carrier_for_fighter, combat_move, empty_combat_move, empty_noncombat_move,
+        noncombat_move, powers_red, powers_red_blue, purchase_orders, red_fighter_fuel, resolve_regular_battle_to_noncombat, two_land_loaded,
         two_land_red_vs_blue_loaded,
     };
 
@@ -105,9 +106,9 @@ mod tests {
         const AIR_FIGHTER: u16 = 0;
         let loaded = LoadedRuleset::from_parts(
             "air-through-enemy",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![fighter_unit()],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_FIGHTER.clone()],
             vec![
                 Territory::land("Red Shore", 2, RED),
                 Territory::land("Enemy Strip", 1, BLUE),
@@ -170,9 +171,9 @@ mod tests {
         const SEA_C: u16 = 3;
         let loaded = LoadedRuleset::from_parts(
             "noncombat-no-actual-acc",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 20)],
-            vec![fighter_unit(), carrier_for_fighter(AIR_FIGHTER)],
+            alliances_axis(),
+            powers_red(),
+            vec![UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)],
             vec![
                 Territory::land("Home", 2, RED),
                 Territory::sea("Sea A"),
@@ -214,9 +215,9 @@ mod tests {
         const SEA_B: u16 = 2;
         let loaded = LoadedRuleset::from_parts(
             "noncombat-incoming-acc",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 20)],
-            vec![fighter_unit(), carrier_for_fighter(AIR_FIGHTER)],
+            alliances_axis(),
+            powers_red(),
+            vec![UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)],
             vec![Territory::land("Home", 2, RED), Territory::sea("Sea A"), Territory::sea("Sea B")],
             vec![],
             vec![(HOME, SEA_A), (SEA_A, SEA_B)],
@@ -252,9 +253,9 @@ mod tests {
         const AIR_FIGHTER: u16 = 0;
         let loaded = LoadedRuleset::from_parts(
             "sea-fighter",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 20)],
-            vec![fighter_unit()],
+            alliances_axis(),
+            powers_red(),
+            vec![UNIT_FIGHTER.clone()],
             vec![Territory::sea("Open Sea"), Territory::land("Home", 2, RED)],
             vec![],
             vec![(SEA, HOME)],
@@ -282,7 +283,7 @@ mod tests {
     #[test]
     fn rejects_unmoved_aircraft_on_enemy_land_after_noncombat() {
         let mut rng = TestCombatRng::new();
-        rng.force_rolls_cycling([1, 6]);
+        rng.force_rolls_cycling([HIT, MISS]);
         let loaded = air_fuel_red_vs_blue_loaded();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
@@ -314,17 +315,14 @@ mod tests {
     #[test]
     fn rejects_unmoved_aircraft_on_captured_land_after_noncombat() {
         let mut rng = TestCombatRng::new();
-        rng.force_rolls_cycling([1, 1, 6]);
+        rng.force_rolls_cycling([HIT, HIT, MISS]);
         const AIR_FIGHTER: u16 = 0;
         const INFANTRY: u16 = 1;
         let loaded = LoadedRuleset::from_parts(
             "ncm-air-on-captured-land",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![
-                Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
-                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-            ],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_FIGHTER.clone(), UNIT_INFANTRY.clone()],
             vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
             vec![],
             vec![(HOME_A, HOME_B)],
@@ -367,7 +365,7 @@ mod tests {
     #[test]
     fn allows_aircraft_on_ally_land_after_noncombat_move() {
         let mut rng = TestCombatRng::new();
-        rng.force_rolls_cycling([1, 6]);
+        rng.force_rolls_cycling([HIT, MISS]);
         let loaded = air_fuel_red_vs_blue_loaded();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
@@ -467,9 +465,9 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::from_parts(
             "non-adjacent",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 20)],
-            vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
+            alliances_axis(),
+            powers_red(),
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land("A", 1, RED), Territory::land("B", 1, RED), Territory::land("C", 1, RED)],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
@@ -498,8 +496,8 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::from_parts(
             "enemy-on-path",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            alliances_axis_allies(),
+            powers_red_blue(),
             vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, [])],
             vec![
                 Territory::land("Home A", 2, RED),
@@ -533,7 +531,7 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::from_parts(
             "co-allied-path",
-            vec![Alliance::new("Axis")],
+            alliances_axis(),
             vec![Power::new("Red", AXIS, 20), Power::new("Green", AXIS, 20)],
             vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, [])],
             vec![
@@ -570,9 +568,9 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::from_parts(
             "enemy-destination",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
             vec![],
             vec![(HOME_A, HOME_B)],
@@ -606,18 +604,9 @@ mod tests {
         const DESTROYER_UNIT: u16 = 1;
         let loaded = LoadedRuleset::from_parts(
             "blocked-sea-path",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![
-                Unit::new(
-                    "Transport",
-                    UnitDomain::Sea,
-                    CombatStats::new(0, 0, 2, 7),
-                    HitConstraint::Any,
-                    [UnitAbility::named(UnitAbilityTag::Passive)],
-                ),
-                Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, []),
-            ],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone()],
             vec![Territory::sea("Sea A"), Territory::sea("Sea B"), Territory::sea("Sea C")],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],

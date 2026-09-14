@@ -329,6 +329,7 @@ impl From<ReplayRng> for CombatRngBox {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{HIT, MISS};
 
     #[test]
     fn roll_seed_hex_round_trips() {
@@ -422,17 +423,17 @@ mod tests {
     #[test]
     fn forced_rolls_apply_until_changed() {
         let mut rng = TestCombatRng::new();
-        rng.constant(1);
+        rng.constant(HIT);
         rng.begin_batch();
-        assert!((0..20).all(|_| rng.roll_d6() == 1));
+        assert!((0..20).all(|_| rng.roll_d6() == HIT));
         assert_eq!(roll_hits(&mut rng, 5, 1), 5);
 
-        rng.constant(6);
-        assert!((0..20).all(|_| rng.roll_d6() == 6));
+        rng.constant(MISS);
+        assert!((0..20).all(|_| rng.roll_d6() == MISS));
         assert_eq!(roll_hits(&mut rng, 5, 5), 0);
 
-        rng.force_rolls_cycling([1, 6]);
-        assert_eq!((0..4).map(|_| rng.roll_d6()).collect::<Vec<_>>(), vec![1, 6, 1, 6]);
+        rng.force_rolls_cycling([HIT, MISS]);
+        assert_eq!((0..4).map(|_| rng.roll_d6()).collect::<Vec<_>>(), vec![HIT, MISS, HIT, MISS]);
         assert_eq!(roll_hits(&mut rng, 4, 1), 2, "half the dice hit at threshold 1");
 
         rng.real_dice();

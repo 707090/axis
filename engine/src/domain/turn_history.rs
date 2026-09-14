@@ -143,11 +143,12 @@ impl<'a> TurnHistory<'a> {
 mod tests {
     use super::*;
     use crate::domain::api::loaded::LoadedRuleset;
-    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
+    use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::{CatalogResolved, PowerId};
     use crate::domain::stack::UnitMove;
     use crate::domain::state::GameState;
     use crate::test_support::ids::*;
+    use crate::test_support::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
 
     #[test]
     fn begin_turn_snapshots_control_and_clears_combat_log() {
@@ -168,9 +169,9 @@ mod tests {
     fn controlled_at_turn_start_reads_snapshot_only() {
         let loaded = LoadedRuleset::from_parts(
             "turn-history-control",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land("East", 1, RED), Territory::land("West", 1, BLUE)],
             vec![],
             Vec::<(u16, u16)>::new(),

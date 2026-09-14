@@ -86,14 +86,13 @@ mod tests {
     use super::*;
     use crate::domain::api::convert::wire_stack_new;
     use crate::domain::api::loaded::LoadedRuleset;
-    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbilityTag, UnitDomain};
+    use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
     use crate::domain::stack::{AbilityState, UnitStack};
     use crate::random::TestCombatRng;
     use crate::test_support::industrial_complex;
+    use crate::test_support::{HIT, MISS, UNIT_BOMBER, alliances_axis_allies, powers_red_blue};
 
-    const AXIS: u16 = 0;
-    const ALLIES: u16 = 1;
     const RED: u16 = 0;
     const BLUE: u16 = 1;
     const BOMBER: u16 = 0;
@@ -113,15 +112,9 @@ mod tests {
     fn sbr_ruleset() -> LoadedRuleset {
         LoadedRuleset::from_parts(
             "sbr-rolls",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![Unit::new(
-                "Bomber",
-                UnitDomain::Air,
-                CombatStats::new(4, 1, 6, 12),
-                HitConstraint::Air,
-                [UnitAbilityTag::StrategicBomber.into()],
-            )],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_BOMBER.clone()],
             vec![Territory::land("Home A", 3, RED), Territory::land("Home B", 2, BLUE)],
             vec![industrial_complex()],
             vec![(HOME_A, HOME_B)],
@@ -139,9 +132,9 @@ mod tests {
         let mut rng = TestCombatRng::new();
         rng.begin_batch();
 
-        rng.constant(1);
+        rng.constant(HIT);
         assert_eq!(roll_facility_aaa(&stacks, &mut rng, attacker), 5);
-        rng.constant(6);
+        rng.constant(MISS);
         assert_eq!(roll_facility_aaa(&stacks, &mut rng, attacker), 0);
     }
 
@@ -153,9 +146,9 @@ mod tests {
         let mut rng = TestCombatRng::new();
         rng.begin_batch();
 
-        rng.constant(6);
+        rng.constant(MISS);
         assert_eq!(roll_bombing_damage(&stacks, &mut rng, attacker), 18);
-        rng.constant(1);
+        rng.constant(HIT);
         assert_eq!(roll_bombing_damage(&stacks, &mut rng, attacker), 3);
     }
 }

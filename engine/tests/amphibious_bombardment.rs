@@ -10,10 +10,7 @@
 use axis_engine::action::{MovementError, NextPhaseError};
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
 use axis_engine::domain::api::loaded::LoadedRuleset;
-use axis_engine::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter,
-    UnitFilterInclude,
-};
+use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::TurnPhase;
@@ -22,10 +19,10 @@ use axis_engine::domain::stack::UnitStack;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::turn_history::TurnHistory;
 use axis_engine::random::TestCombatRng;
-use axis_engine::test_support::ids::{ALLIES, AXIS, BLUE, RED};
+use axis_engine::test_support::ids::{BLUE, RED};
 use axis_engine::test_support::{
-    bombard_commitment, combat_move_with_bombard, press, resolve_combat_kind, select_aaa_casualty, select_attacker_casualties_on, select_bombard_casualty,
-    select_defender_casualties,
+    HIT, MISS, UNIT_AAA, UNIT_BATTLESHIP, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, bombard_commitment, combat_move_with_bombard,
+    powers_red_blue, press, resolve_combat_kind, select_aaa_casualty, select_attacker_casualties_on, select_bombard_casualty, select_defender_casualties,
 };
 
 const CHANNEL: u16 = 0;
@@ -42,10 +39,10 @@ const AAA: u16 = 3;
 fn bombard_ruleset() -> LoadedRuleset {
     LoadedRuleset::from_parts(
         "bombard",
-        vec![Alliance::new("Axis"), Alliance::new("Allies")],
-        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+        alliances_axis_allies(),
+        powers_red_blue(),
         vec![
-            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
+            UNIT_INFANTRY.clone(),
             Unit::new(
                 "Battleship",
                 UnitDomain::Sea,
@@ -53,14 +50,8 @@ fn bombard_ruleset() -> LoadedRuleset {
                 HitConstraint::Any,
                 [UnitAbility::bombard(4)],
             ),
-            Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
-            Unit::new(
-                "AAA",
-                UnitDomain::Land,
-                CombatStats::new(0, 1, 1, 5),
-                HitConstraint::Air,
-                [UnitAbility::named(UnitAbilityTag::AntiAircraft)],
-            ),
+            UNIT_FIGHTER.clone(),
+            UNIT_AAA.clone(),
         ],
         vec![Territory::sea("Channel"), Territory::land("Blue Beach", 1, BLUE), Territory::sea("Red Sea")],
         vec![],
@@ -105,7 +96,7 @@ fn set_amphibious_turn_history<'a>(state: &mut GameState<'a>, unload_count: u16)
 #[test]
 fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
     let mut rng = TestCombatRng::new();
-    rng.constant(1);
+    rng.constant(HIT);
     let loaded = bombard_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -142,7 +133,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
 
     // Round 1 infantry (attack 1 / defense 2) must miss so select_bombard_casualty runs general
     // combat, applies the staged casualty, and ends the battle instead of pausing for more hits.
-    rng.constant(6);
+    rng.constant(MISS);
     state.play_wire(catalogs, &ruleset, &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
 
     // The sole defender was staged as a bombard casualty, not removed outright — it still fought
@@ -182,13 +173,12 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
     // Dice alternate 1, 6: bombard's single die hits (threshold 6), then exactly one of AAA's two
     // dice hits (threshold 1) — see `bombard_then_aaa_still_fires`. Round 1 keeps cycling, which is
     // fine because this test only cares that the staged casualty survives until then.
-    rng.force_rolls_cycling([1, 6]);
+    rng.force_rolls_cycling([HIT, MISS]);
     let mut state = GameState::from_loaded(catalogs, &ruleset);
     place(&mut state, BoardLayer::Default, channel, red, unit(&loaded, BATTLESHIP), 1);
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&loaded, INFANTRY), 1);
-    // Two fighters: the AAA opening-fire hit removes one, leaving a spare Air-domain unit that can
-    // legally absorb a round-1 hit regardless of whether it came from blue's AAA (Air-only
-    // hit_constraint) or blue's infantry (Any) — keeps casualty selection below unambiguous.
+    // Two fighters: the AAA opening-fire hit removes one, leaving a spare air unit that can
+    // legally absorb a later hit. Vanilla AAA is 0/0 and does not add general-combat hits.
     place(&mut state, BoardLayer::Default, blue_beach, red, unit(&loaded, FIGHTER), 2);
     // Two defenders: one is the bombard casualty; the other keeps the defender side non-empty at
     // combat-move-resolve time and gives the battle something to actually fight over in round 1.
@@ -242,9 +232,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
             }
             TurnPhase::CombatAttackerCasualties => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
-                // Prefer the spare fighter (Air domain) as the casualty: it can legally absorb a
-                // hit regardless of the firer's hit_constraint (Air-only or Any), unlike the
-                // ground infantry, which an Air-only-constrained hit could not legally target.
+                // Prefer the spare fighter as the casualty so assignment stays unambiguous.
                 let fighter_stack =
                     state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == red && s.unit.id == UnitId::new(FIGHTER)).cloned();
                 let (layer, stack) = match fighter_stack {
@@ -283,7 +271,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
 #[test]
 fn bombard_then_aaa_still_fires() {
     let mut rng = TestCombatRng::new();
-    rng.constant(1);
+    rng.constant(HIT);
     let loaded = bombard_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -363,7 +351,7 @@ fn no_bombard_capable_ship_skips_bombard_phase() {
 #[test]
 fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
     let mut rng = TestCombatRng::new();
-    rng.constant(1);
+    rng.constant(HIT);
     let loaded = bombard_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -404,7 +392,7 @@ fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
 #[test]
 fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
     let mut rng = TestCombatRng::new();
-    rng.constant(1);
+    rng.constant(HIT);
     let loaded = bombard_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -461,35 +449,9 @@ fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
 fn overcommit_ruleset() -> LoadedRuleset {
     LoadedRuleset::from_parts(
         "bombard-overcommit",
-        vec![Alliance::new("Axis"), Alliance::new("Allies")],
-        vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![
-            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-            Unit::new(
-                "Battleship",
-                UnitDomain::Sea,
-                CombatStats::new(4, 4, 2, 20),
-                HitConstraint::Any,
-                [UnitAbility::bombard(4)],
-            ),
-            Unit::new(
-                "Transport",
-                UnitDomain::Sea,
-                CombatStats::new(0, 0, 2, 7),
-                HitConstraint::Any,
-                [
-                    UnitAbility::named(UnitAbilityTag::MoveLoading),
-                    UnitAbility::named(UnitAbilityTag::Passive),
-                    UnitAbility::cargo([CargoLayout {
-                        slots: vec![CargoSlot {
-                            min: 0,
-                            max: 2,
-                            filter: UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![0] }),
-                        }],
-                    }]),
-                ],
-            ),
-        ],
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_BATTLESHIP.clone(), UNIT_TRANSPORT.clone()],
         vec![
             Territory::land("Red Shore", 1, RED),
             Territory::sea("Channel"),

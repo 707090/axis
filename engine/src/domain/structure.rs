@@ -240,8 +240,9 @@ impl<'a> CatalogResolved<'a> for PlacedStructures<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
+    use crate::domain::api::openapi_gen::{Alliance, Power, Territory};
     use crate::domain::catalog::{Catalogs, StructureId};
+    use crate::test_support::UNIT_INFANTRY;
     use crate::test_support::industrial_complex;
 
     #[test]
@@ -249,7 +250,7 @@ mod tests {
         let catalogs = Catalogs::from_parts(
             vec![Alliance::new("A")],
             vec![Power::new("P", 0u16, 20)],
-            vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land("T", 3, 0u16)],
             vec![industrial_complex()],
         )

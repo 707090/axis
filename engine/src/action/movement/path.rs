@@ -224,15 +224,15 @@ mod tests {
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::{wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
-    use crate::domain::api::openapi_gen::{
-        Alliance, CombatStats, HitConstraint, Power, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain,
-    };
+    use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::{CatalogResolved, PowerDef, TerritoryDef, TerritoryId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::state::GameState;
     use crate::random::TestCombatRng;
-    use crate::test_support::ids::{ALLIES, AXIS, BLUE, FIGHTER, INFANTRY, RED};
-    use crate::test_support::{combat_move, empty_combat_move, noncombat_move};
+    use crate::test_support::ids::{BLUE, FIGHTER, INFANTRY, RED};
+    use crate::test_support::{
+        UNIT_FIGHTER, UNIT_TANK, alliances_axis, alliances_axis_allies, combat_move, empty_combat_move, noncombat_move, powers_red, powers_red_blue,
+    };
 
     fn impassable_neutral() -> Territory {
         Territory::land_neutral("Neutral", 0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral)
@@ -241,11 +241,11 @@ mod tests {
     fn three_land_with_neutral_middle() -> LoadedRuleset {
         LoadedRuleset::from_parts(
             "impassable-neutral-middle",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 20)],
+            alliances_axis(),
+            powers_red(),
             vec![
                 Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
-                Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
+                UNIT_FIGHTER.clone(),
             ],
             vec![Territory::land("Home A", 2, RED), impassable_neutral(), Territory::land("Home B", 2, RED)],
             vec![],
@@ -349,9 +349,9 @@ mod tests {
         const AIR_FIGHTER: u16 = 0;
         let loaded = LoadedRuleset::from_parts(
             "impassable-air-combat",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, [])],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_FIGHTER.clone()],
             vec![Territory::land("Home A", 2, RED), impassable_neutral(), Territory::land("Home B", 2, BLUE)],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
@@ -382,16 +382,10 @@ mod tests {
         const TANK: u16 = 0;
         LoadedRuleset::from_parts(
             "blitz-enemy-middle",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            alliances_axis_allies(),
+            powers_red_blue(),
             vec![
-                Unit::new(
-                    "Tank",
-                    UnitDomain::Land,
-                    CombatStats::new(3, 3, 2, 6),
-                    HitConstraint::Any,
-                    [UnitAbility::named(UnitAbilityTag::Blitz)],
-                ),
+                UNIT_TANK.clone(),
                 Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
             ],
             vec![
@@ -482,16 +476,10 @@ mod tests {
         const INFANTRY: u16 = 1;
         let loaded = LoadedRuleset::from_parts(
             "blitz-enemy-occupied",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            alliances_axis_allies(),
+            powers_red_blue(),
             vec![
-                Unit::new(
-                    "Tank",
-                    UnitDomain::Land,
-                    CombatStats::new(3, 3, 2, 6),
-                    HitConstraint::Any,
-                    [UnitAbility::named(UnitAbilityTag::Blitz)],
-                ),
+                UNIT_TANK.clone(),
                 Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
             ],
             vec![
@@ -527,8 +515,8 @@ mod tests {
         const TANK: u16 = 0;
         let loaded = LoadedRuleset::from_parts(
             "double-blitz",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
+            alliances_axis_allies(),
+            powers_red_blue(),
             vec![Unit::new(
                 "Tank",
                 UnitDomain::Land,
@@ -566,14 +554,15 @@ mod tests {
     }
 
     fn two_sea_canal(controller_owner: Option<u16>) -> LoadedRuleset {
-        let builder = crate::test_support::RulesetBuilder::new("canal").alliances_axis_allies().powers_red_blue().sea("West Sea").sea("East Sea");
+        let builder =
+            crate::test_support::RulesetBuilder::new("canal").alliances(alliances_axis_allies()).powers(powers_red_blue()).sea("West Sea").sea("East Sea");
         let builder = match controller_owner {
             Some(owner) => builder.land("Bank", 1, owner),
             None => builder.land_neutral("Bank", 1),
         };
         builder
             .edges([(0, 1), (0, 2), (1, 2)])
-            .unit(crate::test_support::destroyer_unit())
+            .unit(&crate::test_support::UNIT_DESTROYER)
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal")
@@ -658,14 +647,14 @@ mod tests {
     fn rejects_sea_when_one_of_two_controllers_is_hostile() {
         let mut rng = TestCombatRng::new();
         let loaded = crate::test_support::RulesetBuilder::new("suez")
-            .alliances_axis_allies()
-            .powers_red_blue()
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
             .sea("West Sea")
             .sea("East Sea")
             .land("Egypt", 1, RED)
             .land("Jordan", 1, BLUE)
             .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3)])
-            .unit(crate::test_support::destroyer_unit())
+            .unit(&crate::test_support::UNIT_DESTROYER)
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Suez", (0, 1), [2, 3])
             .expect_build("suez");
@@ -691,14 +680,14 @@ mod tests {
     fn allows_air_over_closed_canal() {
         let mut rng = TestCombatRng::new();
         let loaded = crate::test_support::RulesetBuilder::new("air-canal")
-            .alliances_axis_allies()
-            .powers_red_blue()
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
             .sea("West Sea")
             .sea("East Sea")
             .land("Bank", 1, BLUE)
             .land("Home", 1, RED)
             .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3)])
-            .unit(crate::test_support::fighter_unit())
+            .unit(&crate::test_support::UNIT_FIGHTER)
             .stack(3, wire_stack_aircraft(RED, 0u16, 1, 4))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("air-canal");

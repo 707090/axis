@@ -131,23 +131,20 @@ mod tests {
     use super::*;
     use crate::action::NextPhaseError;
     use crate::domain::api::loaded::LoadedRuleset;
-    use crate::domain::api::openapi_gen::{Alliance, CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
+    use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::UnitStack;
     use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
-    use crate::test_support::{contested_land_loaded, resolve_combat};
-
-    const AXIS: u16 = 0;
-    const ALLIES: u16 = 1;
+    use crate::test_support::{UNIT_DESTROYER, alliances_axis_allies, contested_land_loaded, powers_red_blue, resolve_combat};
 
     fn sea_battle_loaded() -> LoadedRuleset {
         LoadedRuleset::from_parts(
             "sea",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-            vec![Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(3, 3, 2, 8), HitConstraint::Any, [])],
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_DESTROYER.clone()],
             vec![Territory::sea("Sea Zone")],
             vec![],
             Vec::<(u16, u16)>::new(),

@@ -262,7 +262,7 @@ mod tests {
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
-    use crate::domain::api::openapi_gen::{Alliance, Power, Territory};
+    use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
@@ -270,8 +270,8 @@ mod tests {
     use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
     use crate::test_support::{
-        acc_range_landing_loaded, air_fuel_loaded, air_sea_landing_loaded, carrier_for_fighter, combat_move, empty_combat_move, empty_mobilization,
-        fighter_unit, noncombat_move, purchase_orders, red_fighter_fuel,
+        UNIT_FIGHTER, acc_range_landing_loaded, air_fuel_loaded, air_sea_landing_loaded, alliances_axis, carrier_for_fighter, combat_move, empty_combat_move,
+        empty_mobilization, noncombat_move, powers_red, purchase_orders, red_fighter_fuel,
     };
 
     #[test]
@@ -414,9 +414,9 @@ mod tests {
         const SEA_C: u16 = 2;
         let loaded = LoadedRuleset::from_parts(
             "acc-partial-carrier-move",
-            vec![Alliance::new("Axis")],
-            vec![Power::new("Red", AXIS, 20)],
-            vec![fighter_unit(), carrier_for_fighter(AIR_FIGHTER)],
+            alliances_axis(),
+            powers_red(),
+            vec![UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)],
             vec![Territory::sea("Sea A"), Territory::sea("Sea B"), Territory::sea("Sea C")],
             vec![],
             vec![(SEA_A, SEA_B), (SEA_B, SEA_C)],

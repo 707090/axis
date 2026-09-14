@@ -10,7 +10,9 @@ use axis_engine::domain::session::{ReplayError, Session};
 use axis_engine::domain::state::GameState;
 use axis_engine::random::{RollSeed, TestCombatRng};
 use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{empty_combat_move, press, purchase_stack, red_blue, resolve_combat, select_attacker_casualties, select_defender_casualties};
+use axis_engine::test_support::{
+    MISS, empty_combat_move, press, purchase_stack, red_blue, resolve_combat, select_attacker_casualties, select_defender_casualties,
+};
 
 const MASTER: [u8; 32] = [0x5c; 32];
 
@@ -89,7 +91,7 @@ fn a_fought_battle_replays_from_its_public_record_alone() {
 fn a_press_prompt_publishes_no_seed_for_the_round_it_is_deciding() {
     let loaded = pitched_battle_loaded();
     let mut rng = TestCombatRng::new();
-    rng.constant(6);
+    rng.constant(MISS);
     let mut session = Session::with_rng(&loaded, rng.into());
     for action in [purchase_stack(RED, INFANTRY, 0), empty_combat_move(), resolve_combat(TerritoryId::new(HOME_A))] {
         session.play_wire(action).unwrap();
