@@ -23,10 +23,14 @@ export type TerritoryPath = {
   d: string
 }
 
-/** Board world size / scale — set by `ensureGeometry` before the board mounts. */
-export let BOARD_WIDTH = 100
-export let BOARD_HEIGHT = 100
-export let BOARD_SPACE_SCALE = 1
+/**
+ * Board world size / scale — set by `ensureGeometry` before the board mounts.
+ * Read these at draw/layout time. Snapshotting them at module load captures the
+ * pre-bake defaults (scale 1) because the game chunk imports before FeatureBoot.
+ */
+export let BOARD_WIDTH: number = 100
+export let BOARD_HEIGHT: number = 100
+export let BOARD_SPACE_SCALE: number = 1
 
 let geometryLabels: ReadonlyArray<readonly [number, number]> | null = null
 let geometryPaths: ReadonlyArray<TerritoryPath> | null = null
@@ -48,7 +52,7 @@ export function ensureGeometry(): Promise<void> {
     return Promise.resolve()
   }
 
-  const base = import.meta.env.BASE_URL ?? '/'
+  const base = import.meta.env?.BASE_URL ?? '/'
   const href = /^(https?:)?\/\//i.test(url)
     ? url
     : `${base.endsWith('/') ? base : `${base}/`}${url.replace(/^\//, '')}`

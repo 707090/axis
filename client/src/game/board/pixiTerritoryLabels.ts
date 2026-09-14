@@ -2,19 +2,27 @@ import { Container, Graphics, Text } from 'pixi.js'
 import { describeTerritory, labelPosition, ruleset } from './catalog'
 import { BOARD_SPACE_SCALE } from './pixiTerritories'
 
-const S = BOARD_SPACE_SCALE
-const NAME_FONT_SIZE = 8 * S
-const IPC_FONT_SIZE = 7 * S
-const LINE_GAP = 1 * S
-const NAME_STROKE_W = 2.5 * S
-const IPC_STROKE_W = 2 * S
-const NAME_WRAP_WIDTH = 72 * S
-const STAR_RADIUS = 6 * S
-const STAR_INNER = STAR_RADIUS * 0.382
-const STAR_GAP = 1 * S
-const STAR_STROKE_W = 1 * S
 const STAR_FILL = 0xffd24a
 const STAR_STROKE = 0x1a1f16
+
+/** Live board scale — do not snapshot `BOARD_SPACE_SCALE` at module load. */
+function labelMetrics() {
+  const s = BOARD_SPACE_SCALE
+  const starRadius = 6 * s
+  return {
+    nameFontSize: 8 * s,
+    ipcFontSize: 7 * s,
+    lineGap: 1 * s,
+    nameStrokeW: 2.5 * s,
+    ipcStrokeW: 2 * s,
+    nameWrapWidth: 72 * s,
+    starRadius,
+    starInner: starRadius * 0.382,
+    starGap: 1 * s,
+    starStrokeW: 1 * s,
+  }
+}
+
 /** Soften label growth under camera zoom so chips stay readable. */
 const ZOOM_SCALE_POWER = 0.45
 
@@ -62,8 +70,9 @@ function drawStars(layer: TerritoryLabelLayer, scale: number): void {
   layer.starScale = scale
   const g = layer.stars
   g.clear()
-  const outer = STAR_RADIUS * scale
-  const inner = STAR_INNER * scale
+  const m = labelMetrics()
+  const outer = m.starRadius * scale
+  const inner = m.starInner * scale
   for (const { cx, cy, offsetY } of layer.starSpecs) {
     const y0 = cy + offsetY * scale
     for (let i = 0; i < 5; i++) {
@@ -79,7 +88,7 @@ function drawStars(layer: TerritoryLabelLayer, scale: number): void {
     }
     g.closePath()
     g.fill({ color: STAR_FILL })
-    g.stroke({ color: STAR_STROKE, width: STAR_STROKE_W * scale })
+    g.stroke({ color: STAR_STROKE, width: m.starStrokeW * scale })
   }
 }
 
@@ -131,20 +140,21 @@ export function buildTerritoryLabelLayer(): TerritoryLabelLayer {
     group.x = cx
     group.y = cy
     group.eventMode = 'none'
+    const m = labelMetrics()
 
     const name = new Text({
       text: info.name,
       resolution: labelTextResolution,
       style: {
         fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-        fontSize: NAME_FONT_SIZE,
+        fontSize: m.nameFontSize,
         fontWeight: '700',
         fill: 0xffffff,
         align: 'center',
-        stroke: { color: 0x1a1f16, width: NAME_STROKE_W },
+        stroke: { color: 0x1a1f16, width: m.nameStrokeW },
         wordWrap: true,
-        wordWrapWidth: NAME_WRAP_WIDTH,
-        lineHeight: NAME_FONT_SIZE + S,
+        wordWrapWidth: m.nameWrapWidth,
+        lineHeight: m.nameFontSize + m.lineGap,
       },
     })
     name.anchor.set(0.5, 1)
@@ -154,18 +164,18 @@ export function buildTerritoryLabelLayer(): TerritoryLabelLayer {
       resolution: labelTextResolution,
       style: {
         fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-        fontSize: IPC_FONT_SIZE,
+        fontSize: m.ipcFontSize,
         fontWeight: '700',
         fill: 0xfff3c4,
         align: 'center',
-        stroke: { color: 0x1a1f16, width: IPC_STROKE_W },
+        stroke: { color: 0x1a1f16, width: m.ipcStrokeW },
       },
     })
     ipc.anchor.set(0.5, 0)
 
     // Name sits just above the centroid; IPC just below — chips stay further down.
-    name.y = -LINE_GAP / 2
-    ipc.y = LINE_GAP / 2
+    name.y = -m.lineGap / 2
+    ipc.y = m.lineGap / 2
 
     group.addChild(name, ipc)
     if (info.traits.includes('VictoryCity')) {
@@ -173,7 +183,7 @@ export function buildTerritoryLabelLayer(): TerritoryLabelLayer {
       layer.starSpecs.push({
         cx,
         cy,
-        offsetY: name.y - name.height - STAR_GAP - STAR_RADIUS,
+        offsetY: name.y - name.height - m.starGap - m.starRadius,
       })
     }
     container.addChild(group)
