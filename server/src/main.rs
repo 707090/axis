@@ -28,7 +28,6 @@ use axis_engine::domain::api::openapi_gen::{
     CreateGameRequest, ErrorBody, GameResponse, GameState, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction,
     SignedPhaseAction,
 };
-use axis_engine::domain::phase::TurnPhase;
 use axis_engine::random::RollSeed;
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -145,33 +144,6 @@ fn publish_ws_message(entry: &GameEntry<'_>, message: &GameWsMessage) {
     }
 }
 
-fn draft_action_matches_phase(action: &PhaseAction, phase: TurnPhase) -> bool {
-    use PhaseAction::*;
-    matches!(
-        (action, phase),
-        (PhaseActionPurchase(_), TurnPhase::Purchase)
-            | (PhaseActionCombatMove(_), TurnPhase::CombatMove)
-            | (PhaseActionResolveCombat(_), TurnPhase::CombatSelectBattle)
-            | (PhaseActionSelectBombardCasualties(_), TurnPhase::CombatBombardCasualties)
-            | (PhaseActionSelectAaaCasualties(_), TurnPhase::CombatAaaCasualties)
-            | (PhaseActionSelectAttackerSubmerge(_), TurnPhase::CombatAttackerSubmerge)
-            | (PhaseActionSelectDefenderSubmerge(_), TurnPhase::CombatDefenderSubmerge)
-            | (
-                PhaseActionSelectDefenderFirstStrikeCasualties(_),
-                TurnPhase::CombatDefenderFirstStrikeCasualties
-            )
-            | (
-                PhaseActionSelectAttackerFirstStrikeCasualties(_),
-                TurnPhase::CombatAttackerFirstStrikeCasualties
-            )
-            | (PhaseActionSelectDefenderCasualties(_), TurnPhase::CombatDefenderCasualties)
-            | (PhaseActionSelectAttackerCasualties(_), TurnPhase::CombatAttackerCasualties)
-            | (PhaseActionAttackerCombatDecision(_), TurnPhase::CombatAttackerDecision)
-            | (PhaseActionNoncombatMove(_), TurnPhase::NoncombatMove)
-            | (PhaseActionMobilization(_), TurnPhase::Mobilization)
-    )
-}
-
 async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
     let Ok(message) = serde_json::from_str::<GameWsMessage>(text) else {
         return;
@@ -188,7 +160,10 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
         return;
     }
     if let Some(action) = draft.action.as_ref() {
-        if !draft_action_matches_phase(action, entry.session.state.phase) {
+        let Ok(engine_action) = convert::phase_action_from_openapi(entry.session.catalogs, &entry.session.ruleset, action) else {
+            return;
+        };
+        if engine_action.phase() != entry.session.state.phase {
             return;
         }
     }
