@@ -48,7 +48,7 @@ npm run dev
 
 Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games`, `/lobby`, and `/debug` are proxied to `http://127.0.0.1:3000`. `/` is the lobby (name, rooms, seats). Play via `/game` seat links. The board editor is a typed-URL-only route at `/editor`.
 
-`POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. Seat clients subscribe to live board snapshots on `GET /games/{id}/ws` (full `GameResponse` JSON after commits).
+`POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. Seat clients subscribe on `GET /games/{id}/ws` to `GameWsMessage` JSON: `Snapshot` (full `GameResponse` on hello and after commits) and `Draft` (ephemeral in-progress `PhaseAction`; clients send drafts inbound, the server stores the latest in memory and fans it out). Drafts are not persisted.
 
 Optional: set `VITE_API_BASE_URL` (e.g. `http://127.0.0.1:3000`) to call the API without the proxy.
 

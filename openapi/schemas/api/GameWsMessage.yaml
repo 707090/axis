@@ -1,0 +1,11 @@
+oneOf:
+  - $ref: './GameWsSnapshot.yaml'
+  - $ref: './GameWsDraft.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Snapshot: './GameWsSnapshot.yaml'
+    Draft: './GameWsDraft.yaml'
+description: >
+  Internally tagged union keyed by `kind` (e.g. {"kind":"Snapshot","game":{...}}).
+  Server→client uses both variants; client→server sends Draft only (Snapshot from clients is ignored).

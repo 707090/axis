@@ -11,6 +11,10 @@ import type {
   GameStateDumpResponse,
   SignedPhaseAction,
 } from './types'
+import { normalizeGame } from './gameWs'
+
+export { parseGameWsMessage, serializeGameWsDraft } from './gameWs'
+export type { ParsedGameWsMessage } from './gameWs'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 
@@ -49,18 +53,6 @@ async function unwrap<T>(result: {
   return result.data as T
 }
 
-function normalizeGame(game: GameResponse): GameResponse {
-  return {
-    ...game,
-    // Preserve public combat sub-seeds from PR #9 (live battle + full-game log).
-    roll_log: game.roll_log ?? [],
-    state: {
-      ...game.state,
-      active_battle: game.state.active_battle ?? null,
-    },
-  }
-}
-
 async function unwrapGame(result: {
   data?: GameResponse
   error?: unknown
@@ -69,7 +61,7 @@ async function unwrapGame(result: {
   return normalizeGame(await unwrap(result))
 }
 
-/** WebSocket URL for live `GameResponse` snapshots (`GET /games/{id}/ws`). */
+/** WebSocket URL for live `GameWsMessage` frames (`GET /games/{id}/ws`). */
 export function gameWebSocketUrl(id: string): string {
   const path = `/games/${encodeURIComponent(id)}/ws`
   if (API_BASE) {
@@ -83,23 +75,6 @@ export function gameWebSocketUrl(id: string): string {
   const { protocol, host } = window.location
   const wsProtocol = protocol === 'https:' ? 'wss:' : 'ws:'
   return `${wsProtocol}//${host}${path}`
-}
-
-/** Parse a WS text frame into a normalized `GameResponse`, or `null` if invalid. */
-export function parseGameWsMessage(data: string): GameResponse | null {
-  try {
-    const parsed = JSON.parse(data) as GameResponse
-    if (
-      typeof parsed?.id !== 'string' ||
-      !Array.isArray(parsed?.history) ||
-      !parsed.state
-    ) {
-      return null
-    }
-    return normalizeGame(parsed)
-  } catch {
-    return null
-  }
 }
 
 export async function getGame(id: string): Promise<GameResponse> {

@@ -5,6 +5,7 @@ import {
   getGame,
   parseGameWsMessage,
   playAction,
+  serializeGameWsDraft,
 } from './api/games'
 import type { GameResponse, PhaseAction, PowerId } from './api/types'
 import { powerName } from './board/catalog'
@@ -34,9 +35,12 @@ export function SeatApp(props: SeatAppProps) {
 
 function SeatSession({ gameId, seatKeys }: SeatAppProps) {
   const [game, setGame] = useState<GameResponse | null>(null)
+  const [remoteDraft, setRemoteDraft] = useState<PhaseAction | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const gameRef = useRef<GameResponse | null>(null)
+  const socketRef = useRef<WebSocket | null>(null)
+  const ownedPowersRef = useRef<PowerId[]>([])
 
   const { keysValid, ownedPowers } = useMemo(() => {
     const owned: PowerId[] = []
@@ -50,16 +54,19 @@ function SeatSession({ gameId, seatKeys }: SeatAppProps) {
     }
     return { keysValid: owned.length > 0, ownedPowers: owned }
   }, [seatKeys])
+  ownedPowersRef.current = ownedPowers
 
   const [perspectivePower, setPerspectivePower] = useState<PowerId>(ownedPowers[0] ?? (0 as PowerId))
 
-  const applyGame = useCallback((next: GameResponse) => {
+  const applyGame = useCallback((next: GameResponse): boolean => {
     const current = gameRef.current
     if (current && next.history.length <= current.history.length) {
-      return
+      return false
     }
     gameRef.current = next
     setGame(next)
+    setRemoteDraft(null)
+    return true
   }, [])
 
   const refresh = useCallback(async () => {
@@ -79,12 +86,18 @@ function SeatSession({ gameId, seatKeys }: SeatAppProps) {
     })
   }, [refresh, keysValid])
 
-  // Live board sync: full GameResponse snapshots after opponent commits.
+  const publishDraft = useCallback((action: PhaseAction | null) => {
+    const current = gameRef.current
+    const ws = socketRef.current
+    if (!current || !ws || ws.readyState !== WebSocket.OPEN) return
+    ws.send(serializeGameWsDraft(current.history.length, action))
+  }, [])
+
+  // Live board sync: Snapshot after commits, Draft as the acting seat edits.
   useEffect(() => {
     if (!keysValid) return
 
     let cancelled = false
-    let socket: WebSocket | null = null
     let reconnectTimer: number | undefined
     let backoffMs = WS_RECONNECT_MIN_MS
 
@@ -110,7 +123,7 @@ function SeatSession({ gameId, seatKeys }: SeatAppProps) {
       if (cancelled) return
 
       const ws = new WebSocket(gameWebSocketUrl(gameId))
-      socket = ws
+      socketRef.current = ws
 
       ws.onopen = () => {
         backoffMs = WS_RECONNECT_MIN_MS
@@ -118,12 +131,21 @@ function SeatSession({ gameId, seatKeys }: SeatAppProps) {
 
       ws.onmessage = (event) => {
         if (typeof event.data !== 'string') return
-        const next = parseGameWsMessage(event.data)
-        if (next) applyGame(next)
+        const message = parseGameWsMessage(event.data)
+        if (!message) return
+        if (message.kind === 'Snapshot') {
+          applyGame(message.game)
+          return
+        }
+        const current = gameRef.current
+        if (!current || message.history_len !== current.history.length) return
+        const acting = actingSeatPower(current.state)
+        if (ownedPowersRef.current.includes(acting)) return
+        setRemoteDraft(message.action)
       }
 
       ws.onclose = () => {
-        if (socket === ws) socket = null
+        if (socketRef.current === ws) socketRef.current = null
         if (!cancelled) scheduleReconnect()
       }
 
@@ -137,8 +159,8 @@ function SeatSession({ gameId, seatKeys }: SeatAppProps) {
     return () => {
       cancelled = true
       clearReconnect()
-      socket?.close()
-      socket = null
+      socketRef.current?.close()
+      socketRef.current = null
     }
   }, [applyGame, gameId, keysValid, refresh])
 
@@ -205,6 +227,8 @@ function SeatSession({ gameId, seatKeys }: SeatAppProps) {
           perspectivePower={perspectivePower}
           ownedPowers={ownedPowers}
           busy={busy}
+          remoteDraft={remoteDraft}
+          onDraftChange={publishDraft}
           onAction={onAction}
         />
       ) : error ? null : (

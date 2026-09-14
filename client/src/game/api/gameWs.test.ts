@@ -1,0 +1,48 @@
+/**
+ * WebSocket envelope parse helpers (no WASM). Run:
+ *   npx --yes tsx src/game/api/gameWs.test.ts
+ */
+import type { GameResponse, PhaseAction } from './types'
+import { parseGameWsMessage, serializeGameWsDraft } from './gameWs'
+
+function assert(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(msg)
+}
+
+const game = {
+  id: '00000000-0000-0000-0000-000000000001',
+  history: [],
+  state: { phase: 'Purchase' },
+  roll_log: [],
+  seat_keys: [],
+} as unknown as GameResponse
+
+const snapshot = parseGameWsMessage(
+  JSON.stringify({ kind: 'Snapshot', game }),
+)
+assert(snapshot?.kind === 'Snapshot', 'snapshot kind')
+assert(snapshot.game.id === game.id, 'snapshot game id')
+assert(Array.isArray(snapshot.game.roll_log), 'snapshot normalizes roll_log')
+
+assert(
+  parseGameWsMessage(JSON.stringify({ id: game.id, history: [], state: {} })) === null,
+  'legacy unwrapped body is invalid',
+)
+assert(parseGameWsMessage('{') === null, 'invalid json')
+
+const draftJson = serializeGameWsDraft(3, {
+  kind: 'CombatMove',
+  moves: [],
+  strategic_bombing_moves: [],
+  bombard_commitments: [],
+} as PhaseAction)
+const draft = parseGameWsMessage(draftJson)
+assert(draft?.kind === 'Draft', 'draft kind')
+assert(draft.history_len === 3, 'draft history_len')
+assert(draft.action?.kind === 'CombatMove', 'draft action kind')
+
+const cleared = parseGameWsMessage(serializeGameWsDraft(0, null))
+assert(cleared?.kind === 'Draft', 'cleared draft kind')
+assert(cleared.action === null, 'cleared draft action')
+
+console.log('gameWs tests ok')

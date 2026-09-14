@@ -183,6 +183,13 @@ components:
       $ref: './schemas/domain/RequiredCasualtySelection.yaml'
     CasualtySelection:
       $ref: './schemas/domain/CasualtySelection.yaml'
+    # Game WebSocket envelope (GET /games/{id}/ws is hand-mounted, not an HTTP op).
+    GameWsMessage:
+      $ref: './schemas/api/GameWsMessage.yaml'
+    GameWsSnapshot:
+      $ref: './schemas/api/GameWsSnapshot.yaml'
+    GameWsDraft:
+      $ref: './schemas/api/GameWsDraft.yaml'
   parameters:
     GameId:
       name: id
