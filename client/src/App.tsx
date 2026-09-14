@@ -22,7 +22,7 @@ export default function App() {
   if (route.kind === 'seat') {
     return (
       <Suspense fallback={<RouteFallback />}>
-        <SeatApp gameId={route.gameId} power={route.power} privateKey={route.key} />
+        <SeatApp gameId={route.gameId} seatKeys={route.keys} />
       </Suspense>
     )
   }

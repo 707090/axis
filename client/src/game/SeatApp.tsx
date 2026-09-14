@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ApiError,
   gameWebSocketUrl,
@@ -8,7 +8,7 @@ import {
 } from './api/games'
 import type { GameResponse, PhaseAction, PowerId } from './api/types'
 import { powerName } from './board/catalog'
-import { isSeatKeyValid, signPhaseAction } from './auth/seatKeys'
+import { actingSeatPower, isSeatKeyValid, signPhaseAction } from './auth/seatKeys'
 import { FeatureBoot } from '../boot'
 import { PlayerGameView } from './PlayerGameView'
 import { RotateGate } from './RotateGate'
@@ -19,12 +19,11 @@ const WS_RECONNECT_MAX_MS = 8000
 
 export type SeatAppProps = {
   gameId: string
-  power: PowerId
-  /** Seat signing key from the URL; never persisted. */
-  privateKey: string
+  /** Catalog-indexed private keys from the URL; empty slots are unowned. Never persisted. */
+  seatKeys: string[]
 }
 
-/** Single-seat view for one player: fixed perspective, actions signed with the URL key. */
+/** Multi-seat view: acts whenever any owned seat is requested to play. */
 export function SeatApp(props: SeatAppProps) {
   return (
     <FeatureBoot>
@@ -33,13 +32,26 @@ export function SeatApp(props: SeatAppProps) {
   )
 }
 
-function SeatSession({ gameId, power, privateKey }: SeatAppProps) {
+function SeatSession({ gameId, seatKeys }: SeatAppProps) {
   const [game, setGame] = useState<GameResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const gameRef = useRef<GameResponse | null>(null)
 
-  const keyValid = isSeatKeyValid(privateKey)
+  const { keysValid, ownedPowers } = useMemo(() => {
+    const owned: PowerId[] = []
+    for (let i = 0; i < seatKeys.length; i++) {
+      const key = seatKeys[i]
+      if (!key) continue
+      if (!isSeatKeyValid(key)) {
+        return { keysValid: false, ownedPowers: owned }
+      }
+      owned.push(i as PowerId)
+    }
+    return { keysValid: owned.length > 0, ownedPowers: owned }
+  }, [seatKeys])
+
+  const [perspectivePower, setPerspectivePower] = useState<PowerId>(ownedPowers[0] ?? (0 as PowerId))
 
   const applyGame = useCallback((next: GameResponse) => {
     const current = gameRef.current
@@ -56,7 +68,7 @@ function SeatSession({ gameId, power, privateKey }: SeatAppProps) {
   }, [applyGame, gameId])
 
   useEffect(() => {
-    if (!keyValid) return
+    if (!keysValid) return
     void refresh().catch((err: unknown) => {
       const detail = err instanceof Error ? err.message : String(err)
       setError(
@@ -65,11 +77,11 @@ function SeatSession({ gameId, power, privateKey }: SeatAppProps) {
           : detail,
       )
     })
-  }, [refresh, keyValid])
+  }, [refresh, keysValid])
 
   // Live board sync: full GameResponse snapshots after opponent commits.
   useEffect(() => {
-    if (!keyValid) return
+    if (!keysValid) return
 
     let cancelled = false
     let socket: WebSocket | null = null
@@ -128,10 +140,21 @@ function SeatSession({ gameId, power, privateKey }: SeatAppProps) {
       socket?.close()
       socket = null
     }
-  }, [applyGame, gameId, keyValid, refresh])
+  }, [applyGame, gameId, keysValid, refresh])
+
+  useEffect(() => {
+    if (!game) return
+    const acting = actingSeatPower(game.state)
+    if (ownedPowers.includes(acting)) {
+      setPerspectivePower(acting)
+    }
+  }, [game, ownedPowers])
 
   async function onAction(action: PhaseAction) {
     if (!game) return
+    const acting = actingSeatPower(game.state)
+    const privateKey = seatKeys[acting]
+    if (!privateKey) return
     setBusy(true)
     setError(null)
     try {
@@ -153,20 +176,22 @@ function SeatSession({ gameId, power, privateKey }: SeatAppProps) {
     }
   }
 
-  if (!keyValid) {
+  if (!keysValid) {
     return (
       <p className="error seat-app-status" role="alert">
-        This seat link is invalid: its <code>key</code> is not a seat signing key. Ask the
+        This seat link is invalid: its <code>keys</code> are not valid seat signing keys. Ask the
         game host for a fresh link.
       </p>
     )
   }
 
+  const ownedLabel = ownedPowers.map((power) => powerName(power)).join(', ')
+
   return (
     <div className="seat-app">
       <RotateGate />
       <div className="seat-app-banner">
-        <strong>{powerName(power)}</strong>
+        <strong>{ownedLabel}</strong>
         <code>{gameId}</code>
       </div>
       {error ? (
@@ -177,7 +202,8 @@ function SeatSession({ gameId, power, privateKey }: SeatAppProps) {
       {game ? (
         <PlayerGameView
           game={game}
-          perspectivePower={power}
+          perspectivePower={perspectivePower}
+          ownedPowers={ownedPowers}
           busy={busy}
           onAction={onAction}
         />

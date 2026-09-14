@@ -1,13 +1,12 @@
-/** Minimal history-API routing: lobby `/` and `/rooms/:id`, `/editor`, and per-seat `/game` links. */
+/** Minimal history-API routing: lobby `/` and `/rooms/:id`, `/editor`, and `/game/:id` table links. */
 
 import { useEffect, useState } from 'react'
-import type { PowerId } from './game/api/types'
 
 export type Route =
   | { kind: 'home' }
   | { kind: 'room'; id: string }
   | { kind: 'editor' }
-  | { kind: 'seat'; gameId: string; power: PowerId; key: string }
+  | { kind: 'seat'; gameId: string; keys: string[] }
   | { kind: 'notFound'; path: string }
 
 export function parseRoute(url: URL, base: string = import.meta.env.BASE_URL ?? '/'): Route {
@@ -21,12 +20,15 @@ export function parseRoute(url: URL, base: string = import.meta.env.BASE_URL ?? 
   if (path === '/editor' || path === '/admin') return { kind: 'editor' }
   const room = /^\/rooms\/([^/]+)$/.exec(path)
   if (room) return { kind: 'room', id: room[1] }
-  if (path === '/game') {
-    const gameId = url.searchParams.get('id')
-    const power = Number(url.searchParams.get('power'))
-    const key = url.searchParams.get('key')
-    if (gameId && key && Number.isInteger(power) && power >= 0) {
-      return { kind: 'seat', gameId, power: power as PowerId, key }
+  const game = /^\/game\/([^/]+)$/.exec(path)
+  if (game) {
+    const gameId = decodeURIComponent(game[1])
+    const keysParam = url.searchParams.get('keys')
+    if (gameId && keysParam !== null) {
+      const keys = keysParam.split(',')
+      if (keys.some((key) => key.length > 0)) {
+        return { kind: 'seat', gameId, keys }
+      }
     }
   }
   return { kind: 'notFound', path: url.pathname }
@@ -53,18 +55,34 @@ export function appPath(suffix: string, base: string = import.meta.env.BASE_URL 
   return `${root}${suffix.replace(/^\//, '')}`
 }
 
-/** Absolute `/game` URL for one seat; the private key travels base64url-encoded. */
+/** Catalog-indexed private keys; empty/missing slots are powers this player does not own. */
+export function denseSeatKeys(
+  entries: readonly { power_id: number; private_key: string }[],
+  powerCount?: number,
+): (string | null)[] {
+  let len = powerCount ?? 0
+  for (const entry of entries) {
+    len = Math.max(len, entry.power_id + 1)
+  }
+  const keys: (string | null)[] = Array.from({ length: len }, () => null)
+  for (const entry of entries) {
+    keys[entry.power_id] = entry.private_key
+  }
+  return keys
+}
+
+/** Absolute `/game/:id` URL; private keys travel as a dense comma-separated `keys` query (base64url). */
 export function seatUrl(
   gameId: string,
-  power: PowerId,
-  privateKeyB64: string,
+  seatKeys: readonly (string | null | undefined)[],
   origin: string = typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
   base: string = import.meta.env.BASE_URL ?? '/',
 ): string {
   const root = base.endsWith('/') ? base : `${base}/`
-  const url = new URL('game', `${origin}${root}`)
-  url.searchParams.set('id', gameId)
-  url.searchParams.set('power', String(power))
-  url.searchParams.set('key', privateKeyB64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''))
+  const url = new URL(`game/${encodeURIComponent(gameId)}`, `${origin}${root}`)
+  url.searchParams.set(
+    'keys',
+    seatKeys.map((key) => (key ? key.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : '')).join(','),
+  )
   return url.toString()
 }
