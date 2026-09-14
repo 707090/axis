@@ -1,9 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { GameResponse, PhaseAction, PowerId, TerritoryId } from './api/types'
 import { Board, BoardTerritoryDetail } from './board/Board'
 import { powerName, ruleset } from './board/catalog'
 import { PurchasePanel } from './purchase/PurchasePanel'
 import { MovementPanel } from './movement/MovementPanel'
+import {
+  draftEntriesFromMoves,
+  draftedByStackFromMoves,
+  isMoveDraftAction,
+  movesFromPhaseAction,
+} from './movement/draftOverlay'
 import { useMoveDraft } from './movement/moveQueue'
 import { MobilizationPanel } from './mobilization/MobilizationPanel'
 import { fetchMobilizationData } from './mobilization/mobilization'
@@ -26,6 +32,9 @@ export type PlayerGameViewProps = {
    */
   onPerspectiveChange?: (power: PowerId) => void
   busy: boolean
+  /** Opponent in-progress action from the game WebSocket; ignored while this seat can act. */
+  remoteDraft?: PhaseAction | null
+  onDraftChange?: (action: PhaseAction | null) => void
   onAction: (action: PhaseAction) => void | Promise<void>
 }
 
@@ -39,6 +48,8 @@ export function PlayerGameView({
   ownedPowers,
   onPerspectiveChange,
   busy,
+  remoteDraft = null,
+  onDraftChange,
   onAction,
 }: PlayerGameViewProps) {
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
@@ -50,6 +61,25 @@ export function PlayerGameView({
   const canAct = ownedPowers.includes(acting)
   const perspectiveIpc = game.state.ipc[perspectivePower] ?? 0
   const ownedLabel = ownedPowers.map((power) => powerName(power)).join(', ')
+
+  useEffect(() => {
+    if (!canAct || !onDraftChange) return
+    onDraftChange(moveDraft.draft)
+  }, [canAct, moveDraft.draft, onDraftChange])
+
+  const remoteMoves = useMemo(
+    () => (canAct ? [] : movesFromPhaseAction(remoteDraft)),
+    [canAct, remoteDraft],
+  )
+  const remoteDraftedByStack = useMemo(
+    () => (canAct ? new Map() : draftedByStackFromMoves(game.state, remoteMoves)),
+    [canAct, game.state, remoteMoves],
+  )
+  const remoteDraftEntries = useMemo(
+    () => (canAct ? [] : draftEntriesFromMoves(remoteMoves)),
+    [canAct, remoteMoves],
+  )
+  const observerMoveDraft = !canAct && isMoveDraftAction(remoteDraft) ? remoteDraft : null
 
   const mobilizationData =
     game.state.phase === 'Mobilization' ? fetchMobilizationData(game.state) : null
@@ -98,11 +128,14 @@ export function PlayerGameView({
           <Board
             state={game.state}
             selectedId={selectedTerritoryId}
-            selectedStack={moveDraft.selectedStack}
-            draftedByStack={moveDraft.draftedByStack}
-            draftMoves={moveDraft.draftMoves}
+            selectedStack={canAct ? moveDraft.selectedStack : null}
+            draftedByStack={canAct ? moveDraft.draftedByStack : remoteDraftedByStack}
+            draftMoves={canAct ? moveDraft.draftMoves : remoteMoves}
             onSelectTerritory={setSelectedTerritoryId}
-            onSelectStack={moveDraft.selectStack}
+            onSelectStack={(stack) => {
+              if (!canAct) return
+              moveDraft.selectStack(stack)
+            }}
             onAdjustSelectedCount={(territoryId, layer, stackIndex, delta) => {
               if (!canAct) return
               moveDraft.adjustSelectedCount(territoryId, layer, stackIndex, delta)
@@ -153,11 +186,11 @@ export function PlayerGameView({
         <MovementPanel
           state={game.state}
           selectedTerritoryId={selectedTerritoryId}
-          selectedStack={moveDraft.selectedStack}
-          selectedDraftMove={moveDraft.selectedDraftMove}
-          cargoPick={moveDraft.cargoPick}
-          draft={moveDraft.draft}
-          draftEntries={moveDraft.draftEntries}
+          selectedStack={canAct ? moveDraft.selectedStack : null}
+          selectedDraftMove={canAct ? moveDraft.selectedDraftMove : undefined}
+          cargoPick={canAct ? moveDraft.cargoPick : null}
+          draft={canAct ? moveDraft.draft : observerMoveDraft}
+          draftEntries={canAct ? moveDraft.draftEntries : remoteDraftEntries}
           remainingCount={moveDraft.remainingCount}
           destinationsForStack={moveDraft.destinationsForStack}
           busy={busy}

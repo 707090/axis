@@ -1,0 +1,18 @@
+type: object
+required: [kind, history_len, action]
+properties:
+  kind:
+    type: string
+    enum: [Draft]
+  history_len:
+    type: integer
+    format: uint64
+    description: Must equal the game's current history length; stale drafts are ignored.
+  action:
+    description: In-progress phase action, or null when the actor cleared the draft.
+    oneOf:
+      - type: 'null'
+      - $ref: '../domain/PhaseAction.yaml'
+description: >
+  Live draft action. Clients send this on the game WebSocket as they edit; the server stores the
+  latest in memory and fans it out to subscribers. Not persisted.

@@ -166,7 +166,36 @@ export function MovementPanel({
       </div>
 
       {!canAct ? (
-        <p className="muted">It&apos;s not your turn.</p>
+        <>
+          <p className="muted">It&apos;s not your turn.</p>
+          {inMovePhase ? (
+            <div className="movement-queue">
+              <h3>Queued moves</h3>
+              {draftEntries.length === 0 ? (
+                <p className="muted">No moves queued yet.</p>
+              ) : (
+                <ul className="movement-queue-list">
+                  {draftEntries.map(({ key, move }) => (
+                    <li key={key} className="movement-queue-item">
+                      <div className="movement-queue-body">
+                        <span>{describeUnitMove(move)}</span>
+                        {move.path.length > 0 ? (
+                          <ol className="movement-step-list">
+                            {move.path.map((step, stepIndex) => (
+                              <li key={`${key}-${stepIndex}`}>
+                                {describeMoveStep(step)}
+                              </li>
+                            ))}
+                          </ol>
+                        ) : null}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
+        </>
       ) : !inMovePhase ? (
         <p className="muted">Available during Combat Move and Noncombat Move.</p>
       ) : (

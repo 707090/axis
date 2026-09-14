@@ -53,6 +53,9 @@ export type {
   UnitStack,
   UnitStacks,
   MoveAction,
+  GameWsMessage,
+  GameWsSnapshot,
+  GameWsDraft,
 } from './generated/types.gen'
 
 export type { UnitStack as UnitStackIds } from './generated/types.gen'

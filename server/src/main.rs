@@ -1,7 +1,9 @@
 //! HTTP server for multi-game Axis & Allies sessions (1942 ruleset).
 //!
-//! Seat clients can subscribe to live board updates via `GET /games/{id}/ws`, which pushes
-//! full `GameResponse` JSON snapshots after successful signed `POST /games/{id}/actions` commits.
+//! Seat clients can subscribe to live board updates via `GET /games/{id}/ws`.
+//! Frames are a `kind`-tagged `GameWsMessage` envelope: `Snapshot` (full `GameResponse` on hello
+//! and after each successful signed `POST /games/{id}/actions` commit) and `Draft` (ephemeral
+//! in-progress `PhaseAction`, inbound from clients and fanned out to subscribers).
 
 mod lobby;
 mod store;
@@ -22,7 +24,11 @@ use axis_engine::domain::api::openapi_gen::server::{
     CreateGameResponse, DebugApi, DeleteGameResponse, DumpGameStateResponse, GamesApi, GetGameResponse, ListGamesServerResponse, PlayActionResponse,
     build_router,
 };
-use axis_engine::domain::api::openapi_gen::{CreateGameRequest, ErrorBody, GameResponse, GameState, GameStateDumpResponse, GameSummary, SignedPhaseAction};
+use axis_engine::domain::api::openapi_gen::{
+    CreateGameRequest, ErrorBody, GameResponse, GameState, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction,
+    SignedPhaseAction,
+};
+use axis_engine::domain::phase::TurnPhase;
 use axis_engine::random::RollSeed;
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -49,8 +55,8 @@ use store::{GameStore, PersistedGame};
 
 const X_PLAYER_NAME: HeaderName = HeaderName::from_static("x-player-name");
 
-/// How many recent commit snapshots to retain for late subscribers / slow clients.
-const GAME_BROADCAST_CAPACITY: usize = 32;
+/// How many recent WS frames to retain for late subscribers / slow clients.
+const GAME_BROADCAST_CAPACITY: usize = 128;
 /// Interval for WebSocket ping frames (keeps proxies from closing idle seats).
 const WS_PING_INTERVAL: Duration = Duration::from_secs(30);
 
@@ -62,8 +68,10 @@ struct GameEntry<'a> {
     seat_keys: Vec<VerifyingKey>,
     /// Wire form of the pubkeys (unpadded base64), echoed on responses.
     seat_keys_wire: Vec<String>,
-    /// Fan-out of serialized `GameResponse` JSON after successful commits.
+    /// Fan-out of serialized `GameWsMessage` JSON (`Snapshot` after commits, `Draft` as edited).
     updates: broadcast::Sender<String>,
+    /// Latest live draft for this history length; not persisted.
+    latest_draft: Option<(u64, Option<PhaseAction>)>,
 }
 
 pub(crate) struct AppState {
@@ -114,19 +122,78 @@ fn game_response(id: Uuid, entry: &GameEntry<'_>) -> Result<GameResponse, Conver
     })
 }
 
-fn serialize_game_response(body: &GameResponse) -> Result<String, String> {
-    serde_json::to_string(body).map_err(|err| format!("failed to serialize game response: {err}"))
+fn serialize_ws_message(message: &GameWsMessage) -> Result<String, String> {
+    serde_json::to_string(message).map_err(|err| format!("failed to serialize websocket message: {err}"))
 }
 
-fn publish_game_update(entry: &GameEntry<'_>, body: &GameResponse) {
-    match serialize_game_response(body) {
+fn ws_snapshot_message(game: GameResponse) -> GameWsMessage {
+    GameWsMessage::GameWsSnapshot(GameWsSnapshot { game })
+}
+
+fn ws_draft_message(history_len: u64, action: Option<PhaseAction>) -> GameWsMessage {
+    GameWsMessage::GameWsDraft(GameWsDraft { history_len, action })
+}
+
+fn publish_ws_message(entry: &GameEntry<'_>, message: &GameWsMessage) {
+    match serialize_ws_message(message) {
         Ok(json) => {
             let _ = entry.updates.send(json);
         }
         Err(err) => {
-            tracing::error!(error = %err, "failed to publish game update");
+            tracing::error!(error = %err, "failed to publish websocket message");
         }
     }
+}
+
+fn draft_action_matches_phase(action: &PhaseAction, phase: TurnPhase) -> bool {
+    use PhaseAction::*;
+    matches!(
+        (action, phase),
+        (PhaseActionPurchase(_), TurnPhase::Purchase)
+            | (PhaseActionCombatMove(_), TurnPhase::CombatMove)
+            | (PhaseActionResolveCombat(_), TurnPhase::CombatSelectBattle)
+            | (PhaseActionSelectBombardCasualties(_), TurnPhase::CombatBombardCasualties)
+            | (PhaseActionSelectAaaCasualties(_), TurnPhase::CombatAaaCasualties)
+            | (PhaseActionSelectAttackerSubmerge(_), TurnPhase::CombatAttackerSubmerge)
+            | (PhaseActionSelectDefenderSubmerge(_), TurnPhase::CombatDefenderSubmerge)
+            | (
+                PhaseActionSelectDefenderFirstStrikeCasualties(_),
+                TurnPhase::CombatDefenderFirstStrikeCasualties
+            )
+            | (
+                PhaseActionSelectAttackerFirstStrikeCasualties(_),
+                TurnPhase::CombatAttackerFirstStrikeCasualties
+            )
+            | (PhaseActionSelectDefenderCasualties(_), TurnPhase::CombatDefenderCasualties)
+            | (PhaseActionSelectAttackerCasualties(_), TurnPhase::CombatAttackerCasualties)
+            | (PhaseActionAttackerCombatDecision(_), TurnPhase::CombatAttackerDecision)
+            | (PhaseActionNoncombatMove(_), TurnPhase::NoncombatMove)
+            | (PhaseActionMobilization(_), TurnPhase::Mobilization)
+    )
+}
+
+async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
+    let Ok(message) = serde_json::from_str::<GameWsMessage>(text) else {
+        return;
+    };
+    let GameWsMessage::GameWsDraft(draft) = message else {
+        return;
+    };
+    let mut games = state.inner.games.write().await;
+    let Some(entry) = games.get_mut(&id) else {
+        return;
+    };
+    let history_len = entry.session.history.len() as u64;
+    if draft.history_len != history_len {
+        return;
+    }
+    if let Some(action) = draft.action.as_ref() {
+        if !draft_action_matches_phase(action, entry.session.state.phase) {
+            return;
+        }
+    }
+    entry.latest_draft = Some((draft.history_len, draft.action.clone()));
+    publish_ws_message(entry, &GameWsMessage::GameWsDraft(draft));
 }
 
 fn new_game_updates() -> broadcast::Sender<String> {
@@ -167,6 +234,7 @@ fn entry_from_persisted(loaded: &'static LoadedRuleset, record: PersistedGame) -
             seat_keys,
             seat_keys_wire: record.seat_keys,
             updates: new_game_updates(),
+            latest_draft: None,
         },
     ))
 }
@@ -359,6 +427,7 @@ impl GamesApi for ApiState {
             seat_keys,
             seat_keys_wire,
             updates: new_game_updates(),
+            latest_draft: None,
         };
         let body = match game_response(id, &entry) {
             Ok(body) => body,
@@ -459,6 +528,7 @@ impl GamesApi for ApiState {
                     error: err.format_with_catalogs(entry.session.catalogs),
                 });
             }
+            entry.latest_draft = None;
             persisted_from_entry(id, entry)
         };
 
@@ -475,7 +545,7 @@ impl GamesApi for ApiState {
         };
         match game_response(id, entry) {
             Ok(body) => {
-                publish_game_update(entry, &body);
+                publish_ws_message(entry, &ws_snapshot_message(body.clone()));
                 PlayActionResponse::Ok(body)
             }
             Err(err) => PlayActionResponse::BadRequest(ErrorBody {
@@ -485,7 +555,7 @@ impl GamesApi for ApiState {
     }
 }
 
-/// `GET /games/{id}/ws` — subscribe to full `GameResponse` JSON snapshots for a game.
+/// `GET /games/{id}/ws` — subscribe to `GameWsMessage` frames (`Snapshot` / `Draft`) for a game.
 async fn game_ws_handler(ws: WebSocketUpgrade, Path(id): Path<String>, State(state): State<ApiState>) -> impl IntoResponse {
     let id = match parse_game_id(&id) {
         Ok(id) => id,
@@ -513,22 +583,35 @@ async fn game_ws_handler(ws: WebSocketUpgrade, Path(id): Path<String>, State(sta
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             }
         };
-        let hello = match serialize_game_response(&body) {
+        let snapshot = match serialize_ws_message(&ws_snapshot_message(body)) {
             Ok(json) => json,
             Err(err) => {
                 tracing::error!(error = %err, %id, "failed to serialize game for websocket hello");
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             }
         };
+        let mut hello = vec![snapshot];
+        if let Some((history_len, action)) = &entry.latest_draft {
+            if *history_len == entry.session.history.len() as u64 {
+                match serialize_ws_message(&ws_draft_message(*history_len, action.clone())) {
+                    Ok(json) => hello.push(json),
+                    Err(err) => {
+                        tracing::error!(error = %err, %id, "failed to serialize draft for websocket hello");
+                    }
+                }
+            }
+        }
         (hello, entry.updates.subscribe())
     };
 
-    ws.on_upgrade(move |socket| handle_game_socket(socket, hello, rx))
+    ws.on_upgrade(move |socket| handle_game_socket(socket, hello, rx, state, id))
 }
 
-async fn handle_game_socket(mut socket: WebSocket, hello: String, mut rx: broadcast::Receiver<String>) {
-    if socket.send(Message::Text(hello.into())).await.is_err() {
-        return;
+async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: broadcast::Receiver<String>, state: ApiState, game_id: Uuid) {
+    for frame in hello {
+        if socket.send(Message::Text(frame.into())).await.is_err() {
+            return;
+        }
     }
 
     let mut ping = tokio::time::interval(WS_PING_INTERVAL);
@@ -545,6 +628,9 @@ async fn handle_game_socket(mut socket: WebSocket, hello: String, mut rx: broadc
                         if socket.send(Message::Pong(payload)).await.is_err() {
                             break;
                         }
+                    }
+                    Some(Ok(Message::Text(text))) => {
+                        apply_inbound_ws_text(&state, game_id, text.as_str()).await;
                     }
                     Some(Ok(_)) => {}
                     Some(Err(_)) => break,
@@ -671,7 +757,7 @@ async fn skip_fly_compression_for_static(request: Request, next: Next) -> Respon
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axis_engine::domain::api::convert::{phase_action_purchase, purchases_from_units, unit_stacks_from_wire};
+    use axis_engine::domain::api::convert::{self, phase_action_purchase, purchases_from_units, unit_stacks_from_wire};
     use ed25519_dalek::{Signer, SigningKey};
 
     fn sample_keys(n: usize) -> (Vec<SigningKey>, CreateGameRequest) {
@@ -694,6 +780,7 @@ mod tests {
             seat_keys,
             seat_keys_wire,
             updates: new_game_updates(),
+            latest_draft: None,
         }
     }
 
@@ -784,8 +871,9 @@ mod tests {
                 other => panic!("expected hello text frame on {label}, got {other:?}"),
             };
             let hello_json: serde_json::Value = serde_json::from_str(&hello).unwrap();
-            assert_eq!(hello_json["id"], game_id);
-            assert_eq!(hello_json["history"].as_array().unwrap().len(), 0);
+            assert_eq!(hello_json["kind"], "Snapshot");
+            assert_eq!(hello_json["game"]["id"], game_id);
+            assert_eq!(hello_json["game"]["history"].as_array().unwrap().len(), 0);
         }
 
         let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
@@ -807,9 +895,100 @@ mod tests {
                 other => panic!("expected commit text frame on {label}, got {other:?}"),
             };
             let pushed_json: serde_json::Value = serde_json::from_str(&pushed).unwrap();
-            assert_eq!(pushed_json["id"], game_id);
-            assert_eq!(pushed_json["history"].as_array().unwrap().len(), 1);
+            assert_eq!(pushed_json["kind"], "Snapshot");
+            assert_eq!(pushed_json["game"]["id"], game_id);
+            assert_eq!(pushed_json["game"]["history"].as_array().unwrap().len(), 1);
         }
+    }
+
+    #[tokio::test]
+    async fn websocket_draft_fan_out_and_clears_on_commit() {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::Message as WsMessage;
+
+        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
+        let app_state = ApiState::new_for_tests(loaded, Arc::new(store::MemoryGameStore::new()));
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = api_router(app_state.clone());
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let (signing, request) = sample_keys(loaded.catalogs.powers.len());
+        let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
+            panic!("create_game failed");
+        };
+        let game_id = created.id.clone();
+
+        let (mut ws_a, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/games/{game_id}/ws")).await.expect("websocket connect A");
+        let (mut ws_b, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/games/{game_id}/ws")).await.expect("websocket connect B");
+
+        for (label, ws) in [("A", &mut ws_a), ("B", &mut ws_b)] {
+            let hello = match ws.next().await {
+                Some(Ok(WsMessage::Text(text))) => text,
+                other => panic!("expected hello snapshot on {label}, got {other:?}"),
+            };
+            let hello_json: serde_json::Value = serde_json::from_str(&hello).unwrap();
+            assert_eq!(hello_json["kind"], "Snapshot");
+        }
+
+        let wrong_phase = convert::phase_action_combat_move(Vec::new(), Vec::new(), Vec::new());
+        let wrong_json = serde_json::to_string(&ws_draft_message(0, Some(wrong_phase))).unwrap();
+        ws_a.send(WsMessage::Text(wrong_json.into())).await.expect("send mismatched-phase draft");
+
+        let purchase = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
+        let draft_json = serde_json::to_string(&ws_draft_message(0, Some(purchase.clone()))).unwrap();
+        ws_a.send(WsMessage::Text(draft_json.into())).await.expect("send purchase draft");
+
+        let received = match ws_b.next().await {
+            Some(Ok(WsMessage::Text(text))) => text,
+            other => panic!("expected draft fan-out on B, got {other:?}"),
+        };
+        let received_json: serde_json::Value = serde_json::from_str(&received).unwrap();
+        assert_eq!(received_json["kind"], "Draft");
+        assert_eq!(received_json["history_len"], 0);
+        assert_eq!(received_json["action"]["kind"], "Purchase");
+
+        // Actor A also receives the echo; drain it so the commit snapshot is next.
+        let echoed = match ws_a.next().await {
+            Some(Ok(WsMessage::Text(text))) => text,
+            other => panic!("expected draft echo on A, got {other:?}"),
+        };
+        let echoed_json: serde_json::Value = serde_json::from_str(&echoed).unwrap();
+        assert_eq!(echoed_json["kind"], "Draft");
+
+        let message = action_signing_message(&game_id, 0, &purchase).unwrap();
+        let signature = signing[0].sign(&message);
+        let play = SignedPhaseAction {
+            action: purchase,
+            signature: STANDARD_NO_PAD.encode(signature.to_bytes()),
+            history_len: 0,
+        };
+        let PlayActionResponse::Ok(played) = app_state.play_action(game_id.clone(), play).await else {
+            panic!("play_action failed");
+        };
+        assert_eq!(played.history.len(), 1);
+
+        for (label, ws) in [("A", &mut ws_a), ("B", &mut ws_b)] {
+            let pushed = match ws.next().await {
+                Some(Ok(WsMessage::Text(text))) => text,
+                other => panic!("expected commit snapshot on {label}, got {other:?}"),
+            };
+            let pushed_json: serde_json::Value = serde_json::from_str(&pushed).unwrap();
+            assert_eq!(pushed_json["kind"], "Snapshot");
+            assert_eq!(pushed_json["game"]["history"].as_array().unwrap().len(), 1);
+        }
+
+        let (mut ws_c, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/games/{game_id}/ws")).await.expect("websocket connect C");
+        let hello_c = match ws_c.next().await {
+            Some(Ok(WsMessage::Text(text))) => text,
+            other => panic!("expected hello snapshot on C, got {other:?}"),
+        };
+        let hello_c_json: serde_json::Value = serde_json::from_str(&hello_c).unwrap();
+        assert_eq!(hello_c_json["kind"], "Snapshot");
+        assert_eq!(hello_c_json["game"]["history"].as_array().unwrap().len(), 1);
     }
 
     #[tokio::test]
