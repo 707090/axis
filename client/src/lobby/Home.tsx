@@ -1,11 +1,29 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, createRoom, listMyGames, listRooms, listRulesets } from './api/lobby'
 import type { Player, PlayerGame, Room, RulesetSummary } from './api/types'
-import { navigate, seatUrl } from '../routes'
+import { denseSeatKeys, navigate, seatUrl } from '../routes'
 
 type Props = {
   player: Player
   onSignOut: () => void
+}
+
+function gamesByTable(games: PlayerGame[]): PlayerGame[][] {
+  const groups = new Map<string, PlayerGame[]>()
+  const order: PlayerGame[][] = []
+  for (const game of games) {
+    let group = groups.get(game.game_id)
+    if (!group) {
+      group = []
+      groups.set(game.game_id, group)
+      order.push(group)
+    }
+    group.push(game)
+  }
+  for (const group of order) {
+    group.sort((a, b) => a.power_id - b.power_id)
+  }
+  return order
 }
 
 export function Home({ player, onSignOut }: Props) {
@@ -117,13 +135,16 @@ export function Home({ player, onSignOut }: Props) {
           <p className="muted">No started games for this name yet.</p>
         ) : (
           <ul className="item-list">
-            {games.map((game) => (
-              <li key={`${game.game_id}-${game.power_id}`}>
-                <a className="linkish" href={seatUrl(game.game_id, game.power_id, game.private_key)}>
-                  {game.power_name} · {game.ruleset_id}
-                </a>
-              </li>
-            ))}
+            {gamesByTable(games).map((seats) => {
+              const gameId = seats[0].game_id
+              return (
+                <li key={gameId}>
+                  <a className="linkish" href={seatUrl(gameId, denseSeatKeys(seats))}>
+                    {seats.map((seat) => seat.power_name).join(', ')} · {seats[0].ruleset_id}
+                  </a>
+                </li>
+              )
+            })}
           </ul>
         )}
       </section>

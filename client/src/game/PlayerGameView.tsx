@@ -16,11 +16,13 @@ import './PlayerGameView.css'
 
 export type PlayerGameViewProps = {
   game: GameResponse
-  /** Whose UI this is (eventually fixed per connected player). */
+  /** Whose board/IPC this chrome is showing (follows the acting owned seat). */
   perspectivePower: PowerId
+  /** Powers this viewer can play; action UI turns on when the acting seat is in this list. */
+  ownedPowers: PowerId[]
   /**
    * When set (hotseat), show a perspective dropdown.
-   * Omit for a fixed single-player seat UI.
+   * Omit for a fixed seat UI.
    */
   onPerspectiveChange?: (power: PowerId) => void
   busy: boolean
@@ -29,11 +31,12 @@ export type PlayerGameViewProps = {
 
 /**
  * Full player-facing game chrome: perspective header, board, and action panels.
- * Auth signing stays in the parent; this only gates UI on `perspectivePower === acting seat`.
+ * Auth signing stays in the parent; this only gates UI on owned seats vs the acting seat.
  */
 export function PlayerGameView({
   game,
   perspectivePower,
+  ownedPowers,
   onPerspectiveChange,
   busy,
   onAction,
@@ -44,8 +47,9 @@ export function PlayerGameView({
   const moveDraft = useMoveDraft(game.state)
 
   const acting = actingSeatPower(game.state)
-  const canAct = perspectivePower === acting
+  const canAct = ownedPowers.includes(acting)
   const perspectiveIpc = game.state.ipc[perspectivePower] ?? 0
+  const ownedLabel = ownedPowers.map((power) => powerName(power)).join(', ')
 
   const mobilizationData =
     game.state.phase === 'Mobilization' ? fetchMobilizationData(game.state) : null
@@ -133,7 +137,7 @@ export function PlayerGameView({
             </div>
             <div>
               <dt>You are</dt>
-              <dd>{powerName(perspectivePower)}</dd>
+              <dd>{ownedLabel}</dd>
             </div>
           </dl>
           {!canAct ? <p className="muted">It&apos;s not your turn.</p> : null}

@@ -2,7 +2,7 @@
  * Client routing (no WASM). Run:
  *   npx --yes tsx src/routes.test.ts
  */
-import { appPath, parseRoute, seatUrl } from './routes'
+import { appPath, denseSeatKeys, parseRoute, seatUrl } from './routes'
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg)
@@ -31,8 +31,11 @@ const origin = 'http://example.test'
 }
 
 {
-  const r = parseRoute(new URL(`${origin}/game?id=abc&power=1&key=k`), '/')
-  assert(r.kind === 'seat' && r.power === 1 && r.gameId === 'abc' && r.key === 'k', 'dev seat')
+  const r = parseRoute(new URL(`${origin}/game/abc?keys=k0,,k2`), '/')
+  assert(
+    r.kind === 'seat' && r.gameId === 'abc' && r.keys[0] === 'k0' && r.keys[1] === '' && r.keys[2] === 'k2',
+    'dev seat dense keys',
+  )
 }
 
 {
@@ -42,11 +45,26 @@ const origin = 'http://example.test'
 
 {
   const r = parseRoute(new URL(`${origin}/game`), '/')
-  assert(r.kind === 'notFound', 'seat missing query is notFound')
+  assert(r.kind === 'notFound', 'seat missing id is notFound')
 }
 
 {
-  const r = parseRoute(new URL(`${origin}/play/game?id=abc&power=0&key=k`), '/')
+  const r = parseRoute(new URL(`${origin}/game/abc`), '/')
+  assert(r.kind === 'notFound', 'seat missing keys is notFound')
+}
+
+{
+  const r = parseRoute(new URL(`${origin}/game/abc?keys=`), '/')
+  assert(r.kind === 'notFound', 'seat empty keys is notFound')
+}
+
+{
+  const r = parseRoute(new URL(`${origin}/game?id=abc&power=1&key=k`), '/')
+  assert(r.kind === 'notFound', 'legacy query seat is notFound')
+}
+
+{
+  const r = parseRoute(new URL(`${origin}/play/game/abc?keys=k`), '/')
   assert(r.kind === 'notFound', '/play is not a prefix')
 }
 
@@ -57,11 +75,36 @@ assert(appPath('/rooms/x', '/') === '/rooms/x', 'room path')
 assert(appPath('/geometry/aa_1942.json', '/') === '/geometry/aa_1942.json', 'geometry path')
 
 {
-  const url = new URL(seatUrl('gid', 2, 'abc+def/', origin, '/'))
-  assert(url.pathname === '/game', `seat pathname ${url.pathname}`)
-  assert(url.searchParams.get('id') === 'gid', 'seat id')
-  assert(url.searchParams.get('power') === '2', 'seat power')
-  assert(url.searchParams.get('key') === 'abc-def_', 'seat key is base64url')
+  const built = denseSeatKeys(
+    [
+      { power_id: 0, private_key: 'k0' },
+      { power_id: 2, private_key: 'abc+def/' },
+    ],
+    4,
+  )
+  assert(built.length === 4, 'dense length uses powerCount')
+  assert(built[0] === 'k0' && built[1] === null && built[2] === 'abc+def/' && built[3] === null, 'dense holes')
+
+  const url = new URL(seatUrl('gid', built, origin, '/'))
+  assert(url.pathname === '/game/gid', `seat pathname ${url.pathname}`)
+  assert(url.searchParams.get('id') === null, 'no id query')
+  assert(url.searchParams.get('keys') === 'k0,,abc-def_,', 'dense keys are base64url with holes')
+
+  const parsed = parseRoute(url, '/')
+  assert(
+    parsed.kind === 'seat' &&
+      parsed.gameId === 'gid' &&
+      parsed.keys[0] === 'k0' &&
+      parsed.keys[1] === '' &&
+      parsed.keys[2] === 'abc-def_' &&
+      parsed.keys[3] === '',
+    'seatUrl round-trips through parseRoute',
+  )
+}
+
+{
+  const built = denseSeatKeys([{ power_id: 2, private_key: 'k2' }])
+  assert(built.length === 3 && built[0] === null && built[2] === 'k2', 'dense length from max power_id')
 }
 
 console.log('routes tests ok')

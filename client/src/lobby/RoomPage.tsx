@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, claimSeat, getRoom, leaveSeat, listMyGames, startRoom } from './api/lobby'
 import type { Player, PlayerGame, Room } from './api/types'
-import { navigate, seatUrl } from '../routes'
+import { denseSeatKeys, navigate, seatUrl } from '../routes'
 
 type Props = {
   player: Player
@@ -12,14 +12,14 @@ export function RoomPage({ player, roomId }: Props) {
   const [room, setRoom] = useState<Room | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [myGame, setMyGame] = useState<PlayerGame | null>(null)
+  const [myGames, setMyGames] = useState<PlayerGame[]>([])
 
   const refresh = useCallback(async () => {
     const next = await getRoom(player.name, roomId)
     setRoom(next)
     if (next.game_id) {
       const games = await listMyGames(player.name)
-      setMyGame(games.find((game) => game.game_id === next.game_id) ?? null)
+      setMyGames(games.filter((game) => game.game_id === next.game_id))
     }
   }, [player.name, roomId])
 
@@ -176,10 +176,10 @@ export function RoomPage({ player, roomId }: Props) {
             </section>
           ) : null}
 
-          {myGame ? (
+          {myGames.length > 0 ? (
             <p>
-              <a className="linkish" href={seatUrl(myGame.game_id, myGame.power_id, myGame.private_key)}>
-                Open {myGame.power_name} table
+              <a className="linkish" href={seatUrl(myGames[0].game_id, denseSeatKeys(myGames, room.seats.length))}>
+                Open table
               </a>
             </p>
           ) : null}
