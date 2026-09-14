@@ -6,7 +6,7 @@ tmp_processing
 **/target
 **/node_modules
 client/dist
-client/src/api/generated
+client/src/game/api/generated
 client/src/lobby/api/generated
 client/src/engine/pkg
 # Baked playtime geometry is produced by bake:territory-paths into public/

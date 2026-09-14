@@ -1,7 +1,7 @@
 /** Minimal history-API routing: lobby `/` and `/rooms/:id`, `/editor`, and per-seat `/game` links. */
 
 import { useEffect, useState } from 'react'
-import type { PowerId } from './api/types'
+import type { PowerId } from './game/api/types'
 
 export type Route =
   | { kind: 'home' }

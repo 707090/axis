@@ -1,6 +1,5 @@
-import type { PowerId, StructureId, TerritoryId, TerritoryTrait, UnitId, UnitStackIds } from '../../api/types'
-import type { BakedGeometry } from '../../editor/editorTypes'
-import type { RulesetFile, Territory } from './types'
+import type { PowerId, StructureId, TerritoryId, TerritoryTrait, UnitId, UnitStackIds } from '../api/types'
+import type { BoardGeometry, RulesetFile, Territory } from './types'
 import { territoryIpc, territoryKind, territoryName, territoryTraits } from './types'
 import rulesetJson from '../../data/aa_1942.json'
 
@@ -34,7 +33,7 @@ let geometryPaths: ReadonlyArray<TerritoryPath> | null = null
 let geometryPromise: Promise<void> | null = null
 
 /**
- * Fetch baked map geometry from `ruleset.geometry_url` when set.
+ * Fetch board geometry from `ruleset.geometry_url` when set.
  * The JSON has no OpenAPI schema; play uses normalized `labels` + `paths`.
  * Idempotent. Must resolve before board modules read `BOARD_*` / paths.
  */
@@ -59,7 +58,7 @@ export function ensureGeometry(): Promise<void> {
       if (!res.ok) {
         throw new Error(`Failed to load geometry from ${href}: ${res.status} ${res.statusText}`)
       }
-      const data = (await res.json()) as Partial<BakedGeometry>
+      const data = (await res.json()) as Partial<BoardGeometry>
       geometryLabels = Array.isArray(data.labels) ? data.labels : []
       geometryPaths = Array.isArray(data.paths)
         ? data.paths.map((p) => ({ id: p.id, d: p.d }))

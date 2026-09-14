@@ -7,7 +7,7 @@ import type {
   PowerId,
   UnitId,
   UnitStack,
-} from '../../api/types'
+} from '../api/types'
 import { describeTerritory, powerName, ruleset, unitName } from '../board/catalog'
 import { combatDice } from '../../engine'
 import { stacksAt } from '../movement/moveQueue'

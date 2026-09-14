@@ -6,7 +6,7 @@ import type {
   TerritoryId,
   UnitMove,
   UnitStack,
-} from '../../api/types'
+} from '../api/types'
 import { stackCount } from '../board/catalog'
 import {
   legalTravelDestinations,

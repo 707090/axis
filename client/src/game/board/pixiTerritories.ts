@@ -7,7 +7,7 @@ import {
   type Filter,
   type FederatedPointerEvent,
 } from 'pixi.js'
-import type { GameState, TerritoryId } from '../../api/types'
+import type { GameState, TerritoryId } from '../api/types'
 import { beginLongPress } from './touchGestures'
 import {
   BOARD_HEIGHT,

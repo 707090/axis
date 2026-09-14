@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { GameState, PhaseAction } from '../../api/types'
+import type { GameState, PhaseAction } from '../api/types'
 import { describeTerritory, powerName, unitName } from '../board/catalog'
 import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'

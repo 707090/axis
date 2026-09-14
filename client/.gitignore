@@ -11,7 +11,7 @@ node_modules
 dist
 dist-ssr
 *.local
-src/api/generated/
+src/game/api/generated/
 src/lobby/api/generated/
 .openapi.bundled.yaml
 .openapi.lobby.bundled.yaml

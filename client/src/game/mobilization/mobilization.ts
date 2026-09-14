@@ -5,7 +5,7 @@ import type {
   StructureOrder,
   TerritoryId,
   UnitStack,
-} from '../../api/types'
+} from '../api/types'
 import { describeTerritory, ruleset } from '../board/catalog'
 import { mobilizationSites } from '../../engine'
 

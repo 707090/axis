@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId } from '../../api/types'
+import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId } from '../api/types'
 import { describeTerritory } from '../board/catalog'
 import { pendingBattles, resolvableBattles } from '../../engine'
 import './CombatPanel.css'

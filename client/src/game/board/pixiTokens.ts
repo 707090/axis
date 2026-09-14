@@ -1,5 +1,5 @@
 import { Container, Graphics, GraphicsPath, Matrix, Rectangle, Text, type FederatedPointerEvent } from 'pixi.js'
-import type { BoardLayer, GameState, TerritoryId, UnitStackIds } from '../../api/types'
+import type { BoardLayer, GameState, TerritoryId, UnitStackIds } from '../api/types'
 import { unitSilhouette, type UnitSilhouette } from '../units/silhouettes'
 import {
   BOARD_LAYERS,

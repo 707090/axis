@@ -4,7 +4,7 @@
 /.game-store
 client/node_modules
 client/dist
-client/src/api/generated/
+client/src/game/api/generated/
 client/src/lobby/api/generated/
 client/src/engine/pkg/
 # Baked playtime geometry (from unbaked_*.json via npm run bake:territory-paths)

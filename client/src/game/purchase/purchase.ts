@@ -1,4 +1,4 @@
-import type { GameState, PowerId, Purchases, TerritoryId } from '../../api/types'
+import type { GameState, PowerId, Purchases, TerritoryId } from '../api/types'
 import { describeTerritory, structureCost, unitCost } from '../board/catalog'
 
 export type RepairTarget = {

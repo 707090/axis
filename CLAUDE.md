@@ -45,7 +45,7 @@ cd openapi && npm install && cd ../client && npm install
 npm run dev              # predev runs build:wasm + generate:api + bake:territory-paths, then vite
 npm run build             # tsc -b && vite build (prebuild runs the same three generators first)
 npm run build:wasm        # wasm-pack build ../engine --features wasm -> client/src/engine/pkg/ (gitignored)
-npm run generate:api      # bundles openapi.yaml + lobby.yaml, regenerates src/api/generated/ and src/lobby/api/generated/ (gitignored) via @hey-api/openapi-ts (pinned 0.73 for Node 18)
+npm run generate:api      # bundles openapi.yaml + lobby.yaml, regenerates src/game/api/generated/ and src/lobby/api/generated/ (gitignored) via @hey-api/openapi-ts (pinned 0.73 for Node 18)
 npm run bake:territory-paths  # unbaked_*.json → public/geometry/*.json (paths + labels; gitignored)
 ```
 
@@ -71,7 +71,7 @@ Single-file (`main.rs`) Axum adapter plus `lobby/` and `store/` backends: in-mem
 
 ### Client (`client/`)
 
-Feature-folder structure under `src/`: `lobby/` (rooms and seats), `game/` (play UI: board, combat, movement, purchase, mobilization, units, auth), `editor/` (board geometry editor, typed-URL-only). Shared infra: `api/` (Game OpenAPI), `engine/` (WASM). `src/engine/pkg/` (gitignored) is the WASM build of `axis-engine`; `src/api/generated/` and `src/lobby/api/generated/` (gitignored) are the OpenAPI-generated TS clients. Board rendering uses Pixi.js; territory geometry is baked from `client/public/geometry/unbaked_*.json` into `client/public/geometry/*.json` (normalized paths + labels) and loaded at runtime via ruleset `geometry_url`.
+Feature-folder structure under `src/`: `lobby/` (rooms and seats), `game/` (play UI, Game OpenAPI, board geometry), `editor/` (unbaked geometry authoring, typed-URL-only). Shared infra: `engine/` (WASM). `src/engine/pkg/` (gitignored) is the WASM build of `axis-engine`; `src/game/api/generated/` and `src/lobby/api/generated/` (gitignored) are the OpenAPI-generated TS clients. Board rendering uses Pixi.js; playtime `BoardGeometry` is baked from `client/public/geometry/unbaked_*.json` into `client/public/geometry/*.json` and loaded at runtime via ruleset `geometry_url`.
 
 ## Working conventions
 

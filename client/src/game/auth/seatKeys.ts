@@ -1,6 +1,6 @@
 /** Seat signing: validate URL keys and sign playAction payloads. */
 
-import type { GameState, PhaseAction, PowerId } from '../../api/types'
+import type { GameState, PhaseAction, PowerId } from '../api/types'
 import { actionSigningMessage, actingPower } from '../../engine'
 
 function bytesToB64(bytes: Uint8Array): string {

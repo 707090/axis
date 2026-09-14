@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { MobilizationSite, PhaseAction, PowerId, StructureOrder, TerritoryId, UnitStack } from '../../api/types'
+import type { MobilizationSite, PhaseAction, PowerId, StructureOrder, TerritoryId, UnitStack } from '../api/types'
 import { describeTerritory, powerName, structureName, unitName } from '../board/catalog'
 import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'

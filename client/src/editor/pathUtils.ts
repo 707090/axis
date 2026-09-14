@@ -1,5 +1,5 @@
 import { adjacentTerritories } from '../game/board/catalog'
-import type { TerritoryId } from '../api/types'
+import type { TerritoryId } from '../game/api/types'
 import type {
   BorderSection,
   EditorTerritoryRef,

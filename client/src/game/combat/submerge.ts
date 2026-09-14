@@ -3,7 +3,7 @@ import type {
   LayeredUnitStacks,
   PhaseAction,
   TurnPhase,
-} from '../../api/types'
+} from '../api/types'
 import { submergeSelection } from '../../engine'
 import {
   buildShipCountStacks,

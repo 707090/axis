@@ -6,7 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { Application, Container, type Filter } from 'pixi.js'
-import type { BoardLayer, GameState, TerritoryId, TerritoryTrait, UnitMove, UnitStacks } from '../../api/types'
+import type { BoardLayer, GameState, TerritoryId, TerritoryTrait, UnitMove, UnitStacks } from '../api/types'
 import type { SelectedStack, StackDraftKey } from '../movement/moveQueue'
 import {
   BOARD_LAYERS,

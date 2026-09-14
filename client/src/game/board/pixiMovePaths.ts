@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js'
-import type { TerritoryId, UnitMove } from '../../api/types'
+import type { TerritoryId, UnitMove } from '../api/types'
 import { labelPosition } from './catalog'
 import { BOARD_SPACE_SCALE } from './pixiTerritories'
 

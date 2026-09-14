@@ -5,8 +5,8 @@ import {
   getGame,
   parseGameWsMessage,
   playAction,
-} from '../api/games'
-import type { GameResponse, PhaseAction, PowerId } from '../api/types'
+} from './api/games'
+import type { GameResponse, PhaseAction, PowerId } from './api/types'
 import { powerName } from './board/catalog'
 import { isSeatKeyValid, signPhaseAction } from './auth/seatKeys'
 import { FeatureBoot } from '../boot'

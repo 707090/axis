@@ -4,7 +4,7 @@ import type {
   TerritoryId,
   UnitMove,
   UnitStack,
-} from '../../api/types'
+} from '../api/types'
 import { describeTerritory, formatStack, ruleset } from '../board/catalog'
 import {
   carrierCanAcceptCargoes,

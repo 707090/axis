@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { GameResponse, PhaseAction, PowerId, TerritoryId } from '../api/types'
+import type { GameResponse, PhaseAction, PowerId, TerritoryId } from './api/types'
 import { Board, BoardTerritoryDetail } from './board/Board'
 import { powerName, ruleset } from './board/catalog'
 import { PurchasePanel } from './purchase/PurchasePanel'

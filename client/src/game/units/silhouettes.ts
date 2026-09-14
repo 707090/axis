@@ -1,5 +1,5 @@
 import { GraphicsPath, Matrix } from 'pixi.js'
-import type { UnitId } from '../../api/types'
+import type { UnitId } from '../api/types'
 import { unitName } from '../board/catalog'
 import aaaSvg from './icons/antiaircraft-artillery.svg?raw'
 import aircraftCarrierSvg from './icons/aircraft-carrier.svg?raw'

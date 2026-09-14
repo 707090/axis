@@ -11,7 +11,7 @@ import type {
   TurnPhase,
   UnitStack,
   UnitStacks,
-} from '../../api/types'
+} from '../api/types'
 import { unitName } from '../board/catalog'
 import { casualtySelection } from '../../engine'
 

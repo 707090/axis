@@ -2,7 +2,7 @@
  * Draft path helpers (no WASM). Run:
  *   npx --yes tsx src/game/movement/movePath.draft.test.ts
  */
-import type { UnitMove, UnitStack } from '../../api/types'
+import type { UnitMove, UnitStack } from '../api/types'
 import {
   appendUnloadToMove,
   canSelectStackAfterDraft,

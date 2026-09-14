@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { GameState, PhaseAction, TerritoryId, UnitMove, UnitStack } from '../../api/types'
+import type { GameState, PhaseAction, TerritoryId, UnitMove, UnitStack } from '../api/types'
 import {
   describeTerritory,
   formatStack,

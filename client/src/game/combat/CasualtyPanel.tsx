@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { AttackOrder, GameState, PhaseAction, TerritoryId } from '../../api/types'
+import type { AttackOrder, GameState, PhaseAction, TerritoryId } from '../api/types'
 import { describeTerritory, powerName, unitName } from '../board/catalog'
 import { legalRetreatDestinations } from '../../engine'
 import type { UnitCountItem } from '../units/UnitCountStepperList'

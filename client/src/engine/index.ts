@@ -10,7 +10,7 @@ import type {
   PowerId,
   TerritoryId,
   UnitStack,
-} from '../api/types'
+} from '../game/api/types'
 import rulesetJson from '../data/aa_1942.json'
 import wasmUrl from './pkg/axis_engine_bg.wasm?url'
 

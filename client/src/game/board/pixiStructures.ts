@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js'
-import type { GameState, StructureId, TerritoryId } from '../../api/types'
+import type { GameState, StructureId, TerritoryId } from '../api/types'
 import {
   POWER_COLORS,
   contrastInk,
