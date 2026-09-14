@@ -312,7 +312,6 @@ impl<'a> BoardPlacements<'a> {
                 need,
                 have,
             }),
-            Err(StackError::CountOverflow) => Err(MovementError::UnitCountOverflow),
         }
     }
 
@@ -356,7 +355,6 @@ fn stack_to_movement(territory: TerritoryId, unit: UnitDef<'_>, err: StackError)
             have,
         },
         StackError::Incompatible => MovementError::NonGenericStack,
-        StackError::CountOverflow => MovementError::UnitCountOverflow,
     }
 }
 
