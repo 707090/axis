@@ -14,7 +14,7 @@ import {
   legalUnloadDestinations,
   shortestTravelPath,
   type MovePhase,
-} from '../../engine'
+} from '../engine'
 
 /** True when the stack has a cargo hold (transport / carrier). */
 export function isCarrierStack(stack: UnitStack): boolean {

@@ -13,7 +13,7 @@
     "bundle:api": "../openapi/node_modules/.bin/redocly bundle ../openapi/openapi.yaml --output .openapi.bundled.yaml",
     "bundle:lobby-api": "../openapi/node_modules/.bin/redocly bundle ../openapi/lobby.yaml --output .openapi.lobby.bundled.yaml",
     "bake:territory-paths": "node ./scripts/bake-territory-outlines.mjs",
-    "build:wasm": "wasm-pack build ../engine --target web --out-dir ../client/src/engine/pkg -- --features wasm",
+    "build:wasm": "wasm-pack build ../engine --target web --out-dir ../client/src/game/engine/pkg -- --features wasm",
     "predev": "npm run build:wasm && npm run generate:api && npm run bake:territory-paths",
     "dev": "vite",
     "prebuild": "npm run build:wasm && npm run generate:api && npm run bake:territory-paths",

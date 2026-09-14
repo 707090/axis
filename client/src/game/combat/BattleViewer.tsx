@@ -9,7 +9,7 @@ import type {
   UnitStack,
 } from '../api/types'
 import { describeTerritory, powerName, ruleset, unitName } from '../board/catalog'
-import { combatDice } from '../../engine'
+import { combatDice } from '../engine'
 import { stacksAt } from '../movement/moveQueue'
 import { casualtyPhaseLabel } from './casualties'
 import './BattleViewer.css'

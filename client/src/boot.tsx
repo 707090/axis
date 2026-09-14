@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ensureEngine } from './engine'
+import { ensureEngine } from './game/engine'
 import { ensureGeometry } from './game/board/catalog'
 
 /** Load WASM + map geometry before game/editor UI mounts. Import only from those lazy routes. */

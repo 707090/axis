@@ -13,7 +13,7 @@ import type {
   UnitStacks,
 } from '../api/types'
 import { unitName } from '../board/catalog'
-import { casualtySelection } from '../../engine'
+import { casualtySelection } from '../engine'
 
 export type EligibleCasualtyStack = {
   key: string

@@ -11,7 +11,7 @@ import { stackCount } from '../board/catalog'
 import {
   legalTravelDestinations,
   type MovePhase,
-} from '../../engine'
+} from '../engine'
 import {
   appendLoadsToMove,
   appendTravelToMove,

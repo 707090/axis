@@ -4,7 +4,7 @@ import type {
   PhaseAction,
   TurnPhase,
 } from '../api/types'
-import { submergeSelection } from '../../engine'
+import { submergeSelection } from '../engine'
 import {
   buildShipCountStacks,
   flattenEligibleStacks,

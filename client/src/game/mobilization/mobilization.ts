@@ -7,7 +7,7 @@ import type {
   UnitStack,
 } from '../api/types'
 import { describeTerritory, ruleset } from '../board/catalog'
-import { mobilizationSites } from '../../engine'
+import { mobilizationSites } from '../engine'
 
 export type MobilizationData = {
   readonly currentPower: PowerId
