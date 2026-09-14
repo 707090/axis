@@ -5,7 +5,7 @@ use educe::Educe;
 use super::catalog::{CatalogResolved, Catalogs, StructureDef, StructureId, TerritoryDef, TerritoryId};
 use super::ruleset::ValidateError;
 use super::stack::UnitStacks;
-use crate::domain::api::openapi_gen::{self, Unit};
+use crate::domain::api::openapi_gen;
 
 /// Combined purchase-phase orders: units, new structures, and structure repairs.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -24,17 +24,12 @@ impl<'a> Purchases<'a> {
         self.units.is_empty() && self.structures.is_empty() && self.repairs.is_empty()
     }
 
-    pub fn total_cost(&self) -> Result<u16, PurchaseCostError> {
-        let units = self.units.iter().try_fold(0u16, |acc, stack| {
-            let cost = stack.total_cost().ok_or_else(|| PurchaseCostError::UnitCostOverflow {
-                unit: stack.unit.wire().clone(),
-                count: stack.count,
-            })?;
-            acc.checked_add(cost).ok_or(PurchaseCostError::Overflow)
-        })?;
+    /// Combined IPC cost of units, structures, and repairs. `None` on `u16` overflow.
+    pub fn total_cost(&self) -> Option<u16> {
+        let units = self.units.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.total_cost()?))?;
         let structures = self.structures.total_cost()?;
         let repairs = self.repairs.total_cost()?;
-        units.checked_add(structures).and_then(|sum| sum.checked_add(repairs)).ok_or(PurchaseCostError::Overflow)
+        units.checked_add(structures)?.checked_add(repairs)
     }
 }
 
@@ -57,13 +52,6 @@ impl<'a> CatalogResolved<'a> for Purchases<'a> {
             repairs: StructureRepairs::to_wire(&catalogs, &purchases.repairs),
         }
     }
-}
-
-/// Domain-local cost arithmetic failure. Map to [`crate::action::PurchaseError`] at the purchase boundary.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum PurchaseCostError {
-    UnitCostOverflow { unit: Unit, count: u16 },
-    Overflow,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -90,9 +78,10 @@ impl<'a> StructureOrders<'a> {
         }
     }
 
-    pub fn total_cost(&self) -> Result<u16, PurchaseCostError> {
+    /// IPC cost of these structure orders. `None` on `u16` overflow.
+    pub fn total_cost(&self) -> Option<u16> {
         self.inner.iter().try_fold(0u16, |acc, order| {
-            order.structure.cost.checked_mul(order.count).and_then(|cost| acc.checked_add(cost)).ok_or(PurchaseCostError::Overflow)
+            order.structure.cost.checked_mul(order.count).and_then(|cost| acc.checked_add(cost))
         })
     }
 
@@ -175,8 +164,9 @@ impl<'a> StructureRepairs<'a> {
         Self::from_map(BTreeMap::from([((territory, structure), repair)]))
     }
 
-    pub fn total_cost(&self) -> Result<u16, PurchaseCostError> {
-        self.inner.values().try_fold(0u16, |acc, repair| acc.checked_add(*repair).ok_or(PurchaseCostError::Overflow))
+    /// IPC cost of these repairs. `None` on `u16` overflow.
+    pub fn total_cost(&self) -> Option<u16> {
+        self.inner.values().try_fold(0u16, |acc, repair| acc.checked_add(*repair))
     }
 }
 
@@ -209,4 +199,35 @@ fn parse_structure_repair_key(key: &str) -> Result<(TerritoryId, StructureId), V
     let territory_id = territory.parse::<u16>().map(TerritoryId::new).map_err(|_| ValidateError::InvalidStructureRepairKey(key.to_string()))?;
     let structure_id = structure.parse::<u16>().map(StructureId::new).map_err(|_| ValidateError::InvalidStructureRepairKey(key.to_string()))?;
     Ok((territory_id, structure_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureId, TerritoryId, UnitDef, UnitId};
+    use crate::domain::stack::UnitStack;
+
+    #[test]
+    fn total_cost_none_on_unit_cost_overflow() {
+        let loaded = LoadedRuleset::example_tiny();
+        let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
+        let infantry = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0)));
+        let purchases = Purchases {
+            units: UnitStacks::single(UnitStack::new(red, infantry, u16::MAX)),
+            structures: StructureOrders::new(),
+            repairs: StructureRepairs::new(),
+        };
+        assert_eq!(purchases.total_cost(), None);
+    }
+
+    #[test]
+    fn total_cost_none_on_repair_sum_overflow() {
+        let loaded = LoadedRuleset::example_tiny();
+        let a = TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(0)));
+        let b = TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(1)));
+        let ic = StructureDef::expect_from_wire(&loaded.catalogs, &(StructureId::new(0)));
+        let repairs = StructureRepairs::from_map(BTreeMap::from([((a, ic), u16::MAX), ((b, ic), 1)]));
+        assert_eq!(repairs.total_cost(), None);
+    }
 }

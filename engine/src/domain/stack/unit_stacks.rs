@@ -34,9 +34,9 @@ impl<'a> UnitStacks<'a> {
         &self.inner
     }
 
-    /// Total unit count across all stacks.
-    pub fn total_stacks_count(&self) -> Result<u16, StackError> {
-        self.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.count).ok_or(StackError::CountOverflow))
+    /// Total unit count across all stacks. `None` on `u16` overflow.
+    pub fn total_stacks_count(&self) -> Option<u16> {
+        self.iter().try_fold(0u16, |acc, stack| acc.checked_add(stack.count))
     }
 
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut UnitStack<'a>> {
@@ -75,9 +75,6 @@ impl<'a> UnitStacks<'a> {
                 Err(StackError::Incompatible) => {}
                 Err(StackError::Insufficient { .. }) => {
                     unreachable!("You cannot have an insufficient stack when merging. Those errors are only for subtracting.")
-                }
-                Err(StackError::CountOverflow) => {
-                    unreachable!("stack merge saturates count and cannot overflow")
                 }
             }
         }
@@ -253,5 +250,14 @@ mod tests {
         let stacks = UnitStacks::from_wire(&loaded.catalogs, &wire).expect("from_wire");
         assert_eq!(stacks.len(), 1);
         assert_eq!(stacks[0].count, 5);
+    }
+
+    #[test]
+    fn total_stacks_count_none_on_overflow() {
+        let loaded = LoadedRuleset::example_tiny();
+        let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
+        let infantry = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0)));
+        let stacks = UnitStacks::from_vec(vec![UnitStack::new(red, infantry, u16::MAX), UnitStack::new(red, infantry, 1)]);
+        assert_eq!(stacks.total_stacks_count(), None);
     }
 }

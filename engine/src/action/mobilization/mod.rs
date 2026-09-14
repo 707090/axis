@@ -8,7 +8,7 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::TerritoryDef;
 use crate::domain::purchases::{Purchases, StructureTakeError};
-use crate::domain::stack::{PlacedUnitStacks, StackError, UnitStacks};
+use crate::domain::stack::{PlacedUnitStacks, UnitStacks};
 use crate::domain::state::GameState;
 use crate::domain::structure::{PlacedStructures, StructurePlacement, mobilization_site, validate_new_ic_placement};
 
@@ -39,13 +39,6 @@ fn map_placement_err(err: MovementError) -> MobilizationError {
     match err {
         MovementError::DomainMismatch { unit, territory } => MobilizationError::DomainMismatch { unit, territory },
         other => panic!("unexpected placement error: {other:?}"),
-    }
-}
-
-fn map_stack_err(err: StackError) -> MobilizationError {
-    match err {
-        StackError::CountOverflow => MobilizationError::UnitCountOverflow,
-        other => panic!("unexpected stack error: {other:?}"),
     }
 }
 
@@ -104,7 +97,7 @@ fn plan_unit_placements<'a>(
                     destination: destination.id,
                 });
             }
-            let unit_count = stacks.total_stacks_count().map_err(map_stack_err)?;
+            let unit_count = stacks.total_stacks_count().ok_or(MobilizationError::UnitCountOverflow)?;
             count = count.checked_add(unit_count).ok_or(MobilizationError::UnitCountOverflow)?;
             for stack in stacks.iter() {
                 let taken = remaining.take(stack).map_err(|_| MobilizationError::PurchaseMismatch)?;

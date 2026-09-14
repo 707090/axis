@@ -74,7 +74,7 @@ fn plan_purchase<'a>(state: &GameState<'a>, action: &PurchaseAction<'a>) -> Resu
     }
 
     // Total IPC cost must fit in the wallet.
-    let ipc_cost = action.orders.total_cost().map_err(PurchaseError::from)?;
+    let ipc_cost = action.orders.total_cost().ok_or(PurchaseError::CostOverflow)?;
     let have = state.ipc_of(state.current_power());
     if ipc_cost > have {
         return Err(PurchaseError::InsufficientIpc { need: ipc_cost, have });
