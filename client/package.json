@@ -7,8 +7,11 @@
     "node": ">=18.18"
   },
   "scripts": {
-    "generate:api": "npm run bundle:api && openapi-ts -f openapi-ts.config.ts && node ./scripts/patch-generated.mjs",
+    "generate:api": "npm run generate:game-api && npm run generate:lobby-api && node ./scripts/patch-generated.mjs",
+    "generate:game-api": "npm run bundle:api && openapi-ts -f openapi-ts.config.ts",
+    "generate:lobby-api": "npm run bundle:lobby-api && openapi-ts -f openapi-lobby-ts.config.ts",
     "bundle:api": "../openapi/node_modules/.bin/redocly bundle ../openapi/openapi.yaml --output .openapi.bundled.yaml",
+    "bundle:lobby-api": "../openapi/node_modules/.bin/redocly bundle ../openapi/lobby.yaml --output .openapi.lobby.bundled.yaml",
     "bake:territory-paths": "node ./scripts/bake-territory-outlines.mjs",
     "build:wasm": "wasm-pack build ../engine --target web --out-dir ../client/src/engine/pkg -- --features wasm",
     "predev": "npm run build:wasm && npm run generate:api && npm run bake:territory-paths",

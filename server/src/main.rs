@@ -597,8 +597,6 @@ fn cors_layer() -> CorsLayer {
         .allow_origin([
             HeaderValue::from_static("http://localhost:5173"),
             HeaderValue::from_static("http://127.0.0.1:5173"),
-            HeaderValue::from_static("http://localhost:5174"),
-            HeaderValue::from_static("http://127.0.0.1:5174"),
         ])
         .allow_methods([Method::GET, Method::POST, Method::DELETE])
         .allow_headers([CONTENT_TYPE, X_PLAYER_NAME])
@@ -609,23 +607,14 @@ fn spa_dir_service(dir: &FsPath) -> ServeDir<ServeFile> {
     ServeDir::new(dir).append_index_html_on_directories(true).fallback(ServeFile::new(index))
 }
 
-/// Lobby SPA at `/` when `AXIS_LOBBY_STATIC_DIR` is set; game client at `/play` when both dirs are set.
-/// With only `AXIS_STATIC_DIR` (current Docker image), files stay at `/` for backward compatibility.
-fn with_static_fallback(api: Router, lobby_dir: Option<PathBuf>, play_dir: Option<PathBuf>) -> Router {
-    match (lobby_dir, play_dir) {
-        (Some(lobby), Some(play)) => {
-            tracing::info!(lobby = %lobby.display(), play = %play.display(), "serving lobby at / and game client at /play");
-            api.nest_service("/play", spa_dir_service(&play)).fallback_service(spa_dir_service(&lobby))
+/// Serve the SPA from `AXIS_STATIC_DIR` at `/` when set.
+fn with_static_fallback(api: Router, static_dir: Option<PathBuf>) -> Router {
+    match static_dir {
+        Some(dir) => {
+            tracing::info!(path = %dir.display(), "serving static files");
+            api.fallback_service(spa_dir_service(&dir))
         }
-        (Some(lobby), None) => {
-            tracing::info!(path = %lobby.display(), "serving lobby static files at /");
-            api.fallback_service(spa_dir_service(&lobby))
-        }
-        (None, Some(play)) => {
-            tracing::info!(path = %play.display(), "serving static files");
-            api.fallback_service(spa_dir_service(&play))
-        }
-        (None, None) => api,
+        None => api,
     }
 }
 
@@ -654,12 +643,7 @@ async fn main() {
     lobby::hydrate(&app_state).await;
 
     let api = api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors_layer());
-    let app = with_static_fallback(
-        api,
-        env::var_os("AXIS_LOBBY_STATIC_DIR").map(PathBuf::from),
-        env::var_os("AXIS_STATIC_DIR").map(PathBuf::from),
-    )
-    .layer(middleware::from_fn(skip_fly_compression_for_static));
+    let app = with_static_fallback(api, env::var_os("AXIS_STATIC_DIR").map(PathBuf::from)).layer(middleware::from_fn(skip_fly_compression_for_static));
 
     let addr = listen_addr();
     tracing::info!(%addr, "listening");
@@ -882,7 +866,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cors_allows_vite_lobby_origin_and_player_name_header() {
+    async fn cors_allows_vite_origin_and_player_name_header() {
         use axum::body::Body;
         use axum::http::Request;
         use tower::ServiceExt;
@@ -894,7 +878,7 @@ mod tests {
                 Request::builder()
                     .method("OPTIONS")
                     .uri("/lobby/rooms")
-                    .header("Origin", "http://localhost:5174")
+                    .header("Origin", "http://localhost:5173")
                     .header("Access-Control-Request-Method", "GET")
                     .header("Access-Control-Request-Headers", "x-player-name")
                     .body(Body::empty())
@@ -903,29 +887,25 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(response.headers().get("access-control-allow-origin").unwrap(), "http://localhost:5174");
+        assert_eq!(response.headers().get("access-control-allow-origin").unwrap(), "http://localhost:5173");
         let allowed = response.headers().get("access-control-allow-headers").unwrap().to_str().unwrap().to_ascii_lowercase();
         assert!(allowed.contains("x-player-name"), "{allowed}");
     }
 
     #[tokio::test]
-    async fn dual_static_serves_lobby_at_root_and_game_client_under_play() {
+    async fn static_serves_spa_at_root() {
         use axum::body::Body;
         use axum::http::Request;
         use tower::ServiceExt;
 
-        let lobby_dir = std::env::temp_dir().join(format!("axis-lobby-static-{}", Uuid::new_v4()));
-        let play_dir = std::env::temp_dir().join(format!("axis-play-static-{}", Uuid::new_v4()));
-        std::fs::create_dir_all(&lobby_dir).unwrap();
-        std::fs::create_dir_all(&play_dir).unwrap();
-        std::fs::write(lobby_dir.join("index.html"), "<html>lobby-root</html>").unwrap();
-        std::fs::write(play_dir.join("index.html"), "<html>play-client</html>").unwrap();
+        let static_dir = std::env::temp_dir().join(format!("axis-static-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&static_dir).unwrap();
+        std::fs::write(static_dir.join("index.html"), "<html>spa-root</html>").unwrap();
 
         let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
         let app = with_static_fallback(
             api_router(ApiState::new_for_tests(loaded, Arc::new(store::MemoryGameStore::new()))),
-            Some(lobby_dir.clone()),
-            Some(play_dir.clone()),
+            Some(static_dir.clone()),
         );
 
         async fn get_text(app: Router, uri: &str) -> (StatusCode, String) {
@@ -937,13 +917,12 @@ mod tests {
 
         let (status, body) = get_text(app.clone(), "/").await;
         assert_eq!(status, StatusCode::OK);
-        assert!(body.contains("lobby-root"), "{body}");
+        assert!(body.contains("spa-root"), "{body}");
 
-        let (status, body) = get_text(app.clone(), "/play/").await;
+        let (status, body) = get_text(app.clone(), "/rooms/abc").await;
         assert_eq!(status, StatusCode::OK);
-        assert!(body.contains("play-client"), "{body}");
+        assert!(body.contains("spa-root"), "{body}");
 
-        let _ = std::fs::remove_dir_all(&lobby_dir);
-        let _ = std::fs::remove_dir_all(&play_dir);
+        let _ = std::fs::remove_dir_all(&static_dir);
     }
 }

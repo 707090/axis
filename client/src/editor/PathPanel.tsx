@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { describeTerritory } from '../board/catalog'
+import { describeTerritory } from '../game/board/catalog'
 import {
   sortOptionsByName,
   TERRITORY_OPTIONS,

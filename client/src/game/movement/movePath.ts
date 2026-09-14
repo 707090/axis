@@ -1,0 +1,291 @@
+import type {
+  GameState,
+  MoveAction,
+  TerritoryId,
+  UnitMove,
+  UnitStack,
+} from '../../api/types'
+import { describeTerritory, formatStack, ruleset } from '../board/catalog'
+import {
+  carrierCanAcceptCargoes,
+  legalLoadCargo,
+  legalLoadDestinations,
+  legalTravelDestinations,
+  legalUnloadDestinations,
+  shortestTravelPath,
+  type MovePhase,
+} from '../../engine'
+
+/** True when the stack has a cargo hold (transport / carrier). */
+export function isCarrierStack(stack: UnitStack): boolean {
+  return stack.abilities.cargo !== undefined && stack.abilities.cargo !== null
+}
+
+/**
+ * Land units leave the selection pool once fully queued. A transport/carrier with a
+ * queued path stays selectable so load, travel, and unload can still be interleaved.
+ */
+export function canSelectStackAfterDraft(
+  stack: UnitStack,
+  remaining: number,
+  drafted: number,
+): boolean {
+  return remaining > 0 || (isCarrierStack(stack) && drafted > 0)
+}
+
+/** Chip/row count: leftover units, or the drafted carrier so it does not look spent. */
+export function stackDraftDisplayCount(
+  stack: UnitStack,
+  remaining: number,
+  drafted: number,
+): number {
+  if (remaining > 0) return remaining
+  if (isCarrierStack(stack) && drafted > 0) return drafted
+  return 0
+}
+
+function unitMovement(stack: UnitStack): number {
+  const fuel = stack.abilities.fuel
+  if (fuel !== undefined && fuel !== null) return Number(fuel)
+  return ruleset.catalogs.units[stack.unit]?.stats.movement ?? 0
+}
+
+/** Sea-zone tip after applying Travel steps (Load/Unload do not move the carrier). */
+export function pathSeaTip(move: UnitMove): TerritoryId {
+  let tip = move.origin
+  for (const step of move.path) {
+    if (step.kind === 'Travel') tip = step.territory
+  }
+  return tip
+}
+
+export function travelHopCount(move: UnitMove): number {
+  return move.path.filter((step) => step.kind === 'Travel').length
+}
+
+export function remainingTravelHops(stack: UnitStack, move: UnitMove): number {
+  return Math.max(0, unitMovement(stack) - travelHopCount(move))
+}
+
+function sameCargoIdentity(a: UnitStack, b: UnitStack): boolean {
+  return (
+    a.power === b.power &&
+    a.unit === b.unit &&
+    (a.moved ?? false) === (b.moved ?? false)
+  )
+}
+
+/** Simulate cargo after Load/Unload steps along `move.path`. */
+export function carrierAfterPath(move: UnitMove): UnitStack {
+  // Never attach `abilities.cargo` to non-carriers — WASM rejects unexpected cargo.
+  if (!isCarrierStack(move.stack)) {
+    return move.stack
+  }
+  let cargo = [...(move.stack.abilities.cargo ?? [])]
+  for (const step of move.path) {
+    if (step.kind === 'Load') {
+      const incoming = step.cargo
+      const idx = cargo.findIndex((existing) => sameCargoIdentity(existing, incoming))
+      if (idx >= 0) {
+        const prev = cargo[idx]!
+        cargo[idx] = { ...prev, count: prev.count + incoming.count }
+      } else {
+        cargo = [...cargo, { ...incoming }]
+      }
+    } else if (step.kind === 'Unload') {
+      cargo = []
+    }
+  }
+  return {
+    ...move.stack,
+    abilities: {
+      ...move.stack.abilities,
+      cargo,
+    },
+  }
+}
+
+export function pathHasTransportStep(move: UnitMove): boolean {
+  return move.path.some((step) => step.kind === 'Load' || step.kind === 'Unload')
+}
+
+export function describeMoveStep(step: MoveAction): string {
+  switch (step.kind) {
+    case 'Travel':
+      return `Travel → ${describeTerritory(step.territory).name}`
+    case 'Load':
+      return `Load ${formatStack(step.cargo)} from ${describeTerritory(step.territory).name}`
+    case 'Unload':
+      return `Unload at ${describeTerritory(step.territory).name}`
+  }
+}
+
+export function describeUnitMovePath(move: UnitMove): string {
+  const origin = describeTerritory(move.origin).name
+  if (move.path.length === 0) return `${origin}: ${formatStack(move.stack)}`
+  return `${origin}: ${formatStack(move.stack)} · ${move.path.map(describeMoveStep).join(' · ')}`
+}
+
+export type DestinationKind = 'travel' | 'load' | 'unload'
+
+/**
+ * Classify a right-click / panel destination for a carrier at its path tip.
+ * Prefer Load over Unload when both are legal (plan).
+ */
+export function classifyCarrierDestination(
+  state: GameState,
+  tip: TerritoryId,
+  carrier: UnitStack,
+  destination: TerritoryId,
+  phase: MovePhase,
+): DestinationKind | null {
+  const loads = legalLoadDestinations(state, tip, carrier, phase)
+  const unloads = legalUnloadDestinations(state, tip, carrier, phase)
+  if (loads.includes(destination)) return 'load'
+  if (unloads.includes(destination)) return 'unload'
+  const travel = legalTravelDestinations(state, tip, carrier, phase)
+  if (travel.includes(destination)) return 'travel'
+  return null
+}
+
+/** Append Travel hops from current tip, respecting remaining movement hops. */
+export function appendTravelToMove(
+  state: GameState,
+  move: UnitMove,
+  destination: TerritoryId,
+  phase: MovePhase,
+): UnitMove | null {
+  const tip = pathSeaTip(move)
+  if (destination === tip) return null
+  const carrier = carrierAfterPath(move)
+  const remaining = remainingTravelHops(move.stack, move)
+  if (remaining === 0) return null
+  const searchStack =
+    carrier.abilities.fuel !== undefined && carrier.abilities.fuel !== null
+      ? {
+          ...carrier,
+          abilities: {
+            ...carrier.abilities,
+            fuel: remaining,
+          },
+        }
+      : carrier
+  const path = shortestTravelPath(state, tip, destination, searchStack, phase)
+  if (!path || path.length < 2) return null
+  if (path.length - 1 > remaining) return null
+  const travelSteps: MoveAction[] = path.slice(1).map((territory) => ({
+    kind: 'Travel' as const,
+    territory,
+  }))
+  return { ...move, path: [...move.path, ...travelSteps] }
+}
+
+/** Replace with a new origin→destination Travel-only path. */
+export function replaceTravelMove(
+  state: GameState,
+  origin: TerritoryId,
+  stack: UnitStack,
+  destination: TerritoryId,
+  phase: MovePhase,
+): UnitMove | null {
+  if (destination === origin) return null
+  const path = shortestTravelPath(state, origin, destination, stack, phase)
+  if (!path || path.length < 2 || path[0] !== origin) return null
+  return {
+    origin,
+    path: path.slice(1).map((territory) => ({ kind: 'Travel' as const, territory })),
+    stack,
+  }
+}
+
+export function appendUnloadToMove(move: UnitMove, land: TerritoryId): UnitMove {
+  return {
+    ...move,
+    path: [...move.path, { kind: 'Unload', territory: land }],
+  }
+}
+
+export function appendLoadsToMove(
+  move: UnitMove,
+  land: TerritoryId,
+  cargos: readonly UnitStack[],
+): UnitMove | null {
+  const carrier = carrierAfterPath(move)
+  const additions = cargos.filter((c) => c.count > 0)
+  if (additions.length === 0) return null
+  if (!carrierCanAcceptCargoes(carrier, additions)) return null
+  const steps: MoveAction[] = additions.map((cargo) => ({
+    kind: 'Load' as const,
+    territory: land,
+    cargo,
+  }))
+  return { ...move, path: [...move.path, ...steps] }
+}
+
+export function popLastMoveStep(move: UnitMove): UnitMove | null {
+  if (move.path.length === 0) return null
+  const nextPath = move.path.slice(0, -1)
+  if (nextPath.length === 0) return null
+  return { ...move, path: nextPath }
+}
+
+export function emptyUnitMove(origin: TerritoryId, stack: UnitStack): UnitMove {
+  return { origin, path: [], stack }
+}
+
+export function loadCargoCandidates(
+  state: GameState,
+  tip: TerritoryId,
+  land: TerritoryId,
+  carrier: UnitStack,
+  phase: MovePhase,
+): UnitStack[] {
+  return legalLoadCargo(state, tip, land, carrier, phase)
+}
+
+export function carrierLoadLands(
+  state: GameState,
+  tip: TerritoryId,
+  carrier: UnitStack,
+  phase: MovePhase,
+): TerritoryId[] {
+  return legalLoadDestinations(state, tip, carrier, phase)
+}
+
+export function carrierUnloadLands(
+  state: GameState,
+  tip: TerritoryId,
+  carrier: UnitStack,
+  phase: MovePhase,
+): TerritoryId[] {
+  return legalUnloadDestinations(state, tip, carrier, phase)
+}
+
+/** Travel destinations from tip that fit remaining hop budget. */
+export function carrierTravelLands(
+  state: GameState,
+  move: UnitMove,
+  phase: MovePhase,
+): TerritoryId[] {
+  const tip = pathSeaTip(move)
+  const carrier = carrierAfterPath(move)
+  const remaining = remainingTravelHops(move.stack, move)
+  if (remaining === 0) return []
+  const searchStack =
+    carrier.abilities.fuel !== undefined && carrier.abilities.fuel !== null
+      ? {
+          ...carrier,
+          abilities: { ...carrier.abilities, fuel: remaining },
+        }
+      : carrier
+  const dests = legalTravelDestinations(state, tip, searchStack, phase)
+  return dests.filter((dest) => {
+    const path = shortestTravelPath(state, tip, dest, searchStack, phase)
+    if (!path || path.length < 2) return false
+    return path.length - 1 <= remaining
+  })
+}
+
+export function cargoStepperId(stack: UnitStack, index: number): string {
+  return `${stack.power}:${stack.unit}:${stack.moved ? 1 : 0}:${index}`
+}

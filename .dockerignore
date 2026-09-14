@@ -7,9 +7,11 @@ tmp_processing
 **/node_modules
 client/dist
 client/src/api/generated
+client/src/lobby/api/generated
 client/src/engine/pkg
 # Baked playtime geometry is produced by bake:territory-paths into public/
 client/public/geometry/aa_1942.json
 client/.openapi.bundled.yaml
+client/.openapi.lobby.bundled.yaml
 .env
 .env.*

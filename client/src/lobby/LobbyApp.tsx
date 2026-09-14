@@ -1,21 +1,64 @@
-import { appPath, lobbyUrl } from '../routes'
-import './LobbyApp.css'
+import { useCallback, useEffect, useState } from 'react'
+import { ApiError, currentPlayer } from './api/lobby'
+import type { Player } from './api/types'
+import { Home } from './Home'
+import { NameScreen } from './NameScreen'
+import { RoomPage } from './RoomPage'
+import { navigate, useRoute } from '../routes'
+import { clearPlayerName, loadPlayerName, storePlayerName } from './session'
+import './lobby.css'
 
-/** Game-client home: hotseat create/share is gone; this page points at the lobby SPA. */
 export function LobbyApp() {
-  return (
-    <div className="lobby">
-      <header className="lobby-header">
-        <h1>Axis</h1>
-        <p className="muted">
-          This is the game client. Create and join games from the lobby.
-        </p>
-        <p>
-          <a href={lobbyUrl()}>Open lobby</a>
-          {' · '}
-          <a href={appPath('/editor')}>Board editor</a>
-        </p>
-      </header>
-    </div>
-  )
+  const route = useRoute()
+  const [player, setPlayer] = useState<Player | null>(null)
+  const [booting, setBooting] = useState(() => loadPlayerName() !== null)
+
+  const acceptPlayer = useCallback((next: Player) => {
+    storePlayerName(next.name)
+    setPlayer(next)
+  }, [])
+
+  const onSignOut = useCallback(() => {
+    clearPlayerName()
+    setPlayer(null)
+    navigate('/')
+  }, [])
+
+  useEffect(() => {
+    const stored = loadPlayerName()
+    if (!stored) {
+      setBooting(false)
+      return
+    }
+    void (async () => {
+      try {
+        setPlayer(await currentPlayer(stored))
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 404)) {
+          clearPlayerName()
+          setPlayer(null)
+        }
+      } finally {
+        setBooting(false)
+      }
+    })()
+  }, [])
+
+  if (booting) {
+    return (
+      <p className="muted" style={{ padding: '2rem' }}>
+        Loading…
+      </p>
+    )
+  }
+
+  if (!player) {
+    return <NameScreen onLoggedIn={acceptPlayer} />
+  }
+
+  if (route.kind === 'room') {
+    return <RoomPage player={player} roomId={route.id} />
+  }
+
+  return <Home player={player} onSignOut={onSignOut} />
 }

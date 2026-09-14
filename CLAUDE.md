@@ -10,9 +10,8 @@ Workspace layout (Cargo workspace at repo root, members `engine` and `server`):
 
 - `openapi/` — OpenAPI 3.1 source of truth: Game API (`openapi.yaml`) and Lobby API (`lobby.yaml`); the game schema drives Rust and game-client TypeScript codegen.
 - `engine/` (`axis-engine`) — the rules engine library. OpenAPI Rust types and (with the `http` feature) Axum router scaffolding are generated into `OUT_DIR` by `engine/build.rs` on every `cargo build` — nothing under `openapi_gen` is hand-written or committed.
-- `server/` (`axis-server`) — Axum HTTP binary; thin adapter over `axis-engine` (in-memory hot cache + durable event-log store via Tigris/S3 or filesystem, Ed25519 action signing/verification, lobby HTTP, static file serving for lobby `/` and game `/play`).
-- `lobby/` — React + Vite lobby SPA. OpenAPI-TS from `openapi/lobby.yaml` only; no imports from `client/` or engine WASM.
-- `client/` — React + Vite + TypeScript game SPA. Also compiles `axis-engine` to WASM (`wasm` feature) for client-side query/preview logic, and generates its own TS API types from the Game OpenAPI spec.
+- `server/` (`axis-server`) — Axum HTTP binary; thin adapter over `axis-engine` (in-memory hot cache + durable event-log store via Tigris/S3 or filesystem, Ed25519 action signing/verification, lobby HTTP, static file serving for the SPA at `/`).
+- `client/` — React + Vite + TypeScript SPA (`src/lobby`, `src/game`, `src/editor`). Compiles `axis-engine` to WASM (`wasm` feature) for client-side query/preview logic, and generates TS API types from `openapi.yaml` (game) and `lobby.yaml` (lobby).
 - `postman/` — API collection for manual testing of `axis-server`.
 - Backlog lives on the **Axis** Trello board (https://trello.com/b/sUbHXXbv/axis), not in-repo markdown. See `.cursor/rules/backlog-maintenance.mdc`.
 
@@ -32,18 +31,7 @@ cargo test -p axis-server                 # server tests
 
 Integration tests under `engine/tests/` require the `test-support` feature (each is registered in `engine/Cargo.toml` with `required-features = ["test-support"]`); `cargo test -p axis-engine` builds it automatically for the test profile. Shared test helpers live in `engine/src/test_support/` (ruleset builders, wire-format helpers, unit/structure/combat fixtures).
 
-Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_RULESET` (defaults to `engine/config/aa_1942.json`), `AXIS_LOBBY_STATIC_DIR` (lobby SPA at `/`), `AXIS_STATIC_DIR` (game SPA at `/play` when the lobby dir is also set; otherwise served at `/`), `AXIS_ENABLE_DEBUG=1` (required for debug-dump endpoints, optional `AXIS_DEBUG_DUMP_DIR`), `AXIS_GAME_STORE_DIR` (filesystem event-log store), or Tigris/S3 (`BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`).
-
-### Lobby (TypeScript/React)
-
-Node.js 18.18+. Generates types from `openapi/lobby.yaml` only (no WASM, no Game API types).
-
-```bash
-cd openapi && npm install && cd ../lobby && npm install
-npm run dev   # Vite 5174; proxies /lobby to 127.0.0.1:3000
-```
-
-`VITE_GAME_ORIGIN` (default `http://127.0.0.1:5173` in dev) is the game SPA origin used for seat handoff URLs. Production uses same-origin `/play/game?...`.
+Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_RULESET` (defaults to `engine/config/aa_1942.json`), `AXIS_STATIC_DIR` (SPA at `/`), `AXIS_ENABLE_DEBUG=1` (required for debug-dump endpoints, optional `AXIS_DEBUG_DUMP_DIR`), `AXIS_GAME_STORE_DIR` (filesystem event-log store), or Tigris/S3 (`BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`).
 
 ### Client (TypeScript/React)
 
@@ -57,15 +45,15 @@ cd openapi && npm install && cd ../client && npm install
 npm run dev              # predev runs build:wasm + generate:api + bake:territory-paths, then vite
 npm run build             # tsc -b && vite build (prebuild runs the same three generators first)
 npm run build:wasm        # wasm-pack build ../engine --features wasm -> client/src/engine/pkg/ (gitignored)
-npm run generate:api      # bundles ../openapi/openapi.yaml, regenerates src/api/generated/ (gitignored) via @hey-api/openapi-ts (pinned 0.73 for Node 18)
+npm run generate:api      # bundles openapi.yaml + lobby.yaml, regenerates src/api/generated/ and src/lobby/api/generated/ (gitignored) via @hey-api/openapi-ts (pinned 0.73 for Node 18)
 npm run bake:territory-paths  # unbaked_*.json → public/geometry/*.json (paths + labels; gitignored)
 ```
 
-Dev server (`http://localhost:5173`) proxies `/games` requests to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy. `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. The game-client `/` page points at the lobby SPA (Vite 5174 in dev, `/` in production). Play via `/game` seat links (production: `/play/game`); `/admin` is the board editor.
+Dev server (`http://localhost:5173`) proxies `/games`, `/lobby`, and `/debug` to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy. `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. `/` is the lobby; play via `/game` seat links. The board editor is typed-URL-only at `/editor`.
 
 ### Deploy
 
-Same-origin Docker image (`axis-server` binary serving `lobby/dist` at `/` and `client/dist` at `/play`); see [README.md](README.md#deploy-flyio) for `fly.toml`/`flyctl` steps. Games persist to Tigris (or `AXIS_GAME_STORE_DIR`) as event-log JSON; without a store they remain in-memory only.
+Same-origin Docker image (`axis-server` binary serving `client/dist` at `/`); see [README.md](README.md#deploy-flyio) for `fly.toml`/`flyctl` steps. Games persist to Tigris (or `AXIS_GAME_STORE_DIR`) as event-log JSON; without a store they remain in-memory only.
 
 ## Architecture
 
@@ -79,11 +67,11 @@ Same-origin Docker image (`axis-server` binary serving `lobby/dist` at `/` and `
 
 ### Server (`server/`)
 
-Single-file (`main.rs`) Axum adapter plus `lobby/` and `store/` backends: in-memory `HashMap` hot cache behind an `RwLock`, durable event-log blobs (Tigris/S3 or filesystem), Ed25519 seat-key verification for game creation and signed action submission, lobby players/rooms, and static-file serving (lobby SPA at `/`, game SPA at `/play`). All game rules logic lives in `axis-engine`; the server itself has none.
+Single-file (`main.rs`) Axum adapter plus `lobby/` and `store/` backends: in-memory `HashMap` hot cache behind an `RwLock`, durable event-log blobs (Tigris/S3 or filesystem), Ed25519 seat-key verification for game creation and signed action submission, lobby players/rooms, and static-file serving (SPA at `/`). All game rules logic lives in `axis-engine`; the server itself has none.
 
 ### Client (`client/`)
 
-Feature-folder structure under `src/` mirroring the engine's action domains (`movement/`, `combat/`, `mobilization/`, `purchase/`, plus `board/`, `units/`, `game/`, `lobby/` pointer page, `editor/`, `admin/`, `auth/`). `src/engine/pkg/` (gitignored) is the WASM build of `axis-engine`; `src/api/generated/` (gitignored) is the OpenAPI-generated TS client/types. Board rendering uses Pixi.js; territory geometry is baked from `client/public/geometry/unbaked_*.json` into `client/public/geometry/*.json` (normalized paths + labels) and loaded at runtime via ruleset `geometry_url`.
+Feature-folder structure under `src/`: `lobby/` (rooms and seats), `game/` (play UI: board, combat, movement, purchase, mobilization, units, auth), `editor/` (board geometry editor, typed-URL-only). Shared infra: `api/` (Game OpenAPI), `engine/` (WASM). `src/engine/pkg/` (gitignored) is the WASM build of `axis-engine`; `src/api/generated/` and `src/lobby/api/generated/` (gitignored) are the OpenAPI-generated TS clients. Board rendering uses Pixi.js; territory geometry is baked from `client/public/geometry/unbaked_*.json` into `client/public/geometry/*.json` (normalized paths + labels) and loaded at runtime via ruleset `geometry_url`.
 
 ## Working conventions
 

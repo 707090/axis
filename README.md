@@ -7,8 +7,7 @@ Rust game engine and HTTP server plus a React web client.
 - `openapi/` — OpenAPI 3.1 source of truth (`openapi.yaml` Game API, `lobby.yaml` Lobby API) and Rust codegen config
 - `engine/` — `axis-engine` lib (rules engine, OpenAPI types/router generated in `build.rs`)
 - `server/` — `axis-server` HTTP binary (depends on `axis-engine`)
-- `lobby/` — React + Vite lobby SPA; OpenAPI types from `lobby.yaml` on `predev`/`prebuild`
-- `client/` — React + Vite + TypeScript game SPA; OpenAPI types/client generated on `predev`/`prebuild`
+- `client/` — React + Vite + TypeScript SPA (`lobby/`, `game/`, `editor/`); OpenAPI types/client generated on `predev`/`prebuild`
 - `postman/` — API collection for `axis-server`
 
 ## Run the server
@@ -27,25 +26,13 @@ Game persistence (optional):
 - **Tigris / S3:** set `BUCKET_NAME` (or `AWS_BUCKET_NAME`), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and usually `AWS_ENDPOINT_URL_S3` + `AWS_REGION=auto` (as `fly storage create` injects).
 - If neither is set, games stay in-memory only (process restart clears them).
 
-When `AXIS_STATIC_DIR` points at a built SPA (`client/dist`), the server serves those files as a fallback after `/games`, `/lobby`, and `/debug`. Set `AXIS_LOBBY_STATIC_DIR` as well to serve the lobby SPA at `/` and the game client at `/play`. The production image sets both. Debug dumps require `AXIS_ENABLE_DEBUG=1` (optional `AXIS_DEBUG_DUMP_DIR`).
+When `AXIS_STATIC_DIR` points at a built SPA (`client/dist`), the server serves those files as a fallback after `/games`, `/lobby`, and `/debug`. The production image sets this. Debug dumps require `AXIS_ENABLE_DEBUG=1` (optional `AXIS_DEBUG_DUMP_DIR`).
 
-Lobby HTTP (`/lobby/*`) uses typed identity via `X-Player-Name` (except `POST /lobby/session`, which upserts `{ name }`). Host start mints Ed25519 keys, creates a game in-process, and `GET /lobby/me/games` returns that player's private keys. Players and rooms persist beside games (`lobby/players/`, `lobby/rooms/` in the same store). CORS allows Vite on ports 5173 and 5174 and the `X-Player-Name` header.
+Lobby HTTP (`/lobby/*`) uses typed identity via `X-Player-Name` (except `POST /lobby/session`, which upserts `{ name }`). Host start mints Ed25519 keys, creates a game in-process, and `GET /lobby/me/games` returns that player's private keys. Players and rooms persist beside games (`lobby/players/`, `lobby/rooms/` in the same store). CORS allows Vite on port 5173 and the `X-Player-Name` header.
 
 OpenAPI Rust models and Axum scaffolding are regenerated automatically during `cargo build -p axis-engine` from `openapi/openapi.yaml` (not committed).
 
-## Run the lobby
-
-Requires **Node.js 18.18+**. Types come from `openapi/lobby.yaml` only (no WASM, no Game API types).
-
-```bash
-cd openapi && npm install && cd ../lobby
-npm install
-npm run dev
-```
-
-Open `http://127.0.0.1:5174`. Dev requests to `/lobby` are proxied to `http://127.0.0.1:3000`. Seat handoff links go to the game SPA (`http://127.0.0.1:5173/game?...` in dev; `/play/game?...` in production). Optional: `VITE_API_BASE_URL`, `VITE_GAME_ORIGIN`.
-
-## Run the game client
+## Run the client
 
 Requires **Node.js 18.18+** (Vite 5), **wasm-pack 0.13.x** (0.15 needs Rust ≥1.91), and the **`wasm32-unknown-unknown`** Rust target. OpenAPI TypeScript codegen uses `@hey-api/openapi-ts@0.73` (pinned for Node 18 compatibility).
 
@@ -57,9 +44,9 @@ npm install
 npm run dev
 ```
 
-`npm run build:wasm` (also hooked as part of `predev` / `prebuild`) builds `axis-engine` with the `wasm` feature into `client/src/engine/pkg/` (gitignored). `npm run generate:api` bundles `../openapi/openapi.yaml` then regenerates `src/api/generated/` (gitignored). `npm run bake:territory-paths` stitches authored `public/geometry/unbaked_aa_1942.json` into baked playtime geometry at `public/geometry/aa_1942.json` (gitignored; served via ruleset `geometry_url`).
+`npm run build:wasm` (also hooked as part of `predev` / `prebuild`) builds `axis-engine` with the `wasm` feature into `client/src/engine/pkg/` (gitignored). `npm run generate:api` bundles `../openapi/openapi.yaml` and `../openapi/lobby.yaml` then regenerates `src/api/generated/` and `src/lobby/api/generated/` (gitignored). `npm run bake:territory-paths` stitches authored `public/geometry/unbaked_aa_1942.json` into baked playtime geometry at `public/geometry/aa_1942.json` (gitignored; served via ruleset `geometry_url`).
 
-Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games` are proxied to `http://127.0.0.1:3000`. The game-client `/` page points at the lobby SPA. Play via `/game` seat links (production: `/play/game`); `/admin` is the board editor.
+Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games`, `/lobby`, and `/debug` are proxied to `http://127.0.0.1:3000`. `/` is the lobby (name, rooms, seats). Play via `/game` seat links. The board editor is a typed-URL-only route at `/editor`.
 
 `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. Seat clients subscribe to live board snapshots on `GET /games/{id}/ws` (full `GameResponse` JSON after commits).
 
@@ -67,7 +54,7 @@ Optional: set `VITE_API_BASE_URL` (e.g. `http://127.0.0.1:3000`) to call the API
 
 ## Deploy (Fly.io)
 
-Same-origin deploy: one Docker image runs `axis-server` and serves `lobby/dist` at `/` plus `client/dist` at `/play`.
+Same-origin deploy: one Docker image runs `axis-server` and serves `client/dist` at `/`.
 
 Prerequisites: Docker, [flyctl](https://fly.io/docs/flyctl/install/), and `fly auth login`.
 

@@ -12,7 +12,9 @@ dist
 dist-ssr
 *.local
 src/api/generated/
+src/lobby/api/generated/
 .openapi.bundled.yaml
+.openapi.lobby.bundled.yaml
 
 # Editor directories and files
 .vscode/*

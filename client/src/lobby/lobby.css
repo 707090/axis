@@ -1,0 +1,81 @@
+.lobby {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.lobby-header h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  letter-spacing: 0.04em;
+}
+
+.lobby-header p {
+  margin: 0.35rem 0 0;
+}
+
+.item-list,
+.seat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.seat-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.linkish {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #2c4a7c;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+
+a.linkish {
+  display: inline;
+}
+
+form.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+form.panel input {
+  font: inherit;
+  padding: 0.4rem 0.5rem;
+}
+
+.future-settings {
+  border: 1px dashed #c5ccb8;
+  margin: 0.75rem 0 0;
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.future-settings legend {
+  font-size: 0.85rem;
+  color: #6a7360;
+}
+
+.future-settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.9rem;
+}

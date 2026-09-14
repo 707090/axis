@@ -1,10 +1,11 @@
-/** Minimal history-API routing: `/` pointer, `/editor`, and per-seat `/game` links. */
+/** Minimal history-API routing: lobby `/` and `/rooms/:id`, `/editor`, and per-seat `/game` links. */
 
 import { useEffect, useState } from 'react'
 import type { PowerId } from './api/types'
 
 export type Route =
-  | { kind: 'pointer' }
+  | { kind: 'home' }
+  | { kind: 'room'; id: string }
   | { kind: 'editor' }
   | { kind: 'seat'; gameId: string; power: PowerId; key: string }
   | { kind: 'notFound'; path: string }
@@ -16,8 +17,10 @@ export function parseRoute(url: URL, base: string = import.meta.env.BASE_URL ?? 
     path = path.slice(normalizedBase.length)
   }
   path = path.replace(/\/+$/, '') || '/'
-  if (path === '/') return { kind: 'pointer' }
+  if (path === '/') return { kind: 'home' }
   if (path === '/editor' || path === '/admin') return { kind: 'editor' }
+  const room = /^\/rooms\/([^/]+)$/.exec(path)
+  if (room) return { kind: 'room', id: room[1] }
   if (path === '/game') {
     const gameId = url.searchParams.get('id')
     const power = Number(url.searchParams.get('power'))
@@ -44,25 +47,10 @@ export function navigate(path: string): void {
   window.dispatchEvent(new PopStateEvent('popstate'))
 }
 
-/** In-app path under Vite `base` (dev `/editor`, prod `/play/editor`). */
+/** In-app path under Vite `base` (dev and prod `/editor`). */
 export function appPath(suffix: string, base: string = import.meta.env.BASE_URL ?? '/'): string {
   const root = base.endsWith('/') ? base : `${base}/`
   return `${root}${suffix.replace(/^\//, '')}`
-}
-
-/**
- * Lobby SPA URL. Same-origin `/` in production; Vite 5174 in dev.
- * Override with `VITE_LOBBY_ORIGIN`.
- */
-export function lobbyUrl(): string {
-  const configured = import.meta.env.VITE_LOBBY_ORIGIN
-  if (typeof configured === 'string' && configured.length > 0) {
-    return configured.endsWith('/') ? configured : `${configured}/`
-  }
-  if (import.meta.env.DEV) {
-    return 'http://127.0.0.1:5174/'
-  }
-  return '/'
 }
 
 /** Absolute `/game` URL for one seat; the private key travels base64url-encoded. */

@@ -1,4 +1,4 @@
-import { adjacentTerritories } from '../board/catalog'
+import { adjacentTerritories } from '../game/board/catalog'
 import type { TerritoryId } from '../api/types'
 import type {
   BorderSection,

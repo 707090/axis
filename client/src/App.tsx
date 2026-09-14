@@ -1,26 +1,45 @@
-import { BoardEditor } from './editor/BoardEditor'
-import { SeatApp } from './game/SeatApp'
+import { lazy, Suspense } from 'react'
 import { LobbyApp } from './lobby/LobbyApp'
 import { appPath, useRoute } from './routes'
+
+const SeatApp = lazy(async () => {
+  const { SeatApp: Loaded } = await import('./game/SeatApp')
+  return { default: Loaded }
+})
+
+const BoardEditor = lazy(async () => {
+  const { BoardEditor: Loaded } = await import('./editor/BoardEditor')
+  return { default: Loaded }
+})
+
+function RouteFallback() {
+  return <p className="boot-status">Loading…</p>
+}
 
 export default function App() {
   const route = useRoute()
 
   if (route.kind === 'seat') {
-    return <SeatApp gameId={route.gameId} power={route.power} privateKey={route.key} />
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <SeatApp gameId={route.gameId} power={route.power} privateKey={route.key} />
+      </Suspense>
+    )
   }
-  if (route.kind === 'pointer') {
+  if (route.kind === 'home' || route.kind === 'room') {
     return <LobbyApp />
   }
   if (route.kind === 'editor') {
-    return <BoardEditor />
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <BoardEditor />
+      </Suspense>
+    )
   }
 
   return (
     <p className="muted" style={{ padding: '2rem' }}>
       No page at <code>{route.path}</code>. <a href={appPath('/')}>Home</a>
-      {' · '}
-      <a href={appPath('/editor')}>Board editor</a>
     </p>
   )
 }
