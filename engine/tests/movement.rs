@@ -15,6 +15,7 @@ use axis_engine::test_support::{
 #[test]
 fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
     let mut rng = TestCombatRng::new();
+    rng.force_rolls_cycling([1, 6]);
     let loaded = air_fuel_red_vs_blue_loaded();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();

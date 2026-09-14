@@ -54,7 +54,7 @@ fn air_landing_rejects_ally_territory_lost_since_turn_start() {
         "ally-landing-turn-history",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
         vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![Unit::new("Fighter", UnitDomain::Air, CombatStats::new(6, 4, 4, 10), HitConstraint::Any, [])],
+        vec![Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, [])],
         vec![Territory::land("Red Home", 2, RED), Territory::land("Blue Home", 2, BLUE)],
         vec![],
         vec![(RED_HOME, BLUE_HOME)],
@@ -152,6 +152,7 @@ fn land_combat_without_combat_unload_is_not_amphibious_sea_battle() {
 #[test]
 fn retreat_rejects_destination_not_used_as_attack_source() {
     let mut rng = TestCombatRng::new();
+    rng.constant(6);
     const LAND_A: u16 = 0;
     const LAND_B: u16 = 1;
     const LAND_C: u16 = 2;
@@ -159,7 +160,7 @@ fn retreat_rejects_destination_not_used_as_attack_source() {
         "retreat-attack-source",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
         vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(0, 0, 1, 3), HitConstraint::Any, [])],
+        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
         vec![
             Territory::land("Land A", 2, RED),
             Territory::land("Land B", 2, BLUE),
@@ -193,11 +194,12 @@ fn retreat_rejects_destination_not_used_as_attack_source() {
 #[test]
 fn retreat_allows_destination_matching_combat_move_origin() {
     let mut rng = TestCombatRng::new();
+    rng.constant(6);
     let loaded = LoadedRuleset::from_parts(
         "retreat-turn-history",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
         vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(0, 0, 1, 3), HitConstraint::Any, [])],
+        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
         vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
         vec![],
         vec![(HOME_A, HOME_B)],
@@ -232,6 +234,7 @@ fn retreat_allows_destination_matching_combat_move_origin() {
 #[test]
 fn retreat_rejects_air_only_attack_source() {
     let mut rng = TestCombatRng::new();
+    rng.constant(6);
     const LAND_A: u16 = 0;
     const LAND_B: u16 = 1;
     const LAND_C: u16 = 2;
@@ -241,8 +244,8 @@ fn retreat_rejects_air_only_attack_source() {
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
         vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
         vec![
-            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(0, 0, 1, 3), HitConstraint::Any, []),
-            Unit::new("Fighter", UnitDomain::Air, CombatStats::new(0, 0, 4, 10), HitConstraint::Any, []),
+            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
+            Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
         ],
         vec![
             Territory::land("Land A", 2, RED),

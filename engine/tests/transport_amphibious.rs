@@ -225,7 +225,7 @@ fn beach_assault_ruleset(with_overland_neighbor: bool) -> LoadedRuleset {
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
         vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
         vec![
-            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(0, 0, 1, 3), HitConstraint::Any, []),
+            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
             Unit::new(
                 "Transport",
                 UnitDomain::Sea,
@@ -253,9 +253,9 @@ fn beach_assault_ruleset(with_overland_neighbor: bool) -> LoadedRuleset {
     .expect("beach assault ruleset")
 }
 
-fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>, land: TerritoryId) {
-    let mut rng = TestCombatRng::new();
-    state.play_wire(catalogs, &ruleset, &resolve_combat_kind(land, BattleKind::Amphibious), &mut rng).unwrap();
+fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>, land: TerritoryId, rng: &mut TestCombatRng) {
+    rng.constant(6);
+    state.play_wire(catalogs, &ruleset, &resolve_combat_kind(land, BattleKind::Amphibious), rng).unwrap();
     while state.phase != TurnPhase::CombatAttackerDecision {
         match state.phase {
             TurnPhase::CombatDefenderCasualties => {
@@ -270,7 +270,7 @@ fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'
                         } else {
                             Vec::new()
                         }),
-                        &mut rng,
+                        rng,
                     )
                     .unwrap();
             }
@@ -309,7 +309,7 @@ fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'
                         catalogs,
                         &ruleset,
                         &axis_engine::domain::api::convert::phase_action_select_attacker_casualties(casualties),
-                        &mut rng,
+                        rng,
                     )
                     .unwrap();
             }
@@ -350,7 +350,7 @@ fn pure_beach_retreat_is_rejected() {
         .unwrap();
 
     let land = TerritoryId::new(2);
-    play_to_attacker_decision_on_land(&mut state, catalogs, &ruleset, land);
+    play_to_attacker_decision_on_land(&mut state, catalogs, &ruleset, land, &mut rng);
     let err = state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(0)), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(0))));
     assert!(state.active_battle.is_some());
@@ -385,7 +385,7 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
     assert!(!state.board.stacks_in_beaches(land).is_empty());
     assert!(state.board.stacks_in(land).iter().any(|s| s.power.id.get() == RED));
 
-    play_to_attacker_decision_on_land(&mut state, catalogs, &ruleset, land);
+    play_to_attacker_decision_on_land(&mut state, catalogs, &ruleset, land, &mut rng);
     // Casualties already assigned in CombatAttackerCasualties; decision is order-only.
     // Ensure survivors remain on both overland and beach for a continuing battle after retreat.
     let overland = state.board.stacks_in(land).iter().filter(|s| s.power.id.get() == RED).map(|s| s.count).sum::<u16>();

@@ -3,12 +3,12 @@
 //! bombardment, if committed) straight into the land battle — no second, separate
 //! `ResolveCombat` action required at any step.
 //!
-//! Every unit here uses an attack of 6 (a guaranteed hit on a d6) and a defense of 0 (never
-//! hits back), so every battle resolves in exactly one round: the defending side takes exactly
-//! one `SelectDefenderCasualties` action and the battle then ends on its own (the attacker never
-//! takes a hit, so press/retreat is never offered). This keeps the tests focused on *sequencing*
-//! rather than combat-roll mechanics, which `combat_flow.rs` and `amphibious_bombardment.rs`
-//! already cover.
+//! Combat units use ordinary 1942 2e stats (infantry 1/2, destroyer 2/2, battleship 4/4).
+//! Outcomes are pinned with forced dice — not 0-defense "never hits back" catalog tricks, which
+//! future defenseless-combat auto-resolve would treat as a different code path. Each fight is
+//! set up so the attacker scores the one hit that ends it and the defender misses, so a battle
+//! still finishes after one `SelectDefenderCasualties` (press/retreat is never offered). This
+//! keeps the tests focused on *sequencing* rather than combat-roll mechanics.
 
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
 use axis_engine::domain::api::loaded::LoadedRuleset;
@@ -23,7 +23,10 @@ use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::{ALLIES, AXIS, BLUE, RED};
-use axis_engine::test_support::{bombard_commitment, combat_move, combat_move_with_bombard, pending_battle, resolve_combat_kind, select_defender_casualties};
+use axis_engine::test_support::{
+    battleship_unit, bombard_commitment, combat_move, combat_move_with_bombard, destroyer_unit, infantry_unit, pending_battle, resolve_combat_kind,
+    select_defender_casualties,
+};
 
 const INFANTRY: u16 = 0;
 const TRANSPORT: u16 = 1;
@@ -32,7 +35,7 @@ const BATTLESHIP: u16 = 3;
 
 fn catalog_units() -> Vec<Unit> {
     vec![
-        Unit::new("Infantry", UnitDomain::Land, CombatStats::new(6, 0, 1, 3), HitConstraint::Any, []),
+        infantry_unit(),
         Unit::new(
             "Transport",
             UnitDomain::Sea,
@@ -50,14 +53,8 @@ fn catalog_units() -> Vec<Unit> {
                 }]),
             ],
         ),
-        Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(6, 0, 2, 8), HitConstraint::Any, []),
-        Unit::new(
-            "Battleship",
-            UnitDomain::Sea,
-            CombatStats::new(6, 0, 2, 20),
-            HitConstraint::Any,
-            [UnitAbility::bombard(6)],
-        ),
+        destroyer_unit(),
+        battleship_unit(),
     ]
 }
 
@@ -81,14 +78,14 @@ fn build(
     .expect("test ruleset")
 }
 
-/// Answers exactly one `CombatDefenderCasualties` prompt (this deterministic ruleset's attacker
-/// is always guaranteed a hit and its defender never hits back, so a battle needs exactly one of
-/// these before it ends on its own — the attacker never takes a hit, so press/retreat is never
-/// offered). Left as a single step, not a loop, so callers can observe each auto-chained hop in
-/// between — a chained sea-to-sea or sea-to-land transition reaches `CombatDefenderCasualties`
-/// again immediately, within the very call that answers the previous one.
-fn answer_defender_casualties<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) {
-    let mut rng = TestCombatRng::new();
+/// Answers exactly one `CombatDefenderCasualties` prompt. Callers force attacker-hit /
+/// defender-miss dice for the fight that just rolled, so the battle ends on this step (the
+/// attacker never takes a hit, so press/retreat is never offered). Left as a single step, not a
+/// loop, so callers can observe each auto-chained hop in between — a chained sea-to-sea or
+/// sea-to-land transition reaches `CombatDefenderCasualties` again immediately, within the very
+/// call that answers the previous one. The next fight's dice are rolled inside that same call,
+/// so re-force rolls *before* answering when the chained battle's die count differs.
+fn answer_defender_casualties<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>, rng: &mut TestCombatRng) {
     assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties, "expected a defender-casualties prompt");
     let battle = state.active_battle.as_ref().expect("defender casualties phase implies an active battle");
     let hits = battle.attacker_hits.total();
@@ -101,7 +98,7 @@ fn answer_defender_casualties<'a>(state: &mut GameState<'a>, catalogs: &'a Catal
             catalogs,
             &ruleset,
             &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, defender_unit, hits.min(available)))),
-            &mut rng,
+            rng,
         )
         .unwrap();
 }
@@ -130,6 +127,9 @@ fn single_channel_ruleset() -> LoadedRuleset {
 #[test]
 fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
     let mut rng = TestCombatRng::new();
+    // Channel: transport (atk 0) + destroyer (atk 2) vs destroyer (def 2). Ones miss on the
+    // transport and hit the destroyer; the trailing 6 misses the defender.
+    rng.force_rolls_cycling([1, 1, 6]);
     let loaded = single_channel_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -164,8 +164,9 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
     assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties);
 
     // Answering Channel's defender casualties auto-chains straight into the land battle — no
-    // second `ResolveCombat` was issued.
-    answer_defender_casualties(&mut state, catalogs, &ruleset);
+    // second `ResolveCombat` was issued. Land is 2 infantry (atk 1) vs 1 infantry (def 2).
+    rng.force_rolls_cycling([1, 6, 6]);
+    answer_defender_casualties(&mut state, catalogs, &ruleset, &mut rng);
 
     let battle = state.active_battle.as_ref().expect("auto-chained straight into the land battle");
     assert_eq!(battle.territory.id, TerritoryId::new(2));
@@ -180,7 +181,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
         "no bombard commitment here, straight to round 1"
     );
 
-    answer_defender_casualties(&mut state, catalogs, &ruleset);
+    answer_defender_casualties(&mut state, catalogs, &ruleset, &mut rng);
 
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -194,6 +195,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
 #[test]
 fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
     let mut rng = TestCombatRng::new();
+    rng.force_rolls_cycling([1, 1, 6]);
     let loaded = build(
         "amphibious-auto-chain-two-seas",
         vec![
@@ -250,13 +252,14 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
 
     // Answering Channel A's defender casualties auto-chains straight into Channel B, not back to
     // `CombatSelectBattle`.
-    answer_defender_casualties(&mut state, catalogs, &ruleset);
+    answer_defender_casualties(&mut state, catalogs, &ruleset, &mut rng);
     let second_battle = state.active_battle.as_ref().expect("auto-chained into Channel B");
     assert_eq!(second_battle.territory.id, TerritoryId::new(2));
     assert_eq!(second_battle.kind, BattleKind::Amphibious);
 
-    // Both sea zones clear — now auto-chained into the land battle itself.
-    answer_defender_casualties(&mut state, catalogs, &ruleset);
+    // Both sea zones clear — now auto-chained into the land battle itself (4 infantry vs 1).
+    rng.force_rolls_cycling([1, 1, 1, 1, 6]);
+    answer_defender_casualties(&mut state, catalogs, &ruleset, &mut rng);
     let land_battle = state.active_battle.as_ref().expect("auto-chained into the land battle");
     assert_eq!(land_battle.territory.id, TerritoryId::new(3));
     assert_eq!(land_battle.kind, BattleKind::Amphibious);
@@ -265,13 +268,15 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
         "the land battle resets the amphibious target, since it identifies the land itself"
     );
 
-    answer_defender_casualties(&mut state, catalogs, &ruleset);
+    answer_defender_casualties(&mut state, catalogs, &ruleset, &mut rng);
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
 }
 
 #[test]
 fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
     let mut rng = TestCombatRng::new();
+    // Two transports (atk 0) + destroyer vs destroyer.
+    rng.force_rolls_cycling([1, 1, 1, 6]);
     let mut two_transports = wire_stack_carrier(RED, TRANSPORT, Vec::new());
     two_transports.count = 2;
     let loaded = build(
@@ -323,7 +328,9 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
     // Pick land A; this opens the (shared) Channel battle.
     state.play_wire(catalogs, &ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
     assert_eq!(state.active_battle.as_ref().unwrap().territory.id, TerritoryId::new(1));
-    answer_defender_casualties(&mut state, catalogs, &ruleset);
+    // Land A is 2 infantry vs 1; those dice are rolled as this answer auto-chains.
+    rng.force_rolls_cycling([1, 6, 6]);
+    answer_defender_casualties(&mut state, catalogs, &ruleset, &mut rng);
 
     // Land A auto-continues into its own land battle...
     let battle = state.active_battle.as_ref().expect("auto-chained into land A");
@@ -341,7 +348,7 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
         "land B is independently resolvable now"
     );
 
-    answer_defender_casualties(&mut state, catalogs, &ruleset);
+    answer_defender_casualties(&mut state, catalogs, &ruleset, &mut rng);
     assert!(state.active_battle.is_none());
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle, "land B still needs its own explicit pick");
 }
@@ -374,6 +381,7 @@ fn bombard_via_chain_ruleset() -> LoadedRuleset {
 #[test]
 fn bombard_fires_after_the_auto_chained_sea_battle() {
     let mut rng = TestCombatRng::new();
+    rng.force_rolls_cycling([1, 1, 6]);
     let loaded = bombard_via_chain_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -415,7 +423,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
         "Channel is the only contested invading sea zone"
     );
 
-    answer_defender_casualties(&mut state, catalogs, &ruleset);
+    answer_defender_casualties(&mut state, catalogs, &ruleset, &mut rng);
 
     // Auto-chained straight into the land battle, and bombard fired in sequence there.
     let battle = state.active_battle.as_ref().expect("auto-chained into the land battle");
@@ -435,6 +443,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
 #[test]
 fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
     let mut rng = TestCombatRng::new();
+    rng.constant(1);
     let loaded = build(
         "amphibious-auto-chain-bombard-no-sea-combat",
         vec![

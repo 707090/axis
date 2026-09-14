@@ -19,10 +19,7 @@ pub fn air_fuel_red_vs_blue_loaded() -> LoadedRuleset {
     red_blue()
         .name("air-fuel-red-blue")
         .clear_units()
-        .units([
-            Unit::new("Fighter", UnitDomain::Air, CombatStats::new(6, 4, 4, 10), HitConstraint::Any, []),
-            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 0, 1, 3), HitConstraint::Any, []),
-        ])
+        .units([fighter_unit(), infantry_unit()])
         .stack(HOME_A, wire_stack_aircraft(RED, 0u16, 1, 4))
         .stack(HOME_B, wire_stack_new(BLUE, 1u16, 1))
         .expect_build("air-fuel-red-blue ruleset")

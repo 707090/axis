@@ -5,7 +5,7 @@
 //! [`TurnHistory::from_parts`] rather than replaying a full combat-move phase, mirroring
 //! `combat_flow.rs`'s `aaa_fires_immediately_on_resolve_and_requires_air_casualties` — this
 //! sidesteps unrelated fuel/landing-reachability setup and keeps the bombard-specific behavior
-//! under direct, deterministic control (seed-chosen so `roll_hits` outcomes are known).
+//! under direct, deterministic control (`TestCombatRng::constant` / `force_rolls_cycling`).
 
 use axis_engine::action::{MovementError, NextPhaseError};
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
@@ -51,7 +51,7 @@ fn bombard_ruleset() -> LoadedRuleset {
                 UnitDomain::Sea,
                 CombatStats::new(4, 4, 2, 20),
                 HitConstraint::Any,
-                [UnitAbility::bombard(6)],
+                [UnitAbility::bombard(4)],
             ),
             Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
             Unit::new(
@@ -105,6 +105,7 @@ fn set_amphibious_turn_history<'a>(state: &mut GameState<'a>, unload_count: u16)
 #[test]
 fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
     let mut rng = TestCombatRng::new();
+    rng.constant(1);
     let loaded = bombard_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -115,7 +116,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
 
     let mut state = GameState::from_loaded(catalogs, &ruleset);
     // One battleship present in an uncontested Channel; one beached infantry attacker; one
-    // defender — exactly enough for bombard's guaranteed (attack 6) hit to be checkable.
+    // defender — bombard's forced 1 hits at bombard 4.
     place(&mut state, BoardLayer::Default, channel, red, unit(&loaded, BATTLESHIP), 1);
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&loaded, INFANTRY), 1);
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&loaded, INFANTRY), 1);
@@ -136,9 +137,12 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
     assert_eq!(
         state.active_battle.as_ref().unwrap().attacker_hits.total(),
         1,
-        "guaranteed hit from Bombard.attack=6"
+        "forced 1 hits at Bombard.attack=4"
     );
 
+    // Round 1 infantry (attack 1 / defense 2) must miss so select_bombard_casualty runs general
+    // combat, applies the staged casualty, and ends the battle instead of pausing for more hits.
+    rng.constant(6);
     state.play_wire(catalogs, &ruleset, &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
 
     // The sole defender was staged as a bombard casualty, not removed outright — it still fought
@@ -288,7 +292,7 @@ fn bombard_then_aaa_still_fires() {
     let red = power(&loaded, RED);
     let blue = power(&loaded, BLUE);
 
-    // Every die shows a 1, so bombard (threshold 6) and AAA (threshold 1) both hit.
+    // Every die shows a 1, so bombard (threshold 4) and AAA (threshold 1) both hit.
     let mut state = GameState::from_loaded(catalogs, &ruleset);
     place(&mut state, BoardLayer::Default, channel, red, unit(&loaded, BATTLESHIP), 1);
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&loaded, INFANTRY), 1);
@@ -359,6 +363,7 @@ fn no_bombard_capable_ship_skips_bombard_phase() {
 #[test]
 fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
     let mut rng = TestCombatRng::new();
+    rng.constant(1);
     let loaded = bombard_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -399,6 +404,7 @@ fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
 #[test]
 fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
     let mut rng = TestCombatRng::new();
+    rng.constant(1);
     let loaded = bombard_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -464,7 +470,7 @@ fn overcommit_ruleset() -> LoadedRuleset {
                 UnitDomain::Sea,
                 CombatStats::new(4, 4, 2, 20),
                 HitConstraint::Any,
-                [UnitAbility::bombard(6)],
+                [UnitAbility::bombard(4)],
             ),
             Unit::new(
                 "Transport",

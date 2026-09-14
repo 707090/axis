@@ -282,6 +282,7 @@ mod tests {
     #[test]
     fn rejects_unmoved_aircraft_on_enemy_land_after_noncombat() {
         let mut rng = TestCombatRng::new();
+        rng.force_rolls_cycling([1, 6]);
         let loaded = air_fuel_red_vs_blue_loaded();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
@@ -313,6 +314,7 @@ mod tests {
     #[test]
     fn rejects_unmoved_aircraft_on_captured_land_after_noncombat() {
         let mut rng = TestCombatRng::new();
+        rng.force_rolls_cycling([1, 1, 6]);
         const AIR_FIGHTER: u16 = 0;
         const INFANTRY: u16 = 1;
         let loaded = LoadedRuleset::from_parts(
@@ -320,8 +322,8 @@ mod tests {
             vec![Alliance::new("Axis"), Alliance::new("Allies")],
             vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
             vec![
-                Unit::new("Fighter", UnitDomain::Air, CombatStats::new(6, 4, 4, 10), HitConstraint::Any, []),
-                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(6, 0, 1, 3), HitConstraint::Any, []),
+                Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
+                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
             ],
             vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
             vec![],
@@ -365,6 +367,7 @@ mod tests {
     #[test]
     fn allows_aircraft_on_ally_land_after_noncombat_move() {
         let mut rng = TestCombatRng::new();
+        rng.force_rolls_cycling([1, 6]);
         let loaded = air_fuel_red_vs_blue_loaded();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();

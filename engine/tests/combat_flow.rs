@@ -48,6 +48,7 @@ fn combat_move_enters_select_battle_when_contested() {
 #[test]
 fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
     let mut rng = TestCombatRng::new();
+    rng.constant(6);
     let loaded = contested_land_loaded();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -56,12 +57,8 @@ fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
 
     state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
 
-    // Infantry has no FirstStrike; with seed 1 general combat may or may not score hits.
-    assert!(
-        state.phase == TurnPhase::CombatDefenderCasualties
-            || state.phase == TurnPhase::CombatAttackerCasualties
-            || state.phase == TurnPhase::CombatAttackerDecision
-    );
+    // Infantry has no FirstStrike; forced 6s miss at attack 1 / defense 2, so both sides survive.
+    assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
     assert!(state.active_battle.is_some());
     assert_eq!(state.active_battle.as_ref().unwrap().territory.id, TerritoryId::new(HOME_A));
 }
@@ -129,6 +126,7 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
 #[test]
 fn aaa_skipped_on_later_rounds() {
     let mut rng = TestCombatRng::new();
+    rng.constant(6);
     const AAA: u16 = 0;
     const FIGHTER: u16 = 1;
     const LAND: u16 = 0;
@@ -145,7 +143,7 @@ fn aaa_skipped_on_later_rounds() {
                 HitConstraint::Air,
                 [UnitAbility::named(UnitAbilityTag::AntiAircraft)],
             ),
-            Unit::new("Fighter", UnitDomain::Air, CombatStats::new(0, 0, 4, 10), HitConstraint::Any, []),
+            Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
         ],
         vec![Territory::land("Field", 2, BLUE)],
         vec![],
@@ -161,7 +159,7 @@ fn aaa_skipped_on_later_rounds() {
     state.phase = TurnPhase::CombatSelectBattle;
     state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(LAND)), &mut rng).unwrap();
 
-    // Round 1: AAA may or may not hit (defense 1). Clear into general decision then press.
+    // Forced 6s: AAA (threshold 1) misses, then general combat (fighter 3 / AAA 1) misses.
     if state.phase == TurnPhase::CombatAaaCasualties {
         let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
         state.play_wire(catalogs, &ruleset, &select_aaa_casualty(RED, FIGHTER, hits), &mut rng).unwrap();
@@ -218,11 +216,12 @@ fn aaa_skipped_on_later_rounds() {
 #[test]
 fn attacker_win_captures_territory_and_capital_wallet() {
     let mut rng = TestCombatRng::new();
+    rng.force_rolls_cycling([1, 6]);
     let loaded = LoadedRuleset::from_parts(
         "cap",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
         vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 15)],
-        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(6, 0, 1, 3), HitConstraint::Any, [])],
+        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
         vec![
             Territory::land("Home A", 2, BLUE).with_trait(TerritoryTrait::Capital),
             Territory::land("Home B", 2, BLUE),
@@ -236,7 +235,6 @@ fn attacker_win_captures_territory_and_capital_wallet() {
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
 
-    // Seed chosen so attacker always hits and defender never does in general (attack 6).
     let mut state = GameState::from_loaded(catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
     state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
@@ -297,6 +295,7 @@ fn attacker_win_captures_territory_and_capital_wallet() {
 #[test]
 fn air_only_win_does_not_capture_territory() {
     let mut rng = TestCombatRng::new();
+    rng.force_rolls_cycling([1, 6]);
     const FIGHTER: u16 = 0;
     const INFANTRY: u16 = 1;
     const FIELD: u16 = 0;
@@ -306,8 +305,8 @@ fn air_only_win_does_not_capture_territory() {
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
         vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
         vec![
-            Unit::new("Fighter", UnitDomain::Air, CombatStats::new(6, 4, 4, 10), HitConstraint::Any, []),
-            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 0, 1, 3), HitConstraint::Any, []),
+            Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
+            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
         ],
         vec![Territory::land("Field", 2, BLUE)],
         vec![],
@@ -339,12 +338,12 @@ fn air_only_win_does_not_capture_territory() {
 #[test]
 fn retreat_moves_attackers_to_adjacent_territory() {
     let mut rng = TestCombatRng::new();
+    rng.constant(6);
     let loaded = LoadedRuleset::from_parts(
         "retreat-combat-flow",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
         vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        // Zero combat values so the first round reaches press/retreat with both sides intact.
-        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(0, 0, 1, 3), HitConstraint::Any, [])],
+        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
         vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
         vec![],
         vec![(HOME_A, HOME_B)],
@@ -378,11 +377,12 @@ fn retreat_moves_attackers_to_adjacent_territory() {
 #[test]
 fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
     let mut rng = TestCombatRng::new();
+    rng.constant(1);
     let loaded = LoadedRuleset::from_parts(
         "no-retreat-when-won",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
         vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
-        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(6, 6, 1, 3), HitConstraint::Any, [])],
+        vec![Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, [])],
         vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
         vec![],
         vec![(HOME_A, HOME_B)],

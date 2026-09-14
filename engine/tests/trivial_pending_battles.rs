@@ -225,12 +225,14 @@ fn amphibious_empty_beach_with_clear_seas_auto_captures() {
 #[test]
 fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
     let mut rng = TestCombatRng::new();
+    // Transport (atk 0) + destroyer (atk 2) vs destroyer (def 2).
+    rng.force_rolls_cycling([1, 1, 6]);
     let loaded = LoadedRuleset::from_parts(
         "trivial-amphib-sea-first",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
         vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
         vec![
-            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(6, 0, 1, 3), HitConstraint::Any, []),
+            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
             Unit::new(
                 "Transport",
                 UnitDomain::Sea,
@@ -248,7 +250,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
                     }]),
                 ],
             ),
-            Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(6, 0, 2, 8), HitConstraint::Any, []),
+            Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, []),
         ],
         vec![
             Territory::land("Red Shore", 1, RED),
@@ -311,12 +313,13 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
 #[test]
 fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
     let mut rng = TestCombatRng::new();
+    rng.force_rolls_cycling([1, 6]);
     let loaded = LoadedRuleset::from_parts(
         "trivial-behind-amphib",
         vec![Alliance::new("Axis"), Alliance::new("Allies")],
         vec![Power::new("Red", AXIS, 20), Power::new("Blue", ALLIES, 20)],
         vec![
-            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(6, 0, 1, 3), HitConstraint::Any, []),
+            Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
             Unit::new(
                 "Transport",
                 UnitDomain::Sea,
