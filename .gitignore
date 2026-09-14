@@ -4,14 +4,11 @@
 /.game-store
 client/node_modules
 client/dist
-client/src/api/generated/
-client/src/engine/pkg/
+client/src/game/api/generated/
+client/src/lobby/api/generated/
+client/src/game/engine/pkg/
 # Baked playtime geometry (from unbaked_*.json via npm run bake:territory-paths)
 client/public/geometry/aa_1942.json
-lobby/node_modules
-lobby/dist
-lobby/src/api/generated/
-lobby/.openapi.bundled.yaml
 openapi/node_modules
 docs/
 tmp_processing/

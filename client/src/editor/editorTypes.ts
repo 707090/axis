@@ -53,21 +53,6 @@ export type EditorExportPayload = {
   labels: Point2[]
 }
 
-/** Playtime geometry served at ruleset `geometry_url` after bake. */
-export type BakedGeometry = {
-  version: 1
-  width: number
-  height: number
-  normalize: {
-    offsetX: number
-    offsetY: number
-    scale: number
-  }
-  /** Label positions already in baked board space. */
-  labels: Point2[]
-  paths: Array<{ id: number; d: string }>
-}
-
 export const BOARD_WIDTH = 1024
 export const BOARD_HEIGHT = 667
 export const DEFAULT_VIEW_BOX = `0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`

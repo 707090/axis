@@ -6,9 +6,9 @@
  * Run via `npm run bake:territory-paths` (also hooked from predev / prebuild).
  *
  *   public/geometry/unbaked_aa_1942.json  → editor / authoring source
- *   public/geometry/aa_1942.json          → baked (normalized paths + labels)
+ *   public/geometry/aa_1942.json          → baked (0–100 height paths + labels)
  *
- * Normalize:
+ * Bake space:
  *   1. offset so (minX, minY) → (0, 0)
  *   2. uniform scale so maxY → NORMALIZED_HEIGHT (width → 0–N)
  */
@@ -271,12 +271,6 @@ function bake() {
     generatedBy: 'scripts/bake-territory-outlines.mjs',
     width: transform.width,
     height: transform.height,
-    normalize: {
-      offsetX: Number(fmt(transform.offsetX)),
-      offsetY: Number(fmt(transform.offsetY)),
-      // Keep full precision — path bake and any residual source-space math must match.
-      scale: transform.scale,
-    },
     labels,
     paths,
   }

@@ -9,7 +9,7 @@ python3 scripts/unit-silhouettes/vectorize.py --split
 python3 scripts/unit-silhouettes/vectorize.py
 ```
 
-`--split` only crops masters into `{name}.png`. No flags (or `--vectorize`) traces those PNGs into `client/src/units/icons/`. Both:
+`--split` only crops masters into `{name}.png`. No flags (or `--vectorize`) traces those PNGs into `client/src/game/units/icons/`. Both:
 
 ```bash
 python3 scripts/unit-silhouettes/vectorize.py --split --vectorize
@@ -30,7 +30,7 @@ Needs system **Python 3** with **OpenCV**, **NumPy**, and **Pillow**. The first 
 
 Masters are kept. Crops are the source of truth for tracing — vectorize does **not** re-cluster the sheet.
 
-Client SVGs live in `client/src/units/icons/`. Wiring is `client/src/units/silhouettes.ts` (catalog **name** → SVG). Board chips use `icon.aspect`; the purchase/casualty stepper uses the same lookup.
+Client SVGs live in `client/src/game/units/icons/`. Wiring is `client/src/game/units/silhouettes.ts` (catalog **name** → SVG). Board chips use `icon.aspect`; the purchase/casualty stepper uses the same lookup.
 
 ## Process we ran
 
@@ -76,7 +76,7 @@ After adding a name, also register it in `silhouettes.ts` and, if it is naval, i
 2. Append `(filename, [names…])` to `SHEETS`. Names must match the reading order above.
 3. If the units are ships, add those names to `NAVAL_NAMES`.
 4. Run `--split --vectorize` and check the crops (no captions, no neighbor ink).
-5. Import the new SVGs in `client/src/units/silhouettes.ts`.
+5. Import the new SVGs in `client/src/game/units/silhouettes.ts`.
 
 ## Split behavior (when crops look wrong)
 

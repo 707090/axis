@@ -46,6 +46,7 @@ import {
   territoriesSharingDots,
 } from './pathUtils'
 import { TerritoryPanel } from './TerritoryPanel'
+import { FeatureBoot } from '../boot'
 import { appPath } from '../routes'
 import './BoardEditor.css'
 
@@ -186,6 +187,16 @@ function loadStoredEditor(): Partial<EditorExportPayload> | null {
 }
 
 export function BoardEditor() {
+  return (
+    <FeatureBoot>
+      <div className="app-fill">
+        <BoardEditorInner />
+      </div>
+    </FeatureBoot>
+  )
+}
+
+function BoardEditorInner() {
   const stored = useMemo(() => loadStoredEditor(), [])
 
   const viewportRef = useRef<HTMLDivElement>(null)

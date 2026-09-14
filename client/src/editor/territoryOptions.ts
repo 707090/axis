@@ -1,4 +1,4 @@
-import { describeTerritory, ruleset } from '../board/catalog'
+import { describeTerritory, ruleset } from '../game/board/catalog'
 
 export type TerritoryOption = {
   id: number

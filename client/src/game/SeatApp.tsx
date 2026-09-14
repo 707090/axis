@@ -5,10 +5,11 @@ import {
   getGame,
   parseGameWsMessage,
   playAction,
-} from '../api/games'
-import type { GameResponse, PhaseAction, PowerId } from '../api/types'
-import { powerName } from '../board/catalog'
-import { isSeatKeyValid, signPhaseAction } from '../auth/seatKeys'
+} from './api/games'
+import type { GameResponse, PhaseAction, PowerId } from './api/types'
+import { powerName } from './board/catalog'
+import { isSeatKeyValid, signPhaseAction } from './auth/seatKeys'
+import { FeatureBoot } from '../boot'
 import { PlayerGameView } from './PlayerGameView'
 import { RotateGate } from './RotateGate'
 import './SeatApp.css'
@@ -24,7 +25,15 @@ export type SeatAppProps = {
 }
 
 /** Single-seat view for one player: fixed perspective, actions signed with the URL key. */
-export function SeatApp({ gameId, power, privateKey }: SeatAppProps) {
+export function SeatApp(props: SeatAppProps) {
+  return (
+    <FeatureBoot>
+      <SeatSession {...props} />
+    </FeatureBoot>
+  )
+}
+
+function SeatSession({ gameId, power, privateKey }: SeatAppProps) {
   const [game, setGame] = useState<GameResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

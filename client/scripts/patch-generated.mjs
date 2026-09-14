@@ -1,9 +1,9 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const generated = join(root, 'src/api/generated')
+const trees = [join(root, 'src/game/api/generated'), join(root, 'src/lobby/api/generated')]
 
 function walk(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -26,4 +26,6 @@ function walk(dir) {
   }
 }
 
-walk(generated)
+for (const generated of trees) {
+  if (existsSync(generated)) walk(generated)
+}

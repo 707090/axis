@@ -10,8 +10,7 @@ primary_region = 'iad'
 
 [env]
   AXIS_RULESET = '/app/config/aa_1942_larry_harris.json'
-  AXIS_LOBBY_STATIC_DIR = '/app/lobby-static'
-  AXIS_STATIC_DIR = '/app/play-static'
+  AXIS_STATIC_DIR = '/app/static'
   PORT = '8080'
 
 [http_service]
