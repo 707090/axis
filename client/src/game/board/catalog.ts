@@ -23,14 +23,9 @@ export type TerritoryPath = {
   d: string
 }
 
-/**
- * Board world size / scale — set by `ensureGeometry` before the board mounts.
- * Read these at draw/layout time. Snapshotting them at module load captures the
- * pre-bake defaults (scale 1) because the game chunk imports before FeatureBoot.
- */
+/** Board world size — set by `ensureGeometry` before the board mounts. Height is 100. */
 export let BOARD_WIDTH: number = 100
 export let BOARD_HEIGHT: number = 100
-export let BOARD_SPACE_SCALE: number = 1
 
 let geometryLabels: ReadonlyArray<readonly [number, number]> | null = null
 let geometryPaths: ReadonlyArray<TerritoryPath> | null = null
@@ -38,7 +33,7 @@ let geometryPromise: Promise<void> | null = null
 
 /**
  * Fetch board geometry from `ruleset.geometry_url` when set.
- * The JSON has no OpenAPI schema; play uses normalized `labels` + `paths`.
+ * The JSON has no OpenAPI schema; play uses 0–100-height `labels` + `paths`.
  * Idempotent. Must resolve before board modules read `BOARD_*` / paths.
  */
 export function ensureGeometry(): Promise<void> {
@@ -69,9 +64,6 @@ export function ensureGeometry(): Promise<void> {
         : []
       if (typeof data.width === 'number' && data.width > 0) BOARD_WIDTH = data.width
       if (typeof data.height === 'number' && data.height > 0) BOARD_HEIGHT = data.height
-      if (data.normalize && typeof data.normalize.scale === 'number' && data.normalize.scale > 0) {
-        BOARD_SPACE_SCALE = data.normalize.scale
-      }
     })
     .catch((err) => {
       geometryPromise = null

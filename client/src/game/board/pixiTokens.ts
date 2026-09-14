@@ -20,32 +20,23 @@ import {
   stackUnit,
   unitAbbrev,
 } from './catalog'
-import { BOARD_SPACE_SCALE } from './pixiTerritories'
 import { beginLongPress } from './touchGestures'
 
-/** Live board scale — do not snapshot `BOARD_SPACE_SCALE` at module load. */
-function tokenMetrics() {
-  const s = BOARD_SPACE_SCALE
-  const chipH = 14 * s
-  const chipRadius = 2 * s
-  return {
-    chipH,
-    chipPadX: 2.5 * s,
-    chipGap: 1 * s,
-    chipRadius,
-    badgeW: 3.5 * s,
-    fontSize: 8 * s,
-    chipMinWidth: 16 * s,
-    iconPad: 1.5 * s,
-    iconTextGap: 1.5 * s,
-    strokeSelectedW: 2 * s,
-    strokeQueuedW: 1.75 * s,
-    strokeDefaultW: 1 * s,
-    badgeJoin: chipRadius + 0.5 * s,
-    stackOriginY: chipH / 2 + 2 * s,
-  }
-}
-
+/** Sizes are in 0–100 board space (height is always 100). */
+const CHIP_H = 2.27
+const CHIP_PAD_X = 0.41
+const CHIP_GAP = 0.16
+const CHIP_RADIUS = 0.32
+const BADGE_W = 0.57
+const FONT_SIZE = 1.3
+const CHIP_MIN_WIDTH = 2.6
+const ICON_PAD = 0.24
+const ICON_TEXT_GAP = 0.24
+const STROKE_SELECTED_W = 0.32
+const STROKE_QUEUED_W = 0.28
+const STROKE_DEFAULT_W = 0.16
+const BADGE_JOIN = CHIP_RADIUS + 0.08
+const STACK_ORIGIN_Y = CHIP_H / 2 + 0.32
 const SELECTED_SCALE = 1.08
 const DEFAULT_STROKE = 0x2a3324
 const UNSELECTABLE_STROKE = 0x9aa194
@@ -145,7 +136,6 @@ function measureChip(
   const badgeColor = LAYER_BADGE[boardLayer]
   const icon = unitSilhouette(stackUnit(stack))
   const label = stackLabel(stack, displayCount, icon !== undefined)
-  const m = tokenMetrics()
 
   let text: Text | null = null
   if (label) {
@@ -154,7 +144,7 @@ function measureChip(
       resolution: tokenTextResolution,
       style: {
         fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-        fontSize: m.fontSize,
+        fontSize: FONT_SIZE,
         fontWeight: '700',
         fill: ink,
         align: 'center',
@@ -163,12 +153,12 @@ function measureChip(
     text.anchor.set(0.5)
   }
 
-  const badgePad = badgeColor === undefined ? 0 : m.badgeW
+  const badgePad = badgeColor === undefined ? 0 : BADGE_W
   const textW = text?.width ?? 0
   let inner = textW
   if (icon) {
-    const iconW = (m.chipH - m.iconPad * 2) * icon.aspect
-    inner = iconW + (textW > 0 ? m.iconTextGap + textW : 0)
+    const iconW = (CHIP_H - ICON_PAD * 2) * icon.aspect
+    inner = iconW + (textW > 0 ? ICON_TEXT_GAP + textW : 0)
   }
   return {
     text,
@@ -176,7 +166,7 @@ function measureChip(
     ink,
     icon,
     badgeColor,
-    width: Math.max(m.chipMinWidth, inner + m.chipPadX * 2) + badgePad,
+    width: Math.max(CHIP_MIN_WIDTH, inner + CHIP_PAD_X * 2) + badgePad,
     selected,
     queued,
     selectable,
@@ -185,11 +175,10 @@ function measureChip(
 
 /** Draw a chip centered at (cx, cy) into the shared Graphics; returns its footprint. */
 function drawChip(g: Graphics, spec: ChipSpec, cx: number, cy: number): Rectangle {
-  const m = tokenMetrics()
   const scale = spec.selected ? SELECTED_SCALE : 1
   const w = spec.width * scale
-  const h = m.chipH * scale
-  const r = m.chipRadius * scale
+  const h = CHIP_H * scale
+  const r = CHIP_RADIUS * scale
   const x = cx - w / 2
   const y = cy - h / 2
 
@@ -197,34 +186,34 @@ function drawChip(g: Graphics, spec: ChipSpec, cx: number, cy: number): Rectangl
   g.fill({ color: spec.fill, alpha: 0.92 })
   g.stroke({
     width:
-      (spec.selected ? m.strokeSelectedW : spec.queued ? m.strokeQueuedW : m.strokeDefaultW) *
+      (spec.selected ? STROKE_SELECTED_W : spec.queued ? STROKE_QUEUED_W : STROKE_DEFAULT_W) *
       scale,
     color: chipStroke(spec.selected, spec.queued, spec.selectable),
     alpha: spec.selectable ? 1 : 0.7,
   })
 
   if (spec.badgeColor !== undefined) {
-    const badgeW = m.badgeW * scale
+    const badgeW = BADGE_W * scale
     g.roundRect(x, y, badgeW + r, h, r)
     g.fill({ color: spec.badgeColor, alpha: 0.95 })
     // Square off the badge's right edge so it reads as a left-side tab.
-    g.rect(x + badgeW, y, m.badgeJoin * scale, h)
+    g.rect(x + badgeW, y, BADGE_JOIN * scale, h)
     g.fill({ color: spec.fill, alpha: 0.92 })
   }
 
-  const badgeOffset = spec.badgeColor === undefined ? 0 : m.badgeW * scale
+  const badgeOffset = spec.badgeColor === undefined ? 0 : BADGE_W * scale
   if (spec.icon) {
-    const iconH = (m.chipH - m.iconPad * 2) * scale
+    const iconH = (CHIP_H - ICON_PAD * 2) * scale
     const iconW = iconH * spec.icon.aspect
-    const iconX = x + m.chipPadX * scale + badgeOffset
-    const iconY = y + m.iconPad * scale
+    const iconX = x + CHIP_PAD_X * scale + badgeOffset
+    const iconY = y + ICON_PAD * scale
     const placed = new GraphicsPath([], true)
     placed.addPath(spec.icon.path, new Matrix(iconH, 0, 0, iconH, iconX, iconY))
     g.path(placed)
     g.fill({ color: spec.ink })
     if (spec.text) {
       spec.text.scale.set(scale)
-      spec.text.position.set(iconX + iconW + m.iconTextGap * scale + spec.text.width / 2, cy)
+      spec.text.position.set(iconX + iconW + ICON_TEXT_GAP * scale + spec.text.width / 2, cy)
     }
   } else if (spec.text) {
     spec.text.position.set(cx + badgeOffset / 2, cy)
@@ -332,12 +321,11 @@ export function syncTokenLayer(
     })
 
     const [cx, cy] = pos
-    const m = tokenMetrics()
     const cols = ordered.length > 3 ? 2 : 1
     const rows = Math.ceil(ordered.length / cols)
-    const totalH = rows * m.chipH + (rows - 1) * m.chipGap
+    const totalH = rows * CHIP_H + (rows - 1) * CHIP_GAP
     // Anchor just below the printed label centroid so names stay readable.
-    const originY = m.stackOriginY
+    const originY = STACK_ORIGIN_Y
 
     let maxColWidth = 0
     const chips: { spec: ChipSpec; entry: LaidOutStack; col: number; row: number }[] = []
@@ -375,11 +363,11 @@ export function syncTokenLayer(
       })
     })
 
-    const colPitch = maxColWidth + m.chipGap
-    const totalW = cols * maxColWidth + (cols - 1) * m.chipGap
+    const colPitch = maxColWidth + CHIP_GAP
+    const totalW = cols * maxColWidth + (cols - 1) * CHIP_GAP
     for (const { spec, entry, col, row } of chips) {
       const chipX = cx - totalW / 2 + col * colPitch + maxColWidth / 2
-      const chipY = cy + originY - totalH / 2 + row * (m.chipH + m.chipGap) + m.chipH / 2
+      const chipY = cy + originY - totalH / 2 + row * (CHIP_H + CHIP_GAP) + CHIP_H / 2
       const footprint = drawChip(layer.shapes, spec, chipX, chipY)
       if (spec.text) {
         layer.container.addChild(spec.text)

@@ -11,17 +11,20 @@ import type { GameState, TerritoryId } from '../api/types'
 import { beginLongPress } from './touchGestures'
 import {
   BOARD_HEIGHT,
-  BOARD_SPACE_SCALE,
   BOARD_WIDTH,
   controlFill,
   describeTerritory,
 } from './catalog'
 
-export { BOARD_HEIGHT, BOARD_SPACE_SCALE, BOARD_WIDTH }
+export { BOARD_HEIGHT, BOARD_WIDTH }
 
 const FILL_ALPHA = 1
 const STROKE = 0x2a3324
 const STROKE_SELECTED = 0x111111
+/** Sizes are in 0–100 board space (height is always 100). */
+const STROKE_W = 0.08
+const STROKE_HOVER_W = 0.13
+const STROKE_SELECTED_W = 0.16
 
 export type TerritoryPath = {
   id: TerritoryId
@@ -55,15 +58,6 @@ export type TerritoryLayer = {
   paintedState: GameState | null | undefined
   paintedSelected: TerritoryId | null
   paintedHovered: TerritoryId | null
-}
-
-function strokeWidths() {
-  const s = BOARD_SPACE_SCALE
-  return {
-    base: 0.5 * s,
-    hover: 0.8 * s,
-    selected: 1 * s,
-  }
 }
 
 function drawTerritory(
@@ -188,8 +182,6 @@ export function syncTerritoryFills(
   selectedId: TerritoryId | null,
   hoveredId: TerritoryId | null,
 ): void {
-  const widths = strokeWidths()
-
   const stateChanged = layer.paintedState !== state
   if (stateChanged) {
     layer.paintedState = state
@@ -197,7 +189,7 @@ export function syncTerritoryFills(
     for (const { id, path } of layer.shapes) {
       const info = describeTerritory(id)
       const owner = state?.control[id] ?? null
-      drawTerritory(layer.fills, path, controlFill(owner, info.kind), widths.base, STROKE)
+      drawTerritory(layer.fills, path, controlFill(owner, info.kind), STROKE_W, STROKE)
     }
   }
 
@@ -207,7 +199,7 @@ export function syncTerritoryFills(
     layer.selection.clear()
     const shape = layer.shapes.find((entry) => entry.id === selectedId)
     if (shape) {
-      drawTerritory(layer.selection, shape.path, null, widths.selected, STROKE_SELECTED)
+      drawTerritory(layer.selection, shape.path, null, STROKE_SELECTED_W, STROKE_SELECTED)
     }
   }
 
@@ -229,7 +221,7 @@ export function syncTerritoryFills(
         layer.hover,
         shape.path,
         controlFill(owner, info.kind),
-        selected ? widths.selected : widths.hover,
+        selected ? STROKE_SELECTED_W : STROKE_HOVER_W,
         selected ? STROKE_SELECTED : STROKE,
       )
     }

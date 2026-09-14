@@ -17,16 +17,11 @@ export type {
   UnitDomain,
 } from '../api/types'
 
-/** Playtime board geometry served at ruleset `geometry_url`. */
+/** Playtime board geometry served at ruleset `geometry_url`. Height is always 100. */
 export type BoardGeometry = {
   version: 1
   width: number
   height: number
-  normalize: {
-    offsetX: number
-    offsetY: number
-    scale: number
-  }
   /** Label positions in board space. */
   labels: Array<[number, number]>
   paths: Array<{ id: number; d: string }>

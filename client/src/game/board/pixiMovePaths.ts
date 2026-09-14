@@ -1,29 +1,24 @@
 import { Container, Graphics, Text } from 'pixi.js'
 import type { TerritoryId, UnitMove } from '../api/types'
 import { labelPosition } from './catalog'
-import { BOARD_SPACE_SCALE } from './pixiTerritories'
+
+/** Sizes are in 0–100 board space (height is always 100). */
 
 /** Match queued chip stroke so trails read as the same feedback channel. */
 const TRAIL_COLOR = 0x9fd4ff
+const TRAIL_WIDTH = 0.32
 const TRAIL_ALPHA = 0.85
+const ARROW_LEN = 1.62
+const ARROW_HALF_WIDTH = 0.81
+/** Pull endpoints inward so the shaft clears chip centroids a bit. */
+const END_INSET = 1.3
+const COUNT_FONT_SIZE = 1.46
 const LOAD_MARKER_COLOR = 0x6bcb77
 const UNLOAD_MARKER_COLOR = 0xf4a261
-
-/** Live board scale — do not snapshot `BOARD_SPACE_SCALE` at module load. */
-function pathMetrics() {
-  const s = BOARD_SPACE_SCALE
-  return {
-    trailWidth: 2 * s,
-    arrowLen: 10 * s,
-    arrowHalfWidth: 5 * s,
-    endInset: 8 * s,
-    countFontSize: 9 * s,
-    markerRadius: 5 * s,
-    markerStrokeW: 1.5 * s,
-    countBadgePad: 3 * s,
-    countBadgeRadius: 3 * s,
-  }
-}
+const MARKER_RADIUS = 0.81
+const MARKER_STROKE_W = 0.24
+const COUNT_BADGE_PAD = 0.49
+const COUNT_BADGE_RADIUS = 0.49
 
 /** Canvas text is raster; keep a stepped resolution so zoom stays sharp without thrashing. */
 const TEXT_RESOLUTION_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24] as const
@@ -156,16 +151,15 @@ function drawArrow(
 
   const ux = dx / len
   const uy = dy / len
-  const m = pathMetrics()
   // Tip sits at the inset destination; base sits back along the shaft.
-  const baseX = x1 - ux * m.arrowLen
-  const baseY = y1 - uy * m.arrowLen
-  const px = -uy * m.arrowHalfWidth
-  const py = ux * m.arrowHalfWidth
+  const baseX = x1 - ux * ARROW_LEN
+  const baseY = y1 - uy * ARROW_LEN
+  const px = -uy * ARROW_HALF_WIDTH
+  const py = ux * ARROW_HALF_WIDTH
 
   g.moveTo(x0, y0)
   g.lineTo(baseX, baseY)
-  g.stroke({ width: m.trailWidth, color: TRAIL_COLOR, alpha: TRAIL_ALPHA })
+  g.stroke({ width: TRAIL_WIDTH, color: TRAIL_COLOR, alpha: TRAIL_ALPHA })
 
   g.moveTo(x1, y1)
   g.lineTo(baseX + px, baseY + py)
@@ -192,20 +186,19 @@ function drawPolyline(
   const dx = x1 - x0
   const dy = y1 - y0
   const len = Math.hypot(dx, dy)
-  const m = pathMetrics()
   if (len < 1) {
-    g.stroke({ width: m.trailWidth, color: TRAIL_COLOR, alpha: TRAIL_ALPHA })
+    g.stroke({ width: TRAIL_WIDTH, color: TRAIL_COLOR, alpha: TRAIL_ALPHA })
     return
   }
   const ux = dx / len
   const uy = dy / len
-  const baseX = x1 - ux * m.arrowLen
-  const baseY = y1 - uy * m.arrowLen
+  const baseX = x1 - ux * ARROW_LEN
+  const baseY = y1 - uy * ARROW_LEN
   g.lineTo(baseX, baseY)
-  g.stroke({ width: m.trailWidth, color: TRAIL_COLOR, alpha: TRAIL_ALPHA })
+  g.stroke({ width: TRAIL_WIDTH, color: TRAIL_COLOR, alpha: TRAIL_ALPHA })
 
-  const px = -uy * m.arrowHalfWidth
-  const py = ux * m.arrowHalfWidth
+  const px = -uy * ARROW_HALF_WIDTH
+  const py = ux * ARROW_HALF_WIDTH
   g.moveTo(x1, y1)
   g.lineTo(baseX + px, baseY + py)
   g.lineTo(baseX - px, baseY - py)
@@ -246,9 +239,8 @@ export function syncMovePathLayer(
     const second = worldPoints[1]!
     const last = worldPoints[worldPoints.length - 1]!
     const prev = worldPoints[worldPoints.length - 2]!
-    const m = pathMetrics()
-    const [x0, y0] = insetPoint(first[0], first[1], second[0], second[1], m.endInset)
-    const [x1, y1] = insetPoint(last[0], last[1], prev[0], prev[1], m.endInset)
+    const [x0, y0] = insetPoint(first[0], first[1], second[0], second[1], END_INSET)
+    const [x1, y1] = insetPoint(last[0], last[1], prev[0], prev[1], END_INSET)
 
     const points: [number, number][] = [[x0, y0]]
     for (let i = 1; i < worldPoints.length - 1; i++) {
@@ -267,12 +259,12 @@ export function syncMovePathLayer(
       if (kind !== 'load' && kind !== 'unload') continue
       const pt = worldPoints[i]
       if (!pt) continue
-      graphics.circle(pt[0], pt[1], m.markerRadius)
+      graphics.circle(pt[0], pt[1], MARKER_RADIUS)
       graphics.fill({
         color: kind === 'load' ? LOAD_MARKER_COLOR : UNLOAD_MARKER_COLOR,
         alpha: 0.95,
       })
-      graphics.stroke({ width: m.markerStrokeW, color: 0x0b1a24, alpha: 0.85 })
+      graphics.stroke({ width: MARKER_STROKE_W, color: 0x0b1a24, alpha: 0.85 })
     }
 
     if (trail.count > 1) {
@@ -285,7 +277,7 @@ export function syncMovePathLayer(
         resolution: pathTextResolution,
         style: {
           fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-          fontSize: m.countFontSize,
+          fontSize: COUNT_FONT_SIZE,
           fontWeight: '700',
           fill: 0x0b1a24,
           align: 'center',
@@ -296,11 +288,11 @@ export function syncMovePathLayer(
       label.y = midY
 
       graphics.roundRect(
-        midX - label.width / 2 - m.countBadgePad,
-        midY - label.height / 2 - m.countBadgePad,
-        label.width + m.countBadgePad * 2,
-        label.height + m.countBadgePad * 2,
-        m.countBadgeRadius,
+        midX - label.width / 2 - COUNT_BADGE_PAD,
+        midY - label.height / 2 - COUNT_BADGE_PAD,
+        label.width + COUNT_BADGE_PAD * 2,
+        label.height + COUNT_BADGE_PAD * 2,
+        COUNT_BADGE_RADIUS,
       )
       graphics.fill({ color: TRAIL_COLOR, alpha: 0.95 })
       layer.container.addChild(label)
