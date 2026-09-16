@@ -135,7 +135,9 @@ impl<'a> GameState<'a> {
 
         let active_battle = ActiveBattle::create(self, board, territory, kind)?;
         let remaining_amphibious_target = active_battle.amphibious_target.is_none();
+        let battle_territory = active_battle.territory.id;
         self.active_battle = Some(active_battle);
+        combat::mark_participating_stacks_moved(self, battle_territory);
 
         if kind == BattleKind::StrategicBombing {
             return self.begin_sbr_raid(board, rng);

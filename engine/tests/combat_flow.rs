@@ -63,6 +63,61 @@ fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
 }
 
 #[test]
+fn resolve_combat_marks_attacking_stacks_moved() {
+    let mut rng = TestCombatRng::new();
+    rng.constant(MISS);
+    let loaded = contested_land_loaded();
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatSelectBattle;
+
+    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+
+    for stack in state.board.stacks_in(TerritoryId::new(HOME_A)) {
+        if stack.power.id == PowerId::new(RED) {
+            assert!(stack.moved, "attacking stacks that fight must be marked moved");
+        } else {
+            assert!(!stack.moved, "defending stacks must not be marked moved");
+        }
+    }
+}
+
+#[test]
+fn resolve_combat_does_not_mark_aircraft_moved() {
+    let mut rng = TestCombatRng::new();
+    rng.constant(MISS);
+    let loaded = LoadedRuleset::from_parts(
+        "resolve-combat-air-unmoved",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_FIGHTER.clone()],
+        vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
+        vec![],
+        vec![(HOME_A, HOME_B)],
+        vec![
+            (HOME_A, wire_stack_new(RED, INFANTRY, 1)),
+            (HOME_A, wire_stack_aircraft(RED, FIGHTER, 1, 4)),
+            (HOME_A, wire_stack_new(BLUE, INFANTRY, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("resolve-combat-air-unmoved ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatSelectBattle;
+
+    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+
+    let stacks = state.board.stacks_in(TerritoryId::new(HOME_A));
+    let infantry = stacks.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Land).unwrap();
+    let fighter = stacks.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air).unwrap();
+    assert!(infantry.moved);
+    assert!(!fighter.moved);
+}
+
+#[test]
 fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);

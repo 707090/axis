@@ -114,10 +114,9 @@ mod tests {
 
         state.play_wire(catalogs, &ruleset, &select_attacker_submerge_stack(RED, SUB, 2), &mut rng).unwrap();
         assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power.id != PowerId::new(RED)));
-        assert_eq!(
-            state.board.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(SEA)).iter().map(|s| s.count).sum::<u16>(),
-            2
-        );
+        let submerged = state.board.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(SEA));
+        assert_eq!(submerged.iter().map(|s| s.count).sum::<u16>(), 2);
+        assert!(submerged.iter().all(|s| s.moved), "a sub that stays and submerges still participated");
 
         state.play_wire(catalogs, &ruleset, &select_defender_submerge_stack(BLUE, SUB, 1), &mut rng).unwrap();
 

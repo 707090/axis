@@ -14,7 +14,7 @@ use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{
-    HIT, MISS, UNIT_AAA, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, combat_move, pending_battle, powers_red_blue,
+    HIT, MISS, UNIT_AAA, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, combat_move, empty_combat_move, pending_battle, powers_red_blue,
     resolve_combat_kind, select_defender_casualties,
 };
 
@@ -131,6 +131,38 @@ fn transport_only_sea_auto_sinks_transports_and_cargo() {
     assert_eq!(sea_b.len(), 1);
     assert_eq!(sea_b[0].unit.id, UnitId::new(DESTROYER));
     assert_eq!(sea_b[0].power.id, PowerId::new(RED));
+}
+
+#[test]
+fn staying_warships_that_sink_transports_are_marked_moved() {
+    let mut rng = TestCombatRng::new();
+    let loaded = LoadedRuleset::from_parts(
+        "trivial-stay-sink",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone()],
+        vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+        vec![],
+        vec![(0u16, 1u16)],
+        vec![
+            (0u16, wire_stack_new(RED, DESTROYER, 1)),
+            (0u16, wire_stack_carrier(BLUE, TRANSPORT, Vec::new())),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+
+    assert_eq!(state.phase, TurnPhase::NoncombatMove);
+    let sea_a = state.board.stacks_in(TerritoryId::new(0));
+    assert_eq!(sea_a.len(), 1);
+    assert_eq!(sea_a[0].unit.id, UnitId::new(DESTROYER));
+    assert!(sea_a[0].moved);
 }
 
 #[test]
