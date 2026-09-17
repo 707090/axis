@@ -14,7 +14,6 @@ use crate::domain::phase::TurnPhase;
 use crate::domain::stack::UnitMoves;
 use crate::domain::state::GameState;
 pub use combat_move::{BombardCommitment, CombatMoveOrders};
-pub(crate) use commit::commit_bombard_commitments;
 pub use error::MovementError;
 pub use travel_search::{legal_travel_destinations, shortest_travel_path};
 
@@ -27,10 +26,7 @@ pub use travel_search::{legal_travel_destinations, shortest_travel_path};
 pub fn apply_combat_move_orders<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, orders: &CombatMoveOrders<'a>) -> Result<(), MovementError> {
     combat::plan_combat_move_orders(state, board, orders)?;
     commit::commit_relocation(state, board, &orders.assault, TurnPhase::CombatMove)?;
-    commit::commit_sbr_relocation(state, &orders.strategic_bombing)?;
-    // Runs after assault relocation commits so this turn's unload counts (the bombard cap) are
-    // already recorded in turn history — see `commit_bombard_commitments`.
-    commit_bombard_commitments(state, &orders.bombard)
+    commit::commit_sbr_relocation(state, &orders.strategic_bombing)
 }
 
 /// Apply noncombat-move orders atomically.

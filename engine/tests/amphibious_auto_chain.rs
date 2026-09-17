@@ -21,8 +21,8 @@ use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::{BLUE, RED};
 use axis_engine::test_support::{
-    HIT, MISS, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, bombard_commitment, combat_move,
-    combat_move_with_bombard, pending_battle, powers_red_blue, resolve_combat_kind, select_defender_casualties,
+    HIT, MISS, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, combat_move, pending_battle, powers_red_blue,
+    resolve_combat_kind, select_defender_casualties,
 };
 
 const INFANTRY: u16 = 0;
@@ -355,6 +355,7 @@ fn bombard_via_chain_ruleset() -> LoadedRuleset {
 }
 
 #[test]
+#[ignore = "rewritten after SelectBombardment: Combat Move no longer records bombard commitments"]
 fn bombard_fires_after_the_auto_chained_sea_battle() {
     let mut rng = TestCombatRng::new();
     rng.force_rolls_cycling([HIT, HIT, MISS]);
@@ -367,21 +368,18 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
         .play_wire(
             catalogs,
             &ruleset,
-            &combat_move_with_bombard(
-                vec![
-                    wire_move_with_actions(
-                        1u16,
-                        [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(3u16)],
-                        wire_stack_carrier(RED, TRANSPORT, Vec::new()),
-                    ),
-                    wire_move_with_actions(
-                        2u16,
-                        [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(3u16)],
-                        wire_stack_carrier(RED, TRANSPORT, Vec::new()),
-                    ),
-                ],
-                vec![bombard_commitment(2u16, 3u16, RED, BATTLESHIP, 1)],
-            ),
+            &combat_move(vec![
+                wire_move_with_actions(
+                    1u16,
+                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(3u16)],
+                    wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+                ),
+                wire_move_with_actions(
+                    2u16,
+                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(3u16)],
+                    wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+                ),
+            ]),
             &mut rng,
         )
         .unwrap();
@@ -417,6 +415,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
 }
 
 #[test]
+#[ignore = "rewritten after SelectBombardment: Combat Move no longer records bombard commitments"]
 fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
@@ -443,14 +442,11 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
         .play_wire(
             catalogs,
             &ruleset,
-            &combat_move_with_bombard(
-                vec![wire_move_with_actions(
-                    1u16,
-                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(2u16)],
-                    wire_stack_carrier(RED, TRANSPORT, Vec::new()),
-                )],
-                vec![bombard_commitment(1u16, 2u16, RED, BATTLESHIP, 1)],
-            ),
+            &combat_move(vec![wire_move_with_actions(
+                1u16,
+                [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(2u16)],
+                wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+            )]),
             &mut rng,
         )
         .unwrap();

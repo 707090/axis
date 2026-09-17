@@ -1,10 +1,8 @@
 type: object
 description: >
-  A player's declared shore-bombardment commitment, announced during Combat
-  Move alongside the amphibious assault it supports: `stack`'s ships (present
-  in `sea`) will bombard `land` if `sea` ends up uncontested this turn. Each
-  ship is claimed by exactly one commitment, so it can support only one
-  assault.
+  Ships selected to bombard `land` from `sea` during amphibious Conduct Combat
+  (step 2). `stack` must be present in `sea`. Targeting is not announced during
+  Combat Move.
 required: [sea, land, stack]
 properties:
   sea:

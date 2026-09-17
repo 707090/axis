@@ -1,5 +1,5 @@
 type: object
-required: [kind, moves, strategic_bombing_moves, bombard_commitments]
+required: [kind, moves, strategic_bombing_moves]
 properties:
   kind:
     type: string
@@ -12,9 +12,4 @@ properties:
     type: array
     items:
       $ref: './UnitMove.yaml'
-    default: []
-  bombard_commitments:
-    type: array
-    items:
-      $ref: './BombardCommitment.yaml'
     default: []

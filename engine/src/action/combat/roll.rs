@@ -27,11 +27,10 @@ pub fn roll_aaa(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>], rng:
 /// Caller must ensure an active battle exists.
 pub fn roll_bombard(state: &mut GameState<'_>, rng: &mut dyn CombatRng) -> Result<bool, CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-    if state.turn_history.bombard_commitments_for(battle.territory.id).next().is_none() {
+    let ships = bombard_eligible_ships(state, battle.territory.id);
+    if ships.is_empty() {
         return Ok(false);
     }
-    let land = battle.territory.id;
-    let ships = bombard_eligible_ships(state, land);
     let seed = rng.begin_batch();
     let hits = domain_roll_bombard(&ships, rng);
     let has_hits = !hits.is_empty();

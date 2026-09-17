@@ -75,7 +75,6 @@ assert(
     kind: 'CombatMove',
     moves: [],
     strategic_bombing_moves: [],
-    bombard_commitments: [],
   }),
   'combat move',
 )

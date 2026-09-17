@@ -43,7 +43,6 @@ const eligibleState = {
     control_at_turn_start: { [land]: 0, [sea]: 0, [zeroIpcLand]: 0 },
     combat_unloads: [],
     combat_attack_sources: {},
-    bombard_commitments: [],
   },
 }
 

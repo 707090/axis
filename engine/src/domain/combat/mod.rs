@@ -96,37 +96,12 @@ pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], rng: &mut dyn CombatRng, attacker:
     hits
 }
 
-/// Attacker ships eligible to bombard `land`: committed during Combat Move
-/// ([`crate::action::movement::commit_bombard_commitments`]) to bombard `land`.
+/// Attacker ships eligible to bombard `land`.
 ///
-/// Commitments are validated at combat-move time against actual ship presence and the
-/// (sea, land) unload cap, so each ship can be committed to only one assault; this additionally
-/// clamps each committed unit type to however many are still actually present in its sea zone at
-/// resolution time, in case something unrelated to naval combat removed them since commit.
-pub fn bombard_eligible_ships<'a>(state: &crate::domain::state::GameState<'a>, land: TerritoryId) -> Vec<(UnitStack<'a>, u16)> {
-    let attacker = state.current_power();
-
-    let mut committed: BTreeMap<(TerritoryId, UnitId), u16> = BTreeMap::new();
-    for (sea, unit, count) in state.turn_history.bombard_commitments_for(land) {
-        let entry = committed.entry((sea, unit)).or_insert(0);
-        *entry = entry.saturating_add(count);
-    }
-
-    let mut out: Vec<(UnitStack<'a>, u16)> = Vec::new();
-    for ((sea, unit), requested) in committed {
-        let Some(stack) = state.board.stacks_in(sea).filter_units(BattleSide::attacking(attacker)).find(|s| s.unit.id == unit) else {
-            continue;
-        };
-        let Some(attack_value) = stack.unit.bombard_attack() else {
-            continue;
-        };
-        let count = requested.min(stack.count);
-        if count == 0 {
-            continue;
-        }
-        out.push((UnitStack { count, ..stack.clone() }, attack_value));
-    }
-    out
+/// Combat Move no longer records bombard assignments. Until `SelectBombardment` supplies the
+/// firers, this returns an empty list so amphibious land battles skip opening-fire bombardment.
+pub fn bombard_eligible_ships<'a>(_state: &crate::domain::state::GameState<'a>, _land: TerritoryId) -> Vec<(UnitStack<'a>, u16)> {
+    Vec::new()
 }
 
 /// Shore bombardment opening fire: each eligible ship rolls one die at its own `Bombard.attack`.
