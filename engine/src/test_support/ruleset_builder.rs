@@ -1,5 +1,5 @@
 use crate::domain::api::loaded::LoadedRuleset;
-use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, Unit, UnitStack};
+use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, TerritoryTrait, Unit, UnitStack};
 use crate::domain::board::CanalSpec;
 use crate::domain::ruleset::ValidateError;
 
@@ -20,6 +20,7 @@ pub struct RulesetBuilder {
     stacks: Vec<(u16, UnitStack)>,
     structure_setup: Vec<(u16, u16)>,
     canals: Vec<CanalSpec>,
+    victory_cities_to_win: Option<u16>,
 }
 
 impl RulesetBuilder {
@@ -42,8 +43,16 @@ impl RulesetBuilder {
             self.stacks,
             self.structure_setup,
         )?;
+        let mut revalidate = false;
+        if let Some(threshold) = self.victory_cities_to_win {
+            loaded.set_victory_cities_to_win(threshold);
+            revalidate = true;
+        }
         if !self.canals.is_empty() {
             loaded.set_canals(self.canals);
+            revalidate = true;
+        }
+        if revalidate {
             loaded.validate()?;
         }
         Ok(loaded)
@@ -172,6 +181,16 @@ impl RulesetBuilder {
 
     pub fn canal(mut self, name: impl Into<String>, endpoints: (u16, u16), controllers: impl IntoIterator<Item = u16>) -> Self {
         self.canals.push(CanalSpec::new(name, endpoints.0, endpoints.1, controllers));
+        self
+    }
+
+    pub fn victory_cities_to_win(mut self, n: u16) -> Self {
+        self.victory_cities_to_win = Some(n);
+        self
+    }
+
+    pub fn land_with_trait(mut self, name: impl Into<String>, ipc: u16, owner: u16, trait_: TerritoryTrait) -> Self {
+        self.territories.push(Territory::land(name, ipc, owner).with_trait(trait_));
         self
     }
 }

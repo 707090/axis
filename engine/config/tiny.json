@@ -215,6 +215,7 @@
         "structure": 0,
         "damage": 0
       }
-    }
+    },
+    "victory_cities_to_win": 65535
   }
 }

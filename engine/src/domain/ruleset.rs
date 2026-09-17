@@ -169,6 +169,7 @@ pub enum ValidateError {
         ability: &'static str,
     },
     InvalidStructureRepairKey(String),
+    ZeroVictoryCitiesToWin,
 }
 
 impl fmt::Display for ValidateError {
@@ -297,6 +298,9 @@ impl fmt::Display for ValidateError {
             ValidateError::InvalidStructureRepairKey(key) => {
                 write!(f, "invalid structure repair key `{key}`")
             }
+            ValidateError::ZeroVictoryCitiesToWin => {
+                write!(f, "victory_cities_to_win must be at least 1")
+            }
         }
     }
 }
@@ -309,6 +313,7 @@ pub struct Ruleset<'a> {
     pub board: BoardTopology<'a>,
     pub unit_setup: PlacedUnitStacks<'a>,
     pub structure_setup: PlacedStructures<'a>,
+    pub victory_cities_to_win: u16,
 }
 
 impl<'a> Ruleset<'a> {
@@ -316,6 +321,9 @@ impl<'a> Ruleset<'a> {
         let mut errors = Vec::new();
         errors.extend(self.board.validate_canals());
         errors.extend(self.structure_setup_errors());
+        if self.victory_cities_to_win == 0 {
+            errors.push(ValidateError::ZeroVictoryCitiesToWin);
+        }
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 

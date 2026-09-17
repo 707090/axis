@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { GameResponse, PhaseAction, PowerId, TerritoryId } from './api/types'
 import { Board, BoardTerritoryDetail } from './board/Board'
-import { powerName, ruleset } from './board/catalog'
+import { allianceName, powerName, ruleset } from './board/catalog'
+import { isGameOverPhase } from './turnPhase'
 import { PurchasePanel } from './purchase/PurchasePanel'
 import { MovementPanel } from './movement/MovementPanel'
 import {
@@ -58,7 +59,9 @@ export function PlayerGameView({
   const moveDraft = useMoveDraft(game.state)
 
   const acting = actingSeatPower(game.state)
-  const canAct = ownedPowers.includes(acting)
+  const concluded = isGameOverPhase(game.state.phase)
+  const canAct = !concluded && ownedPowers.includes(acting)
+  const winnerName = concluded ? allianceName(game.state.phase.victor) : null
   const perspectiveIpc = game.state.ipc[perspectivePower] ?? 0
   const ownedLabel = ownedPowers.map((power) => powerName(power)).join(', ')
 
@@ -116,7 +119,9 @@ export function PlayerGameView({
           </button>
           <span className="perspective-ipc">
             Bank: {perspectiveIpc} IPC
-            {!canAct ? (
+            {concluded ? (
+              <span className="perspective-waiting"> · Game over · {winnerName} won</span>
+            ) : !canAct ? (
               <span className="perspective-waiting">
                 {' '}
                 · waiting on {powerName(acting)}
@@ -157,23 +162,34 @@ export function PlayerGameView({
       <aside className="player-game-sidebar">
         <section className="panel">
           <div className="panel-header">
-            <h2>Your turn</h2>
+            <h2>{concluded ? 'Game over' : 'Your turn'}</h2>
           </div>
           <dl className="detail">
             <div>
               <dt>Phase</dt>
-              <dd>{game.state.phase}</dd>
+              <dd>{concluded ? 'Game over' : game.state.phase}</dd>
             </div>
-            <div>
-              <dt>Acting seat</dt>
-              <dd>{powerName(acting)}</dd>
-            </div>
+            {concluded ? (
+              <div>
+                <dt>Winner</dt>
+                <dd>{winnerName}</dd>
+              </div>
+            ) : (
+              <div>
+                <dt>Acting seat</dt>
+                <dd>{powerName(acting)}</dd>
+              </div>
+            )}
             <div>
               <dt>You are</dt>
               <dd>{ownedLabel}</dd>
             </div>
           </dl>
-          {!canAct ? <p className="muted">It&apos;s not your turn.</p> : null}
+          {concluded ? (
+            <p className="game-over-result">{winnerName} won</p>
+          ) : !canAct ? (
+            <p className="muted">It&apos;s not your turn.</p>
+          ) : null}
         </section>
 
         <PurchasePanel

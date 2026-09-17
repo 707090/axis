@@ -10,6 +10,7 @@ import {
 import type { GameResponse, PhaseAction, PowerId } from './api/types'
 import { powerName } from './board/catalog'
 import { actingSeatPower, isSeatKeyValid, signPhaseAction } from './auth/seatKeys'
+import { isGameOverPhase } from './turnPhase'
 import { FeatureBoot } from '../boot'
 import { PlayerGameView } from './PlayerGameView'
 import { RotateGate } from './RotateGate'
@@ -174,6 +175,7 @@ function SeatSession({ gameId, seatKeys }: SeatAppProps) {
 
   async function onAction(action: PhaseAction) {
     if (!game) return
+    if (isGameOverPhase(game.state.phase)) return
     const acting = actingSeatPower(game.state)
     const privateKey = seatKeys[acting]
     if (!privateKey) return

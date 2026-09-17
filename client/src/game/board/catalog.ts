@@ -1,4 +1,4 @@
-import type { PowerId, StructureId, TerritoryId, TerritoryTrait, UnitId, UnitStackIds } from '../api/types'
+import type { AllianceId, PowerId, StructureId, TerritoryId, TerritoryTrait, UnitId, UnitStackIds } from '../api/types'
 import type { BoardGeometry, RulesetFile, Territory } from './types'
 import { territoryIpc, territoryKind, territoryName, territoryTraits } from './types'
 import rulesetJson from '../../data/aa_1942.json'
@@ -81,6 +81,11 @@ export function territoryPaths(): ReadonlyArray<TerritoryPath> {
 export function powerName(id: PowerId | null | undefined): string {
   if (id === null || id === undefined) return '—'
   return ruleset.catalogs.powers[id]?.name ?? `Power ${id}`
+}
+
+export function allianceName(id: AllianceId | null | undefined): string {
+  if (id === null || id === undefined) return '—'
+  return ruleset.catalogs.alliances[id]?.name ?? `Alliance ${id}`
 }
 
 export function unitName(id: UnitId): string {

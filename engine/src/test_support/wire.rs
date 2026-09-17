@@ -150,6 +150,10 @@ pub fn mobilization_with_structures(
     phase_action_mobilization(placements, structure_placements)
 }
 
+pub fn empty_purchase() -> openapi_gen::PhaseAction {
+    phase_action_purchase(crate::domain::api::convert::empty_purchases())
+}
+
 pub fn empty_combat_move() -> openapi_gen::PhaseAction {
     combat_move(Vec::new())
 }
