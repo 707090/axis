@@ -59,9 +59,10 @@ export function PlayerGameView({
   const moveDraft = useMoveDraft(game.state)
 
   const acting = actingSeatPower(game.state)
-  const concluded = isGameOverPhase(game.state.phase)
+  const phase = game.state.phase
+  const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
-  const winnerName = concluded ? allianceName(game.state.phase.victor) : null
+  const winnerName = concluded ? allianceName(phase.victor) : null
   const perspectiveIpc = game.state.ipc[perspectivePower] ?? 0
   const ownedLabel = ownedPowers.map((power) => powerName(power)).join(', ')
 
@@ -167,7 +168,7 @@ export function PlayerGameView({
           <dl className="detail">
             <div>
               <dt>Phase</dt>
-              <dd>{concluded ? 'Game over' : game.state.phase}</dd>
+              <dd>{concluded ? 'Game over' : phase}</dd>
             </div>
             {concluded ? (
               <div>
