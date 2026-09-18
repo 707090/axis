@@ -1,7 +1,7 @@
 //! Client-facing query helpers over OpenAPI JSON (used by the WASM ABI).
 
 use crate::action::movement::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
-use crate::action::movement::{legal_travel_destinations, shortest_travel_path};
+use crate::action::movement::{legal_strategic_bombing_destinations, legal_travel_destinations, shortest_strategic_bombing_path, shortest_travel_path};
 use crate::domain::api::convert::{ConvertError, game_state_from_openapi, turn_phase_from_openapi};
 use crate::domain::api::loaded::{LoadedRuleset, RulesetLoadError};
 use crate::domain::api::openapi_gen;
@@ -240,6 +240,43 @@ pub fn shortest_travel_path_json(
     let _ = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(destination)))?;
     Ok(
         shortest_travel_path(&live, &loaded.ruleset().board, origin, TerritoryId::new(destination), &stack, phase)
+            .map(|path| path.into_iter().map(|id| id.get()).collect()),
+    )
+}
+
+fn decode_sbr_search_inputs<'a>(
+    loaded: &'a LoadedRuleset,
+    state_json: &str,
+    origin: u16,
+    stack_json: &str,
+) -> Result<(crate::domain::state::GameState<'a>, TerritoryId, UnitStack<'a>), QueryError> {
+    let live = decode_live_state(loaded, state_json)?;
+    let _ = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(origin)))?;
+    let wire_stack: openapi_gen::UnitStack = serde_json::from_str(stack_json)?;
+    let stack = UnitStack::from_wire(&loaded.catalogs, &wire_stack)?;
+    Ok((live, TerritoryId::new(origin), stack))
+}
+
+/// Legal strategic bombing destinations for `origin` + wire `UnitStack` (Combat Move).
+///
+/// Returns territory ids (excluding origin). Empty for non-bombers. Air landing is not checked.
+pub fn legal_strategic_bombing_destinations_json(loaded: &LoadedRuleset, state_json: &str, origin: u16, stack_json: &str) -> Result<Vec<u16>, QueryError> {
+    let (live, origin, stack) = decode_sbr_search_inputs(loaded, state_json, origin, stack_json)?;
+    Ok(legal_strategic_bombing_destinations(&live, &loaded.ruleset().board, origin, &stack).into_iter().map(|id| id.get()).collect())
+}
+
+/// Shortest SBR Travel path including `origin`, or `None` if unreachable / invalid dest.
+pub fn shortest_strategic_bombing_path_json(
+    loaded: &LoadedRuleset,
+    state_json: &str,
+    origin: u16,
+    destination: u16,
+    stack_json: &str,
+) -> Result<Option<Vec<u16>>, QueryError> {
+    let (live, origin, stack) = decode_sbr_search_inputs(loaded, state_json, origin, stack_json)?;
+    let _ = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(destination)))?;
+    Ok(
+        shortest_strategic_bombing_path(&live, &loaded.ruleset().board, origin, TerritoryId::new(destination), &stack)
             .map(|path| path.into_iter().map(|id| id.get()).collect()),
     )
 }

@@ -35,6 +35,17 @@ declare module '*axis_engine.js' {
       stack_json: string,
       phase_json: string,
     ): string
+    legal_strategic_bombing_destinations(
+      state_json: string,
+      origin: number,
+      stack_json: string,
+    ): string
+    shortest_strategic_bombing_path(
+      state_json: string,
+      origin: number,
+      destination: number,
+      stack_json: string,
+    ): string
     legal_load_destinations(
       state_json: string,
       at: number,

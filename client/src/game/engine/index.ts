@@ -41,6 +41,17 @@ type WasmQueriesCtor = new (rulesetJson: string) => {
     stackJson: string,
     phaseJson: string,
   ): string
+  legal_strategic_bombing_destinations(
+    stateJson: string,
+    origin: number,
+    stackJson: string,
+  ): string
+  shortest_strategic_bombing_path(
+    stateJson: string,
+    origin: number,
+    destination: number,
+    stackJson: string,
+  ): string
   legal_load_destinations(
     stateJson: string,
     at: number,
@@ -212,6 +223,44 @@ export function shortestTravelPath(
       destination,
       JSON.stringify(stack),
       JSON.stringify(phase),
+    ),
+  ) as TerritoryId[] | null
+}
+
+/**
+ * Legal strategic bombing destinations for `origin` + bomber stack (Combat Move).
+ * Empty for non-bombers. Requires [`ensureEngine`].
+ */
+export function legalStrategicBombingDestinations(
+  state: GameState,
+  origin: TerritoryId,
+  stack: UnitStack,
+): TerritoryId[] {
+  return JSON.parse(
+    requireQueries().legal_strategic_bombing_destinations(
+      JSON.stringify(state),
+      origin,
+      JSON.stringify(stack),
+    ),
+  ) as TerritoryId[]
+}
+
+/**
+ * Shortest SBR Travel path including `origin`, or `null` if unreachable.
+ * Client Travel hops are `path.slice(1)`. Requires [`ensureEngine`].
+ */
+export function shortestStrategicBombingPath(
+  state: GameState,
+  origin: TerritoryId,
+  destination: TerritoryId,
+  stack: UnitStack,
+): TerritoryId[] | null {
+  return JSON.parse(
+    requireQueries().shortest_strategic_bombing_path(
+      JSON.stringify(state),
+      origin,
+      destination,
+      JSON.stringify(stack),
     ),
   ) as TerritoryId[] | null
 }

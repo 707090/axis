@@ -6,8 +6,8 @@ use crate::domain::api::loaded::LoadedRuleset;
 use crate::queries::{
     acting_power_json, action_signing_message_json, carrier_can_accept_cargoes_json, casualty_selection_json, is_territory_attackable_json,
     is_territory_friendly_json, is_territory_hostile_json, legal_load_cargo_json, legal_load_destinations_json, legal_retreat_destinations_json,
-    legal_travel_destinations_json, legal_unload_destinations_json, load_ruleset_json, mobilization_sites_json, pending_battles_json, resolvable_battles_json,
-    shortest_travel_path_json, submerge_selection_json,
+    legal_strategic_bombing_destinations_json, legal_travel_destinations_json, legal_unload_destinations_json, load_ruleset_json, mobilization_sites_json,
+    pending_battles_json, resolvable_battles_json, shortest_strategic_bombing_path_json, shortest_travel_path_json, submerge_selection_json,
 };
 use crate::random::{RollSeed, dice_from_seed};
 
@@ -133,6 +133,24 @@ impl WasmQueries {
     #[wasm_bindgen]
     pub fn shortest_travel_path(&self, state_json: &str, origin: u16, destination: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
         let path = shortest_travel_path_json(&self.loaded, state_json, origin, destination, stack_json, phase_json).map_err(to_js_err)?;
+        serde_json::to_string(&path).map_err(to_js_err)
+    }
+
+    /// Legal strategic bombing destinations for `origin` + OpenAPI `UnitStack` JSON.
+    ///
+    /// Returns a JSON array of territory ids (excluding origin). Empty for non-bombers.
+    #[wasm_bindgen]
+    pub fn legal_strategic_bombing_destinations(&self, state_json: &str, origin: u16, stack_json: &str) -> Result<String, JsValue> {
+        let dests = legal_strategic_bombing_destinations_json(&self.loaded, state_json, origin, stack_json).map_err(to_js_err)?;
+        serde_json::to_string(&dests).map_err(to_js_err)
+    }
+
+    /// Shortest SBR Travel path including `origin`, as JSON `null` or `number[]`.
+    ///
+    /// Client Travel hops are `path[1..]`.
+    #[wasm_bindgen]
+    pub fn shortest_strategic_bombing_path(&self, state_json: &str, origin: u16, destination: u16, stack_json: &str) -> Result<String, JsValue> {
+        let path = shortest_strategic_bombing_path_json(&self.loaded, state_json, origin, destination, stack_json).map_err(to_js_err)?;
         serde_json::to_string(&path).map_err(to_js_err)
     }
 

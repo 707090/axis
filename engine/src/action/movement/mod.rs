@@ -15,7 +15,7 @@ use crate::domain::stack::UnitMoves;
 use crate::domain::state::GameState;
 pub use combat_move::{BombardSelection, CombatMoveOrders};
 pub use error::MovementError;
-pub use travel_search::{legal_travel_destinations, shortest_travel_path};
+pub use travel_search::{legal_strategic_bombing_destinations, legal_travel_destinations, shortest_strategic_bombing_path, shortest_travel_path};
 
 /// Apply combat-move and strategic-bombing orders atomically.
 ///
