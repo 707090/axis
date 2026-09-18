@@ -1,3 +1,4 @@
+pub mod bombard;
 pub mod casualties;
 pub mod decision;
 pub mod roll;

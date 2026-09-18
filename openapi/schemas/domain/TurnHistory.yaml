@@ -3,7 +3,7 @@ required:
   - control_at_turn_start
   - combat_unloads
   - combat_attack_sources
-  - bombard_commitments
+  - fought_amphibious_seas
 properties:
   control_at_turn_start:
     type: object
@@ -43,22 +43,15 @@ properties:
     description: >
       Battle territory id (string key) → territories attackers entered from
       during combat move (retreat validation).
-  bombard_commitments:
+  fought_amphibious_seas:
     type: array
+    uniqueItems: true
     items:
-      type: array
-      minItems: 4
-      maxItems: 4
-      items:
-        # All four slots are uint16 on the wire; the third is a unit id and the fourth a ship
-        # count, not territory ids — reusing TerritoryId.yaml here is only for its uint16
-        # representation (see `combat_unloads` above for the same convention).
-        $ref: './TerritoryId.yaml'
+      $ref: './TerritoryId.yaml'
     description: >
-      Shore-bombardment commitments declared during Combat Move. Each item is
-      `[sea, land, unit, count]`. A ship is claimed by exactly one commitment,
-      so a sea zone's ships can support only one assault this turn even if it
-      feeds multiple land battles.
+      Amphibious seas that opened a sea battle this turn, including trivial
+      transport sinks. Shore bombardment is ineligible from these seas even
+      after the zone is cleared.
 description: >
   Per-turn derived history used by rules that depend on combat-move paths and
   start-of-turn control (amphibious battles, retreats, mobilization, canals).

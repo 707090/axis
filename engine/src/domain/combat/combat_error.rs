@@ -21,6 +21,19 @@ pub enum CombatError {
     },
     /// Active SBR battle has no bombable structure (invariant / bad state).
     InvalidBombingTarget(TerritoryId),
+    InvalidBombardmentSelection,
+    BombardOverCap {
+        sea: TerritoryId,
+        land: TerritoryId,
+        selected: u16,
+        cap: u16,
+    },
+    BombardBelowMinArrived {
+        sea: TerritoryId,
+        land: TerritoryId,
+        selected: u16,
+        min: u16,
+    },
 }
 
 impl CombatError {
@@ -49,6 +62,17 @@ impl CombatError {
             Self::InvalidBombingTarget(territory) => {
                 format!("territory `{}` has no valid bombing target", territory_name(catalogs, *territory))
             }
+            Self::InvalidBombardmentSelection => "invalid shore bombardment selection".to_string(),
+            Self::BombardOverCap { sea, land, selected, cap } => format!(
+                "cannot bombard `{}` from `{}` with {selected} ships: unload cap is {cap}",
+                territory_name(catalogs, *land),
+                territory_name(catalogs, *sea)
+            ),
+            Self::BombardBelowMinArrived { sea, land, selected, min } => format!(
+                "bombardment of `{}` from `{}` must include at least {min} arrived ships, got {selected}",
+                territory_name(catalogs, *land),
+                territory_name(catalogs, *sea)
+            ),
         }
     }
 }
@@ -67,6 +91,16 @@ impl fmt::Display for CombatError {
                 write!(f, "cannot resolve {kind:?} battle in `{territory}` while {required} remain")
             }
             Self::InvalidBombingTarget(territory) => write!(f, "territory `{territory}` has no valid bombing target"),
+            Self::InvalidBombardmentSelection => write!(f, "invalid shore bombardment selection"),
+            Self::BombardOverCap { sea, land, selected, cap } => {
+                write!(f, "cannot bombard `{land}` from `{sea}` with {selected} ships: unload cap is {cap}")
+            }
+            Self::BombardBelowMinArrived { sea, land, selected, min } => {
+                write!(
+                    f,
+                    "bombardment of `{land}` from `{sea}` must include at least {min} arrived ships, got {selected}"
+                )
+            }
         }
     }
 }

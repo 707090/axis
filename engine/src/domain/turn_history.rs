@@ -15,13 +15,9 @@ pub struct TurnHistory<'a> {
     combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
     /// Battle territory → territories attackers entered from during combat move.
     combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
-    /// Shore-bombardment commitments declared during Combat Move: `(sea, land, unit, count)`.
-    /// Validated and recorded by
-    /// [`commit_bombard_commitments`](crate::action::movement::commit_bombard_commitments) —
-    /// each ship is claimed by exactly one commitment, so a sea zone's ships can support only one
-    /// assault this turn even if it feeds multiple land battles. Multiple entries for the same
-    /// `(sea, land, unit)` accumulate rather than merge, same as `combat_unloads`.
-    bombard_commitments: Vec<(TerritoryId, TerritoryId, super::catalog::UnitId, u16)>,
+    /// Amphibious seas that opened a sea battle this turn. Shore bombardment is ineligible
+    /// from these seas even after the zone is cleared.
+    fought_amphibious_seas: BTreeSet<TerritoryId>,
 }
 
 impl<'a> TurnHistory<'a> {
@@ -30,7 +26,7 @@ impl<'a> TurnHistory<'a> {
             control_at_turn_start: control.clone(),
             combat_unloads: Vec::new(),
             combat_attack_sources: BTreeMap::new(),
-            bombard_commitments: Vec::new(),
+            fought_amphibious_seas: BTreeSet::new(),
         }
     }
 
@@ -38,13 +34,13 @@ impl<'a> TurnHistory<'a> {
         control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
         combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
         combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
-        bombard_commitments: Vec<(TerritoryId, TerritoryId, super::catalog::UnitId, u16)>,
+        fought_amphibious_seas: BTreeSet<TerritoryId>,
     ) -> Self {
         Self {
             control_at_turn_start,
             combat_unloads,
             combat_attack_sources,
-            bombard_commitments,
+            fought_amphibious_seas,
         }
     }
 
@@ -65,24 +61,20 @@ impl<'a> TurnHistory<'a> {
         self.combat_unloads.iter().filter(|&&(s, l, _)| s == sea && l == land).map(|&(_, _, count)| count).sum()
     }
 
-    /// All shore-bombardment commitments recorded this turn, as `(sea, land, unit, count)`.
-    pub fn bombard_commitments(&self) -> &[(TerritoryId, TerritoryId, super::catalog::UnitId, u16)] {
-        &self.bombard_commitments
-    }
-
-    /// Committed `(unit, count)` shore-bombardment pairs targeting `land`, grouped by the sea zone
-    /// each was committed from. Used by [`bombard_eligible_ships`](crate::domain::combat::bombard_eligible_ships)
-    /// in place of inferring eligibility from live board state.
-    pub fn bombard_commitments_for(&self, land: TerritoryId) -> impl Iterator<Item = (TerritoryId, super::catalog::UnitId, u16)> + '_ {
-        self.bombard_commitments.iter().filter(move |&&(_, l, _, _)| l == land).map(|&(sea, _, unit, count)| (sea, unit, count))
-    }
-
-    pub(crate) fn record_bombard_commitment(&mut self, sea: TerritoryId, land: TerritoryId, unit: super::catalog::UnitId, count: u16) {
-        self.bombard_commitments.push((sea, land, unit, count));
-    }
-
     pub fn combat_attack_sources(&self) -> &BTreeMap<TerritoryId, BTreeSet<TerritoryId>> {
         &self.combat_attack_sources
+    }
+
+    pub fn fought_amphibious_seas(&self) -> &BTreeSet<TerritoryId> {
+        &self.fought_amphibious_seas
+    }
+
+    pub fn sea_fought_amphibious(&self, sea: TerritoryId) -> bool {
+        self.fought_amphibious_seas.contains(&sea)
+    }
+
+    pub fn record_fought_amphibious_sea(&mut self, sea: TerritoryId) {
+        self.fought_amphibious_seas.insert(sea);
     }
 
     pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'a>) {

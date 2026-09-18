@@ -6,13 +6,13 @@ use super::path::{check_destination_passable, check_path_intermediates_passable,
 use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::TerritoryDef;
+use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::UnitMoves;
 use crate::domain::state::GameState;
 use crate::domain::structure::has_bombing_target;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn plan_combat_move(unit_move: &UnitMove<'_>, all_moves: &UnitMoves<'_>, state: &GameState<'_>, board: &BoardTopology<'_>) -> Result<(), MovementError> {
     if unit_move.stack.unit.has_ability(UnitAbilityTag::AntiAircraft) {
@@ -27,17 +27,60 @@ fn plan_combat_move(unit_move: &UnitMove<'_>, all_moves: &UnitMoves<'_>, state: 
     Ok(())
 }
 
+/// Combat Move exception: bombard-capable ships may Travel into a sea that is not hostile so they
+/// can join an amphibious assault. `legal_travel_destinations` is left unchanged — the client would
+/// otherwise highlight every clear sea with no unload cap.
+fn is_uncontested_bombard_travel(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
+    unit_move.traveled()
+        && unit_move.stack.unit.bombard_attack().is_some()
+        && unit_move.destination().kind == TerritoryKind::Sea
+        && !state.is_territory_hostile(unit_move.destination(), unit_move.stack.power)
+}
+
+fn unload_counts_by_sea_and_land(movement: &UnitMoves<'_>) -> BTreeMap<TerritoryId, BTreeMap<TerritoryId, u16>> {
+    let mut counts: BTreeMap<TerritoryId, BTreeMap<TerritoryId, u16>> = BTreeMap::new();
+    for unit_move in &movement.moves {
+        for (sea, land) in unit_move.unloads_with_location() {
+            let count = counts.entry(sea.id).or_default().entry(land.id).or_insert(0u16);
+            *count = count.saturating_add(unit_move.stack.count);
+        }
+    }
+    counts
+}
+
+/// Arrivals into uncontested sea `S` may not exceed that sea's full unload total. Ships already
+/// in `S` do not shrink the cap.
+fn check_bombard_arrival_caps(state: &GameState<'_>, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
+    let unload_counts = unload_counts_by_sea_and_land(movement);
+    let mut arriving: BTreeMap<TerritoryId, u16> = BTreeMap::new();
+    for unit_move in &movement.moves {
+        if !is_uncontested_bombard_travel(state, unit_move) {
+            continue;
+        }
+        let count = arriving.entry(unit_move.destination().id).or_insert(0u16);
+        *count = count.saturating_add(unit_move.stack.count);
+    }
+    for (sea, arrived) in arriving {
+        let cap = unload_counts.get(&sea).into_iter().flat_map(|by_land| by_land.values()).copied().fold(0u16, u16::saturating_add);
+        if arrived > cap {
+            return Err(MovementError::BombardArrivalOverCap { sea, arriving: arrived, cap });
+        }
+    }
+    Ok(())
+}
+
 fn plan_assault_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         plan_combat_move(unit_move, movement, state, board)?;
         let amphibious_assault_from_sea = !unit_move.traveled() && validate_unloading_to_hostile_land(state, unit_move.path()).is_ok();
         if !amphibious_assault_from_sea
             && !is_valid_travel_destination(state, unit_move.origin, unit_move.destination(), &unit_move.stack, TurnPhase::CombatMove)
+            && !is_uncontested_bombard_travel(state, unit_move)
         {
             return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
         }
     }
-    Ok(())
+    check_bombard_arrival_caps(state, movement)
 }
 
 fn validate_all_sbrs_contain_at_least_one_bomber(orders: &CombatMoveOrders<'_>) -> Result<(), MovementError> {
@@ -102,7 +145,7 @@ pub(super) fn plan_combat_move_orders(state: &GameState<'_>, board: &BoardTopolo
 mod tests {
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::PendingBattle;
-    use crate::domain::api::convert::{wire_move_new, wire_stack_aircraft, wire_stack_new};
+    use crate::domain::api::convert::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::{TerritoryId, UnitId};
@@ -112,8 +155,9 @@ mod tests {
     use crate::random::TestCombatRng;
     use crate::test_support::ids::*;
     use crate::test_support::{
-        UNIT_AAA, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, air_assault_linear_loaded, air_fuel_empty_enemy_b_loaded, air_sea_landing_loaded,
-        alliances_axis, alliances_axis_allies, combat_move, empty_combat_move, noncombat_move, powers_red, powers_red_blue, red_fighter_fuel, two_land_loaded,
+        UNIT_AAA, UNIT_BATTLESHIP, UNIT_CARRIER, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, air_assault_linear_loaded, air_fuel_empty_enemy_b_loaded,
+        air_sea_landing_loaded, alliances_axis, alliances_axis_allies, combat_move, empty_combat_move, noncombat_move, powers_red, powers_red_blue,
+        red_fighter_fuel, two_land_loaded,
     };
 
     #[test]
@@ -527,6 +571,270 @@ mod tests {
         assert_eq!(
             state.pending_battles(&ruleset.board),
             vec![PendingBattle::new(TerritoryId::new(1), BattleKind::Regular)]
+        );
+    }
+
+    const SHORE: u16 = 0;
+    const CHANNEL: u16 = 1;
+    const BEACH: u16 = 2;
+    const RED_SEA: u16 = 3;
+    const ARRIVAL_INFANTRY: u16 = 0;
+    const ARRIVAL_TRANSPORT: u16 = 1;
+    const ARRIVAL_BATTLESHIP: u16 = 2;
+    const ARRIVAL_DESTROYER: u16 = 3;
+    const ARRIVAL_CARRIER: u16 = 4;
+
+    fn bombard_arrival_loaded(setup: Vec<(u16, crate::domain::api::openapi_gen::UnitStack)>) -> LoadedRuleset {
+        LoadedRuleset::from_parts(
+            "bombard-arrival",
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![
+                UNIT_INFANTRY.clone(),
+                UNIT_TRANSPORT.clone(),
+                UNIT_BATTLESHIP.clone(),
+                UNIT_DESTROYER.clone(),
+                UNIT_CARRIER.clone(),
+            ],
+            vec![
+                Territory::land("Red Shore", 1, RED),
+                Territory::sea("Channel"),
+                Territory::land("Blue Beach", 1, BLUE),
+                Territory::sea("Red Sea"),
+            ],
+            vec![],
+            vec![(SHORE, CHANNEL), (CHANNEL, BEACH), (CHANNEL, RED_SEA)],
+            setup,
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("bombard-arrival ruleset")
+    }
+
+    fn channel_unload(count: u16) -> crate::domain::api::openapi_gen::UnitMove {
+        let mut transport = wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new());
+        transport.count = count;
+        wire_move_with_actions(
+            CHANNEL,
+            [wire_load(SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, count)), wire_unload(BEACH)],
+            transport,
+        )
+    }
+
+    #[test]
+    fn allows_bombard_ship_combat_move_into_uncontested_assault_sea() {
+        let mut rng = TestCombatRng::new();
+        let loaded = bombard_arrival_loaded(vec![
+            (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
+            (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
+            (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
+        ]);
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &combat_move(vec![
+                    channel_unload(1),
+                    wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
+                ]),
+                &mut rng,
+            )
+            .unwrap();
+
+        let arrived: Vec<_> = state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().filter(|s| s.unit.id == UnitId::new(ARRIVAL_BATTLESHIP)).collect();
+        assert_eq!(arrived.len(), 1);
+        assert_eq!(arrived[0].count, 1);
+        assert!(arrived[0].moved, "arrivals are ordinary Combat Move Travels");
+    }
+
+    #[test]
+    fn allows_arriving_up_to_full_unload_cap_despite_staying_ships() {
+        let mut rng = TestCombatRng::new();
+        let loaded = bombard_arrival_loaded(vec![
+            (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 2)),
+            (CHANNEL, {
+                let mut transport = wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new());
+                transport.count = 2;
+                transport
+            }),
+            (CHANNEL, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 3)),
+            (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2)),
+        ]);
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &combat_move(vec![
+                    channel_unload(1),
+                    channel_unload(1),
+                    wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2)),
+                ]),
+                &mut rng,
+            )
+            .unwrap();
+
+        let staying = state
+            .board
+            .stacks_in(TerritoryId::new(CHANNEL))
+            .iter()
+            .find(|s| s.unit.id == UnitId::new(ARRIVAL_BATTLESHIP) && !s.moved)
+            .expect("staying battleships remain unmoved");
+        assert_eq!(staying.count, 3);
+        let arrived = state
+            .board
+            .stacks_in(TerritoryId::new(CHANNEL))
+            .iter()
+            .find(|s| s.unit.id == UnitId::new(ARRIVAL_BATTLESHIP) && s.moved)
+            .expect("arrivals are marked moved");
+        assert_eq!(arrived.count, 2);
+    }
+
+    #[test]
+    fn rejects_arriving_over_unload_cap() {
+        let mut rng = TestCombatRng::new();
+        let loaded = bombard_arrival_loaded(vec![
+            (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
+            (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
+            (CHANNEL, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 3)),
+            (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2)),
+        ]);
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &combat_move(vec![
+                    channel_unload(1),
+                    wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2)),
+                ]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::BombardArrivalOverCap {
+                sea: TerritoryId::new(CHANNEL),
+                arriving: 2,
+                cap: 1,
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_destroyer_combat_move_into_uncontested_assault_sea() {
+        let mut rng = TestCombatRng::new();
+        let loaded = bombard_arrival_loaded(vec![
+            (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
+            (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
+            (RED_SEA, wire_stack_new(RED, ARRIVAL_DESTROYER, 1)),
+        ]);
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &combat_move(vec![
+                    channel_unload(1),
+                    wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_DESTROYER, 1)),
+                ]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(CHANNEL)))
+        );
+    }
+
+    #[test]
+    fn rejects_carrier_combat_move_into_uncontested_assault_sea() {
+        let mut rng = TestCombatRng::new();
+        let loaded = bombard_arrival_loaded(vec![
+            (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
+            (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
+            (RED_SEA, wire_stack_carrier(RED, ARRIVAL_CARRIER, Vec::new())),
+        ]);
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &combat_move(vec![
+                    channel_unload(1),
+                    wire_move_new([RED_SEA, CHANNEL], wire_stack_carrier(RED, ARRIVAL_CARRIER, Vec::new())),
+                ]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(CHANNEL)))
+        );
+    }
+
+    #[test]
+    fn arrived_bombard_ships_cannot_noncombat_move() {
+        let mut rng = TestCombatRng::new();
+        let loaded = bombard_arrival_loaded(vec![
+            (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
+            (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
+            (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
+        ]);
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &combat_move(vec![
+                    channel_unload(1),
+                    wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
+                ]),
+                &mut rng,
+            )
+            .unwrap();
+        assert_eq!(state.phase, TurnPhase::NoncombatMove, "empty beach auto-captures so NCM is reachable");
+        let arrived = state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().find(|s| s.unit.id == UnitId::new(ARRIVAL_BATTLESHIP)).unwrap();
+        assert!(arrived.moved);
+
+        let err = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &noncombat_move(vec![wire_move_new([CHANNEL, RED_SEA], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::AlreadyMoved {
+                territory: TerritoryId::new(CHANNEL),
+                unit: UnitId::new(ARRIVAL_BATTLESHIP),
+            })
         );
     }
 }

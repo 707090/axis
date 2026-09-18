@@ -189,7 +189,7 @@ impl<'a> GameState<'a> {
     /// Sea zones the active power unloaded combat units into `land` from this turn — contested or
     /// not. This is what makes `land` "an amphibious assault target"; whether any of those zones
     /// still needs a sea battle fought is a separate question (see `next_contested_invading_sea`).
-    fn invading_sea_zones<'b>(&'b self, land: &'b TerritoryDef<'a>, board: &'b BoardTopology<'a>) -> impl Iterator<Item = TerritoryId> + 'b {
+    pub(crate) fn invading_sea_zones<'b>(&'b self, land: &'b TerritoryDef<'a>, board: &'b BoardTopology<'a>) -> impl Iterator<Item = TerritoryId> + 'b {
         let land_id = land.id;
         board.neighbors(land_id).iter().copied().map(|sea| sea.id).filter(move |&sea| self.turn_history.combat_unloaded_between(sea, land_id))
     }

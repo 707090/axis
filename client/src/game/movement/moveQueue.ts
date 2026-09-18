@@ -73,7 +73,7 @@ export function draftSlotKey(
 
 export function emptyMoveDraft(phase: MovePhase): MoveDraftAction {
   if (phase === 'CombatMove') {
-    return { kind: 'CombatMove', moves: [], strategic_bombing_moves: [], bombard_commitments: [] }
+    return { kind: 'CombatMove', moves: [], strategic_bombing_moves: [] }
   }
   return { kind: 'NoncombatMove', moves: [] }
 }

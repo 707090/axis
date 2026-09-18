@@ -1,3 +1,6 @@
+use std::iter::FusedIterator;
+use std::slice;
+
 use super::unit_stack::UnitStack;
 use crate::action::MovementError;
 use crate::domain::catalog::TerritoryDef;
@@ -70,7 +73,60 @@ impl<'a> UnitMove<'a> {
     pub fn traveled(&self) -> bool {
         self.path.iter().any(|step| matches!(step, MoveAction::Travel(_)))
     }
+
+    /// Unload steps with the location of the carrier at that moment.
+    ///
+    /// Travels update the location without being yielded. Loads are skipped.
+    pub fn unloads_with_location(&self) -> UnloadsWithLocation<'a, '_> {
+        UnloadsWithLocation::new(std::slice::from_ref(self))
+    }
 }
+
+/// Walks [`UnitMove`] paths, yielding `(current, unload)` for each [`MoveAction::Unload`].
+///
+/// `current` starts at each move's origin and follows every [`MoveAction::Travel`].
+#[derive(Clone, Debug)]
+pub struct UnloadsWithLocation<'a, 'm> {
+    rest: slice::Iter<'m, UnitMove<'a>>,
+    current: Option<TerritoryDef<'a>>,
+    steps: Option<slice::Iter<'m, MoveAction<'a>>>,
+}
+
+impl<'a, 'm> UnloadsWithLocation<'a, 'm> {
+    fn new(moves: &'m [UnitMove<'a>]) -> Self {
+        Self {
+            rest: moves.iter(),
+            current: None,
+            steps: None,
+        }
+    }
+}
+
+impl<'a, 'm> Iterator for UnloadsWithLocation<'a, 'm> {
+    type Item = (TerritoryDef<'a>, TerritoryDef<'a>);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            if let Some(steps) = self.steps.as_mut() {
+                match steps.next() {
+                    Some(MoveAction::Travel(dest)) => self.current = Some(*dest),
+                    Some(MoveAction::Unload(land)) => {
+                        let at = self.current.expect("unload location starts at the move origin");
+                        return Some((at, *land));
+                    }
+                    Some(MoveAction::Load { .. }) => {}
+                    None => self.steps = None,
+                }
+            } else {
+                let unit_move = self.rest.next()?;
+                self.current = Some(unit_move.origin);
+                self.steps = Some(unit_move.path().iter());
+            }
+        }
+    }
+}
+
+impl FusedIterator for UnloadsWithLocation<'_, '_> {}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct UnitMoves<'a> {
@@ -81,14 +137,20 @@ impl<'a> UnitMoves<'a> {
     pub fn new(moves: Vec<UnitMove<'a>>) -> Self {
         Self { moves }
     }
+
+    /// Unload steps across every move, with the carrier's location at that moment.
+    pub fn unloads_with_location(&self) -> UnloadsWithLocation<'a, '_> {
+        UnloadsWithLocation::new(&self.moves)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::convert::{self, ConvertError, wire_move_with_actions, wire_stack_new, wire_travel, wire_unload};
+    use crate::domain::api::convert::{self, ConvertError, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::catalog::{TerritoryId, UnitId};
+    use crate::test_support::ids::{BLUE, EASTLAND, NARROW_SEA, RED, TRANSPORT, WESTLAND};
 
     #[test]
     fn resolve_rejects_load_unload_on_non_carrier() {
@@ -113,5 +175,78 @@ mod tests {
         let mv = wire_move_with_actions(0u16, path, wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
         assert_eq!(err, ConvertError::InvalidWire("invalid movement path".to_string()));
+    }
+
+    #[test]
+    fn unloads_with_location_skips_travel_and_yields_carrier_location() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let mv = convert::unit_move_from_openapi(
+            catalogs,
+            &wire_move_with_actions(
+                EASTLAND,
+                [wire_travel(NARROW_SEA), wire_unload(WESTLAND)],
+                wire_stack_carrier(BLUE, TRANSPORT, Vec::new()),
+            ),
+        )
+        .expect("travel then unload");
+        assert_eq!(
+            mv.unloads_with_location().map(|(at, land)| (at.id, land.id)).collect::<Vec<_>>(),
+            vec![(TerritoryId::new(NARROW_SEA), TerritoryId::new(WESTLAND))]
+        );
+    }
+
+    #[test]
+    fn unloads_with_location_uses_origin_when_there_is_no_travel() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let mv = convert::unit_move_from_openapi(
+            catalogs,
+            &wire_move_with_actions(
+                NARROW_SEA,
+                [wire_load(EASTLAND, wire_stack_new(RED, 0u16, 1)), wire_unload(WESTLAND)],
+                wire_stack_carrier(BLUE, TRANSPORT, Vec::new()),
+            ),
+        )
+        .expect("load then unload");
+        assert_eq!(
+            mv.unloads_with_location().map(|(at, land)| (at.id, land.id)).collect::<Vec<_>>(),
+            vec![(TerritoryId::new(NARROW_SEA), TerritoryId::new(WESTLAND))]
+        );
+    }
+
+    #[test]
+    fn unloads_with_location_is_empty_when_there_is_no_unload() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let mv = convert::unit_move_from_openapi(
+            catalogs,
+            &wire_move_with_actions(EASTLAND, [wire_travel(NARROW_SEA)], wire_stack_new(RED, 0u16, 1)),
+        )
+        .expect("travel only");
+        assert!(mv.unloads_with_location().next().is_none());
+    }
+
+    #[test]
+    fn unit_moves_unloads_with_location_walks_every_move() {
+        let loaded = LoadedRuleset::example_tiny();
+        let catalogs = &loaded.catalogs;
+        let first = convert::unit_move_from_openapi(
+            catalogs,
+            &wire_move_with_actions(NARROW_SEA, [wire_unload(EASTLAND)], wire_stack_carrier(BLUE, TRANSPORT, Vec::new())),
+        )
+        .expect("first unload");
+        let mut second_stack = wire_stack_carrier(BLUE, TRANSPORT, Vec::new());
+        second_stack.count = 2;
+        let second =
+            convert::unit_move_from_openapi(catalogs, &wire_move_with_actions(NARROW_SEA, [wire_unload(WESTLAND)], second_stack)).expect("second unload");
+        let movement = UnitMoves::new(vec![first, second]);
+        assert_eq!(
+            movement.unloads_with_location().map(|(at, land)| (at.id, land.id)).collect::<Vec<_>>(),
+            vec![
+                (TerritoryId::new(NARROW_SEA), TerritoryId::new(EASTLAND)),
+                (TerritoryId::new(NARROW_SEA), TerritoryId::new(WESTLAND)),
+            ]
+        );
     }
 }

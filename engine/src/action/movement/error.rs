@@ -101,14 +101,9 @@ pub enum MovementError {
         unit: UnitId,
     },
     ImpassableTerritory(TerritoryId),
-    BombardShipNotCapable {
-        unit: UnitId,
-    },
-    BombardSeaZoneHostile(TerritoryId),
-    BombardOverCommitted {
+    BombardArrivalOverCap {
         sea: TerritoryId,
-        land: TerritoryId,
-        requested: u16,
+        arriving: u16,
         cap: u16,
     },
 }
@@ -203,15 +198,9 @@ impl MovementError {
                 format!("unit `{}` cannot move during combat move", unit_name(catalogs, *unit))
             }
             Self::ImpassableTerritory(territory) => format!("territory `{}` is impassable", territory_name(catalogs, *territory)),
-            Self::BombardShipNotCapable { unit } => format!("unit `{}` cannot conduct shore bombardment", unit_name(catalogs, *unit)),
-            Self::BombardSeaZoneHostile(sea) => format!(
-                "sea zone `{}` is not clear of enemy warships; ships there cannot bombard",
+            Self::BombardArrivalOverCap { sea, arriving, cap } => format!(
+                "cannot combat-move {arriving} bombard-capable ships into `{}`: unload cap is {cap}",
                 territory_name(catalogs, *sea)
-            ),
-            Self::BombardOverCommitted { sea, land, requested, cap } => format!(
-                "shore bombardment from `{}` into `{}` commits {requested} ships but only {cap} land units unloaded there",
-                territory_name(catalogs, *sea),
-                territory_name(catalogs, *land)
             ),
         }
     }
@@ -280,13 +269,8 @@ impl fmt::Display for MovementError {
             Self::MultipleUnloadSteps => write!(f, "movement path has more than one unload step"),
             Self::AntiAircraftCombatMove { unit } => write!(f, "unit `{unit}` cannot move during combat move"),
             Self::ImpassableTerritory(territory) => write!(f, "territory `{territory}` is impassable"),
-            Self::BombardShipNotCapable { unit } => write!(f, "unit `{unit}` cannot conduct shore bombardment"),
-            Self::BombardSeaZoneHostile(sea) => write!(f, "sea zone `{sea}` is not clear of enemy warships; ships there cannot bombard"),
-            Self::BombardOverCommitted { sea, land, requested, cap } => {
-                write!(
-                    f,
-                    "shore bombardment from `{sea}` into `{land}` commits {requested} ships but only {cap} land units unloaded there"
-                )
+            Self::BombardArrivalOverCap { sea, arriving, cap } => {
+                write!(f, "cannot combat-move {arriving} bombard-capable ships into `{sea}`: unload cap is {cap}")
             }
         }
     }

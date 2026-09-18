@@ -16,7 +16,8 @@ use crate::domain::ruleset::ValidateError;
 ///
 /// Marker abilities (`FirstStrike`, etc.) stay on [`UnitDef::abilities`] only,
 /// except [`Self::sustain_damage`] which pairs the `SustainDamage` marker with
-/// a per-stack damaged bool.
+/// a per-stack damaged bool, and [`Self::bombarded`] which pairs `Bombard` with
+/// a per-stack already-fired bool.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AbilityState<'a> {
     /// Present when the unit has the Cargo catalog ability. An empty hold is
@@ -26,6 +27,9 @@ pub struct AbilityState<'a> {
     /// Present when the unit has [`UnitAbilityTag::SustainDamage`].
     /// `false` = undamaged; `true` = damaged.
     pub sustain_damage: Option<bool>,
+    /// Present when the unit has catalog `Bombard`.
+    /// `false` = has not bombarded this turn; `true` = already bombarded.
+    pub bombarded: Option<bool>,
 }
 
 impl<'a> AbilityState<'a> {
@@ -39,6 +43,9 @@ impl<'a> AbilityState<'a> {
         }
         if unit.has_ability(UnitAbilityTag::SustainDamage) {
             abilities.sustain_damage = Some(false);
+        }
+        if unit.bombard_attack().is_some() {
+            abilities.bombarded = Some(false);
         }
         abilities
     }
@@ -141,9 +148,12 @@ impl<'a> UnitStack<'a> {
         }
     }
 
-    /// Clear spent-movement flags (recurses into cargo).
+    /// Clear spent-movement flags (recurses into cargo). Also resets [`AbilityState::bombarded`].
     pub fn clear_moved(&mut self) {
         self.moved = false;
+        if self.abilities.bombarded.is_some() {
+            self.abilities.bombarded = Some(false);
+        }
         if let Some(cargo) = &mut self.abilities.cargo {
             cargo.clear_moved();
         }
@@ -217,6 +227,12 @@ impl<'a> CatalogResolved<'a> for UnitStack<'a> {
                 ability: "sustain_damage",
             });
         }
+        if wire.bombarded.is_some() && expected.bombarded.is_none() {
+            return Err(ValidateError::UnexpectedStackAbility {
+                unit: unit.id,
+                ability: "bombarded",
+            });
+        }
 
         let cargo = if let Some(cargo) = &wire.cargo {
             Some(UnitStacks::from_wire(&catalogs, cargo.as_ref())?)
@@ -236,13 +252,19 @@ impl<'a> CatalogResolved<'a> for UnitStack<'a> {
         };
 
         let sustain_damage = wire.sustain_damage.or(expected.sustain_damage);
+        let bombarded = wire.bombarded.or(expected.bombarded);
 
         Ok(UnitStack {
             power,
             unit,
             count: stack.count,
             moved: stack.moved.unwrap_or(false),
-            abilities: AbilityState { cargo, fuel, sustain_damage },
+            abilities: AbilityState {
+                cargo,
+                fuel,
+                sustain_damage,
+                bombarded,
+            },
         })
     }
 
@@ -262,6 +284,7 @@ impl<'a> CatalogResolved<'a> for UnitStack<'a> {
                 },
                 fuel: stack.abilities.fuel.map(i64::from),
                 sustain_damage: stack.abilities.sustain_damage,
+                bombarded: stack.abilities.bombarded,
             }),
         }
     }
@@ -334,5 +357,17 @@ mod tests {
         assert!(battleship.has_ability(UnitAbilityTag::SustainDamage));
         assert_eq!(UnitStack::new(power, cruiser, 1).abilities.sustain_damage, None);
         assert!(!cruiser.has_ability(UnitAbilityTag::SustainDamage));
+    }
+
+    #[test]
+    fn bombarded_seeds_unfired_for_bombard_ships() {
+        let loaded = LoadedRuleset::from_json(include_str!("../../../config/aa_1942.json")).expect("aa_1942");
+        let power = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
+        let battleship = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(11)));
+        let cruiser = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(9)));
+        let infantry = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0)));
+        assert_eq!(UnitStack::new(power, battleship, 1).abilities.bombarded, Some(false));
+        assert_eq!(UnitStack::new(power, cruiser, 1).abilities.bombarded, Some(false));
+        assert_eq!(UnitStack::new(power, infantry, 1).abilities.bombarded, None);
     }
 }

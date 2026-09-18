@@ -1,0 +1,13 @@
+type: object
+description: >
+  Ships selected to bombard `land` from `sea` during amphibious Conduct Combat
+  (step 2). `stack` must be present in `sea`. Targeting is not announced during
+  Combat Move.
+required: [sea, land, stack]
+properties:
+  sea:
+    $ref: './TerritoryId.yaml'
+  land:
+    $ref: './TerritoryId.yaml'
+  stack:
+    $ref: './UnitStack.yaml'
