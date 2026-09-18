@@ -85,7 +85,7 @@ Prompts must stay **generic** (do not mention the product/board name “Axis” 
 
 ### Prompt templates (exact)
 
-**Cloud** (trimmed — API forces plan mode via `mode=plan` and Router via `model=auto-smart`):
+**Cloud** (trimmed — API forces plan mode via `mode=plan` and Auto via `model=default`):
 
 ```text
 Backlog item: {title}
@@ -117,13 +117,12 @@ Replace `{title}` with the card name and `{url}` with the card’s `https://trel
   --ref master \
   --target desktop \
   --mode plan \
-  --model auto-smart \
-  --optimize-for balanced \
+  --model default \
   --name '{title}' \
   --prompt '{cloud prompt exactly as above}'
 ```
 
-That prints `http://127.0.0.1:8765/launch?repo=…&prompt=…&ref=master&target=desktop&mode=plan&model=auto-smart&optimize_for=balanced&name=…` (plus `token=` if configured).
+That prints `http://127.0.0.1:8765/launch?repo=…&prompt=…&ref=master&target=desktop&mode=plan&model=default&name=…` (plus `token=` if configured). `default` is the Cloud Agents id for Auto (`GET /v1/models`); use `auto-smart` + `--optimize-for` only if Router appears in that catalog.
 
 **Local** — URL-encode the local prompt as the `text` query param:
 
