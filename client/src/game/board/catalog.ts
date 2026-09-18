@@ -92,6 +92,20 @@ export function unitName(id: UnitId): string {
   return ruleset.catalogs.units[id]?.name ?? `Unit ${id}`
 }
 
+/** True when the catalog unit declares the given marker ability tag (e.g. StrategicBomber). */
+export function unitHasAbility(id: UnitId, tag: string): boolean {
+  const unit = ruleset.catalogs.units[id]
+  if (!unit) return false
+  return unit.abilities.some((entry) => {
+    const base = entry.ability as { ability?: unknown } | undefined
+    return base !== undefined && base !== null && typeof base === 'object' && base.ability === tag
+  })
+}
+
+export function unitIsStrategicBomber(id: UnitId): boolean {
+  return unitHasAbility(id, 'StrategicBomber')
+}
+
 /** Short map labels for stack tokens (Inf, DD, …). */
 const UNIT_ABBREV: Record<number, string> = {
   0: 'Inf',

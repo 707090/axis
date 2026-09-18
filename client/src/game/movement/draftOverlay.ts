@@ -1,7 +1,8 @@
 import type { GameState, PhaseAction, TerritoryId, UnitMove } from '../api/types'
+import type { CombatOrderKind, DraftSlotKey, DraftTrailMove, StackDraftKey } from './types'
 
-type StackDraftKey = `${TerritoryId}:${number}`
-type DraftSlotKey = `${TerritoryId}:${number}:${TerritoryId}`
+export type { CombatOrderKind, DraftSlotKey, DraftTrailMove, StackDraftKey } from './types'
+
 type MoveDraftAction =
   | Extract<PhaseAction, { kind: 'CombatMove' }>
   | Extract<PhaseAction, { kind: 'NoncombatMove' }>
@@ -12,10 +13,30 @@ export function isMoveDraftAction(
   return action?.kind === 'CombatMove' || action?.kind === 'NoncombatMove'
 }
 
+/** Flat UnitMoves from both assault and SBR arrays (assault first). */
 export function movesFromPhaseAction(
   action: PhaseAction | null | undefined,
 ): readonly UnitMove[] {
-  return isMoveDraftAction(action) ? action.moves : []
+  if (!isMoveDraftAction(action)) return []
+  if (action.kind === 'NoncombatMove') return action.moves
+  return [...action.moves, ...action.strategic_bombing_moves]
+}
+
+/** Channel-tagged moves for trail rendering and observer queues. */
+export function trailMovesFromPhaseAction(
+  action: PhaseAction | null | undefined,
+): readonly DraftTrailMove[] {
+  if (!isMoveDraftAction(action)) return []
+  if (action.kind === 'NoncombatMove') {
+    return action.moves.map((move) => ({ move, channel: 'assault' as const }))
+  }
+  return [
+    ...action.moves.map((move) => ({ move, channel: 'assault' as const })),
+    ...action.strategic_bombing_moves.map((move) => ({
+      move,
+      channel: 'sbr' as const,
+    })),
+  ]
 }
 
 /** Map wire moves onto origin stacks so observer chips show queued counts. */
@@ -51,9 +72,9 @@ export function draftedByStackFromMoves(
 }
 
 export function draftEntriesFromMoves(
-  moves: readonly UnitMove[],
-): { key: DraftSlotKey; move: UnitMove }[] {
-  return moves.map((move, index) => {
+  moves: readonly DraftTrailMove[],
+): { key: DraftSlotKey; move: UnitMove; channel: CombatOrderKind }[] {
+  return moves.map(({ move, channel }, index) => {
     let dest: TerritoryId = move.origin
     for (let i = move.path.length - 1; i >= 0; i--) {
       const step = move.path[i]
@@ -62,6 +83,10 @@ export function draftEntriesFromMoves(
         break
       }
     }
-    return { key: `${move.origin}:${index}:${dest}` as DraftSlotKey, move }
+    return {
+      key: `${move.origin}:${index}:${dest}:${channel}` as DraftSlotKey,
+      move,
+      channel,
+    }
   })
 }

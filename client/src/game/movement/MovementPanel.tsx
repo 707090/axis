@@ -4,6 +4,7 @@ import {
   describeTerritory,
   formatStack,
   stackCount,
+  unitIsStrategicBomber,
   unitName,
 } from '../board/catalog'
 import type { UnitCountItem } from '../units/UnitCountStepperList'
@@ -27,6 +28,7 @@ import {
   stackDraftDisplayCount,
   stackWithCount,
   type CargoPickState,
+  type CombatOrderKind,
   type DraftSlotKey,
   type MoveDraftAction,
   type SelectedStack,
@@ -40,13 +42,19 @@ type MovementPanelProps = {
   selectedDraftMove?: UnitMove
   cargoPick: CargoPickState | null
   draft: MoveDraftAction | null
-  draftEntries: readonly { key: DraftSlotKey; move: UnitMove }[]
+  draftEntries: readonly { key: DraftSlotKey; move: UnitMove; channel: CombatOrderKind }[]
   remainingCount: (origin: TerritoryId, stackIndex: number) => number
-  destinationsForStack: (origin: TerritoryId, stackIndex: number) => TerritoryId[]
+  destinationsForStack: (
+    origin: TerritoryId,
+    stackIndex: number,
+    channel?: CombatOrderKind,
+  ) => TerritoryId[]
+  combatOrderKind: CombatOrderKind
   busy: boolean
   /** False when the UI perspective is not the seat entitled to act. */
   canAct: boolean
   onSelectStack: (stack: SelectedStack | null) => void
+  onSetCombatOrderKind: (kind: CombatOrderKind) => void
   onSetDestination: (
     origin: TerritoryId,
     stackIndex: number,
@@ -73,9 +81,11 @@ export function MovementPanel({
   draftEntries,
   remainingCount,
   destinationsForStack,
+  combatOrderKind,
   busy,
   canAct,
   onSelectStack,
+  onSetCombatOrderKind,
   onSetDestination,
   onRemoveDraftMove,
   onRemoveLastStep,
@@ -89,7 +99,10 @@ export function MovementPanel({
   const phase = state.phase
   const inMovePhase = isMovePhase(phase)
   const movePhase = inMovePhase ? phase : null
-  const draftMoves = draft?.moves ?? []
+  const assaultCount = draft?.moves.length ?? 0
+  const sbrCount =
+    draft?.kind === 'CombatMove' ? draft.strategic_bombing_moves.length : 0
+  const queuedCount = assaultCount + sbrCount
   const [cargoCounts, setCargoCounts] = useState<Record<string, number>>({})
 
   const selectedTerritory =
@@ -145,6 +158,14 @@ export function MovementPanel({
       ? carrierUnloadLands(state, tip, carrierForActions, movePhase)
       : []
 
+  const selectedIsBomber =
+    phase === 'CombatMove' &&
+    selectedStack !== null &&
+    (() => {
+      const stack = stackAtSelectionSafe(state, selectedStack)
+      return stack !== undefined && unitIsStrategicBomber(stack.unit) && !isCarrierStack(stack)
+    })()
+
   async function onSubmit() {
     if (!canAct || !inMovePhase || !draft) return
     await onMove(draft)
@@ -175,10 +196,13 @@ export function MovementPanel({
                 <p className="muted">No moves queued yet.</p>
               ) : (
                 <ul className="movement-queue-list">
-                  {draftEntries.map(({ key, move }) => (
+                  {draftEntries.map(({ key, move, channel }) => (
                     <li key={key} className="movement-queue-item">
                       <div className="movement-queue-body">
-                        <span>{describeUnitMove(move)}</span>
+                        <span>
+                          {channel === 'sbr' ? 'SBR: ' : ''}
+                          {describeUnitMove(move)}
+                        </span>
                         {move.path.length > 0 ? (
                           <ol className="movement-step-list">
                             {move.path.map((step, stepIndex) => (
@@ -206,7 +230,41 @@ export function MovementPanel({
             units stay selectable for another destination. For transports,
             right-click adjacent land to load or unload. The transport stays
             selected so you can load more, move, and unload in any order.
+            {phase === 'CombatMove'
+              ? ' Bombers can assault enemy units or strategically bomb a hostile factory — switch order type below, peel count, and queue each channel separately.'
+              : ''}
           </p>
+
+          {selectedIsBomber ? (
+            <div className="movement-order-kind" role="group" aria-label="Combat move order type">
+              <button
+                type="button"
+                className={
+                  combatOrderKind === 'assault'
+                    ? 'movement-order-kind-btn is-active'
+                    : 'movement-order-kind-btn'
+                }
+                disabled={busy}
+                aria-pressed={combatOrderKind === 'assault'}
+                onClick={() => onSetCombatOrderKind('assault')}
+              >
+                Assault
+              </button>
+              <button
+                type="button"
+                className={
+                  combatOrderKind === 'sbr'
+                    ? 'movement-order-kind-btn is-active'
+                    : 'movement-order-kind-btn'
+                }
+                disabled={busy}
+                aria-pressed={combatOrderKind === 'sbr'}
+                onClick={() => onSetCombatOrderKind('sbr')}
+              >
+                Strategic bombing
+              </button>
+            </div>
+          ) : null}
 
           {cargoPick ? (
             <div className="movement-cargo-pick" key={cargoItemsKey}>
@@ -306,15 +364,25 @@ export function MovementPanel({
                 const remaining = remainingCount(selectedTerritoryId, stackIndex)
                 const drafted = stackCount(stack) - remaining
                 const canSelect = canSelectStackAfterDraft(stack, remaining, drafted)
+                const rowChannel: CombatOrderKind =
+                  phase === 'CombatMove' &&
+                  combatOrderKind === 'sbr' &&
+                  unitIsStrategicBomber(stack.unit) &&
+                  !isCarrierStack(stack)
+                    ? 'sbr'
+                    : 'assault'
                 const stackDests = destinationsForStack(
                   selectedTerritoryId,
                   stackIndex,
+                  rowChannel,
                 )
                 const soleDraft =
                   stackDests.length === 1
                     ? draftEntries.find((entry) => {
                         const prefix = `${selectedTerritoryId}:${stackIndex}:`
-                        return entry.key.startsWith(prefix)
+                        return (
+                          entry.key.startsWith(prefix) && entry.channel === rowChannel
+                        )
                       })?.move
                     : undefined
                 const destinations = legalMoveDestinations(
@@ -322,6 +390,7 @@ export function MovementPanel({
                   selectedTerritoryId,
                   stack,
                   soleDraft,
+                  rowChannel,
                 )
                 const isSelected =
                   selectedStack?.territoryId === selectedTerritoryId &&
@@ -407,9 +476,13 @@ export function MovementPanel({
                       </option>
                       {destinations.map((destId) => {
                         const dest = describeTerritory(destId)
+                        const label =
+                          rowChannel === 'sbr'
+                            ? `${dest.name} (factory)`
+                            : dest.name
                         return (
                           <option key={destId} value={destId}>
-                            {dest.name}
+                            {label}
                           </option>
                         )
                       })}
@@ -435,14 +508,17 @@ export function MovementPanel({
               <p className="muted">No moves queued yet.</p>
             ) : (
               <ul className="movement-queue-list">
-                {draftEntries.map(({ key, move }) => (
+                {draftEntries.map(({ key, move, channel }) => (
                   <li key={key} className="movement-queue-item">
                     <div className="movement-queue-body">
-                      <span>{describeUnitMove(move)}</span>
+                      <span>
+                        {channel === 'sbr' ? 'SBR: ' : ''}
+                        {describeUnitMove(move)}
+                      </span>
                       {move.path.length > 0 ? (
                         <ol className="movement-step-list">
                           {move.path.map((step, stepIndex) => (
-                            <li key={`${key}-${stepIndex}`}>{describeMoveStep(step)}</li>
+                            <li key={`${step.kind}-${stepIndex}`}>{describeMoveStep(step)}</li>
                           ))}
                         </ol>
                       ) : null}
@@ -480,10 +556,10 @@ export function MovementPanel({
             disabled={busy}
             onClick={() => void onSubmit()}
           >
-            {draftMoves.length === 0
+            {queuedCount === 0
               ? 'Done — no moves'
-              : `Submit ${draftMoves.length} queued ${
-                  draftMoves.length === 1 ? 'move' : 'moves'
+              : `Submit ${queuedCount} queued ${
+                  queuedCount === 1 ? 'move' : 'moves'
                 }`}
           </button>
         </>

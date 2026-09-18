@@ -8,6 +8,7 @@ import {
   draftedByStackFromMoves,
   isMoveDraftAction,
   movesFromPhaseAction,
+  trailMovesFromPhaseAction,
 } from './draftOverlay'
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -66,9 +67,10 @@ const unmatched = draftedByStackFromMoves(state, [
 ])
 assert(unmatched.size === 0, 'foreign stack does not match origin chips')
 
-const entries = draftEntriesFromMoves([twoInfantry])
+const entries = draftEntriesFromMoves([{ move: twoInfantry, channel: 'assault' }])
 assert(entries.length === 1, 'one draft entry')
 assert(entries[0]?.move.origin === 10, 'entry keeps origin')
+assert(entries[0]?.channel === 'assault', 'assault channel')
 
 assert(
   isMoveDraftAction({
@@ -90,5 +92,24 @@ assert(
   movesFromPhaseAction({ kind: 'Purchase', orders: { units: [], structures: [], repairs: {} } }).length === 0,
   'non-move has no moves',
 )
+
+const combatWithSbr = {
+  kind: 'CombatMove' as const,
+  moves: [twoInfantry],
+  strategic_bombing_moves: [tankMove],
+}
+assert(movesFromPhaseAction(combatWithSbr).length === 2, 'includes SBR moves')
+const trails = trailMovesFromPhaseAction(combatWithSbr)
+assert(trails.length === 2, 'two trail moves')
+assert(trails[0]?.channel === 'assault', 'first assault')
+assert(trails[1]?.channel === 'sbr', 'second sbr')
+assert(
+  draftedByStackFromMoves(state, movesFromPhaseAction(combatWithSbr)).get('10:0') === 2,
+  'SBR+assault count both channels',
+)
+
+const sbrEntries = draftEntriesFromMoves(trails)
+assert(sbrEntries[1]?.key.endsWith(':sbr'), 'SBR entry key suffix')
+assert(sbrEntries[0]?.key.endsWith(':assault'), 'assault entry key suffix')
 
 console.log('draftOverlay.test.ts: ok')

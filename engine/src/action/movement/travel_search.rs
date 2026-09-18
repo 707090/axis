@@ -5,12 +5,13 @@
 //! Load/unload and air combat landing across a move batch are out of scope.
 
 use super::path::{check_canal_edge, check_domain_on_territory, check_territory_passable, is_valid_travel_destination, travel_budget};
-use crate::domain::api::openapi_gen::UnitAbilityTag;
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::TerritoryId;
+use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::UnitStack;
 use crate::domain::state::GameState;
+use crate::domain::structure::has_bombing_target;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -27,16 +28,35 @@ fn search_supported(phase: TurnPhase, stack: &UnitStack<'_>) -> bool {
     }
 }
 
+/// Destination filter matching [`super::combat::plan_strategic_bombing_moves`].
+fn is_valid_strategic_bombing_destination(state: &GameState<'_>, dest: TerritoryDef<'_>, stack: &UnitStack<'_>) -> bool {
+    if !stack.unit.has_ability(UnitAbilityTag::StrategicBomber) {
+        return false;
+    }
+    if dest.kind != TerritoryKind::Land {
+        return false;
+    }
+    if !state.is_territory_hostile(dest, stack.power) {
+        return false;
+    }
+    let Some(placement) = state.structure_at(dest.id) else {
+        return false;
+    };
+    has_bombing_target(placement)
+}
+
 /// BFS over legal Travel edges within the stack's hop budget.
 ///
 /// Returns `(legal_destinations, parent)` where `parent[id]` is the previous
 /// territory on a shortest path from `origin` (origin itself is absent).
+/// `is_destination` decides which reachable territories count as destinations.
 fn bfs_travel<'a>(
     state: &GameState<'a>,
     board: &BoardTopology<'_>,
     origin: TerritoryId,
     stack: &UnitStack<'a>,
     phase: TurnPhase,
+    is_destination: impl Fn(TerritoryDef<'_>) -> bool,
 ) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
     let mut destinations = Vec::new();
     let mut parent: HashMap<TerritoryId, TerritoryId> = HashMap::new();
@@ -78,7 +98,7 @@ fn bfs_travel<'a>(
             visited.insert(next);
             parent.insert(next, current);
 
-            if is_valid_travel_destination(state, origin_def, next_def, stack, phase) {
+            if is_destination(next_def) {
                 destinations.push(next);
             }
 
@@ -106,6 +126,37 @@ fn reconstruct_path(origin: TerritoryId, destination: TerritoryId, parent: &Hash
     Some(path)
 }
 
+fn bfs_assault_travel<'a>(
+    state: &GameState<'a>,
+    board: &BoardTopology<'_>,
+    origin: TerritoryId,
+    stack: &UnitStack<'a>,
+    phase: TurnPhase,
+) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
+    let origin_def = if board.has_territory(origin) {
+        board.territory(origin)
+    } else {
+        return (Vec::new(), HashMap::new());
+    };
+    bfs_travel(state, board, origin, stack, phase, |dest| {
+        is_valid_travel_destination(state, origin_def, dest, stack, phase)
+    })
+}
+
+fn bfs_strategic_bombing_travel<'a>(
+    state: &GameState<'a>,
+    board: &BoardTopology<'_>,
+    origin: TerritoryId,
+    stack: &UnitStack<'a>,
+) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
+    if !stack.unit.has_ability(UnitAbilityTag::StrategicBomber) {
+        return (Vec::new(), HashMap::new());
+    }
+    bfs_travel(state, board, origin, stack, TurnPhase::CombatMove, |dest| {
+        is_valid_strategic_bombing_destination(state, dest, stack)
+    })
+}
+
 /// Territories reachable by Travel-only paths that are valid destinations for `phase`.
 ///
 /// Does not include `origin`. Order is BFS discovery order (shortest distance first).
@@ -117,7 +168,7 @@ pub fn legal_travel_destinations<'a>(
     stack: &UnitStack<'a>,
     phase: TurnPhase,
 ) -> Vec<TerritoryId> {
-    bfs_travel(state, board, origin, stack, phase).0
+    bfs_assault_travel(state, board, origin, stack, phase).0
 }
 
 /// Shortest Travel-only path from `origin` to `destination`, including `origin`.
@@ -140,7 +191,41 @@ pub fn shortest_travel_path<'a>(
     if !is_valid_travel_destination(state, origin_def, dest_def, stack, phase) {
         return None;
     }
-    let (_, parent) = bfs_travel(state, board, origin, stack, phase);
+    let (_, parent) = bfs_assault_travel(state, board, origin, stack, phase);
+    reconstruct_path(origin, destination, &parent)
+}
+
+/// Hostile bombing-target lands reachable as Combat Move strategic bombing destinations.
+///
+/// Empty for non-bombers. Does not include `origin`. Air landing across a batch is not checked.
+pub fn legal_strategic_bombing_destinations<'a>(
+    state: &GameState<'a>,
+    board: &BoardTopology<'_>,
+    origin: TerritoryId,
+    stack: &UnitStack<'a>,
+) -> Vec<TerritoryId> {
+    bfs_strategic_bombing_travel(state, board, origin, stack).0
+}
+
+/// Shortest Travel path from `origin` to an SBR destination, including `origin`.
+///
+/// Returns `None` when unreachable, when `destination == origin`, or when the
+/// destination is not a valid strategic bombing target. Client Travel hops are `path[1..]`.
+pub fn shortest_strategic_bombing_path<'a>(
+    state: &GameState<'a>,
+    board: &BoardTopology<'_>,
+    origin: TerritoryId,
+    destination: TerritoryId,
+    stack: &UnitStack<'a>,
+) -> Option<Vec<TerritoryId>> {
+    if destination == origin || !board.has_territory(destination) {
+        return None;
+    }
+    let dest_def = board.territory(destination);
+    if !is_valid_strategic_bombing_destination(state, dest_def, stack) {
+        return None;
+    }
+    let (_, parent) = bfs_strategic_bombing_travel(state, board, origin, stack);
     reconstruct_path(origin, destination, &parent)
 }
 
@@ -486,5 +571,104 @@ mod tests {
 
         assert!(legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::Purchase).is_empty());
         assert!(shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(1), &stack, TurnPhase::Purchase,).is_none());
+    }
+
+    #[test]
+    fn empty_hostile_ic_is_sbr_dest_not_assault() {
+        use crate::test_support::ids::{BOMBER, HOME_A, HOME_B};
+        use crate::test_support::sbr_ruleset;
+
+        let loaded = sbr_ruleset();
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
+        let stack = stack_from_wire(catalogs, RED, BOMBER, 1);
+
+        assert!(legal_travel_destinations(&state, board, TerritoryId::new(HOME_A), &stack, TurnPhase::CombatMove).is_empty());
+        assert_eq!(
+            legal_strategic_bombing_destinations(&state, board, TerritoryId::new(HOME_A), &stack),
+            vec![TerritoryId::new(HOME_B)]
+        );
+        assert_eq!(
+            shortest_strategic_bombing_path(&state, board, TerritoryId::new(HOME_A), TerritoryId::new(HOME_B), &stack),
+            Some(vec![TerritoryId::new(HOME_A), TerritoryId::new(HOME_B)])
+        );
+        assert!(shortest_travel_path(&state, board, TerritoryId::new(HOME_A), TerritoryId::new(HOME_B), &stack, TurnPhase::CombatMove).is_none());
+    }
+
+    #[test]
+    fn occupied_hostile_ic_is_both_assault_and_sbr() {
+        use crate::test_support::ids::{BOMBER, HOME_A, HOME_B};
+        use crate::test_support::split_bomber_ruleset;
+
+        let loaded = split_bomber_ruleset();
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
+        let stack = stack_from_wire(catalogs, RED, BOMBER, 1);
+
+        assert_eq!(
+            legal_travel_destinations(&state, board, TerritoryId::new(HOME_A), &stack, TurnPhase::CombatMove),
+            vec![TerritoryId::new(HOME_B)]
+        );
+        assert_eq!(
+            legal_strategic_bombing_destinations(&state, board, TerritoryId::new(HOME_A), &stack),
+            vec![TerritoryId::new(HOME_B)]
+        );
+    }
+
+    #[test]
+    fn fighter_has_no_sbr_destinations() {
+        use crate::test_support::air_fuel_empty_enemy_b_loaded;
+
+        let loaded = air_fuel_empty_enemy_b_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
+        let stack = aircraft_from_wire(catalogs, RED, 0, 1, 4);
+
+        assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &stack).is_empty());
+        assert!(shortest_strategic_bombing_path(&state, board, TerritoryId::new(0), TerritoryId::new(1), &stack).is_none());
+    }
+
+    #[test]
+    fn sbr_path_respects_fuel_budget() {
+        use crate::test_support::{UNIT_BOMBER, industrial_complex};
+
+        const BOMBER_UNIT: u16 = 0;
+        let loaded = LoadedRuleset::from_parts(
+            "sbr-fuel",
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_BOMBER.clone()],
+            vec![Territory::land("A", 2, RED), Territory::land("B", 2, BLUE), Territory::land("C", 2, BLUE)],
+            vec![industrial_complex()],
+            vec![(0u16, 1u16), (1u16, 2u16)],
+            vec![(0u16, wire_stack_aircraft(RED, BOMBER_UNIT, 1, 1))],
+            vec![(2u16, 0u16)],
+        )
+        .expect("sbr-fuel");
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
+        let stack = aircraft_from_wire(catalogs, RED, BOMBER_UNIT, 1, 1);
+
+        // Adjacent empty hostile has no IC; two-hop IC needs 2 fuel.
+        assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &stack).is_empty());
+        assert!(shortest_strategic_bombing_path(&state, board, TerritoryId::new(0), TerritoryId::new(2), &stack).is_none());
+
+        let fueled = aircraft_from_wire(catalogs, RED, BOMBER_UNIT, 1, 2);
+        assert_eq!(
+            legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &fueled),
+            vec![TerritoryId::new(2)]
+        );
+        assert_eq!(
+            shortest_strategic_bombing_path(&state, board, TerritoryId::new(0), TerritoryId::new(2), &fueled),
+            Some(vec![TerritoryId::new(0), TerritoryId::new(1), TerritoryId::new(2)])
+        );
     }
 }

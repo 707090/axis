@@ -10,8 +10,10 @@ import {
   carrierCanAcceptCargoes,
   legalLoadCargo,
   legalLoadDestinations,
+  legalStrategicBombingDestinations,
   legalTravelDestinations,
   legalUnloadDestinations,
+  shortestStrategicBombingPath,
   shortestTravelPath,
   type MovePhase,
 } from '../engine'
@@ -196,6 +198,31 @@ export function replaceTravelMove(
     path: path.slice(1).map((territory) => ({ kind: 'Travel' as const, territory })),
     stack,
   }
+}
+
+/** Replace with a Travel path that is a legal strategic bombing destination. */
+export function replaceStrategicBombingMove(
+  state: GameState,
+  origin: TerritoryId,
+  stack: UnitStack,
+  destination: TerritoryId,
+): UnitMove | null {
+  if (destination === origin) return null
+  const path = shortestStrategicBombingPath(state, origin, destination, stack)
+  if (!path || path.length < 2 || path[0] !== origin) return null
+  return {
+    origin,
+    path: path.slice(1).map((territory) => ({ kind: 'Travel' as const, territory })),
+    stack,
+  }
+}
+
+export function legalStrategicBombingLands(
+  state: GameState,
+  origin: TerritoryId,
+  stack: UnitStack,
+): TerritoryId[] {
+  return legalStrategicBombingDestinations(state, origin, stack)
 }
 
 export function appendUnloadToMove(move: UnitMove, land: TerritoryId): UnitMove {
