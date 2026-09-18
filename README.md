@@ -46,7 +46,7 @@ npm run dev
 
 `npm run build:wasm` (also hooked as part of `predev` / `prebuild`) builds `axis-engine` with the `wasm` feature into `client/src/game/engine/pkg/` (gitignored). `npm run generate:api` bundles `../openapi/openapi.yaml` and `../openapi/lobby.yaml` then regenerates `src/game/api/generated/` and `src/lobby/api/generated/` (gitignored). `npm run bake:territory-paths` stitches authored `public/geometry/unbaked_aa_1942.json` into baked playtime geometry at `public/geometry/aa_1942.json` (gitignored; served via ruleset `geometry_url`).
 
-Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games`, `/lobby`, and `/debug` are proxied to `http://127.0.0.1:3000`. `/` is the lobby (name, rooms, seats). Play via `/game` seat links. The board editor is a typed-URL-only route at `/editor`.
+Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games`, `/lobby`, and `/debug` are proxied to `http://127.0.0.1:3000`. `/` is the lobby (name, rooms, seats). Play via `/game` seat links. The board editor is a typed-URL-only route at `/editor`. Admin (list/delete all games) is typed-URL-only at `/admin`.
 
 `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. Seat clients subscribe on `GET /games/{id}/ws` to `GameWsMessage` JSON: `Snapshot` (full `GameResponse` on hello and after commits) and `Draft` (ephemeral in-progress `PhaseAction`; clients send drafts inbound, the server stores the latest in memory and fans it out). Drafts are not persisted.
 

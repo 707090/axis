@@ -11,7 +11,7 @@ Workspace layout (Cargo workspace at repo root, members `engine` and `server`):
 - `openapi/` — OpenAPI 3.1 source of truth: Game API (`openapi.yaml`) and Lobby API (`lobby.yaml`); the game schema drives Rust and game-client TypeScript codegen.
 - `engine/` (`axis-engine`) — the rules engine library. OpenAPI Rust types and (with the `http` feature) Axum router scaffolding are generated into `OUT_DIR` by `engine/build.rs` on every `cargo build` — nothing under `openapi_gen` is hand-written or committed.
 - `server/` (`axis-server`) — Axum HTTP binary; thin adapter over `axis-engine` (in-memory hot cache + durable event-log store via Tigris/S3 or filesystem, Ed25519 action signing/verification, lobby HTTP, static file serving for the SPA at `/`).
-- `client/` — React + Vite + TypeScript SPA (`src/lobby`, `src/game`, `src/editor`). Compiles `axis-engine` to WASM (`wasm` feature) for client-side query/preview logic, and generates TS API types from `openapi.yaml` (game) and `lobby.yaml` (lobby).
+- `client/` — React + Vite + TypeScript SPA (`src/lobby`, `src/game`, `src/editor`, `src/admin`). Compiles `axis-engine` to WASM (`wasm` feature) for client-side query/preview logic, and generates TS API types from `openapi.yaml` (game) and `lobby.yaml` (lobby).
 - `postman/` — API collection for manual testing of `axis-server`.
 - Backlog lives on the **Axis** Trello board (https://trello.com/b/sUbHXXbv/axis), not in-repo markdown. See `.cursor/rules/backlog-maintenance.mdc`.
 
@@ -49,7 +49,7 @@ npm run generate:api      # bundles openapi.yaml + lobby.yaml, regenerates src/g
 npm run bake:territory-paths  # unbaked_*.json → public/geometry/*.json (paths + labels; gitignored)
 ```
 
-Dev server (`http://localhost:5173`) proxies `/games`, `/lobby`, and `/debug` to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy. `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. `/` is the lobby; play via `/game` seat links. The board editor is typed-URL-only at `/editor`.
+Dev server (`http://localhost:5173`) proxies `/games`, `/lobby`, and `/debug` to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy. `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. `/` is the lobby; play via `/game` seat links. The board editor is typed-URL-only at `/editor`. Admin (list/delete all games) is typed-URL-only at `/admin`.
 
 ### Deploy
 
