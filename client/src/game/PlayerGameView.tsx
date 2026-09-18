@@ -11,7 +11,7 @@ import {
   isMoveDraftAction,
   movesFromPhaseAction,
 } from './movement/draftOverlay'
-import { useMoveDraft } from './movement/moveQueue'
+import { combatMoveTargetIds, useMoveDraft } from './movement/moveQueue'
 import { MobilizationPanel } from './mobilization/MobilizationPanel'
 import { fetchMobilizationData } from './mobilization/mobilization'
 import { CombatPanel } from './combat/CombatPanel'
@@ -84,6 +84,15 @@ export function PlayerGameView({
     [canAct, remoteMoves],
   )
   const observerMoveDraft = !canAct && isMoveDraftAction(remoteDraft) ? remoteDraft : null
+  const highlightedTerritoryIds = useMemo(
+    () =>
+      combatMoveTargetIds(
+        game.state,
+        canAct ? moveDraft.selectedStack : null,
+        canAct ? moveDraft.selectedDraftMove : undefined,
+      ),
+    [canAct, game.state, moveDraft.selectedDraftMove, moveDraft.selectedStack],
+  )
 
   const mobilizationData =
     game.state.phase === 'Mobilization' ? fetchMobilizationData(game.state) : null
@@ -137,6 +146,7 @@ export function PlayerGameView({
             selectedStack={canAct ? moveDraft.selectedStack : null}
             draftedByStack={canAct ? moveDraft.draftedByStack : remoteDraftedByStack}
             draftMoves={canAct ? moveDraft.draftMoves : remoteMoves}
+            highlightedTerritoryIds={highlightedTerritoryIds}
             onSelectTerritory={setSelectedTerritoryId}
             onSelectStack={(stack) => {
               if (!canAct) return

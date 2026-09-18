@@ -133,6 +133,25 @@ export function describeUnitMove(move: UnitMove): string {
   return describeUnitMovePath(move)
 }
 
+const NO_COMBAT_MOVE_TARGETS: TerritoryId[] = []
+
+/**
+ * Territories a selected stack may still move into during Combat Move.
+ * Empty outside that phase, or when no default-layer stack is selected.
+ */
+export function combatMoveTargetIds(
+  state: GameState,
+  selected: SelectedStack | null,
+  existing?: UnitMove | null,
+): TerritoryId[] {
+  if (state.phase !== 'CombatMove' || selected === null || selected.layer !== 'default') {
+    return NO_COMBAT_MOVE_TARGETS
+  }
+  const stack = stackAtSelection(state, selected)
+  if (stack === undefined) return NO_COMBAT_MOVE_TARGETS
+  return legalMoveDestinations(state, selected.territoryId, stack, existing)
+}
+
 /** Combined travel / load / unload destinations from the draft tip (or origin). */
 export function legalMoveDestinations(
   state: GameState,
