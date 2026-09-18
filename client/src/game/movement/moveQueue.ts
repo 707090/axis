@@ -166,6 +166,27 @@ export function describeUnitMove(move: UnitMove): string {
   return describeUnitMovePath(move)
 }
 
+const NO_COMBAT_MOVE_TARGETS: TerritoryId[] = []
+
+/**
+ * Territories a selected stack may still move into during Combat Move.
+ * Empty outside that phase, or when no default-layer stack is selected.
+ * Pass `channel` so map highlights match Assault vs Strategic bombing.
+ */
+export function combatMoveTargetIds(
+  state: GameState,
+  selected: SelectedStack | null,
+  existing?: UnitMove | null,
+  channel?: CombatOrderKind,
+): TerritoryId[] {
+  if (state.phase !== 'CombatMove' || selected === null || selected.layer !== 'default') {
+    return NO_COMBAT_MOVE_TARGETS
+  }
+  const stack = stackAtSelection(state, selected)
+  if (stack === undefined) return NO_COMBAT_MOVE_TARGETS
+  return legalMoveDestinations(state, selected.territoryId, stack, existing, channel)
+}
+
 /**
  * Destinations for the panel/map queue.
  * When `channel` is omitted, returns the union of assault travel dests and (for bombers

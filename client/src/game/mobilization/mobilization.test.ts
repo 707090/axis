@@ -5,9 +5,11 @@
 import { describeTerritory, ruleset } from '../board/catalog'
 import {
   applyPlacementSelection,
+  buildMobilizationPlacements,
   buildStructurePlacements,
   displayedPlacementRows,
   isEligibleStructureTerritory,
+  mobilizationIsComplete,
   optionsForPlacementRow,
   pendingStructureCount,
   pendingStructureSlots,
@@ -30,6 +32,10 @@ function territoryId(kind: 'Land' | 'Sea', minIpc: number, maxIpc = Number.POSIT
 assert(pendingStructureCount([{ count: 2 }, { count: 1 }]) === 3, 'sum structure order counts')
 assert(pendingStructureCount([]) === 0, 'empty structure orders')
 assert(pendingStructureSlots([{ structure: 0, count: 2 }]).join(',') === '0,0', 'expand slots by count')
+assert(mobilizationIsComplete([], {}), 'empty pending units are complete')
+assert(structurePlacementsComplete([], 0), 'empty pending structures are complete')
+assert(Object.keys(buildMobilizationPlacements([], [], {})).length === 0, 'empty unit placements payload')
+assert(Object.keys(buildStructurePlacements([], [])).length === 0, 'empty structure placements payload')
 
 const land = territoryId('Land', 1)
 const sea = territoryId('Sea', 0)

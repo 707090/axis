@@ -166,6 +166,8 @@ type BoardProps = {
   selectedStack: SelectedStack | null
   draftedByStack: ReadonlyMap<StackDraftKey, number>
   draftMoves: readonly DraftTrailMove[]
+  /** Combat-move legal destinations for the selected stack; empty otherwise. */
+  highlightedTerritoryIds: readonly TerritoryId[]
   onSelectTerritory: (id: TerritoryId | null) => void
   onSelectStack: (stack: SelectedStack | null) => void
   onAdjustSelectedCount: (
@@ -354,6 +356,7 @@ type BoardRuntime = {
   selectedStack: SelectedStack | null
   draftedByStack: ReadonlyMap<StackDraftKey, number>
   draftMoves: readonly DraftTrailMove[]
+  highlightedTerritoryIds: readonly TerritoryId[]
   state: GameState | null
   ready: boolean
   /** Territory fill/hover only (safe during token pointer events). */
@@ -369,6 +372,7 @@ export function Board({
   selectedStack,
   draftedByStack,
   draftMoves,
+  highlightedTerritoryIds,
   onSelectTerritory,
   onSelectStack,
   onAdjustSelectedCount,
@@ -386,6 +390,7 @@ export function Board({
   const selectedStackRef = useRef(selectedStack)
   const draftedByStackRef = useRef(draftedByStack)
   const draftMovesRef = useRef(draftMoves)
+  const highlightedTerritoryIdsRef = useRef(highlightedTerritoryIds)
   const hoveredStackRef = useRef<HoveredStack | null>(null)
   const suppressHoverStackClearRef = useRef(false)
   onSelectTerritoryRef.current = onSelectTerritory
@@ -397,6 +402,7 @@ export function Board({
   selectedStackRef.current = selectedStack
   draftedByStackRef.current = draftedByStack
   draftMovesRef.current = draftMoves
+  highlightedTerritoryIdsRef.current = highlightedTerritoryIds
 
   const [, setTransform] = useState<ViewTransform>({
     zoom: 1,
@@ -790,6 +796,7 @@ export function Board({
       selectedStack: selectedStackRef.current,
       draftedByStack: draftedByStackRef.current,
       draftMoves: draftMovesRef.current,
+      highlightedTerritoryIds: highlightedTerritoryIdsRef.current,
       state: stateRef.current,
       ready: false,
       applyView(view) {
@@ -824,6 +831,7 @@ export function Board({
           this.state,
           this.selectedId,
           this.hoveredId,
+          this.highlightedTerritoryIds,
         )
         this.app.render()
       },
@@ -841,6 +849,7 @@ export function Board({
           this.state,
           this.selectedId,
           this.hoveredId,
+          this.highlightedTerritoryIds,
         )
         // Chip destroy fires pointerout; keep hover across rebuild so wheel peel stays active.
         syncStructureLayer(this.structureLayer, this.state)
@@ -1059,6 +1068,7 @@ export function Board({
       runtime.selectedStack = selectedStackRef.current
       runtime.draftedByStack = draftedByStackRef.current
       runtime.draftMoves = draftMovesRef.current
+      runtime.highlightedTerritoryIds = highlightedTerritoryIdsRef.current
       runtime.ready = true
       layout()
       runtime.paint()
@@ -1093,8 +1103,9 @@ export function Board({
     runtime.selectedStack = selectedStack
     runtime.draftedByStack = draftedByStack
     runtime.draftMoves = draftMoves
+    runtime.highlightedTerritoryIds = highlightedTerritoryIds
     runtime.paint()
-  }, [state, selectedId, selectedStack, draftedByStack, draftMoves])
+  }, [state, selectedId, selectedStack, draftedByStack, draftMoves, highlightedTerritoryIds])
 
   return (
     <div className="board">
