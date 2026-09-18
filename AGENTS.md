@@ -4,9 +4,10 @@ Project architecture, commands, and conventions: [CLAUDE.md](CLAUDE.md).
 
 ## Cursor Cloud specific instructions
 
-Cloud Agents use `.cursor/environment.json` + `.cursor/Dockerfile` (not the root deploy `Dockerfile`).
+Cloud Agents use `.cursor/environment.json` + `.cursor/Dockerfile` (not the root deploy `Dockerfile`). Builds run `.cursor/install.sh`.
 
 - **Rust 1.90** (edition 2024), `rustfmt`, `clippy`, `wasm32-unknown-unknown`, and **wasm-pack 0.13.1** are in the image. Do **not** install or upgrade a Rust toolchain unless the task explicitly requires a different version.
+- Cursor resets Dockerfile `ENV PATH`. `cargo` lives in `/usr/local/cargo/bin`; the image and `install.sh` also expose it via `/usr/local/bin` and `~/.bashrc`. If `cargo` is still missing, `/usr/local/cargo/bin` and `~/.cargo/bin` are the lookup paths — `install.sh` bootstraps 1.90 via rustup only when no toolchain is present.
 - Builds run `install`: `npm ci` in `openapi/` and `client/`, then warm `cargo` for `axis-engine` / `axis-server` (and compile engine tests with `--no-run`). Prefer those caches; use `npm ci` rather than fresh installs when refreshing deps.
 - `cargo build -p axis-engine` needs Redocly from `openapi/node_modules` (OpenAPI codegen in `build.rs`).
 - Server default port **3000**; Vite **5173**. Start them only when verifying HTTP or UI behavior.
