@@ -4,6 +4,7 @@ required:
   - board
   - unit_setup
   - structure_setup
+  - victory_cities_to_win
 properties:
   name:
     type: string
@@ -31,6 +32,14 @@ properties:
       the authored unbaked_* geometry file. No OpenAPI schema for that
       file; the client fetches and interprets it directly. Frontend-only;
       the engine ignores this field.
+  victory_cities_to_win:
+    type: integer
+    format: uint16
+    minimum: 1
+    description: >
+      After a complete round of play (when turn order wraps to the first catalog
+      power), if the maximum VictoryCity count among alliances is at least this
+      value, the first catalog alliance holding that maximum wins.
 description: >
   Scenario rules: display name, board topology, starting unit and structure
-  placements, and optional URL for frontend map geometry.
+  placements, victory-city threshold, and optional URL for frontend map geometry.

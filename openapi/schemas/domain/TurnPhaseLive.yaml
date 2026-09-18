@@ -1,0 +1,18 @@
+type: string
+enum:
+  - Purchase
+  - CombatMove
+  - CombatSelectBattle
+  - CombatSelectBombardment
+  - CombatBombardCasualties
+  - CombatAaaCasualties
+  - CombatAttackerSubmerge
+  - CombatDefenderSubmerge
+  - CombatDefenderFirstStrikeCasualties
+  - CombatAttackerFirstStrikeCasualties
+  - CombatDefenderCasualties
+  - CombatAttackerCasualties
+  - CombatAttackerDecision
+  - NoncombatMove
+  - Mobilization
+description: Live (non-terminal) turn phases. Encoded as JSON strings.

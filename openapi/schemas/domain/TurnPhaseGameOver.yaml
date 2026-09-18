@@ -1,0 +1,11 @@
+type: object
+required: [kind, victor]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [GameOver]
+  victor:
+    $ref: './AllianceId.yaml'
+description: >
+  Terminal turn phase. `victor` is the catalog alliance that won.

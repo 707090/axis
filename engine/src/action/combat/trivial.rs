@@ -14,6 +14,7 @@ use crate::domain::state::GameState;
 pub fn resolve_trivial_battle<'a>(state: &mut GameState<'a>, board: &BoardTopology<'a>, battle: PendingBattle) -> Result<(), CombatError> {
     debug_assert!(battle.trivial, "resolve_trivial_battle called for non-trivial pending battle");
     let territory = board.territory(battle.territory);
+    super::mark_participating_stacks_moved(state, territory.id);
 
     match battle.kind {
         BattleKind::StrategicBombing => Err(CombatError::NotContested(battle.territory)),

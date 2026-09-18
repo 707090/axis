@@ -1,3 +1,5 @@
+use crate::domain::catalog::AllianceId;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TurnPhase {
     Purchase,
@@ -22,4 +24,8 @@ pub enum TurnPhase {
     CombatAttackerDecision,
     NoncombatMove,
     Mobilization,
+    /// Terminal phase: an alliance has won. No further phase actions are legal.
+    GameOver {
+        victor: AllianceId,
+    },
 }

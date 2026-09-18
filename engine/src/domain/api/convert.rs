@@ -10,7 +10,7 @@ use crate::action::movement::{BombardSelection, CombatMoveOrders};
 use crate::action::{AttackOrder, MobilizationAction, PhaseAction, PurchaseAction};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::loaded::LoadedRuleset;
-use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
+use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatHits;
 use crate::domain::phase::TurnPhase;
@@ -31,41 +31,54 @@ pub use error::{ConvertError, TerritoryKeyContext};
 
 fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
     match phase {
-        TurnPhase::Purchase => openapi_gen::TurnPhase::Purchase,
-        TurnPhase::CombatMove => openapi_gen::TurnPhase::CombatMove,
-        TurnPhase::CombatSelectBattle => openapi_gen::TurnPhase::CombatSelectBattle,
-        TurnPhase::CombatSelectBombardment => openapi_gen::TurnPhase::CombatSelectBombardment,
-        TurnPhase::CombatBombardCasualties => openapi_gen::TurnPhase::CombatBombardCasualties,
-        TurnPhase::CombatAaaCasualties => openapi_gen::TurnPhase::CombatAaaCasualties,
-        TurnPhase::CombatAttackerSubmerge => openapi_gen::TurnPhase::CombatAttackerSubmerge,
-        TurnPhase::CombatDefenderSubmerge => openapi_gen::TurnPhase::CombatDefenderSubmerge,
-        TurnPhase::CombatDefenderFirstStrikeCasualties => openapi_gen::TurnPhase::CombatDefenderFirstStrikeCasualties,
-        TurnPhase::CombatAttackerFirstStrikeCasualties => openapi_gen::TurnPhase::CombatAttackerFirstStrikeCasualties,
-        TurnPhase::CombatDefenderCasualties => openapi_gen::TurnPhase::CombatDefenderCasualties,
-        TurnPhase::CombatAttackerCasualties => openapi_gen::TurnPhase::CombatAttackerCasualties,
-        TurnPhase::CombatAttackerDecision => openapi_gen::TurnPhase::CombatAttackerDecision,
-        TurnPhase::NoncombatMove => openapi_gen::TurnPhase::NoncombatMove,
-        TurnPhase::Mobilization => openapi_gen::TurnPhase::Mobilization,
+        TurnPhase::Purchase => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::Purchase),
+        TurnPhase::CombatMove => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatMove),
+        TurnPhase::CombatSelectBattle => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatSelectBattle),
+        TurnPhase::CombatSelectBombardment => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatSelectBombardment),
+        TurnPhase::CombatBombardCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatBombardCasualties),
+        TurnPhase::CombatAaaCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatAaaCasualties),
+        TurnPhase::CombatAttackerSubmerge => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatAttackerSubmerge),
+        TurnPhase::CombatDefenderSubmerge => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatDefenderSubmerge),
+        TurnPhase::CombatDefenderFirstStrikeCasualties => {
+            openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatDefenderFirstStrikeCasualties)
+        }
+        TurnPhase::CombatAttackerFirstStrikeCasualties => {
+            openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatAttackerFirstStrikeCasualties)
+        }
+        TurnPhase::CombatDefenderCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatDefenderCasualties),
+        TurnPhase::CombatAttackerCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatAttackerCasualties),
+        TurnPhase::CombatAttackerDecision => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatAttackerDecision),
+        TurnPhase::NoncombatMove => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::NoncombatMove),
+        TurnPhase::Mobilization => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::Mobilization),
+        TurnPhase::GameOver { victor } => openapi_gen::TurnPhase::TurnPhaseGameOver(openapi_gen::TurnPhaseGameOver {
+            kind: openapi_gen::TurnPhaseGameOverKind::GameOver,
+            victor: victor.get(),
+        }),
     }
 }
 
 pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhase {
     match phase {
-        openapi_gen::TurnPhase::Purchase => TurnPhase::Purchase,
-        openapi_gen::TurnPhase::CombatMove => TurnPhase::CombatMove,
-        openapi_gen::TurnPhase::CombatSelectBattle => TurnPhase::CombatSelectBattle,
-        openapi_gen::TurnPhase::CombatSelectBombardment => TurnPhase::CombatSelectBombardment,
-        openapi_gen::TurnPhase::CombatBombardCasualties => TurnPhase::CombatBombardCasualties,
-        openapi_gen::TurnPhase::CombatAaaCasualties => TurnPhase::CombatAaaCasualties,
-        openapi_gen::TurnPhase::CombatAttackerSubmerge => TurnPhase::CombatAttackerSubmerge,
-        openapi_gen::TurnPhase::CombatDefenderSubmerge => TurnPhase::CombatDefenderSubmerge,
-        openapi_gen::TurnPhase::CombatDefenderFirstStrikeCasualties => TurnPhase::CombatDefenderFirstStrikeCasualties,
-        openapi_gen::TurnPhase::CombatAttackerFirstStrikeCasualties => TurnPhase::CombatAttackerFirstStrikeCasualties,
-        openapi_gen::TurnPhase::CombatDefenderCasualties => TurnPhase::CombatDefenderCasualties,
-        openapi_gen::TurnPhase::CombatAttackerCasualties => TurnPhase::CombatAttackerCasualties,
-        openapi_gen::TurnPhase::CombatAttackerDecision => TurnPhase::CombatAttackerDecision,
-        openapi_gen::TurnPhase::NoncombatMove => TurnPhase::NoncombatMove,
-        openapi_gen::TurnPhase::Mobilization => TurnPhase::Mobilization,
+        openapi_gen::TurnPhase::TurnPhaseLive(live) => match live {
+            openapi_gen::TurnPhaseLive::Purchase => TurnPhase::Purchase,
+            openapi_gen::TurnPhaseLive::CombatMove => TurnPhase::CombatMove,
+            openapi_gen::TurnPhaseLive::CombatSelectBattle => TurnPhase::CombatSelectBattle,
+            openapi_gen::TurnPhaseLive::CombatSelectBombardment => TurnPhase::CombatSelectBombardment,
+            openapi_gen::TurnPhaseLive::CombatBombardCasualties => TurnPhase::CombatBombardCasualties,
+            openapi_gen::TurnPhaseLive::CombatAaaCasualties => TurnPhase::CombatAaaCasualties,
+            openapi_gen::TurnPhaseLive::CombatAttackerSubmerge => TurnPhase::CombatAttackerSubmerge,
+            openapi_gen::TurnPhaseLive::CombatDefenderSubmerge => TurnPhase::CombatDefenderSubmerge,
+            openapi_gen::TurnPhaseLive::CombatDefenderFirstStrikeCasualties => TurnPhase::CombatDefenderFirstStrikeCasualties,
+            openapi_gen::TurnPhaseLive::CombatAttackerFirstStrikeCasualties => TurnPhase::CombatAttackerFirstStrikeCasualties,
+            openapi_gen::TurnPhaseLive::CombatDefenderCasualties => TurnPhase::CombatDefenderCasualties,
+            openapi_gen::TurnPhaseLive::CombatAttackerCasualties => TurnPhase::CombatAttackerCasualties,
+            openapi_gen::TurnPhaseLive::CombatAttackerDecision => TurnPhase::CombatAttackerDecision,
+            openapi_gen::TurnPhaseLive::NoncombatMove => TurnPhase::NoncombatMove,
+            openapi_gen::TurnPhaseLive::Mobilization => TurnPhase::Mobilization,
+        },
+        openapi_gen::TurnPhase::TurnPhaseGameOver(over) => TurnPhase::GameOver {
+            victor: AllianceId::new(over.victor),
+        },
     }
 }
 
@@ -1018,7 +1031,10 @@ mod tests {
         assert!(!openapi.control.additional_properties.contains_key("1"));
         assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
         assert_eq!(openapi.current_power, 0);
-        assert_eq!(openapi.phase, openapi_gen::TurnPhase::CombatMove);
+        assert!(matches!(
+            openapi.phase,
+            openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatMove)
+        ));
         assert!(openapi.active_battle.is_none());
         assert!(!openapi.board.default.additional_properties.is_empty());
     }

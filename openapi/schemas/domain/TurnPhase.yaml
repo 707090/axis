@@ -1,17 +1,6 @@
-type: string
-enum:
-  - Purchase
-  - CombatMove
-  - CombatSelectBattle
-  - CombatSelectBombardment
-  - CombatBombardCasualties
-  - CombatAaaCasualties
-  - CombatAttackerSubmerge
-  - CombatDefenderSubmerge
-  - CombatDefenderFirstStrikeCasualties
-  - CombatAttackerFirstStrikeCasualties
-  - CombatDefenderCasualties
-  - CombatAttackerCasualties
-  - CombatAttackerDecision
-  - NoncombatMove
-  - Mobilization
+oneOf:
+  - $ref: './TurnPhaseLive.yaml'
+  - $ref: './TurnPhaseGameOver.yaml'
+description: >
+  Live phases are JSON strings (e.g. "Purchase"). Game over is internally tagged:
+  {"kind":"GameOver","victor":<AllianceId>}.

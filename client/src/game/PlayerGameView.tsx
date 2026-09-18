@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { GameResponse, PhaseAction, PowerId, TerritoryId } from './api/types'
 import { Board, BoardTerritoryDetail } from './board/Board'
-import { powerName, ruleset } from './board/catalog'
+import { allianceName, powerName, ruleset } from './board/catalog'
+import { isGameOverPhase } from './turnPhase'
 import { PurchasePanel } from './purchase/PurchasePanel'
 import { MovementPanel } from './movement/MovementPanel'
 import {
@@ -58,7 +59,10 @@ export function PlayerGameView({
   const moveDraft = useMoveDraft(game.state)
 
   const acting = actingSeatPower(game.state)
-  const canAct = ownedPowers.includes(acting)
+  const phase = game.state.phase
+  const concluded = isGameOverPhase(phase)
+  const canAct = !concluded && ownedPowers.includes(acting)
+  const winnerName = concluded ? allianceName(phase.victor) : null
   const perspectiveIpc = game.state.ipc[perspectivePower] ?? 0
   const ownedLabel = ownedPowers.map((power) => powerName(power)).join(', ')
 
@@ -116,7 +120,9 @@ export function PlayerGameView({
           </button>
           <span className="perspective-ipc">
             Bank: {perspectiveIpc} IPC
-            {!canAct ? (
+            {concluded ? (
+              <span className="perspective-waiting"> · Game over · {winnerName} won</span>
+            ) : !canAct ? (
               <span className="perspective-waiting">
                 {' '}
                 · waiting on {powerName(acting)}
@@ -157,87 +163,102 @@ export function PlayerGameView({
       <aside className="player-game-sidebar">
         <section className="panel">
           <div className="panel-header">
-            <h2>Your turn</h2>
+            <h2>{concluded ? 'Game over' : 'Your turn'}</h2>
           </div>
           <dl className="detail">
             <div>
               <dt>Phase</dt>
-              <dd>{game.state.phase}</dd>
+              <dd>{concluded ? 'Game over' : phase}</dd>
             </div>
-            <div>
-              <dt>Acting seat</dt>
-              <dd>{powerName(acting)}</dd>
-            </div>
+            {concluded ? (
+              <div>
+                <dt>Winner</dt>
+                <dd>{winnerName}</dd>
+              </div>
+            ) : (
+              <div>
+                <dt>Acting seat</dt>
+                <dd>{powerName(acting)}</dd>
+              </div>
+            )}
             <div>
               <dt>You are</dt>
               <dd>{ownedLabel}</dd>
             </div>
           </dl>
-          {!canAct ? <p className="muted">It&apos;s not your turn.</p> : null}
+          {concluded ? (
+            <p className="game-over-result">{winnerName} won</p>
+          ) : !canAct ? (
+            <p className="muted">It&apos;s not your turn.</p>
+          ) : null}
         </section>
 
-        <PurchasePanel
-          state={game.state}
-          busy={busy}
-          canAct={canAct}
-          onPurchase={(action) => void onAction(action)}
-        />
+        {!concluded ? (
+          <>
+            <PurchasePanel
+              state={game.state}
+              busy={busy}
+              canAct={canAct}
+              onPurchase={(action) => void onAction(action)}
+            />
 
-        <MovementPanel
-          state={game.state}
-          selectedTerritoryId={selectedTerritoryId}
-          selectedStack={canAct ? moveDraft.selectedStack : null}
-          selectedDraftMove={canAct ? moveDraft.selectedDraftMove : undefined}
-          cargoPick={canAct ? moveDraft.cargoPick : null}
-          draft={canAct ? moveDraft.draft : observerMoveDraft}
-          draftEntries={canAct ? moveDraft.draftEntries : remoteDraftEntries}
-          remainingCount={moveDraft.remainingCount}
-          destinationsForStack={moveDraft.destinationsForStack}
-          busy={busy}
-          canAct={canAct}
-          onSelectStack={(stack) => {
-            if (!canAct) return
-            moveDraft.setSelectedStack(stack)
-            if (stack) setSelectedTerritoryId(stack.territoryId)
-          }}
-          onSetDestination={moveDraft.setDestination}
-          onRemoveDraftMove={moveDraft.removeDraftMove}
-          onRemoveLastStep={moveDraft.removeLastStep}
-          onConfirmCargoLoad={moveDraft.confirmCargoLoad}
-          onCancelCargoPick={moveDraft.cancelCargoPick}
-          onBeginLoadAt={moveDraft.beginLoadAt}
-          onUnloadAt={moveDraft.unloadAt}
-          onClearDraft={moveDraft.clearDraft}
-          onMove={onAction}
-        />
+            <MovementPanel
+              state={game.state}
+              selectedTerritoryId={selectedTerritoryId}
+              selectedStack={canAct ? moveDraft.selectedStack : null}
+              selectedDraftMove={canAct ? moveDraft.selectedDraftMove : undefined}
+              cargoPick={canAct ? moveDraft.cargoPick : null}
+              draft={canAct ? moveDraft.draft : observerMoveDraft}
+              draftEntries={canAct ? moveDraft.draftEntries : remoteDraftEntries}
+              remainingCount={moveDraft.remainingCount}
+              destinationsForStack={moveDraft.destinationsForStack}
+              busy={busy}
+              canAct={canAct}
+              onSelectStack={(stack) => {
+                if (!canAct) return
+                moveDraft.setSelectedStack(stack)
+                if (stack) setSelectedTerritoryId(stack.territoryId)
+              }}
+              onSetDestination={moveDraft.setDestination}
+              onRemoveDraftMove={moveDraft.removeDraftMove}
+              onRemoveLastStep={moveDraft.removeLastStep}
+              onConfirmCargoLoad={moveDraft.confirmCargoLoad}
+              onCancelCargoPick={moveDraft.cancelCargoPick}
+              onBeginLoadAt={moveDraft.beginLoadAt}
+              onUnloadAt={moveDraft.unloadAt}
+              onClearDraft={moveDraft.clearDraft}
+              onMove={onAction}
+            />
 
-        <CombatPanel
-          state={game.state}
-          selectedTerritoryId={selectedTerritoryId}
-          busy={busy}
-          canAct={canAct}
-          onResolveCombat={onAction}
-        />
+            <CombatPanel
+              state={game.state}
+              selectedTerritoryId={selectedTerritoryId}
+              busy={busy}
+              canAct={canAct}
+              onResolveCombat={onAction}
+            />
 
-        <BattleViewer state={game.state} />
+            <BattleViewer state={game.state} />
 
-        <CasualtyPanel state={game.state} busy={busy} canAct={canAct} onSubmit={onAction} />
+            <CasualtyPanel state={game.state} busy={busy} canAct={canAct} onSubmit={onAction} />
 
-        <SubmergePanel state={game.state} busy={busy} canAct={canAct} onSubmit={onAction} />
+            <SubmergePanel state={game.state} busy={busy} canAct={canAct} onSubmit={onAction} />
 
-        {mobilizationData ? (
-          <MobilizationPanel
-            key={`${game.id}:${game.history.length}`}
-            currentPower={mobilizationData.currentPower}
-            territories={mobilizationData.territories}
-            pendingUnits={mobilizationData.pendingUnits}
-            pendingStructures={mobilizationData.pendingStructures}
-            pendingStructuresCount={mobilizationData.pendingStructuresCount}
-            eligibleStructureTerritories={mobilizationData.eligibleStructureTerritories}
-            busy={busy}
-            canAct={canAct}
-            onMobilize={onAction}
-          />
+            {mobilizationData ? (
+              <MobilizationPanel
+                key={`${game.id}:${game.history.length}`}
+                currentPower={mobilizationData.currentPower}
+                territories={mobilizationData.territories}
+                pendingUnits={mobilizationData.pendingUnits}
+                pendingStructures={mobilizationData.pendingStructures}
+                pendingStructuresCount={mobilizationData.pendingStructuresCount}
+                eligibleStructureTerritories={mobilizationData.eligibleStructureTerritories}
+                busy={busy}
+                canAct={canAct}
+                onMobilize={onAction}
+              />
+            ) : null}
+          </>
         ) : null}
 
         <BoardTerritoryDetail state={game.state} selectedId={selectedTerritoryId} />

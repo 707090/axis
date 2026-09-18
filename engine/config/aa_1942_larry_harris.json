@@ -4393,6 +4393,7 @@
         "damage": 0
       }
     },
-    "geometry_url": "/geometry/aa_1942.json"
+    "geometry_url": "/geometry/aa_1942.json",
+    "victory_cities_to_win": 8
   }
 }

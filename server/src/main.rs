@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use axis_engine::action::NextPhaseError;
 use axis_engine::domain::Session;
 use axis_engine::domain::api::action_signing::action_signing_message;
 use axis_engine::domain::api::convert::{self, ConvertError};
@@ -28,6 +29,7 @@ use axis_engine::domain::api::openapi_gen::{
     CreateGameRequest, ErrorBody, GameResponse, GameState, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction,
     SignedPhaseAction,
 };
+use axis_engine::domain::phase::TurnPhase;
 use axis_engine::random::RollSeed;
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -493,6 +495,12 @@ impl GamesApi for ApiState {
                 return PlayActionResponse::NotFound(not_found());
             };
 
+            if let TurnPhase::GameOver { victor } = entry.session.state.phase {
+                return PlayActionResponse::BadRequest(ErrorBody {
+                    error: NextPhaseError::GameOver { victor }.format_with_catalogs(entry.session.catalogs),
+                });
+            }
+
             if let Err(err) = verify_play_signature(id, entry, &body) {
                 return PlayActionResponse::Unauthorized(err);
             }
@@ -795,6 +803,37 @@ mod tests {
         let mut bad = body.clone();
         bad.history_len = 1;
         assert!(verify_play_signature(id, &entry, &bad).is_err());
+    }
+
+    #[tokio::test]
+    async fn play_action_rejects_game_over_before_signature() {
+        use axis_engine::domain::AllianceId;
+
+        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
+        let app_state = ApiState::new_for_tests(loaded, Arc::new(store::MemoryGameStore::new()));
+        let (_signing, request) = sample_keys(loaded.catalogs.powers.len());
+        let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
+            panic!("create_game failed");
+        };
+        let game_id = created.id.clone();
+        let uuid = parse_game_id(&game_id).unwrap();
+
+        {
+            let mut games = app_state.inner.games.write().await;
+            let entry = games.get_mut(&uuid).expect("created game");
+            entry.session.state.phase = TurnPhase::GameOver { victor: AllianceId::new(0) };
+        }
+
+        let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
+        let play = SignedPhaseAction {
+            action,
+            signature: "not-a-signature".into(),
+            history_len: 0,
+        };
+        let PlayActionResponse::BadRequest(body) = app_state.play_action(game_id, play).await else {
+            panic!("expected BadRequest game-over");
+        };
+        assert_eq!(body.error, "game is over: Axis won");
     }
 
     #[test]

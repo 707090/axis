@@ -430,6 +430,69 @@ mod tests {
         );
     }
 
+    #[test]
+    fn fighting_without_combat_move_blocks_noncombat() {
+        let mut rng = TestCombatRng::new();
+        rng.constant(HIT);
+        let loaded = LoadedRuleset::from_parts(
+            "fight-no-cm-blocks-ncm",
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_INFANTRY.clone()],
+            vec![
+                Territory::land("Home A", 2, RED),
+                Territory::land("Home B", 2, BLUE),
+                Territory::land("Home C", 2, RED),
+            ],
+            vec![],
+            vec![(HOME_A, HOME_B), (HOME_A, HOME_C)],
+            vec![
+                (HOME_A, wire_stack_new(RED, INFANTRY, 2)),
+                (HOME_A, wire_stack_new(BLUE, INFANTRY, 1)),
+                (HOME_C, wire_stack_new(RED, INFANTRY, 1)),
+            ],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("fight-no-cm-blocks-ncm ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        assert!(
+            state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power.id == PowerId::new(RED)).all(|s| !s.moved),
+            "staying to fight must not set moved until combat resolves"
+        );
+
+        resolve_regular_battle_to_noncombat(&mut state, catalogs, &ruleset, TerritoryId::new(HOME_A), INFANTRY, INFANTRY, &mut rng);
+
+        let err = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &noncombat_move(vec![wire_move_new([HOME_A, HOME_C], wire_stack_new(RED, INFANTRY, 1))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::AlreadyMoved {
+                territory: TerritoryId::new(HOME_A),
+                unit: UnitId::new(INFANTRY),
+            })
+        );
+
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &noncombat_move(vec![wire_move_new([HOME_C, HOME_A], wire_stack_new(RED, INFANTRY, 1))]),
+                &mut rng,
+            )
+            .unwrap();
+        assert_eq!(state.phase, TurnPhase::Mobilization);
+    }
+
     /// UI copies board stacks into move orders, including `moved: true` after combat move.
     #[test]
     fn noncombat_rejects_already_moved_when_order_echoes_moved_flag() {
