@@ -1,7 +1,9 @@
 import { client } from './generated/client.gen'
 import {
+  deleteGame as deleteGameSdk,
   dumpGameState as dumpGameStateSdk,
   getGame as getGameSdk,
+  listGames as listGamesSdk,
   playAction as playActionSdk,
 } from './generated/sdk.gen'
 import type {
@@ -9,6 +11,7 @@ import type {
   GameResponse,
   GameState,
   GameStateDumpResponse,
+  GameSummary,
   SignedPhaseAction,
 } from './types'
 import { normalizeGame } from './gameWs'
@@ -77,8 +80,19 @@ export function gameWebSocketUrl(id: string): string {
   return `${wsProtocol}//${host}${path}`
 }
 
+export async function listGames(): Promise<GameSummary[]> {
+  return unwrap(await listGamesSdk())
+}
+
 export async function getGame(id: string): Promise<GameResponse> {
   return unwrapGame(await getGameSdk({ path: { id } }))
+}
+
+export async function deleteGame(id: string): Promise<void> {
+  const result = await deleteGameSdk({ path: { id } })
+  if (result.error !== undefined || !result.response.ok) {
+    throw new ApiError(result.response.status, errorMessage(result.error, result.response.status))
+  }
 }
 
 export async function playAction(
