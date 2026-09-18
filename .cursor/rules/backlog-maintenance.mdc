@@ -76,7 +76,7 @@ Every backlog card description must start with two markdown links (Cloud first, 
 | --- | --- |
 | Repo | `https://github.com/707090/axis` |
 | Ref | `master` |
-| Cloud proxy + `make_link.py` | `~/ubuntu_dotfiles/cursor/cloud_agent_proxy/` (default base `http://127.0.0.1:8765`) |
+| Cloud proxy + `make_link.py` | `~/os_setup/cursor/cloud_agent_proxy/` (default base `http://127.0.0.1:8765`) |
 | Local prompt base | `https://cursor.com/link/prompt` |
 
 Do **not** put `CURSOR_API_KEY` in Trello or in the URL. Optional `CLOUD_AGENT_PROXY_TOKEN` from the proxy `.env` must be included as `token=` on cloud links only when configured.
@@ -85,7 +85,7 @@ Prompts must stay **generic** (do not mention the product/board name “Axis” 
 
 ### Prompt templates (exact)
 
-**Cloud** (trimmed — API already forces plan mode via `mode=plan`):
+**Cloud** (trimmed — API forces plan mode via `mode=plan` and Router via `model=auto-smart`):
 
 ```text
 Backlog item: {title}
@@ -112,16 +112,18 @@ Replace `{title}` with the card name and `{url}` with the card’s `https://trel
 **Cloud** — run (from any cwd):
 
 ```bash
-~/ubuntu_dotfiles/cursor/cloud_agent_proxy/make_link.py \
+~/os_setup/cursor/cloud_agent_proxy/make_link.py \
   --repo 'https://github.com/707090/axis' \
   --ref master \
   --target desktop \
   --mode plan \
+  --model auto-smart \
+  --optimize-for balanced \
   --name '{title}' \
   --prompt '{cloud prompt exactly as above}'
 ```
 
-That prints `http://127.0.0.1:8765/launch?repo=…&prompt=…&ref=master&target=desktop&mode=plan&name=…` (plus `token=` if configured).
+That prints `http://127.0.0.1:8765/launch?repo=…&prompt=…&ref=master&target=desktop&mode=plan&model=auto-smart&optimize_for=balanced&name=…` (plus `token=` if configured).
 
 **Local** — URL-encode the local prompt as the `text` query param:
 
