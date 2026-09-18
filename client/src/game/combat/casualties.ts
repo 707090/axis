@@ -93,6 +93,7 @@ export function cloneAbilities(abilities: AbilityState | undefined): AbilityStat
   if (abilities.cargo !== undefined) out.cargo = abilities.cargo
   if (abilities.fuel !== undefined) out.fuel = abilities.fuel
   if (abilities.sustain_damage !== undefined) out.sustain_damage = abilities.sustain_damage
+  if (abilities.bombarded !== undefined) out.bombarded = abilities.bombarded
   return out
 }
 

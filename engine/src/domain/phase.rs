@@ -3,9 +3,11 @@ pub enum TurnPhase {
     Purchase,
     CombatMove,
     CombatSelectBattle,
+    /// Attacker assigns shore-bombardment firers for the land step of an amphibious assault
+    /// (Conduct Combat step 2), before opening-fire rolls.
+    CombatSelectBombardment,
     /// Defender assigns land casualties from attacker shore-bombardment opening fire (before AAA
-    /// and before round 1 combat) — only for a Regular land battle that was the target of a
-    /// combat-unload edge this turn, and only once (round 1). See `domain::combat::bombard_can_fire`.
+    /// and before round 1 combat). Reached after a successful `SelectBombardment` that scored hits.
     CombatBombardCasualties,
     /// Attacker assigns air casualties from defending AAA opening fire (before round 1 combat).
     CombatAaaCasualties,

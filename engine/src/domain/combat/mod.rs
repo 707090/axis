@@ -3,7 +3,7 @@ use std::fmt;
 
 pub mod combat_error;
 
-use super::catalog::{PowerDef, TerritoryId, UnitId};
+use super::catalog::{PowerDef, UnitId};
 use super::stack::{UnitStack, UnitStackSlice, enemy_has_suppressor};
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 
@@ -94,14 +94,6 @@ pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], rng: &mut dyn CombatRng, attacker:
         }
     }
     hits
-}
-
-/// Attacker ships eligible to bombard `land`.
-///
-/// Combat Move no longer records bombard assignments. Until `SelectBombardment` supplies the
-/// firers, this returns an empty list so amphibious land battles skip opening-fire bombardment.
-pub fn bombard_eligible_ships<'a>(_state: &crate::domain::state::GameState<'a>, _land: TerritoryId) -> Vec<(UnitStack<'a>, u16)> {
-    Vec::new()
 }
 
 /// Shore bombardment opening fire: each eligible ship rolls one die at its own `Bombard.attack`.

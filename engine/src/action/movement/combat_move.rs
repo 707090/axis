@@ -3,10 +3,10 @@ use crate::domain::stack::{UnitMoves, UnitStack};
 
 /// Ships selected to bombard `land` from `sea` during amphibious Conduct Combat.
 ///
-/// Targeting is not announced during Combat Move. This type is the body of the
-/// forthcoming `SelectBombardment` action.
+/// Targeting is not announced during Combat Move. This type is the body of
+/// [`crate::action::PhaseAction::SelectBombardment`].
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct BombardCommitment<'a> {
+pub struct BombardSelection<'a> {
     pub sea: TerritoryDef<'a>,
     pub land: TerritoryDef<'a>,
     pub stack: UnitStack<'a>,

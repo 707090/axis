@@ -11,3 +11,9 @@ properties:
     description: >
       Present when the unit has the SustainDamage catalog ability.
       false = undamaged; true = damaged. Omitted when the unit cannot sustain damage.
+  bombarded:
+    type: boolean
+    description: >
+      Present when the unit has the Bombard catalog ability.
+      false = has not bombarded this turn; true = already bombarded.
+      Omitted when the unit cannot bombard. Reset at turn end with `moved`.

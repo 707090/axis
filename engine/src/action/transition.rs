@@ -41,6 +41,7 @@ impl<'a> GameState<'a> {
             PhaseAction::Purchase(action) => self.attempt_purchase(action)?,
             PhaseAction::CombatMove(movement) => self.attempt_combat_move(board, movement)?,
             PhaseAction::ResolveCombat { territory, kind } => self.attempt_resolve_combat(board, territory, kind, rng)?,
+            PhaseAction::SelectBombardment(commitments) => self.attempt_select_bombardment(board, &commitments, rng)?,
             PhaseAction::SelectBombardCasualties(casualties) => self.attempt_bombard_casualties(board, &casualties, rng)?,
             PhaseAction::SelectAaaCasualties(casualties) => self.attempt_aaa_casualties(board, &casualties, rng)?,
             PhaseAction::SelectAttackerSubmerge(selection) => self.attempt_submerge(board, &selection, BattleSide::Attacker, rng)?,
@@ -103,9 +104,8 @@ impl<'a> GameState<'a> {
 
     /// Opens the next battle — a fresh caller-issued pick, or `end_battle` auto-chaining into the
     /// next step of an already-in-progress amphibious assault (another invading sea zone, or the
-    /// assault's own land battle). This is the single place bombard-in-sequence fires: reached
-    /// whether the land step follows several auto-chained sea battles or (an invading sea zone
-    /// never contested to begin with) is the very first and only step, so both run identically.
+    /// assault's own land battle). The land step pauses on `CombatSelectBombardment` when an
+    /// unfought unloading sea still has eligible BB/CA; otherwise it continues into AAA / round 1.
     ///
     /// Trivial pending battles short-circuit here as a safety net (players should not need to
     /// Resolve them — auto-drain handles the normal path).
@@ -122,18 +122,35 @@ impl<'a> GameState<'a> {
             return self.after_pending_resolved(board);
         }
 
-        let active_battle = ActiveBattle::create(self, board, territory, kind)?;
-        let remaining_amphibious_target = active_battle.amphibious_target.is_none();
-        self.active_battle = Some(active_battle);
+        let opened = ActiveBattle::create(self, board, territory, kind)?;
+        if opened.territory.kind == TerritoryKind::Sea && opened.amphibious_target.is_some() {
+            self.turn_history.record_fought_amphibious_sea(opened.territory.id);
+        }
+        let land_step = opened.kind == BattleKind::Amphibious && opened.amphibious_target.is_none();
+        let land = opened.territory;
+        self.active_battle = Some(opened);
 
         if kind == BattleKind::StrategicBombing {
             return self.begin_sbr_raid(board, rng);
-        } else if kind == BattleKind::Amphibious {
-            if remaining_amphibious_target && combat::roll::roll_bombard(self, rng)? {
-                return Ok(TurnPhase::CombatBombardCasualties);
-            }
+        }
+        if land_step && combat::bombard::land_needs_bombardment_select(self, board, land) {
+            return Ok(TurnPhase::CombatSelectBombardment);
         }
         self.attempt_aaa_defense(board, rng)
+    }
+
+    fn attempt_select_bombardment(
+        &mut self,
+        board: &BoardTopology<'a>,
+        selections: &[crate::action::movement::BombardSelection<'a>],
+        rng: &mut dyn CombatRng,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        combat::bombard::apply_selection(self, board, selections)?;
+        if combat::roll::roll_bombard(self, selections, rng)? {
+            Ok(TurnPhase::CombatBombardCasualties)
+        } else {
+            self.attempt_aaa_defense(board, rng)
+        }
     }
 
     /// Shared tail of battle-opening: AAA opening fire, then round 1 (or an immediate casualty

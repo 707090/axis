@@ -10,7 +10,7 @@ use crate::domain::combat::BattleKind;
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::UnitMoves;
 
-use movement::CombatMoveOrders;
+use movement::{BombardSelection, CombatMoveOrders};
 
 pub use combat::{AttackOrder, legal_retreat_destinations};
 pub use error::NextPhaseError;
@@ -24,6 +24,7 @@ pub enum PhaseAction<'a> {
     Purchase(PurchaseAction<'a>),
     CombatMove(CombatMoveOrders<'a>),
     ResolveCombat { territory: TerritoryDef<'a>, kind: BattleKind },
+    SelectBombardment(Vec<BombardSelection<'a>>),
     SelectBombardCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
     SelectAaaCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
     SelectAttackerSubmerge(crate::domain::stack::LayeredUnitStacks<'a>),
@@ -43,6 +44,7 @@ impl<'a> PhaseAction<'a> {
             Self::Purchase(_) => TurnPhase::Purchase,
             Self::CombatMove(_) => TurnPhase::CombatMove,
             Self::ResolveCombat { .. } => TurnPhase::CombatSelectBattle,
+            Self::SelectBombardment(_) => TurnPhase::CombatSelectBombardment,
             Self::SelectBombardCasualties(_) => TurnPhase::CombatBombardCasualties,
             Self::SelectAaaCasualties(_) => TurnPhase::CombatAaaCasualties,
             Self::SelectAttackerSubmerge(_) => TurnPhase::CombatAttackerSubmerge,

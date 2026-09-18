@@ -13,7 +13,9 @@ use axis_engine::domain::purchases::Purchases;
 use axis_engine::domain::stack::UnitStacks;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::turn_history::TurnHistory;
-use axis_engine::test_support::{combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty, select_bombard_casualty};
+use axis_engine::test_support::{
+    combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty, select_bombard_casualty, select_bombardment,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[test]
@@ -29,6 +31,7 @@ fn combat_and_decision_actions_resolve() {
     let loaded = LoadedRuleset::example_tiny();
     let cases = [
         resolve_combat(TerritoryId::new(0)),
+        select_bombardment(Vec::new()),
         select_bombard_casualty(0u16, 1u16, 2),
         select_aaa_casualty(0u16, 1u16, 2),
         press(),
@@ -118,7 +121,7 @@ fn turn_history_wire_round_trips() {
     let mut sources = BTreeMap::new();
     sources.insert(west.id, BTreeSet::from([east.id, sea.id]));
 
-    let history = TurnHistory::from_parts(control, vec![(sea.id, west.id, 2)], sources);
+    let history = TurnHistory::from_parts(control, vec![(sea.id, west.id, 2)], sources, BTreeSet::from([sea.id]));
     let wire = game_state_to_openapi(catalogs, &{
         let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         state.turn_history = history.clone();
@@ -132,6 +135,7 @@ fn turn_history_wire_round_trips() {
         wire.combat_attack_sources.additional_properties.get(&west.id.get().to_string()),
         Some(&vec![east.id.get(), sea.id.get()])
     );
+    assert_eq!(wire.fought_amphibious_seas, vec![sea.id.get()]);
 
     let restored = turn_history_from_openapi(catalogs, &wire).unwrap();
     assert_eq!(restored, history);
@@ -148,6 +152,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: BTreeMap::new(),
         },
+        fought_amphibious_seas: Vec::new(),
     };
     let err = turn_history_from_openapi(&loaded.catalogs, &wire).unwrap_err();
     assert!(matches!(

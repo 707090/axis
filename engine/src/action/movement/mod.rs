@@ -13,7 +13,7 @@ use crate::domain::board::BoardTopology;
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::UnitMoves;
 use crate::domain::state::GameState;
-pub use combat_move::{BombardCommitment, CombatMoveOrders};
+pub use combat_move::{BombardSelection, CombatMoveOrders};
 pub use error::MovementError;
 pub use travel_search::{legal_travel_destinations, shortest_travel_path};
 

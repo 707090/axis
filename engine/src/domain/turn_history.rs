@@ -15,6 +15,9 @@ pub struct TurnHistory<'a> {
     combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
     /// Battle territory → territories attackers entered from during combat move.
     combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
+    /// Amphibious seas that opened a sea battle this turn. Shore bombardment is ineligible
+    /// from these seas even after the zone is cleared.
+    fought_amphibious_seas: BTreeSet<TerritoryId>,
 }
 
 impl<'a> TurnHistory<'a> {
@@ -23,6 +26,7 @@ impl<'a> TurnHistory<'a> {
             control_at_turn_start: control.clone(),
             combat_unloads: Vec::new(),
             combat_attack_sources: BTreeMap::new(),
+            fought_amphibious_seas: BTreeSet::new(),
         }
     }
 
@@ -30,11 +34,13 @@ impl<'a> TurnHistory<'a> {
         control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
         combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
         combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
+        fought_amphibious_seas: BTreeSet<TerritoryId>,
     ) -> Self {
         Self {
             control_at_turn_start,
             combat_unloads,
             combat_attack_sources,
+            fought_amphibious_seas,
         }
     }
 
@@ -57,6 +63,18 @@ impl<'a> TurnHistory<'a> {
 
     pub fn combat_attack_sources(&self) -> &BTreeMap<TerritoryId, BTreeSet<TerritoryId>> {
         &self.combat_attack_sources
+    }
+
+    pub fn fought_amphibious_seas(&self) -> &BTreeSet<TerritoryId> {
+        &self.fought_amphibious_seas
+    }
+
+    pub fn sea_fought_amphibious(&self, sea: TerritoryId) -> bool {
+        self.fought_amphibious_seas.contains(&sea)
+    }
+
+    pub fn record_fought_amphibious_sea(&mut self, sea: TerritoryId) {
+        self.fought_amphibious_seas.insert(sea);
     }
 
     pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'a>) {

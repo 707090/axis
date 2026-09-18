@@ -1,0 +1,15 @@
+type: object
+required: [kind, SelectBombardment]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [SelectBombardment]
+  SelectBombardment:
+    type: array
+    items:
+      $ref: './BombardSelection.yaml'
+    description: >
+      Attacker shore-bombardment assignments for the land battle being opened
+      (Conduct Combat step 2). Each entry names ships in an unfought unloading
+      sea firing at this land.

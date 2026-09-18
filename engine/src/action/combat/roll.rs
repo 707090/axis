@@ -1,6 +1,7 @@
+use crate::action::movement::BombardSelection;
 use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::catalog::PowerDef;
-use crate::domain::combat::{BattleSide, bombard_eligible_ships, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
+use crate::domain::combat::{BattleSide, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
 use crate::domain::stack::{UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::random::{CombatRng, roll_hits};
@@ -21,13 +22,14 @@ pub fn roll_aaa(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>], rng:
     Ok(has_hits)
 }
 
-/// Roll shore-bombardment opening fire if eligible. Returns `true` when the defender must
-/// select casualties.
+/// Roll shore-bombardment opening fire for the attacker's `SelectBombardment` assignment.
+/// Returns `true` when the defender must select casualties.
 ///
 /// Caller must ensure an active battle exists.
-pub fn roll_bombard(state: &mut GameState<'_>, rng: &mut dyn CombatRng) -> Result<bool, CombatError> {
-    let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
-    let ships = bombard_eligible_ships(state, battle.territory.id);
+pub fn roll_bombard(state: &mut GameState<'_>, selections: &[BombardSelection<'_>], rng: &mut dyn CombatRng) -> Result<bool, CombatError> {
+    let _ = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
+    let ships: Vec<(UnitStack<'_>, u16)> =
+        selections.iter().filter_map(|selection| selection.stack.unit.bombard_attack().map(|attack| (selection.stack.clone(), attack))).collect();
     if ships.is_empty() {
         return Ok(false);
     }

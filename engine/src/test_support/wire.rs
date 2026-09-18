@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use crate::domain::api::convert::{
     WireMobilizationPlacements, layered_unit_stacks_on, phase_action_attacker_press, phase_action_attacker_retreat, phase_action_combat_move,
     phase_action_mobilization, phase_action_noncombat_move, phase_action_purchase, phase_action_resolve_combat, phase_action_select_aaa_casualties,
-    phase_action_select_attacker_casualties, phase_action_select_attacker_submerge, phase_action_select_bombard_casualties,
+    phase_action_select_attacker_casualties, phase_action_select_attacker_submerge, phase_action_select_bombard_casualties, phase_action_select_bombardment,
     phase_action_select_defender_casualties, phase_action_select_defender_submerge, purchases_from_units, unit_stacks_from_wire, unit_stacks_single,
     wire_stack_new,
 };
@@ -50,6 +50,18 @@ pub fn resolve_combat(territory: impl Into<TerritoryId>) -> openapi_gen::PhaseAc
 
 pub fn resolve_combat_kind(territory: impl Into<TerritoryId>, kind: BattleKind) -> openapi_gen::PhaseAction {
     phase_action_resolve_combat(territory.into(), kind)
+}
+
+pub fn select_bombardment(selections: Vec<openapi_gen::BombardSelection>) -> openapi_gen::PhaseAction {
+    phase_action_select_bombardment(selections)
+}
+
+pub fn bombard_selection(sea: impl Into<TerritoryId>, land: impl Into<TerritoryId>, stack: openapi_gen::UnitStack) -> openapi_gen::BombardSelection {
+    openapi_gen::BombardSelection {
+        sea: sea.into().get(),
+        land: land.into().get(),
+        stack: Box::new(stack),
+    }
 }
 
 pub fn select_aaa_casualties(stacks: openapi_gen::UnitStacks) -> openapi_gen::PhaseAction {
