@@ -792,4 +792,49 @@ mod tests {
             NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(CHANNEL)))
         );
     }
+
+    #[test]
+    fn arrived_bombard_ships_cannot_noncombat_move() {
+        let mut rng = TestCombatRng::new();
+        let loaded = bombard_arrival_loaded(vec![
+            (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
+            (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
+            (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
+        ]);
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &combat_move(vec![
+                    channel_unload(1),
+                    wire_move_new([RED_SEA, CHANNEL], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
+                ]),
+                &mut rng,
+            )
+            .unwrap();
+        assert_eq!(state.phase, TurnPhase::NoncombatMove, "empty beach auto-captures so NCM is reachable");
+        let arrived = state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().find(|s| s.unit.id == UnitId::new(ARRIVAL_BATTLESHIP)).unwrap();
+        assert!(arrived.moved);
+
+        let err = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &noncombat_move(vec![wire_move_new([CHANNEL, RED_SEA], wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NextPhaseError::MovementError(MovementError::AlreadyMoved {
+                territory: TerritoryId::new(CHANNEL),
+                unit: UnitId::new(ARRIVAL_BATTLESHIP),
+            })
+        );
+    }
 }

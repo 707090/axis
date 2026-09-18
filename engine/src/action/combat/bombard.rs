@@ -142,7 +142,8 @@ mod tests {
     use crate::random::TestCombatRng;
     use crate::test_support::ids::{BLUE, RED};
     use crate::test_support::{
-        HIT, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, bombard_selection, powers_red_blue, resolve_combat_kind, select_bombardment,
+        HIT, MISS, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, bombard_selection, powers_red_blue, resolve_combat_kind, select_bombard_casualty,
+        select_bombardment,
     };
     use std::collections::BTreeSet;
 
@@ -152,6 +153,7 @@ mod tests {
     const INFANTRY: u16 = 0;
     const BATTLESHIP: u16 = 1;
     const DESTROYER: u16 = 2;
+    const SECOND: u16 = 3;
 
     fn bombard_select_ruleset() -> LoadedRuleset {
         LoadedRuleset::from_parts(
@@ -169,9 +171,14 @@ mod tests {
                 ),
                 UNIT_DESTROYER.clone(),
             ],
-            vec![Territory::sea("Channel"), Territory::land("Blue Beach", 1, BLUE), Territory::sea("Red Sea")],
+            vec![
+                Territory::sea("Channel"),
+                Territory::land("Blue Beach", 1, BLUE),
+                Territory::sea("Red Sea"),
+                Territory::land("Second Beach", 1, BLUE),
+            ],
             vec![],
-            vec![(CHANNEL, BEACH), (RED_SEA, BEACH)],
+            vec![(CHANNEL, BEACH), (RED_SEA, BEACH), (CHANNEL, SECOND)],
             Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
             Vec::<(u16, u16)>::new(),
         )
@@ -445,5 +452,164 @@ mod tests {
                 got: TurnPhase::CombatSelectBombardment,
             }
         );
+    }
+
+    #[test]
+    fn partial_staying_selection_under_cap_is_legal() {
+        let mut rng = TestCombatRng::new();
+        rng.constant(HIT);
+        let loaded = bombard_select_ruleset();
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let channel = territory(&loaded, CHANNEL);
+        let beach = territory(&loaded, BEACH);
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        beach_assault(&loaded, &mut state, 1);
+        place(&mut state, channel, power(&loaded, RED), unit(&loaded, BATTLESHIP), 2, false);
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
+                &mut rng,
+            )
+            .unwrap();
+
+        let mut stack = wire_from_sea(&loaded, &state, channel);
+        stack.count = 1;
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]),
+                &mut rng,
+            )
+            .unwrap();
+        let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.abilities.bombarded == Some(true)).unwrap();
+        let unfired = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.abilities.bombarded != Some(true)).unwrap();
+        assert_eq!(fired.count, 1);
+        assert!(fired.moved);
+        assert_eq!(unfired.count, 1);
+        assert!(!unfired.moved);
+        assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
+    }
+
+    #[test]
+    fn two_lands_share_arrived_ships_and_fired_ships_are_ineligible() {
+        let mut rng = TestCombatRng::new();
+        rng.constant(HIT);
+        let loaded = bombard_select_ruleset();
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let channel = territory(&loaded, CHANNEL);
+        let beach = territory(&loaded, BEACH);
+        let second = territory(&loaded, SECOND);
+        let red = power(&loaded, RED);
+        let blue = power(&loaded, BLUE);
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        place(&mut state, beach, red, unit(&loaded, INFANTRY), 1, false);
+        place(&mut state, beach, blue, unit(&loaded, INFANTRY), 1, false);
+        place(&mut state, second, red, unit(&loaded, INFANTRY), 1, false);
+        place(&mut state, second, blue, unit(&loaded, INFANTRY), 1, false);
+        place(&mut state, channel, red, unit(&loaded, BATTLESHIP), 2, true);
+        state.turn_history = TurnHistory::from_parts(
+            state.control.clone(),
+            vec![
+                (TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 1),
+                (TerritoryId::new(CHANNEL), TerritoryId::new(SECOND), 1),
+            ],
+            Default::default(),
+            Default::default(),
+        );
+        state.phase = TurnPhase::CombatSelectBattle;
+
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &resolve_combat_kind(TerritoryId::new(BEACH), BattleKind::Amphibious),
+                &mut rng,
+            )
+            .unwrap();
+        let empty = state.play_wire(catalogs, &ruleset, &select_bombardment(Vec::new()), &mut rng).unwrap_err();
+        assert_eq!(
+            empty,
+            NextPhaseError::Combat(CombatError::BombardBelowMinArrived {
+                sea: TerritoryId::new(CHANNEL),
+                land: TerritoryId::new(BEACH),
+                selected: 0,
+                min: 1,
+            })
+        );
+
+        let mut stack = wire_from_sea(&loaded, &state, channel);
+        stack.count = 1;
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &select_bombardment(vec![bombard_selection(channel.id, beach.id, stack)]),
+                &mut rng,
+            )
+            .unwrap();
+        assert_eq!(
+            state
+                .board
+                .stacks_in(channel.id)
+                .iter()
+                .filter(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.abilities.bombarded == Some(true))
+                .map(|s| s.count)
+                .sum::<u16>(),
+            1
+        );
+        assert_eq!(
+            state
+                .board
+                .stacks_in(channel.id)
+                .iter()
+                .filter(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.abilities.bombarded != Some(true))
+                .map(|s| s.count)
+                .sum::<u16>(),
+            1
+        );
+
+        rng.constant(MISS);
+        state.play_wire(catalogs, &ruleset, &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
+        assert!(state.active_battle.is_none());
+
+        state.phase = TurnPhase::CombatSelectBattle;
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &resolve_combat_kind(TerritoryId::new(SECOND), BattleKind::Amphibious),
+                &mut rng,
+            )
+            .unwrap();
+        assert_eq!(state.phase, TurnPhase::CombatSelectBombardment);
+
+        let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.abilities.bombarded == Some(true)).unwrap();
+        let fired_err = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &select_bombardment(vec![bombard_selection(channel.id, second.id, UnitStack::to_wire(catalogs, fired))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(fired_err, NextPhaseError::Combat(CombatError::InvalidBombardmentSelection));
+
+        let remaining = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.abilities.bombarded != Some(true)).unwrap();
+        rng.constant(HIT);
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &select_bombardment(vec![bombard_selection(channel.id, second.id, UnitStack::to_wire(catalogs, remaining))]),
+                &mut rng,
+            )
+            .unwrap();
+        assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
+        assert!(state.board.stacks_in(channel.id).iter().all(|s| s.unit.id != UnitId::new(BATTLESHIP) || s.abilities.bombarded == Some(true)));
     }
 }

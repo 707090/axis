@@ -1,6 +1,6 @@
 //! End-to-end coverage for amphibious assault sequencing: a `PendingBattle` is keyed by the
 //! invaded land, and selecting it auto-chains through every invading sea zone (and shore
-//! bombardment, if committed) straight into the land battle — no second, separate
+//! bombardment, if selected) straight into the land battle — no second, separate
 //! `ResolveCombat` action required at any step.
 //!
 //! Combat units use ordinary 1942 2e stats (infantry 1/2, destroyer 2/2, battleship 4/4).
@@ -21,8 +21,8 @@ use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::{BLUE, RED};
 use axis_engine::test_support::{
-    HIT, MISS, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, combat_move, pending_battle, powers_red_blue,
-    resolve_combat_kind, select_defender_casualties,
+    HIT, MISS, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, bombard_selection, combat_move, pending_battle,
+    powers_red_blue, resolve_combat_kind, select_bombardment, select_defender_casualties,
 };
 
 const INFANTRY: u16 = 0;
@@ -330,8 +330,8 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
 }
 
 /// Blue Beach invaded from two sea zones: Channel (contested — must be fought) and Home Sea
-/// (uncontested, but also unloaded troops so a bombard commitment against it is valid). The
-/// committed Battleship sits in Home Sea, which never hosts a battle, so it stays bombard-eligible.
+/// (uncontested, but also unloaded troops so a battleship there may bombard). The Battleship
+/// sits in Home Sea, which never hosts a battle, so it stays bombard-eligible.
 fn bombard_via_chain_ruleset() -> LoadedRuleset {
     build(
         "amphibious-auto-chain-bombard",
@@ -355,7 +355,6 @@ fn bombard_via_chain_ruleset() -> LoadedRuleset {
 }
 
 #[test]
-#[ignore = "rewritten after SelectBombardment: Combat Move no longer records bombard commitments"]
 fn bombard_fires_after_the_auto_chained_sea_battle() {
     let mut rng = TestCombatRng::new();
     rng.force_rolls_cycling([HIT, HIT, MISS]);
@@ -399,7 +398,6 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
 
     answer_defender_casualties(&mut state, catalogs, &ruleset, &mut rng);
 
-    // Auto-chained straight into the land battle, and bombard fired in sequence there.
     let battle = state.active_battle.as_ref().expect("auto-chained into the land battle");
     assert_eq!(battle.territory.id, TerritoryId::new(3));
     assert_eq!(battle.kind, BattleKind::Amphibious);
@@ -409,13 +407,23 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
     );
     assert_eq!(
         state.phase,
-        TurnPhase::CombatBombardCasualties,
-        "the committed battleship in the untouched Home Sea still bombards"
+        TurnPhase::CombatSelectBombardment,
+        "the battleship in the untouched Home Sea is eligible after the Channel sea battle"
     );
+
+    rng.constant(HIT);
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &select_bombardment(vec![bombard_selection(2u16, 3u16, wire_stack_new(RED, BATTLESHIP, 1))]),
+            &mut rng,
+        )
+        .unwrap();
+    assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
 }
 
 #[test]
-#[ignore = "rewritten after SelectBombardment: Combat Move no longer records bombard commitments"]
 fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
@@ -465,7 +473,16 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
     );
     assert_eq!(
         state.phase,
-        TurnPhase::CombatBombardCasualties,
-        "bombard fires on the very first action, no chain needed"
+        TurnPhase::CombatSelectBombardment,
+        "bombard select is offered on the very first action, no chain needed"
     );
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &select_bombardment(vec![bombard_selection(1u16, 2u16, wire_stack_new(RED, BATTLESHIP, 1))]),
+            &mut rng,
+        )
+        .unwrap();
+    assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
 }

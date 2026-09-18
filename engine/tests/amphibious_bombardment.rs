@@ -20,8 +20,8 @@ use axis_engine::domain::turn_history::TurnHistory;
 use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::{BLUE, RED};
 use axis_engine::test_support::{
-    HIT, MISS, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue, press, resolve_combat_kind, select_aaa_casualty,
-    select_attacker_casualties_on, select_bombard_casualty, select_defender_casualties,
+    HIT, MISS, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, bombard_selection, powers_red_blue, press, resolve_combat_kind,
+    select_aaa_casualty, select_attacker_casualties_on, select_bombard_casualty, select_bombardment, select_defender_casualties,
 };
 
 const CHANNEL: u16 = 0;
@@ -87,8 +87,33 @@ fn set_amphibious_turn_history<'a>(state: &mut GameState<'a>, unload_count: u16)
     );
 }
 
+fn battleship_selection(
+    loaded: &LoadedRuleset,
+    state: &GameState<'_>,
+    sea: TerritoryDef<'_>,
+    land: TerritoryDef<'_>,
+    count: u16,
+) -> axis_engine::domain::api::openapi_gen::BombardSelection {
+    let stack = state.board.stacks_in(sea.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP)).expect("battleship in sea");
+    let mut wire = UnitStack::to_wire(&loaded.catalogs, stack);
+    wire.count = count;
+    bombard_selection(sea.id, land.id, wire)
+}
+
+fn play_select_battleships<'a>(
+    loaded: &'a LoadedRuleset,
+    state: &mut GameState<'a>,
+    rng: &mut TestCombatRng,
+    selections: Vec<(TerritoryDef<'a>, TerritoryDef<'a>, u16)>,
+) {
+    assert_eq!(state.phase, TurnPhase::CombatSelectBombardment);
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let wire = select_bombardment(selections.into_iter().map(|(sea, land, count)| battleship_selection(loaded, state, sea, land, count)).collect());
+    state.play_wire(catalogs, &ruleset, &wire, rng).unwrap();
+}
+
 #[test]
-#[ignore = "rewritten after SelectBombardment: Combat Move no longer records bombard commitments"]
 fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
@@ -117,6 +142,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
             &mut rng,
         )
         .unwrap();
+    play_select_battleships(&loaded, &mut state, &mut rng, vec![(channel, blue_beach, 1)]);
 
     assert_eq!(state.phase, TurnPhase::CombatBombardCasualties, "bombard must fire before AAA/round 1");
     assert_eq!(state.acting_power(), blue, "defender selects bombard casualties");
@@ -155,7 +181,6 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
 /// `bombard_then_aaa_still_fires`) as an observation point where the staged casualty must still be
 /// on the board, then drives the battle to completion to confirm it's gone afterward.
 #[test]
-#[ignore = "rewritten after SelectBombardment: Combat Move no longer records bombard commitments"]
 fn bombard_casualty_stays_on_board_until_round_one_resolves() {
     let mut rng = TestCombatRng::new();
     let loaded = bombard_ruleset();
@@ -191,6 +216,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
             &mut rng,
         )
         .unwrap();
+    play_select_battleships(&loaded, &mut state, &mut rng, vec![(channel, blue_beach, 1)]);
     assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
 
     state.play_wire(catalogs, &ruleset, &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
@@ -247,6 +273,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
             TurnPhase::CombatAttackerDecision => {
                 state.play_wire(catalogs, &ruleset, &press(), &mut rng).unwrap();
             }
+            TurnPhase::CombatSelectBombardment => panic!("bombard selection should already have been submitted"),
             other => panic!("unexpected battle phase {other:?}"),
         }
     }
@@ -265,7 +292,6 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
 }
 
 #[test]
-#[ignore = "rewritten after SelectBombardment: Combat Move no longer records bombard commitments"]
 fn bombard_then_aaa_still_fires() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
@@ -299,6 +325,7 @@ fn bombard_then_aaa_still_fires() {
             &mut rng,
         )
         .unwrap();
+    play_select_battleships(&loaded, &mut state, &mut rng, vec![(channel, blue_beach, 1)]);
     assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
 
     state.play_wire(catalogs, &ruleset, &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
@@ -340,13 +367,17 @@ fn no_bombard_capable_ship_skips_bombard_phase() {
 
     assert_ne!(
         state.phase,
+        TurnPhase::CombatSelectBombardment,
+        "no bombard-capable ship means bombard select is skipped"
+    );
+    assert_ne!(
+        state.phase,
         TurnPhase::CombatBombardCasualties,
         "no bombard-capable ship means bombard never fires"
     );
 }
 
 #[test]
-#[ignore = "rewritten after SelectBombardment: Combat Move no longer records bombard commitments"]
 fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
@@ -375,6 +406,7 @@ fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
             &mut rng,
         )
         .unwrap();
+    play_select_battleships(&loaded, &mut state, &mut rng, vec![(channel, blue_beach, 1)]);
 
     assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
     assert_eq!(
@@ -388,7 +420,6 @@ fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
 /// unload count, not by the land territory's total beached units (which would let one zone's
 /// ships bombard using another zone's unload count).
 #[test]
-#[ignore = "rewritten after SelectBombardment: Combat Move no longer records bombard commitments"]
 fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
@@ -428,6 +459,7 @@ fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
             &mut rng,
         )
         .unwrap();
+    play_select_battleships(&loaded, &mut state, &mut rng, vec![(channel, blue_beach, 1), (red_sea, blue_beach, 1)]);
 
     assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
     assert_eq!(
