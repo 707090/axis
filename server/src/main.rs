@@ -469,6 +469,7 @@ impl GamesApi for ApiState {
         if let Err(err) = self.inner.store.delete(id).await {
             tracing::error!(error = %err, %id, "failed to delete persisted game");
         }
+        lobby::forget_game(self, &id.to_string()).await;
         DeleteGameResponse::NoContent
     }
 

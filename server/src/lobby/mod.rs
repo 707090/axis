@@ -19,7 +19,7 @@ use ed25519_dalek::SigningKey;
 use rand::rngs::OsRng;
 use uuid::Uuid;
 
-use persist::{load_lobby, persist_player, persist_room};
+use persist::{delete_room, load_lobby, persist_player, persist_room};
 use types::{
     ClaimSeatRequest, CreateRoomRequest, CreateSessionRequest, ErrorBody, PLAYER_NAME_MAX_CHARS, PersistedPlayer, Player, PlayerGame, Room, RoomSeat,
     RoomStatus, RulesetSummary, StartRoomResponse,
@@ -343,6 +343,35 @@ async fn list_my_games(State(state): State<ApiState>, KnownPlayer(name): KnownPl
     Json(lobby.players.get(&name).map(|player| player.games.clone()).unwrap_or_default())
 }
 
+/// Drop player seat keys and started rooms that reference a deleted game.
+pub async fn forget_game(state: &ApiState, game_id: &str) {
+    let mut lobby = state.inner.lobby.write().await;
+    let mut players_to_persist = Vec::new();
+    for player in lobby.players.values_mut() {
+        let before = player.games.len();
+        player.games.retain(|game| game.game_id != game_id);
+        if player.games.len() != before {
+            players_to_persist.push(player.clone());
+        }
+    }
+    let rooms_to_remove: Vec<Uuid> = lobby.rooms.iter().filter(|(_, room)| room.game_id.as_deref() == Some(game_id)).map(|(id, _)| *id).collect();
+    for room_id in &rooms_to_remove {
+        lobby.rooms.remove(room_id);
+    }
+    drop(lobby);
+
+    for player in &players_to_persist {
+        if let Err(err) = persist_player(&*state.inner.store, player).await {
+            tracing::error!(error = %err, player = %player.name, %game_id, "failed to persist player after game delete");
+        }
+    }
+    for room_id in rooms_to_remove {
+        if let Err(err) = delete_room(&*state.inner.store, room_id).await {
+            tracing::error!(error = %err, %room_id, %game_id, "failed to delete room after game delete");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -561,6 +590,20 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{game}");
         assert_eq!(game["seat_keys"][0], games[0]["public_key"]);
         assert_eq!(game["seat_keys"][1], guest_games[0]["public_key"]);
+
+        let (status, _) = call(&app, json_req(Method::DELETE, &format!("/games/{game_id}"), None, None)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+
+        let (status, games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some("Host"), None)).await;
+        assert_eq!(status, StatusCode::OK, "{games}");
+        assert!(games.as_array().unwrap().is_empty());
+
+        let (status, guest_games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some("Guest"), None)).await;
+        assert_eq!(status, StatusCode::OK, "{guest_games}");
+        assert!(guest_games.as_array().unwrap().is_empty());
+
+        let (status, _) = call(&app, json_req(Method::GET, &format!("/lobby/rooms/{room_id}"), Some("Host"), None)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

@@ -34,6 +34,10 @@ pub async fn persist_room(store: &dyn GameStore, room: &Room) -> Result<(), Stri
     store.put_bytes(&room_blob_key(id), &json).await
 }
 
+pub async fn delete_room(store: &dyn GameStore, id: Uuid) -> Result<(), String> {
+    store.delete_bytes(&room_blob_key(id)).await
+}
+
 pub async fn load_lobby(store: &dyn GameStore) -> Result<LobbyData, String> {
     let mut data = LobbyData::default();
     for key in store.list_keys(PLAYER_PREFIX).await? {

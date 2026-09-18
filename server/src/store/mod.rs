@@ -34,7 +34,6 @@ pub trait GameStore: Send + Sync {
     /// Write an opaque JSON (or other) blob at `key` (relative, `/`-separated).
     async fn put_bytes(&self, key: &str, bytes: &[u8]) -> Result<(), String>;
     async fn get_bytes(&self, key: &str) -> Result<Option<Vec<u8>>, String>;
-    #[allow(dead_code)]
     async fn delete_bytes(&self, key: &str) -> Result<(), String>;
     /// Keys under `prefix` (typically a directory prefix ending in `/`).
     async fn list_keys(&self, prefix: &str) -> Result<Vec<String>, String>;
