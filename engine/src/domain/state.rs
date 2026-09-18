@@ -2,12 +2,12 @@ use std::collections::BTreeMap;
 
 use super::active_battle::ActiveBattle;
 use super::board::BoardTopology;
-use super::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
+use super::catalog::{AllianceId, CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use super::ruleset::Ruleset;
 use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitPred, UnitStack, UnitStackSlice, empty_board_placements};
 use super::structure::{PlacedStructures, StructurePlacement};
 use super::turn_history::TurnHistory;
-use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
+use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::phase::TurnPhase;
@@ -252,6 +252,21 @@ impl<'a> GameState<'a> {
         let power = self.current_power;
         let wallet = self.ipc_mut_of(power);
         *wallet = wallet.saturating_add(income);
+    }
+
+    /// First catalog alliance holding the maximum VictoryCity count, if that count meets `threshold`.
+    pub(crate) fn concluding_victor(&self, threshold: u16) -> Option<AllianceId> {
+        let mut tallies = BTreeMap::<AllianceId, u16>::new();
+        for (territory, owner) in &self.control {
+            if territory.has_trait(TerritoryTrait::VictoryCity) {
+                *tallies.entry(owner.alliance).or_insert(0) += 1;
+            }
+        }
+        let max = tallies.values().copied().max().unwrap_or(0);
+        if max < threshold {
+            return None;
+        }
+        tallies.into_iter().find_map(|(alliance, count)| (count == max).then_some(alliance))
     }
 }
 

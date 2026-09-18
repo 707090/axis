@@ -309,7 +309,7 @@ mod load_query_tests {
         let state_json = serde_json::to_string(&crate::domain::api::convert::game_state_to_openapi(&loaded.catalogs, &state).unwrap()).unwrap();
         let carrier = wire_stack_carrier(RED, 1u16, Vec::new());
         let carrier_json = serde_json::to_string(&carrier).unwrap();
-        let phase = serde_json::to_string(&openapi_gen::TurnPhase::NoncombatMove).unwrap();
+        let phase = serde_json::to_string(&openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::NoncombatMove)).unwrap();
 
         let loads = legal_load_destinations_json(&loaded, &state_json, 1, &carrier_json, &phase).unwrap();
         assert_eq!(loads, vec![0]);
@@ -331,7 +331,7 @@ mod load_query_tests {
         let carrier = wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)));
         let state_json = serde_json::to_string(&crate::domain::api::convert::game_state_to_openapi(&loaded.catalogs, &state).unwrap()).unwrap();
         let carrier_json = serde_json::to_string(&carrier).unwrap();
-        let phase = serde_json::to_string(&openapi_gen::TurnPhase::NoncombatMove).unwrap();
+        let phase = serde_json::to_string(&openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::NoncombatMove)).unwrap();
 
         let unloads = legal_unload_destinations_json(&loaded, &state_json, 1, &carrier_json, &phase).unwrap();
         assert_eq!(unloads, vec![0, 2]);

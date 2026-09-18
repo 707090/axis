@@ -27,6 +27,10 @@ impl<'a> GameState<'a> {
         action: PhaseAction<'a>,
         rng: &mut dyn CombatRng,
     ) -> Result<(), NextPhaseError> {
+        if let TurnPhase::GameOver { victor } = self.phase {
+            return Err(NextPhaseError::GameOver { victor });
+        }
+
         if action.phase() != self.phase {
             return Err(NextPhaseError::WrongPhase {
                 expected: self.phase,
@@ -61,7 +65,14 @@ impl<'a> GameState<'a> {
         if leaving_mobilization {
             self.collect_income();
             self.board.merge_up_moved(self.current_power);
-            self.current_power = catalogs.next_power_after(self.current_power);
+            let next = catalogs.next_power_after(self.current_power);
+            if next.id.as_usize() == 0 {
+                if let Some(victor) = self.concluding_victor(ruleset.victory_cities_to_win) {
+                    self.phase = TurnPhase::GameOver { victor };
+                    return Ok(());
+                }
+            }
+            self.current_power = next;
             self.board.refresh_air_fuel_for_power(self.current_power);
             self.turn_history = TurnHistory::begin_turn(&self.control);
         }

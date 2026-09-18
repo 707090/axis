@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::domain::api::convert::ConvertError;
-use crate::domain::catalog::Catalogs;
+use crate::domain::catalog::{AllianceId, Catalogs};
 
 use super::mobilization::MobilizationError;
 use super::movement::MovementError;
@@ -22,6 +22,9 @@ pub enum NextPhaseError {
     Convert(ConvertError),
     /// Malformed or invalid wire payload at runtime (e.g. SBR target validation).
     InvalidWire(String),
+    GameOver {
+        victor: AllianceId,
+    },
 }
 
 impl From<MovementError> for NextPhaseError {
@@ -64,6 +67,10 @@ impl NextPhaseError {
             Self::Combat(err) => err.format_with_catalogs(catalogs),
             Self::Convert(err) => err.format_with_catalogs(catalogs),
             Self::InvalidWire(message) => format!("invalid wire action: {message}"),
+            Self::GameOver { victor } => {
+                let name = catalogs.alliances.get(victor.as_usize()).map(|alliance| alliance.name.as_str()).unwrap_or("unknown");
+                format!("game is over: {name} won")
+            }
         }
     }
 }
@@ -80,6 +87,7 @@ impl fmt::Display for NextPhaseError {
             Self::Combat(err) => err.fmt(f),
             Self::Convert(err) => err.fmt(f),
             Self::InvalidWire(message) => write!(f, "invalid wire action: {message}"),
+            Self::GameOver { victor } => write!(f, "game is over: alliance {victor} won"),
         }
     }
 }

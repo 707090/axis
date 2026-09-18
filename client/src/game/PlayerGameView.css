@@ -58,6 +58,12 @@
   font-weight: 500;
 }
 
+.player-game-view .game-over-result {
+  margin: 0.5rem 0 0;
+  font-weight: 600;
+  color: #2c3a2a;
+}
+
 .player-game-view .perspective-board {
   flex: 1 1 0;
   min-height: 0;

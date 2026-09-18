@@ -61,6 +61,7 @@ pub struct LoadedRuleset {
     pub name: String,
     pub unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
     pub structure_setup: BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
+    pub victory_cities_to_win: u16,
     edges: Vec<(TerritoryId, TerritoryId)>,
     canals: Vec<CanalSpec>,
 }
@@ -102,6 +103,7 @@ impl LoadedRuleset {
             board,
             unit_setup,
             structure_setup,
+            victory_cities_to_win: self.victory_cities_to_win,
         };
         if let Err(mut ruleset_errors) = ruleset.validate() {
             errors.append(&mut ruleset_errors);
@@ -116,6 +118,10 @@ impl LoadedRuleset {
 
     pub fn set_canals(&mut self, canals: Vec<CanalSpec>) {
         self.canals = canals;
+    }
+
+    pub fn set_victory_cities_to_win(&mut self, victory_cities_to_win: u16) {
+        self.victory_cities_to_win = victory_cities_to_win;
     }
 
     pub fn to_file(&self) -> openapi_gen::RulesetFile {
@@ -152,6 +158,7 @@ impl LoadedRuleset {
                 unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(&self.unit_setup),
                 structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(&self.structure_setup),
                 geometry_url: None,
+                victory_cities_to_win: self.victory_cities_to_win,
             },
         }
     }
@@ -228,6 +235,7 @@ impl LoadedRuleset {
             name: name.into(),
             unit_setup,
             structure_setup,
+            victory_cities_to_win: u16::MAX,
             edges,
             canals: Vec::new(),
         };
@@ -364,6 +372,7 @@ impl LoadedRuleset {
             name: file.ruleset.name,
             unit_setup,
             structure_setup,
+            victory_cities_to_win: file.ruleset.victory_cities_to_win,
             edges,
             canals,
         };
