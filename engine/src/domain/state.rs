@@ -255,21 +255,18 @@ impl<'a> GameState<'a> {
     }
 
     /// First catalog alliance holding the maximum VictoryCity count, if that count meets `threshold`.
-    pub(crate) fn concluding_victor(&self, catalogs: &Catalogs, threshold: u16) -> Option<AllianceId> {
-        let mut counts = vec![0u16; catalogs.alliances.len()];
-        for territory in catalogs.iter_territories() {
-            if !territory.has_trait(TerritoryTrait::VictoryCity) {
-                continue;
-            }
-            if let Some(owner) = self.owner(territory.id) {
-                counts[owner.alliance.as_usize()] += 1;
+    pub(crate) fn concluding_victor(&self, threshold: u16) -> Option<AllianceId> {
+        let mut tallies = BTreeMap::<AllianceId, u16>::new();
+        for (territory, owner) in &self.control {
+            if territory.has_trait(TerritoryTrait::VictoryCity) {
+                *tallies.entry(owner.alliance).or_insert(0) += 1;
             }
         }
-        let max = counts.iter().copied().max().unwrap_or(0);
+        let max = tallies.values().copied().max().unwrap_or(0);
         if max < threshold {
             return None;
         }
-        counts.iter().position(|&count| count == max).map(AllianceId::from_index)
+        tallies.into_iter().find_map(|(alliance, count)| (count == max).then_some(alliance))
     }
 }
 
