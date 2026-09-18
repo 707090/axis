@@ -10,6 +10,7 @@ import {
   draftedByStackFromMoves,
   isMoveDraftAction,
   movesFromPhaseAction,
+  trailMovesFromPhaseAction,
 } from './movement/draftOverlay'
 import { useMoveDraft } from './movement/moveQueue'
 import { MobilizationPanel } from './mobilization/MobilizationPanel'
@@ -75,13 +76,17 @@ export function PlayerGameView({
     () => (canAct ? [] : movesFromPhaseAction(remoteDraft)),
     [canAct, remoteDraft],
   )
+  const remoteTrailMoves = useMemo(
+    () => (canAct ? [] : trailMovesFromPhaseAction(remoteDraft)),
+    [canAct, remoteDraft],
+  )
   const remoteDraftedByStack = useMemo(
     () => (canAct ? new Map() : draftedByStackFromMoves(game.state, remoteMoves)),
     [canAct, game.state, remoteMoves],
   )
   const remoteDraftEntries = useMemo(
-    () => (canAct ? [] : draftEntriesFromMoves(remoteMoves)),
-    [canAct, remoteMoves],
+    () => (canAct ? [] : draftEntriesFromMoves(remoteTrailMoves)),
+    [canAct, remoteTrailMoves],
   )
   const observerMoveDraft = !canAct && isMoveDraftAction(remoteDraft) ? remoteDraft : null
 
@@ -136,7 +141,7 @@ export function PlayerGameView({
             selectedId={selectedTerritoryId}
             selectedStack={canAct ? moveDraft.selectedStack : null}
             draftedByStack={canAct ? moveDraft.draftedByStack : remoteDraftedByStack}
-            draftMoves={canAct ? moveDraft.draftMoves : remoteMoves}
+            draftMoves={canAct ? moveDraft.draftMoves : remoteTrailMoves}
             onSelectTerritory={setSelectedTerritoryId}
             onSelectStack={(stack) => {
               if (!canAct) return
@@ -212,12 +217,17 @@ export function PlayerGameView({
               draftEntries={canAct ? moveDraft.draftEntries : remoteDraftEntries}
               remainingCount={moveDraft.remainingCount}
               destinationsForStack={moveDraft.destinationsForStack}
+              combatOrderKind={canAct ? moveDraft.combatOrderKind : 'assault'}
               busy={busy}
               canAct={canAct}
               onSelectStack={(stack) => {
                 if (!canAct) return
                 moveDraft.setSelectedStack(stack)
                 if (stack) setSelectedTerritoryId(stack.territoryId)
+              }}
+              onSetCombatOrderKind={(kind) => {
+                if (!canAct) return
+                moveDraft.setCombatOrderKind(kind)
               }}
               onSetDestination={moveDraft.setDestination}
               onRemoveDraftMove={moveDraft.removeDraftMove}

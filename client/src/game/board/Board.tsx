@@ -6,8 +6,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { Application, Container, type Filter } from 'pixi.js'
-import type { BoardLayer, GameState, TerritoryId, TerritoryTrait, UnitMove, UnitStacks } from '../api/types'
-import type { SelectedStack, StackDraftKey } from '../movement/moveQueue'
+import type { BoardLayer, GameState, TerritoryId, TerritoryTrait, UnitStacks } from '../api/types'
+import type { DraftTrailMove, SelectedStack, StackDraftKey } from '../movement/moveQueue'
 import {
   BOARD_LAYERS,
   canSelectStackAfterDraft,
@@ -165,7 +165,7 @@ type BoardProps = {
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
   draftedByStack: ReadonlyMap<StackDraftKey, number>
-  draftMoves: readonly UnitMove[]
+  draftMoves: readonly DraftTrailMove[]
   onSelectTerritory: (id: TerritoryId | null) => void
   onSelectStack: (stack: SelectedStack | null) => void
   onAdjustSelectedCount: (
@@ -353,7 +353,7 @@ type BoardRuntime = {
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
   draftedByStack: ReadonlyMap<StackDraftKey, number>
-  draftMoves: readonly UnitMove[]
+  draftMoves: readonly DraftTrailMove[]
   state: GameState | null
   ready: boolean
   /** Territory fill/hover only (safe during token pointer events). */
