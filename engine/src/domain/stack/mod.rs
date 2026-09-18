@@ -16,7 +16,7 @@ pub use cargo::{
 pub use error::StackError;
 pub use layered::LayeredUnitStacks;
 pub(crate) use movement::MAX_UNIT_MOVE_PATH_LEN;
-pub use movement::{MoveAction, UnitMove, UnitMoves};
+pub use movement::{MoveAction, UnitMove, UnitMoves, UnloadsWithLocation};
 pub use placed::PlacedUnitStacks;
 pub use unit_predicate::{
     ActiveAbilityPred, AndPredicate, BattleSide, BattleSidePred, NotPredicate, OrPredicate, UnitFilter, UnitPred, UnitPredicate, UnitStackSlice,

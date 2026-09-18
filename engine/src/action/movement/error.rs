@@ -101,6 +101,11 @@ pub enum MovementError {
         unit: UnitId,
     },
     ImpassableTerritory(TerritoryId),
+    BombardArrivalOverCap {
+        sea: TerritoryId,
+        arriving: u16,
+        cap: u16,
+    },
 }
 
 impl MovementError {
@@ -193,6 +198,10 @@ impl MovementError {
                 format!("unit `{}` cannot move during combat move", unit_name(catalogs, *unit))
             }
             Self::ImpassableTerritory(territory) => format!("territory `{}` is impassable", territory_name(catalogs, *territory)),
+            Self::BombardArrivalOverCap { sea, arriving, cap } => format!(
+                "cannot combat-move {arriving} bombard-capable ships into `{}`: unload cap is {cap}",
+                territory_name(catalogs, *sea)
+            ),
         }
     }
 }
@@ -260,6 +269,9 @@ impl fmt::Display for MovementError {
             Self::MultipleUnloadSteps => write!(f, "movement path has more than one unload step"),
             Self::AntiAircraftCombatMove { unit } => write!(f, "unit `{unit}` cannot move during combat move"),
             Self::ImpassableTerritory(territory) => write!(f, "territory `{territory}` is impassable"),
+            Self::BombardArrivalOverCap { sea, arriving, cap } => {
+                write!(f, "cannot combat-move {arriving} bombard-capable ships into `{sea}`: unload cap is {cap}")
+            }
         }
     }
 }
