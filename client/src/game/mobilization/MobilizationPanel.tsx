@@ -38,7 +38,8 @@ function emptyPlacementCounts(
   const counts: Record<string, number> = {}
   for (const territory of territories) {
     for (const stack of pendingUnits) {
-      counts[placementKey(territory.territory, stack)] = 0
+      // Land-only panel: factory land is both producer and destination.
+      counts[placementKey(territory.territory, territory.territory, stack)] = 0
     }
   }
   return counts
@@ -169,7 +170,7 @@ export function MobilizationPanel({
                       const territoryName = describeTerritory(territory.territory).name
 
                       const items: UnitCountItem[] = pendingUnits.map((stack) => {
-                        const key = placementKey(territory.territory, stack)
+                        const key = placementKey(territory.territory, territory.territory, stack)
                         const count = counts[key] ?? 0
                         const unitAssigned = assignedForUnit(stack, counts)
                         const unitRemaining = stack.count - unitAssigned

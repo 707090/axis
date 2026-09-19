@@ -1,20 +1,36 @@
 /**
- * Mobilization structure-placement helpers (no WASM). Run:
+ * Mobilization helpers (no WASM). Run:
  *   npx --yes tsx src/game/mobilization/mobilization.test.ts
  */
-import { describeTerritory, ruleset } from '../board/catalog'
+import { adjacentTerritories, describeTerritory, ruleset } from '../board/catalog'
 import {
   applyPlacementSelection,
+  allDeployableZones,
+  assignedAtSite,
+  assignedForUnit,
   buildMobilizationPlacements,
   buildStructurePlacements,
+  destinationsForSite,
   displayedPlacementRows,
+  draftStacksAtDest,
+  isAircraftCarrierUnit,
   isEligibleStructureTerritory,
   mobilizationIsComplete,
   optionsForPlacementRow,
+  parsePlacementKey,
   pendingStructureCount,
   pendingStructureSlots,
+  placementKey,
+  producersForZone,
+  remainingForUnit,
+  resolveProducer,
+  siteCanDeployTo,
   structurePlacementsComplete,
-} from './mobilization'
+  toggleStructurePick,
+  unitAllowedAt,
+  type MobilizeDest,
+} from './mobilizationHelpers'
+import type { GameState, MobilizationSite, UnitStack } from '../api/types'
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg)
@@ -27,6 +43,15 @@ function territoryId(kind: 'Land' | 'Sea', minIpc: number, maxIpc = Number.POSIT
   })
   assert(id >= 0, `missing ${kind} territory with ipc ${minIpc}..${maxIpc}`)
   return id
+}
+
+function coastalLandWithSea(): { land: number; sea: number } {
+  for (let id = 0; id < ruleset.catalogs.territories.length; id++) {
+    if (describeTerritory(id).kind !== 'Land') continue
+    const sea = adjacentTerritories(id).find((adj) => describeTerritory(adj).kind === 'Sea')
+    if (sea !== undefined) return { land: id, sea }
+  }
+  throw new Error('no coastal land with adjacent sea')
 }
 
 assert(pendingStructureCount([{ count: 2 }, { count: 1 }]) === 3, 'sum structure order counts')
@@ -113,5 +138,83 @@ const placements = buildStructurePlacements([0, 0], [land, sea])
 assert(Object.keys(placements).length === 2, 'one placement per selected territory')
 assert(placements[String(land)]?.structure === 0 && placements[String(land)]?.damage === 0, 'first slot')
 assert(placements[String(sea)]?.damage === 0, 'new placements have zero damage')
+
+assert(toggleStructurePick([], land, 2).join(',') === String(land), 'toggle adds first pick')
+assert(toggleStructurePick([land], land, 2).length === 0, 'toggle removes pick')
+assert(toggleStructurePick([land], sea, 2).join(',') === `${land},${sea}`, 'toggle adds second')
+assert(toggleStructurePick([land, sea], zeroIpcLand, 2).join(',') === `${land},${sea}`, 'toggle ignores when full')
+
+const { land: coast, sea: adjSea } = coastalLandWithSea()
+const siteA: MobilizationSite = {
+  territory: coast,
+  capacity: 10,
+  damage: 0,
+  can_mobilize_sea: true,
+}
+const inlandLand = territoryId('Land', 1)
+const siteB: MobilizationSite = {
+  territory: inlandLand === coast ? land : inlandLand,
+  capacity: 3,
+  damage: 0,
+  can_mobilize_sea: false,
+}
+// Ensure siteB is a distinct land from coast when possible
+const sites: MobilizationSite[] =
+  siteB.territory === coast
+    ? [siteA]
+    : [siteA, siteB]
+
+const dests = destinationsForSite(siteA)
+assert(dests.some((d) => d.id === coast && d.kind === 'Land'), 'site includes own land')
+assert(dests.some((d) => d.id === adjSea && d.kind === 'Sea'), 'coastal site includes adjacent sea')
+assert(siteCanDeployTo(siteA, adjSea), 'siteCanDeployTo sea')
+assert(!siteCanDeployTo(siteA, zeroIpcLand) || destinationsForSite(siteA).some((d) => d.id === zeroIpcLand), 'non-adjacent land not reachable unless same')
+
+const zones = allDeployableZones(sites)
+assert(zones.some((z) => z.id === coast), 'allDeployableZones includes IC land')
+assert(zones.some((z) => z.id === adjSea), 'allDeployableZones includes sea')
+
+assert(producersForZone(sites, adjSea).every((s) => s.can_mobilize_sea), 'sea producers are coastal')
+assert(resolveProducer(sites, coast, null)?.territory === coast || resolveProducer(sites, coast, null) !== null, 'resolveProducer land')
+assert(resolveProducer(sites, adjSea, coast)?.territory === coast, 'resolveProducer keeps current when valid')
+
+const stack: UnitStack = { power: 0, unit: 0, count: 3, abilities: {} }
+const seaStack: UnitStack = { power: 0, unit: 8, count: 1, abilities: {} }
+const keyLand = placementKey(coast, coast, stack)
+const keySea = placementKey(coast, adjSea, seaStack)
+assert(keyLand === `${coast}|${coast}|0|0`, 'placementKey land shape')
+assert(parsePlacementKey(keySea)?.dest === adjSea, 'parsePlacementKey dest')
+
+const counts = { [keyLand]: 2, [keySea]: 1 }
+assert(assignedAtSite(coast, counts) === 3, 'assignedAtSite sums all dests')
+assert(assignedForUnit(stack, counts) === 2, 'assignedForUnit land stack')
+assert(remainingForUnit(stack, counts) === 1, 'remainingForUnit')
+assert(draftStacksAtDest(counts, coast).some((row) => row.unit === 0 && row.count === 2), 'draftStacksAtDest land')
+assert(draftStacksAtDest(counts, adjSea).some((row) => row.unit === 8 && row.count === 1), 'draftStacksAtDest sea')
+
+const built = buildMobilizationPlacements([siteA], [stack, seaStack], counts)
+assert(built[String(coast)]?.[String(coast)]?.[0]?.count === 2, 'build land dest stacks')
+assert(built[String(coast)]?.[String(adjSea)]?.[0]?.unit === 8, 'build sea dest stacks')
+assert(mobilizationIsComplete([stack, seaStack], { ...counts, [keyLand]: 3 }), 'complete when all assigned')
+
+assert(isAircraftCarrierUnit(10), 'Aircraft Carrier unit id 10')
+assert(!isAircraftCarrierUnit(6), 'Transport is not aircraft carrier')
+assert(!isAircraftCarrierUnit(0), 'Infantry is not carrier')
+
+const emptyBoard = {
+  board: { default: {}, beaches: {}, structure_airspace: {}, submerged: {} },
+} as unknown as GameState
+
+const landDest: MobilizeDest = { id: coast, kind: 'Land' }
+const seaDest: MobilizeDest = { id: adjSea, kind: 'Sea' }
+assert(unitAllowedAt(0, landDest, emptyBoard, {}), 'infantry on land')
+assert(!unitAllowedAt(0, seaDest, emptyBoard, {}), 'infantry not on sea')
+assert(unitAllowedAt(8, seaDest, emptyBoard, {}), 'destroyer on sea')
+assert(!unitAllowedAt(8, landDest, emptyBoard, {}), 'destroyer not on land')
+assert(!unitAllowedAt(4, seaDest, emptyBoard, {}), 'fighter needs carrier on sea')
+assert(
+  unitAllowedAt(4, seaDest, emptyBoard, { [placementKey(coast, adjSea, { power: 0, unit: 10 })]: 1 }),
+  'fighter ok with draft CV',
+)
 
 console.log('mobilization.test.ts: ok')
