@@ -97,12 +97,14 @@ pub fn resolvable_battles_json(loaded: &LoadedRuleset, state_json: &str) -> Resu
 /// Reconstruct live state from wire JSON and return OpenAPI `MobilizationSite` values.
 pub fn mobilization_sites_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<openapi_gen::MobilizationSite>, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
+    let board = &loaded.ruleset().board;
     Ok(crate::domain::structure::mobilization_sites(&live)
         .into_iter()
         .map(|site| openapi_gen::MobilizationSite {
             territory: site.territory.id.get(),
             capacity: site.capacity,
             damage: site.placement.damage,
+            can_mobilize_sea: crate::domain::structure::site_can_mobilize_sea(board, site.territory),
         })
         .collect())
 }

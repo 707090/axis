@@ -1,6 +1,6 @@
 # WASM query ABI (not on GameState wire); keep codegen for JSON mobilization_sites.
 type: object
-required: [territory, capacity, damage]
+required: [territory, capacity, damage, can_mobilize_sea]
 properties:
   territory:
     $ref: './TerritoryId.yaml'
@@ -10,3 +10,6 @@ properties:
   damage:
     type: integer
     format: uint16
+  can_mobilize_sea:
+    type: boolean
+    description: True when this factory has at least one adjacent sea zone for naval placement.

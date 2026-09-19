@@ -20,6 +20,18 @@ pub enum PurchaseError {
         structure: StructureId,
         reason: StructureRepairReason,
     },
+    /// Total unit count exceeds sum of IC deploy capacities.
+    ExceedsDeployCapacity {
+        count: u16,
+        cap: u16,
+    },
+    /// Sea unit count exceeds capacity of coastal ICs.
+    ExceedsSeaDeployCapacity {
+        count: u16,
+        cap: u16,
+    },
+    /// Unit count overflowed `u16` while summing stacks.
+    UnitCountOverflow,
 }
 
 impl PurchaseError {
@@ -34,6 +46,9 @@ impl PurchaseError {
                 structure_name(catalogs, *structure),
                 territory_name(catalogs, *territory)
             ),
+            Self::ExceedsDeployCapacity { count, cap } => format!("purchase exceeds deploy capacity: {count} units, cap {cap}"),
+            Self::ExceedsSeaDeployCapacity { count, cap } => format!("purchase exceeds sea deploy capacity: {count} sea units, cap {cap}"),
+            Self::UnitCountOverflow => "purchase unit count overflow".to_string(),
         }
     }
 }
@@ -48,6 +63,9 @@ impl fmt::Display for PurchaseError {
             Self::ForeignPlacement => write!(f, "stacks must belong to the active power"),
             Self::NonEmptyCargo => write!(f, "carrier stacks must have empty cargo"),
             Self::InvalidStructureRepair { territory, structure, reason } => write!(f, "invalid structure repair for `{structure}` in `{territory}`: {reason}"),
+            Self::ExceedsDeployCapacity { count, cap } => write!(f, "purchase exceeds deploy capacity: {count} units, cap {cap}"),
+            Self::ExceedsSeaDeployCapacity { count, cap } => write!(f, "purchase exceeds sea deploy capacity: {count} sea units, cap {cap}"),
+            Self::UnitCountOverflow => write!(f, "purchase unit count overflow"),
         }
     }
 }
