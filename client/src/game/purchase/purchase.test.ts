@@ -6,10 +6,14 @@ import { structureCost, unitCost } from '../board/catalog'
 import {
   buildPurchaseOrders,
   damagedOwnedStructures,
+  deployCapsFromSites,
   maxAffordableCount,
+  maxPurchasableCount,
   maxRepairPoints,
   purchaseOrdersCost,
   repairKey,
+  seaUnitCount,
+  unitCountTotal,
 } from './purchase'
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -57,5 +61,24 @@ const damaged = damagedOwnedStructures({
 })
 assert(damaged.length === 1, 'only owned damaged ICs')
 assert(damaged[0]?.territory === 81 && damaged[0]?.damage === 3, 'Russia IC is the repair target')
+
+const caps = deployCapsFromSites([
+  { territory: 0, capacity: 3, damage: 0, can_mobilize_sea: true },
+  { territory: 1, capacity: 2, damage: 0, can_mobilize_sea: false },
+])
+assert(caps.total === 5 && caps.sea === 3, `deploy caps total/sea, got ${caps.total}/${caps.sea}`)
+
+const repairedCaps = deployCapsFromSites(
+  [{ territory: 81, capacity: 1, damage: 2, can_mobilize_sea: true }],
+  { '81:0': 1 },
+)
+assert(repairedCaps.total === 2 && repairedCaps.sea === 2, 'repair restores deploy capacity')
+
+assert(unitCountTotal([2, 0, 1]) === 3, 'unit count total')
+assert(seaUnitCount([2, 0, 1], (id) => (id === 2 ? 'Sea' : 'Land')) === 1, 'sea unit count')
+
+assert(maxPurchasableCount(0, 30, 3, 2, 5, false) === 2, 'land capped by total slots')
+assert(maxPurchasableCount(0, 30, 3, 5, 1, true) === 1, 'sea capped by sea slots')
+assert(maxPurchasableCount(1, 0, 3, 2, 2, false) === 1, 'keep current when unaffordable')
 
 console.log('purchase.test.ts: ok')
