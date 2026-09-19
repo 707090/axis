@@ -71,6 +71,17 @@ Before closing the task, update the card (trim scope / note delivery) via `trell
 
 Every backlog card description must start with two markdown links (Cloud first, then Local), then a blank line, then the writeup. Re-generate links whenever the card **name** or **URL** changes.
 
+### Cloud launch defaults (required)
+
+Every Cloud Agent launch link **must** include:
+
+| Query / flag | Value | Meaning |
+| --- | --- | --- |
+| `mode` / `--mode` | `plan` | Start in Plan mode (review before coding) |
+| `model` / `--model` | `default` | Auto (`default` is the Cloud Agents catalog id; alias `auto`) |
+
+Do **not** omit `model` (dashboard default may be a concrete high/fast variant). Do **not** use `auto-smart` unless `GET /v1/models` lists it for the API key. `make_link.py` defaults to these values; still pass them explicitly in backlog docs/examples so card URLs stay self-describing.
+
 ### Constants
 
 | | |
@@ -86,7 +97,7 @@ Prompts must stay **generic** (do not mention the product/board name “Axis” 
 
 ### Prompt templates (exact)
 
-**Cloud** (trimmed — API forces plan mode via `mode=plan` and Auto via `model=default`):
+**Cloud** (trimmed — link already sets `mode=plan` and `model=default`):
 
 ```text
 Backlog item: {title}
@@ -110,7 +121,7 @@ Replace `{title}` with the card name and `{url}` with the card’s `https://trel
 
 ### Build the URLs
 
-**Cloud** — run (from any cwd):
+**Cloud** — run (from any cwd). `make_link.py` defaults to `--mode plan` and `--model default`; pass them explicitly anyway so the printed URL is self-describing:
 
 ```bash
 ~/os_setup/cursor/cloud_agent_proxy/make_link.py \
@@ -123,7 +134,7 @@ Replace `{title}` with the card name and `{url}` with the card’s `https://trel
   --prompt '{cloud prompt exactly as above}'
 ```
 
-That prints `http://127.0.0.1:8765/launch?repo=…&prompt=…&ref=master&target=desktop&mode=plan&model=default&name=…` (plus `token=` if configured). `default` is the Cloud Agents id for Auto (`GET /v1/models`); use `auto-smart` + `--optimize-for` only if Router appears in that catalog.
+That prints `http://127.0.0.1:8765/launch?repo=…&prompt=…&ref=master&target=desktop&mode=plan&model=default&name=…` (plus `token=` if configured).
 
 **Local** — URL-encode the local prompt as the `text` query param:
 

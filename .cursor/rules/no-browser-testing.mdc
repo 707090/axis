@@ -1,0 +1,24 @@
+---
+description: Do not use the browser for QA; expose a local URL for the user to test
+alwaysApply: true
+---
+
+# No Unsolicited Browser Testing
+
+Do **not** open, drive, or screenshot the app in the browser unless the user **explicitly** asks you to test in the browser.
+
+This overrides any general “verify UI in the browser” instruction for this repository.
+
+## Visual / UI confirmation
+
+When a change needs visual confirmation (layout, routing, client state, rendered data):
+
+1. Start the relevant local servers if they are not already running (`axis-server` on **3000**, Vite `npm run dev` on **5173** as needed).
+2. Give the user a **clickable local URL** (path + query if the flow is not `/`) and a one-line note of what to look at.
+3. Do **not** click through the UI yourself.
+
+Automated tests (`cargo test`, unit/integration tests, curl against the API) remain the default verification. A local instance is only for human visual QA.
+
+## Shutdown
+
+Leave the local instance running until the user **commits** the change or **merges** the PR. Then stop the servers you started (do not kill unrelated terminals). If they ask to shut it down earlier, do so immediately.
