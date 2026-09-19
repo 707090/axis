@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { GameState, PhaseAction, TerritoryId, UnitStack } from '../api/types'
+import type { GameState, MobilizationAction, TerritoryId, UnitStack } from '../api/types'
 import {
   describeTerritory,
   structureName,
@@ -16,7 +16,6 @@ import {
   buildStructurePlacements,
   countAtPlacement,
   destinationsForSite,
-  draftStacksAtDest,
   fetchMobilizationData,
   mobilizationIsComplete,
   pendingStructureSlots,
@@ -40,17 +39,16 @@ export type MobilizationBoardChrome = {
   readonly selectedDestId: TerritoryId | null
   readonly selectedSiteId: TerritoryId | null
   readonly structureSelections: readonly TerritoryId[]
-  readonly draftByDest: ReadonlyMap<TerritoryId, { unit: number; count: number }[]>
 }
 
 export type MobilizationDockProps = {
   state: GameState
   busy: boolean
   canAct: boolean
-  onMobilize: (action: PhaseAction) => void
-  onDraftChange?: (action: PhaseAction | null) => void
+  onMobilize: (action: MobilizationAction) => void
+  onDraftChange?: (action: MobilizationAction | null) => void
   onExpandedChange?: (expanded: boolean) => void
-  /** Notify board highlights / draft overlay / selection. */
+  /** Notify board highlights / selection (draft overlay uses the draft action). */
   onBoardChromeChange?: (chrome: MobilizationBoardChrome) => void
   /** Parent-driven territory click (units: pick dest; facilities: toggle IC land). */
   boardClickTerritoryId?: TerritoryId | null
@@ -255,9 +253,8 @@ export function MobilizationDock({
     onBoardClickHandled,
   ])
 
-  const draft = useMemo((): PhaseAction => {
+  const draft = useMemo((): MobilizationAction => {
     return {
-      kind: 'Mobilization',
       placements: buildMobilizationPlacements(sites, pendingUnits, counts),
       structure_placements: buildStructurePlacements(structureSlots, structureSelections),
     }
@@ -278,21 +275,12 @@ export function MobilizationDock({
       uiMode === 'facilities'
         ? eligibleStructures
         : allDeployableZones(sites).map((z) => z.id)
-    const draftByDest = new Map<TerritoryId, { unit: number; count: number }[]>()
-    for (const zone of allDeployableZones(sites)) {
-      const rows = draftStacksAtDest(counts, zone.id).map((r) => ({
-        unit: r.unit,
-        count: r.count,
-      }))
-      if (rows.length > 0) draftByDest.set(zone.id, rows)
-    }
     onBoardChromeChange({
       mode: uiMode,
       highlightedTerritoryIds: highlighted,
       selectedDestId: destId,
       selectedSiteId: siteId,
       structureSelections,
-      draftByDest,
     })
   }, [
     onBoardChromeChange,
@@ -300,7 +288,6 @@ export function MobilizationDock({
     uiMode,
     eligibleStructures,
     sites,
-    counts,
     destId,
     siteId,
     structureSelections,

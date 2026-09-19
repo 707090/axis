@@ -89,7 +89,8 @@
 }
 
 /* Mobile expanded purchase dock: tap board (not chips) to collapse. */
-.player-game-view .purchase-dock-board-dismiss {
+.player-game-view .purchase-dock-board-dismiss,
+.player-game-view .mobilization-dock-board-dismiss {
   position: absolute;
   inset: 0;
   z-index: 5;

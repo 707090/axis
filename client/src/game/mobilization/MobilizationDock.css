@@ -205,10 +205,3 @@
   width: auto;
   flex: 0 0 auto;
 }
-
-.mobilization-dock-board-dismiss {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  cursor: pointer;
-}

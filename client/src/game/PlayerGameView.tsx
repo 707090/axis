@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { GameResponse, PhaseAction, PowerId, TerritoryId } from './api/types'
+import type {
+  GameResponse,
+  MobilizationAction,
+  PhaseAction,
+  PowerId,
+  TerritoryId,
+} from './api/types'
 import { Board, BoardTerritoryDetail } from './board/Board'
+import { useBoardHighlights } from './board/boardHighlights'
 import { allianceName, powerName, ruleset } from './board/catalog'
 import { isGameOverPhase } from './turnPhase'
 import { PurchaseDock } from './purchase/PurchaseDock'
@@ -12,9 +19,11 @@ import {
   movesFromPhaseAction,
   trailMovesFromPhaseAction,
 } from './movement/draftOverlay'
-import { combatMoveTargetIds, useMoveDraft } from './movement/moveQueue'
-import { MobilizationPanel } from './mobilization/MobilizationPanel'
-import { fetchMobilizationData } from './mobilization/mobilization'
+import { useMoveDraft } from './movement/moveQueue'
+import {
+  MobilizationDock,
+  type MobilizationBoardChrome,
+} from './mobilization/MobilizationDock'
 import { CombatPanel } from './combat/CombatPanel'
 import { BattleViewer } from './combat/BattleViewer'
 import { CasualtyPanel } from './combat/CasualtyPanel'
@@ -59,8 +68,15 @@ export function PlayerGameView({
   const [panelsOpen, setPanelsOpen] = useState(false)
   /** Mobile purchase dock expanded — board taps dismiss it. */
   const [purchaseDockExpanded, setPurchaseDockExpanded] = useState(false)
+  /** Mobile mobilization dock expanded — board taps dismiss it. */
+  const [mobilizationDockExpanded, setMobilizationDockExpanded] = useState(false)
   /** Purchase-phase draft published over the game WebSocket (move drafts use `moveDraft`). */
   const [purchaseDraft, setPurchaseDraft] = useState<PhaseAction | null>(null)
+  const [mobilizationDraft, setMobilizationDraft] = useState<MobilizationAction | null>(null)
+  const [mobilizationChrome, setMobilizationChrome] = useState<MobilizationBoardChrome | null>(
+    null,
+  )
+  const [boardClickTerritoryId, setBoardClickTerritoryId] = useState<TerritoryId | null>(null)
   const moveDraft = useMoveDraft(game.state)
 
   const acting = actingSeatPower(game.state)
@@ -70,6 +86,7 @@ export function PlayerGameView({
   const winnerName = concluded ? allianceName(phase.victor) : null
   const perspectiveIpc = game.state.ipc[perspectivePower] ?? 0
   const ownedLabel = ownedPowers.map((power) => powerName(power)).join(', ')
+  const inMobilization = phase === 'Mobilization'
 
   useEffect(() => {
     if (!canAct || !onDraftChange) return
@@ -80,6 +97,15 @@ export function PlayerGameView({
     if (!canAct || !onDraftChange) return
     onDraftChange(purchaseDraft)
   }, [canAct, purchaseDraft, onDraftChange])
+
+  useEffect(() => {
+    if (!canAct || !onDraftChange) return
+    onDraftChange(
+      mobilizationDraft === null
+        ? null
+        : { kind: 'Mobilization', ...mobilizationDraft },
+    )
+  }, [canAct, mobilizationDraft, onDraftChange])
 
   const remoteMoves = useMemo(
     () => (canAct ? [] : movesFromPhaseAction(remoteDraft)),
@@ -98,25 +124,24 @@ export function PlayerGameView({
     [canAct, remoteTrailMoves],
   )
   const observerMoveDraft = !canAct && isMoveDraftAction(remoteDraft) ? remoteDraft : null
-  const highlightedTerritoryIds = useMemo(
-    () =>
-      combatMoveTargetIds(
-        game.state,
-        canAct ? moveDraft.selectedStack : null,
-        canAct ? moveDraft.selectedDraftMove : undefined,
-        canAct ? moveDraft.combatOrderKind : undefined,
-      ),
-    [
-      canAct,
-      game.state,
-      moveDraft.combatOrderKind,
-      moveDraft.selectedDraftMove,
-      moveDraft.selectedStack,
-    ],
-  )
 
-  const mobilizationData =
-    game.state.phase === 'Mobilization' ? fetchMobilizationData(game.state) : null
+  const highlightedTerritoryIds = useBoardHighlights(game.state, {
+    canAct,
+    selectedStack: canAct ? moveDraft.selectedStack : null,
+    selectedDraftMove: canAct ? moveDraft.selectedDraftMove : undefined,
+    combatOrderKind: canAct ? moveDraft.combatOrderKind : undefined,
+    mobilizationChrome: canAct ? mobilizationChrome : null,
+  })
+
+  const boardSelectedId =
+    inMobilization && canAct && mobilizationChrome?.selectedDestId != null
+      ? mobilizationChrome.selectedDestId
+      : selectedTerritoryId
+
+  function dismissExpandedDocks() {
+    if (purchaseDockExpanded) setPurchaseDockExpanded(false)
+    if (mobilizationDockExpanded) setMobilizationDockExpanded(false)
+  }
 
   return (
     <div className={panelsOpen ? 'player-game-view is-drawer-open' : 'player-game-view'}>
@@ -170,20 +195,34 @@ export function PlayerGameView({
                 onClick={() => setPurchaseDockExpanded(false)}
               />
             ) : null}
+            {mobilizationDockExpanded ? (
+              <div
+                className="mobilization-dock-board-dismiss"
+                role="presentation"
+                title="Tap board to dismiss mobilize panel"
+                onClick={() => setMobilizationDockExpanded(false)}
+              />
+            ) : null}
             <Board
               state={game.state}
-              selectedId={selectedTerritoryId}
+              selectedId={boardSelectedId}
               selectedStack={canAct ? moveDraft.selectedStack : null}
               draftedByStack={canAct ? moveDraft.draftedByStack : remoteDraftedByStack}
               draftMoves={canAct ? moveDraft.draftMoves : remoteTrailMoves}
               highlightedTerritoryIds={highlightedTerritoryIds}
+              mobilizationDraft={
+                inMobilization && canAct ? mobilizationDraft : null
+              }
               onSelectTerritory={(id) => {
-                if (purchaseDockExpanded) setPurchaseDockExpanded(false)
+                dismissExpandedDocks()
                 setSelectedTerritoryId(id)
+                if (inMobilization && canAct) {
+                  setBoardClickTerritoryId(id)
+                }
               }}
               onSelectStack={(stack) => {
                 if (!canAct) return
-                if (purchaseDockExpanded) setPurchaseDockExpanded(false)
+                dismissExpandedDocks()
                 moveDraft.selectStack(stack)
               }}
               onAdjustSelectedCount={(territoryId, layer, stackIndex, delta) => {
@@ -203,6 +242,20 @@ export function PlayerGameView({
             onPurchase={(action) => void onAction(action)}
             onDraftChange={setPurchaseDraft}
             onExpandedChange={setPurchaseDockExpanded}
+          />
+          <MobilizationDock
+            key={`${game.id}:${game.history.length}:mobilize`}
+            state={game.state}
+            busy={busy}
+            canAct={canAct}
+            onMobilize={(action) =>
+              void onAction({ kind: 'Mobilization', ...action })
+            }
+            onDraftChange={setMobilizationDraft}
+            onExpandedChange={setMobilizationDockExpanded}
+            onBoardChromeChange={setMobilizationChrome}
+            boardClickTerritoryId={boardClickTerritoryId}
+            onBoardClickHandled={() => setBoardClickTerritoryId(null)}
           />
         </div>
       </div>
@@ -294,21 +347,6 @@ export function PlayerGameView({
             <CasualtyPanel state={game.state} busy={busy} canAct={canAct} onSubmit={onAction} />
 
             <SubmergePanel state={game.state} busy={busy} canAct={canAct} onSubmit={onAction} />
-
-            {mobilizationData ? (
-              <MobilizationPanel
-                key={`${game.id}:${game.history.length}`}
-                currentPower={mobilizationData.currentPower}
-                territories={mobilizationData.territories}
-                pendingUnits={mobilizationData.pendingUnits}
-                pendingStructures={mobilizationData.pendingStructures}
-                pendingStructuresCount={mobilizationData.pendingStructuresCount}
-                eligibleStructureTerritories={mobilizationData.eligibleStructureTerritories}
-                busy={busy}
-                canAct={canAct}
-                onMobilize={onAction}
-              />
-            ) : null}
           </>
         ) : null}
 
