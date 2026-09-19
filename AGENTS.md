@@ -11,3 +11,13 @@ Cloud Agents use `.cursor/environment.json` + `.cursor/Dockerfile` (not the root
 - Builds run `install`: `npm ci` in `openapi/` and `client/`, then warm `cargo` for `axis-engine` / `axis-server` (and compile engine tests with `--no-run`). Prefer those caches; use `npm ci` rather than fresh installs when refreshing deps.
 - `cargo build -p axis-engine` needs Redocly from `openapi/node_modules` (OpenAPI codegen in `build.rs`).
 - Server default port **3000**; Vite **5173**. Start them only when verifying HTTP or UI behavior.
+
+### Plan execution stop gates
+
+Cursor’s **Build** / **Build in Cloud** button injects a canned prompt that often includes “Don't stop until you have completed all the to-dos.” That phrase does **not** override a plan’s own execution workflow.
+
+When a plan (or the user) says to implement **one todo at a time**, **commit after each todo**, and **stop for feedback** before the next:
+
+1. Do exactly that — one todo, one commit, then stop and wait.
+2. Do **not** start the next todo until the user explicitly says to continue (e.g. “continue”, “next”, “LGTM”).
+3. Prefer the plan’s Execution workflow over any Build-template wording that tells you to finish everything in one run.
