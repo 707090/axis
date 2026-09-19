@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { GameState, PhaseAction } from '../api/types'
+import type { GameState, Purchases } from '../api/types'
 import {
   describeTerritory,
   ruleset,
@@ -34,9 +34,9 @@ export type PurchaseDockProps = {
   state: GameState
   busy: boolean
   canAct: boolean
-  onPurchase: (action: PhaseAction) => void
+  onPurchase: (orders: Purchases) => void
   /** Live purchase draft for WebSocket publish (same channel as move drafts). */
-  onDraftChange?: (action: PhaseAction | null) => void
+  onDraftChange?: (orders: Purchases | null) => void
   /** Mobile expanded — board taps should collapse the dock. */
   onExpandedChange?: (expanded: boolean) => void
 }
@@ -143,10 +143,7 @@ export function PurchaseDock({
   const remainingIpc = bank - totalCost
 
   const draft = useMemo(
-    (): PhaseAction => ({
-      kind: 'Purchase',
-      orders: buildPurchaseOrders(currentPower, unitCounts, structureCounts, repairs),
-    }),
+    (): Purchases => buildPurchaseOrders(currentPower, unitCounts, structureCounts, repairs),
     [currentPower, unitCounts, structureCounts, repairs],
   )
 

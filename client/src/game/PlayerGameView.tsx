@@ -4,6 +4,7 @@ import type {
   MobilizationAction,
   PhaseAction,
   PowerId,
+  Purchases,
   TerritoryId,
 } from './api/types'
 import { Board, BoardTerritoryDetail } from './board/Board'
@@ -71,7 +72,7 @@ export function PlayerGameView({
   /** Mobile mobilization dock expanded — board taps dismiss it. */
   const [mobilizationDockExpanded, setMobilizationDockExpanded] = useState(false)
   /** Purchase-phase draft published over the game WebSocket (move drafts use `moveDraft`). */
-  const [purchaseDraft, setPurchaseDraft] = useState<PhaseAction | null>(null)
+  const [purchaseDraft, setPurchaseDraft] = useState<Purchases | null>(null)
   const [mobilizationDraft, setMobilizationDraft] = useState<MobilizationAction | null>(null)
   const [mobilizationChrome, setMobilizationChrome] = useState<MobilizationBoardChrome | null>(
     null,
@@ -95,7 +96,9 @@ export function PlayerGameView({
 
   useEffect(() => {
     if (!canAct || !onDraftChange) return
-    onDraftChange(purchaseDraft)
+    onDraftChange(
+      purchaseDraft === null ? null : { kind: 'Purchase', orders: purchaseDraft },
+    )
   }, [canAct, purchaseDraft, onDraftChange])
 
   useEffect(() => {
@@ -239,7 +242,7 @@ export function PlayerGameView({
             state={game.state}
             busy={busy}
             canAct={canAct}
-            onPurchase={(action) => void onAction(action)}
+            onPurchase={(orders) => void onAction({ kind: 'Purchase', orders })}
             onDraftChange={setPurchaseDraft}
             onExpandedChange={setPurchaseDockExpanded}
           />
