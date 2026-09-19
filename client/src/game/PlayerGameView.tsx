@@ -3,7 +3,7 @@ import type { GameResponse, PhaseAction, PowerId, TerritoryId } from './api/type
 import { Board, BoardTerritoryDetail } from './board/Board'
 import { allianceName, powerName, ruleset } from './board/catalog'
 import { isGameOverPhase } from './turnPhase'
-import { PurchasePanel } from './purchase/PurchasePanel'
+import { PurchaseDock } from './purchase/PurchaseDock'
 import { MovementPanel } from './movement/MovementPanel'
 import {
   draftEntriesFromMoves,
@@ -57,6 +57,10 @@ export function PlayerGameView({
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
   // Compact layout only: the sidebar is a drawer over the board.
   const [panelsOpen, setPanelsOpen] = useState(false)
+  /** Mobile purchase dock expanded — board taps dismiss it. */
+  const [purchaseDockExpanded, setPurchaseDockExpanded] = useState(false)
+  /** Purchase-phase draft published over the game WebSocket (move drafts use `moveDraft`). */
+  const [purchaseDraft, setPurchaseDraft] = useState<PhaseAction | null>(null)
   const moveDraft = useMoveDraft(game.state)
 
   const acting = actingSeatPower(game.state)
@@ -71,6 +75,11 @@ export function PlayerGameView({
     if (!canAct || !onDraftChange) return
     onDraftChange(moveDraft.draft)
   }, [canAct, moveDraft.draft, onDraftChange])
+
+  useEffect(() => {
+    if (!canAct || !onDraftChange) return
+    onDraftChange(purchaseDraft)
+  }, [canAct, purchaseDraft, onDraftChange])
 
   const remoteMoves = useMemo(
     () => (canAct ? [] : movesFromPhaseAction(remoteDraft)),
@@ -152,26 +161,48 @@ export function PlayerGameView({
           </span>
         </div>
         <div className="perspective-board">
-          <Board
+          <div className="perspective-board-stage">
+            {purchaseDockExpanded ? (
+              <div
+                className="purchase-dock-board-dismiss"
+                role="presentation"
+                title="Tap board to dismiss build panel"
+                onClick={() => setPurchaseDockExpanded(false)}
+              />
+            ) : null}
+            <Board
+              state={game.state}
+              selectedId={selectedTerritoryId}
+              selectedStack={canAct ? moveDraft.selectedStack : null}
+              draftedByStack={canAct ? moveDraft.draftedByStack : remoteDraftedByStack}
+              draftMoves={canAct ? moveDraft.draftMoves : remoteTrailMoves}
+              highlightedTerritoryIds={highlightedTerritoryIds}
+              onSelectTerritory={(id) => {
+                if (purchaseDockExpanded) setPurchaseDockExpanded(false)
+                setSelectedTerritoryId(id)
+              }}
+              onSelectStack={(stack) => {
+                if (!canAct) return
+                if (purchaseDockExpanded) setPurchaseDockExpanded(false)
+                moveDraft.selectStack(stack)
+              }}
+              onAdjustSelectedCount={(territoryId, layer, stackIndex, delta) => {
+                if (!canAct) return
+                moveDraft.adjustSelectedCount(territoryId, layer, stackIndex, delta)
+              }}
+              onQueueMoveTo={(destination) => {
+                if (!canAct) return
+                moveDraft.queueToDestination(destination)
+              }}
+            />
+          </div>
+          <PurchaseDock
             state={game.state}
-            selectedId={selectedTerritoryId}
-            selectedStack={canAct ? moveDraft.selectedStack : null}
-            draftedByStack={canAct ? moveDraft.draftedByStack : remoteDraftedByStack}
-            draftMoves={canAct ? moveDraft.draftMoves : remoteTrailMoves}
-            highlightedTerritoryIds={highlightedTerritoryIds}
-            onSelectTerritory={setSelectedTerritoryId}
-            onSelectStack={(stack) => {
-              if (!canAct) return
-              moveDraft.selectStack(stack)
-            }}
-            onAdjustSelectedCount={(territoryId, layer, stackIndex, delta) => {
-              if (!canAct) return
-              moveDraft.adjustSelectedCount(territoryId, layer, stackIndex, delta)
-            }}
-            onQueueMoveTo={(destination) => {
-              if (!canAct) return
-              moveDraft.queueToDestination(destination)
-            }}
+            busy={busy}
+            canAct={canAct}
+            onPurchase={(action) => void onAction(action)}
+            onDraftChange={setPurchaseDraft}
+            onExpandedChange={setPurchaseDockExpanded}
           />
         </div>
       </div>
@@ -217,13 +248,6 @@ export function PlayerGameView({
 
         {!concluded ? (
           <>
-            <PurchasePanel
-              state={game.state}
-              busy={busy}
-              canAct={canAct}
-              onPurchase={(action) => void onAction(action)}
-            />
-
             <MovementPanel
               state={game.state}
               selectedTerritoryId={selectedTerritoryId}

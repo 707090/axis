@@ -14,6 +14,7 @@ import {
   repairKey,
   seaUnitCount,
   unitCountTotal,
+  unitPurchaseCategory,
 } from './purchase'
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -80,5 +81,9 @@ assert(seaUnitCount([2, 0, 1], (id) => (id === 2 ? 'Sea' : 'Land')) === 1, 'sea 
 assert(maxPurchasableCount(0, 30, 3, 2, 5, false) === 2, 'land capped by total slots')
 assert(maxPurchasableCount(0, 30, 3, 5, 1, true) === 1, 'sea capped by sea slots')
 assert(maxPurchasableCount(1, 0, 3, 2, 2, false) === 1, 'keep current when unaffordable')
+
+assert(unitPurchaseCategory(0) === 'land', 'infantry land')
+assert(unitPurchaseCategory(4) === 'air', 'fighter air')
+assert(unitPurchaseCategory(6) === 'sea', 'transport sea')
 
 console.log('purchase.test.ts: ok')

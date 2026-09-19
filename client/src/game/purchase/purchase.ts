@@ -1,5 +1,5 @@
 import type { GameState, MobilizationSite, PowerId, Purchases, TerritoryId, UnitDomain } from '../api/types'
-import { describeTerritory, structureCost, unitCost } from '../board/catalog'
+import { describeTerritory, ruleset, structureCost, unitCost } from '../board/catalog'
 
 export type RepairTarget = {
   readonly territory: TerritoryId
@@ -11,6 +11,16 @@ export type DeployCaps = {
   readonly total: number
   readonly sea: number
 }
+
+/** Dock category tabs (Land/Air/Sea from unit domain; Facilities for structures + repairs). */
+export type PurchaseCategory = 'land' | 'air' | 'sea' | 'facilities'
+
+export const PURCHASE_CATEGORIES: readonly { id: PurchaseCategory; label: string }[] = [
+  { id: 'land', label: 'Land' },
+  { id: 'air', label: 'Air' },
+  { id: 'sea', label: 'Sea' },
+  { id: 'facilities', label: 'Facilities' },
+]
 
 /** Wire repair map key: `"territoryId:structureId"`. */
 export function repairKey(territory: TerritoryId, structure: number): string {
@@ -135,4 +145,15 @@ export function buildPurchaseOrders(
     }),
     repairs: Object.fromEntries(Object.entries(repairs).filter(([, points]) => points > 0)),
   }
+}
+
+function domainToCategory(domain: UnitDomain | undefined): Exclude<PurchaseCategory, 'facilities'> {
+  if (domain === 'Air') return 'air'
+  if (domain === 'Sea') return 'sea'
+  return 'land'
+}
+
+/** Map a catalog unit id to a dock category tab. */
+export function unitPurchaseCategory(unitId: number): Exclude<PurchaseCategory, 'facilities'> {
+  return domainToCategory(ruleset.catalogs.units[unitId]?.domain)
 }
