@@ -262,6 +262,20 @@ function bake() {
   const merged = mergeTerritoryPaths(base, overlays).sort((a, b) => a.id - b.id)
   const paths = normalizeTerritoryPaths(merged, transform)
   const labels = normalizeLabels(payload.labels, transform)
+  const placedLabels = labels.filter((pos) => pos != null).length
+  // Tokens / structures / name labels all key off this array by territory id.
+  // An empty bake used to succeed silently and hide every unit on the board.
+  if (placedLabels === 0) {
+    throw new Error(
+      `bake refused: unbaked geometry has no label positions (got ${labels.length} slots). ` +
+        'Unit chips render at label centroids — restore labels before baking.',
+    )
+  }
+  if (labels.length < paths.length) {
+    throw new Error(
+      `bake refused: labels length ${labels.length} < paths length ${paths.length}`,
+    )
+  }
 
   const overlayIds = new Set(overlays.map((p) => p.id))
   const authored = paths.filter((p) => overlayIds.has(p.id)).length
@@ -278,7 +292,7 @@ function bake() {
 
   console.log(
     `baked ${paths.length} territory paths (${authored} from geometry rings, ${paths.length - authored} svg stubs) → ${bakedPath} [${transform.width}×${transform.height}]` +
-      ` (dots offset ${fmt(transform.offsetX)},${fmt(transform.offsetY)}; scale ${fmt(transform.scale)})`,
+      ` (dots offset ${fmt(transform.offsetX)},${fmt(transform.offsetY)}; scale ${fmt(transform.scale)}; ${placedLabels} labels)`,
   )
 }
 
