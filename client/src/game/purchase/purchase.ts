@@ -1,10 +1,15 @@
-import type { GameState, PowerId, Purchases, TerritoryId } from '../api/types'
+import type { GameState, MobilizationSite, PowerId, Purchases, TerritoryId, UnitDomain } from '../api/types'
 import { describeTerritory, structureCost, unitCost } from '../board/catalog'
 
 export type RepairTarget = {
   readonly territory: TerritoryId
   readonly structure: number
   readonly damage: number
+}
+
+export type DeployCaps = {
+  readonly total: number
+  readonly sea: number
 }
 
 /** Wire repair map key: `"territoryId:structureId"`. */
@@ -56,6 +61,61 @@ export function maxAffordableCount(currentCount: number, remainingIpc: number, c
 
 export function maxRepairPoints(currentRepair: number, damage: number, remainingIpc: number): number {
   return Math.min(damage, currentRepair + Math.max(0, remainingIpc))
+}
+
+/** Sum site capacities; sea only from factories that can place into adjacent sea. */
+export function deployCapsFromSites(
+  sites: ReadonlyArray<Pick<MobilizationSite, 'capacity' | 'damage' | 'territory' | 'can_mobilize_sea'>>,
+  repairs: Record<string, number> = {},
+): DeployCaps {
+  const repairByTerritory = new Map<number, number>()
+  for (const [key, points] of Object.entries(repairs)) {
+    if (points <= 0) continue
+    const territory = Number(key.split(':')[0])
+    if (!Number.isFinite(territory)) continue
+    repairByTerritory.set(territory, (repairByTerritory.get(territory) ?? 0) + points)
+  }
+
+  let total = 0
+  let sea = 0
+  for (const site of sites) {
+    const repair = Math.min(repairByTerritory.get(site.territory) ?? 0, site.damage)
+    const capacity = site.capacity + repair
+    total += capacity
+    if (site.can_mobilize_sea) sea += capacity
+  }
+  return { total, sea }
+}
+
+export function unitCountTotal(unitCounts: readonly number[]): number {
+  return unitCounts.reduce((sum, count) => sum + count, 0)
+}
+
+export function seaUnitCount(
+  unitCounts: readonly number[],
+  domainOf: (unitId: number) => UnitDomain | undefined,
+): number {
+  let sea = 0
+  for (const [unitId, count] of unitCounts.entries()) {
+    if (domainOf(unitId) === 'Sea') sea += count
+  }
+  return sea
+}
+
+/** Cap a unit stepper by remaining IPC and aggregate IC deploy slots (sea units also by sea cap). */
+export function maxPurchasableCount(
+  currentCount: number,
+  remainingIpc: number,
+  cost: number,
+  remainingTotalSlots: number,
+  remainingSeaSlots: number,
+  isSea: boolean,
+): number {
+  const byIpc = maxAffordableCount(currentCount, remainingIpc, cost)
+  const byTotal = currentCount + Math.max(0, remainingTotalSlots)
+  if (!isSea) return Math.min(byIpc, byTotal)
+  const bySea = currentCount + Math.max(0, remainingSeaSlots)
+  return Math.min(byIpc, byTotal, bySea)
 }
 
 export function buildPurchaseOrders(

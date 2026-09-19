@@ -42,7 +42,7 @@ impl<'a> GameState<'a> {
         let board = &ruleset.board;
 
         self.phase = match action {
-            PhaseAction::Purchase(action) => self.attempt_purchase(action)?,
+            PhaseAction::Purchase(action) => self.attempt_purchase(board, action)?,
             PhaseAction::CombatMove(movement) => self.attempt_combat_move(board, movement)?,
             PhaseAction::ResolveCombat { territory, kind } => self.attempt_resolve_combat(board, territory, kind, rng)?,
             PhaseAction::SelectBombardment(commitments) => self.attempt_select_bombardment(board, &commitments, rng)?,
@@ -91,8 +91,8 @@ impl<'a> GameState<'a> {
         self.next_phase(catalogs, ruleset, convert::phase_action_from_openapi(catalogs, ruleset, wire)?, rng)
     }
 
-    fn attempt_purchase(&mut self, action: PurchaseAction<'a>) -> Result<TurnPhase, NextPhaseError> {
-        purchase::apply(self, action)?;
+    fn attempt_purchase(&mut self, board: &BoardTopology<'a>, action: PurchaseAction<'a>) -> Result<TurnPhase, NextPhaseError> {
+        purchase::apply(self, board, action)?;
         air_carrier::launch_active_power_aircraft_from_carriers(self);
         Ok(TurnPhase::CombatMove)
     }

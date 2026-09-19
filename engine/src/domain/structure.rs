@@ -3,7 +3,9 @@ use std::fmt;
 
 use educe::Educe;
 
+use super::board::BoardTopology;
 use super::catalog::{CatalogResolved, Catalogs, StructureDef, StructureId, TerritoryDef, TerritoryId};
+use super::purchases::StructureRepairs;
 use super::ruleset::ValidateError;
 use crate::action::MobilizationError;
 use crate::domain::api::openapi_gen::TerritoryKind;
@@ -167,6 +169,36 @@ pub fn mobilization_site<'a>(state: &crate::domain::state::GameState<'a>, territ
 /// All factories the current power may mobilize from (shared by action validation and WASM queries).
 pub fn mobilization_sites<'a>(state: &crate::domain::state::GameState<'a>) -> Vec<MobilizationSite<'a>> {
     state.structures.iter().filter_map(|(territory, _)| mobilization_site(state, *territory).ok()).collect()
+}
+
+/// Whether units from this factory territory can be placed into an adjacent sea zone.
+pub fn site_can_mobilize_sea(board: &BoardTopology<'_>, factory: TerritoryDef<'_>) -> bool {
+    board.neighbors(factory.id).iter().any(|neighbor| neighbor.kind == TerritoryKind::Sea)
+}
+
+/// Aggregate deploy caps for purchase validation: total unit slots and sea-only slots.
+///
+/// Capacity uses the same sites as mobilize. Damage is reduced by repairs in the current
+/// purchase order so buy+repair combos that are legal at mobilize are accepted at purchase.
+pub fn purchase_deploy_caps(state: &crate::domain::state::GameState<'_>, board: &BoardTopology<'_>, repairs: &StructureRepairs<'_>) -> (u16, u16) {
+    let mut total = 0u16;
+    let mut sea = 0u16;
+    for site in mobilization_sites(state) {
+        let repair = repairs
+            .iter()
+            .find_map(|(&(territory, structure), &points)| (territory.id == site.territory.id && structure.id == site.placement.structure.id).then_some(points))
+            .unwrap_or(0);
+        let adjusted = StructurePlacement {
+            structure: site.placement.structure,
+            damage: site.placement.damage.saturating_sub(repair),
+        };
+        let capacity = mobilize_capacity(adjusted, site.territory.ipc_value);
+        total = total.saturating_add(capacity);
+        if site_can_mobilize_sea(board, site.territory) {
+            sea = sea.saturating_add(capacity);
+        }
+    }
+    (total, sea)
 }
 
 pub fn validate_new_ic_placement<'a>(

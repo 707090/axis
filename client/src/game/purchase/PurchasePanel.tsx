@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react'
 import type { GameState, PhaseAction } from '../api/types'
 import { describeTerritory, powerName, ruleset, structureCost, structureName, unitCost } from '../board/catalog'
+import { mobilizationSites } from '../engine'
 import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
 import {
   buildPurchaseOrders,
   damagedOwnedStructures,
+  deployCapsFromSites,
   maxAffordableCount,
+  maxPurchasableCount,
   maxRepairPoints,
   purchaseOrdersCost,
   repairKey,
+  seaUnitCount,
+  unitCountTotal,
 } from './purchase'
 import './PurchasePanel.css'
 
@@ -32,6 +37,10 @@ function emptyStructureCounts(): number[] {
   return Array(STRUCTURE_COUNT).fill(0)
 }
 
+function unitDomain(unitId: number): 'Land' | 'Air' | 'Sea' | undefined {
+  return ruleset.catalogs.units[unitId]?.domain
+}
+
 export function PurchasePanel({ state, busy, canAct, onPurchase }: PurchasePanelProps) {
   const [unitCounts, setUnitCounts] = useState(emptyUnitCounts)
   const [structureCounts, setStructureCounts] = useState(emptyStructureCounts)
@@ -49,9 +58,16 @@ export function PurchasePanel({ state, busy, canAct, onPurchase }: PurchasePanel
 
   const totalCost = purchaseOrdersCost(unitCounts, structureCounts, repairs)
   const remainingIpc = availableIpc - totalCost
+  const deployCaps = inPurchasePhase
+    ? deployCapsFromSites(mobilizationSites(state), repairs)
+    : { total: 0, sea: 0 }
+  const remainingTotalSlots = deployCaps.total - unitCountTotal(unitCounts)
+  const remainingSeaSlots = deployCaps.sea - seaUnitCount(unitCounts, unitDomain)
 
   function onConfirm() {
     if (!canAct || totalCost > availableIpc) return
+    if (unitCountTotal(unitCounts) > deployCaps.total) return
+    if (seaUnitCount(unitCounts, unitDomain) > deployCaps.sea) return
     onPurchase({
       kind: 'Purchase',
       orders: buildPurchaseOrders(currentPower, unitCounts, structureCounts, repairs),
@@ -65,7 +81,14 @@ export function PurchasePanel({ state, busy, canAct, onPurchase }: PurchasePanel
       id: String(unitId),
       name: unit.name,
       detail: `${cost} IPC`,
-      max: maxAffordableCount(count, remainingIpc, cost),
+      max: maxPurchasableCount(
+        count,
+        remainingIpc,
+        cost,
+        remainingTotalSlots,
+        remainingSeaSlots,
+        unit.domain === 'Sea',
+      ),
       initialCount: count,
     }
   })
@@ -161,12 +184,26 @@ export function PurchasePanel({ state, busy, canAct, onPurchase }: PurchasePanel
               <dt>Remaining</dt>
               <dd>{remainingIpc} IPC</dd>
             </div>
+            <div>
+              <dt>Deploy</dt>
+              <dd>
+                {unitCountTotal(unitCounts)} / {deployCaps.total}
+                {deployCaps.sea < deployCaps.total
+                  ? ` · sea ${seaUnitCount(unitCounts, unitDomain)} / ${deployCaps.sea}`
+                  : ''}
+              </dd>
+            </div>
           </dl>
 
           <button
             type="button"
             className="purchase-confirm"
-            disabled={busy || totalCost > availableIpc}
+            disabled={
+              busy ||
+              totalCost > availableIpc ||
+              unitCountTotal(unitCounts) > deployCaps.total ||
+              seaUnitCount(unitCounts, unitDomain) > deployCaps.sea
+            }
             onClick={onConfirm}
           >
             Confirm purchase

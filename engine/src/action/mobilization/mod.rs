@@ -248,14 +248,29 @@ mod tests {
 
     #[test]
     fn mobilization_rejects_exceeding_production_cap() {
+        use crate::domain::catalog::{PowerDef, UnitDef};
+        use crate::domain::purchases::Purchases;
+        use crate::domain::stack::{UnitStack, UnitStacks};
+        use crate::test_support::empty_purchase;
+
         let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
-        state.play_wire(catalogs, &ruleset, &purchase_stack(RED, INFANTRY, 4), &mut rng).unwrap();
+        state.play_wire(catalogs, &ruleset, &empty_purchase(), &mut rng).unwrap();
         state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.play_wire(catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
+        // Inject over-cap pending units (purchase validation would reject this order).
+        state.pending_purchases = Purchases {
+            units: UnitStacks::single(UnitStack::new(
+                PowerDef::expect_from_wire(catalogs, &(PowerId::new(RED))),
+                UnitDef::expect_from_wire(catalogs, &(UnitId::new(INFANTRY))),
+                4,
+            )),
+            structures: Default::default(),
+            repairs: Default::default(),
+        };
         let err = state
             .play_wire(
                 catalogs,
@@ -276,6 +291,11 @@ mod tests {
 
     #[test]
     fn mobilization_respects_damage_reduced_unit_cap() {
+        use crate::domain::catalog::{PowerDef, UnitDef};
+        use crate::domain::purchases::Purchases;
+        use crate::domain::stack::{UnitStack, UnitStacks};
+        use crate::test_support::empty_purchase;
+
         let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
@@ -284,9 +304,18 @@ mod tests {
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
-        state.play_wire(catalogs, &ruleset, &purchase_stack(RED, INFANTRY, 2), &mut rng).unwrap();
+        state.play_wire(catalogs, &ruleset, &empty_purchase(), &mut rng).unwrap();
         state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.play_wire(catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
+        state.pending_purchases = Purchases {
+            units: UnitStacks::single(UnitStack::new(
+                PowerDef::expect_from_wire(catalogs, &(PowerId::new(RED))),
+                UnitDef::expect_from_wire(catalogs, &(UnitId::new(INFANTRY))),
+                2,
+            )),
+            structures: Default::default(),
+            repairs: Default::default(),
+        };
         let err = state
             .play_wire(
                 catalogs,
@@ -335,21 +364,27 @@ mod tests {
 
     #[test]
     fn sea_and_land_placements_share_ic_production_cap() {
+        use crate::domain::catalog::{PowerDef, UnitDef};
+        use crate::domain::purchases::Purchases;
+        use crate::domain::stack::{UnitStack, UnitStacks};
+        use crate::test_support::empty_purchase;
+
         let mut rng = TestCombatRng::new();
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
-        state
-            .play_wire(
-                catalogs,
-                &ruleset,
-                &purchase_stacks([wire_stack_new(RED, INFANTRY, 3), wire_stack_new(RED, DESTROYER, 1)]),
-                &mut rng,
-            )
-            .unwrap();
+        state.play_wire(catalogs, &ruleset, &empty_purchase(), &mut rng).unwrap();
         state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.play_wire(catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
+        let red = PowerDef::expect_from_wire(catalogs, &(PowerId::new(RED)));
+        let mut pending = UnitStacks::single(UnitStack::new(red, UnitDef::expect_from_wire(catalogs, &(UnitId::new(INFANTRY))), 3));
+        pending.merge(UnitStack::new(red, UnitDef::expect_from_wire(catalogs, &(UnitId::new(DESTROYER))), 1));
+        state.pending_purchases = Purchases {
+            units: pending,
+            structures: Default::default(),
+            repairs: Default::default(),
+        };
         let err = state
             .play_wire(
                 catalogs,

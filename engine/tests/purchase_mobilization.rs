@@ -60,7 +60,7 @@ fn purchase_structure_and_mobilize_on_eligible_territory() {
         structures: StructureOrders::from_vec(vec![StructureOrder { structure: ic, count: 1 }]),
         repairs: Default::default(),
     });
-    axis_engine::action::purchase::apply(&mut state, purchase).unwrap();
+    axis_engine::action::purchase::apply(&mut state, &ruleset.board, purchase).unwrap();
     assert_eq!(state.ipc_of(state.current_power()), 5);
 
     state.phase = TurnPhase::Mobilization;

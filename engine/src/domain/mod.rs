@@ -27,5 +27,7 @@ pub use session::Session;
 pub use stack::{AbilityState, LayeredUnitStacks, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStack, UnitStacks, UnloadsWithLocation};
 pub use stack::{BattleSide, BattleSidePred};
 pub use state::GameState;
-pub use structure::{MobilizationSite, PlacedStructures, StructurePlacement, mobilization_site, mobilization_sites};
+pub use structure::{
+    MobilizationSite, PlacedStructures, StructurePlacement, mobilization_site, mobilization_sites, purchase_deploy_caps, site_can_mobilize_sea,
+};
 pub use turn_history::TurnHistory;
