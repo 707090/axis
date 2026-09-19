@@ -8,12 +8,22 @@ import {
   damagedOwnedStructures,
   deployCapsFromSites,
   maxAffordableCount,
+<<<<<<< HEAD
   maxPurchasableCount,
+=======
+  maxPurchasableUnitCount,
+>>>>>>> f0215dd (Add purchase dock capacity and category helpers.)
   maxRepairPoints,
   purchaseOrdersCost,
+  remainingSharedSlots,
   repairKey,
+<<<<<<< HEAD
   seaUnitCount,
   unitCountTotal,
+=======
+  seaDeployMax,
+  unitPurchaseCategory,
+>>>>>>> f0215dd (Add purchase dock capacity and category helpers.)
 } from './purchase'
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -62,6 +72,7 @@ const damaged = damagedOwnedStructures({
 assert(damaged.length === 1, 'only owned damaged ICs')
 assert(damaged[0]?.territory === 81 && damaged[0]?.damage === 3, 'Russia IC is the repair target')
 
+<<<<<<< HEAD
 const caps = deployCapsFromSites([
   { territory: 0, capacity: 3, damage: 0, can_mobilize_sea: true },
   { territory: 1, capacity: 2, damage: 0, can_mobilize_sea: false },
@@ -80,5 +91,21 @@ assert(seaUnitCount([2, 0, 1], (id) => (id === 2 ? 'Sea' : 'Land')) === 1, 'sea 
 assert(maxPurchasableCount(0, 30, 3, 2, 5, false) === 2, 'land capped by total slots')
 assert(maxPurchasableCount(0, 30, 3, 5, 1, true) === 1, 'sea capped by sea slots')
 assert(maxPurchasableCount(1, 0, 3, 2, 2, false) === 1, 'keep current when unaffordable')
+=======
+assert(unitPurchaseCategory(0) === 'land', 'infantry land')
+assert(unitPurchaseCategory(4) === 'air', 'fighter air')
+assert(unitPurchaseCategory(6) === 'sea', 'transport sea')
+
+assert(seaDeployMax({} as never) === null, 'sea max stub until engine query')
+
+assert(remainingSharedSlots(8, 6, 2) === 4, 'room = cap - (ordered - this)')
+assert(remainingSharedSlots(8, 8, 0) === 0, 'full deploy cap')
+
+assert(maxPurchasableUnitCount(0, 30, 3, 2, null, false) === 2, 'deploy slots beat IPC')
+assert(maxPurchasableUnitCount(0, 3, 3, 10, null, false) === 1, 'IPC beats deploy')
+assert(maxPurchasableUnitCount(1, 30, 7, 10, 0, true) === 1, 'sea slots block add')
+assert(maxPurchasableUnitCount(0, 30, 7, 10, 2, true) === 2, 'sea slots allow two')
+assert(maxPurchasableUnitCount(0, 30, 7, 10, null, true) === 4, 'null sea max ignores sea cap')
+>>>>>>> f0215dd (Add purchase dock capacity and category helpers.)
 
 console.log('purchase.test.ts: ok')
