@@ -13,4 +13,6 @@ openapi/node_modules
 docs/
 tmp_processing/
 scripts/unit-silhouettes/.deps/
+# Local UI mocks / canvas source (not committed; agents look here on this machine)
+mocks/
 
