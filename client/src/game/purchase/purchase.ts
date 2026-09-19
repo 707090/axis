@@ -1,4 +1,4 @@
-import type { MobilizationSite, PowerId, Purchases, TerritoryId, UnitDomain } from '../api/types'
+import type { GameState, MobilizationSite, PowerId, Purchases, TerritoryId, UnitDomain } from '../api/types'
 import { describeTerritory, ruleset, structureCost, unitCost } from '../board/catalog'
 
 export type RepairTarget = {
@@ -28,7 +28,7 @@ export function repairKey(territory: TerritoryId, structure: number): string {
 }
 
 export function damagedOwnedStructures(
-  state: Pick<import('../api/types').GameState, 'control' | 'structures' | 'current_power'>,
+  state: Pick<GameState, 'control' | 'structures' | 'current_power'>,
 ): RepairTarget[] {
   const targets: RepairTarget[] = []
   for (const [territoryKey, placement] of Object.entries(state.structures)) {

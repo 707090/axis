@@ -59,6 +59,8 @@ export function PlayerGameView({
   const [panelsOpen, setPanelsOpen] = useState(false)
   /** Mobile purchase dock expanded — board taps dismiss it. */
   const [purchaseDockExpanded, setPurchaseDockExpanded] = useState(false)
+  /** Purchase-phase draft published over the game WebSocket (move drafts use `moveDraft`). */
+  const [purchaseDraft, setPurchaseDraft] = useState<PhaseAction | null>(null)
   const moveDraft = useMoveDraft(game.state)
 
   const acting = actingSeatPower(game.state)
@@ -73,6 +75,11 @@ export function PlayerGameView({
     if (!canAct || !onDraftChange) return
     onDraftChange(moveDraft.draft)
   }, [canAct, moveDraft.draft, onDraftChange])
+
+  useEffect(() => {
+    if (!canAct || !onDraftChange) return
+    onDraftChange(purchaseDraft)
+  }, [canAct, purchaseDraft, onDraftChange])
 
   const remoteMoves = useMemo(
     () => (canAct ? [] : movesFromPhaseAction(remoteDraft)),
@@ -194,6 +201,7 @@ export function PlayerGameView({
             busy={busy}
             canAct={canAct}
             onPurchase={(action) => void onAction(action)}
+            onDraftChange={setPurchaseDraft}
             onExpandedChange={setPurchaseDockExpanded}
           />
         </div>
