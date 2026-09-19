@@ -5,6 +5,10 @@ type PurchaseBreakoutProps = {
   item: PurchaseChipItem | null
   qty: number
   canAdd: boolean
+  /** When false, − is disabled. Defaults to `qty > 0`. */
+  canRemove?: boolean
+  /** Overrides chip name in the breakout title (e.g. "Infantry → Germany"). */
+  title?: string
   busy?: boolean
   onAdjust: (delta: number) => void
 }
@@ -14,6 +18,8 @@ export function PurchaseBreakout({
   item,
   qty,
   canAdd,
+  canRemove,
+  title,
   busy = false,
   onAdjust,
 }: PurchaseBreakoutProps) {
@@ -25,7 +31,9 @@ export function PurchaseBreakout({
     )
   }
 
+  const removable = canRemove ?? qty > 0
   const silhouette = item.glyph ? null : unitSilhouetteByName(item.name)
+  const heading = title ?? item.name
 
   return (
     <div className="purchase-breakout">
@@ -46,25 +54,25 @@ export function PurchaseBreakout({
           />
         ) : null}
         <div className="purchase-breakout-text">
-          <strong>{item.name}</strong>
-          <span className="muted">{item.costLabel} each</span>
+          <strong>{heading}</strong>
+          {item.costLabel ? <span className="muted">{item.costLabel} each</span> : null}
         </div>
       </div>
       <div className="purchase-breakout-stepper">
         <button
           type="button"
-          aria-label={`Remove ${item.name}`}
-          disabled={busy || qty === 0}
+          aria-label={`Remove ${heading}`}
+          disabled={busy || !removable}
           onClick={() => onAdjust(-1)}
         >
           −
         </button>
-        <strong className="purchase-breakout-qty" aria-label={`${item.name} count`}>
+        <strong className="purchase-breakout-qty" aria-label={`${heading} count`}>
           {qty}
         </strong>
         <button
           type="button"
-          aria-label={`Add ${item.name}`}
+          aria-label={`Add ${heading}`}
           disabled={busy || !canAdd}
           onClick={() => onAdjust(1)}
         >
