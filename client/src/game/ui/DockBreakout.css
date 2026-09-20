@@ -1,0 +1,66 @@
+.dock-breakout {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #b8c4d0;
+  border-radius: 6px;
+  background: #ffffff;
+  margin-bottom: 0.5rem;
+}
+
+.dock-breakout.is-empty {
+  justify-content: flex-start;
+}
+
+.dock-breakout-meta {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.dock-breakout-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  min-width: 0;
+}
+
+.dock-breakout-text strong {
+  font-size: 0.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dock-breakout-text .muted {
+  font-size: 0.75rem;
+}
+
+.dock-breakout-stepper {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.dock-breakout-stepper button {
+  font: inherit;
+  min-width: 1.85rem;
+  padding: 0.2rem 0.35rem;
+  line-height: 1;
+}
+
+.dock-breakout-qty {
+  min-width: 1.5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

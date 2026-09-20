@@ -6,8 +6,8 @@ import {
   unitAbbrev,
   unitName,
 } from '../board/catalog'
-import { PurchaseBreakout } from '../purchase/PurchaseBreakout'
-import { PurchaseChip, type PurchaseChipItem } from '../purchase/PurchaseChip'
+import { DockBreakout } from '../ui/DockBreakout'
+import { DockChip, type DockChipItem } from '../ui/DockChip'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import { useCompactLayout, usePortraitLayout } from '../ui/useMediaQuery'
 import { unitSilhouetteByName } from '../units/silhouettes'
@@ -112,29 +112,16 @@ export function MobilizationDock({
   const pendingTotal = pendingUnits.reduce((sum, stack) => sum + stack.count, 0)
   const placedTotal = Object.values(counts).reduce((sum, n) => sum + n, 0)
 
-  // Seed default site/dest when entering mobilization.
+  // Reset draft when entering/leaving mobilization or on power change.
   useEffect(() => {
-    if (!inMobilization || !data) {
-      setCounts({})
-      setStructureSelections([])
-      setFocusedId(null)
-      setUiMode('units')
-      setSiteId(null)
-      setDestId(null)
-      return
-    }
     setCounts({})
     setStructureSelections([])
     setFocusedId(null)
     setUiMode('units')
-    const first = data.territories[0]
-    if (first) {
-      setSiteId(first.territory)
-      setDestId(first.territory)
-    } else {
-      setSiteId(null)
-      setDestId(null)
-    }
+    const first = inMobilization ? data?.territories[0] : undefined
+    const id = first?.territory ?? null
+    setSiteId(id)
+    setDestId(id)
   }, [inMobilization, state.current_power])
 
   useEffect(() => {
@@ -477,20 +464,20 @@ export function MobilizationDock({
                     dest !== null && rem > 0 && siteRem > 0 && compatible
                   const canUndeploy = dest !== null && here > 0 && compatible
                   const name = unitName(stack.unit)
-                  const item: PurchaseChipItem = {
+                  const item: DockChipItem = {
                     id: String(stack.unit),
                     name,
                     costLabel: unitAbbrev(stack.unit),
                     wide: chipWide(name),
                   }
                   return (
-                    <PurchaseChip
+                    <DockChip
                       key={`p-${stack.unit}`}
                       item={item}
                       qty={rem}
                       canAdd={canPlace}
                       canRemove={canUndeploy}
-                      compatible={compatible && dest !== null}
+                      enabled={compatible && dest !== null}
                       busy={busy}
                       mode={chipMode}
                       focused={focusedId === String(stack.unit)}
@@ -535,20 +522,20 @@ export function MobilizationDock({
                         const compatible = unitAllowedAt(stack.unit, dest, state, counts)
                         const canPlace = rem > 0 && siteRem > 0 && compatible
                         const name = unitName(stack.unit)
-                        const item: PurchaseChipItem = {
+                        const item: DockChipItem = {
                           id: `d-${stack.unit}`,
                           name,
                           costLabel: unitAbbrev(stack.unit),
                           wide: chipWide(name),
                         }
                         return (
-                          <PurchaseChip
+                          <DockChip
                             key={`d-${stack.unit}`}
                             item={item}
                             qty={here}
                             canAdd={canPlace}
                             canRemove={here > 0}
-                            compatible={compatible}
+                            enabled={compatible}
                             busy={busy}
                             mode={chipMode}
                             focused={focusedId === String(stack.unit)}
@@ -576,7 +563,7 @@ export function MobilizationDock({
           </div>
 
           {compact ? (
-            <PurchaseBreakout
+            <DockBreakout
               item={
                 focusStack
                   ? {

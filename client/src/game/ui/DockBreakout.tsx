@@ -1,8 +1,10 @@
-import type { PurchaseChipItem } from './PurchaseChip'
+import type { DockChipItem } from './DockChip'
 import { unitSilhouetteByName } from '../units/silhouettes'
+import './DockChip.css'
+import './DockBreakout.css'
 
-type PurchaseBreakoutProps = {
-  item: PurchaseChipItem | null
+type DockBreakoutProps = {
+  item: DockChipItem | null
   qty: number
   canAdd: boolean
   /** When false, − is disabled. Defaults to `qty > 0`. */
@@ -14,7 +16,7 @@ type PurchaseBreakoutProps = {
 }
 
 /** Mobile type-4 quantity editor: name + − / qty / + (stepper slides right). */
-export function PurchaseBreakout({
+export function DockBreakout({
   item,
   qty,
   canAdd,
@@ -22,10 +24,10 @@ export function PurchaseBreakout({
   title,
   busy = false,
   onAdjust,
-}: PurchaseBreakoutProps) {
+}: DockBreakoutProps) {
   if (!item) {
     return (
-      <div className="purchase-breakout is-empty">
+      <div className="dock-breakout is-empty">
         <span className="muted">Tap a unit to adjust quantity</span>
       </div>
     )
@@ -36,29 +38,27 @@ export function PurchaseBreakout({
   const heading = title ?? item.name
 
   return (
-    <div className="purchase-breakout">
-      <div className="purchase-breakout-meta">
+    <div className="dock-breakout">
+      <div className="dock-breakout-meta">
         {item.glyph ? (
-          <span className="purchase-chip-glyph" aria-hidden="true">
+          <span className="dock-chip-glyph" aria-hidden="true">
             {item.glyph}
           </span>
         ) : silhouette ? (
           <span
             className={
-              silhouette.aspect === 2
-                ? 'purchase-chip-icon purchase-chip-icon-wide'
-                : 'purchase-chip-icon'
+              silhouette.aspect === 2 ? 'dock-chip-icon dock-chip-icon-wide' : 'dock-chip-icon'
             }
             aria-hidden="true"
             dangerouslySetInnerHTML={{ __html: silhouette.svg }}
           />
         ) : null}
-        <div className="purchase-breakout-text">
+        <div className="dock-breakout-text">
           <strong>{heading}</strong>
           {item.costLabel ? <span className="muted">{item.costLabel} each</span> : null}
         </div>
       </div>
-      <div className="purchase-breakout-stepper">
+      <div className="dock-breakout-stepper">
         <button
           type="button"
           aria-label={`Remove ${heading}`}
@@ -67,7 +67,7 @@ export function PurchaseBreakout({
         >
           −
         </button>
-        <strong className="purchase-breakout-qty" aria-label={`${heading} count`}>
+        <strong className="dock-breakout-qty" aria-label={`${heading} count`}>
           {qty}
         </strong>
         <button

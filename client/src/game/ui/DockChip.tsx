@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { unitSilhouetteByName } from '../units/silhouettes'
+import './DockChip.css'
 
-export type PurchaseChipItem = {
+export type DockChipItem = {
   readonly id: string
   readonly name: string
   readonly costLabel: string
@@ -10,17 +11,14 @@ export type PurchaseChipItem = {
   readonly glyph?: string
 }
 
-type PurchaseChipProps = {
-  item: PurchaseChipItem
+type DockChipProps = {
+  item: DockChipItem
   qty: number
   canAdd: boolean
   /** When false, decrement gestures are ignored. Defaults to `qty > 0`. */
   canRemove?: boolean
-  /**
-   * When false, chip is dimmed and ignores input (zone-incompatible units).
-   * Defaults to true.
-   */
-  compatible?: boolean
+  /** When false, chip is dimmed and ignores input. Defaults to true. */
+  enabled?: boolean
   busy?: boolean
   /** Desktop type-5 gestures vs mobile type-4 focus. */
   mode: 'desktop' | 'mobile'
@@ -34,23 +32,23 @@ type PurchaseChipProps = {
  * Desktop: click / RMB / Shift+click / wheel / vertical drag.
  * Mobile: tap to focus only (quantity via breakout).
  */
-export function PurchaseChip({
+export function DockChip({
   item,
   qty,
   canAdd,
   canRemove,
-  compatible = true,
+  enabled = true,
   busy = false,
   mode,
   focused = false,
   onAdjust,
   onFocus,
-}: PurchaseChipProps) {
+}: DockChipProps) {
   const active = qty > 0
   const removable = canRemove ?? qty > 0
   const chipRef = useRef<HTMLDivElement | null>(null)
-  const wheelRef = useRef({ qty, canAdd, canRemove: removable, busy, compatible, onAdjust })
-  wheelRef.current = { qty, canAdd, canRemove: removable, busy, compatible, onAdjust }
+  const wheelRef = useRef({ qty, canAdd, canRemove: removable, busy, enabled, onAdjust })
+  wheelRef.current = { qty, canAdd, canRemove: removable, busy, enabled, onAdjust }
   const [drag, setDrag] = useState<{ y: number; moved: boolean } | null>(null)
   const dragRef = useRef(drag)
   dragRef.current = drag
@@ -66,10 +64,10 @@ export function PurchaseChip({
         canAdd: addable,
         canRemove: removableNow,
         busy: isBusy,
-        compatible: ok,
+        enabled: isEnabled,
         onAdjust: adjust,
       } = wheelRef.current
-      if (isBusy || !adjust || !ok) return
+      if (isBusy || !adjust || !isEnabled) return
       if (e.deltaY < 0 && addable) adjust(1)
       if (e.deltaY > 0 && removableNow) adjust(-1)
     }
@@ -82,73 +80,69 @@ export function PurchaseChip({
   const body = (
     <>
       {item.glyph ? (
-        <span className="purchase-chip-glyph" aria-hidden="true">
+        <span className="dock-chip-glyph" aria-hidden="true">
           {item.glyph}
         </span>
       ) : silhouette ? (
         <span
           className={
-            silhouette.aspect === 2
-              ? 'purchase-chip-icon purchase-chip-icon-wide'
-              : 'purchase-chip-icon'
+            silhouette.aspect === 2 ? 'dock-chip-icon dock-chip-icon-wide' : 'dock-chip-icon'
           }
           aria-hidden="true"
           dangerouslySetInnerHTML={{ __html: silhouette.svg }}
         />
       ) : (
-        <span className="purchase-chip-glyph" aria-hidden="true">
+        <span className="dock-chip-glyph" aria-hidden="true">
           {item.name.slice(0, 3)}
         </span>
       )}
-      <span className="purchase-chip-qty">{qty}</span>
+      <span className="dock-chip-qty">{qty}</span>
     </>
   )
 
   if (mode === 'mobile') {
     return (
-      <div className="purchase-chip-wrap" style={{ opacity: compatible ? 1 : 0.4 }}>
+      <div className="dock-chip-wrap" style={{ opacity: enabled ? 1 : 0.4 }}>
         <button
           type="button"
           className={
-            focused || active
-              ? 'purchase-chip is-active is-focusable'
-              : 'purchase-chip is-focusable'
+            focused || active ? 'dock-chip is-active is-focusable' : 'dock-chip is-focusable'
           }
           data-focused={focused ? 'true' : undefined}
-          title={compatible ? item.name : `${item.name} can’t deploy here`}
-          disabled={busy || !compatible}
+          title={enabled ? item.name : `${item.name} can’t deploy here`}
+          disabled={busy || !enabled}
           onClick={() => {
-            if (!compatible) return
+            if (!enabled) return
             onFocus?.()
           }}
         >
           {body}
         </button>
-        <span className="purchase-chip-cost">{item.costLabel}</span>
+        <span className="dock-chip-cost">{item.costLabel}</span>
       </div>
     )
   }
 
   return (
-    <div className="purchase-chip-wrap" style={{ opacity: compatible ? 1 : 0.4 }}>
+    <div className="dock-chip-wrap" style={{ opacity: enabled ? 1 : 0.4 }}>
       <div
         ref={chipRef}
         role="button"
-        tabIndex={busy || !compatible ? -1 : 0}
-        className={active ? 'purchase-chip is-active' : 'purchase-chip'}
+        tabIndex={busy || !enabled ? -1 : 0}
+        className={active ? 'dock-chip is-active' : 'dock-chip'}
         style={{
-          opacity: compatible ? (!canAdd && qty === 0 ? 0.45 : 1) : 0.4,
-          cursor: compatible ? 'pointer' : 'not-allowed',
+          opacity: enabled ? (!canAdd && qty === 0 ? 0.45 : 1) : 0.4,
+          cursor: enabled ? 'pointer' : 'not-allowed',
           touchAction: 'none',
         }}
         title={
-          compatible
+          enabled
             ? `${item.name}: click +1 · right-click −1 · scroll/drag · ${item.costLabel}`
             : `${item.name} can’t deploy here`
         }
         onClick={(e) => {
           e.preventDefault()
-          if (busy || !onAdjust || !compatible) return
+          if (busy || !onAdjust || !enabled) return
           if (drag?.moved) return
           if (e.shiftKey) {
             if (removable) onAdjust(-1)
@@ -158,17 +152,17 @@ export function PurchaseChip({
         }}
         onContextMenu={(e) => {
           e.preventDefault()
-          if (busy || !onAdjust || !compatible) return
+          if (busy || !onAdjust || !enabled) return
           if (removable) onAdjust(-1)
         }}
         onPointerDown={(e) => {
-          if (busy || !compatible) return
+          if (busy || !enabled) return
           ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
           setDrag({ y: e.clientY, moved: false })
         }}
         onPointerMove={(e) => {
           const d = dragRef.current
-          if (!d || busy || !onAdjust || !compatible) return
+          if (!d || busy || !onAdjust || !enabled) return
           const dy = d.y - e.clientY
           if (Math.abs(dy) < 12) return
           if (dy > 0 && canAdd) onAdjust(1)
@@ -179,7 +173,7 @@ export function PurchaseChip({
           window.setTimeout(() => setDrag(null), 0)
         }}
         onKeyDown={(e) => {
-          if (busy || !onAdjust || !compatible) return
+          if (busy || !onAdjust || !enabled) return
           if (e.key === 'Enter' || e.key === '+') {
             e.preventDefault()
             if (canAdd) onAdjust(1)
@@ -191,7 +185,7 @@ export function PurchaseChip({
       >
         {body}
       </div>
-      <span className="purchase-chip-cost">{item.costLabel}</span>
+      <span className="dock-chip-cost">{item.costLabel}</span>
     </div>
   )
 }

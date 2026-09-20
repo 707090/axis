@@ -11,10 +11,10 @@ import {
 } from '../board/catalog'
 import { mobilizationSites } from '../engine'
 import { unitSilhouetteByName } from '../units/silhouettes'
+import { DockBreakout } from '../ui/DockBreakout'
+import { DockChip, type DockChipItem } from '../ui/DockChip'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import { useCompactLayout } from '../ui/useMediaQuery'
-import { PurchaseBreakout } from './PurchaseBreakout'
-import { PurchaseChip, type PurchaseChipItem } from './PurchaseChip'
 import {
   PURCHASE_CATEGORIES,
   buildPurchaseOrders,
@@ -199,7 +199,7 @@ export function PurchaseDock({
     setFocusedId(null)
   }
 
-  const chips: { item: PurchaseChipItem; qty: number; canAdd: boolean }[] = []
+  const chips: { item: DockChipItem; qty: number; canAdd: boolean }[] = []
 
   if (category === 'facilities') {
     for (let structureId = 0; structureId < STRUCTURE_COUNT; structureId++) {
@@ -354,7 +354,7 @@ export function PurchaseDock({
       </div>
       <div className="purchase-dock-chips">
         {chips.map(({ item, qty, canAdd }) => (
-          <PurchaseChip
+          <DockChip
             key={item.id}
             item={item}
             qty={qty}
@@ -372,7 +372,7 @@ export function PurchaseDock({
         ))}
       </div>
       {compact ? (
-        <PurchaseBreakout
+        <DockBreakout
           item={focusChip?.item ?? null}
           qty={focusChip?.qty ?? 0}
           canAdd={focusChip?.canAdd ?? false}
