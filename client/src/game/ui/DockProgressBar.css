@@ -1,0 +1,26 @@
+.dock-progress-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.dock-progress-bar-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  color: #5a6a7a;
+}
+
+.dock-progress-bar-track {
+  height: 6px;
+  background: #d5dde6;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.dock-progress-bar-track > i {
+  display: block;
+  height: 100%;
+  background: #c47a3a;
+}

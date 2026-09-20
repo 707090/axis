@@ -1,5 +1,5 @@
 import { Container, Graphics, GraphicsPath, Matrix, Rectangle, Text, type FederatedPointerEvent } from 'pixi.js'
-import type { BoardLayer, GameState, TerritoryId, UnitStackIds } from '../api/types'
+import type { BoardLayer, GameState, MobilizationAction, TerritoryId, UnitStackIds } from '../api/types'
 import { unitSilhouette, type UnitSilhouette } from '../units/silhouettes'
 import {
   BOARD_LAYERS,
@@ -293,6 +293,7 @@ export function syncTokenLayer(
   selectedStack: SelectedStack | null,
   draftedByStack: ReadonlyMap<StackDraftKey, number>,
   handlers: TokenLayerHandlers,
+  mobilizationDraft?: MobilizationAction | null,
 ): void {
   layer.shapes.clear()
   for (const text of layer.texts) {
@@ -404,6 +405,48 @@ export function syncTokenLayer(
         handlers.onHoverStack(null)
       })
       layer.hits.addChild(hit)
+    }
+  }
+
+  if (mobilizationDraft) {
+    const byDest = new Map<number, Map<number, number>>()
+    for (const destMap of Object.values(mobilizationDraft.placements)) {
+      for (const [destKey, stacks] of Object.entries(destMap)) {
+        const destId = Number(destKey)
+        if (!Number.isFinite(destId)) continue
+        let unitCounts = byDest.get(destId)
+        if (!unitCounts) {
+          unitCounts = new Map()
+          byDest.set(destId, unitCounts)
+        }
+        for (const stack of stacks) {
+          unitCounts.set(stack.unit, (unitCounts.get(stack.unit) ?? 0) + stack.count)
+        }
+      }
+    }
+    for (const [id, unitCounts] of byDest) {
+      if (unitCounts.size === 0) continue
+      const pos = labelPosition(id as TerritoryId)
+      if (!pos) continue
+      const [cx, cy] = pos
+      const label = [...unitCounts.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([unit, count]) => `${unitAbbrev(unit)}×${count}`)
+        .join(' ')
+      const text = new Text({
+        text: `▸ ${label}`,
+        resolution: tokenTextResolution,
+        style: {
+          fontFamily: 'system-ui, sans-serif',
+          fontSize: FONT_SIZE * 0.95,
+          fill: 0x8a4b12,
+          fontWeight: '700',
+        },
+      })
+      text.anchor.set(0.5, 1)
+      text.position.set(cx, cy - 0.35)
+      layer.container.addChild(text)
+      layer.texts.push(text)
     }
   }
 }

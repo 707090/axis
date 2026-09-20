@@ -6,7 +6,14 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { Application, Container, type Filter } from 'pixi.js'
-import type { BoardLayer, GameState, TerritoryId, TerritoryTrait, UnitStacks } from '../api/types'
+import type {
+  BoardLayer,
+  GameState,
+  MobilizationAction,
+  TerritoryId,
+  TerritoryTrait,
+  UnitStacks,
+} from '../api/types'
 import type { DraftTrailMove, SelectedStack, StackDraftKey } from '../movement/moveQueue'
 import {
   BOARD_LAYERS,
@@ -168,6 +175,8 @@ type BoardProps = {
   draftMoves: readonly DraftTrailMove[]
   /** Combat-move legal destinations for the selected stack; empty otherwise. */
   highlightedTerritoryIds: readonly TerritoryId[]
+  /** Live mobilization draft action; board extracts destination stacks for overlay. */
+  mobilizationDraft?: MobilizationAction | null
   onSelectTerritory: (id: TerritoryId | null) => void
   onSelectStack: (stack: SelectedStack | null) => void
   onAdjustSelectedCount: (
@@ -357,6 +366,7 @@ type BoardRuntime = {
   draftedByStack: ReadonlyMap<StackDraftKey, number>
   draftMoves: readonly DraftTrailMove[]
   highlightedTerritoryIds: readonly TerritoryId[]
+  mobilizationDraft: MobilizationAction | null
   state: GameState | null
   ready: boolean
   /** Territory fill/hover only (safe during token pointer events). */
@@ -373,6 +383,7 @@ export function Board({
   draftedByStack,
   draftMoves,
   highlightedTerritoryIds,
+  mobilizationDraft = null,
   onSelectTerritory,
   onSelectStack,
   onAdjustSelectedCount,
@@ -391,6 +402,7 @@ export function Board({
   const draftedByStackRef = useRef(draftedByStack)
   const draftMovesRef = useRef(draftMoves)
   const highlightedTerritoryIdsRef = useRef(highlightedTerritoryIds)
+  const mobilizationDraftRef = useRef(mobilizationDraft)
   const hoveredStackRef = useRef<HoveredStack | null>(null)
   const suppressHoverStackClearRef = useRef(false)
   onSelectTerritoryRef.current = onSelectTerritory
@@ -403,6 +415,7 @@ export function Board({
   draftedByStackRef.current = draftedByStack
   draftMovesRef.current = draftMoves
   highlightedTerritoryIdsRef.current = highlightedTerritoryIds
+  mobilizationDraftRef.current = mobilizationDraft
 
   const [, setTransform] = useState<ViewTransform>({
     zoom: 1,
@@ -797,6 +810,7 @@ export function Board({
       draftedByStack: draftedByStackRef.current,
       draftMoves: draftMovesRef.current,
       highlightedTerritoryIds: highlightedTerritoryIdsRef.current,
+      mobilizationDraft: mobilizationDraftRef.current,
       state: stateRef.current,
       ready: false,
       applyView(view) {
@@ -912,6 +926,7 @@ export function Board({
                 hoveredStackRef.current = stack
               },
             },
+            this.mobilizationDraft,
           )
         } catch (err) {
           console.error('Token layer sync failed', err)
@@ -1069,6 +1084,7 @@ export function Board({
       runtime.draftedByStack = draftedByStackRef.current
       runtime.draftMoves = draftMovesRef.current
       runtime.highlightedTerritoryIds = highlightedTerritoryIdsRef.current
+      runtime.mobilizationDraft = mobilizationDraftRef.current
       runtime.ready = true
       layout()
       runtime.paint()
@@ -1104,8 +1120,17 @@ export function Board({
     runtime.draftedByStack = draftedByStack
     runtime.draftMoves = draftMoves
     runtime.highlightedTerritoryIds = highlightedTerritoryIds
+    runtime.mobilizationDraft = mobilizationDraft
     runtime.paint()
-  }, [state, selectedId, selectedStack, draftedByStack, draftMoves, highlightedTerritoryIds])
+  }, [
+    state,
+    selectedId,
+    selectedStack,
+    draftedByStack,
+    draftMoves,
+    highlightedTerritoryIds,
+    mobilizationDraft,
+  ])
 
   return (
     <div className="board">

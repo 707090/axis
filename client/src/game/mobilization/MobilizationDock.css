@@ -1,0 +1,180 @@
+.mobilization-dock {
+  flex: 0 0 auto;
+  border-top: 1px solid #a8b8c8;
+  background: #f7f8f4;
+  padding: 0.5rem 0.75rem;
+  color: #243447;
+}
+
+.mobilization-dock-budget-wrap {
+  min-width: 0;
+}
+
+.mobilization-dock-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.45rem;
+}
+
+.mobilization-dock-toolbar .grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mobilization-dock-meta {
+  font-size: 0.75rem;
+  color: #5a6a7a;
+}
+
+.mobilization-dock-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
+.mobilization-dock-pill {
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid #b8c4d0;
+  background: #ffffff;
+  color: #243447;
+  cursor: pointer;
+}
+
+.mobilization-dock-pill.is-active {
+  background: #243447;
+  border-color: #243447;
+  color: #f7f8f4;
+}
+
+.mobilization-dock-pill:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mobilization-dock-sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-bottom: 0.5rem;
+}
+
+.mobilization-dock-section-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #5a6a7a;
+  margin-bottom: 0.25rem;
+}
+
+.mobilization-dock-section-label-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.mobilization-dock-section-label-row .mobilization-dock-section-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.mobilization-dock-trays {
+  display: flex;
+  flex-direction: row;
+  gap: 1rem;
+  align-items: stretch;
+  margin-bottom: 0.5rem;
+}
+
+.mobilization-dock-trays.is-stacked {
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.mobilization-dock-tray {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.mobilization-dock-tray-divider {
+  width: 1px;
+  background: #d5dde6;
+  flex-shrink: 0;
+  align-self: stretch;
+}
+
+.mobilization-dock-trays.is-stacked .mobilization-dock-tray-divider {
+  width: auto;
+  height: 1px;
+}
+
+.mobilization-dock-chips {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.65rem;
+  min-height: 2.5rem;
+}
+
+.mobilization-dock-facilities {
+  margin-bottom: 0.5rem;
+}
+
+.mobilization-dock-structure-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.mobilization-dock-confirm {
+  width: 100%;
+  font: inherit;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid #3a6ea5;
+  border-radius: 4px;
+  background: #3a6ea5;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.mobilization-dock-confirm:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mobilization-dock-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.mobilization-dock-header strong {
+  font-size: 0.85rem;
+}
+
+.mobilization-dock-done {
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #3a6ea5;
+  cursor: pointer;
+  margin-left: auto;
+}
+
+.mobilization-dock-collapsed {
+  cursor: pointer;
+}
+
+.mobilization-dock-collapsed .mobilization-dock-confirm {
+  width: auto;
+  flex: 0 0 auto;
+}

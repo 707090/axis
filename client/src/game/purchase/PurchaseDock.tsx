@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { GameState, PhaseAction } from '../api/types'
+import type { GameState, Purchases } from '../api/types'
 import {
   describeTerritory,
   ruleset,
@@ -11,8 +11,10 @@ import {
 } from '../board/catalog'
 import { mobilizationSites } from '../engine'
 import { unitSilhouetteByName } from '../units/silhouettes'
-import { PurchaseBreakout } from './PurchaseBreakout'
-import { PurchaseChip, type PurchaseChipItem } from './PurchaseChip'
+import { DockBreakout } from '../ui/DockBreakout'
+import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { DockProgressBar } from '../ui/DockProgressBar'
+import { useCompactLayout } from '../ui/useMediaQuery'
 import {
   PURCHASE_CATEGORIES,
   buildPurchaseOrders,
@@ -34,16 +36,15 @@ export type PurchaseDockProps = {
   state: GameState
   busy: boolean
   canAct: boolean
-  onPurchase: (action: PhaseAction) => void
+  onPurchase: (orders: Purchases) => void
   /** Live purchase draft for WebSocket publish (same channel as move drafts). */
-  onDraftChange?: (action: PhaseAction | null) => void
+  onDraftChange?: (orders: Purchases | null) => void
   /** Mobile expanded — board taps should collapse the dock. */
   onExpandedChange?: (expanded: boolean) => void
 }
 
 const UNIT_COUNT = ruleset.catalogs.units.length
 const STRUCTURE_COUNT = ruleset.catalogs.structures.length
-const COMPACT_MQ = '(max-width: 900px), (max-height: 560px)'
 
 function emptyUnitCounts(): number[] {
   return Array(UNIT_COUNT).fill(0)
@@ -51,38 +52,6 @@ function emptyUnitCounts(): number[] {
 
 function emptyStructureCounts(): number[] {
   return Array(STRUCTURE_COUNT).fill(0)
-}
-
-function useCompactLayout(): boolean {
-  const [compact, setCompact] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia(COMPACT_MQ).matches : false,
-  )
-  useEffect(() => {
-    const mq = window.matchMedia(COMPACT_MQ)
-    const onChange = () => setCompact(mq.matches)
-    onChange()
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return compact
-}
-
-function BudgetBar({ spent, bank }: { spent: number; bank: number }) {
-  const remaining = bank - spent
-  const pct = bank > 0 ? Math.min(100, (100 * spent) / bank) : 0
-  return (
-    <div className="purchase-dock-budget">
-      <div className="purchase-dock-budget-labels">
-        <span>{spent} spent</span>
-        <span>
-          {remaining} / {bank} IPC left
-        </span>
-      </div>
-      <div className="purchase-dock-bar" aria-hidden="true">
-        <i style={{ width: `${pct}%` }} />
-      </div>
-    </div>
-  )
 }
 
 function chipWide(name: string): boolean {
@@ -143,10 +112,7 @@ export function PurchaseDock({
   const remainingIpc = bank - totalCost
 
   const draft = useMemo(
-    (): PhaseAction => ({
-      kind: 'Purchase',
-      orders: buildPurchaseOrders(currentPower, unitCounts, structureCounts, repairs),
-    }),
+    (): Purchases => buildPurchaseOrders(currentPower, unitCounts, structureCounts, repairs),
     [currentPower, unitCounts, structureCounts, repairs],
   )
 
@@ -233,7 +199,7 @@ export function PurchaseDock({
     setFocusedId(null)
   }
 
-  const chips: { item: PurchaseChipItem; qty: number; canAdd: boolean }[] = []
+  const chips: { item: DockChipItem; qty: number; canAdd: boolean }[] = []
 
   if (category === 'facilities') {
     for (let structureId = 0; structureId < STRUCTURE_COUNT; structureId++) {
@@ -332,7 +298,12 @@ export function PurchaseDock({
           }
         }}
       >
-        <BudgetBar spent={totalCost} bank={bank} />
+        <DockProgressBar
+          className="purchase-dock-budget"
+          leftLabel={`${totalCost} spent`}
+          rightLabel={`${bank - totalCost} / ${bank} IPC left`}
+          percent={bank > 0 ? Math.min(100, (100 * totalCost) / bank) : 0}
+        />
         <div className="purchase-dock-toolbar">
           <span className="purchase-dock-meta grow">
             {unitsOrdered} / {deployCaps.total} units
@@ -354,7 +325,12 @@ export function PurchaseDock({
           </button>
         </div>
       ) : null}
-      <BudgetBar spent={totalCost} bank={bank} />
+      <DockProgressBar
+        className="purchase-dock-budget"
+        leftLabel={`${totalCost} spent`}
+        rightLabel={`${bank - totalCost} / ${bank} IPC left`}
+        percent={bank > 0 ? Math.min(100, (100 * totalCost) / bank) : 0}
+      />
       <div className="purchase-dock-toolbar">
         <span className="purchase-dock-meta grow">
           {unitsOrdered} / {deployCaps.total} units
@@ -378,7 +354,7 @@ export function PurchaseDock({
       </div>
       <div className="purchase-dock-chips">
         {chips.map(({ item, qty, canAdd }) => (
-          <PurchaseChip
+          <DockChip
             key={item.id}
             item={item}
             qty={qty}
@@ -396,7 +372,7 @@ export function PurchaseDock({
         ))}
       </div>
       {compact ? (
-        <PurchaseBreakout
+        <DockBreakout
           item={focusChip?.item ?? null}
           qty={focusChip?.qty ?? 0}
           canAdd={focusChip?.canAdd ?? false}
