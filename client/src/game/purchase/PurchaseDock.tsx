@@ -11,6 +11,8 @@ import {
 } from '../board/catalog'
 import { mobilizationSites } from '../engine'
 import { unitSilhouetteByName } from '../units/silhouettes'
+import { DockProgressBar } from '../ui/DockProgressBar'
+import { useCompactLayout } from '../ui/useMediaQuery'
 import { PurchaseBreakout } from './PurchaseBreakout'
 import { PurchaseChip, type PurchaseChipItem } from './PurchaseChip'
 import {
@@ -43,7 +45,6 @@ export type PurchaseDockProps = {
 
 const UNIT_COUNT = ruleset.catalogs.units.length
 const STRUCTURE_COUNT = ruleset.catalogs.structures.length
-const COMPACT_MQ = '(max-width: 900px), (max-height: 560px)'
 
 function emptyUnitCounts(): number[] {
   return Array(UNIT_COUNT).fill(0)
@@ -51,38 +52,6 @@ function emptyUnitCounts(): number[] {
 
 function emptyStructureCounts(): number[] {
   return Array(STRUCTURE_COUNT).fill(0)
-}
-
-function useCompactLayout(): boolean {
-  const [compact, setCompact] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia(COMPACT_MQ).matches : false,
-  )
-  useEffect(() => {
-    const mq = window.matchMedia(COMPACT_MQ)
-    const onChange = () => setCompact(mq.matches)
-    onChange()
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return compact
-}
-
-function BudgetBar({ spent, bank }: { spent: number; bank: number }) {
-  const remaining = bank - spent
-  const pct = bank > 0 ? Math.min(100, (100 * spent) / bank) : 0
-  return (
-    <div className="purchase-dock-budget">
-      <div className="purchase-dock-budget-labels">
-        <span>{spent} spent</span>
-        <span>
-          {remaining} / {bank} IPC left
-        </span>
-      </div>
-      <div className="purchase-dock-bar" aria-hidden="true">
-        <i style={{ width: `${pct}%` }} />
-      </div>
-    </div>
-  )
 }
 
 function chipWide(name: string): boolean {
@@ -329,7 +298,12 @@ export function PurchaseDock({
           }
         }}
       >
-        <BudgetBar spent={totalCost} bank={bank} />
+        <DockProgressBar
+          className="purchase-dock-budget"
+          leftLabel={`${totalCost} spent`}
+          rightLabel={`${bank - totalCost} / ${bank} IPC left`}
+          percent={bank > 0 ? Math.min(100, (100 * totalCost) / bank) : 0}
+        />
         <div className="purchase-dock-toolbar">
           <span className="purchase-dock-meta grow">
             {unitsOrdered} / {deployCaps.total} units
@@ -351,7 +325,12 @@ export function PurchaseDock({
           </button>
         </div>
       ) : null}
-      <BudgetBar spent={totalCost} bank={bank} />
+      <DockProgressBar
+        className="purchase-dock-budget"
+        leftLabel={`${totalCost} spent`}
+        rightLabel={`${bank - totalCost} / ${bank} IPC left`}
+        percent={bank > 0 ? Math.min(100, (100 * totalCost) / bank) : 0}
+      />
       <div className="purchase-dock-toolbar">
         <span className="purchase-dock-meta grow">
           {unitsOrdered} / {deployCaps.total} units

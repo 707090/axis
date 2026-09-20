@@ -8,6 +8,8 @@ import {
 } from '../board/catalog'
 import { PurchaseBreakout } from '../purchase/PurchaseBreakout'
 import { PurchaseChip, type PurchaseChipItem } from '../purchase/PurchaseChip'
+import { DockProgressBar } from '../ui/DockProgressBar'
+import { useCompactLayout, usePortraitLayout } from '../ui/useMediaQuery'
 import { unitSilhouetteByName } from '../units/silhouettes'
 import {
   allDeployableZones,
@@ -53,66 +55,6 @@ export type MobilizationDockProps = {
   /** Parent-driven territory click (units: pick dest; facilities: toggle IC land). */
   boardClickTerritoryId?: TerritoryId | null
   onBoardClickHandled?: () => void
-}
-
-const COMPACT_MQ = '(max-width: 900px), (max-height: 560px)'
-const PORTRAIT_MQ = '(orientation: portrait)'
-
-function useCompactLayout(): boolean {
-  const [compact, setCompact] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia(COMPACT_MQ).matches : false,
-  )
-  useEffect(() => {
-    const mq = window.matchMedia(COMPACT_MQ)
-    const onChange = () => setCompact(mq.matches)
-    onChange()
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return compact
-}
-
-function usePortraitLayout(): boolean {
-  const [portrait, setPortrait] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia(PORTRAIT_MQ).matches : true,
-  )
-  useEffect(() => {
-    const mq = window.matchMedia(PORTRAIT_MQ)
-    const onChange = () => setPortrait(mq.matches)
-    onChange()
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return portrait
-}
-
-function ProgressBar({
-  placed,
-  pending,
-  structuresPlaced,
-  structureSlots,
-}: {
-  placed: number
-  pending: number
-  structuresPlaced: number
-  structureSlots: number
-}) {
-  const pct = pending > 0 ? Math.min(100, (100 * placed) / pending) : 100
-  return (
-    <div className="mobilization-dock-budget">
-      <div className="mobilization-dock-budget-labels">
-        <span>
-          {placed} / {pending} units
-        </span>
-        <span>
-          IC {structuresPlaced}/{structureSlots}
-        </span>
-      </div>
-      <div className="mobilization-dock-bar" aria-hidden="true">
-        <i style={{ width: `${pct}%` }} />
-      </div>
-    </div>
-  )
 }
 
 function chipWide(name: string): boolean {
@@ -400,11 +342,10 @@ export function MobilizationDock({
           }
         }}
       >
-        <ProgressBar
-          placed={placedTotal}
-          pending={pendingTotal}
-          structuresPlaced={structureSelections.length}
-          structureSlots={structureSlotCount}
+        <DockProgressBar
+          leftLabel={`${placedTotal} / ${pendingTotal} units`}
+          rightLabel={`IC ${structureSelections.length}/${structureSlotCount}`}
+          percent={pendingTotal > 0 ? Math.min(100, (100 * placedTotal) / pendingTotal) : 100}
         />
         <div className="mobilization-dock-toolbar">
           <span className="mobilization-dock-meta grow">Mobilize</span>
@@ -430,11 +371,10 @@ export function MobilizationDock({
 
       <div className="mobilization-dock-toolbar">
         <div className="mobilization-dock-budget-wrap grow">
-          <ProgressBar
-            placed={placedTotal}
-            pending={pendingTotal}
-            structuresPlaced={structureSelections.length}
-            structureSlots={structureSlotCount}
+          <DockProgressBar
+            leftLabel={`${placedTotal} / ${pendingTotal} units`}
+            rightLabel={`IC ${structureSelections.length}/${structureSlotCount}`}
+            percent={pendingTotal > 0 ? Math.min(100, (100 * placedTotal) / pendingTotal) : 100}
           />
         </div>
         <div className="mobilization-dock-categories">

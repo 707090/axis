@@ -10,33 +10,6 @@
   min-width: 0;
 }
 
-.mobilization-dock-budget {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.mobilization-dock-budget-labels {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  color: #5a6a7a;
-}
-
-.mobilization-dock-bar {
-  height: 6px;
-  background: #d5dde6;
-  border-radius: 2px;
-  overflow: hidden;
-}
-
-.mobilization-dock-bar > i {
-  display: block;
-  height: 100%;
-  background: #c47a3a;
-}
-
 .mobilization-dock-toolbar {
   display: flex;
   align-items: center;
