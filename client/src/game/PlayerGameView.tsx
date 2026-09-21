@@ -26,7 +26,6 @@ import {
   type MobilizationBoardChrome,
 } from './mobilization/MobilizationDock'
 import { CombatDock } from './combat/CombatDock'
-import { BattleViewer } from './combat/BattleViewer'
 import { CasualtyPanel } from './combat/CasualtyPanel'
 import { SubmergePanel } from './combat/SubmergePanel'
 import { actingSeatPower } from './auth/seatKeys'
@@ -374,8 +373,6 @@ export function PlayerGameView({
               onClearDraft={moveDraft.clearDraft}
               onMove={onAction}
             />
-
-            <BattleViewer state={game.state} />
 
             <CasualtyPanel state={game.state} busy={busy} canAct={canAct} onSubmit={onAction} />
 
