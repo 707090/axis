@@ -1,9 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId, TurnPhase } from '../api/types'
-import { describeTerritory } from '../board/catalog'
-import { pendingBattles, resolvableBattles } from '../engine'
+import type { BattleKind, GameState, PendingBattle, PhaseAction, PowerId, TerritoryId, TurnPhase } from '../api/types'
+import { describeTerritory, POWER_COLORS, powerName } from '../board/catalog'
+import { combatDice, pendingBattles, resolvableBattles } from '../engine'
 import { isCombatFamilyPhase } from './combatHighlights'
+import {
+  battleReadoutInputFromState,
+  buildBattleReadout,
+  type BattleReadout,
+  type ReadoutCell,
+  type ReadoutChip,
+} from './battleReadout'
+import { unitSilhouetteByName } from '../units/silhouettes'
 import { useCompactLayout } from '../ui/useMediaQuery'
+import '../ui/DockChip.css'
 import './CombatDock.css'
 
 export type CombatDockProps = {
@@ -69,9 +78,92 @@ function battleKey(battle: PendingBattle): string {
   return `${battle.territory}:${battle.kind}`
 }
 
+function PowerHeader({ powers }: { powers: readonly PowerId[] }) {
+  return (
+    <div className="combat-dock-readout-powers">
+      {powers.map((power) => (
+        <span key={power} className="combat-dock-readout-power">
+          <span className="combat-dock-readout-swatch" style={{ background: POWER_COLORS[power] ?? '#888888' }} />
+          {powerName(power)}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function ReadoutChipView({ chip }: { chip: ReadoutChip }) {
+  const silhouette = chip.glyph || chip.unit === null ? null : unitSilhouetteByName(chip.name)
+  return (
+    <div className="dock-chip is-active combat-dock-readout-chip" title={`${chip.name} ×${chip.count}`}>
+      {chip.glyph ? (
+        <span className="dock-chip-glyph" aria-hidden="true">
+          {chip.glyph}
+        </span>
+      ) : silhouette ? (
+        <span
+          className={silhouette.aspect === 2 ? 'dock-chip-icon dock-chip-icon-wide' : 'dock-chip-icon'}
+          aria-hidden="true"
+          dangerouslySetInnerHTML={{ __html: silhouette.svg }}
+        />
+      ) : (
+        <span className="dock-chip-glyph" aria-hidden="true">
+          {chip.name.slice(0, 3)}
+        </span>
+      )}
+      <span className="dock-chip-qty">{chip.count}</span>
+    </div>
+  )
+}
+
+function ReadoutCellView({ keyLabel, cell }: { keyLabel: string; cell: ReadoutCell }) {
+  return (
+    <div className="combat-dock-readout-cell">
+      <span className="combat-dock-readout-key">{keyLabel}</span>
+      <div className="combat-dock-readout-units">
+        {cell.chips.map((chip) => (
+          <ReadoutChipView key={chip.key} chip={chip} />
+        ))}
+        {cell.dice.map((die, index) => (
+          <span
+            key={`die-${index}`}
+            className={['combat-dock-die', die.hit === true ? 'is-hit' : die.hit === false ? 'is-miss' : '']
+              .filter(Boolean)
+              .join(' ')}
+          >
+            {die.face}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function BattleReadoutView({ readout }: { readout: BattleReadout }) {
+  return (
+    <div className="combat-dock-readout" aria-label="Battle readout">
+      <div className="combat-dock-readout-row combat-dock-readout-heads">
+        <PowerHeader powers={readout.attackerPowers} />
+        <PowerHeader powers={readout.defenderPowers} />
+      </div>
+      {readout.combatRows.map((row) => (
+        <div key={`combat-${row.value}`} className="combat-dock-readout-row">
+          <ReadoutCellView keyLabel={`A${row.value}`} cell={row.attacker} />
+          <ReadoutCellView keyLabel={`D${row.value}`} cell={row.defender} />
+        </div>
+      ))}
+      {readout.abilityRows.map((row) => (
+        <div key={`ability-${row.key}`} className="combat-dock-readout-row">
+          <ReadoutCellView keyLabel={row.label} cell={row.attacker} />
+          <ReadoutCellView keyLabel={row.label} cell={row.defender} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /**
  * Bottom combat dock. CombatSelectBattle uses map selection, informational
- * pending chips, and Begin. Other Conduct Combat phases render the shell.
+ * pending chips, and Begin. Active battles render the canvas-style readout.
  */
 export function CombatDock({
   state,
@@ -87,6 +179,18 @@ export function CombatDock({
   const inSelect = state.phase === 'CombatSelectBattle'
   const pending = useMemo(() => (inSelect ? pendingBattles(state) : []), [inSelect, state])
   const resolvable = useMemo(() => (inSelect ? resolvableBattles(state) : []), [inSelect, state])
+  const readoutInput = useMemo(() => battleReadoutInputFromState(state), [state])
+  const readout = useMemo(() => {
+    if (!readoutInput) return null
+    const preview = buildBattleReadout(readoutInput)
+    const seed = state.active_battle?.roll_seed
+    if (!seed || preview.dieSlotCount === 0) return preview
+    try {
+      return buildBattleReadout({ ...readoutInput, faces: combatDice(seed, preview.dieSlotCount) })
+    } catch {
+      return preview
+    }
+  }, [readoutInput, state.active_battle?.roll_seed])
 
   useEffect(() => {
     if (!compact) {
@@ -183,11 +287,14 @@ export function CombatDock({
     </div>
   ) : null
 
-  const collapsedMeta = inSelect
-    ? beginBattle
-      ? describeTerritory(beginBattle.territory).name
-      : `${pending.length} pending`
-    : title
+  const battleTerritory = state.active_battle ? describeTerritory(state.active_battle.territory).name : null
+  const collapsedMeta = battleTerritory
+    ? battleTerritory
+    : inSelect
+      ? beginBattle
+        ? describeTerritory(beginBattle.territory).name
+        : `${pending.length} pending`
+      : title
 
   if (compact && !expanded) {
     return (
@@ -218,7 +325,7 @@ export function CombatDock({
       {compact ? (
         <div className="combat-dock-header">
           <strong>{title}</strong>
-          <span className="combat-dock-meta">{inSelect ? `${pending.length} pending` : null}</span>
+          <span className="combat-dock-meta">{inSelect ? `${pending.length} pending` : battleTerritory}</span>
           <button type="button" className="combat-dock-done" onClick={() => setExpandedNotify(false)}>
             Done
           </button>
@@ -226,11 +333,16 @@ export function CombatDock({
       ) : (
         <div className="combat-dock-toolbar">
           <strong className="combat-dock-title">{title}</strong>
-          {inSelect ? <span className="combat-dock-meta grow">{pending.length} pending</span> : <span className="grow" />}
+          {inSelect ? (
+            <span className="combat-dock-meta grow">{pending.length} pending</span>
+          ) : (
+            <span className="combat-dock-meta grow">{battleTerritory}</span>
+          )}
         </div>
       )}
       {pendingChips}
       {selectHint ? <p className="combat-dock-hint">{selectHint}</p> : null}
+      {readout ? <BattleReadoutView readout={readout} /> : null}
       {beginButton}
     </div>
   )
