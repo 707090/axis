@@ -25,7 +25,7 @@ import {
   MobilizationDock,
   type MobilizationBoardChrome,
 } from './mobilization/MobilizationDock'
-import { CombatPanel } from './combat/CombatPanel'
+import { CombatDock } from './combat/CombatDock'
 import { BattleViewer } from './combat/BattleViewer'
 import { CasualtyPanel } from './combat/CasualtyPanel'
 import { SubmergePanel } from './combat/SubmergePanel'
@@ -71,6 +71,8 @@ export function PlayerGameView({
   const [purchaseDockExpanded, setPurchaseDockExpanded] = useState(false)
   /** Mobile mobilization dock expanded — board taps dismiss it. */
   const [mobilizationDockExpanded, setMobilizationDockExpanded] = useState(false)
+  /** Mobile combat dock expanded — board taps dismiss it. */
+  const [combatDockExpanded, setCombatDockExpanded] = useState(false)
   /** Purchase-phase draft published over the game WebSocket (move drafts use `moveDraft`). */
   const [purchaseDraft, setPurchaseDraft] = useState<Purchases | null>(null)
   const [mobilizationDraft, setMobilizationDraft] = useState<MobilizationAction | null>(null)
@@ -163,6 +165,7 @@ export function PlayerGameView({
   function dismissExpandedDocks() {
     if (purchaseDockExpanded) setPurchaseDockExpanded(false)
     if (mobilizationDockExpanded) setMobilizationDockExpanded(false)
+    if (combatDockExpanded) setCombatDockExpanded(false)
   }
 
   return (
@@ -225,6 +228,14 @@ export function PlayerGameView({
                 onClick={() => setMobilizationDockExpanded(false)}
               />
             ) : null}
+            {combatDockExpanded ? (
+              <div
+                className="combat-dock-board-dismiss"
+                role="presentation"
+                title="Tap board to dismiss combat panel"
+                onClick={() => setCombatDockExpanded(false)}
+              />
+            ) : null}
             <Board
               state={game.state}
               selectedId={boardSelectedId}
@@ -278,6 +289,14 @@ export function PlayerGameView({
             onBoardChromeChange={setMobilizationChrome}
             boardClickTerritoryId={boardClickTerritoryId}
             onBoardClickHandled={() => setBoardClickTerritoryId(null)}
+          />
+          <CombatDock
+            state={game.state}
+            selectedTerritoryId={selectedTerritoryId}
+            busy={busy}
+            canAct={canAct}
+            onResolveCombat={onAction}
+            onExpandedChange={setCombatDockExpanded}
           />
         </div>
       </div>
@@ -354,14 +373,6 @@ export function PlayerGameView({
               onUnloadAt={moveDraft.unloadAt}
               onClearDraft={moveDraft.clearDraft}
               onMove={onAction}
-            />
-
-            <CombatPanel
-              state={game.state}
-              selectedTerritoryId={selectedTerritoryId}
-              busy={busy}
-              canAct={canAct}
-              onResolveCombat={onAction}
             />
 
             <BattleViewer state={game.state} />
