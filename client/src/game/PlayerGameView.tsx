@@ -11,7 +11,7 @@ import { Board, BoardTerritoryDetail } from './board/Board'
 import { MOVE_HIGHLIGHT, paintsForIds, useBoardHighlights } from './board/boardHighlights'
 import { allianceName, powerName, ruleset } from './board/catalog'
 import { isGameOverPhase } from './turnPhase'
-import { PurchaseDock } from './purchase/PurchaseDock'
+import { Dock } from './dock/Dock'
 import { MovementPanel } from './movement/MovementPanel'
 import {
   draftEntriesFromMoves,
@@ -21,14 +21,8 @@ import {
   trailMovesFromPhaseAction,
 } from './movement/draftOverlay'
 import { combatMoveTargetIds, useMoveDraft } from './movement/moveQueue'
-import {
-  MobilizationDock,
-  type MobilizationBoardChrome,
-} from './mobilization/MobilizationDock'
-import { CombatDock } from './combat/CombatDock'
+import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
 import { BattleViewer } from './combat/BattleViewer'
-import { CasualtyPanel } from './combat/CasualtyPanel'
-import { SubmergePanel } from './combat/SubmergePanel'
 import { actingSeatPower } from './auth/seatKeys'
 import './PlayerGameView.css'
 
@@ -67,12 +61,8 @@ export function PlayerGameView({
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
   // Compact layout only: the sidebar is a drawer over the board.
   const [panelsOpen, setPanelsOpen] = useState(false)
-  /** Mobile purchase dock expanded — board taps dismiss it. */
-  const [purchaseDockExpanded, setPurchaseDockExpanded] = useState(false)
-  /** Mobile mobilization dock expanded — board taps dismiss it. */
-  const [mobilizationDockExpanded, setMobilizationDockExpanded] = useState(false)
-  /** Mobile combat dock expanded — board taps dismiss it. */
-  const [combatDockExpanded, setCombatDockExpanded] = useState(false)
+  /** Mobile dock expanded — board taps dismiss it. */
+  const [dockExpanded, setDockExpanded] = useState(false)
   /** Purchase-phase draft published over the game WebSocket (move drafts use `moveDraft`). */
   const [purchaseDraft, setPurchaseDraft] = useState<Purchases | null>(null)
   const [mobilizationDraft, setMobilizationDraft] = useState<MobilizationAction | null>(null)
@@ -163,9 +153,7 @@ export function PlayerGameView({
       : selectedTerritoryId
 
   function dismissExpandedDocks() {
-    if (purchaseDockExpanded) setPurchaseDockExpanded(false)
-    if (mobilizationDockExpanded) setMobilizationDockExpanded(false)
-    if (combatDockExpanded) setCombatDockExpanded(false)
+    if (dockExpanded) setDockExpanded(false)
   }
 
   return (
@@ -212,28 +200,12 @@ export function PlayerGameView({
         </div>
         <div className="perspective-board">
           <div className="perspective-board-stage">
-            {purchaseDockExpanded ? (
+            {dockExpanded ? (
               <div
-                className="purchase-dock-board-dismiss"
+                className="dock-board-dismiss"
                 role="presentation"
-                title="Tap board to dismiss build panel"
-                onClick={() => setPurchaseDockExpanded(false)}
-              />
-            ) : null}
-            {mobilizationDockExpanded ? (
-              <div
-                className="mobilization-dock-board-dismiss"
-                role="presentation"
-                title="Tap board to dismiss mobilize panel"
-                onClick={() => setMobilizationDockExpanded(false)}
-              />
-            ) : null}
-            {combatDockExpanded ? (
-              <div
-                className="combat-dock-board-dismiss"
-                role="presentation"
-                title="Tap board to dismiss combat panel"
-                onClick={() => setCombatDockExpanded(false)}
+                title="Tap board to dismiss panel"
+                onClick={() => setDockExpanded(false)}
               />
             ) : null}
             <Board
@@ -268,35 +240,19 @@ export function PlayerGameView({
               }}
             />
           </div>
-          <PurchaseDock
-            state={game.state}
-            busy={busy}
-            canAct={canAct}
-            onPurchase={(orders) => void onAction({ kind: 'Purchase', orders })}
-            onDraftChange={setPurchaseDraft}
-            onExpandedChange={setPurchaseDockExpanded}
-          />
-          <MobilizationDock
-            key={`${game.id}:${game.history.length}:mobilize`}
-            state={game.state}
-            busy={busy}
-            canAct={canAct}
-            onMobilize={(action) =>
-              void onAction({ kind: 'Mobilization', ...action })
-            }
-            onDraftChange={setMobilizationDraft}
-            onExpandedChange={setMobilizationDockExpanded}
-            onBoardChromeChange={setMobilizationChrome}
-            boardClickTerritoryId={boardClickTerritoryId}
-            onBoardClickHandled={() => setBoardClickTerritoryId(null)}
-          />
-          <CombatDock
+          <Dock
             state={game.state}
             selectedTerritoryId={selectedTerritoryId}
             busy={busy}
             canAct={canAct}
-            onResolveCombat={onAction}
-            onExpandedChange={setCombatDockExpanded}
+            onAction={onAction}
+            onPurchaseDraftChange={setPurchaseDraft}
+            onMobilizationDraftChange={setMobilizationDraft}
+            onExpandedChange={setDockExpanded}
+            mobilizeInstanceKey={`${game.id}:${game.history.length}:mobilize`}
+            onBoardChromeChange={setMobilizationChrome}
+            boardClickTerritoryId={boardClickTerritoryId}
+            onBoardClickHandled={() => setBoardClickTerritoryId(null)}
           />
         </div>
       </div>
@@ -376,10 +332,6 @@ export function PlayerGameView({
             />
 
             <BattleViewer state={game.state} />
-
-            <CasualtyPanel state={game.state} busy={busy} canAct={canAct} onSubmit={onAction} />
-
-            <SubmergePanel state={game.state} busy={busy} canAct={canAct} onSubmit={onAction} />
           </>
         ) : null}
 
