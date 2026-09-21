@@ -9,7 +9,7 @@ use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, T
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::ValidateError;
-use crate::domain::stack::UnitStack;
+use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitPred, UnitStack, enemy_has_suppressor};
 
 #[derive(Debug)]
 pub enum QueryError {
@@ -141,6 +141,101 @@ pub fn is_territory_attackable_json(loaded: &LoadedRuleset, state_json: &str, te
     territory_relation(loaded, state_json, territory, power, |state, territory, power| {
         state.is_territory_attackable(territory, power)
     })
+}
+
+fn battle_side_from_openapi(side: openapi_gen::BattleSide) -> BattleSide {
+    match side {
+        openapi_gen::BattleSide::Attacker => BattleSide::Attacker,
+        openapi_gen::BattleSide::Defender => BattleSide::Defender,
+    }
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct CombatRollSegmentWire {
+    count: u16,
+    bonus: u16,
+    threshold: u16,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct CombatRollGroupWire {
+    stack: openapi_gen::UnitStack,
+    side: openapi_gen::BattleSide,
+    segments: Vec<CombatRollSegmentWire>,
+    active_abilities: Vec<openapi_gen::UnitAbilityTag>,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct CombatDiceSlotWire {
+    side: openapi_gen::BattleSide,
+    power: u16,
+    unit: Option<u16>,
+    threshold: u16,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct CombatRollPreviewWire {
+    groups: Vec<CombatRollGroupWire>,
+    bombard: Vec<CombatRollGroupWire>,
+    dice_slots: Vec<CombatDiceSlotWire>,
+    facility_aa: bool,
+}
+
+fn roll_group_to_wire(catalogs: &crate::domain::catalog::Catalogs, group: crate::domain::combat::CombatRollGroup<'_>) -> CombatRollGroupWire {
+    CombatRollGroupWire {
+        stack: UnitStack::to_wire(catalogs, &group.stack),
+        side: battle_side_to_openapi(group.side),
+        segments: group
+            .segments
+            .iter()
+            .map(|segment| CombatRollSegmentWire {
+                count: segment.count,
+                bonus: segment.bonus,
+                threshold: segment.threshold,
+            })
+            .collect(),
+        active_abilities: group.active_abilities,
+    }
+}
+
+/// Support-expanded combat roll groups, selected bombard firers, and current-batch dice slots.
+pub(crate) fn combat_roll_preview_json(loaded: &LoadedRuleset, state_json: &str) -> Result<CombatRollPreviewWire, QueryError> {
+    let live = decode_live_state(loaded, state_json)?;
+    let preview = crate::domain::combat::combat_roll_preview(&live, &loaded.ruleset().board);
+    Ok(CombatRollPreviewWire {
+        groups: preview.groups.into_iter().map(|group| roll_group_to_wire(&loaded.catalogs, group)).collect(),
+        bombard: preview.bombard.into_iter().map(|group| roll_group_to_wire(&loaded.catalogs, group)).collect(),
+        dice_slots: preview
+            .dice_slots
+            .into_iter()
+            .map(|slot| CombatDiceSlotWire {
+                side: battle_side_to_openapi(slot.side),
+                power: slot.power.get(),
+                unit: slot.unit.map(|unit| unit.get()),
+                threshold: slot.threshold,
+            })
+            .collect(),
+        facility_aa: preview.facility_aa,
+    })
+}
+
+/// Whether `ability` is present and unsuppressed on `stack` given the active battle's stacks.
+pub fn ability_is_active_json(loaded: &LoadedRuleset, state_json: &str, stack_json: &str, ability_json: &str) -> Result<bool, QueryError> {
+    let live = decode_live_state(loaded, state_json)?;
+    let stacks = live.active_battle_stacks_owned().unwrap_or_default();
+    let wire: openapi_gen::UnitStack = serde_json::from_str(stack_json)?;
+    let stack = UnitStack::from_wire(&loaded.catalogs, &wire)?;
+    let ability: openapi_gen::UnitAbilityTag = serde_json::from_str(ability_json)?;
+    Ok(ActiveAbilityPred::new(&stacks, live.current_power(), ability).matches(&stack))
+}
+
+/// Whether the enemy of `holder_side` has `ability` among the active battle's stacks.
+pub fn enemy_has_ability_json(loaded: &LoadedRuleset, state_json: &str, holder_side_json: &str, ability_json: &str) -> Result<bool, QueryError> {
+    let live = decode_live_state(loaded, state_json)?;
+    let stacks = live.active_battle_stacks_owned().unwrap_or_default();
+    let side = battle_side_from_openapi(serde_json::from_str(holder_side_json)?);
+    let ability: openapi_gen::UnitAbilityTag = serde_json::from_str(ability_json)?;
+    Ok(enemy_has_suppressor(&stacks, live.current_power(), side)(ability))
 }
 
 fn battle_side_to_openapi(side: crate::domain::BattleSide) -> openapi_gen::BattleSide {
@@ -378,5 +473,99 @@ mod load_query_tests {
         assert!(carrier_can_accept_cargoes_json(&loaded, &carrier_json, "[]").unwrap());
         let extra = serde_json::to_string(&unit_stacks_single(wire_stack_new(RED, 0u16, 2))).unwrap();
         assert!(!carrier_can_accept_cargoes_json(&loaded, &carrier_json, &extra).unwrap());
+    }
+}
+
+#[cfg(test)]
+mod combat_roll_query_tests {
+    use super::*;
+    use crate::domain::active_battle::ActiveBattle;
+    use crate::domain::api::convert::game_state_to_openapi;
+    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::{PowerId, TerritoryDef, UnitDef, UnitId};
+    use crate::domain::combat::BattleKind;
+    use crate::domain::state::GameState;
+    use crate::test_support::ids::{BLUE, HOME_A, RED};
+    use crate::test_support::{UNIT_ARTILLERY, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};
+
+    fn support_loaded() -> LoadedRuleset {
+        LoadedRuleset::from_parts(
+            "query-support",
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_INFANTRY.clone(), UNIT_ARTILLERY.clone()],
+            vec![Territory::land("Home A", 2, BLUE)],
+            vec![],
+            Vec::<(u16, u16)>::new(),
+            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("query-support")
+    }
+
+    fn asw_loaded() -> LoadedRuleset {
+        LoadedRuleset::from_parts(
+            "query-asw",
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_DESTROYER.clone(), UNIT_SUBMARINE.clone()],
+            vec![Territory::sea("Sea Zone")],
+            vec![],
+            Vec::<(u16, u16)>::new(),
+            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("query-asw")
+    }
+
+    #[test]
+    fn combat_roll_preview_json_includes_support_segments() {
+        let loaded = support_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let land = TerritoryDef::expect_from_wire(catalogs, &(TerritoryId::new(HOME_A)));
+        let red = PowerDef::expect_from_wire(catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(catalogs, &(PowerId::new(BLUE)));
+        let infantry = UnitDef::expect_from_wire(catalogs, &(UnitId::new(0)));
+        let artillery = UnitDef::expect_from_wire(catalogs, &(UnitId::new(1)));
+        state.board.add_stack(land, UnitStack::new(red, infantry, 3)).unwrap();
+        state.board.add_stack(land, UnitStack::new(red, artillery, 1)).unwrap();
+        state.board.add_stack(land, UnitStack::new(blue, infantry, 1)).unwrap();
+        state.phase = TurnPhase::CombatDefenderCasualties;
+        state.active_battle = Some(ActiveBattle::new(land, BattleKind::Regular, blue, None));
+        let state_json = serde_json::to_string(&game_state_to_openapi(catalogs, &state).unwrap()).unwrap();
+
+        let preview = combat_roll_preview_json(&loaded, &state_json).unwrap();
+        let inf = preview.groups.iter().find(|group| group.stack.unit == 0 && group.side == openapi_gen::BattleSide::Attacker).unwrap();
+        assert_eq!(inf.segments[0].count, 1);
+        assert_eq!(inf.segments[0].bonus, 1);
+        assert_eq!(inf.segments[0].threshold, 2);
+        assert_eq!(inf.segments[1].count, 2);
+        assert_eq!(inf.segments[1].threshold, 1);
+        assert!(!preview.dice_slots.is_empty());
+    }
+
+    #[test]
+    fn ability_queries_use_active_battle_stacks() {
+        let loaded = asw_loaded();
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let sea = TerritoryDef::expect_from_wire(catalogs, &(TerritoryId::new(0)));
+        let red = PowerDef::expect_from_wire(catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(catalogs, &(PowerId::new(BLUE)));
+        let destroyer = UnitDef::expect_from_wire(catalogs, &(UnitId::new(0)));
+        let sub = UnitDef::expect_from_wire(catalogs, &(UnitId::new(1)));
+        state.board.add_stack(sea, UnitStack::new(red, destroyer, 1)).unwrap();
+        state.board.add_stack(sea, UnitStack::new(blue, sub, 1)).unwrap();
+        state.phase = TurnPhase::CombatDefenderCasualties;
+        state.active_battle = Some(ActiveBattle::new(sea, BattleKind::Regular, blue, None));
+        let state_json = serde_json::to_string(&game_state_to_openapi(catalogs, &state).unwrap()).unwrap();
+        let sub_json = serde_json::to_string(&UnitStack::to_wire(catalogs, &UnitStack::new(blue, sub, 1))).unwrap();
+
+        assert!(!ability_is_active_json(&loaded, &state_json, &sub_json, "\"FirstStrike\"").unwrap());
+        assert!(enemy_has_ability_json(&loaded, &state_json, "\"Defender\"", "\"AntiSubmarine\"").unwrap());
     }
 }
