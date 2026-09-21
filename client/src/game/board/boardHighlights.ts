@@ -1,38 +1,109 @@
 import { useMemo } from 'react'
-import type { GameState, TerritoryId, UnitMove } from '../api/types'
+import type { GameState, TerritoryId, TurnPhase } from '../api/types'
 import type { MobilizationBoardChrome } from '../mobilization/MobilizationDock'
-import {
-  combatMoveTargetIds,
-  type CombatOrderKind,
-  type SelectedStack,
-} from '../movement/moveQueue'
+
+/** Overlay paint for one territory (canvas lock colors). */
+export type Highlight = {
+  readonly fill: number
+  readonly fillAlpha: number
+  readonly stroke: number
+  readonly strokeWidth: number
+  readonly hatch: boolean
+}
+
+export const MOVE_HIGHLIGHT: Highlight = {
+  fill: 0xc62828,
+  fillAlpha: 0.42,
+  stroke: 0x8b0000,
+  strokeWidth: 0.14,
+  hatch: false,
+}
+
+export const QUEUED_HIGHLIGHT: Highlight = {
+  fill: 0xf6ebdf,
+  fillAlpha: 0.92,
+  stroke: 0xc47a3a,
+  strokeWidth: 0.12,
+  hatch: true,
+}
+
+export const CHOOSABLE_HIGHLIGHT: Highlight = {
+  fill: 0xf3e2d0,
+  fillAlpha: 0.88,
+  stroke: 0xc47a3a,
+  strokeWidth: 0.14,
+  hatch: false,
+}
+
+/** Selected and active battles share this paint. */
+export const SELECTED_HIGHLIGHT: Highlight = {
+  fill: 0xe8c9a8,
+  fillAlpha: 0.92,
+  stroke: 0x243447,
+  strokeWidth: 0.18,
+  hatch: false,
+}
+
+export const RETREAT_HIGHLIGHT: Highlight = {
+  fill: 0xd5dde6,
+  fillAlpha: 0.88,
+  stroke: 0x3a6ea5,
+  strokeWidth: 0.14,
+  hatch: false,
+}
+
+export const EMPTY_HIGHLIGHTS: ReadonlyMap<TerritoryId, Highlight> = new Map()
+
+export type CombatBoardChrome = {
+  readonly highlights: ReadonlyMap<TerritoryId, Highlight>
+}
 
 export type BoardHighlightSources = {
   readonly canAct: boolean
-  readonly selectedStack: SelectedStack | null
-  readonly selectedDraftMove: UnitMove | undefined
-  readonly combatOrderKind: CombatOrderKind | undefined
-  /** When set (active mobilization chrome), these ids win over combat highlights. */
+  /** When set (active mobilization chrome), these paints win over combat highlights. */
   readonly mobilizationChrome: MobilizationBoardChrome | null
+  /** Conduct Combat overlays (pending/active/retreat). Wins over combat-move dests. */
+  readonly combatChrome?: CombatBoardChrome | null
+  /** Combat-move legal destinations; used when mobilization and combat chrome do not win. */
+  readonly combatMoveHighlights?: ReadonlyMap<TerritoryId, Highlight>
+}
+
+export function paintsForIds(
+  ids: readonly TerritoryId[],
+  paint: Highlight,
+): Map<TerritoryId, Highlight> {
+  const out = new Map<TerritoryId, Highlight>()
+  for (const id of ids) out.set(id, paint)
+  return out
 }
 
 /**
- * Pure merge of board territory highlights: mobilization chrome when acting in
- * that phase, otherwise combat-move legal destinations.
+ * Priority: acting mobilization chrome → combat family chrome → combat-move dests.
  */
-export function boardHighlightedTerritoryIds(
+export function mergeBoardHighlights(
+  phase: TurnPhase,
+  canAct: boolean,
+  mobilization: ReadonlyMap<TerritoryId, Highlight> | null | undefined,
+  combat: ReadonlyMap<TerritoryId, Highlight> | null | undefined,
+  combatMove: ReadonlyMap<TerritoryId, Highlight> | null | undefined,
+): ReadonlyMap<TerritoryId, Highlight> {
+  if (canAct && phase === 'Mobilization' && mobilization != null) return mobilization
+  if (combat != null) return combat
+  return combatMove ?? EMPTY_HIGHLIGHTS
+}
+
+export function boardTerritoryHighlights(
   state: GameState,
   sources: BoardHighlightSources,
-): TerritoryId[] {
-  const { canAct, mobilizationChrome } = sources
-  if (canAct && state.phase === 'Mobilization' && mobilizationChrome) {
-    return [...mobilizationChrome.highlightedTerritoryIds]
-  }
-  return combatMoveTargetIds(
-    state,
-    canAct ? sources.selectedStack : null,
-    canAct ? sources.selectedDraftMove : undefined,
-    canAct ? sources.combatOrderKind : undefined,
+): ReadonlyMap<TerritoryId, Highlight> {
+  return mergeBoardHighlights(
+    state.phase,
+    sources.canAct,
+    sources.canAct && state.phase === 'Mobilization' && sources.mobilizationChrome
+      ? sources.mobilizationChrome.highlights
+      : null,
+    sources.combatChrome?.highlights ?? null,
+    sources.combatMoveHighlights ?? null,
   )
 }
 
@@ -40,30 +111,16 @@ export function boardHighlightedTerritoryIds(
 export function useBoardHighlights(
   state: GameState,
   sources: BoardHighlightSources,
-): TerritoryId[] {
-  const {
-    canAct,
-    selectedStack,
-    selectedDraftMove,
-    combatOrderKind,
-    mobilizationChrome,
-  } = sources
+): ReadonlyMap<TerritoryId, Highlight> {
+  const { canAct, mobilizationChrome, combatChrome, combatMoveHighlights } = sources
   return useMemo(
     () =>
-      boardHighlightedTerritoryIds(state, {
+      boardTerritoryHighlights(state, {
         canAct,
-        selectedStack,
-        selectedDraftMove,
-        combatOrderKind,
         mobilizationChrome,
+        combatChrome,
+        combatMoveHighlights,
       }),
-    [
-      state,
-      canAct,
-      selectedStack,
-      selectedDraftMove,
-      combatOrderKind,
-      mobilizationChrome,
-    ],
+    [state, canAct, mobilizationChrome, combatChrome, combatMoveHighlights],
   )
 }

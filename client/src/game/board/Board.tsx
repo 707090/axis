@@ -14,6 +14,7 @@ import type {
   TerritoryTrait,
   UnitStacks,
 } from '../api/types'
+import type { Highlight } from './boardHighlights'
 import type { DraftTrailMove, SelectedStack, StackDraftKey } from '../movement/moveQueue'
 import {
   BOARD_LAYERS,
@@ -173,8 +174,8 @@ type BoardProps = {
   selectedStack: SelectedStack | null
   draftedByStack: ReadonlyMap<StackDraftKey, number>
   draftMoves: readonly DraftTrailMove[]
-  /** Combat-move legal destinations for the selected stack; empty otherwise. */
-  highlightedTerritoryIds: readonly TerritoryId[]
+  /** Overlay paints (combat-move dests, combat family, mobilization dests). */
+  territoryHighlights: ReadonlyMap<TerritoryId, Highlight>
   /** Live mobilization draft action; board extracts destination stacks for overlay. */
   mobilizationDraft?: MobilizationAction | null
   onSelectTerritory: (id: TerritoryId | null) => void
@@ -365,7 +366,7 @@ type BoardRuntime = {
   selectedStack: SelectedStack | null
   draftedByStack: ReadonlyMap<StackDraftKey, number>
   draftMoves: readonly DraftTrailMove[]
-  highlightedTerritoryIds: readonly TerritoryId[]
+  territoryHighlights: ReadonlyMap<TerritoryId, Highlight>
   mobilizationDraft: MobilizationAction | null
   state: GameState | null
   ready: boolean
@@ -382,7 +383,7 @@ export function Board({
   selectedStack,
   draftedByStack,
   draftMoves,
-  highlightedTerritoryIds,
+  territoryHighlights,
   mobilizationDraft = null,
   onSelectTerritory,
   onSelectStack,
@@ -401,7 +402,7 @@ export function Board({
   const selectedStackRef = useRef(selectedStack)
   const draftedByStackRef = useRef(draftedByStack)
   const draftMovesRef = useRef(draftMoves)
-  const highlightedTerritoryIdsRef = useRef(highlightedTerritoryIds)
+  const territoryHighlightsRef = useRef(territoryHighlights)
   const mobilizationDraftRef = useRef(mobilizationDraft)
   const hoveredStackRef = useRef<HoveredStack | null>(null)
   const suppressHoverStackClearRef = useRef(false)
@@ -414,7 +415,7 @@ export function Board({
   selectedStackRef.current = selectedStack
   draftedByStackRef.current = draftedByStack
   draftMovesRef.current = draftMoves
-  highlightedTerritoryIdsRef.current = highlightedTerritoryIds
+  territoryHighlightsRef.current = territoryHighlights
   mobilizationDraftRef.current = mobilizationDraft
 
   const [, setTransform] = useState<ViewTransform>({
@@ -809,7 +810,7 @@ export function Board({
       selectedStack: selectedStackRef.current,
       draftedByStack: draftedByStackRef.current,
       draftMoves: draftMovesRef.current,
-      highlightedTerritoryIds: highlightedTerritoryIdsRef.current,
+      territoryHighlights: territoryHighlightsRef.current,
       mobilizationDraft: mobilizationDraftRef.current,
       state: stateRef.current,
       ready: false,
@@ -845,7 +846,7 @@ export function Board({
           this.state,
           this.selectedId,
           this.hoveredId,
-          this.highlightedTerritoryIds,
+          this.territoryHighlights,
         )
         this.app.render()
       },
@@ -863,7 +864,7 @@ export function Board({
           this.state,
           this.selectedId,
           this.hoveredId,
-          this.highlightedTerritoryIds,
+          this.territoryHighlights,
         )
         // Chip destroy fires pointerout; keep hover across rebuild so wheel peel stays active.
         syncStructureLayer(this.structureLayer, this.state)
@@ -1083,7 +1084,7 @@ export function Board({
       runtime.selectedStack = selectedStackRef.current
       runtime.draftedByStack = draftedByStackRef.current
       runtime.draftMoves = draftMovesRef.current
-      runtime.highlightedTerritoryIds = highlightedTerritoryIdsRef.current
+      runtime.territoryHighlights = territoryHighlightsRef.current
       runtime.mobilizationDraft = mobilizationDraftRef.current
       runtime.ready = true
       layout()
@@ -1119,7 +1120,7 @@ export function Board({
     runtime.selectedStack = selectedStack
     runtime.draftedByStack = draftedByStack
     runtime.draftMoves = draftMoves
-    runtime.highlightedTerritoryIds = highlightedTerritoryIds
+    runtime.territoryHighlights = territoryHighlights
     runtime.mobilizationDraft = mobilizationDraft
     runtime.paint()
   }, [
@@ -1128,7 +1129,7 @@ export function Board({
     selectedStack,
     draftedByStack,
     draftMoves,
-    highlightedTerritoryIds,
+    territoryHighlights,
     mobilizationDraft,
   ])
 

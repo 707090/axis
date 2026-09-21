@@ -1,0 +1,95 @@
+import type { PendingBattle, TerritoryId, TurnPhase } from '../api/types'
+import {
+  CHOOSABLE_HIGHLIGHT,
+  EMPTY_HIGHLIGHTS,
+  QUEUED_HIGHLIGHT,
+  RETREAT_HIGHLIGHT,
+  SELECTED_HIGHLIGHT,
+  type Highlight,
+} from '../board/boardHighlights'
+
+export type CombatHighlightInput = {
+  phase: TurnPhase
+  pending: readonly PendingBattle[]
+  resolvable: readonly PendingBattle[]
+  selectedTerritoryId: TerritoryId | null
+  activeTerritoryId: TerritoryId | null
+  retreatDestinationIds: readonly TerritoryId[]
+  relatedSeaIds: readonly TerritoryId[]
+}
+
+/** Lower rank yields when the same territory is painted twice. */
+const HIGHLIGHT_RANK = new Map<Highlight, number>([
+  [QUEUED_HIGHLIGHT, 1],
+  [CHOOSABLE_HIGHLIGHT, 2],
+  [RETREAT_HIGHLIGHT, 2],
+  [SELECTED_HIGHLIGHT, 3],
+])
+
+/** Conduct Combat family (not Combat Move). */
+export function isCombatFamilyPhase(phase: TurnPhase): boolean {
+  return typeof phase === 'string' && phase.startsWith('Combat') && phase !== 'CombatMove'
+}
+
+/**
+ * Unload seas for an amphibious land from `turn_history.combat_unloads` (`[sea, land, count]`).
+ */
+export function relatedSeaIdsForLand(
+  combatUnloads: ReadonlyArray<readonly number[]>,
+  land: TerritoryId,
+): TerritoryId[] {
+  const ids: TerritoryId[] = []
+  const seen = new Set<number>()
+  for (const entry of combatUnloads) {
+    const sea = entry[0]
+    const dest = entry[1]
+    if (sea === undefined || dest !== land || seen.has(sea)) continue
+    seen.add(sea)
+    ids.push(sea)
+  }
+  return ids
+}
+
+export function combatHighlights(input: CombatHighlightInput): ReadonlyMap<TerritoryId, Highlight> {
+  if (!isCombatFamilyPhase(input.phase)) return EMPTY_HIGHLIGHTS
+
+  const byId = new Map<TerritoryId, Highlight>()
+  const setHighlight = (id: TerritoryId, paint: Highlight) => {
+    const prev = byId.get(id)
+    if (prev === undefined || (HIGHLIGHT_RANK.get(paint) ?? 0) >= (HIGHLIGHT_RANK.get(prev) ?? 0)) {
+      byId.set(id, paint)
+    }
+  }
+
+  if (input.phase === 'CombatSelectBattle') {
+    for (const battle of input.pending) {
+      const resolvable = input.resolvable.some(
+        (entry) => entry.territory === battle.territory && entry.kind === battle.kind,
+      )
+      if (resolvable) {
+        if (!battle.trivial) setHighlight(battle.territory, CHOOSABLE_HIGHLIGHT)
+      } else {
+        setHighlight(battle.territory, QUEUED_HIGHLIGHT)
+      }
+    }
+    const selected = input.selectedTerritoryId
+    const selectedBattle =
+      selected === null
+        ? undefined
+        : input.resolvable.find((battle) => battle.territory === selected && !battle.trivial)
+    if (selectedBattle) {
+      setHighlight(selectedBattle.territory, SELECTED_HIGHLIGHT)
+      if (selectedBattle.kind === 'Amphibious') {
+        for (const sea of input.relatedSeaIds) setHighlight(sea, SELECTED_HIGHLIGHT)
+      }
+    }
+  } else {
+    if (input.activeTerritoryId !== null) setHighlight(input.activeTerritoryId, SELECTED_HIGHLIGHT)
+    for (const sea of input.relatedSeaIds) setHighlight(sea, SELECTED_HIGHLIGHT)
+    if (input.phase === 'CombatAttackerDecision') {
+      for (const id of input.retreatDestinationIds) setHighlight(id, RETREAT_HIGHLIGHT)
+    }
+  }
+
+  return byId
+}
