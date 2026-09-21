@@ -1,0 +1,163 @@
+/**
+ * Combat highlight helpers (no WASM). Run:
+ *   npx --yes tsx src/game/combat/combatHighlights.test.ts
+ */
+import type { PendingBattle } from '../api/types'
+import {
+  CHOOSABLE_HIGHLIGHT,
+  QUEUED_HIGHLIGHT,
+  RETREAT_HIGHLIGHT,
+  SELECTED_HIGHLIGHT,
+} from '../board/boardHighlights'
+import {
+  combatHighlights,
+  isCombatFamilyPhase,
+  relatedSeaIdsForLand,
+} from './combatHighlights'
+
+function assert(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(msg)
+}
+
+function battle(
+  territory: number,
+  kind: PendingBattle['kind'],
+  trivial = false,
+): PendingBattle {
+  return { territory, kind, trivial }
+}
+
+assert(isCombatFamilyPhase('CombatSelectBattle'), 'select battle is combat family')
+assert(isCombatFamilyPhase('CombatAttackerDecision'), 'decision is combat family')
+assert(!isCombatFamilyPhase('CombatMove'), 'combat move is not combat family')
+assert(!isCombatFamilyPhase('Purchase'), 'purchase is not combat family')
+assert(!isCombatFamilyPhase({ kind: 'GameOver', victor: 0 }), 'game over is not combat family')
+
+assert(
+  relatedSeaIdsForLand(
+    [
+      [5, 20, 6],
+      [6, 20, 3],
+      [5, 20, 1],
+      [3, 21, 2],
+    ],
+    20,
+  ).join(',') === '5,6',
+  'unique unload seas for the land; ignore other lands',
+)
+assert(relatedSeaIdsForLand([[6, 20, 3]], 99).length === 0, 'no seas when land does not match')
+
+const pending = [
+  battle(1, 'StrategicBombing'),
+  battle(2, 'Amphibious'),
+  battle(3, 'Regular'),
+]
+const sbrOnly = [pending[0]!]
+
+const selectSbr = combatHighlights({
+  phase: 'CombatSelectBattle',
+  pending,
+  resolvable: sbrOnly,
+  selectedTerritoryId: 1,
+  activeTerritoryId: null,
+  retreatDestinationIds: [],
+  relatedSeaIds: [50, 51],
+})
+assert(selectSbr.get(1) === SELECTED_HIGHLIGHT, 'resolvable selected SBR is selected paint')
+assert(selectSbr.get(2) === QUEUED_HIGHLIGHT, 'later amphib is queued paint')
+assert(selectSbr.get(3) === QUEUED_HIGHLIGHT, 'later regular is queued paint')
+assert(!selectSbr.has(50) && !selectSbr.has(51), 'related seas only attach to a selected amphibious battle')
+
+const amphibResolvable = [pending[1]!]
+const selectAmphib = combatHighlights({
+  phase: 'CombatSelectBattle',
+  pending,
+  resolvable: amphibResolvable,
+  selectedTerritoryId: 2,
+  activeTerritoryId: null,
+  retreatDestinationIds: [],
+  relatedSeaIds: [50, 51],
+})
+assert(selectAmphib.get(2) === SELECTED_HIGHLIGHT, 'selected amphib is selected paint')
+assert(selectAmphib.get(50) === SELECTED_HIGHLIGHT, 'assault sea is selected paint')
+assert(selectAmphib.get(51) === SELECTED_HIGHLIGHT, 'second assault sea is selected paint')
+assert(selectAmphib.get(1) === QUEUED_HIGHLIGHT, 'earlier leftover SBR is queued')
+assert(selectAmphib.get(3) === QUEUED_HIGHLIGHT, 'later regular stays queued')
+
+const allResolvable = combatHighlights({
+  phase: 'CombatSelectBattle',
+  pending,
+  resolvable: pending,
+  selectedTerritoryId: null,
+  activeTerritoryId: null,
+  retreatDestinationIds: [],
+  relatedSeaIds: [],
+})
+assert(allResolvable.get(1) === CHOOSABLE_HIGHLIGHT, 'resolvable SBR is choosable')
+assert(allResolvable.get(2) === CHOOSABLE_HIGHLIGHT, 'resolvable amphib is choosable')
+assert(allResolvable.get(3) === CHOOSABLE_HIGHLIGHT, 'resolvable regular is choosable')
+
+const queuedSelected = combatHighlights({
+  phase: 'CombatSelectBattle',
+  pending,
+  resolvable: sbrOnly,
+  selectedTerritoryId: 3,
+  activeTerritoryId: null,
+  retreatDestinationIds: [],
+  relatedSeaIds: [],
+})
+assert(
+  queuedSelected.get(3) === QUEUED_HIGHLIGHT,
+  'clicking a queued battle does not promote it to selected paint',
+)
+
+const trivial = combatHighlights({
+  phase: 'CombatSelectBattle',
+  pending: [battle(8, 'Regular', true)],
+  resolvable: [battle(8, 'Regular', true)],
+  selectedTerritoryId: 8,
+  activeTerritoryId: null,
+  retreatDestinationIds: [],
+  relatedSeaIds: [],
+})
+assert(!trivial.has(8), 'trivial resolvable battles are not player-selectable highlights')
+
+const inBattle = combatHighlights({
+  phase: 'CombatDefenderCasualties',
+  pending: [],
+  resolvable: [],
+  selectedTerritoryId: null,
+  activeTerritoryId: 2,
+  retreatDestinationIds: [10, 11],
+  relatedSeaIds: [50],
+})
+assert(inBattle.get(2) === SELECTED_HIGHLIGHT, 'active battle is selected paint')
+assert(inBattle.get(50) === SELECTED_HIGHLIGHT, 'active amphib seas stay highlighted')
+assert(!inBattle.has(10), 'retreat dests are not highlighted outside the decision phase')
+
+const decision = combatHighlights({
+  phase: 'CombatAttackerDecision',
+  pending: [],
+  resolvable: [],
+  selectedTerritoryId: null,
+  activeTerritoryId: 3,
+  retreatDestinationIds: [10, 3],
+  relatedSeaIds: [],
+})
+assert(decision.get(3) === SELECTED_HIGHLIGHT, 'battle hex wins over retreat on the same id')
+assert(decision.get(10) === RETREAT_HIGHLIGHT, 'retreat dest is highlighted')
+
+assert(
+  combatHighlights({
+    phase: 'CombatMove',
+    pending,
+    resolvable: sbrOnly,
+    selectedTerritoryId: 1,
+    activeTerritoryId: null,
+    retreatDestinationIds: [],
+    relatedSeaIds: [],
+  }).size === 0,
+  'combat move yields no combat-family highlights',
+)
+
+console.log('combatHighlights.test.ts: ok')

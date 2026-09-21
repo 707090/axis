@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { GameState, MobilizationAction, TerritoryId, UnitStack } from '../api/types'
+import { MOVE_HIGHLIGHT, paintsForIds, type Highlight } from '../board/boardHighlights'
 import {
   describeTerritory,
   structureName,
@@ -37,7 +38,7 @@ export type MobilizationUiMode = 'units' | 'facilities'
 
 export type MobilizationBoardChrome = {
   readonly mode: MobilizationUiMode
-  readonly highlightedTerritoryIds: readonly TerritoryId[]
+  readonly highlights: ReadonlyMap<TerritoryId, Highlight>
   readonly selectedDestId: TerritoryId | null
   readonly selectedSiteId: TerritoryId | null
   readonly structureSelections: readonly TerritoryId[]
@@ -200,13 +201,13 @@ export function MobilizationDock({
 
   useEffect(() => {
     if (!onBoardChromeChange || !inMobilization) return
-    const highlighted =
+    const ids =
       uiMode === 'facilities'
         ? eligibleStructures
         : allDeployableZones(sites).map((z) => z.id)
     onBoardChromeChange({
       mode: uiMode,
-      highlightedTerritoryIds: highlighted,
+      highlights: paintsForIds(ids, MOVE_HIGHLIGHT),
       selectedDestId: destId,
       selectedSiteId: siteId,
       structureSelections,

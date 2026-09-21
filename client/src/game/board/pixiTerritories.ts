@@ -1,9 +1,12 @@
 import {
   Container,
+  FillPattern,
   Graphics,
   GraphicsContext,
   GraphicsPath,
+  Matrix,
   Rectangle,
+  Texture,
   type Filter,
   type FederatedPointerEvent,
 } from 'pixi.js'
@@ -15,21 +18,22 @@ import {
   controlFill,
   describeTerritory,
 } from './catalog'
+import { EMPTY_HIGHLIGHTS, type Highlight } from './boardHighlights'
 
 export { BOARD_HEIGHT, BOARD_WIDTH }
 
 const FILL_ALPHA = 1
 const STROKE = 0x2a3324
 const STROKE_SELECTED = 0x111111
-/** Combat-move legal destinations (red wash over the territory fill). */
-const HIGHLIGHT_FILL = 0xc62828
-const HIGHLIGHT_FILL_ALPHA = 0.42
-const HIGHLIGHT_STROKE = 0x8b0000
 /** Sizes are in 0–100 board space (height is always 100). */
 const STROKE_W = 0.08
 const STROKE_HOVER_W = 0.13
 const STROKE_SELECTED_W = 0.16
-const STROKE_HIGHLIGHT_W = 0.14
+/** 8×8 hatch tile → ~1 board unit so hatch reads as stripes, not a solid wash. */
+const HATCH_SCALE = 0.125
+
+let hatchFill: FillPattern | null | undefined
+let hatchPaintKey = ''
 
 export type TerritoryPath = {
   id: TerritoryId
@@ -47,7 +51,7 @@ type TerritoryShape = {
  * Territories share a few Graphics so the GPU sees a few batches instead
  * of one geometry per territory:
  * - `fills`: every territory fill + base border. Rebuilt only when control changes.
- * - `highlights`: combat-move legal destinations (red overlay).
+ * - `highlights`: territory overlay paints.
  * - `selection`: the selected territory's heavier border.
  * - `hover`: the hovered territory redrawn on top with the glow filter bound.
  *   Redrawing only that shape keeps the halo inside its own filter texture, so
@@ -86,12 +90,54 @@ function drawTerritory(
   })
 }
 
-function drawHighlightOverlay(g: Graphics, path: GraphicsPath): void {
+function hatchPattern(paint: Highlight): FillPattern | null {
+  const key = `${paint.fill}:${paint.stroke}`
+  if (hatchFill !== undefined && hatchPaintKey === key) return hatchFill
+  hatchPaintKey = key
+  hatchFill = null
+  if (typeof document === 'undefined') return null
+  try {
+    const size = 8
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.fillStyle = `#${paint.fill.toString(16).padStart(6, '0')}`
+    ctx.fillRect(0, 0, size, size)
+    ctx.strokeStyle = `#${paint.stroke.toString(16).padStart(6, '0')}`
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(-2, 2)
+    ctx.lineTo(2, -2)
+    ctx.moveTo(0, size)
+    ctx.lineTo(size, 0)
+    ctx.moveTo(size - 2, size + 2)
+    ctx.lineTo(size + 2, size - 2)
+    ctx.stroke()
+    const pattern = new FillPattern({
+      texture: Texture.from(canvas),
+      repetition: 'repeat',
+    })
+    pattern.setTransform(new Matrix().scale(HATCH_SCALE, HATCH_SCALE))
+    hatchFill = pattern
+  } catch {
+    hatchFill = null
+  }
+  return hatchFill
+}
+
+function drawHighlightOverlay(g: Graphics, path: GraphicsPath, paint: Highlight): void {
   g.path(path)
-  g.fill({ color: HIGHLIGHT_FILL, alpha: HIGHLIGHT_FILL_ALPHA })
+  const hatch = paint.hatch ? hatchPattern(paint) : null
+  if (hatch) {
+    g.fill({ fill: hatch, alpha: paint.fillAlpha })
+  } else {
+    g.fill({ color: paint.fill, alpha: paint.fillAlpha })
+  }
   g.stroke({
-    width: STROKE_HIGHLIGHT_W,
-    color: HIGHLIGHT_STROKE,
+    width: paint.strokeWidth,
+    color: paint.stroke,
     alpha: 0.95,
     alignment: 1,
   })
@@ -195,7 +241,7 @@ export function buildTerritoryLayer(
     })
   }
 
-  syncTerritoryFills(layer, null, null, null, [])
+  syncTerritoryFills(layer, null, null, null)
   return layer
 }
 
@@ -204,7 +250,7 @@ export function syncTerritoryFills(
   state: GameState | null,
   selectedId: TerritoryId | null,
   hoveredId: TerritoryId | null,
-  highlightedIds: readonly TerritoryId[] = [],
+  territoryHighlights: ReadonlyMap<TerritoryId, Highlight> = EMPTY_HIGHLIGHTS,
 ): void {
   const stateChanged = layer.paintedState !== state
   if (stateChanged) {
@@ -228,17 +274,23 @@ export function syncTerritoryFills(
   }
 
   const nextHighlightKey =
-    highlightedIds.length === 0
+    territoryHighlights.size === 0
       ? ''
-      : [...new Set(highlightedIds)].sort((a, b) => a - b).join(',')
+      : [...territoryHighlights.entries()]
+          .map(
+            ([id, paint]) =>
+              `${id}:${paint.fill}:${paint.fillAlpha}:${paint.stroke}:${paint.strokeWidth}:${Number(paint.hatch)}`,
+          )
+          .sort()
+          .join(',')
   const highlightChanged = layer.paintedHighlightKey !== nextHighlightKey
   if (highlightChanged) {
     layer.paintedHighlightKey = nextHighlightKey
     layer.highlights.clear()
     if (nextHighlightKey.length > 0) {
-      const want = new Set(highlightedIds)
       for (const { id, path } of layer.shapes) {
-        if (want.has(id)) drawHighlightOverlay(layer.highlights, path)
+        const paint = territoryHighlights.get(id)
+        if (paint !== undefined) drawHighlightOverlay(layer.highlights, path, paint)
       }
     }
   }
@@ -264,8 +316,9 @@ export function syncTerritoryFills(
         selected ? STROKE_SELECTED_W : STROKE_HOVER_W,
         selected ? STROKE_SELECTED : STROKE,
       )
-      if (highlightedIds.includes(shape.id)) {
-        drawHighlightOverlay(layer.hover, shape.path)
+      const hoverPaint = territoryHighlights.get(shape.id)
+      if (hoverPaint !== undefined) {
+        drawHighlightOverlay(layer.hover, shape.path, hoverPaint)
       }
     }
   }

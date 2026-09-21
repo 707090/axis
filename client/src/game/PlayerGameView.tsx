@@ -8,7 +8,7 @@ import type {
   TerritoryId,
 } from './api/types'
 import { Board, BoardTerritoryDetail } from './board/Board'
-import { useBoardHighlights } from './board/boardHighlights'
+import { MOVE_HIGHLIGHT, paintsForIds, useBoardHighlights } from './board/boardHighlights'
 import { allianceName, powerName, ruleset } from './board/catalog'
 import { isGameOverPhase } from './turnPhase'
 import { PurchaseDock } from './purchase/PurchaseDock'
@@ -20,7 +20,7 @@ import {
   movesFromPhaseAction,
   trailMovesFromPhaseAction,
 } from './movement/draftOverlay'
-import { useMoveDraft } from './movement/moveQueue'
+import { combatMoveTargetIds, useMoveDraft } from './movement/moveQueue'
 import {
   MobilizationDock,
   type MobilizationBoardChrome,
@@ -128,12 +128,31 @@ export function PlayerGameView({
   )
   const observerMoveDraft = !canAct && isMoveDraftAction(remoteDraft) ? remoteDraft : null
 
-  const highlightedTerritoryIds = useBoardHighlights(game.state, {
+  const combatMoveHighlights = useMemo(
+    () =>
+      paintsForIds(
+        canAct
+          ? combatMoveTargetIds(
+              game.state,
+              moveDraft.selectedStack,
+              moveDraft.selectedDraftMove,
+              moveDraft.combatOrderKind,
+            )
+          : [],
+        MOVE_HIGHLIGHT,
+      ),
+    [
+      canAct,
+      game.state,
+      moveDraft.selectedStack,
+      moveDraft.selectedDraftMove,
+      moveDraft.combatOrderKind,
+    ],
+  )
+  const territoryHighlights = useBoardHighlights(game.state, {
     canAct,
-    selectedStack: canAct ? moveDraft.selectedStack : null,
-    selectedDraftMove: canAct ? moveDraft.selectedDraftMove : undefined,
-    combatOrderKind: canAct ? moveDraft.combatOrderKind : undefined,
     mobilizationChrome: canAct ? mobilizationChrome : null,
+    combatMoveHighlights,
   })
 
   const boardSelectedId =
@@ -212,7 +231,7 @@ export function PlayerGameView({
               selectedStack={canAct ? moveDraft.selectedStack : null}
               draftedByStack={canAct ? moveDraft.draftedByStack : remoteDraftedByStack}
               draftMoves={canAct ? moveDraft.draftMoves : remoteTrailMoves}
-              highlightedTerritoryIds={highlightedTerritoryIds}
+              territoryHighlights={territoryHighlights}
               mobilizationDraft={
                 inMobilization && canAct ? mobilizationDraft : null
               }
