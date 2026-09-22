@@ -13,8 +13,8 @@ import { mobilizationSites } from '../engine'
 import { unitSilhouetteByName } from '../units/silhouettes'
 import { DockBreakout } from '../ui/DockBreakout'
 import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
-import { useCompactLayout } from '../ui/useMediaQuery'
 import {
   PURCHASE_CATEGORIES,
   buildPurchaseOrders,
@@ -30,17 +30,18 @@ import {
   unitPurchaseCategory,
   type PurchaseCategory,
 } from './purchase'
-import './PurchaseDock.css'
+import './PurchaseSubview.css'
 
-export type PurchaseDockProps = {
+export type PurchaseSubviewProps = {
   state: GameState
   busy: boolean
   canAct: boolean
+  compact: boolean
+  collapsed: boolean
+  onExpandedChange: (expanded: boolean) => void
   onPurchase: (orders: Purchases) => void
   /** Live purchase draft for WebSocket publish (same channel as move drafts). */
   onDraftChange?: (orders: Purchases | null) => void
-  /** Mobile expanded — board taps should collapse the dock. */
-  onExpandedChange?: (expanded: boolean) => void
 }
 
 const UNIT_COUNT = ruleset.catalogs.units.length
@@ -59,19 +60,19 @@ function chipWide(name: string): boolean {
 }
 
 /**
- * Bottom production dock for the Purchase phase: category chips, budget bar,
- * desktop type-5 / mobile type-4 interactions, IPC + deploy (+ sea) hard limits.
+ * Dock subview for the Purchase phase: category chips, budget bar, desktop type-5 /
+ * mobile type-4 interactions, IPC + deploy (+ sea) hard limits.
  */
-export function PurchaseDock({
+export function PurchaseSubview({
   state,
   busy,
   canAct,
+  compact,
+  collapsed,
+  onExpandedChange,
   onPurchase,
   onDraftChange,
-  onExpandedChange,
-}: PurchaseDockProps) {
-  const compact = useCompactLayout()
-  const [expanded, setExpanded] = useState(!compact)
+}: PurchaseSubviewProps) {
   const [category, setCategory] = useState<PurchaseCategory>('land')
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const [unitCounts, setUnitCounts] = useState(emptyUnitCounts)
@@ -95,18 +96,6 @@ export function PurchaseDock({
     setFocusedId(null)
     setCategory('land')
   }, [currentPower, inPurchase])
-
-  useEffect(() => {
-    if (!compact) {
-      setExpanded(true)
-      onExpandedChange?.(false)
-    }
-  }, [compact, onExpandedChange])
-
-  function setExpandedNotify(next: boolean) {
-    setExpanded(next)
-    onExpandedChange?.(compact && next)
-  }
 
   const totalCost = purchaseOrdersCost(unitCounts, structureCounts, repairs)
   const remainingIpc = bank - totalCost
@@ -282,48 +271,33 @@ export function PurchaseDock({
     </button>
   )
 
-  if (compact && !expanded) {
+  if (collapsed) {
     return (
-      <div
-        className="purchase-dock purchase-dock-collapsed"
-        data-purchase-dock=""
-        role="button"
-        tabIndex={0}
-        title="Tap to open build panel"
-        onClick={() => setExpandedNotify(true)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            setExpandedNotify(true)
-          }
-        }}
-      >
+      <>
         <DockProgressBar
           className="purchase-dock-budget"
           leftLabel={`${totalCost} spent`}
           rightLabel={`${bank - totalCost} / ${bank} IPC left`}
           percent={bank > 0 ? Math.min(100, (100 * totalCost) / bank) : 0}
         />
-        <div className="purchase-dock-toolbar">
-          <span className="purchase-dock-meta grow">
+        <div className="dock-toolbar">
+          <span className="dock-meta grow">
             {unitsOrdered} / {deployCaps.total} units
           </span>
           {confirmButton}
         </div>
-      </div>
+      </>
     )
   }
 
   return (
-    <div className="purchase-dock" data-purchase-dock="">
+    <>
       {compact ? (
-        <div className="purchase-dock-header">
-          <strong>Production</strong>
-          <span className="purchase-dock-meta">{remainingIpc} IPC left</span>
-          <button type="button" className="purchase-dock-done" onClick={() => setExpandedNotify(false)}>
-            Done
-          </button>
-        </div>
+        <DockHeader
+          title="Production"
+          meta={`${remainingIpc} IPC left`}
+          onDone={() => onExpandedChange(false)}
+        />
       ) : null}
       <DockProgressBar
         className="purchase-dock-budget"
@@ -331,8 +305,8 @@ export function PurchaseDock({
         rightLabel={`${bank - totalCost} / ${bank} IPC left`}
         percent={bank > 0 ? Math.min(100, (100 * totalCost) / bank) : 0}
       />
-      <div className="purchase-dock-toolbar">
-        <span className="purchase-dock-meta grow">
+      <div className="dock-toolbar">
+        <span className="dock-meta grow">
           {unitsOrdered} / {deployCaps.total} units
         </span>
       </div>
@@ -384,6 +358,6 @@ export function PurchaseDock({
         />
       ) : null}
       {confirmButton}
-    </div>
+    </>
   )
 }

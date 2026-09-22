@@ -4,10 +4,11 @@ use wasm_bindgen::prelude::*;
 
 use crate::domain::api::loaded::LoadedRuleset;
 use crate::queries::{
-    acting_power_json, action_signing_message_json, carrier_can_accept_cargoes_json, casualty_selection_json, is_territory_attackable_json,
-    is_territory_friendly_json, is_territory_hostile_json, legal_load_cargo_json, legal_load_destinations_json, legal_retreat_destinations_json,
-    legal_strategic_bombing_destinations_json, legal_travel_destinations_json, legal_unload_destinations_json, load_ruleset_json, mobilization_sites_json,
-    pending_battles_json, resolvable_battles_json, shortest_strategic_bombing_path_json, shortest_travel_path_json, submerge_selection_json,
+    ability_is_active_json, acting_power_json, action_signing_message_json, carrier_can_accept_cargoes_json, casualty_selection_json, combat_roll_preview_json,
+    enemy_has_ability_json, is_territory_attackable_json, is_territory_friendly_json, is_territory_hostile_json, legal_load_cargo_json,
+    legal_load_destinations_json, legal_retreat_destinations_json, legal_strategic_bombing_destinations_json, legal_travel_destinations_json,
+    legal_unload_destinations_json, load_ruleset_json, mobilization_sites_json, pending_battles_json, resolvable_battles_json,
+    shortest_strategic_bombing_path_json, shortest_travel_path_json, submerge_selection_json,
 };
 use crate::random::{RollSeed, dice_from_seed};
 
@@ -196,5 +197,30 @@ impl WasmQueries {
         let _ = &self.loaded;
         let seed = RollSeed::from_hex(seed_hex).ok_or_else(|| to_js_err("invalid roll seed"))?;
         Ok(dice_from_seed(seed, count))
+    }
+
+    /// Support-expanded roll groups, selected bombard firers, and current-batch dice slots.
+    ///
+    /// Returns JSON `{ groups, bombard, dice_slots, facility_aa }`. Empty when there is no active battle.
+    #[wasm_bindgen]
+    pub fn combat_roll_preview(&self, state_json: &str) -> Result<String, JsValue> {
+        let preview = combat_roll_preview_json(&self.loaded, state_json).map_err(to_js_err)?;
+        serde_json::to_string(&preview).map_err(to_js_err)
+    }
+
+    /// Whether `ability` is present and unsuppressed on `stack` in the active battle.
+    ///
+    /// `ability_json` is an OpenAPI `UnitAbilityTag` JSON string (e.g. `"FirstStrike"`).
+    #[wasm_bindgen]
+    pub fn ability_is_active(&self, state_json: &str, stack_json: &str, ability_json: &str) -> Result<bool, JsValue> {
+        ability_is_active_json(&self.loaded, state_json, stack_json, ability_json).map_err(to_js_err)
+    }
+
+    /// Whether the enemy of `holder_side` has `ability` among the active battle's stacks.
+    ///
+    /// `holder_side_json` is `"Attacker"` or `"Defender"`; `ability_json` is a `UnitAbilityTag`.
+    #[wasm_bindgen]
+    pub fn enemy_has_ability(&self, state_json: &str, holder_side_json: &str, ability_json: &str) -> Result<bool, JsValue> {
+        enemy_has_ability_json(&self.loaded, state_json, holder_side_json, ability_json).map_err(to_js_err)
     }
 }
