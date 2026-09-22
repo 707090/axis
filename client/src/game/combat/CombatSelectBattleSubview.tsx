@@ -18,7 +18,7 @@ export type CombatSelectBattleSubviewProps = {
   onResolveCombat: (action: PhaseAction) => void | Promise<void>
 }
 
-function battleKindLabel(kind: BattleKind, trivial?: boolean): string {
+function battleKindLabel(kind: BattleKind, territory: TerritoryId, trivial?: boolean): string {
   if (trivial) {
     switch (kind) {
       case 'Amphibious':
@@ -35,7 +35,7 @@ function battleKindLabel(kind: BattleKind, trivial?: boolean): string {
     case 'Amphibious':
       return 'Amphibious assault'
     case 'Regular':
-      return 'Land battle'
+      return describeTerritory(territory).kind === 'Sea' ? 'Sea battle' : 'Land battle'
   }
 }
 
@@ -108,7 +108,7 @@ export function CombatSelectBattleSubview({
       }}
     >
       {beginBattle
-        ? `Begin ${battleKindLabel(beginBattle.kind).toLowerCase()} in ${describeTerritory(beginBattle.territory).name}`
+        ? `Begin ${battleKindLabel(beginBattle.kind, beginBattle.territory).toLowerCase()} in ${describeTerritory(beginBattle.territory).name}`
         : 'Begin battle'}
     </button>
   ) : null
@@ -147,7 +147,7 @@ export function CombatSelectBattleSubview({
               .join(' ')}
           >
             <span className="combat-dock-chip-name">{describeTerritory(battle.territory).name}</span>
-            <span className="combat-dock-chip-kind">{battleKindLabel(battle.kind, battle.trivial)}</span>
+            <span className="combat-dock-chip-kind">{battleKindLabel(battle.kind, battle.territory, battle.trivial)}</span>
           </span>
         )
       })}
