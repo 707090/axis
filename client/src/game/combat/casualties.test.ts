@@ -7,6 +7,7 @@ import {
   buildCasualtyAction,
   buildCasualtyStacks,
   eligibleCasualtyCapacity,
+  flattenEligibleStacks,
   hitSlotsPerShip,
   maxCountsForEligible,
   pressOrder,
@@ -103,6 +104,20 @@ assert(
     damageOnly.default[0]?.count === 1 &&
     damageOnly.default[0]?.abilities?.sustain_damage === false,
   '1 hit on undamaged capital ship encodes as damage',
+)
+
+const mixed = flattenEligibleStacks({
+  default: [
+    { power: 0, unit: 6, count: 1, abilities: {} },
+    { power: 0, unit: 3, count: 1, abilities: {} },
+    { power: 0, unit: 4, count: 1, abilities: {} },
+    { power: 0, unit: 0, count: 2, abilities: {} },
+    { power: 0, unit: 7, count: 1, abilities: {} },
+  ],
+})
+assert(
+  mixed.map((row) => row.unit).join(',') === '0,3,4,7,6',
+  `casualty chips follow purchase order, got ${mixed.map((row) => row.unit).join(',')}`,
 )
 
 console.log('casualties.test.ts: ok')
