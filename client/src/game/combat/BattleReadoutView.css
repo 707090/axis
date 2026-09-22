@@ -61,6 +61,18 @@
   align-items: center;
   gap: 0.28rem 0.35rem;
   min-width: 0;
+  flex: 1 1 auto;
+}
+
+.combat-dock-readout-dice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.2rem;
+  margin-left: auto;
+  padding-left: 0.75rem;
+  flex: 0 1 auto;
 }
 
 .combat-dock-readout-chip {

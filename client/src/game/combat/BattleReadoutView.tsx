@@ -82,17 +82,21 @@ function ReadoutCellView({ keyLabel, cell }: { keyLabel: string; cell: ReadoutCe
         {cell.chips.map((chip) => (
           <ReadoutChipView key={chip.key} chip={chip} />
         ))}
-        {cell.dice.map((die, index) => (
-          <span
-            key={`die-${index}`}
-            className={['combat-dock-die', die.hit === true ? 'is-hit' : die.hit === false ? 'is-miss' : '']
-              .filter(Boolean)
-              .join(' ')}
-          >
-            {die.face}
-          </span>
-        ))}
       </div>
+      {cell.dice.length > 0 ? (
+        <div className="combat-dock-readout-dice">
+          {cell.dice.map((die, index) => (
+            <span
+              key={`die-${index}`}
+              className={['combat-dock-die', die.hit === true ? 'is-hit' : die.hit === false ? 'is-miss' : '']
+                .filter(Boolean)
+                .join(' ')}
+            >
+              {die.face}
+            </span>
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }
