@@ -74,6 +74,29 @@ function ReadoutChipView({ chip }: { chip: ReadoutChip }) {
   )
 }
 
+/** Pip indexes on a 3×3 grid, row-major. Index 0 is unused. */
+const DIE_PIPS: readonly (readonly number[])[] = [
+  [],
+  [4],
+  [0, 8],
+  [0, 4, 8],
+  [0, 2, 6, 8],
+  [0, 2, 4, 6, 8],
+  [0, 2, 3, 5, 6, 8],
+]
+
+function DiePips({ face }: { face: number }) {
+  const on = DIE_PIPS[face]
+  if (!on || on.length === 0) return <>{face}</>
+  return (
+    <span className="combat-dock-die-pips" aria-hidden="true">
+      {Array.from({ length: 9 }, (_, cell) => (
+        <span key={cell} className={on.includes(cell) ? 'combat-dock-pip is-on' : 'combat-dock-pip'} />
+      ))}
+    </span>
+  )
+}
+
 function ReadoutCellView({ keyLabel, cell }: { keyLabel: string; cell: ReadoutCell }) {
   return (
     <div className="combat-dock-readout-cell">
@@ -91,8 +114,9 @@ function ReadoutCellView({ keyLabel, cell }: { keyLabel: string; cell: ReadoutCe
               className={['combat-dock-die', die.hit === true ? 'is-hit' : die.hit === false ? 'is-miss' : '']
                 .filter(Boolean)
                 .join(' ')}
+              aria-label={String(die.face)}
             >
-              {die.face}
+              <DiePips face={die.face} />
             </span>
           ))}
         </div>
