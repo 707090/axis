@@ -1,35 +1,9 @@
-.purchase-dock {
-  flex: 0 0 auto;
-  border-top: 1px solid #a8b8c8;
-  background: #f7f8f4;
-  padding: 0.5rem 0.75rem;
-  color: #243447;
-}
-
 .purchase-dock-placeholder {
   font-size: 0.85rem;
 }
 
 .purchase-dock-budget {
   margin-bottom: 0.45rem;
-}
-
-.purchase-dock-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.45rem;
-}
-
-.purchase-dock-toolbar .grow {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.purchase-dock-meta {
-  font-size: 0.75rem;
-  color: #5a6a7a;
 }
 
 .purchase-dock-categories {
@@ -85,33 +59,7 @@
   cursor: default;
 }
 
-.purchase-dock-header {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.45rem;
-}
-
-.purchase-dock-header strong {
-  font-size: 0.85rem;
-}
-
-.purchase-dock-done {
-  font: inherit;
-  font-size: 0.8rem;
-  padding: 0.15rem 0.45rem;
-  border: 1px solid transparent;
-  background: transparent;
-  color: #3a6ea5;
-  cursor: pointer;
-  margin-left: auto;
-}
-
-.purchase-dock-collapsed {
-  cursor: pointer;
-}
-
-.purchase-dock-collapsed .purchase-dock-confirm {
+.dock-collapsed .purchase-dock-confirm {
   width: auto;
   flex: 0 0 auto;
 }

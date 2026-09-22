@@ -9,8 +9,9 @@ import {
 } from '../board/catalog'
 import { DockBreakout } from '../ui/DockBreakout'
 import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
-import { useCompactLayout, usePortraitLayout } from '../ui/useMediaQuery'
+import { usePortraitLayout } from '../ui/useMediaQuery'
 import { unitSilhouetteByName } from '../units/silhouettes'
 import {
   allDeployableZones,
@@ -32,7 +33,7 @@ import {
   unitAllowedAt,
   type MobilizeDest,
 } from './mobilization'
-import './MobilizationDock.css'
+import './MobilizationSubview.css'
 
 export type MobilizationUiMode = 'units' | 'facilities'
 
@@ -44,13 +45,15 @@ export type MobilizationBoardChrome = {
   readonly structureSelections: readonly TerritoryId[]
 }
 
-export type MobilizationDockProps = {
+export type MobilizationSubviewProps = {
   state: GameState
   busy: boolean
   canAct: boolean
+  compact: boolean
+  collapsed: boolean
+  onExpandedChange: (expanded: boolean) => void
   onMobilize: (action: MobilizationAction) => void
   onDraftChange?: (action: MobilizationAction | null) => void
-  onExpandedChange?: (expanded: boolean) => void
   /** Notify board highlights / selection (draft overlay uses the draft action). */
   onBoardChromeChange?: (chrome: MobilizationBoardChrome) => void
   /** Parent-driven territory click (units: pick dest; facilities: toggle IC land). */
@@ -73,24 +76,24 @@ function destForSite(
 }
 
 /**
- * Bottom mobilization dock: Pending | Deployed trays, board-driven destinations,
+ * Mobilization dock subview: Pending | Deployed trays, board-driven destinations,
  * desktop type-5 / mobile type-4 chips, New ICs mode.
  */
-export function MobilizationDock({
+export function MobilizationSubview({
   state,
   busy,
   canAct,
+  compact,
+  collapsed,
+  onExpandedChange,
   onMobilize,
   onDraftChange,
-  onExpandedChange,
   onBoardChromeChange,
   boardClickTerritoryId,
   onBoardClickHandled,
-}: MobilizationDockProps) {
-  const compact = useCompactLayout()
+}: MobilizationSubviewProps) {
   const portrait = usePortraitLayout()
   const stackTrays = compact && portrait
-  const [expanded, setExpanded] = useState(!compact)
   const [uiMode, setUiMode] = useState<MobilizationUiMode>('units')
   const [siteId, setSiteId] = useState<TerritoryId | null>(null)
   const [destId, setDestId] = useState<TerritoryId | null>(null)
@@ -124,18 +127,6 @@ export function MobilizationDock({
     setSiteId(id)
     setDestId(id)
   }, [inMobilization, state.current_power])
-
-  useEffect(() => {
-    if (!compact) {
-      setExpanded(true)
-      onExpandedChange?.(false)
-    }
-  }, [compact, onExpandedChange])
-
-  function setExpandedNotify(next: boolean) {
-    setExpanded(next)
-    onExpandedChange?.(compact && next)
-  }
 
   const site = sites.find((s) => s.territory === siteId) ?? null
   const dest = site && destId !== null ? destForSite(sites, site.territory, destId) : null
@@ -314,50 +305,32 @@ export function MobilizationDock({
     </button>
   )
 
-  if (compact && !expanded) {
+  if (collapsed) {
     return (
-      <div
-        className="mobilization-dock mobilization-dock-collapsed"
-        data-mobilization-dock=""
-        role="button"
-        tabIndex={0}
-        title="Tap to open mobilize panel"
-        onClick={() => setExpandedNotify(true)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            setExpandedNotify(true)
-          }
-        }}
-      >
+      <>
         <DockProgressBar
           leftLabel={`${placedTotal} / ${pendingTotal} units`}
           rightLabel={`IC ${structureSelections.length}/${structureSlotCount}`}
           percent={pendingTotal > 0 ? Math.min(100, (100 * placedTotal) / pendingTotal) : 100}
         />
-        <div className="mobilization-dock-toolbar">
-          <span className="mobilization-dock-meta grow">Mobilize</span>
+        <div className="dock-toolbar">
+          <span className="dock-meta grow">Mobilize</span>
           {confirmButton}
         </div>
-      </div>
+      </>
     )
   }
 
   return (
-    <div className="mobilization-dock" data-mobilization-dock="">
+    <>
       {compact ? (
-        <div className="mobilization-dock-header">
-          <strong>Mobilize</strong>
-          <span className="mobilization-dock-meta">
-            {placedTotal}/{pendingTotal}
-          </span>
-          <button type="button" className="mobilization-dock-done" onClick={() => setExpandedNotify(false)}>
-            Done
-          </button>
-        </div>
+        <DockHeader
+          title="Mobilize"
+          meta={`${placedTotal}/${pendingTotal}`}
+          onDone={() => onExpandedChange(false)}
+        />
       ) : null}
-
-      <div className="mobilization-dock-toolbar">
+      <div className="dock-toolbar">
         <div className="mobilization-dock-budget-wrap grow">
           <DockProgressBar
             leftLabel={`${placedTotal} / ${pendingTotal} units`}
@@ -420,7 +393,7 @@ export function MobilizationDock({
             })}
           </div>
           {structureSlotCount > 0 && eligibleStructures.length === 0 ? (
-            <p className="mobilization-dock-meta">No eligible territories for new structures.</p>
+            <p className="dock-meta">No eligible territories for new structures.</p>
           ) : null}
         </div>
       ) : (
@@ -505,7 +478,7 @@ export function MobilizationDock({
               <div className="mobilization-dock-section-label-row">
                 <span className="mobilization-dock-section-label">{deployedLabel}</span>
                 {site ? (
-                  <span className="mobilization-dock-meta">
+                  <span className="dock-meta">
                     {siteUsed}/{site.capacity}
                   </span>
                 ) : null}
@@ -590,7 +563,7 @@ export function MobilizationDock({
       )}
 
       {confirmButton}
-    </div>
+    </>
   )
 }
 

@@ -3,6 +3,7 @@ import type { GameState, PhaseAction } from '../api/types'
 import { describeTerritory, powerName, unitName } from '../board/catalog'
 import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
+import { DockHeader } from '../ui/DockHeader'
 import {
   buildSubmergeAction,
   buildSubmergeStacks,
@@ -10,21 +11,33 @@ import {
   isSubmergePhase,
   submergePhaseLabel,
 } from './submerge'
-import './SubmergePanel.css'
+import './CombatSubmergeSubview.css'
 
-type SubmergePanelProps = {
+export type CombatSubmergeSubviewProps = {
   state: GameState
   busy: boolean
   /** False when the UI perspective is not the seat entitled to act. */
   canAct: boolean
-  onSubmit: (action: PhaseAction) => void | Promise<void>
+  compact: boolean
+  collapsed: boolean
+  onExpandedChange: (expanded: boolean) => void
+  onAction: (action: PhaseAction) => void | Promise<void>
 }
 
 function emptyCounts(keys: string[]): Record<string, number> {
   return Object.fromEntries(keys.map((key) => [key, 0]))
 }
 
-export function SubmergePanel({ state, busy, canAct, onSubmit }: SubmergePanelProps) {
+/** Combat-family dock subview for attacker/defender submerge selection. */
+export function CombatSubmergeSubview({
+  state,
+  busy,
+  canAct,
+  compact,
+  collapsed,
+  onExpandedChange,
+  onAction,
+}: CombatSubmergeSubviewProps) {
   const inSubmerge = isSubmergePhase(state.phase)
   const battleTerritoryId = state.active_battle?.territory
   const eligible = inSubmerge ? eligibleSubmergeStacks(state) : []
@@ -45,8 +58,9 @@ export function SubmergePanel({ state, busy, canAct, onSubmit }: SubmergePanelPr
   const selectedTotal = Object.values(counts).reduce((sum, count) => sum + count, 0)
   const availableTotal = eligible.reduce((sum, stack) => sum + stack.max, 0)
   const battleTerritory = describeTerritory(state.active_battle.territory).name
-  const sideLabel =
-    state.phase === 'CombatAttackerSubmerge' ? 'attacker' : 'defender'
+  const sideLabel = state.phase === 'CombatAttackerSubmerge' ? 'attacker' : 'defender'
+  const title = 'Submerge'
+  const phaseLabel = submergePhaseLabel(state.phase)
 
   const items: UnitCountItem[] = eligible.map((stack) => {
     const currentCount = counts[stack.key] ?? 0
@@ -61,20 +75,31 @@ export function SubmergePanel({ state, busy, canAct, onSubmit }: SubmergePanelPr
 
   async function onConfirm() {
     if (!canAct) return
-    const action = buildSubmergeAction(
-      state.phase,
-      buildSubmergeStacks(eligible, counts),
-    )
+    const action = buildSubmergeAction(state.phase, buildSubmergeStacks(eligible, counts))
     if (!action) return
-    await onSubmit(action)
+    await onAction(action)
+  }
+
+  if (collapsed) {
+    return (
+      <div className="dock-toolbar">
+        <span className="dock-meta grow">
+          {selectedTotal} / {availableTotal} subs
+        </span>
+      </div>
+    )
   }
 
   return (
-    <section className="panel submerge-panel">
-      <div className="panel-header">
-        <h2>Submerge</h2>
-        <span className="submerge-phase muted">{submergePhaseLabel(state.phase)}</span>
-      </div>
+    <>
+      {compact ? (
+        <DockHeader title={title} meta={phaseLabel} onDone={() => onExpandedChange(false)} />
+      ) : (
+        <div className="dock-toolbar">
+          <strong className="dock-title">{title}</strong>
+          <span className="dock-meta grow">{phaseLabel}</span>
+        </div>
+      )}
 
       {!canAct ? (
         <p className="muted">It&apos;s not your turn.</p>
@@ -117,6 +142,6 @@ export function SubmergePanel({ state, busy, canAct, onSubmit }: SubmergePanelPr
           </button>
         </>
       )}
-    </section>
+    </>
   )
 }

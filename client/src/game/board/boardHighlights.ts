@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { GameState, TerritoryId, TurnPhase } from '../api/types'
-import type { MobilizationBoardChrome } from '../mobilization/MobilizationDock'
+import type { MobilizationBoardChrome } from '../mobilization/MobilizationSubview'
 
 /** Overlay paint for one territory (canvas lock colors). */
 export type Highlight = {

@@ -1,0 +1,33 @@
+.dock {
+  flex: 0 0 auto;
+  border-top: 1px solid #a8b8c8;
+  background: #f7f8f4;
+  padding: 0.5rem 0.75rem;
+  color: #243447;
+}
+
+.dock-collapsed {
+  cursor: pointer;
+}
+
+.dock-meta {
+  font-size: 0.75rem;
+  color: #5a6a7a;
+}
+
+.dock-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.45rem;
+}
+
+.dock-toolbar .grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dock-title {
+  font-size: 0.85rem;
+}
