@@ -302,8 +302,8 @@ export function CombatCasualtiesSubview({
 
   const decisionControls = isDecision ? (
     <div className="casualty-decision">
-      <p className="casualty-context">
-        Press the attack in <strong>{battleTerritory}</strong>, or pick a retreat destination.
+      <p className="casualty-context muted">
+        Press the attack in <strong>{battleTerritory}</strong>, or retreat (board or chips below).
       </p>
       <div className="casualty-decision-pills" role="group" aria-label="Attack order">
         <button
@@ -314,7 +314,7 @@ export function CombatCasualtiesSubview({
           disabled={decisionLocked}
           onClick={() => onSelectOrder('Press')}
         >
-          Press
+          Press the attack
         </button>
         <button
           type="button"
@@ -341,8 +341,8 @@ export function CombatCasualtiesSubview({
                 type="button"
                 className={
                   selected
-                    ? 'casualty-decision-dest is-active'
-                    : 'casualty-decision-dest'
+                    ? 'casualty-decision-pill is-active'
+                    : 'casualty-decision-pill'
                 }
                 disabled={decisionLocked}
                 onClick={() => onSelectRetreatDest(territory)}

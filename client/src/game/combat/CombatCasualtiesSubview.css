@@ -52,30 +52,8 @@
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
-  gap: 0.4rem 0.5rem;
+  gap: 0.3rem;
   margin-bottom: 0.35rem;
-}
-
-.casualty-decision-dest {
-  font: inherit;
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 0.25rem 0.5rem;
-  border-radius: 6px;
-  border: 1px solid #b8c4d0;
-  background: #e8eef4;
-  color: #243447;
-  cursor: pointer;
-}
-
-.casualty-decision-dest.is-active {
-  border-color: #243447;
-  background: #d5dde6;
-}
-
-.casualty-decision-dest:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .casualty-retreat-hint {
