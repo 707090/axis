@@ -160,4 +160,17 @@ assert(
   'combat move yields no combat-family highlights',
 )
 
+assert(
+  combatHighlights({
+    phase: 'Purchase',
+    pending: [],
+    resolvable: [],
+    selectedTerritoryId: null,
+    activeTerritoryId: null,
+    retreatDestinationIds: [10],
+    relatedSeaIds: [50],
+  }).size === 0,
+  'non-combat phases yield empty highlights so merge can fall through',
+)
+
 console.log('combatHighlights.test.ts: ok')

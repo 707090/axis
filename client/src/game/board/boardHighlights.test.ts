@@ -3,6 +3,7 @@
  *   npx --yes tsx src/game/board/boardHighlights.test.ts
  */
 import type { GameState, TerritoryId } from '../api/types'
+import { combatHighlights } from '../combat/combatHighlights'
 import {
   boardTerritoryHighlights,
   CHOOSABLE_HIGHLIGHT,
@@ -72,6 +73,7 @@ function sources(overrides: Partial<BoardHighlightSources> = {}): BoardHighlight
 const moveState = { phase: 'CombatMove' } as GameState
 const selectState = { phase: 'CombatSelectBattle' } as GameState
 const mobState = { phase: 'Mobilization' } as GameState
+const decisionState = { phase: 'CombatAttackerDecision' } as GameState
 
 const moveMapped = boardTerritoryHighlights(moveState, sources())
 assert(moveMapped.size === 2 && moveMapped.get(9) === MOVE_HIGHLIGHT, 'combat-move dests paint as move')
@@ -115,7 +117,74 @@ assert(
 const noChromeMove = boardTerritoryHighlights(selectState, sources({ combatChrome: undefined }))
 assert(
   noChromeMove.get(9) === MOVE_HIGHLIGHT && noChromeMove.get(10) === MOVE_HIGHLIGHT,
-  'without combatChrome, combat-move dests still paint (dock chrome wired later)',
+  'without combatChrome, combat-move dests still paint',
+)
+
+const nullChromeMove = boardTerritoryHighlights(selectState, sources({ combatChrome: null }))
+assert(
+  nullChromeMove.get(9) === MOVE_HIGHLIGHT && nullChromeMove.get(10) === MOVE_HIGHLIGHT,
+  'null combatChrome leaves combat-move dests painting',
+)
+
+// Fixture chrome as PlayerGameView builds from combatHighlights (no WASM).
+const selectChrome = combatHighlights({
+  phase: 'CombatSelectBattle',
+  pending: [
+    { territory: 1, kind: 'StrategicBombing', trivial: false },
+    { territory: 2, kind: 'Amphibious', trivial: false },
+    { territory: 3, kind: 'Regular', trivial: false },
+  ],
+  resolvable: [{ territory: 2, kind: 'Amphibious', trivial: false }],
+  selectedTerritoryId: 2,
+  activeTerritoryId: null,
+  retreatDestinationIds: [],
+  relatedSeaIds: [50, 51],
+})
+const selectWired = boardTerritoryHighlights(
+  selectState,
+  sources({ combatChrome: { highlights: selectChrome } }),
+)
+assert(selectWired.get(1) === QUEUED_HIGHLIGHT, 'wired select: queued leftover')
+assert(selectWired.get(2) === SELECTED_HIGHLIGHT, 'wired select: selected amphib land')
+assert(selectWired.get(50) === SELECTED_HIGHLIGHT, 'wired select: amphib sea')
+assert(selectWired.get(51) === SELECTED_HIGHLIGHT, 'wired select: second amphib sea')
+assert(selectWired.get(3) === QUEUED_HIGHLIGHT, 'wired select: later regular queued')
+assert(!selectWired.has(9), 'wired combat chrome wins over combat-move dests')
+
+const decisionChrome = combatHighlights({
+  phase: 'CombatAttackerDecision',
+  pending: [],
+  resolvable: [],
+  selectedTerritoryId: null,
+  activeTerritoryId: 3,
+  retreatDestinationIds: [10, 12],
+  relatedSeaIds: [],
+})
+const decisionWired = boardTerritoryHighlights(
+  decisionState,
+  sources({ combatChrome: { highlights: decisionChrome } }),
+)
+assert(decisionWired.get(3) === SELECTED_HIGHLIGHT, 'wired decision: active battle')
+assert(decisionWired.get(10) === RETREAT_HIGHLIGHT, 'wired decision: retreat dest')
+assert(decisionWired.get(12) === RETREAT_HIGHLIGHT, 'wired decision: second retreat dest')
+
+const mobWinsOverCombat = boardTerritoryHighlights(
+  mobState,
+  sources({
+    canAct: true,
+    combatChrome: { highlights: selectChrome },
+    mobilizationChrome: {
+      mode: 'units',
+      highlights: mobPaints,
+      selectedDestId: null,
+      selectedSiteId: null,
+      structureSelections: [],
+    },
+  }),
+)
+assert(
+  mobWinsOverCombat.get(4) === MOVE_HIGHLIGHT && !mobWinsOverCombat.has(2),
+  'acting mobilization chrome still wins when combat chrome is also present',
 )
 
 assert(MOVE_HIGHLIGHT.fill === 0xc62828 && !MOVE_HIGHLIGHT.hatch, 'combat-move overlay stays red')
