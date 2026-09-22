@@ -85,7 +85,11 @@ export function CombatCasualtiesSubview({
   const required = selection.required ?? null
   const battleTerritoryId = state.active_battle?.territory
 
-  const eligible = required ? eligibleCasualtyStacks(selection.eligible) : []
+  // Stable across setCombatDraft re-renders; a fresh array each render looped the draft effect.
+  const eligible = useMemo(
+    () => (required ? eligibleCasualtyStacks(selection.eligible) : []),
+    [required, selection.eligible],
+  )
   const eligibleKeys = eligible.map((stack) => stack.key).join('|')
   const hitTotal = required?.total ?? 0
   const assignTotal = requiredAssignableCasualties(hitTotal, eligible)
@@ -118,7 +122,7 @@ export function CombatCasualtiesSubview({
     }
     setCounts(emptyCounts(eligibleKeys.split('|').filter(Boolean)))
     setFocusedId(null)
-  }, [state.phase, battleTerritoryId, eligibleKeys, mustTakeAll, assignTotal])
+  }, [state.phase, battleTerritoryId, eligibleKeys, mustTakeAll, assignTotal, eligible])
 
   useEffect(() => {
     setOrderKind('Press')
