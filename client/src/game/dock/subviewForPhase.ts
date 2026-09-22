@@ -5,13 +5,12 @@ export type DockSubviewId =
   | 'purchase'
   | 'mobilize'
   | 'combat-select-battle'
+  | 'combat-bombard'
   | 'combat-casualties'
   | 'combat-submerge'
 
 /**
- * Which bottom-dock subview (if any) is active for a turn phase. Combat phases
- * without a dedicated subview (currently just shore bombardment target selection)
- * fall back to the select-battle subview's title-bar-only rendering.
+ * Which bottom-dock subview (if any) is active for a turn phase.
  */
 export function subviewForPhase(phase: TurnPhase): DockSubviewId | null {
   if (isGameOverPhase(phase)) return null
@@ -21,8 +20,9 @@ export function subviewForPhase(phase: TurnPhase): DockSubviewId | null {
     case 'Mobilization':
       return 'mobilize'
     case 'CombatSelectBattle':
-    case 'CombatSelectBombardment':
       return 'combat-select-battle'
+    case 'CombatSelectBombardment':
+      return 'combat-bombard'
     case 'CombatBombardCasualties':
     case 'CombatAaaCasualties':
     case 'CombatDefenderFirstStrikeCasualties':

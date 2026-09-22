@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { GameState, MobilizationAction, PhaseAction, Purchases, TerritoryId } from '../api/types'
+import { CombatBombardSubview } from '../combat/CombatBombardSubview'
 import { CombatCasualtiesSubview } from '../combat/CombatCasualtiesSubview'
 import { CombatSelectBattleSubview } from '../combat/CombatSelectBattleSubview'
 import { CombatSubmergeSubview } from '../combat/CombatSubmergeSubview'
@@ -108,6 +109,20 @@ export function Dock({
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onResolveCombat={onAction}
+        />
+      )
+      break
+    case 'combat-bombard':
+      content = (
+        <CombatBombardSubview
+          state={state}
+          busy={busy}
+          canAct={canAct}
+          compact={compact}
+          collapsed={collapsed}
+          onExpandedChange={setExpanded}
+          onAction={onAction}
+          onDraftChange={onCombatDraftChange}
         />
       )
       break
