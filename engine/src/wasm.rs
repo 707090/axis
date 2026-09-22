@@ -4,10 +4,10 @@ use wasm_bindgen::prelude::*;
 
 use crate::domain::api::loaded::LoadedRuleset;
 use crate::queries::{
-    ability_is_active_json, acting_power_json, action_signing_message_json, carrier_can_accept_cargoes_json, casualty_selection_json, combat_roll_preview_json,
-    enemy_has_ability_json, is_territory_attackable_json, is_territory_friendly_json, is_territory_hostile_json, legal_load_cargo_json,
-    legal_load_destinations_json, legal_retreat_destinations_json, legal_strategic_bombing_destinations_json, legal_travel_destinations_json,
-    legal_unload_destinations_json, load_ruleset_json, mobilization_sites_json, pending_battles_json, resolvable_battles_json,
+    ability_is_active_json, acting_power_json, action_signing_message_json, bombard_selection_json, carrier_can_accept_cargoes_json, casualty_selection_json,
+    combat_roll_preview_json, enemy_has_ability_json, is_territory_attackable_json, is_territory_friendly_json, is_territory_hostile_json,
+    legal_load_cargo_json, legal_load_destinations_json, legal_retreat_destinations_json, legal_strategic_bombing_destinations_json,
+    legal_travel_destinations_json, legal_unload_destinations_json, load_ruleset_json, mobilization_sites_json, pending_battles_json, resolvable_battles_json,
     shortest_strategic_bombing_path_json, shortest_travel_path_json, submerge_selection_json,
 };
 use crate::random::{RollSeed, dice_from_seed};
@@ -100,6 +100,16 @@ impl WasmQueries {
     #[wasm_bindgen]
     pub fn submerge_selection(&self, state_json: &str) -> Result<String, JsValue> {
         let selection = submerge_selection_json(&self.loaded, state_json).map_err(to_js_err)?;
+        serde_json::to_string(&selection).map_err(to_js_err)
+    }
+
+    /// Per-sea shore-bombardment firers, unload caps, and min-arrived for the active land battle.
+    ///
+    /// Returns JSON `{ land, seas: [{ sea, unload_cap, min_arrived, eligible }] }` (empty `seas`
+    /// outside `CombatSelectBombardment`).
+    #[wasm_bindgen]
+    pub fn bombard_selection(&self, state_json: &str) -> Result<String, JsValue> {
+        let selection = bombard_selection_json(&self.loaded, state_json).map_err(to_js_err)?;
         serde_json::to_string(&selection).map_err(to_js_err)
     }
 

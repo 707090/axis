@@ -7,8 +7,45 @@ use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
+use crate::domain::phase::TurnPhase;
 use crate::domain::stack::UnitStack;
 use crate::domain::state::GameState;
+
+/// One invading sea zone the firer picker must cover for the active amphibious land battle.
+#[derive(Clone, Debug)]
+pub struct BombardSeaOption<'a> {
+    pub sea: TerritoryId,
+    pub unload_cap: u16,
+    pub min_arrived: u16,
+    pub eligible: Vec<&'a UnitStack<'a>>,
+}
+
+/// Per-sea eligible firers, unload caps, and min-arrived for `CombatSelectBombardment`.
+///
+/// Returns `None` outside that phase or when there is no amphibious land battle open.
+pub fn bombard_selection_options<'a>(state: &'a GameState<'a>, board: &BoardTopology<'a>) -> Option<(TerritoryDef<'a>, Vec<BombardSeaOption<'a>>)> {
+    if state.phase != TurnPhase::CombatSelectBombardment {
+        return None;
+    }
+    let battle = state.active_battle.as_ref()?;
+    if battle.kind != BattleKind::Amphibious || battle.amphibious_target.is_some() {
+        return None;
+    }
+    let land = battle.territory;
+    let mut seas = Vec::new();
+    for sea in state.invading_sea_zones(&land, board) {
+        if state.turn_history.sea_fought_amphibious(sea) {
+            continue;
+        }
+        seas.push(BombardSeaOption {
+            sea,
+            unload_cap: state.turn_history.combat_unload_count(sea, land.id),
+            min_arrived: min_arrived(state, board, sea, land),
+            eligible: eligible_ships_in_sea(state, sea).collect(),
+        });
+    }
+    Some((land, seas))
+}
 
 /// Whether the attacker must choose firers before this land battle's opening fire.
 pub fn land_needs_bombardment_select(state: &GameState<'_>, board: &BoardTopology<'_>, land: TerritoryDef<'_>) -> bool {
@@ -101,7 +138,7 @@ fn mark_fired<'a>(state: &mut GameState<'a>, selections: &[BombardSelection<'a>]
     Ok(())
 }
 
-fn min_arrived(state: &GameState<'_>, board: &BoardTopology<'_>, sea: TerritoryId, land: TerritoryDef<'_>) -> u16 {
+pub(crate) fn min_arrived(state: &GameState<'_>, board: &BoardTopology<'_>, sea: TerritoryId, land: TerritoryDef<'_>) -> u16 {
     let arrived = eligible_ships_in_sea(state, sea).filter(|stack| stack.moved).map(|stack| stack.count).fold(0u16, u16::saturating_add);
     let other_cap = remaining_other_unload_cap(state, board, sea, land.id);
     arrived.saturating_sub(other_cap)
@@ -121,7 +158,7 @@ fn remaining_other_unload_cap(state: &GameState<'_>, board: &BoardTopology<'_>, 
     cap
 }
 
-fn eligible_ships_in_sea<'a>(state: &'a GameState<'a>, sea: TerritoryId) -> impl Iterator<Item = &'a UnitStack<'a>> {
+pub(crate) fn eligible_ships_in_sea<'a>(state: &'a GameState<'a>, sea: TerritoryId) -> impl Iterator<Item = &'a UnitStack<'a>> {
     state.board.stacks_in(sea).iter().filter(move |stack| is_eligible_firer(state, stack))
 }
 

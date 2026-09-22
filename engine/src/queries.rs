@@ -275,6 +275,44 @@ pub fn submerge_selection_json(loaded: &LoadedRuleset, state_json: &str) -> Resu
     Ok(layered_unit_stacks_to_openapi(&loaded.catalogs, &eligible_submerge_stacks(&live)))
 }
 
+#[derive(serde::Serialize)]
+pub(crate) struct BombardSeaOptionWire {
+    sea: u16,
+    unload_cap: u16,
+    min_arrived: u16,
+    eligible: Vec<openapi_gen::UnitStack>,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct BombardSelectionQueryWire {
+    land: u16,
+    seas: Vec<BombardSeaOptionWire>,
+}
+
+/// Per-sea eligible shore-bombardment firers, unload caps, and min-arrived for the active land battle.
+///
+/// Empty `seas` outside `CombatSelectBombardment` (or when no amphibious land battle is open).
+pub(crate) fn bombard_selection_json(loaded: &LoadedRuleset, state_json: &str) -> Result<BombardSelectionQueryWire, QueryError> {
+    use crate::action::combat::bombard::bombard_selection_options;
+
+    let live = decode_live_state(loaded, state_json)?;
+    let Some((land, seas)) = bombard_selection_options(&live, &loaded.ruleset().board) else {
+        return Ok(BombardSelectionQueryWire { land: 0, seas: Vec::new() });
+    };
+    Ok(BombardSelectionQueryWire {
+        land: land.id.get(),
+        seas: seas
+            .into_iter()
+            .map(|option| BombardSeaOptionWire {
+                sea: option.sea.get(),
+                unload_cap: option.unload_cap,
+                min_arrived: option.min_arrived,
+                eligible: option.eligible.into_iter().map(|stack| UnitStack::to_wire(&loaded.catalogs, stack)).collect(),
+            })
+            .collect(),
+    })
+}
+
 /// PowerId of the seat entitled to submit the next action.
 pub fn acting_power_json(loaded: &LoadedRuleset, state_json: &str) -> Result<u16, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
@@ -567,5 +605,107 @@ mod combat_roll_query_tests {
 
         assert!(!ability_is_active_json(&loaded, &state_json, &sub_json, "\"FirstStrike\"").unwrap());
         assert!(enemy_has_ability_json(&loaded, &state_json, "\"Defender\"", "\"AntiSubmarine\"").unwrap());
+    }
+}
+
+#[cfg(test)]
+mod bombard_selection_query_tests {
+    use super::*;
+    use crate::domain::active_battle::ActiveBattle;
+    use crate::domain::api::convert::game_state_to_openapi;
+    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
+    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
+    use crate::domain::combat::BattleKind;
+    use crate::domain::stack::BoardLayer;
+    use crate::domain::state::GameState;
+    use crate::domain::turn_history::TurnHistory;
+    use crate::test_support::ids::{BLUE, RED};
+    use crate::test_support::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
+
+    const CHANNEL: u16 = 0;
+    const BEACH: u16 = 1;
+    const BATTLESHIP: u16 = 1;
+    const CRUISER: u16 = 2;
+
+    fn bombard_query_ruleset() -> LoadedRuleset {
+        LoadedRuleset::from_parts(
+            "bombard-query",
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![
+                UNIT_INFANTRY.clone(),
+                Unit::new(
+                    "Battleship",
+                    UnitDomain::Sea,
+                    CombatStats::new(4, 4, 2, 20),
+                    HitConstraint::Any,
+                    [UnitAbility::bombard(4)],
+                ),
+                Unit::new(
+                    "Cruiser",
+                    UnitDomain::Sea,
+                    CombatStats::new(3, 3, 2, 12),
+                    HitConstraint::Any,
+                    [UnitAbility::bombard(3)],
+                ),
+            ],
+            vec![Territory::sea("Channel"), Territory::land("Blue Beach", 1, BLUE)],
+            vec![],
+            vec![(CHANNEL, BEACH)],
+            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("bombard-query ruleset")
+    }
+
+    #[test]
+    fn bombard_selection_json_empty_outside_phase() {
+        let loaded = bombard_query_ruleset();
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state_json = serde_json::to_string(&game_state_to_openapi(catalogs, &state).unwrap()).unwrap();
+        let query = bombard_selection_json(&loaded, &state_json).unwrap();
+        assert!(query.seas.is_empty());
+    }
+
+    #[test]
+    fn bombard_selection_json_lists_cap_min_and_eligible() {
+        let loaded = bombard_query_ruleset();
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let channel = TerritoryDef::expect_from_wire(catalogs, &(TerritoryId::new(CHANNEL)));
+        let beach = TerritoryDef::expect_from_wire(catalogs, &(TerritoryId::new(BEACH)));
+        let red = PowerDef::expect_from_wire(catalogs, &(PowerId::new(RED)));
+        let blue = PowerDef::expect_from_wire(catalogs, &(PowerId::new(BLUE)));
+        let infantry = UnitDef::expect_from_wire(catalogs, &(UnitId::new(0)));
+        let bb = UnitDef::expect_from_wire(catalogs, &(UnitId::new(BATTLESHIP)));
+        let ca = UnitDef::expect_from_wire(catalogs, &(UnitId::new(CRUISER)));
+        state.board.layer_mut(BoardLayer::Default).merge(beach, UnitStack::new(red, infantry, 2).with_moved(false)).unwrap();
+        state.board.layer_mut(BoardLayer::Default).merge(beach, UnitStack::new(blue, infantry, 1).with_moved(false)).unwrap();
+        state.board.layer_mut(BoardLayer::Default).merge(channel, UnitStack::new(red, bb, 1).with_moved(true)).unwrap();
+        state.board.layer_mut(BoardLayer::Default).merge(channel, UnitStack::new(red, ca, 1).with_moved(false)).unwrap();
+        state.turn_history = TurnHistory::from_parts(
+            state.control.clone(),
+            vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 2)],
+            Default::default(),
+            Default::default(),
+        );
+        state.phase = TurnPhase::CombatSelectBombardment;
+        state.active_battle = Some(ActiveBattle::new(beach, BattleKind::Amphibious, blue, None));
+        let state_json = serde_json::to_string(&game_state_to_openapi(catalogs, &state).unwrap()).unwrap();
+
+        let query = bombard_selection_json(&loaded, &state_json).unwrap();
+        assert_eq!(query.land, BEACH);
+        assert_eq!(query.seas.len(), 1);
+        let sea = &query.seas[0];
+        assert_eq!(sea.sea, CHANNEL);
+        assert_eq!(sea.unload_cap, 2);
+        assert_eq!(sea.min_arrived, 1);
+        assert_eq!(sea.eligible.len(), 2);
+        assert!(sea.eligible.iter().any(|stack| stack.unit == BATTLESHIP && stack.moved == Some(true) && stack.count == 1));
+        assert!(sea.eligible.iter().any(|stack| stack.unit == CRUISER && stack.moved != Some(true) && stack.count == 1));
     }
 }
