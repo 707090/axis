@@ -11,7 +11,7 @@ export type DockSubviewId =
 /**
  * Which bottom-dock subview (if any) is active for a turn phase. Combat phases
  * without a dedicated subview (currently just shore bombardment target selection)
- * fall back to the select-battle subview's shell-only rendering.
+ * fall back to the select-battle subview's title-bar-only rendering.
  */
 export function subviewForPhase(phase: TurnPhase): DockSubviewId | null {
   if (isGameOverPhase(phase)) return null

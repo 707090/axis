@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import './DockHeader.css'
 
 export type DockHeaderProps = {
   title: string
@@ -9,10 +10,10 @@ export type DockHeaderProps = {
 /** Mobile-only header row (title + meta + Done) atop an expanded dock subview. */
 export function DockHeader({ title, meta, onDone }: DockHeaderProps) {
   return (
-    <div className="dock-shell-header">
+    <div className="dock-header">
       <strong>{title}</strong>
-      <span className="dock-shell-meta">{meta}</span>
-      <button type="button" className="dock-shell-done" onClick={onDone}>
+      <span className="dock-meta">{meta}</span>
+      <button type="button" className="dock-done" onClick={onDone}>
         Done
       </button>
     </div>

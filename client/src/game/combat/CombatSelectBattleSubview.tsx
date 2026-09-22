@@ -56,7 +56,7 @@ function battleKey(battle: PendingBattle): string {
 /**
  * Combat-family dock subview for battle selection: map selection, informational
  * pending chips, and Begin. Other Conduct Combat phases without a dedicated subview
- * (currently just shore bombardment target selection) render this shell only.
+ * (currently just shore bombardment target selection) render only this title bar.
  */
 export function CombatSelectBattleSubview({
   state,
@@ -164,8 +164,8 @@ export function CombatSelectBattleSubview({
 
   if (collapsed) {
     return (
-      <div className="dock-shell-toolbar">
-        <span className="dock-shell-meta grow">{collapsedMeta}</span>
+      <div className="dock-toolbar">
+        <span className="dock-meta grow">{collapsedMeta}</span>
         {beginButton}
       </div>
     )
@@ -180,10 +180,10 @@ export function CombatSelectBattleSubview({
           onDone={() => onExpandedChange(false)}
         />
       ) : (
-        <div className="dock-shell-toolbar">
-          <strong className="dock-shell-title">{title}</strong>
+        <div className="dock-toolbar">
+          <strong className="dock-title">{title}</strong>
           {inSelect ? (
-            <span className="dock-shell-meta grow">{pending.length} pending</span>
+            <span className="dock-meta grow">{pending.length} pending</span>
           ) : (
             <span className="grow" />
           )}

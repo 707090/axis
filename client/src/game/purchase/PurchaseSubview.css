@@ -59,7 +59,7 @@
   cursor: default;
 }
 
-.dock-shell-collapsed .purchase-dock-confirm {
+.dock-collapsed .purchase-dock-confirm {
   width: auto;
   flex: 0 0 auto;
 }

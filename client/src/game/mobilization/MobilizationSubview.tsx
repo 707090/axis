@@ -313,8 +313,8 @@ export function MobilizationSubview({
           rightLabel={`IC ${structureSelections.length}/${structureSlotCount}`}
           percent={pendingTotal > 0 ? Math.min(100, (100 * placedTotal) / pendingTotal) : 100}
         />
-        <div className="dock-shell-toolbar">
-          <span className="dock-shell-meta grow">Mobilize</span>
+        <div className="dock-toolbar">
+          <span className="dock-meta grow">Mobilize</span>
           {confirmButton}
         </div>
       </>
@@ -330,7 +330,7 @@ export function MobilizationSubview({
           onDone={() => onExpandedChange(false)}
         />
       ) : null}
-      <div className="dock-shell-toolbar">
+      <div className="dock-toolbar">
         <div className="mobilization-dock-budget-wrap grow">
           <DockProgressBar
             leftLabel={`${placedTotal} / ${pendingTotal} units`}
@@ -393,7 +393,7 @@ export function MobilizationSubview({
             })}
           </div>
           {structureSlotCount > 0 && eligibleStructures.length === 0 ? (
-            <p className="dock-shell-meta">No eligible territories for new structures.</p>
+            <p className="dock-meta">No eligible territories for new structures.</p>
           ) : null}
         </div>
       ) : (
@@ -478,7 +478,7 @@ export function MobilizationSubview({
               <div className="mobilization-dock-section-label-row">
                 <span className="mobilization-dock-section-label">{deployedLabel}</span>
                 {site ? (
-                  <span className="dock-shell-meta">
+                  <span className="dock-meta">
                     {siteUsed}/{site.capacity}
                   </span>
                 ) : null}

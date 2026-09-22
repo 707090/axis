@@ -122,7 +122,7 @@
   cursor: default;
 }
 
-.dock-shell-collapsed .mobilization-dock-confirm {
+.dock-collapsed .mobilization-dock-confirm {
   width: auto;
   flex: 0 0 auto;
 }

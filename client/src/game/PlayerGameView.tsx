@@ -152,10 +152,6 @@ export function PlayerGameView({
       ? mobilizationChrome.selectedDestId
       : selectedTerritoryId
 
-  function dismissExpandedDocks() {
-    if (dockExpanded) setDockExpanded(false)
-  }
-
   return (
     <div className={panelsOpen ? 'player-game-view is-drawer-open' : 'player-game-view'}>
       <div className="player-game-main">
@@ -219,7 +215,7 @@ export function PlayerGameView({
                 inMobilization && canAct ? mobilizationDraft : null
               }
               onSelectTerritory={(id) => {
-                dismissExpandedDocks()
+                if (dockExpanded) setDockExpanded(false)
                 setSelectedTerritoryId(id)
                 if (inMobilization && canAct) {
                   setBoardClickTerritoryId(id)
@@ -227,7 +223,7 @@ export function PlayerGameView({
               }}
               onSelectStack={(stack) => {
                 if (!canAct) return
-                dismissExpandedDocks()
+                if (dockExpanded) setDockExpanded(false)
                 moveDraft.selectStack(stack)
               }}
               onAdjustSelectedCount={(territoryId, layer, stackIndex, delta) => {

@@ -146,7 +146,7 @@ export function Dock({
 
   return (
     <div
-      className={collapsed ? 'dock-shell dock-shell-collapsed' : 'dock-shell'}
+      className={collapsed ? 'dock dock-collapsed' : 'dock'}
       data-dock-subview={subview}
       role={collapsed ? 'button' : undefined}
       tabIndex={collapsed ? 0 : undefined}

@@ -280,8 +280,8 @@ export function PurchaseSubview({
           rightLabel={`${bank - totalCost} / ${bank} IPC left`}
           percent={bank > 0 ? Math.min(100, (100 * totalCost) / bank) : 0}
         />
-        <div className="dock-shell-toolbar">
-          <span className="dock-shell-meta grow">
+        <div className="dock-toolbar">
+          <span className="dock-meta grow">
             {unitsOrdered} / {deployCaps.total} units
           </span>
           {confirmButton}
@@ -305,8 +305,8 @@ export function PurchaseSubview({
         rightLabel={`${bank - totalCost} / ${bank} IPC left`}
         percent={bank > 0 ? Math.min(100, (100 * totalCost) / bank) : 0}
       />
-      <div className="dock-shell-toolbar">
-        <span className="dock-shell-meta grow">
+      <div className="dock-toolbar">
+        <span className="dock-meta grow">
           {unitsOrdered} / {deployCaps.total} units
         </span>
       </div>

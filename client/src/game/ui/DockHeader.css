@@ -1,0 +1,21 @@
+.dock-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.dock-header strong {
+  font-size: 0.85rem;
+}
+
+.dock-done {
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #3a6ea5;
+  cursor: pointer;
+  margin-left: auto;
+}

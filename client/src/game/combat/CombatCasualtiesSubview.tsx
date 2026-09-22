@@ -174,8 +174,8 @@ export function CombatCasualtiesSubview({
           : 'No casualties'
 
     return (
-      <div className="dock-shell-toolbar">
-        <span className="dock-shell-meta grow">{collapsedSummary}</span>
+      <div className="dock-toolbar">
+        <span className="dock-meta grow">{collapsedSummary}</span>
       </div>
     )
   }
@@ -185,9 +185,9 @@ export function CombatCasualtiesSubview({
       {compact ? (
         <DockHeader title={title} meta={phaseLabel} onDone={() => onExpandedChange(false)} />
       ) : (
-        <div className="dock-shell-toolbar">
-          <strong className="dock-shell-title">{title}</strong>
-          <span className="dock-shell-meta grow">{phaseLabel}</span>
+        <div className="dock-toolbar">
+          <strong className="dock-title">{title}</strong>
+          <span className="dock-meta grow">{phaseLabel}</span>
         </div>
       )}
 

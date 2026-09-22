@@ -65,11 +65,11 @@
   cursor: default;
 }
 
-.dock-shell-collapsed .combat-dock-confirm {
+.dock-collapsed .combat-dock-confirm {
   width: auto;
   flex: 0 0 auto;
 }
 
-.dock-shell-collapsed .dock-shell-toolbar {
+.dock-collapsed .dock-toolbar {
   margin-bottom: 0;
 }

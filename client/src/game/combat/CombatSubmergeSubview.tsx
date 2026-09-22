@@ -82,8 +82,8 @@ export function CombatSubmergeSubview({
 
   if (collapsed) {
     return (
-      <div className="dock-shell-toolbar">
-        <span className="dock-shell-meta grow">
+      <div className="dock-toolbar">
+        <span className="dock-meta grow">
           {selectedTotal} / {availableTotal} subs
         </span>
       </div>
@@ -95,9 +95,9 @@ export function CombatSubmergeSubview({
       {compact ? (
         <DockHeader title={title} meta={phaseLabel} onDone={() => onExpandedChange(false)} />
       ) : (
-        <div className="dock-shell-toolbar">
-          <strong className="dock-shell-title">{title}</strong>
-          <span className="dock-shell-meta grow">{phaseLabel}</span>
+        <div className="dock-toolbar">
+          <strong className="dock-title">{title}</strong>
+          <span className="dock-meta grow">{phaseLabel}</span>
         </div>
       )}
 
