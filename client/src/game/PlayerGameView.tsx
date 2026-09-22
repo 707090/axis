@@ -8,10 +8,25 @@ import type {
   TerritoryId,
 } from './api/types'
 import { Board, BoardTerritoryDetail } from './board/Board'
-import { MOVE_HIGHLIGHT, paintsForIds, useBoardHighlights } from './board/boardHighlights'
+import {
+  MOVE_HIGHLIGHT,
+  paintsForIds,
+  useBoardHighlights,
+  type CombatBoardChrome,
+} from './board/boardHighlights'
 import { allianceName, powerName, ruleset } from './board/catalog'
+import {
+  combatHighlights,
+  isCombatFamilyPhase,
+  relatedSeaIdsForLand,
+} from './combat/combatHighlights'
 import { isGameOverPhase } from './turnPhase'
 import { Dock } from './dock/Dock'
+import {
+  legalRetreatDestinations,
+  pendingBattles,
+  resolvableBattles,
+} from './engine'
 import { MovementPanel } from './movement/MovementPanel'
 import {
   draftEntriesFromMoves,
@@ -147,9 +162,38 @@ export function PlayerGameView({
       moveDraft.combatOrderKind,
     ],
   )
+  // Observers keep combat chrome (informational); do not gate on canAct.
+  const combatChrome = useMemo((): CombatBoardChrome | null => {
+    if (!isCombatFamilyPhase(phase)) return null
+    const inSelect = phase === 'CombatSelectBattle'
+    const active = game.state.active_battle
+    const activeTerritoryId = active?.territory ?? null
+    const landForSeas =
+      inSelect
+        ? selectedTerritoryId
+        : active?.kind === 'Amphibious'
+          ? active.territory
+          : null
+    return {
+      highlights: combatHighlights({
+        phase,
+        pending: inSelect ? pendingBattles(game.state) : [],
+        resolvable: inSelect ? resolvableBattles(game.state) : [],
+        selectedTerritoryId,
+        activeTerritoryId,
+        retreatDestinationIds:
+          phase === 'CombatAttackerDecision' ? legalRetreatDestinations(game.state) : [],
+        relatedSeaIds:
+          landForSeas === null
+            ? []
+            : relatedSeaIdsForLand(game.state.turn_history.combat_unloads, landForSeas),
+      }),
+    }
+  }, [phase, game.state, selectedTerritoryId])
   const territoryHighlights = useBoardHighlights(game.state, {
     canAct,
     mobilizationChrome: canAct ? mobilizationChrome : null,
+    combatChrome,
     combatMoveHighlights,
   })
 
