@@ -65,6 +65,8 @@ export function PlayerGameView({
   /** Purchase-phase draft published over the game WebSocket (move drafts use `moveDraft`). */
   const [purchaseDraft, setPurchaseDraft] = useState<Purchases | null>(null)
   const [mobilizationDraft, setMobilizationDraft] = useState<MobilizationAction | null>(null)
+  /** Casualty / decision draft (already a full PhaseAction). */
+  const [combatDraft, setCombatDraft] = useState<PhaseAction | null>(null)
   const [mobilizationChrome, setMobilizationChrome] = useState<MobilizationBoardChrome | null>(
     null,
   )
@@ -100,6 +102,11 @@ export function PlayerGameView({
         : { kind: 'Mobilization', ...mobilizationDraft },
     )
   }, [canAct, mobilizationDraft, onDraftChange])
+
+  useEffect(() => {
+    if (!canAct || !onDraftChange) return
+    onDraftChange(combatDraft)
+  }, [canAct, combatDraft, onDraftChange])
 
   const remoteMoves = useMemo(
     () => (canAct ? [] : movesFromPhaseAction(remoteDraft)),
@@ -243,6 +250,7 @@ export function PlayerGameView({
             onAction={onAction}
             onPurchaseDraftChange={setPurchaseDraft}
             onMobilizationDraftChange={setMobilizationDraft}
+            onCombatDraftChange={setCombatDraft}
             onExpandedChange={setDockExpanded}
             mobilizeInstanceKey={`${game.id}:${game.history.length}:mobilize`}
             onBoardChromeChange={setMobilizationChrome}

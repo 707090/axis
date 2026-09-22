@@ -18,6 +18,8 @@ export type DockProps = {
   onAction: (action: PhaseAction) => void | Promise<void>
   onPurchaseDraftChange?: (orders: Purchases | null) => void
   onMobilizationDraftChange?: (action: MobilizationAction | null) => void
+  /** Live casualty / press-retreat draft for WebSocket publish. */
+  onCombatDraftChange?: (action: PhaseAction | null) => void
   onExpandedChange?: (expanded: boolean) => void
   /** Remounts the mobilize subview's internal draft state on entering a new mobilization instance. */
   mobilizeInstanceKey?: string
@@ -41,6 +43,7 @@ export function Dock({
   onAction,
   onPurchaseDraftChange,
   onMobilizationDraftChange,
+  onCombatDraftChange,
   onExpandedChange,
   mobilizeInstanceKey,
   onBoardChromeChange,
@@ -118,6 +121,7 @@ export function Dock({
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onAction={onAction}
+          onDraftChange={onCombatDraftChange}
         />
       )
       break
