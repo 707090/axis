@@ -17,12 +17,14 @@ type DockChipProps = {
   canAdd: boolean
   /** When false, decrement gestures are ignored. Defaults to `qty > 0`. */
   canRemove?: boolean
-  /** When false, chip is dimmed and ignores input. Defaults to true. */
+  /** When false, chip is dimmed/dashed and ignores input. Defaults to true. */
   enabled?: boolean
   busy?: boolean
   /** Desktop type-5 gestures vs mobile type-4 focus. */
   mode: 'desktop' | 'mobile'
   focused?: boolean
+  /** Overrides the default tooltip (enabled gesture hint / ineligible deploy copy). */
+  title?: string
   onAdjust?: (delta: number) => void
   onFocus?: () => void
 }
@@ -41,6 +43,7 @@ export function DockChip({
   busy = false,
   mode,
   focused = false,
+  title,
   onAdjust,
   onFocus,
 }: DockChipProps) {
@@ -76,6 +79,20 @@ export function DockChip({
   }, [mode])
 
   const silhouette = item.glyph ? null : unitSilhouetteByName(item.name)
+  const defaultTitle = enabled
+    ? mode === 'mobile'
+      ? item.name
+      : `${item.name}: click +1 · right-click −1 · scroll/drag · ${item.costLabel}`
+    : `${item.name} can’t deploy here`
+  const tip = title ?? defaultTitle
+  const chipClass = [
+    'dock-chip',
+    active || (mode === 'mobile' && focused) ? 'is-active' : '',
+    mode === 'mobile' ? 'is-focusable' : '',
+    enabled ? '' : 'is-disabled',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   const body = (
     <>
@@ -105,11 +122,9 @@ export function DockChip({
       <div className="dock-chip-wrap" style={{ opacity: enabled ? 1 : 0.4 }}>
         <button
           type="button"
-          className={
-            focused || active ? 'dock-chip is-active is-focusable' : 'dock-chip is-focusable'
-          }
+          className={chipClass}
           data-focused={focused ? 'true' : undefined}
-          title={enabled ? item.name : `${item.name} can’t deploy here`}
+          title={tip}
           disabled={busy || !enabled}
           onClick={() => {
             if (!enabled) return
@@ -129,17 +144,13 @@ export function DockChip({
         ref={chipRef}
         role="button"
         tabIndex={busy || !enabled ? -1 : 0}
-        className={active ? 'dock-chip is-active' : 'dock-chip'}
+        className={chipClass}
         style={{
           opacity: enabled ? (!canAdd && qty === 0 ? 0.45 : 1) : 0.4,
           cursor: enabled ? 'pointer' : 'not-allowed',
           touchAction: 'none',
         }}
-        title={
-          enabled
-            ? `${item.name}: click +1 · right-click −1 · scroll/drag · ${item.costLabel}`
-            : `${item.name} can’t deploy here`
-        }
+        title={tip}
         onClick={(e) => {
           e.preventDefault()
           if (busy || !onAdjust || !enabled) return

@@ -1,16 +1,24 @@
-import { useEffect, useState } from 'react'
-import type { GameState, PhaseAction } from '../api/types'
-import { describeTerritory, powerName, unitName } from '../board/catalog'
-import type { UnitCountItem } from '../units/UnitCountStepperList'
-import { UnitCountStepperList } from '../units/UnitCountStepperList'
+import { useEffect, useMemo, useState } from 'react'
+import type { GameState, PhaseAction, UnitStack } from '../api/types'
+import { describeTerritory, powerName, ruleset, unitAbbrev, unitHasAbility, unitName } from '../board/catalog'
+import { abilityIsActive, enemyHasAbility, submergeSelection } from '../engine'
+import { stacksAt } from '../movement/moveQueue'
+import { unitSilhouetteByName } from '../units/silhouettes'
+import { DockBreakout } from '../ui/DockBreakout'
+import { DockChip, type DockChipItem } from '../ui/DockChip'
 import { DockHeader } from '../ui/DockHeader'
 import { BattleReadoutView } from './BattleReadoutView'
 import {
+  SUBMERGE_ASW_BLOCKED_TOOLTIP,
   buildSubmergeAction,
   buildSubmergeStacks,
+  catalogSubmersibleCandidates,
+  classifySubmergeChips,
   eligibleSubmergeStacks,
+  emptySubmergeCounts,
   isSubmergePhase,
   submergePhaseLabel,
+  type SubmergeChipRow,
 } from './submerge'
 import './CombatSubmergeSubview.css'
 
@@ -25,8 +33,21 @@ export type CombatSubmergeSubviewProps = {
   onAction: (action: PhaseAction) => void | Promise<void>
 }
 
-function emptyCounts(keys: string[]): Record<string, number> {
-  return Object.fromEntries(keys.map((key) => [key, 0]))
+function chipWide(name: string): boolean {
+  return unitSilhouetteByName(name)?.aspect === 2
+}
+
+function powerAlliance(power: number) {
+  return ruleset.catalogs.powers[power]?.alliance
+}
+
+function toWireStack(row: SubmergeChipRow): UnitStack {
+  return {
+    power: row.power,
+    unit: row.unit,
+    count: row.shipCount,
+    abilities: row.abilities,
+  }
 }
 
 /** Combat-family dock subview for attacker/defender submerge selection. */
@@ -41,45 +62,119 @@ export function CombatSubmergeSubview({
 }: CombatSubmergeSubviewProps) {
   const inSubmerge = isSubmergePhase(state.phase)
   const battleTerritoryId = state.active_battle?.territory
-  const eligible = inSubmerge ? eligibleSubmergeStacks(state) : []
-  const eligibleKeys = eligible.map((stack) => stack.key).join('|')
 
-  const [counts, setCounts] = useState<Record<string, number>>(() =>
-    emptyCounts(eligible.map((stack) => stack.key)),
-  )
+  const eligible = useMemo(() => {
+    if (!inSubmerge) return []
+    return eligibleSubmergeStacks(submergeSelection(state))
+  }, [inSubmerge, state])
+
+  const candidates = useMemo(() => {
+    if (!inSubmerge || battleTerritoryId === undefined) return []
+    return catalogSubmersibleCandidates(
+      stacksAt(state, battleTerritoryId, 'default'),
+      state.phase,
+      state.current_power,
+      powerAlliance,
+      (unit) => unitHasAbility(unit, 'Submersible'),
+    )
+  }, [inSubmerge, battleTerritoryId, state])
+
+  const chips = useMemo(() => classifySubmergeChips(candidates, eligible), [candidates, eligible])
+  const chipKeys = chips.map((row) => `${row.key}:${row.selectable ? '1' : '0'}`).join('|')
+  const selectable = useMemo(() => chips.filter((row) => row.selectable), [chips])
+
+  const [counts, setCounts] = useState<Record<string, number>>(() => emptySubmergeCounts(chips))
+  const [focusedId, setFocusedId] = useState<string | null>(null)
 
   useEffect(() => {
-    setCounts(emptyCounts(eligibleKeys.split('|').filter(Boolean)))
-  }, [state.phase, battleTerritoryId, eligibleKeys])
+    setCounts(emptySubmergeCounts(chips))
+    setFocusedId(null)
+  }, [state.phase, battleTerritoryId, chipKeys])
 
   if (!inSubmerge || !state.active_battle) {
     return null
   }
 
+  const holderSide = state.phase === 'CombatAttackerSubmerge' ? 'Attacker' : 'Defender'
+  const aswBlocks = enemyHasAbility(state, holderSide, 'AntiSubmarine')
   const selectedTotal = Object.values(counts).reduce((sum, count) => sum + count, 0)
-  const availableTotal = eligible.reduce((sum, stack) => sum + stack.max, 0)
+  const availableTotal = selectable.reduce((sum, stack) => sum + stack.max, 0)
   const battleTerritory = describeTerritory(state.active_battle.territory).name
   const sideLabel = state.phase === 'CombatAttackerSubmerge' ? 'attacker' : 'defender'
   const title = 'Submerge'
   const phaseLabel = submergePhaseLabel(state.phase)
+  const chipMode = compact ? 'mobile' : 'desktop'
+  const controlsLocked = busy || !canAct
 
-  const items: UnitCountItem[] = eligible.map((stack) => {
-    const currentCount = counts[stack.key] ?? 0
+  const chipViews = chips.map((row) => {
+    const qty = counts[row.key] ?? 0
+    const name = unitName(row.unit)
+    const wire = toWireStack(row)
+    const submersibleActive = row.selectable && abilityIsActive(state, wire, 'Submersible')
+    const selectableNow = row.selectable && submersibleActive
+    const blocked = !selectableNow
+    const item: DockChipItem = {
+      id: row.key,
+      name,
+      costLabel: unitAbbrev(row.unit),
+      wide: chipWide(name),
+    }
+    const tip = blocked
+      ? aswBlocks || !row.selectable
+        ? `${name}: ${SUBMERGE_ASW_BLOCKED_TOOLTIP}`
+        : `${name} can’t submerge`
+      : undefined
     return {
-      id: stack.key,
-      name: unitName(stack.unit),
-      detail: `${powerName(stack.power)} · ${stack.max} available`,
-      max: stack.max,
-      initialCount: currentCount,
+      item,
+      qty,
+      canAdd: selectableNow && qty < row.max,
+      canRemove: selectableNow && qty > 0,
+      enabled: canAct && selectableNow,
+      title: tip,
+      blocked,
+      detail: `${powerName(row.power)} · ${row.shipCount} available`,
     }
   })
 
+  const focusChip = chipViews.find((c) => c.item.id === focusedId) ?? null
+
+  function adjust(key: string, delta: number) {
+    if (!canAct || busy) return
+    setCounts((prev) => {
+      const row = selectable.find((entry) => entry.key === key)
+      if (!row) return prev
+      const current = prev[key] ?? 0
+      const nextCount = Math.max(0, Math.min(row.max, current + delta))
+      if (nextCount === current) return prev
+      return { ...prev, [key]: nextCount }
+    })
+  }
+
   async function onConfirm() {
     if (!canAct) return
-    const action = buildSubmergeAction(state.phase, buildSubmergeStacks(eligible, counts))
+    const action = buildSubmergeAction(state.phase, buildSubmergeStacks(selectable, counts))
     if (!action) return
     await onAction(action)
   }
+
+  const confirmLabel =
+    selectedTotal === 0
+      ? 'Stay surfaced'
+      : `Submerge ${selectedTotal} ${selectedTotal === 1 ? 'sub' : 'subs'}`
+
+  const confirmButton = (
+    <button
+      type="button"
+      className="submerge-confirm"
+      disabled={busy || !canAct}
+      onClick={(e) => {
+        e.stopPropagation()
+        void onConfirm()
+      }}
+    >
+      {confirmLabel}
+    </button>
+  )
 
   if (collapsed) {
     return (
@@ -87,6 +182,7 @@ export function CombatSubmergeSubview({
         <span className="dock-meta grow">
           {selectedTotal} / {availableTotal} subs
         </span>
+        {confirmButton}
       </div>
     )
   }
@@ -104,47 +200,70 @@ export function CombatSubmergeSubview({
 
       <BattleReadoutView state={state} />
 
-      {!canAct ? (
-        <p className="muted">It&apos;s not your turn.</p>
+      {!canAct ? <p className="muted">It&apos;s not your turn — viewing only.</p> : null}
+
+      <p className="submerge-context">
+        Choose how many {sideLabel} submarines to submerge in <strong>{battleTerritory}</strong>.
+        Leave all at 0 to stay surfaced.
+      </p>
+
+      {chips.length === 0 ? (
+        <p className="muted">No submarines in this battle.</p>
       ) : (
         <>
-          <p className="submerge-context">
-            Choose how many eligible {sideLabel} submarines to submerge in{' '}
-            <strong>{battleTerritory}</strong>. Leave all at 0 to stay surfaced.
-          </p>
-
-          {availableTotal === 0 ? (
-            <p className="muted">No eligible submarines.</p>
-          ) : (
-            <UnitCountStepperList
-              key={eligibleKeys}
-              items={items}
-              busy={busy}
-              onChange={(updatedCounts) => setCounts(updatedCounts)}
+          <div className="submerge-dock-chips">
+            {chipViews.map(({ item, qty, canAdd, canRemove, enabled, title: tip }) => (
+              <DockChip
+                key={item.id}
+                item={item}
+                qty={qty}
+                canAdd={canAdd}
+                canRemove={canRemove}
+                enabled={enabled}
+                busy={controlsLocked}
+                mode={chipMode}
+                focused={focusedId === item.id}
+                title={tip}
+                onAdjust={chipMode === 'desktop' ? (delta) => adjust(item.id, delta) : undefined}
+                onFocus={
+                  chipMode === 'mobile'
+                    ? () => setFocusedId(focusedId === item.id ? null : item.id)
+                    : undefined
+                }
+              />
+            ))}
+          </div>
+          {compact ? (
+            <DockBreakout
+              item={focusChip && !focusChip.blocked ? focusChip.item : null}
+              title={
+                focusChip && !focusChip.blocked
+                  ? `${focusChip.item.name} · ${focusChip.detail}`
+                  : undefined
+              }
+              qty={focusChip?.qty ?? 0}
+              canAdd={focusChip?.canAdd ?? false}
+              canRemove={focusChip?.canRemove ?? false}
+              busy={controlsLocked || Boolean(focusChip?.blocked)}
+              onAdjust={(delta) => {
+                if (!focusChip || focusChip.blocked) return
+                adjust(focusChip.item.id, delta)
+              }}
             />
-          )}
-
-          <dl className="submerge-summary detail">
-            <div>
-              <dt>Submerging</dt>
-              <dd>
-                {selectedTotal} / {availableTotal}
-              </dd>
-            </div>
-          </dl>
-
-          <button
-            type="button"
-            className="submerge-confirm"
-            disabled={busy}
-            onClick={() => void onConfirm()}
-          >
-            {selectedTotal === 0
-              ? 'Stay surfaced'
-              : `Submerge ${selectedTotal} ${selectedTotal === 1 ? 'sub' : 'subs'}`}
-          </button>
+          ) : null}
         </>
       )}
+
+      <dl className="submerge-summary detail">
+        <div>
+          <dt>Submerging</dt>
+          <dd>
+            {selectedTotal} / {availableTotal}
+          </dd>
+        </div>
+      </dl>
+
+      {confirmButton}
     </>
   )
 }

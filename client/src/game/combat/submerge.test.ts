@@ -1,0 +1,139 @@
+/**
+ * Submerge dock helpers (no WASM). Run:
+ *   npx --yes tsx src/game/combat/submerge.test.ts
+ */
+import type { UnitStack } from '../api/types'
+import {
+  SUBMERGE_ASW_BLOCKED_TOOLTIP,
+  buildSubmergeAction,
+  buildSubmergeStacks,
+  catalogSubmersibleCandidates,
+  classifySubmergeChips,
+  emptySubmergeCounts,
+  eligibleSubmergeStacks,
+  isSubmergePhase,
+  stackOnSubmergeSide,
+  type SubmergeChipRow,
+} from './submerge'
+import type { EligibleCasualtyStack } from './casualties'
+
+function assert(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(msg)
+}
+
+assert(isSubmergePhase('CombatAttackerSubmerge'), 'attacker submerge is a submerge phase')
+assert(isSubmergePhase('CombatDefenderSubmerge'), 'defender submerge is a submerge phase')
+assert(!isSubmergePhase('CombatSelectBattle'), 'select-battle is not submerge')
+
+assert(
+  stackOnSubmergeSide({ power: 1 }, 'CombatAttackerSubmerge', 1, () => 0),
+  'attacker phase: current power is on side',
+)
+assert(
+  !stackOnSubmergeSide({ power: 3 }, 'CombatAttackerSubmerge', 1, () => 0),
+  'attacker phase: allied other power is not on side',
+)
+
+const alliances: Record<number, number> = { 0: 1, 1: 0, 2: 1, 3: 0 }
+assert(
+  stackOnSubmergeSide({ power: 0 }, 'CombatDefenderSubmerge', 1, (p) => alliances[p]),
+  'defender phase: opposite alliance is on side',
+)
+assert(
+  !stackOnSubmergeSide({ power: 3 }, 'CombatDefenderSubmerge', 1, (p) => alliances[p]),
+  'defender phase: same alliance as attacker is not on side',
+)
+
+const board: UnitStack[] = [
+  { power: 1, unit: 7, count: 2, abilities: {} },
+  { power: 1, unit: 8, count: 1, abilities: {} },
+  { power: 0, unit: 7, count: 1, abilities: {} },
+]
+
+const candidates = catalogSubmersibleCandidates(
+  board,
+  'CombatAttackerSubmerge',
+  1,
+  (p) => alliances[p],
+  (unit) => unit === 7,
+)
+assert(candidates.length === 1, 'only current-power Submersible candidates')
+assert(candidates[0]?.shipCount === 2 && candidates[0]?.unit === 7, 'candidate aggregates count')
+
+const eligible: EligibleCasualtyStack[] = []
+const blockedOnly = classifySubmergeChips(candidates, eligible)
+assert(blockedOnly.length === 1 && blockedOnly[0]?.selectable === false, 'ASW: candidate blocked')
+assert(emptySubmergeCounts(blockedOnly), 'blocked rows contribute no count keys')
+assert(Object.keys(emptySubmergeCounts(blockedOnly)).length === 0, 'no selectable counts when blocked')
+
+const eligibleRows: EligibleCasualtyStack[] = [
+  {
+    key: candidates[0]!.key,
+    layer: 'default',
+    power: 1,
+    unit: 7,
+    shipCount: 2,
+    max: 2,
+    abilities: {},
+  },
+]
+const open = classifySubmergeChips(candidates, eligibleRows)
+assert(open.length === 1 && open[0]?.selectable === true, 'eligible candidate is selectable')
+assert(emptySubmergeCounts(open)[open[0]!.key] === 0, 'selectable counts start at 0')
+
+const orphanEligible: EligibleCasualtyStack[] = [
+  {
+    key: 'default:4:7:none',
+    layer: 'default',
+    power: 4,
+    unit: 7,
+    shipCount: 1,
+    max: 1,
+    abilities: {},
+  },
+]
+const union = classifySubmergeChips([], orphanEligible)
+assert(union.length === 1 && union[0]?.selectable === true, 'eligible-only rows still surface')
+
+const flat = eligibleSubmergeStacks({
+  default: [{ power: 1, unit: 7, count: 2, abilities: {} }],
+})
+assert(flat.length === 1 && flat[0]?.max === 2, 'eligibleSubmergeStacks flattens selection')
+
+const action = buildSubmergeAction(
+  'CombatAttackerSubmerge',
+  buildSubmergeStacks(eligibleRows, { [eligibleRows[0]!.key]: 1 }),
+)
+assert(action?.kind === 'SelectAttackerSubmerge', 'attacker confirm builds SelectAttackerSubmerge')
+assert(
+  action?.kind === 'SelectAttackerSubmerge' &&
+    action.SelectAttackerSubmerge.default?.[0]?.count === 1,
+  'partial submerge count is encoded',
+)
+
+const stay = buildSubmergeAction('CombatDefenderSubmerge', buildSubmergeStacks(eligibleRows, {}))
+assert(stay?.kind === 'SelectDefenderSubmerge', 'all-zero still builds defender submerge action')
+assert(
+  stay?.kind === 'SelectDefenderSubmerge' &&
+    (stay.SelectDefenderSubmerge.default === undefined ||
+      stay.SelectDefenderSubmerge.default.length === 0),
+  'all-zero encodes empty selection (stay surfaced)',
+)
+
+const rows: SubmergeChipRow[] = [
+  { ...eligibleRows[0]!, selectable: true },
+  {
+    key: 'default:1:7:blocked',
+    layer: 'default',
+    power: 1,
+    unit: 7,
+    shipCount: 1,
+    max: 1,
+    abilities: {},
+    selectable: false,
+  },
+]
+assert(Object.keys(emptySubmergeCounts(rows)).length === 1, 'only selectable keys in counts')
+assert(SUBMERGE_ASW_BLOCKED_TOOLTIP.includes('Anti-Submarine'), 'tooltip names ASW')
+
+console.log('submerge.test.ts: ok')
