@@ -22,6 +22,8 @@ export type DockProps = {
   /** Live casualty / press-retreat draft for WebSocket publish. */
   onCombatDraftChange?: (action: PhaseAction | null) => void
   onExpandedChange?: (expanded: boolean) => void
+  /** Select-battle default focus / board selection updates. */
+  onSelectTerritory: (id: TerritoryId) => void
   /** Remounts the mobilize subview's internal draft state on entering a new mobilization instance. */
   mobilizeInstanceKey?: string
   /** Mobilization board highlights / selection (draft overlay uses the draft action). */
@@ -46,6 +48,7 @@ export function Dock({
   onMobilizationDraftChange,
   onCombatDraftChange,
   onExpandedChange,
+  onSelectTerritory,
   mobilizeInstanceKey,
   onBoardChromeChange,
   boardClickTerritoryId,
@@ -108,6 +111,7 @@ export function Dock({
           compact={compact}
           collapsed={collapsed}
           onExpandedChange={setExpanded}
+          onSelectTerritory={onSelectTerritory}
           onResolveCombat={onAction}
         />
       )

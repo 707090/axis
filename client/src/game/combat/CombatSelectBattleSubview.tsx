@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId, TurnPhase } from '../api/types'
 import { describeTerritory } from '../board/catalog'
 import { pendingBattles, resolvableBattles } from '../engine'
@@ -15,6 +15,7 @@ export type CombatSelectBattleSubviewProps = {
   compact: boolean
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
+  onSelectTerritory: (id: TerritoryId) => void
   onResolveCombat: (action: PhaseAction) => void | Promise<void>
 }
 
@@ -64,12 +65,23 @@ export function CombatSelectBattleSubview({
   compact,
   collapsed,
   onExpandedChange,
+  onSelectTerritory,
   onResolveCombat,
 }: CombatSelectBattleSubviewProps) {
   const inCombat = isCombatFamilyPhase(state.phase)
   const inSelect = state.phase === 'CombatSelectBattle'
   const pending = useMemo(() => (inSelect ? pendingBattles(state) : []), [inSelect, state])
   const resolvable = useMemo(() => (inSelect ? resolvableBattles(state) : []), [inSelect, state])
+  // One default focus per Dock mount of this subview (enter select-battle, or
+  // return after resolving a fight). Later board clicks are left alone.
+  const didDefaultSelectRef = useRef(false)
+  useEffect(() => {
+    if (!inSelect || didDefaultSelectRef.current) return
+    didDefaultSelectRef.current = true
+    const next =
+      resolvable.find((battle) => !battle.trivial) ?? resolvable[0] ?? pending[0]
+    if (next) onSelectTerritory(next.territory)
+  }, [inSelect, pending, resolvable, onSelectTerritory])
 
   if (!inCombat) return null
 

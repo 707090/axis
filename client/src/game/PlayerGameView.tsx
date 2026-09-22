@@ -325,6 +325,7 @@ export function PlayerGameView({
             onMobilizationDraftChange={setMobilizationDraft}
             onCombatDraftChange={setCombatDraft}
             onExpandedChange={setDockExpanded}
+            onSelectTerritory={setSelectedTerritoryId}
             mobilizeInstanceKey={`${game.id}:${game.history.length}:mobilize`}
             onBoardChromeChange={setMobilizationChrome}
             boardClickTerritoryId={boardClickTerritoryId}
