@@ -4,6 +4,8 @@ import { describeTerritory, powerName, unitName } from '../board/catalog'
 import { legalRetreatDestinations } from '../engine'
 import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
+import { DockHeader } from '../ui/DockHeader'
+import { BattleReadoutView } from './BattleReadoutView'
 import {
   buildCasualtyAction,
   buildCasualtyStacks,
@@ -15,14 +17,17 @@ import {
   requiredCasualtySelection,
   retreatOrder,
 } from './casualties'
-import './CasualtyPanel.css'
+import './CombatCasualtiesSubview.css'
 
-type CasualtyPanelProps = {
+export type CombatCasualtiesSubviewProps = {
   state: GameState
   busy: boolean
   /** False when the UI perspective is not the seat entitled to act. */
   canAct: boolean
-  onSubmit: (action: PhaseAction) => void | Promise<void>
+  compact: boolean
+  collapsed: boolean
+  onExpandedChange: (expanded: boolean) => void
+  onAction: (action: PhaseAction) => void | Promise<void>
 }
 
 type OrderKind = 'Press' | 'Retreat'
@@ -31,7 +36,16 @@ function emptyCounts(keys: string[]): Record<string, number> {
   return Object.fromEntries(keys.map((key) => [key, 0]))
 }
 
-export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelProps) {
+/** Combat-family dock subview for casualty assignment (AAA/bombard/first-strike/regular) and the press/retreat decision. */
+export function CombatCasualtiesSubview({
+  state,
+  busy,
+  canAct,
+  compact,
+  collapsed,
+  onExpandedChange,
+  onAction,
+}: CombatCasualtiesSubviewProps) {
   const isDecision = state.phase === 'CombatAttackerDecision'
   const selection = requiredCasualtySelection(state)
   const battleTerritoryId = state.active_battle?.territory
@@ -99,6 +113,8 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
   const battleTerritory = describeTerritory(state.active_battle.territory).name
   const sideLabel = selection?.side === 'Attacker' || isDecision ? 'attacker' : 'defender'
   const wastedHits = hitTotal - assignTotal
+  const title = isDecision ? 'Combat decision' : 'Casualties'
+  const phaseLabel = casualtyPhaseLabel(state.phase)
 
   const items: UnitCountItem[] = eligible.map((stack) => {
     const currentCount = counts[stack.key] ?? 0
@@ -137,7 +153,7 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
       isDecision ? chosenOrder() : pressOrder(),
     )
     if (!action) return
-    await onSubmit(action)
+    await onAction(action)
   }
 
   function onSelectOrder(kind: OrderKind) {
@@ -149,12 +165,34 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
     }
   }
 
-  return (
-    <section className="panel casualty-panel">
-      <div className="panel-header">
-        <h2>{isDecision ? 'Combat decision' : 'Casualties'}</h2>
-        <span className="casualty-phase muted">{casualtyPhaseLabel(state.phase)}</span>
+  if (collapsed) {
+    const collapsedSummary = isDecision
+      ? 'Press or retreat'
+      : assignTotal > 0
+        ? `${selectedTotal} / ${assignTotal} hits`
+        : hitTotal > 0
+          ? 'No eligible units'
+          : 'No casualties'
+
+    return (
+      <div className="dock-toolbar">
+        <span className="dock-meta grow">{collapsedSummary}</span>
       </div>
+    )
+  }
+
+  return (
+    <>
+      {compact ? (
+        <DockHeader title={title} meta={phaseLabel} onDone={() => onExpandedChange(false)} />
+      ) : (
+        <div className="dock-toolbar">
+          <strong className="dock-title">{title}</strong>
+          <span className="dock-meta grow">{phaseLabel}</span>
+        </div>
+      )}
+
+      <BattleReadoutView state={state} />
 
       {!canAct ? (
         <p className="muted">It&apos;s not your turn.</p>
@@ -306,6 +344,6 @@ export function CasualtyPanel({ state, busy, canAct, onSubmit }: CasualtyPanelPr
           </button>
         </>
       )}
-    </section>
+    </>
   )
 }

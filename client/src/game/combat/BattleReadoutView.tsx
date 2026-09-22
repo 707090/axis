@@ -1,0 +1,124 @@
+import { useMemo } from 'react'
+import type { GameState } from '../api/types'
+import { POWER_COLORS, powerName } from '../board/catalog'
+import { combatDice, combatRollPreview } from '../engine'
+import { unitSilhouetteByName } from '../units/silhouettes'
+import '../ui/DockChip.css'
+import {
+  buildBattleReadout,
+  type BattleReadout,
+  type ReadoutCell,
+  type ReadoutChip,
+} from './battleReadout'
+import './BattleReadoutView.css'
+
+function useBattleReadout(state: GameState): BattleReadout | null {
+  const preview = useMemo(
+    () => (state.active_battle ? combatRollPreview(state) : null),
+    [state],
+  )
+  return useMemo(() => {
+    const battle = state.active_battle
+    if (!preview || !battle) return null
+    const input = {
+      kind: battle.kind,
+      currentPower: state.current_power,
+      defenderActor: battle.defender_actor,
+      preview,
+    }
+    const built = buildBattleReadout(input)
+    const seed = battle.roll_seed
+    if (!seed || built.dieSlotCount === 0) return built
+    try {
+      return buildBattleReadout({ ...input, faces: combatDice(seed, built.dieSlotCount) })
+    } catch {
+      return built
+    }
+  }, [preview, state.active_battle, state.current_power])
+}
+
+function PowerHeader({ powers }: { powers: BattleReadout['attackerPowers'] }) {
+  return (
+    <div className="combat-dock-readout-powers">
+      {powers.map((power) => (
+        <span key={power} className="combat-dock-readout-power">
+          <span className="combat-dock-readout-swatch" style={{ background: POWER_COLORS[power] ?? '#888888' }} />
+          {powerName(power)}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function ReadoutChipView({ chip }: { chip: ReadoutChip }) {
+  const silhouette = chip.glyph || chip.unit === null ? null : unitSilhouetteByName(chip.name)
+  return (
+    <div className="dock-chip is-active combat-dock-readout-chip" title={`${chip.name} ×${chip.count}`}>
+      {chip.glyph ? (
+        <span className="dock-chip-glyph" aria-hidden="true">
+          {chip.glyph}
+        </span>
+      ) : silhouette ? (
+        <span
+          className={silhouette.aspect === 2 ? 'dock-chip-icon dock-chip-icon-wide' : 'dock-chip-icon'}
+          aria-hidden="true"
+          dangerouslySetInnerHTML={{ __html: silhouette.svg }}
+        />
+      ) : (
+        <span className="dock-chip-glyph" aria-hidden="true">
+          {chip.name.slice(0, 3)}
+        </span>
+      )}
+      <span className="dock-chip-qty">{chip.count}</span>
+    </div>
+  )
+}
+
+function ReadoutCellView({ keyLabel, cell }: { keyLabel: string; cell: ReadoutCell }) {
+  return (
+    <div className="combat-dock-readout-cell">
+      <span className="combat-dock-readout-key">{keyLabel}</span>
+      <div className="combat-dock-readout-units">
+        {cell.chips.map((chip) => (
+          <ReadoutChipView key={chip.key} chip={chip} />
+        ))}
+        {cell.dice.map((die, index) => (
+          <span
+            key={`die-${index}`}
+            className={['combat-dock-die', die.hit === true ? 'is-hit' : die.hit === false ? 'is-miss' : '']
+              .filter(Boolean)
+              .join(' ')}
+          >
+            {die.face}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Canvas-style attacker|defender strips for the active battle. Renders nothing when there is none. */
+export function BattleReadoutView({ state }: { state: GameState }) {
+  const readout = useBattleReadout(state)
+  if (!readout) return null
+  return (
+    <div className="combat-dock-readout" aria-label="Battle readout">
+      <div className="combat-dock-readout-row combat-dock-readout-heads">
+        <PowerHeader powers={readout.attackerPowers} />
+        <PowerHeader powers={readout.defenderPowers} />
+      </div>
+      {readout.combatRows.map((row) => (
+        <div key={`combat-${row.value}`} className="combat-dock-readout-row">
+          <ReadoutCellView keyLabel={`A${row.value}`} cell={row.attacker} />
+          <ReadoutCellView keyLabel={`D${row.value}`} cell={row.defender} />
+        </div>
+      ))}
+      {readout.abilityRows.map((row) => (
+        <div key={`ability-${row.key}`} className="combat-dock-readout-row">
+          <ReadoutCellView keyLabel={row.label} cell={row.attacker} />
+          <ReadoutCellView keyLabel={row.label} cell={row.defender} />
+        </div>
+      ))}
+    </div>
+  )
+}

@@ -1,0 +1,206 @@
+import { useMemo } from 'react'
+import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId, TurnPhase } from '../api/types'
+import { describeTerritory } from '../board/catalog'
+import { pendingBattles, resolvableBattles } from '../engine'
+import { DockHeader } from '../ui/DockHeader'
+import { BattleReadoutView } from './BattleReadoutView'
+import { isCombatFamilyPhase } from './combatHighlights'
+import './CombatSelectBattleSubview.css'
+
+export type CombatSelectBattleSubviewProps = {
+  state: GameState
+  selectedTerritoryId: TerritoryId | null
+  busy: boolean
+  canAct: boolean
+  compact: boolean
+  collapsed: boolean
+  onExpandedChange: (expanded: boolean) => void
+  onResolveCombat: (action: PhaseAction) => void | Promise<void>
+}
+
+function battleKindLabel(kind: BattleKind, trivial?: boolean): string {
+  if (trivial) {
+    switch (kind) {
+      case 'Amphibious':
+        return 'Amphibious takeover'
+      case 'Regular':
+        return 'Takeover / sink'
+      case 'StrategicBombing':
+        return 'Strategic bombing'
+    }
+  }
+  switch (kind) {
+    case 'StrategicBombing':
+      return 'Strategic bombing'
+    case 'Amphibious':
+      return 'Amphibious assault'
+    case 'Regular':
+      return 'Land battle'
+  }
+}
+
+function combatPhaseTitle(phase: TurnPhase): string {
+  switch (phase) {
+    case 'CombatSelectBattle':
+      return 'Select battle'
+    case 'CombatSelectBombardment':
+      return 'Shore bombardment'
+    default:
+      return 'Combat'
+  }
+}
+
+function battleKey(battle: PendingBattle): string {
+  return `${battle.territory}:${battle.kind}`
+}
+
+/**
+ * Combat-family dock subview for battle selection: map selection, informational
+ * pending chips, and Begin. Shore bombardment (no dedicated subview) renders this
+ * title bar plus the active-battle readout.
+ */
+export function CombatSelectBattleSubview({
+  state,
+  selectedTerritoryId,
+  busy,
+  canAct,
+  compact,
+  collapsed,
+  onExpandedChange,
+  onResolveCombat,
+}: CombatSelectBattleSubviewProps) {
+  const inCombat = isCombatFamilyPhase(state.phase)
+  const inSelect = state.phase === 'CombatSelectBattle'
+  const pending = useMemo(() => (inSelect ? pendingBattles(state) : []), [inSelect, state])
+  const resolvable = useMemo(() => (inSelect ? resolvableBattles(state) : []), [inSelect, state])
+
+  if (!inCombat) return null
+
+  const title = combatPhaseTitle(state.phase)
+  const selectedResolvable =
+    selectedTerritoryId === null
+      ? []
+      : resolvable.filter((battle) => battle.territory === selectedTerritoryId && !battle.trivial)
+  const beginBattle = selectedResolvable[0]
+  const selectedPending =
+    selectedTerritoryId === null
+      ? []
+      : pending.filter((battle) => battle.territory === selectedTerritoryId)
+
+  function onBegin(battle: PendingBattle) {
+    if (!canAct || busy || battle.trivial) return
+    const ok = resolvable.some(
+      (entry) => entry.territory === battle.territory && entry.kind === battle.kind,
+    )
+    if (!ok) return
+    void onResolveCombat({
+      kind: 'ResolveCombat',
+      ResolveCombat: { territory: battle.territory, kind: battle.kind },
+    })
+  }
+
+  const beginDisabled = !canAct || busy || beginBattle === undefined
+  const beginButton = inSelect ? (
+    <button
+      type="button"
+      className="combat-dock-confirm"
+      disabled={beginDisabled}
+      onClick={(e) => {
+        e.stopPropagation()
+        if (beginBattle) onBegin(beginBattle)
+      }}
+    >
+      {beginBattle
+        ? `Begin ${battleKindLabel(beginBattle.kind).toLowerCase()} in ${describeTerritory(beginBattle.territory).name}`
+        : 'Begin battle'}
+    </button>
+  ) : null
+
+  let selectHint: string | null = null
+  if (inSelect && canAct) {
+    if (pending.length === 0) {
+      selectHint = 'No pending battles.'
+    } else if (selectedTerritoryId === null) {
+      selectHint = 'Click a territory on the board to select a battle.'
+    } else if (selectedResolvable.length === 0 && selectedPending.length > 0) {
+      selectHint = `${describeTerritory(selectedTerritoryId).name} has a pending battle, but another battle type must be resolved first.`
+    } else if (selectedResolvable.length === 0) {
+      selectHint = `${describeTerritory(selectedTerritoryId).name} has no pending battle.`
+    }
+  } else if (inSelect && !canAct) {
+    selectHint = "It's not your turn."
+  }
+
+  const pendingChips = inSelect ? (
+    <div className="combat-dock-chips" aria-label="Pending battles">
+      {pending.map((battle) => {
+        const choosable = !battle.trivial && resolvable.some(
+          (entry) => entry.territory === battle.territory && entry.kind === battle.kind,
+        )
+        const selected = battle.territory === selectedTerritoryId
+        return (
+          <span
+            key={battleKey(battle)}
+            className={[
+              'combat-dock-chip',
+              choosable ? 'is-choosable' : 'is-queued',
+              selected ? 'is-selected' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          >
+            <span className="combat-dock-chip-name">{describeTerritory(battle.territory).name}</span>
+            <span className="combat-dock-chip-kind">{battleKindLabel(battle.kind, battle.trivial)}</span>
+          </span>
+        )
+      })}
+    </div>
+  ) : null
+
+  const battleTerritory = state.active_battle
+    ? describeTerritory(state.active_battle.territory).name
+    : null
+  const collapsedMeta = battleTerritory
+    ? battleTerritory
+    : inSelect
+      ? beginBattle
+        ? describeTerritory(beginBattle.territory).name
+        : `${pending.length} pending`
+      : title
+
+  if (collapsed) {
+    return (
+      <div className="dock-toolbar">
+        <span className="dock-meta grow">{collapsedMeta}</span>
+        {beginButton}
+      </div>
+    )
+  }
+
+  return (
+    <>
+      {compact ? (
+        <DockHeader
+          title={title}
+          meta={inSelect ? `${pending.length} pending` : battleTerritory}
+          onDone={() => onExpandedChange(false)}
+        />
+      ) : (
+        <div className="dock-toolbar">
+          <strong className="dock-title">{title}</strong>
+          {inSelect ? (
+            <span className="dock-meta grow">{pending.length} pending</span>
+          ) : battleTerritory ? (
+            <span className="dock-meta grow">{battleTerritory}</span>
+          ) : (
+            <span className="grow" />
+          )}
+        </div>
+      )}
+      {pendingChips}
+      {selectHint ? <p className="combat-dock-hint">{selectHint}</p> : null}
+      <BattleReadoutView state={state} />
+      {beginButton}
+    </>
+  )
+}
