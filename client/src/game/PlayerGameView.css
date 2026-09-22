@@ -140,7 +140,7 @@
     font: inherit;
     padding: 0.25rem 0.6rem;
     border: 1px solid #a8b8c8;
-    border-radius: 3px;
+    border-radius: 0.1875rem;
     background: #ffffff;
     color: #243447;
   }
@@ -166,7 +166,7 @@
     gap: 0.6rem;
     transform: translateX(100%);
     transition: transform 0.18s ease-out;
-    box-shadow: -4px 0 14px rgba(20, 30, 40, 0.25);
+    box-shadow: -0.25rem 0 0.875rem rgba(20, 30, 40, 0.25);
   }
 
   .player-game-view.is-drawer-open .player-game-sidebar {

@@ -15,7 +15,7 @@
   padding: 0 0.4rem;
   min-width: 2.5rem;
   box-sizing: border-box;
-  border-radius: 6px;
+  border-radius: 0.375rem;
   border: 1px solid #b8c4d0;
   background: #e8eef4;
   color: #243447;
@@ -37,8 +37,8 @@
 }
 
 .dock-chip.is-focusable[data-focused='true'] {
-  outline: 2px solid #3a6ea5;
-  outline-offset: 2px;
+  outline: 0.125rem solid #3a6ea5;
+  outline-offset: 0.125rem;
 }
 
 .dock-chip-icon {
