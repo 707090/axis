@@ -218,6 +218,75 @@ export function retreatOrder(territory: TerritoryId): AttackOrder {
   return { kind: 'Retreat', territory }
 }
 
+export type DecisionOrderKind = 'Press' | 'Retreat'
+
+export type DecisionOrderState = {
+  orderKind: DecisionOrderKind
+  retreatTerritory: TerritoryId | null
+}
+
+/** Press clears dest; Retreat keeps a valid dest or auto-picks when only one is legal. */
+export function applyDecisionOrderKind(
+  kind: DecisionOrderKind,
+  currentDest: TerritoryId | null,
+  retreatDestinations: readonly TerritoryId[],
+): DecisionOrderState {
+  if (kind === 'Press') {
+    return { orderKind: 'Press', retreatTerritory: null }
+  }
+  const dest =
+    currentDest !== null && retreatDestinations.includes(currentDest)
+      ? currentDest
+      : retreatDestinations.length === 1
+        ? (retreatDestinations[0] ?? null)
+        : null
+  return { orderKind: 'Retreat', retreatTerritory: dest }
+}
+
+/** Chip click: arm Retreat and select that destination when it is legal. */
+export function applyDecisionRetreatDest(
+  territory: TerritoryId,
+  retreatDestinations: readonly TerritoryId[],
+): DecisionOrderState | null {
+  if (!retreatDestinations.includes(territory)) return null
+  return { orderKind: 'Retreat', retreatTerritory: territory }
+}
+
+/**
+ * Board hex click during the attacker decision:
+ * battle hex → Press; legal retreat dest → Retreat + dest; otherwise no change.
+ */
+export function applyDecisionTerritoryClick(
+  territoryId: TerritoryId,
+  battleTerritoryId: TerritoryId,
+  retreatDestinations: readonly TerritoryId[],
+): DecisionOrderState | null {
+  if (territoryId === battleTerritoryId) {
+    return { orderKind: 'Press', retreatTerritory: null }
+  }
+  return applyDecisionRetreatDest(territoryId, retreatDestinations)
+}
+
+/** Confirm is allowed for Press, or for Retreat only once a legal dest is chosen. */
+export function decisionOrderReady(
+  orderKind: DecisionOrderKind,
+  retreatTerritory: TerritoryId | null,
+  retreatDestinations: readonly TerritoryId[],
+): boolean {
+  if (orderKind === 'Press') return true
+  return retreatTerritory !== null && retreatDestinations.includes(retreatTerritory)
+}
+
+export function chosenDecisionOrder(
+  orderKind: DecisionOrderKind,
+  retreatTerritory: TerritoryId | null,
+): AttackOrder {
+  if (orderKind === 'Retreat' && retreatTerritory !== null) {
+    return retreatOrder(retreatTerritory)
+  }
+  return pressOrder()
+}
+
 export function buildCasualtyAction(
   phase: TurnPhase,
   stacks: LayeredUnitStacks,

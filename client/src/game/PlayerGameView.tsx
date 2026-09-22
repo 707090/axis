@@ -81,6 +81,7 @@ export function PlayerGameView({
   const perspectiveIpc = game.state.ipc[perspectivePower] ?? 0
   const ownedLabel = ownedPowers.map((power) => powerName(power)).join(', ')
   const inMobilization = phase === 'Mobilization'
+  const inAttackerDecision = phase === 'CombatAttackerDecision'
 
   useEffect(() => {
     if (!canAct || !onDraftChange) return
@@ -223,7 +224,7 @@ export function PlayerGameView({
               onSelectTerritory={(id) => {
                 if (dockExpanded) setDockExpanded(false)
                 setSelectedTerritoryId(id)
-                if (inMobilization && canAct) {
+                if (canAct && (inMobilization || inAttackerDecision)) {
                   setBoardClickTerritoryId(id)
                 }
               }}
