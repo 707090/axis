@@ -9,6 +9,7 @@ import {
   type BattleReadout,
   type ReadoutCell,
   type ReadoutChip,
+  type ReadoutDie,
 } from './battleReadout'
 import './BattleReadoutView.css'
 
@@ -85,6 +86,25 @@ const DIE_PIPS: readonly (readonly number[])[] = [
   [0, 2, 3, 5, 6, 8],
 ]
 
+type DieStack = {
+  face: number
+  count: number
+  hit: boolean | null
+}
+
+function diceStacks(dice: readonly ReadoutDie[]): DieStack[] {
+  const byFace = new Map<number, DieStack>()
+  for (const die of dice) {
+    const existing = byFace.get(die.face)
+    if (existing) {
+      existing.count += 1
+    } else {
+      byFace.set(die.face, { face: die.face, count: 1, hit: die.hit })
+    }
+  }
+  return [...byFace.values()].sort((a, b) => a.face - b.face)
+}
+
 function DiePips({ face }: { face: number }) {
   const on = DIE_PIPS[face]
   if (!on || on.length === 0) return <>{face}</>
@@ -108,15 +128,17 @@ function ReadoutCellView({ keyLabel, cell }: { keyLabel: string; cell: ReadoutCe
       </div>
       {cell.dice.length > 0 ? (
         <div className="combat-dock-readout-dice">
-          {cell.dice.map((die, index) => (
-            <span
-              key={`die-${index}`}
-              className={['combat-dock-die', die.hit === true ? 'is-hit' : die.hit === false ? 'is-miss' : '']
-                .filter(Boolean)
-                .join(' ')}
-              aria-label={String(die.face)}
-            >
-              <DiePips face={die.face} />
+          {diceStacks(cell.dice).map((stack) => (
+            <span key={`die-${stack.face}`} className="combat-dock-die-stack" aria-label={`${stack.count} showing ${stack.face}`}>
+              <span
+                className={['combat-dock-die', stack.hit === true ? 'is-hit' : stack.hit === false ? 'is-miss' : '']
+                  .filter(Boolean)
+                  .join(' ')}
+                aria-hidden="true"
+              >
+                <DiePips face={stack.face} />
+              </span>
+              <span className="combat-dock-die-qty">{stack.count}</span>
             </span>
           ))}
         </div>

@@ -79,6 +79,20 @@
   cursor: default;
 }
 
+.combat-dock-die-stack {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.combat-dock-die-qty {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+  line-height: 1;
+  color: #6a7a8a;
+}
+
 .combat-dock-die {
   width: 1.45rem;
   height: 1.45rem;
