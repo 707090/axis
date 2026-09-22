@@ -117,6 +117,13 @@
   border-left: 1px solid #c5ccb8;
 }
 
+.player-game-sidebar .save-state {
+  margin-top: 0.65rem;
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  cursor: pointer;
+}
+
 /*
  * Compact (phones, short landscape viewports): the board keeps the full
  * viewport and the action panels slide in over it as a drawer.

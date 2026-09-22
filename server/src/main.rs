@@ -26,7 +26,7 @@ use axis_engine::domain::api::openapi_gen::server::{
     build_router,
 };
 use axis_engine::domain::api::openapi_gen::{
-    CreateGameRequest, ErrorBody, GameResponse, GameState, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction,
+    CreateGameRequest, ErrorBody, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction,
     SignedPhaseAction,
 };
 use axis_engine::domain::phase::TurnPhase;
@@ -323,7 +323,7 @@ fn debug_dump_dir() -> PathBuf {
 
 #[async_trait]
 impl DebugApi for ApiState {
-    async fn dump_game_state(&self, body: GameState) -> DumpGameStateResponse {
+    async fn dump_game_state(&self, body: GameStateDumpBody) -> DumpGameStateResponse {
         if !debug_dumps_enabled() {
             return DumpGameStateResponse::InternalServerError(ErrorBody {
                 error: "debug dumps disabled; set AXIS_ENABLE_DEBUG=1 to enable".into(),

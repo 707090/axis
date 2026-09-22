@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { ApiError, dumpGameState } from './api/games'
 import type {
   GameResponse,
   MobilizationAction,
@@ -87,6 +88,9 @@ export function PlayerGameView({
     null,
   )
   const [boardClickTerritoryId, setBoardClickTerritoryId] = useState<TerritoryId | null>(null)
+  const [dumping, setDumping] = useState(false)
+  const [dumpNotice, setDumpNotice] = useState<string | null>(null)
+  const [dumpError, setDumpError] = useState<string | null>(null)
   const moveDraft = useMoveDraft(game.state)
 
   const acting = actingSeatPower(game.state)
@@ -203,6 +207,26 @@ export function PlayerGameView({
     inMobilization && canAct && mobilizationChrome?.selectedDestId != null
       ? mobilizationChrome.selectedDestId
       : selectedTerritoryId
+
+  async function onDumpState() {
+    setDumping(true)
+    setDumpNotice(null)
+    setDumpError(null)
+    try {
+      const result = await dumpGameState(game.state)
+      setDumpNotice(`Saved to ${result.path}`)
+    } catch (err) {
+      setDumpError(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : String(err),
+      )
+    } finally {
+      setDumping(false)
+    }
+  }
 
   return (
     <div className={panelsOpen ? 'player-game-view is-drawer-open' : 'player-game-view'}>
@@ -345,6 +369,20 @@ export function PlayerGameView({
             <p className="game-over-result">{winnerName} won</p>
           ) : !canAct ? (
             <p className="muted">It&apos;s not your turn.</p>
+          ) : null}
+          <button
+            type="button"
+            className="save-state"
+            disabled={busy || dumping}
+            onClick={() => void onDumpState()}
+          >
+            Save debug state
+          </button>
+          {dumpNotice ? <p className="notice">{dumpNotice}</p> : null}
+          {dumpError ? (
+            <p className="error" role="alert">
+              {dumpError}
+            </p>
           ) : null}
         </section>
 

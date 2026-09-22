@@ -114,14 +114,17 @@ paths:
       operationId: dumpGameState
       summary: Save a game state snapshot for investigation
       description: >
-        Accepts a wire-format game state, pretty-prints it as JSON, and writes
-        it to a file under the server debug-dumps directory for later analysis.
+        Accepts an opaque JSON object (typically a wire-format game state, but
+        not schema-validated as GameState), pretty-prints it, and writes it to
+        a file under the server debug-dumps directory for later analysis.
+        Use this to capture broken or partially-invalid states that would fail
+        typed GameState deserialization.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: './schemas/domain/GameState.yaml'
+              $ref: './schemas/api/GameStateDumpBody.yaml'
       responses:
         '201':
           description: Game state saved

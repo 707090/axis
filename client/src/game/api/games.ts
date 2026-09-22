@@ -10,6 +10,7 @@ import type {
   ApiErrorBody,
   GameResponse,
   GameState,
+  GameStateDumpBody,
   GameStateDumpResponse,
   GameSummary,
   SignedPhaseAction,
@@ -107,10 +108,10 @@ export async function playAction(
   )
 }
 
-export async function dumpGameState(state: GameState): Promise<GameStateDumpResponse> {
+export async function dumpGameState(state: GameStateDumpBody | GameState): Promise<GameStateDumpResponse> {
   return unwrap(
     await dumpGameStateSdk({
-      body: state,
+      body: state as GameStateDumpBody,
     }),
   )
 }

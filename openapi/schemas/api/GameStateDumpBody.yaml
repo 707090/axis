@@ -1,0 +1,4 @@
+description: >
+  Opaque JSON object for debug capture. Intentionally not validated as
+  GameState so broken or schema-drifting snapshots can still be saved.
+type: object
