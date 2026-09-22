@@ -15,8 +15,8 @@ assert(
   'select battle routes to combat-select-battle',
 )
 assert(
-  subviewForPhase('CombatSelectBombardment') === 'combat-select-battle',
-  'shore bombardment falls back to the select-battle subview',
+  subviewForPhase('CombatSelectBombardment') === 'combat-bombard',
+  'shore bombardment routes to combat-bombard',
 )
 for (const phase of [
   'CombatBombardCasualties',

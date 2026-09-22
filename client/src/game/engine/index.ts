@@ -14,10 +14,12 @@ import type {
   UnitStack,
 } from '../api/types'
 import type { CombatRollPreview } from './combatRollPreview'
+import type { BombardSelectionQuery } from './bombardSelection'
 import rulesetJson from '../../data/aa_1942.json'
 import wasmUrl from './pkg/axis_engine_bg.wasm?url'
 
 export type { CombatDiceSlot, CombatRollGroup, CombatRollPreview, CombatRollSegment } from './combatRollPreview'
+export type { BombardSeaOption, BombardSelectionQuery } from './bombardSelection'
 
 export type MovePhase = 'CombatMove' | 'NoncombatMove'
 
@@ -31,6 +33,7 @@ type WasmQueriesCtor = new (rulesetJson: string) => {
   casualty_selection(stateJson: string): string
   legal_retreat_destinations(stateJson: string): string
   submerge_selection(stateJson: string): string
+  bombard_selection(stateJson: string): string
   acting_power(stateJson: string): number
   action_signing_message(gameId: string, historyLen: bigint, actionJson: string): Uint8Array
   legal_travel_destinations(
@@ -173,6 +176,16 @@ export function submergeSelection(state: GameState): LayeredUnitStacks {
   return JSON.parse(
     requireQueries().submerge_selection(JSON.stringify(state)),
   ) as LayeredUnitStacks
+}
+
+/**
+ * Per-sea shore-bombardment firers, unload caps, and min-arrived.
+ * Requires a prior successful [`ensureEngine`]. Empty `seas` outside CombatSelectBombardment.
+ */
+export function bombardSelection(state: GameState): BombardSelectionQuery {
+  return JSON.parse(
+    requireQueries().bombard_selection(JSON.stringify(state)),
+  ) as BombardSelectionQuery
 }
 
 /** Engine `GameState::acting_power` for the given wire state. */

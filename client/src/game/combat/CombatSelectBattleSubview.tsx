@@ -43,8 +43,6 @@ function combatPhaseTitle(phase: TurnPhase): string {
   switch (phase) {
     case 'CombatSelectBattle':
       return 'Select battle'
-    case 'CombatSelectBombardment':
-      return 'Shore bombardment'
     default:
       return 'Combat'
   }
@@ -56,8 +54,7 @@ function battleKey(battle: PendingBattle): string {
 
 /**
  * Combat-family dock subview for battle selection: map selection, informational
- * pending chips, and Begin. Shore bombardment (no dedicated subview) renders this
- * title bar plus the active-battle readout.
+ * pending chips, and Begin.
  */
 export function CombatSelectBattleSubview({
   state,
