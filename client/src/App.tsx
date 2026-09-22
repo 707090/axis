@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react'
+import { UiScaleControl } from './UiScaleControl'
 import { LobbyApp } from './lobby/LobbyApp'
 import { appPath, useRoute } from './routes'
 
@@ -23,6 +24,11 @@ function RouteFallback() {
 
 export default function App() {
   const route = useRoute()
+  const scaleFloat = route.kind === 'seat' ? null : (
+    <div className="ui-scale-float">
+      <UiScaleControl />
+    </div>
+  )
 
   if (route.kind === 'seat') {
     return (
@@ -32,26 +38,40 @@ export default function App() {
     )
   }
   if (route.kind === 'home' || route.kind === 'room') {
-    return <LobbyApp />
+    return (
+      <>
+        {scaleFloat}
+        <LobbyApp />
+      </>
+    )
   }
   if (route.kind === 'admin') {
     return (
-      <Suspense fallback={<RouteFallback />}>
-        <AdminApp />
-      </Suspense>
+      <>
+        {scaleFloat}
+        <Suspense fallback={<RouteFallback />}>
+          <AdminApp />
+        </Suspense>
+      </>
     )
   }
   if (route.kind === 'editor') {
     return (
-      <Suspense fallback={<RouteFallback />}>
-        <BoardEditor />
-      </Suspense>
+      <>
+        {scaleFloat}
+        <Suspense fallback={<RouteFallback />}>
+          <BoardEditor />
+        </Suspense>
+      </>
     )
   }
 
   return (
-    <p className="muted" style={{ padding: '2rem' }}>
-      No page at <code>{route.path}</code>. <a href={appPath('/')}>Home</a>
-    </p>
+    <>
+      {scaleFloat}
+      <p className="muted" style={{ padding: '2rem' }}>
+        No page at <code>{route.path}</code>. <a href={appPath('/')}>Home</a>
+      </p>
+    </>
   )
 }

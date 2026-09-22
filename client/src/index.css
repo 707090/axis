@@ -1,4 +1,5 @@
 :root {
+  --ui-scale: 1;
   color: #1a1f16;
   background: #e8ebe3;
   font-family: 'IBM Plex Sans', 'Segoe UI', sans-serif;
@@ -11,6 +12,10 @@
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  font-size: calc(100% * var(--ui-scale));
 }
 
 html,
@@ -118,5 +123,35 @@ code {
 button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.ui-scale {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #3a4a5a;
+  user-select: none;
+}
+
+.ui-scale input[type='range'] {
+  width: 5rem;
+  margin: 0;
+  accent-color: #3a6ea5;
+}
+
+.ui-scale-value {
+  min-width: 2.6rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #5a6a7a;
+}
+
+.ui-scale-float {
+  position: fixed;
+  top: 0.45rem;
+  right: 0.65rem;
+  z-index: 50;
 }
 

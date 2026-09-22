@@ -9,6 +9,15 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <title>Axis</title>
+    <script>
+      try {
+        var raw = localStorage.getItem('axis-ui-scale')
+        var n = raw == null || raw.trim() === '' ? 1 : Number(raw)
+        if (!isFinite(n)) n = 1
+        n = Math.min(2, Math.max(1, n))
+        document.documentElement.style.setProperty('--ui-scale', String(n))
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

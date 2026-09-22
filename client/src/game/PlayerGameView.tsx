@@ -38,6 +38,7 @@ import {
 import { combatMoveTargetIds, useMoveDraft } from './movement/moveQueue'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
 import { actingSeatPower } from './auth/seatKeys'
+import { UiScaleControl } from '../UiScaleControl'
 import './PlayerGameView.css'
 
 export type PlayerGameViewProps = {
@@ -233,16 +234,19 @@ export function PlayerGameView({
           >
             {panelsOpen ? 'Hide panels' : 'Panels'}
           </button>
-          <span className="perspective-ipc">
-            Bank: {perspectiveIpc} IPC
-            {concluded ? (
-              <span className="perspective-waiting"> · Game over · {winnerName} won</span>
-            ) : !canAct ? (
-              <span className="perspective-waiting">
-                {' '}
-                · waiting on {powerName(acting)}
-              </span>
-            ) : null}
+          <span className="perspective-bar-end">
+            <span className="perspective-ipc">
+              Bank: {perspectiveIpc} IPC
+              {concluded ? (
+                <span className="perspective-waiting"> · Game over · {winnerName} won</span>
+              ) : !canAct ? (
+                <span className="perspective-waiting">
+                  {' '}
+                  · waiting on {powerName(acting)}
+                </span>
+              ) : null}
+            </span>
+            <UiScaleControl />
           </span>
         </div>
         <div className="perspective-board">
