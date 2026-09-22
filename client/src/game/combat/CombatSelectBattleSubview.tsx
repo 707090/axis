@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId, TurnPhase } from '../api/types'
 import { describeTerritory } from '../board/catalog'
 import { pendingBattles, resolvableBattles } from '../engine'
-import { DockShell } from '../ui/DockShell'
+import { DockHeader } from '../ui/DockHeader'
 import { isCombatFamilyPhase } from './combatHighlights'
 import './CombatSelectBattleSubview.css'
 
@@ -12,7 +12,7 @@ export type CombatSelectBattleSubviewProps = {
   busy: boolean
   canAct: boolean
   compact: boolean
-  expanded: boolean
+  collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
   onResolveCombat: (action: PhaseAction) => void | Promise<void>
 }
@@ -64,7 +64,7 @@ export function CombatSelectBattleSubview({
   busy,
   canAct,
   compact,
-  expanded,
+  collapsed,
   onExpandedChange,
   onResolveCombat,
 }: CombatSelectBattleSubviewProps) {
@@ -162,26 +162,24 @@ export function CombatSelectBattleSubview({
       : `${pending.length} pending`
     : title
 
-  const collapsedContent = (
-    <div className="dock-shell-toolbar">
-      <span className="dock-shell-meta grow">{collapsedMeta}</span>
-      {beginButton}
-    </div>
-  )
+  if (collapsed) {
+    return (
+      <div className="dock-shell-toolbar">
+        <span className="dock-shell-meta grow">{collapsedMeta}</span>
+        {beginButton}
+      </div>
+    )
+  }
 
   return (
-    <DockShell
-      className="combat-dock"
-      dataAttr="data-combat-dock"
-      compact={compact}
-      expanded={expanded}
-      onExpandedChange={onExpandedChange}
-      collapseTitle="Tap to open combat panel"
-      collapsedContent={collapsedContent}
-      headerTitle={title}
-      headerMeta={inSelect ? `${pending.length} pending` : null}
-    >
-      {!compact ? (
+    <>
+      {compact ? (
+        <DockHeader
+          title={title}
+          meta={inSelect ? `${pending.length} pending` : null}
+          onDone={() => onExpandedChange(false)}
+        />
+      ) : (
         <div className="dock-shell-toolbar">
           <strong className="dock-shell-title">{title}</strong>
           {inSelect ? (
@@ -190,10 +188,10 @@ export function CombatSelectBattleSubview({
             <span className="grow" />
           )}
         </div>
-      ) : null}
+      )}
       {pendingChips}
       {selectHint ? <p className="combat-dock-hint">{selectHint}</p> : null}
       {beginButton}
-    </DockShell>
+    </>
   )
 }

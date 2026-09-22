@@ -13,8 +13,8 @@ import { mobilizationSites } from '../engine'
 import { unitSilhouetteByName } from '../units/silhouettes'
 import { DockBreakout } from '../ui/DockBreakout'
 import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
-import { DockShell } from '../ui/DockShell'
 import {
   PURCHASE_CATEGORIES,
   buildPurchaseOrders,
@@ -37,7 +37,7 @@ export type PurchaseSubviewProps = {
   busy: boolean
   canAct: boolean
   compact: boolean
-  expanded: boolean
+  collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
   onPurchase: (orders: Purchases) => void
   /** Live purchase draft for WebSocket publish (same channel as move drafts). */
@@ -68,7 +68,7 @@ export function PurchaseSubview({
   busy,
   canAct,
   compact,
-  expanded,
+  collapsed,
   onExpandedChange,
   onPurchase,
   onDraftChange,
@@ -271,43 +271,42 @@ export function PurchaseSubview({
     </button>
   )
 
-  const collapsedContent = (
-    <>
-      <DockProgressBar
-        className="purchase-dock-budget"
-        leftLabel={`${totalCost} spent`}
-        rightLabel={`${bank - totalCost} / ${bank} IPC left`}
-        percent={bank > 0 ? Math.min(100, (100 * totalCost) / bank) : 0}
-      />
-      <div className="purchase-dock-toolbar">
-        <span className="purchase-dock-meta grow">
-          {unitsOrdered} / {deployCaps.total} units
-        </span>
-        {confirmButton}
-      </div>
-    </>
-  )
+  if (collapsed) {
+    return (
+      <>
+        <DockProgressBar
+          className="purchase-dock-budget"
+          leftLabel={`${totalCost} spent`}
+          rightLabel={`${bank - totalCost} / ${bank} IPC left`}
+          percent={bank > 0 ? Math.min(100, (100 * totalCost) / bank) : 0}
+        />
+        <div className="dock-shell-toolbar">
+          <span className="dock-shell-meta grow">
+            {unitsOrdered} / {deployCaps.total} units
+          </span>
+          {confirmButton}
+        </div>
+      </>
+    )
+  }
 
   return (
-    <DockShell
-      className="purchase-dock"
-      dataAttr="data-purchase-dock"
-      compact={compact}
-      expanded={expanded}
-      onExpandedChange={onExpandedChange}
-      collapseTitle="Tap to open build panel"
-      collapsedContent={collapsedContent}
-      headerTitle="Production"
-      headerMeta={`${remainingIpc} IPC left`}
-    >
+    <>
+      {compact ? (
+        <DockHeader
+          title="Production"
+          meta={`${remainingIpc} IPC left`}
+          onDone={() => onExpandedChange(false)}
+        />
+      ) : null}
       <DockProgressBar
         className="purchase-dock-budget"
         leftLabel={`${totalCost} spent`}
         rightLabel={`${bank - totalCost} / ${bank} IPC left`}
         percent={bank > 0 ? Math.min(100, (100 * totalCost) / bank) : 0}
       />
-      <div className="purchase-dock-toolbar">
-        <span className="purchase-dock-meta grow">
+      <div className="dock-shell-toolbar">
+        <span className="dock-shell-meta grow">
           {unitsOrdered} / {deployCaps.total} units
         </span>
       </div>
@@ -359,6 +358,6 @@ export function PurchaseSubview({
         />
       ) : null}
       {confirmButton}
-    </DockShell>
+    </>
   )
 }

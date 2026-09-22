@@ -3,7 +3,7 @@ import type { GameState, PhaseAction } from '../api/types'
 import { describeTerritory, powerName, unitName } from '../board/catalog'
 import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
-import { DockShell } from '../ui/DockShell'
+import { DockHeader } from '../ui/DockHeader'
 import {
   buildSubmergeAction,
   buildSubmergeStacks,
@@ -19,7 +19,7 @@ export type CombatSubmergeSubviewProps = {
   /** False when the UI perspective is not the seat entitled to act. */
   canAct: boolean
   compact: boolean
-  expanded: boolean
+  collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
   onAction: (action: PhaseAction) => void | Promise<void>
 }
@@ -34,7 +34,7 @@ export function CombatSubmergeSubview({
   busy,
   canAct,
   compact,
-  expanded,
+  collapsed,
   onExpandedChange,
   onAction,
 }: CombatSubmergeSubviewProps) {
@@ -80,32 +80,26 @@ export function CombatSubmergeSubview({
     await onAction(action)
   }
 
-  const collapsedContent = (
-    <div className="dock-shell-toolbar">
-      <span className="dock-shell-meta grow">
-        {selectedTotal} / {availableTotal} subs
-      </span>
-    </div>
-  )
+  if (collapsed) {
+    return (
+      <div className="dock-shell-toolbar">
+        <span className="dock-shell-meta grow">
+          {selectedTotal} / {availableTotal} subs
+        </span>
+      </div>
+    )
+  }
 
   return (
-    <DockShell
-      className="submerge-panel"
-      dataAttr="data-submerge-panel"
-      compact={compact}
-      expanded={expanded}
-      onExpandedChange={onExpandedChange}
-      collapseTitle="Tap to open submerge panel"
-      collapsedContent={collapsedContent}
-      headerTitle={title}
-      headerMeta={phaseLabel}
-    >
-      {!compact ? (
+    <>
+      {compact ? (
+        <DockHeader title={title} meta={phaseLabel} onDone={() => onExpandedChange(false)} />
+      ) : (
         <div className="dock-shell-toolbar">
           <strong className="dock-shell-title">{title}</strong>
           <span className="dock-shell-meta grow">{phaseLabel}</span>
         </div>
-      ) : null}
+      )}
 
       {!canAct ? (
         <p className="muted">It&apos;s not your turn.</p>
@@ -148,6 +142,6 @@ export function CombatSubmergeSubview({
           </button>
         </>
       )}
-    </DockShell>
+    </>
   )
 }

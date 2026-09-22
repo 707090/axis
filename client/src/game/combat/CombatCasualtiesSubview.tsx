@@ -4,7 +4,7 @@ import { describeTerritory, powerName, unitName } from '../board/catalog'
 import { legalRetreatDestinations } from '../engine'
 import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
-import { DockShell } from '../ui/DockShell'
+import { DockHeader } from '../ui/DockHeader'
 import {
   buildCasualtyAction,
   buildCasualtyStacks,
@@ -24,7 +24,7 @@ export type CombatCasualtiesSubviewProps = {
   /** False when the UI perspective is not the seat entitled to act. */
   canAct: boolean
   compact: boolean
-  expanded: boolean
+  collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
   onAction: (action: PhaseAction) => void | Promise<void>
 }
@@ -41,7 +41,7 @@ export function CombatCasualtiesSubview({
   busy,
   canAct,
   compact,
-  expanded,
+  collapsed,
   onExpandedChange,
   onAction,
 }: CombatCasualtiesSubviewProps) {
@@ -164,38 +164,32 @@ export function CombatCasualtiesSubview({
     }
   }
 
-  const collapsedSummary = isDecision
-    ? 'Press or retreat'
-    : assignTotal > 0
-      ? `${selectedTotal} / ${assignTotal} hits`
-      : hitTotal > 0
-        ? 'No eligible units'
-        : 'No casualties'
+  if (collapsed) {
+    const collapsedSummary = isDecision
+      ? 'Press or retreat'
+      : assignTotal > 0
+        ? `${selectedTotal} / ${assignTotal} hits`
+        : hitTotal > 0
+          ? 'No eligible units'
+          : 'No casualties'
 
-  const collapsedContent = (
-    <div className="dock-shell-toolbar">
-      <span className="dock-shell-meta grow">{collapsedSummary}</span>
-    </div>
-  )
+    return (
+      <div className="dock-shell-toolbar">
+        <span className="dock-shell-meta grow">{collapsedSummary}</span>
+      </div>
+    )
+  }
 
   return (
-    <DockShell
-      className="casualty-panel"
-      dataAttr="data-casualty-panel"
-      compact={compact}
-      expanded={expanded}
-      onExpandedChange={onExpandedChange}
-      collapseTitle="Tap to open casualties panel"
-      collapsedContent={collapsedContent}
-      headerTitle={title}
-      headerMeta={phaseLabel}
-    >
-      {!compact ? (
+    <>
+      {compact ? (
+        <DockHeader title={title} meta={phaseLabel} onDone={() => onExpandedChange(false)} />
+      ) : (
         <div className="dock-shell-toolbar">
           <strong className="dock-shell-title">{title}</strong>
           <span className="dock-shell-meta grow">{phaseLabel}</span>
         </div>
-      ) : null}
+      )}
 
       {!canAct ? (
         <p className="muted">It&apos;s not your turn.</p>
@@ -347,6 +341,6 @@ export function CombatCasualtiesSubview({
           </button>
         </>
       )}
-    </DockShell>
+    </>
   )
 }

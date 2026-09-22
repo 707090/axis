@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { GameState, MobilizationAction, PhaseAction, Purchases, TerritoryId } from '../api/types'
 import { CombatCasualtiesSubview } from '../combat/CombatCasualtiesSubview'
 import { CombatSelectBattleSubview } from '../combat/CombatSelectBattleSubview'
@@ -7,6 +8,7 @@ import { PurchaseSubview } from '../purchase/PurchaseSubview'
 import { useCompactLayout } from '../ui/useMediaQuery'
 import { useDockExpand } from '../ui/useDockExpand'
 import { subviewForPhase } from './subviewForPhase'
+import './Dock.css'
 
 export type DockProps = {
   state: GameState
@@ -27,8 +29,9 @@ export type DockProps = {
 }
 
 /**
- * Single bottom action dock: renders exactly one subview for the active turn phase
- * (purchase, mobilize, or a combat-family subview), sharing one expand/collapse state.
+ * Single bottom action dock: owns the one shared expand/collapse state and the
+ * collapsed-pill / expanded chrome, and renders exactly one subview for the active
+ * turn phase (purchase, mobilize, or a combat-family subview) inside it.
  */
 export function Dock({
   state,
@@ -47,6 +50,7 @@ export function Dock({
   const compact = useCompactLayout()
   const { expanded, setExpanded } = useDockExpand({ compact, onExpandedChange })
   const subview = subviewForPhase(state.phase)
+  const collapsed = compact && !expanded
 
   function onPurchase(orders: Purchases) {
     void onAction({ kind: 'Purchase', orders })
@@ -56,29 +60,31 @@ export function Dock({
     void onAction({ kind: 'Mobilization', ...action })
   }
 
+  let content: ReactNode = null
   switch (subview) {
     case 'purchase':
-      return (
+      content = (
         <PurchaseSubview
           state={state}
           busy={busy}
           canAct={canAct}
           compact={compact}
-          expanded={expanded}
+          collapsed={collapsed}
           onExpandedChange={setExpanded}
           onPurchase={onPurchase}
           onDraftChange={onPurchaseDraftChange}
         />
       )
+      break
     case 'mobilize':
-      return (
+      content = (
         <MobilizationSubview
           key={mobilizeInstanceKey}
           state={state}
           busy={busy}
           canAct={canAct}
           compact={compact}
-          expanded={expanded}
+          collapsed={collapsed}
           onExpandedChange={setExpanded}
           onMobilize={onMobilize}
           onDraftChange={onMobilizationDraftChange}
@@ -87,44 +93,76 @@ export function Dock({
           onBoardClickHandled={onBoardClickHandled}
         />
       )
+      break
     case 'combat-select-battle':
-      return (
+      content = (
         <CombatSelectBattleSubview
           state={state}
           selectedTerritoryId={selectedTerritoryId}
           busy={busy}
           canAct={canAct}
           compact={compact}
-          expanded={expanded}
+          collapsed={collapsed}
           onExpandedChange={setExpanded}
           onResolveCombat={onAction}
         />
       )
+      break
     case 'combat-casualties':
-      return (
+      content = (
         <CombatCasualtiesSubview
           state={state}
           busy={busy}
           canAct={canAct}
           compact={compact}
-          expanded={expanded}
+          collapsed={collapsed}
           onExpandedChange={setExpanded}
           onAction={onAction}
         />
       )
+      break
     case 'combat-submerge':
-      return (
+      content = (
         <CombatSubmergeSubview
           state={state}
           busy={busy}
           canAct={canAct}
           compact={compact}
-          expanded={expanded}
+          collapsed={collapsed}
           onExpandedChange={setExpanded}
           onAction={onAction}
         />
       )
+      break
     case null:
-      return null
+      break
   }
+
+  // A subview returns null (no `content`) when there's nothing to show for the acting
+  // seat (e.g. Purchase/Mobilization during an opponent's turn). `canAct` only changes
+  // in lockstep with `subview` — both derive from `state.phase` — so this can't flip
+  // independently of the switch above and doesn't risk remounting an active subview.
+  if (content === null) return null
+
+  return (
+    <div
+      className={collapsed ? 'dock-shell dock-shell-collapsed' : 'dock-shell'}
+      data-dock-subview={subview}
+      role={collapsed ? 'button' : undefined}
+      tabIndex={collapsed ? 0 : undefined}
+      onClick={collapsed ? () => setExpanded(true) : undefined}
+      onKeyDown={
+        collapsed
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                setExpanded(true)
+              }
+            }
+          : undefined
+      }
+    >
+      {content}
+    </div>
+  )
 }

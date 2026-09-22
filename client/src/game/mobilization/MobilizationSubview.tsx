@@ -9,8 +9,8 @@ import {
 } from '../board/catalog'
 import { DockBreakout } from '../ui/DockBreakout'
 import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
-import { DockShell } from '../ui/DockShell'
 import { usePortraitLayout } from '../ui/useMediaQuery'
 import { unitSilhouetteByName } from '../units/silhouettes'
 import {
@@ -50,7 +50,7 @@ export type MobilizationSubviewProps = {
   busy: boolean
   canAct: boolean
   compact: boolean
-  expanded: boolean
+  collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
   onMobilize: (action: MobilizationAction) => void
   onDraftChange?: (action: MobilizationAction | null) => void
@@ -84,7 +84,7 @@ export function MobilizationSubview({
   busy,
   canAct,
   compact,
-  expanded,
+  collapsed,
   onExpandedChange,
   onMobilize,
   onDraftChange,
@@ -305,33 +305,32 @@ export function MobilizationSubview({
     </button>
   )
 
-  const collapsedContent = (
-    <>
-      <DockProgressBar
-        leftLabel={`${placedTotal} / ${pendingTotal} units`}
-        rightLabel={`IC ${structureSelections.length}/${structureSlotCount}`}
-        percent={pendingTotal > 0 ? Math.min(100, (100 * placedTotal) / pendingTotal) : 100}
-      />
-      <div className="mobilization-dock-toolbar">
-        <span className="mobilization-dock-meta grow">Mobilize</span>
-        {confirmButton}
-      </div>
-    </>
-  )
+  if (collapsed) {
+    return (
+      <>
+        <DockProgressBar
+          leftLabel={`${placedTotal} / ${pendingTotal} units`}
+          rightLabel={`IC ${structureSelections.length}/${structureSlotCount}`}
+          percent={pendingTotal > 0 ? Math.min(100, (100 * placedTotal) / pendingTotal) : 100}
+        />
+        <div className="dock-shell-toolbar">
+          <span className="dock-shell-meta grow">Mobilize</span>
+          {confirmButton}
+        </div>
+      </>
+    )
+  }
 
   return (
-    <DockShell
-      className="mobilization-dock"
-      dataAttr="data-mobilization-dock"
-      compact={compact}
-      expanded={expanded}
-      onExpandedChange={onExpandedChange}
-      collapseTitle="Tap to open mobilize panel"
-      collapsedContent={collapsedContent}
-      headerTitle="Mobilize"
-      headerMeta={`${placedTotal}/${pendingTotal}`}
-    >
-      <div className="mobilization-dock-toolbar">
+    <>
+      {compact ? (
+        <DockHeader
+          title="Mobilize"
+          meta={`${placedTotal}/${pendingTotal}`}
+          onDone={() => onExpandedChange(false)}
+        />
+      ) : null}
+      <div className="dock-shell-toolbar">
         <div className="mobilization-dock-budget-wrap grow">
           <DockProgressBar
             leftLabel={`${placedTotal} / ${pendingTotal} units`}
@@ -394,7 +393,7 @@ export function MobilizationSubview({
             })}
           </div>
           {structureSlotCount > 0 && eligibleStructures.length === 0 ? (
-            <p className="mobilization-dock-meta">No eligible territories for new structures.</p>
+            <p className="dock-shell-meta">No eligible territories for new structures.</p>
           ) : null}
         </div>
       ) : (
@@ -479,7 +478,7 @@ export function MobilizationSubview({
               <div className="mobilization-dock-section-label-row">
                 <span className="mobilization-dock-section-label">{deployedLabel}</span>
                 {site ? (
-                  <span className="mobilization-dock-meta">
+                  <span className="dock-shell-meta">
                     {siteUsed}/{site.capacity}
                   </span>
                 ) : null}
@@ -564,7 +563,7 @@ export function MobilizationSubview({
       )}
 
       {confirmButton}
-    </DockShell>
+    </>
   )
 }
 
