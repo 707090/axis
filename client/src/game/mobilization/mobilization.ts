@@ -1,8 +1,8 @@
 import type { GameState, MobilizationSite } from '../api/types'
-import { describeTerritory } from '../board/catalog'
 import { mobilizationSites } from '../engine'
 import type { MobilizationData } from './mobilizationHelpers'
 import {
+  compareMobilizationSites,
   eligibleStructureTerritories,
   pendingPurchaseUnits,
   pendingStructureCount,
@@ -13,11 +13,7 @@ export * from './mobilizationHelpers'
 
 /** Eligible mobilize factories from the shared engine query (same list action validation uses). */
 export function mobilizationTerritories(state: GameState): readonly MobilizationSite[] {
-  return mobilizationSites(state).sort((left, right) =>
-    describeTerritory(left.territory).name.localeCompare(
-      describeTerritory(right.territory).name,
-    ),
-  )
+  return mobilizationSites(state).sort(compareMobilizationSites)
 }
 
 /** Fetches mobilization action data from game state for a mobilization session. */

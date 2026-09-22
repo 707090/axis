@@ -10,6 +10,7 @@ import {
   assignedForUnit,
   buildMobilizationPlacements,
   buildStructurePlacements,
+  compareMobilizationSites,
   destinationsForSite,
   displayedPlacementRows,
   draftStacksAtDest,
@@ -61,6 +62,28 @@ assert(mobilizationIsComplete([], {}), 'empty pending units are complete')
 assert(structurePlacementsComplete([], 0), 'empty pending structures are complete')
 assert(Object.keys(buildMobilizationPlacements([], [], {})).length === 0, 'empty unit placements payload')
 assert(Object.keys(buildStructurePlacements([], [])).length === 0, 'empty structure placements payload')
+
+function site(territory: number, capacity = 1): MobilizationSite {
+  return { territory, capacity, damage: 0, can_mobilize_sea: false }
+}
+
+// Capitals first; then capacity desc; then name. Territory ids are 1942 catalog.
+const easternUs = site(90, 8)
+const japan = site(111, 5)
+const westernUs = site(158, 10)
+const france = site(96, 6)
+const borneo = site(75, 4)
+const caucasus = site(81, 4)
+const sortedSites = [france, caucasus, westernUs, borneo, japan, easternUs].sort(
+  compareMobilizationSites,
+)
+assert(
+  sortedSites.map((s) => s.territory).join(',') === '90,111,158,96,75,81',
+  'sites: capital first, then capacity desc, then name',
+)
+assert(compareMobilizationSites(japan, westernUs) < 0, 'capital before higher-capacity non-capital')
+assert(compareMobilizationSites(westernUs, france) < 0, 'higher capacity before lower')
+assert(compareMobilizationSites(borneo, caucasus) < 0, 'same capacity sorts by name')
 
 const land = territoryId('Land', 1)
 const sea = territoryId('Sea', 0)

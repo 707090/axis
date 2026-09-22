@@ -7,7 +7,13 @@ import type {
   UnitId,
   UnitStack,
 } from '../api/types'
-import { adjacentTerritories, describeTerritory, ruleset, unitHasAbility } from '../board/catalog'
+import {
+  adjacentTerritories,
+  describeTerritory,
+  hasTrait,
+  ruleset,
+  unitHasAbility,
+} from '../board/catalog'
 
 export type MobilizationData = {
   readonly currentPower: PowerId
@@ -22,6 +28,25 @@ export type MobilizationData = {
 export type MobilizeDest = {
   readonly id: TerritoryId
   readonly kind: 'Land' | 'Sea'
+}
+
+/**
+ * Mobilization site list order: capital first, then highest→lowest capacity
+ * (edition production value), then name.
+ */
+export function compareMobilizationSites(
+  left: MobilizationSite,
+  right: MobilizationSite,
+): number {
+  const leftCapital = hasTrait(left.territory, 'Capital') ? 0 : 1
+  const rightCapital = hasTrait(right.territory, 'Capital') ? 0 : 1
+  if (leftCapital !== rightCapital) return leftCapital - rightCapital
+
+  if (left.capacity !== right.capacity) return right.capacity - left.capacity
+
+  return describeTerritory(left.territory).name.localeCompare(
+    describeTerritory(right.territory).name,
+  )
 }
 
 /** Pending purchase unit stacks, sorted for stable UI order. */
