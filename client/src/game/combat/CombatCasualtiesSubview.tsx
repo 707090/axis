@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AttackOrder, GameState, PhaseAction, TerritoryId } from '../api/types'
 import { describeTerritory, powerName, unitName } from '../board/catalog'
-import { legalRetreatDestinations } from '../engine'
+import { casualtySelection, legalRetreatDestinations } from '../engine'
 import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
 import { DockHeader } from '../ui/DockHeader'
@@ -14,7 +14,6 @@ import {
   maxCountsForEligible,
   pressOrder,
   requiredAssignableCasualties,
-  requiredCasualtySelection,
   retreatOrder,
 } from './casualties'
 import './CombatCasualtiesSubview.css'
@@ -47,12 +46,13 @@ export function CombatCasualtiesSubview({
   onAction,
 }: CombatCasualtiesSubviewProps) {
   const isDecision = state.phase === 'CombatAttackerDecision'
-  const selection = requiredCasualtySelection(state)
+  const selection = casualtySelection(state)
+  const required = selection.required ?? null
   const battleTerritoryId = state.active_battle?.territory
 
-  const eligible = selection ? eligibleCasualtyStacks(state) : []
+  const eligible = required ? eligibleCasualtyStacks(selection.eligible) : []
   const eligibleKeys = eligible.map((stack) => stack.key).join('|')
-  const hitTotal = selection?.total ?? 0
+  const hitTotal = required?.total ?? 0
   const assignTotal = requiredAssignableCasualties(hitTotal, eligible)
   const overkill = hitTotal > assignTotal
   const mustTakeAll = overkill && assignTotal > 0
@@ -99,7 +99,7 @@ export function CombatCasualtiesSubview({
   if (!state.active_battle) {
     return null
   }
-  if (!isDecision && !selection) {
+  if (!isDecision && !required) {
     return null
   }
 
@@ -111,7 +111,7 @@ export function CombatCasualtiesSubview({
     (retreatTerritory !== null && retreatDestinations.includes(retreatTerritory))
   const canSubmit = casualtiesReady && orderReady
   const battleTerritory = describeTerritory(state.active_battle.territory).name
-  const sideLabel = selection?.side === 'Attacker' || isDecision ? 'attacker' : 'defender'
+  const sideLabel = required?.side === 'Attacker' || isDecision ? 'attacker' : 'defender'
   const wastedHits = hitTotal - assignTotal
   const title = isDecision ? 'Combat decision' : 'Casualties'
   const phaseLabel = casualtyPhaseLabel(state.phase)

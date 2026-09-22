@@ -2,18 +2,15 @@ import type {
   AbilityState,
   AttackOrder,
   BoardLayer,
-  GameState,
   LayeredUnitStacks,
   PhaseAction,
   PowerId,
-  RequiredCasualtySelection,
   TerritoryId,
   TurnPhase,
   UnitStack,
   UnitStacks,
 } from '../api/types'
 import { unitName } from '../board/catalog'
-import { casualtySelection } from '../engine'
 
 export type EligibleCasualtyStack = {
   key: string
@@ -47,13 +44,6 @@ export function maxCountsForEligible(
   eligible: EligibleCasualtyStack[],
 ): Record<string, number> {
   return Object.fromEntries(eligible.map((stack) => [stack.key, stack.max]))
-}
-
-/** Engine-derived required casualty selection for the current phase. */
-export function requiredCasualtySelection(
-  state: GameState,
-): RequiredCasualtySelection | null {
-  return casualtySelection(state).required ?? null
 }
 
 export function casualtyPhaseLabel(phase: TurnPhase): string {
@@ -142,11 +132,9 @@ export function flattenEligibleStacks(
   })
 }
 
-/** Eligible stacks for the current required casualty selection (hit-slot maxima). */
-export function eligibleCasualtyStacks(state: GameState): EligibleCasualtyStack[] {
-  const selection = casualtySelection(state)
-  if (!selection.required) return []
-  return flattenEligibleStacks(selection.eligible).map((stack) => {
+/** Eligible stacks for a required casualty selection (hit-slot maxima). */
+export function eligibleCasualtyStacks(eligible: LayeredUnitStacks): EligibleCasualtyStack[] {
+  return flattenEligibleStacks(eligible).map((stack) => {
     const perShip = hitSlotsPerShip(stack.abilities)
     return { ...stack, max: stack.shipCount * perShip }
   })
@@ -236,6 +224,8 @@ export function buildCasualtyAction(
   order: AttackOrder = pressOrder(),
 ): PhaseAction | null {
   switch (phase) {
+    case 'CombatBombardCasualties':
+      return { kind: 'SelectBombardCasualties', SelectBombardCasualties: stacks }
     case 'CombatAaaCasualties':
       return { kind: 'SelectAaaCasualties', SelectAaaCasualties: stacks }
     case 'CombatDefenderFirstStrikeCasualties':
