@@ -25,7 +25,7 @@ export type DockProps = {
   mobilizeInstanceKey?: string
   /** Mobilization board highlights / selection (draft overlay uses the draft action). */
   onBoardChromeChange?: (chrome: MobilizationBoardChrome) => void
-  /** Parent-driven territory click, forwarded to the mobilize subview. */
+  /** Parent-driven territory click, forwarded to mobilize / combat-decision subviews. */
   boardClickTerritoryId?: TerritoryId | null
   onBoardClickHandled?: () => void
 }
@@ -122,6 +122,8 @@ export function Dock({
           onExpandedChange={setExpanded}
           onAction={onAction}
           onDraftChange={onCombatDraftChange}
+          boardClickTerritoryId={boardClickTerritoryId}
+          onBoardClickHandled={onBoardClickHandled}
         />
       )
       break

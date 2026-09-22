@@ -9,14 +9,19 @@ import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import { BattleReadoutView } from './BattleReadoutView'
 import {
+  applyDecisionOrderKind,
+  applyDecisionRetreatDest,
+  applyDecisionTerritoryClick,
   buildCasualtyAction,
   buildCasualtyStacks,
   casualtyPhaseLabel,
+  chosenDecisionOrder,
+  decisionOrderReady,
   eligibleCasualtyStacks,
   maxCountsForEligible,
   pressOrder,
   requiredAssignableCasualties,
-  retreatOrder,
+  type DecisionOrderKind,
   type EligibleCasualtyStack,
 } from './casualties'
 import './CombatCasualtiesSubview.css'
@@ -32,9 +37,10 @@ export type CombatCasualtiesSubviewProps = {
   onAction: (action: PhaseAction) => void | Promise<void>
   /** Live casualty / decision draft for WebSocket publish. */
   onDraftChange?: (action: PhaseAction | null) => void
+  /** Parent-driven territory click during the press/retreat decision. */
+  boardClickTerritoryId?: TerritoryId | null
+  onBoardClickHandled?: () => void
 }
-
-type OrderKind = 'Press' | 'Retreat'
 
 function emptyCounts(keys: string[]): Record<string, number> {
   return Object.fromEntries(keys.map((key) => [key, 0]))
@@ -71,6 +77,8 @@ export function CombatCasualtiesSubview({
   onExpandedChange,
   onAction,
   onDraftChange,
+  boardClickTerritoryId,
+  onBoardClickHandled,
 }: CombatCasualtiesSubviewProps) {
   const isDecision = state.phase === 'CombatAttackerDecision'
   const selection = useMemo(() => casualtySelection(state), [state])
@@ -96,7 +104,7 @@ export function CombatCasualtiesSubview({
     return emptyCounts(eligible.map((stack) => stack.key))
   })
   const [focusedId, setFocusedId] = useState<string | null>(null)
-  const [orderKind, setOrderKind] = useState<OrderKind>('Press')
+  const [orderKind, setOrderKind] = useState<DecisionOrderKind>('Press')
   const [retreatTerritory, setRetreatTerritory] = useState<TerritoryId | null>(null)
 
   useEffect(() => {
@@ -117,15 +125,37 @@ export function CombatCasualtiesSubview({
     setRetreatTerritory(null)
   }, [state.phase, battleTerritoryId, retreatDestKey])
 
+  useEffect(() => {
+    if (boardClickTerritoryId === null || boardClickTerritoryId === undefined) return
+    if (!isDecision || !canAct || battleTerritoryId === undefined) {
+      onBoardClickHandled?.()
+      return
+    }
+    const next = applyDecisionTerritoryClick(
+      boardClickTerritoryId,
+      battleTerritoryId,
+      retreatDestinations,
+    )
+    if (next) {
+      setOrderKind(next.orderKind)
+      setRetreatTerritory(next.retreatTerritory)
+    }
+    onBoardClickHandled?.()
+  }, [
+    boardClickTerritoryId,
+    isDecision,
+    canAct,
+    battleTerritoryId,
+    retreatDestinations,
+    onBoardClickHandled,
+  ])
+
   const selectedTotal = Object.values(counts).reduce((sum, count) => sum + count, 0)
   const remaining = assignTotal - selectedTotal
   const wastedHits = hitTotal - assignTotal
 
   const chosenOrder = useMemo((): AttackOrder => {
-    if (orderKind === 'Retreat' && retreatTerritory !== null) {
-      return retreatOrder(retreatTerritory)
-    }
-    return pressOrder()
+    return chosenDecisionOrder(orderKind, retreatTerritory)
   }, [orderKind, retreatTerritory])
 
   const draftAction = useMemo((): PhaseAction | null => {
@@ -158,9 +188,7 @@ export function CombatCasualtiesSubview({
 
   const casualtiesReady = isDecision || selectedTotal === assignTotal
   const orderReady =
-    !isDecision ||
-    orderKind === 'Press' ||
-    (retreatTerritory !== null && retreatDestinations.includes(retreatTerritory))
+    !isDecision || decisionOrderReady(orderKind, retreatTerritory, retreatDestinations)
   const canSubmit = canAct && casualtiesReady && orderReady
   const battleTerritory = describeTerritory(state.active_battle.territory).name
   const sideLabel = required?.side === 'Attacker' || isDecision ? 'attacker' : 'defender'
@@ -168,6 +196,7 @@ export function CombatCasualtiesSubview({
   const phaseLabel = casualtyPhaseLabel(state.phase)
   const chipMode = compact ? 'mobile' : 'desktop'
   const controlsLocked = busy || !canAct || mustTakeAll
+  const decisionLocked = busy || !canAct
 
   const chips = eligible.map((stack) => {
     const qty = counts[stack.key] ?? 0
@@ -210,14 +239,19 @@ export function CombatCasualtiesSubview({
     await onAction(draftAction)
   }
 
-  function onSelectOrder(kind: OrderKind) {
-    if (!canAct || busy) return
-    setOrderKind(kind)
-    if (kind === 'Press') {
-      setRetreatTerritory(null)
-    } else if (retreatDestinations.length === 1) {
-      setRetreatTerritory(retreatDestinations[0] ?? null)
-    }
+  function onSelectOrder(kind: DecisionOrderKind) {
+    if (decisionLocked) return
+    const next = applyDecisionOrderKind(kind, retreatTerritory, retreatDestinations)
+    setOrderKind(next.orderKind)
+    setRetreatTerritory(next.retreatTerritory)
+  }
+
+  function onSelectRetreatDest(territory: TerritoryId) {
+    if (decisionLocked) return
+    const next = applyDecisionRetreatDest(territory, retreatDestinations)
+    if (!next) return
+    setOrderKind(next.orderKind)
+    setRetreatTerritory(next.retreatTerritory)
   }
 
   const progressLeft = `${selectedTotal} / ${assignTotal} hits`
@@ -266,9 +300,69 @@ export function CombatCasualtiesSubview({
       />
     ) : null
 
+  const decisionControls = isDecision ? (
+    <div className="casualty-decision">
+      <p className="casualty-context muted">
+        Press the attack in <strong>{battleTerritory}</strong>, or retreat (board or chips below).
+      </p>
+      <div className="casualty-decision-pills" role="group" aria-label="Attack order">
+        <button
+          type="button"
+          className={
+            orderKind === 'Press' ? 'casualty-decision-pill is-active' : 'casualty-decision-pill'
+          }
+          disabled={decisionLocked}
+          onClick={() => onSelectOrder('Press')}
+        >
+          Press the attack
+        </button>
+        <button
+          type="button"
+          className={
+            orderKind === 'Retreat' ? 'casualty-decision-pill is-active' : 'casualty-decision-pill'
+          }
+          disabled={decisionLocked || retreatDestinations.length === 0}
+          onClick={() => onSelectOrder('Retreat')}
+        >
+          Retreat
+        </button>
+      </div>
+      {retreatDestinations.length === 0 ? (
+        <p className="muted casualty-retreat-hint">
+          No valid retreat destinations (beach-only attackers stay in place).
+        </p>
+      ) : (
+        <div className="casualty-decision-dests" role="group" aria-label="Retreat destinations">
+          {retreatDestinations.map((territory) => {
+            const selected = orderKind === 'Retreat' && territory === retreatTerritory
+            return (
+              <button
+                key={territory}
+                type="button"
+                className={
+                  selected
+                    ? 'casualty-decision-pill is-active'
+                    : 'casualty-decision-pill'
+                }
+                disabled={decisionLocked}
+                onClick={() => onSelectRetreatDest(territory)}
+              >
+                {describeTerritory(territory).name}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  ) : null
+
   if (collapsed) {
     const collapsedSummary = isDecision
-      ? 'Press or retreat'
+      ? orderKind === 'Retreat' && retreatTerritory !== null
+        ? `Retreat → ${describeTerritory(retreatTerritory).name}`
+        : orderKind === 'Retreat'
+          ? 'Retreat (pick dest)'
+          : 'Press or retreat'
       : assignTotal > 0
         ? `${selectedTotal} / ${assignTotal} hits`
         : hitTotal > 0
@@ -297,6 +391,8 @@ export function CombatCasualtiesSubview({
         </div>
       )}
 
+      {decisionControls}
+
       <BattleReadoutView state={state} />
 
       {!canAct ? <p className="muted">It&apos;s not your turn — viewing only.</p> : null}
@@ -323,11 +419,7 @@ export function CombatCasualtiesSubview({
             </>
           ) : null}
         </p>
-      ) : (
-        <p className="casualty-context">
-          Choose whether to press the attack in <strong>{battleTerritory}</strong> or retreat.
-        </p>
-      )}
+      ) : null}
 
       {progressBar}
 
@@ -375,66 +467,6 @@ export function CombatCasualtiesSubview({
             />
           ) : null}
         </>
-      ) : null}
-
-      {isDecision ? (
-        <div className="casualty-order">
-          <p className="casualty-order-label">Attack order</p>
-          <div className="casualty-order-options" role="group" aria-label="Attack order">
-            <button
-              type="button"
-              className={
-                orderKind === 'Press' ? 'casualty-order-button selected' : 'casualty-order-button'
-              }
-              disabled={busy || !canAct}
-              onClick={() => onSelectOrder('Press')}
-            >
-              Press the attack
-            </button>
-            <button
-              type="button"
-              className={
-                orderKind === 'Retreat'
-                  ? 'casualty-order-button selected'
-                  : 'casualty-order-button'
-              }
-              disabled={busy || !canAct || retreatDestinations.length === 0}
-              onClick={() => onSelectOrder('Retreat')}
-            >
-              Retreat
-            </button>
-          </div>
-
-          {orderKind === 'Retreat' ? (
-            retreatDestinations.length === 0 ? (
-              <p className="muted casualty-retreat-hint">
-                No valid retreat destinations (beach-only attackers stay in place).
-              </p>
-            ) : (
-              <ul className="casualty-retreat-list">
-                {retreatDestinations.map((territory) => {
-                  const selected = territory === retreatTerritory
-                  return (
-                    <li key={territory}>
-                      <button
-                        type="button"
-                        className={
-                          selected
-                            ? 'casualty-retreat-button selected'
-                            : 'casualty-retreat-button'
-                        }
-                        disabled={busy || !canAct}
-                        onClick={() => setRetreatTerritory(territory)}
-                      >
-                        {describeTerritory(territory).name}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            )
-          ) : null}
-        </div>
       ) : null}
 
       {confirmButton}

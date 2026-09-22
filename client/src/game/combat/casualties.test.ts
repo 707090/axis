@@ -4,8 +4,13 @@
  */
 import type { LayeredUnitStacks } from '../api/types'
 import {
+  applyDecisionOrderKind,
+  applyDecisionRetreatDest,
+  applyDecisionTerritoryClick,
   buildCasualtyAction,
   buildCasualtyStacks,
+  chosenDecisionOrder,
+  decisionOrderReady,
   eligibleCasualtyCapacity,
   flattenEligibleStacks,
   hitSlotsPerShip,
@@ -118,6 +123,57 @@ const mixed = flattenEligibleStacks({
 assert(
   mixed.map((row) => row.unit).join(',') === '0,3,4,7,6',
   `casualty chips follow purchase order, got ${mixed.map((row) => row.unit).join(',')}`,
+)
+
+const dests = [10, 11, 12] as const
+assert(
+  applyDecisionOrderKind('Press', 10, dests).retreatTerritory === null,
+  'press clears retreat dest',
+)
+assert(
+  applyDecisionOrderKind('Retreat', null, dests).retreatTerritory === null,
+  'retreat with many dests does not auto-pick',
+)
+assert(
+  applyDecisionOrderKind('Retreat', null, [10]).retreatTerritory === 10,
+  'single retreat dest auto-picks',
+)
+assert(
+  applyDecisionOrderKind('Retreat', 11, dests).retreatTerritory === 11,
+  'retreat keeps a still-legal dest',
+)
+assert(
+  applyDecisionOrderKind('Retreat', 99, dests).retreatTerritory === null,
+  'retreat drops an illegal dest',
+)
+
+assert(
+  applyDecisionRetreatDest(11, dests)?.orderKind === 'Retreat' &&
+    applyDecisionRetreatDest(11, dests)?.retreatTerritory === 11,
+  'dest chip arms retreat',
+)
+assert(applyDecisionRetreatDest(99, dests) === null, 'illegal dest chip is ignored')
+
+assert(
+  applyDecisionTerritoryClick(5, 5, dests)?.orderKind === 'Press',
+  'battle hex returns to press',
+)
+assert(
+  applyDecisionTerritoryClick(12, 5, dests)?.retreatTerritory === 12,
+  'board hex arms retreat dest',
+)
+assert(applyDecisionTerritoryClick(99, 5, dests) === null, 'unrelated hex is ignored')
+
+assert(decisionOrderReady('Press', null, dests), 'press is always ready')
+assert(!decisionOrderReady('Retreat', null, dests), 'retreat without dest is not ready')
+assert(decisionOrderReady('Retreat', 10, dests), 'retreat with legal dest is ready')
+assert(!decisionOrderReady('Retreat', 99, dests), 'retreat with illegal dest is not ready')
+
+assert(chosenDecisionOrder('Press', 10).kind === 'Press', 'chosen press ignores leftover dest')
+const chosenRetreat = chosenDecisionOrder('Retreat', 12)
+assert(
+  chosenRetreat.kind === 'Retreat' && chosenRetreat.territory === 12,
+  'chosen retreat carries dest',
 )
 
 console.log('casualties.test.ts: ok')
