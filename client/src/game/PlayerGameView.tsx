@@ -22,7 +22,6 @@ import {
 } from './movement/draftOverlay'
 import { combatMoveTargetIds, useMoveDraft } from './movement/moveQueue'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
-import { BattleViewer } from './combat/BattleViewer'
 import { actingSeatPower } from './auth/seatKeys'
 import './PlayerGameView.css'
 
@@ -326,8 +325,6 @@ export function PlayerGameView({
               onClearDraft={moveDraft.clearDraft}
               onMove={onAction}
             />
-
-            <BattleViewer state={game.state} />
           </>
         ) : null}
 

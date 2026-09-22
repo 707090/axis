@@ -4,6 +4,7 @@ import { describeTerritory, powerName, unitName } from '../board/catalog'
 import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
 import { DockHeader } from '../ui/DockHeader'
+import { BattleReadoutView } from './BattleReadoutView'
 import {
   buildSubmergeAction,
   buildSubmergeStacks,
@@ -100,6 +101,8 @@ export function CombatSubmergeSubview({
           <span className="dock-meta grow">{phaseLabel}</span>
         </div>
       )}
+
+      <BattleReadoutView state={state} />
 
       {!canAct ? (
         <p className="muted">It&apos;s not your turn.</p>

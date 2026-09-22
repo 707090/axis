@@ -5,6 +5,7 @@ import { legalRetreatDestinations } from '../engine'
 import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
 import { DockHeader } from '../ui/DockHeader'
+import { BattleReadoutView } from './BattleReadoutView'
 import {
   buildCasualtyAction,
   buildCasualtyStacks,
@@ -190,6 +191,8 @@ export function CombatCasualtiesSubview({
           <span className="dock-meta grow">{phaseLabel}</span>
         </div>
       )}
+
+      <BattleReadoutView state={state} />
 
       {!canAct ? (
         <p className="muted">It&apos;s not your turn.</p>

@@ -1,0 +1,103 @@
+.combat-dock-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  max-height: 42vh;
+  overflow: auto;
+  margin-bottom: 0.5rem;
+}
+
+.combat-dock-readout-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem 0.85rem;
+  align-items: center;
+}
+
+.combat-dock-readout-heads {
+  margin-bottom: 0.15rem;
+}
+
+.combat-dock-readout-powers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.combat-dock-readout-power {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.combat-dock-readout-swatch {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  border: 1px solid #243447;
+  flex-shrink: 0;
+}
+
+.combat-dock-readout-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.85rem;
+}
+
+.combat-dock-readout-key {
+  flex: 0 0 1.7rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #5a6a7a;
+  font-variant-numeric: tabular-nums;
+}
+
+.combat-dock-readout-units {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28rem 0.35rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.combat-dock-readout-dice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.2rem;
+  margin-left: auto;
+  padding-left: 0.75rem;
+  flex: 0 1 auto;
+}
+
+.combat-dock-readout-chip {
+  cursor: default;
+}
+
+.combat-dock-die {
+  width: 1.35rem;
+  height: 1.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #8a9278;
+  background: #ffffff;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  border-radius: 3px;
+}
+
+.combat-dock-die.is-hit {
+  background: #e4edd4;
+  font-weight: 600;
+  border-color: #6a7a4a;
+}
+
+.combat-dock-die.is-miss {
+  opacity: 0.72;
+}

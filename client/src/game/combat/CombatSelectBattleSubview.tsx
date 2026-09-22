@@ -3,6 +3,7 @@ import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId, Tu
 import { describeTerritory } from '../board/catalog'
 import { pendingBattles, resolvableBattles } from '../engine'
 import { DockHeader } from '../ui/DockHeader'
+import { BattleReadoutView } from './BattleReadoutView'
 import { isCombatFamilyPhase } from './combatHighlights'
 import './CombatSelectBattleSubview.css'
 
@@ -55,8 +56,8 @@ function battleKey(battle: PendingBattle): string {
 
 /**
  * Combat-family dock subview for battle selection: map selection, informational
- * pending chips, and Begin. Other Conduct Combat phases without a dedicated subview
- * (currently just shore bombardment target selection) render only this title bar.
+ * pending chips, and Begin. Shore bombardment (no dedicated subview) renders this
+ * title bar plus the active-battle readout.
  */
 export function CombatSelectBattleSubview({
   state,
@@ -156,11 +157,16 @@ export function CombatSelectBattleSubview({
     </div>
   ) : null
 
-  const collapsedMeta = inSelect
-    ? beginBattle
-      ? describeTerritory(beginBattle.territory).name
-      : `${pending.length} pending`
-    : title
+  const battleTerritory = state.active_battle
+    ? describeTerritory(state.active_battle.territory).name
+    : null
+  const collapsedMeta = battleTerritory
+    ? battleTerritory
+    : inSelect
+      ? beginBattle
+        ? describeTerritory(beginBattle.territory).name
+        : `${pending.length} pending`
+      : title
 
   if (collapsed) {
     return (
@@ -176,7 +182,7 @@ export function CombatSelectBattleSubview({
       {compact ? (
         <DockHeader
           title={title}
-          meta={inSelect ? `${pending.length} pending` : null}
+          meta={inSelect ? `${pending.length} pending` : battleTerritory}
           onDone={() => onExpandedChange(false)}
         />
       ) : (
@@ -184,6 +190,8 @@ export function CombatSelectBattleSubview({
           <strong className="dock-title">{title}</strong>
           {inSelect ? (
             <span className="dock-meta grow">{pending.length} pending</span>
+          ) : battleTerritory ? (
+            <span className="dock-meta grow">{battleTerritory}</span>
           ) : (
             <span className="grow" />
           )}
@@ -191,6 +199,7 @@ export function CombatSelectBattleSubview({
       )}
       {pendingChips}
       {selectHint ? <p className="combat-dock-hint">{selectHint}</p> : null}
+      <BattleReadoutView state={state} />
       {beginButton}
     </>
   )

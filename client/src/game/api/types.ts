@@ -46,6 +46,7 @@ export type {
   TurnPhase,
   Unit,
   UnitAbility,
+  UnitAbilityTag,
   UnitDomain,
   UnitId,
   UnitMove,

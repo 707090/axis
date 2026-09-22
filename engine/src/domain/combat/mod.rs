@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 pub mod combat_error;
+pub mod readout;
 
 use super::catalog::{PowerDef, UnitId};
 use super::stack::{UnitStack, UnitStackSlice, enemy_has_suppressor};
@@ -11,6 +12,7 @@ use crate::random::{CombatRng, roll_hits};
 
 pub use super::stack::{BattleSide, BattleSidePred, with_active_first_strike, with_active_submersible};
 pub use combat_error::CombatError;
+pub use readout::{CombatDiceSlot, CombatRollGroup, CombatRollPreview, CombatRollSegment, combat_roll_preview};
 
 /// Combat resolve priority is variant declaration order (derived [`Ord`]): strategic bombing,
 /// then amphibious, then regular.
@@ -78,22 +80,32 @@ pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState<'
 /// Hits are recorded per AAA firer unit id as defender hits (against the attacker).
 /// AAA casualty phases restrict assignment to air units; do not rely on firer hit_constraint.
 pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], rng: &mut dyn CombatRng, attacker: PowerDef<'a>) -> CombatHits {
-    let attacking_aircraft: u16 = stacks.filter_units(attacker & UnitDomain::Air).count_units();
-    let aaa_stacks: Vec<_> = stacks.filter_units(!attacker.alliance & UnitAbilityTag::AntiAircraft).cloned().collect();
-
     let mut hits = CombatHits::default();
+    for stack in aaa_opening_fire_dice(stacks, attacker) {
+        add_unit_hits(&mut hits, stack.unit.id, roll_hits(rng, 1, 1));
+    }
+    hits
+}
+
+/// One slot per AAA opening-fire die: each gun up to 3 dice, total capped by attacking air.
+pub(crate) fn aaa_opening_fire_dice<'a>(stacks: &'a [UnitStack<'a>], attacker: PowerDef<'a>) -> Vec<&'a UnitStack<'a>> {
+    let attacking_aircraft: u16 = stacks.filter_units(attacker & UnitDomain::Air).count_units();
+    let aaa_stacks: Vec<_> = stacks.filter_units(!attacker.alliance & UnitAbilityTag::AntiAircraft).collect();
+    let mut dice = Vec::new();
     let mut remaining_dice_cap = attacking_aircraft;
     for stack in aaa_stacks {
         for _ in 0..stack.count {
             if remaining_dice_cap == 0 {
-                return hits;
+                return dice;
             }
-            let dice = 3u16.min(remaining_dice_cap);
-            add_unit_hits(&mut hits, stack.unit.id, roll_hits(rng, dice, 1));
-            remaining_dice_cap -= dice;
+            let n = 3u16.min(remaining_dice_cap);
+            for _ in 0..n {
+                dice.push(stack);
+            }
+            remaining_dice_cap -= n;
         }
     }
-    hits
+    dice
 }
 
 /// Shore bombardment opening fire: each eligible ship rolls one die at its own `Bombard.attack`.
@@ -145,7 +157,12 @@ pub fn roll_side<'a>(stacks: &[UnitStack<'a>], rng: &mut dyn CombatRng, attacker
 /// target stack is claimed at most once; later supporters fill remaining unclaimed units.
 /// Target order is also by unit id — not bonus-maximizing. See
 /// `docs/backlog/backend/support-assignment-priority.md` for multi-Support preference.
-fn support_roll_segments<'a>(side_stacks: &[&UnitStack<'a>], all_stacks: &[UnitStack<'a>], attacker: PowerDef<'a>, side: BattleSide) -> Vec<Vec<(u16, u16)>> {
+pub(crate) fn support_roll_segments<'a>(
+    side_stacks: &[&UnitStack<'a>],
+    all_stacks: &[UnitStack<'a>],
+    attacker: PowerDef<'a>,
+    side: BattleSide,
+) -> Vec<Vec<(u16, u16)>> {
     use crate::domain::api::openapi_gen::{UnitAbilityBase, UnitAbilitySupportStat};
     use crate::domain::stack::unit_matches_filter;
 

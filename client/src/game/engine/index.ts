@@ -1,6 +1,7 @@
 /** Thin TS wrapper around axis-engine WASM queries. React should import from here, not `./pkg`. */
 
 import type {
+  BattleSide,
   CasualtySelection,
   GameState,
   LayeredUnitStacks,
@@ -9,10 +10,14 @@ import type {
   PhaseAction,
   PowerId,
   TerritoryId,
+  UnitAbilityTag,
   UnitStack,
 } from '../api/types'
+import type { CombatRollPreview } from './combatRollPreview'
 import rulesetJson from '../../data/aa_1942.json'
 import wasmUrl from './pkg/axis_engine_bg.wasm?url'
+
+export type { CombatDiceSlot, CombatRollGroup, CombatRollPreview, CombatRollSegment } from './combatRollPreview'
 
 export type MovePhase = 'CombatMove' | 'NoncombatMove'
 
@@ -73,6 +78,9 @@ type WasmQueriesCtor = new (rulesetJson: string) => {
   ): string
   carrier_can_accept_cargoes(carrierJson: string, additionsJson: string): boolean
   combat_dice(seedHex: string, count: number): Uint8Array
+  combat_roll_preview(stateJson: string): string
+  ability_is_active(stateJson: string, stackJson: string, abilityJson: string): boolean
+  enemy_has_ability(stateJson: string, holderSideJson: string, abilityJson: string): boolean
 }
 
 type WasmModule = {
@@ -335,4 +343,26 @@ export function carrierCanAcceptCargoes(
  */
 export function combatDice(seedHex: string, count: number): number[] {
   return Array.from(requireQueries().combat_dice(seedHex, count))
+}
+
+/**
+ * Support-expanded combat roll groups, selected bombard firers, and current-batch dice slots.
+ * Requires a prior successful [`ensureEngine`]. Empty when there is no active battle.
+ */
+export function combatRollPreview(state: GameState): CombatRollPreview {
+  return JSON.parse(requireQueries().combat_roll_preview(JSON.stringify(state))) as CombatRollPreview
+}
+
+/** Whether `ability` is present and unsuppressed on `stack` in the active battle. */
+export function abilityIsActive(state: GameState, stack: UnitStack, ability: UnitAbilityTag): boolean {
+  return requireQueries().ability_is_active(JSON.stringify(state), JSON.stringify(stack), JSON.stringify(ability))
+}
+
+/** Whether the enemy of `holderSide` has `ability` among the active battle's stacks. */
+export function enemyHasAbility(state: GameState, holderSide: BattleSide, ability: UnitAbilityTag): boolean {
+  return requireQueries().enemy_has_ability(
+    JSON.stringify(state),
+    JSON.stringify(holderSide),
+    JSON.stringify(ability),
+  )
 }
