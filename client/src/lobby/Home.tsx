@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, createRoom, listMyGames, listRooms, listRulesets } from './api/lobby'
 import type { Player, PlayerGame, Room, RulesetSummary } from './api/types'
-import { denseSeatKeys, navigate, seatUrl } from '../routes'
+import { navigate, seatUrl } from '../routes'
 
 type Props = {
   player: Player
@@ -34,15 +34,11 @@ export function Home({ player, onSignOut }: Props) {
   const [busy, setBusy] = useState(false)
 
   const refresh = useCallback(async () => {
-    const [nextRooms, nextGames, nextRulesets] = await Promise.all([
-      listRooms(player.name),
-      listMyGames(player.name),
-      listRulesets(player.name),
-    ])
+    const [nextRooms, nextGames, nextRulesets] = await Promise.all([listRooms(), listMyGames(), listRulesets()])
     setRooms(nextRooms)
     setGames(nextGames)
     setRulesets(nextRulesets)
-  }, [player.name])
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -73,7 +69,7 @@ export function Home({ player, onSignOut }: Props) {
     setBusy(true)
     setError(null)
     try {
-      const room = await createRoom(player.name, rulesetId)
+      const room = await createRoom(rulesetId)
       navigate(`/rooms/${room.id}`)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : String(err))
@@ -91,7 +87,7 @@ export function Home({ player, onSignOut }: Props) {
           <span className="muted"> · rating {player.rating}</span>
           {' · '}
           <button type="button" className="linkish" onClick={onSignOut}>
-            Change name
+            Sign out
           </button>
         </p>
       </header>
@@ -132,14 +128,14 @@ export function Home({ player, onSignOut }: Props) {
           <h2>Your games</h2>
         </div>
         {games.length === 0 ? (
-          <p className="muted">No started games for this name yet.</p>
+          <p className="muted">No started games for this account yet.</p>
         ) : (
           <ul className="item-list">
             {gamesByTable(games).map((seats) => {
               const gameId = seats[0].game_id
               return (
                 <li key={gameId}>
-                  <a className="linkish" href={seatUrl(gameId, denseSeatKeys(seats))}>
+                  <a className="linkish" href={seatUrl(gameId)}>
                     {seats.map((seat) => seat.power_name).join(', ')} · {seats[0].ruleset_id}
                   </a>
                 </li>

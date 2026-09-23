@@ -1,22 +1,30 @@
 import { client } from './generated/client.gen'
 import {
   claimSeat as claimSeatSdk,
+  createDevSession as createDevSessionSdk,
   createRoom as createRoomSdk,
-  createSession as createSessionSdk,
+  deleteSession as deleteSessionSdk,
+  getDevAuthStatus as getDevAuthStatusSdk,
   getRoom as getRoomSdk,
   getSession as getSessionSdk,
   leaveSeat as leaveSeatSdk,
   listMyGames as listMyGamesSdk,
   listRooms as listRoomsSdk,
   listRulesets as listRulesetsSdk,
+  login as loginSdk,
+  loginOptions as loginOptionsSdk,
+  register as registerSdk,
+  registerOptions as registerOptionsSdk,
   startRoom as startRoomSdk,
 } from './generated/sdk.gen'
 import type { ApiErrorBody, Player, PlayerGame, Room, RulesetSummary } from './types'
+import type { DevAuthStatus, WebAuthnJson } from './generated/types.gen'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 
 client.setConfig({
   baseUrl: API_BASE,
+  credentials: 'include',
 })
 
 export class ApiError extends Error {
@@ -43,93 +51,72 @@ async function unwrap<T>(result: { data?: T; error?: unknown; response: Response
   return result.data as T
 }
 
-function playerHeaders(name: string): { 'X-Player-Name': string } {
-  return { 'X-Player-Name': name }
+export async function registerOptions(name: string): Promise<WebAuthnJson> {
+  return unwrap(await registerOptionsSdk({ body: { name } }))
 }
 
-export async function login(name: string): Promise<Player> {
-  return unwrap(
-    await createSessionSdk({
-      body: { name },
-    }),
-  )
+export async function register(name: string, credential: WebAuthnJson): Promise<Player> {
+  return unwrap(await registerSdk({ body: { name, credential } }))
 }
 
-export async function currentPlayer(name: string): Promise<Player> {
-  return unwrap(
-    await getSessionSdk({
-      headers: playerHeaders(name),
-    }),
-  )
+export async function loginOptions(): Promise<WebAuthnJson> {
+  return unwrap(await loginOptionsSdk())
 }
 
-export async function listRulesets(name: string): Promise<RulesetSummary[]> {
-  return unwrap(
-    await listRulesetsSdk({
-      headers: playerHeaders(name),
-    }),
-  )
+export async function loginWithPasskey(credential: WebAuthnJson): Promise<Player> {
+  return unwrap(await loginSdk({ body: { credential } }))
 }
 
-export async function listRooms(name: string): Promise<Room[]> {
-  return unwrap(
-    await listRoomsSdk({
-      headers: playerHeaders(name),
-    }),
-  )
+export async function currentPlayer(): Promise<Player> {
+  return unwrap(await getSessionSdk())
 }
 
-export async function createRoom(name: string, rulesetId: string): Promise<Room> {
-  return unwrap(
-    await createRoomSdk({
-      headers: playerHeaders(name),
-      body: { settings: { ruleset_id: rulesetId } },
-    }),
-  )
-}
-
-export async function getRoom(name: string, id: string): Promise<Room> {
-  return unwrap(
-    await getRoomSdk({
-      headers: playerHeaders(name),
-      path: { id },
-    }),
-  )
-}
-
-export async function claimSeat(name: string, id: string, powerId: number): Promise<Room> {
-  return unwrap(
-    await claimSeatSdk({
-      headers: playerHeaders(name),
-      path: { id },
-      body: { power_id: powerId },
-    }),
-  )
-}
-
-export async function leaveSeat(name: string, id: string, powerId: number): Promise<void> {
-  const result = await leaveSeatSdk({
-    headers: playerHeaders(name),
-    path: { id, power_id: powerId },
-  })
+export async function logout(): Promise<void> {
+  const result = await deleteSessionSdk()
   if (result.error !== undefined || !result.response.ok) {
     throw new ApiError(result.response.status, errorMessage(result.error, result.response.status))
   }
 }
 
-export async function startRoom(name: string, id: string): Promise<{ game_id: string }> {
-  return unwrap(
-    await startRoomSdk({
-      headers: playerHeaders(name),
-      path: { id },
-    }),
-  )
+export async function getDevAuthStatus(): Promise<DevAuthStatus> {
+  return unwrap(await getDevAuthStatusSdk())
 }
 
-export async function listMyGames(name: string): Promise<PlayerGame[]> {
-  return unwrap(
-    await listMyGamesSdk({
-      headers: playerHeaders(name),
-    }),
-  )
+export async function createDevSession(name: string): Promise<Player> {
+  return unwrap(await createDevSessionSdk({ body: { name } }))
+}
+
+export async function listRulesets(): Promise<RulesetSummary[]> {
+  return unwrap(await listRulesetsSdk())
+}
+
+export async function listRooms(): Promise<Room[]> {
+  return unwrap(await listRoomsSdk())
+}
+
+export async function createRoom(rulesetId: string): Promise<Room> {
+  return unwrap(await createRoomSdk({ body: { settings: { ruleset_id: rulesetId } } }))
+}
+
+export async function getRoom(id: string): Promise<Room> {
+  return unwrap(await getRoomSdk({ path: { id } }))
+}
+
+export async function claimSeat(id: string, powerId: number): Promise<Room> {
+  return unwrap(await claimSeatSdk({ path: { id }, body: { power_id: powerId } }))
+}
+
+export async function leaveSeat(id: string, powerId: number): Promise<void> {
+  const result = await leaveSeatSdk({ path: { id, power_id: powerId } })
+  if (result.error !== undefined || !result.response.ok) {
+    throw new ApiError(result.response.status, errorMessage(result.error, result.response.status))
+  }
+}
+
+export async function startRoom(id: string): Promise<{ game_id: string }> {
+  return unwrap(await startRoomSdk({ path: { id } }))
+}
+
+export async function listMyGames(): Promise<PlayerGame[]> {
+  return unwrap(await listMyGamesSdk())
 }
