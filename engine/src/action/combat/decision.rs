@@ -1,6 +1,6 @@
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{UnitStack, UnitStacks};
 use crate::domain::state::GameState;
@@ -114,21 +114,63 @@ pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: TerritoryDe
     Ok(())
 }
 
-/// Flip land control to the current power; steal capital IPC when applicable.
+/// Take control of land after a successful land conquest / trivial takeover / blitz hop.
+///
+/// Ally originals are liberated back to their owner when that power's capital is free; otherwise
+/// the active power captures for itself. Liberating a capital immediately reverts that power's
+/// other originals held by friendly powers. Enemy capitals transfer unspent IPCs to the conqueror.
 pub fn capture_territory<'a>(state: &mut GameState<'a>, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
     use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait};
 
     if territory.kind != TerritoryKind::Land {
         return Ok(());
     }
-    if territory.has_trait(TerritoryTrait::Capital) {
-        if let Some(capital) = territory.original_owner {
-            let stolen = state.ipc_of(capital);
-            *state.ipc_mut_of(capital) = 0;
-            let wallet = state.ipc_mut_of(state.current_power());
-            *wallet = wallet.saturating_add(stolen);
+
+    let current = state.current_power();
+    let Some(original) = territory.original_owner else {
+        // Neutral original — conquer for the active power (no capital IPC).
+        state.control.insert(territory, current);
+        return Ok(());
+    };
+
+    let same_side = original.alliance == current.alliance;
+    if same_side {
+        // Liberate when taking the capital itself, or when the original controller's capital is free.
+        // Otherwise capture for yourself while their capital remains enemy-held (1942 2e p.19).
+        let liberating = territory.has_trait(TerritoryTrait::Capital) || !state.capital_is_enemy_held(original);
+        if liberating {
+            state.control.insert(territory, original);
+            if territory.has_trait(TerritoryTrait::Capital) {
+                revert_friendly_held_originals(state, original);
+            }
+            return Ok(());
         }
+        state.control.insert(territory, current);
+        return Ok(());
     }
-    state.control.insert(territory, state.current_power());
+
+    // Enemy original (including enemy capital): conquer.
+    if territory.has_trait(TerritoryTrait::Capital) {
+        let stolen = state.ipc_of(original);
+        *state.ipc_mut_of(original) = 0;
+        let wallet = state.ipc_mut_of(current);
+        *wallet = wallet.saturating_add(stolen);
+    }
+    state.control.insert(territory, current);
     Ok(())
+}
+
+/// When a capital is liberated, originals of that power held by friendly powers revert immediately.
+fn revert_friendly_held_originals<'a>(state: &mut GameState<'a>, power: PowerDef<'a>) {
+    let to_revert: Vec<_> = state
+        .control
+        .iter()
+        .filter(|(territory, controller)| {
+            territory.original_owner.is_some_and(|owner| owner.id == power.id) && controller.alliance == power.alliance && controller.id != power.id
+        })
+        .map(|(territory, _)| *territory)
+        .collect();
+    for territory in to_revert {
+        state.control.insert(territory, power);
+    }
 }

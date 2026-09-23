@@ -38,7 +38,9 @@ impl<'a> GameState<'a> {
             });
         }
 
-        let leaving_mobilization = self.phase == TurnPhase::Mobilization;
+        // End-of-turn bookkeeping normally runs after Mobilization. When the capital is enemy-held,
+        // NoncombatMove skips Mobilization and still needs collect/next-power.
+        let ending_turn = self.phase == TurnPhase::Mobilization || (self.phase == TurnPhase::NoncombatMove && self.capital_is_enemy_held(self.current_power));
         let board = &ruleset.board;
 
         self.phase = match action {
@@ -63,7 +65,7 @@ impl<'a> GameState<'a> {
             PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action)?,
         };
 
-        if leaving_mobilization {
+        if ending_turn {
             self.collect_income();
             self.board.merge_up_moved(self.current_power);
             let next = catalogs.next_power_after(self.current_power);
@@ -76,6 +78,11 @@ impl<'a> GameState<'a> {
             self.current_power = next;
             self.board.refresh_air_fuel_for_power(self.current_power);
             self.turn_history = TurnHistory::begin_turn(&self.control, &self.board, self.current_power, catalogs.iter_territories());
+            // 1942 2e p.19: capital held → skip Purchase (and later Mobilization) until liberated.
+            if self.capital_is_enemy_held(self.current_power) {
+                air_carrier::launch_active_power_aircraft_from_carriers(self);
+                self.phase = TurnPhase::CombatMove;
+            }
         }
         Ok(())
     }
@@ -110,7 +117,12 @@ impl<'a> GameState<'a> {
         // Land/sea cannot move again this turn; collapse moved vs unmoved splits now
         // instead of waiting until after mobilization.
         self.board.merge_up_moved(self.current_power);
-        Ok(TurnPhase::Mobilization)
+        // Capital held: skip Mobilization (no purchases were allowed) and end the turn.
+        if self.capital_is_enemy_held(self.current_power) {
+            Ok(TurnPhase::Purchase)
+        } else {
+            Ok(TurnPhase::Mobilization)
+        }
     }
 
     /// Opens the next battle — a fresh caller-issued pick, or `end_battle` auto-chaining into the
