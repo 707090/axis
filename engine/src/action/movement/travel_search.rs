@@ -4,7 +4,7 @@
 //! [`super::path`] so search stays aligned with submit-time validation.
 //! Load/unload and air combat landing across a move batch are out of scope.
 
-use super::path::{check_canal_edge, check_domain_on_territory, check_territory_passable, is_valid_travel_destination, travel_budget};
+use super::path::{check_canal_edge, check_domain_on_territory, check_territory_passable, is_blitzable_territory, is_valid_travel_destination, travel_budget};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
@@ -45,6 +45,34 @@ fn is_valid_strategic_bombing_destination(state: &GameState<'_>, dest: Territory
     has_bombing_target(placement)
 }
 
+/// Whether the path from `origin` to `last_intermediate` (inclusive) includes a blitz hop.
+fn path_via_blitz(
+    state: &GameState<'_>,
+    board: &BoardTopology<'_>,
+    origin: TerritoryId,
+    last_intermediate: TerritoryId,
+    parent: &HashMap<TerritoryId, TerritoryId>,
+    stack: &UnitStack<'_>,
+) -> bool {
+    if last_intermediate == origin {
+        return false;
+    }
+    let mut cursor = last_intermediate;
+    loop {
+        let def = board.territory(cursor);
+        if is_blitzable_territory(state, def, stack.power, stack.unit) {
+            return true;
+        }
+        if cursor == origin {
+            return false;
+        }
+        cursor = match parent.get(&cursor) {
+            Some(&prev) => prev,
+            None => return false,
+        };
+    }
+}
+
 /// BFS over legal Travel edges within the stack's hop budget.
 ///
 /// Returns `(legal_destinations, parent)` where `parent[id]` is the previous
@@ -56,7 +84,7 @@ fn bfs_travel<'a>(
     origin: TerritoryId,
     stack: &UnitStack<'a>,
     phase: TurnPhase,
-    is_destination: impl Fn(TerritoryDef<'_>) -> bool,
+    is_destination: impl Fn(TerritoryDef<'_>, TerritoryId, &HashMap<TerritoryId, TerritoryId>) -> bool,
 ) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
     let mut destinations = Vec::new();
     let mut parent: HashMap<TerritoryId, TerritoryId> = HashMap::new();
@@ -86,6 +114,16 @@ fn bfs_travel<'a>(
         for &next_def in board.neighbors(current) {
             let next = next_def.id;
             if visited.contains(&next) {
+                // Blitz may end back at the origin (rulebook page 24). Require a blitz hop so
+                // combat-escape (hostile origin) does not list origin as a destination.
+                if next == origin
+                    && path_via_blitz(state, board, origin, current, &parent, stack)
+                    && is_destination(next_def, current, &parent)
+                    && !destinations.contains(&origin)
+                {
+                    parent.insert(origin, current);
+                    destinations.push(origin);
+                }
                 continue;
             }
             if check_domain_on_territory(stack.unit, next_def).is_err() {
@@ -98,7 +136,7 @@ fn bfs_travel<'a>(
             visited.insert(next);
             parent.insert(next, current);
 
-            if is_destination(next_def) {
+            if is_destination(next_def, current, &parent) {
                 destinations.push(next);
             }
 
@@ -114,7 +152,19 @@ fn bfs_travel<'a>(
 
 fn reconstruct_path(origin: TerritoryId, destination: TerritoryId, parent: &HashMap<TerritoryId, TerritoryId>) -> Option<Vec<TerritoryId>> {
     if destination == origin {
-        return None;
+        // Blitz return: `parent[origin]` is the last intermediate before hopping home.
+        let mut path = vec![origin];
+        let mut cursor = *parent.get(&origin)?;
+        path.push(cursor);
+        while cursor != origin {
+            cursor = *parent.get(&cursor)?;
+            path.push(cursor);
+            if path.len() > parent.len() + 2 {
+                return None;
+            }
+        }
+        path.reverse();
+        return Some(path);
     }
     let mut path = vec![destination];
     let mut cursor = destination;
@@ -138,8 +188,9 @@ fn bfs_assault_travel<'a>(
     } else {
         return (Vec::new(), HashMap::new());
     };
-    bfs_travel(state, board, origin, stack, phase, |dest| {
-        is_valid_travel_destination(state, origin_def, dest, stack, phase)
+    bfs_travel(state, board, origin, stack, phase, |dest, last_intermediate, parent| {
+        let via_blitz = path_via_blitz(state, board, origin, last_intermediate, parent, stack);
+        is_valid_travel_destination(state, origin_def, dest, stack, phase, via_blitz)
     })
 }
 
@@ -152,14 +203,15 @@ fn bfs_strategic_bombing_travel<'a>(
     if !stack.unit.has_ability(UnitAbilityTag::StrategicBomber) {
         return (Vec::new(), HashMap::new());
     }
-    bfs_travel(state, board, origin, stack, TurnPhase::CombatMove, |dest| {
+    bfs_travel(state, board, origin, stack, TurnPhase::CombatMove, |dest, _, _| {
         is_valid_strategic_bombing_destination(state, dest, stack)
     })
 }
 
 /// Territories reachable by Travel-only paths that are valid destinations for `phase`.
 ///
-/// Does not include `origin`. Order is BFS discovery order (shortest distance first).
+/// Usually excludes `origin`; Combat Move blitz may include `origin` when ending back home.
+/// Order is BFS discovery order (shortest distance first).
 /// Air combat landing feasibility across a full move batch is not checked here.
 pub fn legal_travel_destinations<'a>(
     state: &GameState<'a>,
@@ -173,8 +225,9 @@ pub fn legal_travel_destinations<'a>(
 
 /// Shortest Travel-only path from `origin` to `destination`, including `origin`.
 ///
-/// Returns `None` when unreachable, when `destination == origin`, or when the
-/// destination is not a valid phase destination. Client Travel hops are `path[1..]`.
+/// Returns `None` when unreachable or when the destination is not a valid phase destination.
+/// `destination == origin` is allowed for a Combat Move blitz that returns home.
+/// Client Travel hops are `path[1..]`.
 pub fn shortest_travel_path<'a>(
     state: &GameState<'a>,
     board: &BoardTopology<'_>,
@@ -183,15 +236,13 @@ pub fn shortest_travel_path<'a>(
     stack: &UnitStack<'a>,
     phase: TurnPhase,
 ) -> Option<Vec<TerritoryId>> {
-    if destination == origin || !board.has_territory(destination) {
+    if !board.has_territory(destination) {
         return None;
     }
-    let origin_def = board.territory(origin);
-    let dest_def = board.territory(destination);
-    if !is_valid_travel_destination(state, origin_def, dest_def, stack, phase) {
+    let (destinations, parent) = bfs_assault_travel(state, board, origin, stack, phase);
+    if !destinations.contains(&destination) {
         return None;
     }
-    let (_, parent) = bfs_assault_travel(state, board, origin, stack, phase);
     reconstruct_path(origin, destination, &parent)
 }
 
@@ -385,7 +436,45 @@ mod tests {
         let stack = stack_from_wire(catalogs, RED, TANK, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove);
-        assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(2)]);
+        // Hostile B, hostile C via blitz, and origin return via blitz.
+        assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(0), TerritoryId::new(2)]);
+        assert_eq!(
+            shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(2), &stack, TurnPhase::CombatMove,),
+            Some(vec![TerritoryId::new(0), TerritoryId::new(1), TerritoryId::new(2)])
+        );
+        assert_eq!(
+            shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(0), &stack, TurnPhase::CombatMove,),
+            Some(vec![TerritoryId::new(0), TerritoryId::new(1), TerritoryId::new(0)])
+        );
+    }
+
+    #[test]
+    fn combat_blitz_allows_friendly_end_and_origin_return() {
+        const TANK: u16 = 0;
+        let loaded = LoadedRuleset::from_parts(
+            "blitz-friendly-search",
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_TANK.clone()],
+            vec![
+                Territory::land("Home A", 2, RED),
+                Territory::land("Enemy B", 2, BLUE),
+                Territory::land("Home C", 2, RED),
+            ],
+            vec![],
+            vec![(0u16, 1u16), (1u16, 2u16)],
+            vec![(0u16, wire_stack_new(RED, TANK, 1))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("blitz-friendly-search");
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let board = &ruleset.board;
+        let state = GameState::from_loaded(catalogs, &ruleset);
+        let stack = stack_from_wire(catalogs, RED, TANK, 1);
+
+        let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove);
+        assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(0), TerritoryId::new(2)]);
         assert_eq!(
             shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(2), &stack, TurnPhase::CombatMove,),
             Some(vec![TerritoryId::new(0), TerritoryId::new(1), TerritoryId::new(2)])

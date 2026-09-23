@@ -2,7 +2,9 @@ use super::air_landing::check_air_combat_landing_reachable;
 use super::combat_move::CombatMoveOrders;
 use super::error::MovementError;
 use super::load::validate_unloading_to_hostile_land;
-use super::path::{check_destination_passable, check_path_intermediates_passable, is_valid_travel_destination, plan_unit_move_path};
+use super::path::{
+    check_destination_passable, check_path_intermediates_passable, is_valid_travel_destination, path_has_blitz_intermediate, plan_unit_move_path,
+};
 use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
@@ -73,8 +75,16 @@ fn plan_assault_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement
     for unit_move in &movement.moves {
         plan_combat_move(unit_move, movement, state, board)?;
         let amphibious_assault_from_sea = !unit_move.traveled() && validate_unloading_to_hostile_land(state, unit_move.path()).is_ok();
+        let via_blitz = path_has_blitz_intermediate(state, unit_move);
         if !amphibious_assault_from_sea
-            && !is_valid_travel_destination(state, unit_move.origin, unit_move.destination(), &unit_move.stack, TurnPhase::CombatMove)
+            && !is_valid_travel_destination(
+                state,
+                unit_move.origin,
+                unit_move.destination(),
+                &unit_move.stack,
+                TurnPhase::CombatMove,
+                via_blitz,
+            )
             && !is_uncontested_bombard_travel(state, unit_move)
         {
             return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));

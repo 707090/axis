@@ -1,5 +1,7 @@
 use super::error::MovementError;
 use super::load;
+use super::path::is_blitzable_territory;
+use crate::action::combat::decision::capture_territory;
 use crate::domain::board::BoardTopology;
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
@@ -10,6 +12,7 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, un
         state.turn_history.record_combat_unit_move(unit_move);
     }
     let origin = unit_move.origin;
+    let final_dest = unit_move.destination().id;
     let mut current = origin;
     let mut moving = unit_move.stack.clone();
     state.board.take_stack_for_move(origin.id, &unit_move.stack)?;
@@ -18,6 +21,10 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, un
         match step {
             MoveAction::Travel(dest) => {
                 current = *dest;
+                // Blitz: take control of each empty hostile land hopped through (not the final dest).
+                if phase == TurnPhase::CombatMove && dest.id != final_dest && is_blitzable_territory(state, *dest, moving.power, moving.unit) {
+                    capture_territory(state, *dest).map_err(|_| MovementError::InvalidPath)?;
+                }
             }
             MoveAction::Load { territory, cargo } => {
                 load::validate_load_step(state, board, current, &moving, *territory, cargo, phase)?;
