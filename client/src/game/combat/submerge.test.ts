@@ -83,7 +83,7 @@ assert(emptySubmergeCounts(open)[open[0]!.key] === 0, 'selectable counts start a
 
 const orphanEligible: EligibleCasualtyStack[] = [
   {
-    key: 'default:4:7:none',
+    key: 'default:4:7:none:nofuel:nobomb:nocargo',
     layer: 'default',
     power: 4,
     unit: 7,
