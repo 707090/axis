@@ -225,8 +225,9 @@ mod tests {
     use crate::domain::api::convert::{wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
-    use crate::domain::catalog::{CatalogResolved, PowerDef, TerritoryDef, TerritoryId};
+    use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
+    use crate::domain::stack::UnitStack;
     use crate::domain::state::GameState;
     use crate::random::TestCombatRng;
     use crate::test_support::ids::{BLUE, FIGHTER, INFANTRY, RED};
@@ -736,5 +737,113 @@ mod tests {
             )
             .unwrap_err();
         assert!(matches!(err, NextPhaseError::MovementError(MovementError::CanalClosed { .. })));
+    }
+
+    #[test]
+    fn turkish_straits_block_sea_units_and_allow_air() {
+        const GERMANY: u16 = 1;
+        const FIGHTER: u16 = 4;
+        const DESTROYER: u16 = 8;
+        const BATTLESHIP: u16 = 11;
+        const SEA_ZONE_15: u16 = 14;
+        const SEA_ZONE_16: u16 = 15;
+        const ITALY: u16 = 109;
+        const TURKEY: u16 = 147;
+        const UKRAINE: u16 = 148;
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942_turkish_straits.json");
+        let loaded = LoadedRuleset::from_json_path(&path).expect("load turkish straits");
+        loaded.validate().expect("turkish straits ruleset should validate");
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut rng = TestCombatRng::new();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::NoncombatMove;
+
+        let into_black_sea = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &noncombat_move(vec![wire_move_new([SEA_ZONE_15, SEA_ZONE_16], wire_stack_new(GERMANY, BATTLESHIP, 1))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            into_black_sea,
+            NextPhaseError::MovementError(MovementError::CanalClosed {
+                canal: "Turkish Straits".to_string(),
+                from: TerritoryId::new(SEA_ZONE_15),
+                to: TerritoryId::new(SEA_ZONE_16),
+                blocker: TerritoryId::new(TURKEY),
+            })
+        );
+
+        let germany = PowerDef::expect_from_wire(catalogs, &PowerId::new(GERMANY));
+        let destroyer = UnitDef::expect_from_wire(catalogs, &UnitId::new(DESTROYER));
+        let sea_zone_16 = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(SEA_ZONE_16));
+        state.board.stacks_mut().merge(sea_zone_16, UnitStack::new(germany, destroyer, 1)).unwrap();
+
+        let out_of_black_sea = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &noncombat_move(vec![wire_move_new([SEA_ZONE_16, SEA_ZONE_15], wire_stack_new(GERMANY, DESTROYER, 1))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(
+            out_of_black_sea,
+            NextPhaseError::MovementError(MovementError::CanalClosed {
+                canal: "Turkish Straits".to_string(),
+                from: TerritoryId::new(SEA_ZONE_16),
+                to: TerritoryId::new(SEA_ZONE_15),
+                blocker: TerritoryId::new(TURKEY),
+            })
+        );
+
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &noncombat_move(vec![wire_move_new(
+                    [UKRAINE, SEA_ZONE_16, SEA_ZONE_15, ITALY],
+                    wire_stack_aircraft(GERMANY, FIGHTER, 1, 4),
+                )]),
+                &mut rng,
+            )
+            .unwrap();
+        let landed = state
+            .board
+            .stacks_in(TerritoryId::new(ITALY))
+            .iter()
+            .find(|stack| stack.power.id == PowerId::new(GERMANY) && stack.unit.id == UnitId::new(FIGHTER))
+            .expect("fighter crossed the straits");
+        assert_eq!(landed.count, 1);
+        assert_eq!(landed.abilities.fuel, Some(1));
+
+        let mut return_state = GameState::from_loaded(catalogs, &ruleset);
+        return_state.phase = TurnPhase::NoncombatMove;
+        let italy = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(ITALY));
+        let fighter = UnitDef::expect_from_wire(catalogs, &UnitId::new(FIGHTER));
+        return_state.board.stacks_mut().merge(italy, UnitStack::new(germany, fighter, 1)).unwrap();
+        return_state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &noncombat_move(vec![wire_move_new(
+                    [ITALY, SEA_ZONE_15, SEA_ZONE_16, UKRAINE],
+                    wire_stack_aircraft(GERMANY, FIGHTER, 1, 4),
+                )]),
+                &mut rng,
+            )
+            .unwrap();
+        let returned = return_state
+            .board
+            .stacks_in(TerritoryId::new(UKRAINE))
+            .iter()
+            .filter(|stack| stack.power.id == PowerId::new(GERMANY) && stack.unit.id == UnitId::new(FIGHTER))
+            .map(|stack| stack.count)
+            .sum::<u16>();
+        assert_eq!(returned, 2);
     }
 }
