@@ -1,9 +1,18 @@
 //! Lobby API DTOs matching `openapi/lobby.yaml` / `openapi/schemas/lobby/`.
 
+use std::collections::HashMap;
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+use webauthn_rs::prelude::{Passkey, PublicKeyCredential, RegisterPublicKeyCredential};
 
 pub const DEFAULT_RATING: u16 = 1000;
 pub const PLAYER_NAME_MAX_CHARS: usize = 32;
+pub const SESSION_COOKIE: &str = "axis_session";
+pub const CEREMONY_COOKIE: &str = "axis_webauthn";
+pub const SESSION_TTL_SECS: i64 = 60 * 60 * 24 * 30;
+pub const CEREMONY_TTL_SECS: u64 = 5 * 60;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ErrorBody {
@@ -23,8 +32,24 @@ pub struct Player {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-pub struct CreateSessionRequest {
+pub struct RegisterNameRequest {
     pub name: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DevAuthStatus {
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct RegisterRequest {
+    pub name: String,
+    pub credential: RegisterPublicKeyCredential,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct LoginRequest {
+    pub credential: PublicKeyCredential,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -86,21 +111,27 @@ pub struct PlayerGame {
     pub private_key: String,
 }
 
-/// On-disk player record: public player fields plus seat keys issued at room start.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+/// On-disk player record: public player fields, one passkey, and seat keys issued at room start.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PersistedPlayer {
+    pub id: Uuid,
     pub name: String,
     pub rating: u16,
     #[serde(default)]
     pub games: Vec<PlayerGame>,
+    /// Present after WebAuthn registration. Tests may create players without one.
+    #[serde(default)]
+    pub passkey: Option<Passkey>,
 }
 
 impl PersistedPlayer {
     pub fn new(name: String) -> Self {
         Self {
+            id: Uuid::new_v4(),
             name,
             rating: DEFAULT_RATING,
             games: Vec::new(),
+            passkey: None,
         }
     }
 
@@ -112,8 +143,56 @@ impl PersistedPlayer {
     }
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PersistedSession {
+    pub id: Uuid,
+    pub player_id: Uuid,
+    pub expires_at_unix: i64,
+}
+
+impl PersistedSession {
+    pub fn new(player_id: Uuid) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            player_id,
+            expires_at_unix: unix_now() + SESSION_TTL_SECS,
+        }
+    }
+
+    pub fn expired(&self) -> bool {
+        unix_now() >= self.expires_at_unix
+    }
+}
+
+pub fn unix_now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct LobbyData {
-    pub players: std::collections::HashMap<String, PersistedPlayer>,
-    pub rooms: std::collections::HashMap<uuid::Uuid, Room>,
+    pub players_by_id: HashMap<Uuid, PersistedPlayer>,
+    pub player_ids_by_name: HashMap<String, Uuid>,
+    pub rooms: HashMap<Uuid, Room>,
+    pub sessions: HashMap<Uuid, PersistedSession>,
+}
+
+impl LobbyData {
+    pub fn insert_player(&mut self, player: PersistedPlayer) {
+        self.player_ids_by_name.insert(player.name.clone(), player.id);
+        self.players_by_id.insert(player.id, player);
+    }
+
+    pub fn player_by_name(&self, name: &str) -> Option<&PersistedPlayer> {
+        let id = self.player_ids_by_name.get(name)?;
+        self.players_by_id.get(id)
+    }
+
+    pub fn player_by_name_mut(&mut self, name: &str) -> Option<&mut PersistedPlayer> {
+        let id = *self.player_ids_by_name.get(name)?;
+        self.players_by_id.get_mut(&id)
+    }
+
+    pub fn name_taken(&self, name: &str) -> bool {
+        self.player_ids_by_name.contains_key(name)
+    }
 }

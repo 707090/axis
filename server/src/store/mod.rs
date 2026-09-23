@@ -1,7 +1,7 @@
 //! Durable game persistence backends (Tigris/S3, filesystem, or in-memory).
 //!
-//! Lobby players/rooms are stored beside games as JSON blobs
-//! (`lobby/players/{name}.json`, `lobby/rooms/{uuid}.json`) via [`GameStore::put_bytes`].
+//! Lobby players/rooms/sessions are stored beside games as JSON blobs
+//! (`lobby/players/{uuid}.json`, `lobby/rooms/{uuid}.json`, `lobby/sessions/{uuid}.json`) via [`GameStore::put_bytes`].
 
 mod fs;
 mod memory;

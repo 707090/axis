@@ -1,43 +1,37 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, currentPlayer } from './api/lobby'
+import { ApiError, currentPlayer, logout } from './api/lobby'
 import type { Player } from './api/types'
+import { AuthScreen } from './AuthScreen'
 import { Home } from './Home'
-import { NameScreen } from './NameScreen'
 import { RoomPage } from './RoomPage'
 import { navigate, useRoute } from '../routes'
-import { clearPlayerName, loadPlayerName, storePlayerName } from './session'
 import './lobby.css'
 
 export function LobbyApp() {
   const route = useRoute()
   const [player, setPlayer] = useState<Player | null>(null)
-  const [booting, setBooting] = useState(() => loadPlayerName() !== null)
+  const [booting, setBooting] = useState(true)
 
   const acceptPlayer = useCallback((next: Player) => {
-    storePlayerName(next.name)
     setPlayer(next)
   }, [])
 
   const onSignOut = useCallback(() => {
-    clearPlayerName()
-    setPlayer(null)
-    navigate('/')
+    void logout().finally(() => {
+      setPlayer(null)
+      navigate('/')
+    })
   }, [])
 
   useEffect(() => {
-    const stored = loadPlayerName()
-    if (!stored) {
-      setBooting(false)
-      return
-    }
     void (async () => {
       try {
-        setPlayer(await currentPlayer(stored))
+        setPlayer(await currentPlayer())
       } catch (err) {
-        if (err instanceof ApiError && (err.status === 401 || err.status === 404)) {
-          clearPlayerName()
-          setPlayer(null)
+        if (!(err instanceof ApiError && err.status === 401)) {
+          console.error(err)
         }
+        setPlayer(null)
       } finally {
         setBooting(false)
       }
@@ -53,7 +47,7 @@ export function LobbyApp() {
   }
 
   if (!player) {
-    return <NameScreen onLoggedIn={acceptPlayer} />
+    return <AuthScreen onLoggedIn={acceptPlayer} />
   }
 
   if (route.kind === 'room') {

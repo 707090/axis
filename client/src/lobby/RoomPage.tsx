@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, claimSeat, getRoom, leaveSeat, listMyGames, startRoom } from './api/lobby'
 import type { Player, PlayerGame, Room } from './api/types'
-import { denseSeatKeys, navigate, seatUrl } from '../routes'
+import { navigate, seatUrl } from '../routes'
 
 type Props = {
   player: Player
@@ -15,10 +15,10 @@ export function RoomPage({ player, roomId }: Props) {
   const [myGames, setMyGames] = useState<PlayerGame[]>([])
 
   const refresh = useCallback(async () => {
-    const next = await getRoom(player.name, roomId)
+    const next = await getRoom(roomId)
     setRoom(next)
     if (next.game_id) {
-      const games = await listMyGames(player.name)
+      const games = await listMyGames()
       setMyGames(games.filter((game) => game.game_id === next.game_id))
     }
   }, [player.name, roomId])
@@ -133,7 +133,7 @@ export function RoomPage({ player, roomId }: Props) {
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void withBusy(async () => setRoom(await claimSeat(player.name, room.id, seat.power_id)))}
+                          onClick={() => void withBusy(async () => setRoom(await claimSeat(room.id, seat.power_id)))}
                         >
                           Claim
                         </button>
@@ -143,7 +143,7 @@ export function RoomPage({ player, roomId }: Props) {
                           disabled={busy}
                           onClick={() =>
                             void withBusy(async () => {
-                              await leaveSeat(player.name, room.id, seat.power_id)
+                              await leaveSeat(room.id, seat.power_id)
                               await refresh()
                             })
                           }
@@ -165,7 +165,7 @@ export function RoomPage({ player, roomId }: Props) {
                 disabled={busy || !seatsFilled}
                 onClick={() =>
                   void withBusy(async () => {
-                    await startRoom(player.name, room.id)
+                    await startRoom(room.id)
                     await refresh()
                   })
                 }
@@ -178,7 +178,7 @@ export function RoomPage({ player, roomId }: Props) {
 
           {myGames.length > 0 ? (
             <p>
-              <a className="linkish" href={seatUrl(myGames[0].game_id, denseSeatKeys(myGames, room.seats.length))}>
+              <a className="linkish" href={seatUrl(myGames[0].game_id)}>
                 Open table
               </a>
             </p>

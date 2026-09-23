@@ -31,7 +31,7 @@ cargo test -p axis-server                 # server tests
 
 Integration tests under `engine/tests/` require the `test-support` feature (each is registered in `engine/Cargo.toml` with `required-features = ["test-support"]`); `cargo test -p axis-engine` builds it automatically for the test profile. Shared test helpers live in `engine/src/test_support/` (ruleset builders, wire-format helpers, unit/structure/combat fixtures).
 
-Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_RULESET` (defaults to `engine/config/aa_1942.json`), `AXIS_STATIC_DIR` (SPA at `/`), `AXIS_ENABLE_DEBUG=1` (required for debug-dump endpoints, optional `AXIS_DEBUG_DUMP_DIR`), `AXIS_GAME_STORE_DIR` (filesystem event-log store), or Tigris/S3 (`BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`).
+Env vars for `axis-server`: `PORT`/`AXIS_PORT`, `AXIS_RULESET` (defaults to `engine/config/aa_1942.json`), `AXIS_STATIC_DIR` (SPA at `/`), `AXIS_ENABLE_DEBUG=1` (required for debug-dump endpoints, optional `AXIS_DEBUG_DUMP_DIR`), `AXIS_GAME_STORE_DIR` (filesystem event-log store), or Tigris/S3 (`BUCKET_NAME`/`AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`). Lobby passkeys: `AXIS_WEBAUTHN_RP_ID` and `AXIS_WEBAUTHN_RP_ORIGIN` (defaults `localhost` / `http://localhost:5173`). Dev-only name login: `AXIS_DEV_AUTH=1` enables `POST /lobby/dev/session` (never on Fly).
 
 ### Client (TypeScript/React)
 
@@ -49,7 +49,7 @@ npm run generate:api      # bundles openapi.yaml + lobby.yaml, regenerates src/g
 npm run bake:territory-paths  # unbaked_*.json → public/geometry/*.json (paths + labels; gitignored)
 ```
 
-Dev server (`http://localhost:5173`) proxies `/games`, `/lobby`, and `/debug` to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy. `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. `/` is the lobby; play via `/game` seat links. The board editor is typed-URL-only at `/editor`. Admin (list/delete all games) is typed-URL-only at `/admin`.
+Dev server (`http://localhost:5173`) proxies `/games`, `/lobby`, and `/debug` to `http://127.0.0.1:3000`; set `VITE_API_BASE_URL` to bypass the proxy for the Game API (lobby cookies need same-origin / the Vite proxy). `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. `/` is the lobby (passkey accounts); play via `/game/{id}` table links. The board editor is typed-URL-only at `/editor`. Admin (list/delete all games) is typed-URL-only at `/admin`.
 
 ### Deploy
 

@@ -12,6 +12,8 @@ primary_region = 'iad'
   AXIS_RULESET = '/app/config/aa_1942_larry_harris.json'
   AXIS_STATIC_DIR = '/app/static'
   PORT = '8080'
+  AXIS_WEBAUTHN_RP_ID = 'axis-kf-ptq.fly.dev'
+  AXIS_WEBAUTHN_RP_ORIGIN = 'https://axis-kf-ptq.fly.dev'
 
 [http_service]
   internal_port = 8080
