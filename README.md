@@ -28,7 +28,11 @@ Game persistence (optional):
 
 When `AXIS_STATIC_DIR` points at a built SPA (`client/dist`), the server serves those files as a fallback after `/games`, `/lobby`, and `/debug`. The production image sets this. Debug dumps require `AXIS_ENABLE_DEBUG=1` (optional `AXIS_DEBUG_DUMP_DIR`).
 
-Lobby HTTP (`/lobby/*`) uses typed identity via `X-Player-Name` (except `POST /lobby/session`, which upserts `{ name }`). Host start mints Ed25519 keys, creates a game in-process, and `GET /lobby/me/games` returns that player's private keys. Players and rooms persist beside games (`lobby/players/`, `lobby/rooms/` in the same store). CORS allows Vite on port 5173 and the `X-Player-Name` header.
+Lobby HTTP (`/lobby/*`) uses passkey accounts and an HttpOnly `axis_session` cookie (register/login at `/lobby/register` and `/lobby/login`). Host start mints Ed25519 keys, creates a game in-process, and `GET /lobby/me/games` returns that player's private keys to the logged-in client. Table URLs are `/game/{id}` (keys are not put in the query string). Players, rooms, and sessions persist beside games (`lobby/players/`, `lobby/rooms/`, `lobby/sessions/` in the same store). CORS allows Vite on port 5173 with credentials.
+
+WebAuthn is origin-bound. Defaults (local/dev) are `AXIS_WEBAUTHN_RP_ID=localhost` and `AXIS_WEBAUTHN_RP_ORIGIN=http://localhost:5173`. Use the Vite URL `http://localhost:5173` (not `:3000` or `127.0.0.1`) so the relying party matches. Production sets these in `fly.toml` to `axis-kf-ptq.fly.dev`.
+
+**Dev auth bypass:** set `AXIS_DEV_AUTH=1` to enable name-only login (`POST /lobby/dev/session`). The lobby UI shows “Continue with name (dev)” when `GET /lobby/dev/enabled` reports enabled. This mints a real session cookie (same as passkeys) without WebAuthn — useful when the browser origin cannot satisfy the RP (e.g. cloud port forwards). Never set this on Fly.
 
 OpenAPI Rust models and Axum scaffolding are regenerated automatically during `cargo build -p axis-engine` from `openapi/openapi.yaml` (not committed).
 
@@ -46,11 +50,11 @@ npm run dev
 
 `npm run build:wasm` (also hooked as part of `predev` / `prebuild`) builds `axis-engine` with the `wasm` feature into `client/src/game/engine/pkg/` (gitignored). `npm run generate:api` bundles `../openapi/openapi.yaml` and `../openapi/lobby.yaml` then regenerates `src/game/api/generated/` and `src/lobby/api/generated/` (gitignored). `npm run bake:territory-paths` stitches authored `public/geometry/unbaked_aa_1942.json` into baked playtime geometry at `public/geometry/aa_1942.json` (gitignored; served via ruleset `geometry_url`).
 
-Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games`, `/lobby`, and `/debug` are proxied to `http://127.0.0.1:3000`. `/` is the lobby (name, rooms, seats). Play via `/game` seat links. The board editor is a typed-URL-only route at `/editor`. Admin (list/delete all games) is typed-URL-only at `/admin`.
+Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games`, `/lobby`, and `/debug` are proxied to `http://127.0.0.1:3000`. `/` is the lobby (passkeys, rooms, seats). Play via `/game/{id}` table links after signing in. The board editor is a typed-URL-only route at `/editor`. Admin (list/delete all games) is typed-URL-only at `/admin`.
 
 `POST /games` requires one Ed25519 public key per catalog power; `POST /games/{id}/actions` requires a signed `SignedPhaseAction`. Seat clients subscribe on `GET /games/{id}/ws` to `GameWsMessage` JSON: `Snapshot` (full `GameResponse` on hello and after commits) and `Draft` (ephemeral in-progress `PhaseAction`; clients send drafts inbound, the server stores the latest in memory and fans it out). Drafts are not persisted.
 
-Optional: set `VITE_API_BASE_URL` (e.g. `http://127.0.0.1:3000`) to call the API without the proxy.
+Optional: set `VITE_API_BASE_URL` (e.g. `http://127.0.0.1:3000`) to call the Game API without the proxy. Lobby login cookies are same-origin (Vite proxy or production); do not point the lobby at a different origin.
 
 ## Deploy (Fly.io)
 
@@ -77,5 +81,6 @@ fly deploy
 Notes:
 
 - Games persist as **event-log JSON blobs** in Tigris (or locally via `AXIS_GAME_STORE_DIR`). Without a store configured, restart/redeploy clears in-memory games.
+- **Clean-slate auth cutover:** before promoting a build that changes lobby identity, wipe production store data (games plus `lobby/players/`, `lobby/rooms/`, `lobby/sessions/`). Admin “delete all games” is not enough because lobby player JSON would remain. Locally, delete `AXIS_GAME_STORE_DIR`.
 - `fly.toml` keeps one machine warm (`auto_stop_machines = "off"`) so idle scale-to-zero does not drop live WebSocket sessions.
 - The client “Save debug state” action fails unless the app is run with `AXIS_ENABLE_DEBUG=1` (not set in the production image).
