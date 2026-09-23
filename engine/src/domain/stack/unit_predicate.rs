@@ -418,6 +418,7 @@ impl_unit_pred_bitops!(UnitPredicate);
 impl_unit_pred_bitops!(AllianceId);
 impl_unit_pred_bitops!(PowerId);
 impl_unit_pred_bitops!(UnitDomain);
+impl_unit_pred_bitops!(UnitAbilityTag);
 impl_unit_pred_bitops_lt!(PowerDef);
 impl_unit_pred_bitops_lt!(BattleSidePred);
 impl_unit_pred_bitops_lt!(ActiveAbilityPred);

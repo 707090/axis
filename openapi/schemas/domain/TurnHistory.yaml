@@ -1,6 +1,7 @@
 type: object
 required:
   - control_at_turn_start
+  - sea_friendly_at_turn_start
   - combat_unloads
   - combat_attack_sources
   - fought_amphibious_seas
@@ -13,6 +14,17 @@ properties:
       type: string
       pattern: '^[0-9]+$'
     description: Territory control snapshot at the start of the active power's turn.
+  sea_friendly_at_turn_start:
+    type: array
+    uniqueItems: true
+    items:
+      $ref: './TerritoryId.yaml'
+    description: >
+      Sea zones that were friendly to the active power at the start of this turn
+      (no enemy surface warships — Passive enemy units such as submarines and
+      transports do not make a zone hostile). Used for sea retreat validation:
+      a sea retreat destination must appear here in addition to being an
+      attack source.
   combat_unloads:
     type: array
     items:
@@ -53,5 +65,6 @@ properties:
       transport sinks. Shore bombardment is ineligible from these seas even
       after the zone is cleared.
 description: >
-  Per-turn derived history used by rules that depend on combat-move paths and
-  start-of-turn control (amphibious battles, retreats, mobilization, canals).
+  Per-turn derived history used by rules that depend on combat-move paths,
+  start-of-turn control, and start-of-turn sea friendliness (amphibious
+  battles, retreats, mobilization, canals).

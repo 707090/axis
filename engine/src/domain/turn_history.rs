@@ -1,13 +1,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::catalog::{PowerDef, TerritoryDef, TerritoryId};
+use super::stack::{BoardPlacements, MoveAction, UnitMove};
+use super::territory_status::is_territory_friendly;
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::api::openapi_gen::UnitDomain;
-use crate::domain::stack::{MoveAction, UnitMove};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TurnHistory<'a> {
     control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    /// Sea zones friendly to the active power at turn start (no enemy surface warships).
+    sea_friendly_at_turn_start: BTreeSet<TerritoryId>,
     /// Sea zone → hostile land unload events during combat move, with unit count: amphibious
     /// assault classification (edge presence) and shore-bombardment ship caps (edge count).
     /// Multiple entries for the same (sea, land) pair accumulate rather than merge — sum matching
@@ -21,9 +24,22 @@ pub struct TurnHistory<'a> {
 }
 
 impl<'a> TurnHistory<'a> {
-    pub fn begin_turn(control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>) -> Self {
+    /// Snapshot start-of-turn land control and sea friendliness for `power`, clearing combat logs.
+    pub fn begin_turn(
+        control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+        placements: &BoardPlacements<'a>,
+        power: PowerDef<'a>,
+        territories: impl IntoIterator<Item = TerritoryDef<'a>>,
+    ) -> Self {
+        let sea_friendly_at_turn_start = territories
+            .into_iter()
+            .filter(|territory| territory.kind == TerritoryKind::Sea)
+            .filter(|territory| is_territory_friendly(control, placements, *territory, power))
+            .map(|territory| territory.id)
+            .collect();
         Self {
             control_at_turn_start: control.clone(),
+            sea_friendly_at_turn_start,
             combat_unloads: Vec::new(),
             combat_attack_sources: BTreeMap::new(),
             fought_amphibious_seas: BTreeSet::new(),
@@ -32,12 +48,14 @@ impl<'a> TurnHistory<'a> {
 
     pub fn from_parts(
         control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+        sea_friendly_at_turn_start: BTreeSet<TerritoryId>,
         combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
         combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
         fought_amphibious_seas: BTreeSet<TerritoryId>,
     ) -> Self {
         Self {
             control_at_turn_start,
+            sea_friendly_at_turn_start,
             combat_unloads,
             combat_attack_sources,
             fought_amphibious_seas,
@@ -46,6 +64,15 @@ impl<'a> TurnHistory<'a> {
 
     pub fn control_at_turn_start(&self) -> &BTreeMap<TerritoryDef<'a>, PowerDef<'a>> {
         &self.control_at_turn_start
+    }
+
+    pub fn sea_friendly_at_turn_start(&self) -> &BTreeSet<TerritoryId> {
+        &self.sea_friendly_at_turn_start
+    }
+
+    /// Whether `sea` was friendly to the active power at the start of this turn.
+    pub fn sea_was_friendly_at_turn_start(&self, sea: TerritoryId) -> bool {
+        self.sea_friendly_at_turn_start.contains(&sea)
     }
 
     pub fn combat_unloads(&self) -> &[(TerritoryId, TerritoryId, u16)] {
@@ -161,11 +188,13 @@ mod tests {
         let mut state = GameState::from_loaded(catalogs, &ruleset);
         state.turn_history.record_attack_source(TerritoryId::new(WESTLAND), TerritoryId::new(EASTLAND));
 
-        state.turn_history = TurnHistory::begin_turn(&state.control);
+        state.turn_history = TurnHistory::begin_turn(&state.control, &state.board, state.current_power(), catalogs.iter_territories());
 
         assert!(state.turn_history.controlled_at_turn_start(TerritoryId::new(EASTLAND), PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)))));
         assert!(state.turn_history.combat_unloads.is_empty());
         assert!(state.turn_history.combat_attack_sources.is_empty());
+        // example_tiny's Narrow Sea has only a Blue transport (Passive) → friendly to Red.
+        assert!(state.turn_history.sea_was_friendly_at_turn_start(TerritoryId::new(NARROW_SEA)));
     }
 
     #[test]
@@ -208,7 +237,7 @@ mod tests {
         let stack = state.board.stacks_in(east.id)[0].clone();
         let unit_move = UnitMove::new(east, vec![MoveAction::Travel(west)], stack).expect("move");
 
-        let mut history = TurnHistory::begin_turn(&state.control);
+        let mut history = TurnHistory::begin_turn(&state.control, &state.board, state.current_power(), catalogs.iter_territories());
         history.record_combat_unit_move(&unit_move);
 
         assert!(history.valid_retreat_destination(west.id, east.id));

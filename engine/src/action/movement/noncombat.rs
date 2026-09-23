@@ -12,7 +12,14 @@ pub(super) fn plan_noncombat_moves(state: &GameState<'_>, board: &BoardTopology<
         check_path_intermediates_passable(state, unit_move, false)?;
         check_destination_passable(unit_move)?;
         // TODO: This currently allows noncombat into enemy transport. Is that actually allowed?
-        if !is_valid_travel_destination(state, unit_move.origin, unit_move.destination(), &unit_move.stack, TurnPhase::NoncombatMove) {
+        if !is_valid_travel_destination(
+            state,
+            unit_move.origin,
+            unit_move.destination(),
+            &unit_move.stack,
+            TurnPhase::NoncombatMove,
+            false,
+        ) {
             return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
         }
         if unit_move.stack.spends_fuel() {

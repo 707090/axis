@@ -92,5 +92,9 @@ name = "game_over"
 required-features = ["test-support"]
 
 [[test]]
+name = "liberation"
+required-features = ["test-support"]
+
+[[test]]
 name = "stranded_aircraft_landing"
 required-features = ["test-support"]

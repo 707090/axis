@@ -507,6 +507,40 @@ mod tests {
     }
 
     #[test]
+    fn loads_aa_1942_turkish_straits_config() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942_turkish_straits.json");
+        let json = std::fs::read_to_string(&path).expect("read turkish straits ruleset");
+        let file: crate::domain::api::openapi_gen::RulesetFile = serde_json::from_str(&json).expect("deserialize turkish straits ruleset");
+        assert_eq!(file.ruleset.name, "Axis & Allies 1942 Second Edition (Turkish Straits)");
+        assert_eq!(file.ruleset.geometry_url.as_deref(), Some("/geometry/aa_1942.json"));
+
+        let loaded = LoadedRuleset::from_json(&json).expect("load turkish straits");
+        loaded.validate().expect("turkish straits ruleset should validate");
+        assert_eq!(loaded.name, "Axis & Allies 1942 Second Edition (Turkish Straits)");
+        let ruleset = loaded.ruleset();
+        let canals = ruleset.board.canals();
+        assert_eq!(canals.len(), 3);
+        assert_eq!(canals[0].name, "Panama Canal");
+        assert_eq!(canals[0].endpoints().0.id, TerritoryId::new(17));
+        assert_eq!(canals[0].endpoints().1.id, TerritoryId::new(18));
+        assert_eq!(canals[0].controllers.iter().map(|c| c.id).collect::<Vec<_>>(), vec![TerritoryId::new(82)]);
+        assert_eq!(canals[1].name, "Suez Canal");
+        assert_eq!(canals[1].endpoints().0.id, TerritoryId::new(16));
+        assert_eq!(canals[1].endpoints().1.id, TerritoryId::new(33));
+        assert_eq!(
+            canals[1].controllers.iter().map(|c| c.id).collect::<Vec<_>>(),
+            vec![TerritoryId::new(91), TerritoryId::new(146)]
+        );
+        assert_eq!(canals[2].name, "Turkish Straits");
+        assert_eq!(canals[2].endpoints().0.id, TerritoryId::new(14));
+        assert_eq!(canals[2].endpoints().1.id, TerritoryId::new(15));
+        assert_eq!(canals[2].controllers.iter().map(|c| c.id).collect::<Vec<_>>(), vec![TerritoryId::new(147)]);
+        let turkey = canals[2].controllers[0];
+        assert_eq!(turkey.name, "Turkey");
+        assert!(turkey.original_owner.is_none());
+    }
+
+    #[test]
     fn loads_tiny_config() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/tiny.json");
         let loaded = LoadedRuleset::from_json_path(&path).expect("load tiny");

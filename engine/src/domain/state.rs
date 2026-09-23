@@ -4,10 +4,11 @@ use super::active_battle::ActiveBattle;
 use super::board::BoardTopology;
 use super::catalog::{AllianceId, CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use super::ruleset::Ruleset;
-use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitPred, UnitStack, UnitStackSlice, empty_board_placements};
+use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitStack, UnitStackSlice, empty_board_placements};
 use super::structure::{PlacedStructures, StructurePlacement};
+use super::territory_status;
 use super::turn_history::TurnHistory;
-use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag};
+use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::phase::TurnPhase;
@@ -41,14 +42,15 @@ impl<'a> GameState<'a> {
         board[BoardLayer::Default] = ruleset.unit_setup.clone();
         let structures = ruleset.structure_setup.clone();
 
-        let turn_history = TurnHistory::begin_turn(&control);
+        let current_power = PowerDef::expect_from_wire(&catalogs, &(PowerId::from_index(0)));
+        let turn_history = TurnHistory::begin_turn(&control, &board, current_power, catalogs.iter_territories());
 
         Self {
             control,
             board,
             structures,
             ipc,
-            current_power: PowerDef::expect_from_wire(&catalogs, &(PowerId::from_index(0))),
+            current_power,
             phase: TurnPhase::Purchase,
             pending_purchases: Purchases::new(),
             active_battle: None,
@@ -82,49 +84,59 @@ impl<'a> GameState<'a> {
     }
 
     pub fn owner(&self, territory: TerritoryId) -> Option<PowerDef<'a>> {
-        self.control.get(&territory).copied()
+        territory_status::owner(&self.control, territory)
     }
 
     /// Whether `territory` is currently controlled by `power` (exact power, not merely same alliance).
     pub fn is_territory_owned_by(&self, territory: TerritoryId, power: PowerDef<'a>) -> bool {
-        self.owner(territory).is_some_and(|owner| owner.id == power.id)
+        territory_status::is_territory_owned_by(&self.control, territory, power)
     }
 
     /// Whether `territory` is hostile to `to_power`.
     ///
     /// On land, hostile means controlled by a power outside `to_power`'s alliance.
-    /// On sea, hostile means the zone contains non-[`Passive`](UnitAbilityTag::Passive) enemy units.
+    /// On sea, hostile means the zone contains non-[`Passive`](crate::domain::api::openapi_gen::UnitAbilityTag::Passive) enemy units.
     pub fn is_territory_hostile(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
-        match territory.kind {
-            TerritoryKind::Land => self.owner(territory.id).is_some_and(|owner| owner.alliance != to_power.alliance),
-            TerritoryKind::Sea => self.board.stacks_in(territory.id).filter_units(BattleSide::defending(to_power)).any(|s| !UnitAbilityTag::Passive.matches(s)),
-        }
+        territory_status::is_territory_hostile(&self.control, &self.board, territory, to_power)
     }
 
     /// Whether `territory` is friendly to `to_power`.
     ///
     /// On land, friendly means controlled by a power in `to_power`'s alliance.
     /// On sea, friendly is the complement of [`is_territory_hostile`](Self::is_territory_hostile):
-    /// the zone contains no non-[`Passive`](UnitAbilityTag::Passive) enemy units.
+    /// the zone contains no non-[`Passive`](crate::domain::api::openapi_gen::UnitAbilityTag::Passive) enemy units.
     pub fn is_territory_friendly(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
-        match territory.kind {
-            TerritoryKind::Land => self.owner(territory.id).is_some_and(|owner| owner.alliance == to_power.alliance),
-            TerritoryKind::Sea => !self.is_territory_hostile(territory, to_power),
-        }
+        territory_status::is_territory_friendly(&self.control, &self.board, territory, to_power)
     }
 
     /// Whether `territory` contains enemy units that `to_power` may attack.
     ///
     /// Unlike [`is_territory_hostile`](Self::is_territory_hostile), this only
     /// considers units present in the territory, including
-    /// [`Passive`](UnitAbilityTag::Passive) enemy units.
+    /// [`Passive`](crate::domain::api::openapi_gen::UnitAbilityTag::Passive) enemy units.
     pub fn is_territory_attackable(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
-        self.board.stacks_in(territory.id).filter_units(BattleSide::defending(to_power)).next().is_some()
+        territory_status::is_territory_attackable(&self.board, territory, to_power)
     }
 
     /// Active power for this turn. Always a valid catalog power with an IPC wallet.
     pub fn current_power(&self) -> PowerDef<'a> {
         self.current_power
+    }
+
+    /// Land territory with [`TerritoryTrait::Capital`] whose [`TerritoryDef::original_owner`] is `power`.
+    pub fn capital_of(&self, power: PowerDef<'a>) -> Option<TerritoryDef<'a>> {
+        self.control
+            .keys()
+            .copied()
+            .find(|territory| territory.has_trait(TerritoryTrait::Capital) && territory.original_owner.is_some_and(|owner| owner.id == power.id))
+    }
+
+    /// Whether `power`'s capital is controlled by a power on a different alliance.
+    pub fn capital_is_enemy_held(&self, power: PowerDef<'a>) -> bool {
+        let Some(capital) = self.capital_of(power) else {
+            return false;
+        };
+        self.owner(capital.id).is_some_and(|controller| controller.alliance != power.alliance)
     }
 
     /// Seat entitled to submit the next phase action (for auth / client signing).
@@ -259,6 +271,11 @@ impl<'a> GameState<'a> {
     }
 
     pub(crate) fn collect_income(&mut self) {
+        // 1942 2e p.21: capital-held powers skip this phase entirely via turn routing.
+        debug_assert!(
+            !self.capital_is_enemy_held(self.current_power),
+            "collect_income must not run while the active power's capital is enemy-held"
+        );
         let mut income = 0u16;
         for (territory, owner) in &self.control {
             if owner.id == self.current_power.id {
