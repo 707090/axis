@@ -87,11 +87,16 @@ impl<'a> GameState<'a> {
         self.board.refresh_air_fuel_for_power(self.current_power);
         self.turn_history = TurnHistory::begin_turn(&self.control, &self.board, self.current_power, catalogs.iter_territories());
         if self.capital_is_enemy_held(self.current_power) {
-            air_carrier::launch_active_power_aircraft_from_carriers(self);
-            TurnPhase::CombatMove
+            self.begin_combat_move()
         } else {
             TurnPhase::Purchase
         }
+    }
+
+    /// Launch carrier aircraft and enter Combat Move (after Purchase, or when Purchase is skipped).
+    fn begin_combat_move(&mut self) -> TurnPhase {
+        air_carrier::launch_active_power_aircraft_from_carriers(self);
+        TurnPhase::CombatMove
     }
 
     /// Collect income (when allowed), advance to the next power, then [`begin_turn_state`].
@@ -125,8 +130,7 @@ impl<'a> GameState<'a> {
 
     fn attempt_purchase(&mut self, board: &BoardTopology<'a>, action: PurchaseAction<'a>) -> Result<TurnPhase, NextPhaseError> {
         purchase::apply(self, board, action)?;
-        air_carrier::launch_active_power_aircraft_from_carriers(self);
-        Ok(TurnPhase::CombatMove)
+        Ok(self.begin_combat_move())
     }
 
     fn attempt_combat_move(&mut self, board: &BoardTopology<'a>, orders: CombatMoveOrders<'a>) -> Result<TurnPhase, NextPhaseError> {
