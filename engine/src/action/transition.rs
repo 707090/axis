@@ -94,7 +94,7 @@ impl<'a> GameState<'a> {
     }
 
     /// Collect income (when allowed), advance to the next power, then [`begin_turn_state`].
-    fn end_turn(&mut self, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> Result<TurnPhase, NextPhaseError> {
+    fn end_turn(&mut self, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> TurnPhase {
         // Capital held: no Collect Income phase (1942 2e p.21); turn routing already skipped Purchase.
         if self.capital_controlled_by_original_owner(self.current_power) {
             self.collect_income();
@@ -103,17 +103,17 @@ impl<'a> GameState<'a> {
         let next = catalogs.next_power_after(self.current_power);
         if next.id.as_usize() == 0 {
             if let Some(victor) = self.concluding_victor(ruleset.victory_cities_to_win) {
-                return Ok(TurnPhase::GameOver { victor });
+                return TurnPhase::GameOver { victor };
             }
         }
         self.current_power = next;
-        Ok(self.begin_turn_state(catalogs))
+        self.begin_turn_state(catalogs)
     }
 
     /// After Noncombat Move: Mobilization, or end the turn when Purchase was skipped (capital held).
-    fn after_noncombat(&mut self, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> Result<TurnPhase, NextPhaseError> {
+    fn after_noncombat(&mut self, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> TurnPhase {
         if self.capital_controlled_by_original_owner(self.current_power) {
-            Ok(TurnPhase::Mobilization)
+            TurnPhase::Mobilization
         } else {
             self.end_turn(catalogs, ruleset)
         }
@@ -143,7 +143,7 @@ impl<'a> GameState<'a> {
         // Land/sea cannot move again this turn; collapse moved vs unmoved splits now
         // instead of waiting until after mobilization.
         self.board.merge_up_moved(self.current_power);
-        self.after_noncombat(catalogs, ruleset)
+        Ok(self.after_noncombat(catalogs, ruleset))
     }
 
     fn attempt_mobilization(
@@ -154,7 +154,7 @@ impl<'a> GameState<'a> {
         ruleset: &Ruleset<'a>,
     ) -> Result<TurnPhase, NextPhaseError> {
         mobilization::apply(self, board, action)?;
-        self.end_turn(catalogs, ruleset)
+        Ok(self.end_turn(catalogs, ruleset))
     }
 
     /// Opens the next battle — a fresh caller-issued pick, or `end_battle` auto-chaining into the
