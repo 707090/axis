@@ -1,6 +1,6 @@
 use crate::action::combat::ValidatedCasualties;
 use crate::action::movement::{CombatMoveOrders, air_carrier, air_landing};
-use crate::action::{AttackOrder, NextPhaseError, PhaseAction, PurchaseAction, combat, mobilization, movement, purchase};
+use crate::action::{AttackOrder, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, combat, mobilization, movement, purchase};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen::UnitDomain;
@@ -40,33 +40,27 @@ impl<'a> GameState<'a> {
 
         let board = &ruleset.board;
 
-        match action {
-            PhaseAction::Purchase(action) => self.phase = self.attempt_purchase(board, action)?,
-            PhaseAction::CombatMove(movement) => self.phase = self.attempt_combat_move(board, movement)?,
-            PhaseAction::ResolveCombat { territory, kind } => self.phase = self.attempt_resolve_combat(board, territory, kind, rng)?,
-            PhaseAction::SelectBombardment(commitments) => self.phase = self.attempt_select_bombardment(board, &commitments, rng)?,
-            PhaseAction::SelectBombardCasualties(casualties) => self.phase = self.attempt_bombard_casualties(board, &casualties, rng)?,
-            PhaseAction::SelectAaaCasualties(casualties) => self.phase = self.attempt_aaa_casualties(board, &casualties, rng)?,
-            PhaseAction::SelectAttackerSubmerge(selection) => self.phase = self.attempt_submerge(board, &selection, BattleSide::Attacker, rng)?,
-            PhaseAction::SelectDefenderSubmerge(selection) => self.phase = self.attempt_submerge(board, &selection, BattleSide::Defender, rng)?,
+        self.phase = match action {
+            PhaseAction::Purchase(action) => self.attempt_purchase(board, action)?,
+            PhaseAction::CombatMove(movement) => self.attempt_combat_move(board, movement)?,
+            PhaseAction::ResolveCombat { territory, kind } => self.attempt_resolve_combat(board, territory, kind, rng)?,
+            PhaseAction::SelectBombardment(commitments) => self.attempt_select_bombardment(board, &commitments, rng)?,
+            PhaseAction::SelectBombardCasualties(casualties) => self.attempt_bombard_casualties(board, &casualties, rng)?,
+            PhaseAction::SelectAaaCasualties(casualties) => self.attempt_aaa_casualties(board, &casualties, rng)?,
+            PhaseAction::SelectAttackerSubmerge(selection) => self.attempt_submerge(board, &selection, BattleSide::Attacker, rng)?,
+            PhaseAction::SelectDefenderSubmerge(selection) => self.attempt_submerge(board, &selection, BattleSide::Defender, rng)?,
             PhaseAction::SelectDefenderFirstStrikeCasualties(casualties) => {
-                self.phase = self.attempt_first_strike_casualties(board, &casualties, BattleSide::Defender, rng)?
+                self.attempt_first_strike_casualties(board, &casualties, BattleSide::Defender, rng)?
             }
             PhaseAction::SelectAttackerFirstStrikeCasualties(casualties) => {
-                self.phase = self.attempt_first_strike_casualties(board, &casualties, BattleSide::Attacker, rng)?
+                self.attempt_first_strike_casualties(board, &casualties, BattleSide::Attacker, rng)?
             }
-            PhaseAction::SelectDefenderCasualties(casualties) => self.phase = self.attempt_casualties(board, &casualties, BattleSide::Defender, rng)?,
-            PhaseAction::SelectAttackerCasualties(casualties) => self.phase = self.attempt_casualties(board, &casualties, BattleSide::Attacker, rng)?,
-            PhaseAction::AttackerCombatDecision { order } => self.phase = self.attempt_attacker_combat_decision(board, order, rng)?,
-            PhaseAction::NoncombatMove(movement) => {
-                self.apply_noncombat_move(board, movement)?;
-                self.after_noncombat(catalogs, ruleset)?;
-            }
-            PhaseAction::Mobilization(action) => {
-                mobilization::apply(self, board, action)?;
-                self.end_turn(catalogs, ruleset)?;
-            }
-        }
+            PhaseAction::SelectDefenderCasualties(casualties) => self.attempt_casualties(board, &casualties, BattleSide::Defender, rng)?,
+            PhaseAction::SelectAttackerCasualties(casualties) => self.attempt_casualties(board, &casualties, BattleSide::Attacker, rng)?,
+            PhaseAction::AttackerCombatDecision { order } => self.attempt_attacker_combat_decision(board, order, rng)?,
+            PhaseAction::NoncombatMove(movement) => self.attempt_noncombat_move(board, movement, catalogs, ruleset)?,
+            PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action, catalogs, ruleset)?,
+        };
         Ok(())
     }
 
@@ -100,7 +94,7 @@ impl<'a> GameState<'a> {
     }
 
     /// Collect income (when allowed), advance to the next power, then [`begin_turn_state`].
-    fn end_turn(&mut self, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> Result<(), NextPhaseError> {
+    fn end_turn(&mut self, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> Result<TurnPhase, NextPhaseError> {
         // Capital held: no Collect Income phase (1942 2e p.21); turn routing already skipped Purchase.
         if self.capital_controlled_by_original_owner(self.current_power) {
             self.collect_income();
@@ -109,20 +103,17 @@ impl<'a> GameState<'a> {
         let next = catalogs.next_power_after(self.current_power);
         if next.id.as_usize() == 0 {
             if let Some(victor) = self.concluding_victor(ruleset.victory_cities_to_win) {
-                self.phase = TurnPhase::GameOver { victor };
-                return Ok(());
+                return Ok(TurnPhase::GameOver { victor });
             }
         }
         self.current_power = next;
-        self.phase = self.begin_turn_state(catalogs);
-        Ok(())
+        Ok(self.begin_turn_state(catalogs))
     }
 
     /// After Noncombat Move: Mobilization, or end the turn when Purchase was skipped (capital held).
-    fn after_noncombat(&mut self, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> Result<(), NextPhaseError> {
+    fn after_noncombat(&mut self, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> Result<TurnPhase, NextPhaseError> {
         if self.capital_controlled_by_original_owner(self.current_power) {
-            self.phase = TurnPhase::Mobilization;
-            Ok(())
+            Ok(TurnPhase::Mobilization)
         } else {
             self.end_turn(catalogs, ruleset)
         }
@@ -138,7 +129,13 @@ impl<'a> GameState<'a> {
         self.after_pending_resolved(board)
     }
 
-    fn apply_noncombat_move(&mut self, board: &BoardTopology<'a>, movement: UnitMoves<'a>) -> Result<(), NextPhaseError> {
+    fn attempt_noncombat_move(
+        &mut self,
+        board: &BoardTopology<'a>,
+        movement: UnitMoves<'a>,
+        catalogs: &'a Catalogs,
+        ruleset: &Ruleset<'a>,
+    ) -> Result<TurnPhase, NextPhaseError> {
         self.board.flatten_overlays_to_default()?;
         movement::apply_noncombat_move(self, board, &movement)?;
         air_carrier::stow_aircraft_on_carriers(self);
@@ -146,7 +143,18 @@ impl<'a> GameState<'a> {
         // Land/sea cannot move again this turn; collapse moved vs unmoved splits now
         // instead of waiting until after mobilization.
         self.board.merge_up_moved(self.current_power);
-        Ok(())
+        self.after_noncombat(catalogs, ruleset)
+    }
+
+    fn attempt_mobilization(
+        &mut self,
+        board: &BoardTopology<'a>,
+        action: MobilizationAction<'a>,
+        catalogs: &'a Catalogs,
+        ruleset: &Ruleset<'a>,
+    ) -> Result<TurnPhase, NextPhaseError> {
+        mobilization::apply(self, board, action)?;
+        self.end_turn(catalogs, ruleset)
     }
 
     /// Opens the next battle — a fresh caller-issued pick, or `end_battle` auto-chaining into the
