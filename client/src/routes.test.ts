@@ -31,11 +31,13 @@ const origin = 'http://example.test'
 }
 
 {
+  const r = parseRoute(new URL(`${origin}/game/abc`), '/')
+  assert(r.kind === 'seat' && r.gameId === 'abc', 'dev seat by path')
+}
+
+{
   const r = parseRoute(new URL(`${origin}/game/abc?keys=k0,,k2`), '/')
-  assert(
-    r.kind === 'seat' && r.gameId === 'abc' && r.keys[0] === 'k0' && r.keys[1] === '' && r.keys[2] === 'k2',
-    'dev seat dense keys',
-  )
+  assert(r.kind === 'seat' && r.gameId === 'abc', 'legacy keys query is ignored')
 }
 
 {
@@ -49,22 +51,12 @@ const origin = 'http://example.test'
 }
 
 {
-  const r = parseRoute(new URL(`${origin}/game/abc`), '/')
-  assert(r.kind === 'notFound', 'seat missing keys is notFound')
-}
-
-{
-  const r = parseRoute(new URL(`${origin}/game/abc?keys=`), '/')
-  assert(r.kind === 'notFound', 'seat empty keys is notFound')
-}
-
-{
   const r = parseRoute(new URL(`${origin}/game?id=abc&power=1&key=k`), '/')
   assert(r.kind === 'notFound', 'legacy query seat is notFound')
 }
 
 {
-  const r = parseRoute(new URL(`${origin}/play/game/abc?keys=k`), '/')
+  const r = parseRoute(new URL(`${origin}/play/game/abc`), '/')
   assert(r.kind === 'notFound', '/play is not a prefix')
 }
 
@@ -85,21 +77,13 @@ assert(appPath('/geometry/aa_1942.json', '/') === '/geometry/aa_1942.json', 'geo
   assert(built.length === 4, 'dense length uses powerCount')
   assert(built[0] === 'k0' && built[1] === null && built[2] === 'abc+def/' && built[3] === null, 'dense holes')
 
-  const url = new URL(seatUrl('gid', built, origin, '/'))
+  const url = new URL(seatUrl('gid', origin, '/'))
   assert(url.pathname === '/game/gid', `seat pathname ${url.pathname}`)
+  assert(url.search === '', 'no keys query')
   assert(url.searchParams.get('id') === null, 'no id query')
-  assert(url.searchParams.get('keys') === 'k0,,abc-def_,', 'dense keys are base64url with holes')
 
   const parsed = parseRoute(url, '/')
-  assert(
-    parsed.kind === 'seat' &&
-      parsed.gameId === 'gid' &&
-      parsed.keys[0] === 'k0' &&
-      parsed.keys[1] === '' &&
-      parsed.keys[2] === 'abc-def_' &&
-      parsed.keys[3] === '',
-    'seatUrl round-trips through parseRoute',
-  )
+  assert(parsed.kind === 'seat' && parsed.gameId === 'gid', 'seatUrl round-trips through parseRoute')
 }
 
 {

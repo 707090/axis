@@ -7,7 +7,7 @@ export type Route =
   | { kind: 'room'; id: string }
   | { kind: 'admin' }
   | { kind: 'editor' }
-  | { kind: 'seat'; gameId: string; keys: string[] }
+  | { kind: 'seat'; gameId: string }
   | { kind: 'notFound'; path: string }
 
 export function parseRoute(url: URL, base: string = import.meta.env.BASE_URL ?? '/'): Route {
@@ -25,13 +25,7 @@ export function parseRoute(url: URL, base: string = import.meta.env.BASE_URL ?? 
   const game = /^\/game\/([^/]+)$/.exec(path)
   if (game) {
     const gameId = decodeURIComponent(game[1])
-    const keysParam = url.searchParams.get('keys')
-    if (gameId && keysParam !== null) {
-      const keys = keysParam.split(',')
-      if (keys.some((key) => key.length > 0)) {
-        return { kind: 'seat', gameId, keys }
-      }
-    }
+    if (gameId) return { kind: 'seat', gameId }
   }
   return { kind: 'notFound', path: url.pathname }
 }
@@ -73,18 +67,12 @@ export function denseSeatKeys(
   return keys
 }
 
-/** Absolute `/game/:id` URL; private keys travel as a dense comma-separated `keys` query (base64url). */
+/** Absolute `/game/:id` table URL. Seat keys stay on the session, not in the query string. */
 export function seatUrl(
   gameId: string,
-  seatKeys: readonly (string | null | undefined)[],
   origin: string = typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
   base: string = import.meta.env.BASE_URL ?? '/',
 ): string {
   const root = base.endsWith('/') ? base : `${base}/`
-  const url = new URL(`game/${encodeURIComponent(gameId)}`, `${origin}${root}`)
-  url.searchParams.set(
-    'keys',
-    seatKeys.map((key) => (key ? key.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : '')).join(','),
-  )
-  return url.toString()
+  return new URL(`game/${encodeURIComponent(gameId)}`, `${origin}${root}`).toString()
 }

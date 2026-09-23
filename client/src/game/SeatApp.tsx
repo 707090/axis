@@ -14,6 +14,8 @@ import { isGameOverPhase } from './turnPhase'
 import { FeatureBoot } from '../boot'
 import { PlayerGameView } from './PlayerGameView'
 import { RotateGate } from './RotateGate'
+import { ApiError as LobbyApiError, listMyGames } from '../lobby/api/lobby'
+import { denseSeatKeys, appPath } from '../routes'
 import './SeatApp.css'
 
 const WS_RECONNECT_MIN_MS = 500
@@ -21,20 +23,73 @@ const WS_RECONNECT_MAX_MS = 8000
 
 export type SeatAppProps = {
   gameId: string
-  /** Catalog-indexed private keys from the URL; empty slots are unowned. Never persisted. */
-  seatKeys: string[]
 }
 
 /** Multi-seat view: acts whenever any owned seat is requested to play. */
 export function SeatApp(props: SeatAppProps) {
   return (
     <FeatureBoot>
-      <SeatSession {...props} />
+      <SeatKeyLoader gameId={props.gameId} />
     </FeatureBoot>
   )
 }
 
-function SeatSession({ gameId, seatKeys }: SeatAppProps) {
+function SeatKeyLoader({ gameId }: { gameId: string }) {
+  const [seatKeys, setSeatKeys] = useState<string[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const games = await listMyGames()
+        const mine = games.filter((game) => game.game_id === gameId)
+        const dense = denseSeatKeys(mine)
+        if (!cancelled) {
+          setSeatKeys(dense.map((key) => key ?? ''))
+        }
+      } catch (err) {
+        if (cancelled) return
+        if (err instanceof LobbyApiError && err.status === 401) {
+          setLoadError('sign-in')
+        } else {
+          setLoadError(err instanceof Error ? err.message : String(err))
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [gameId])
+
+  if (loadError === 'sign-in') {
+    return (
+      <p className="error seat-app-status" role="alert">
+        Sign in to open this table. <a href={appPath('/')}>Go to lobby</a>
+      </p>
+    )
+  }
+  if (loadError) {
+    return (
+      <p className="error seat-app-status" role="alert">
+        {loadError}
+      </p>
+    )
+  }
+  if (!seatKeys) {
+    return <p className="muted seat-app-status">Loading seat…</p>
+  }
+  if (!seatKeys.some((key) => key.length > 0)) {
+    return (
+      <p className="error seat-app-status" role="alert">
+        You don't have a seat at this table. <a href={appPath('/')}>Go to lobby</a>
+      </p>
+    )
+  }
+  return <SeatSession gameId={gameId} seatKeys={seatKeys} />
+}
+
+function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) {
   const [game, setGame] = useState<GameResponse | null>(null)
   const [remoteDraft, setRemoteDraft] = useState<PhaseAction | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -203,8 +258,7 @@ function SeatSession({ gameId, seatKeys }: SeatAppProps) {
   if (!keysValid) {
     return (
       <p className="error seat-app-status" role="alert">
-        This seat link is invalid: its <code>keys</code> are not valid seat signing keys. Ask the
-        game host for a fresh link.
+        This seat link is invalid: its signing keys are not valid. Open the table from the lobby.
       </p>
     )
   }
