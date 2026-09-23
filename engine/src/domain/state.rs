@@ -131,12 +131,12 @@ impl<'a> GameState<'a> {
             .find(|territory| territory.has_trait(TerritoryTrait::Capital) && territory.original_owner.is_some_and(|owner| owner.id == power.id))
     }
 
-    /// Whether `power`'s capital is not under enemy alliance control (or no capital exists).
+    /// Whether `power`'s capital is controlled by that power (or no capital exists).
     pub fn capital_controlled_by_original_owner(&self, power: PowerDef<'a>) -> bool {
         let Some(capital) = self.capital_of(power) else {
             return true;
         };
-        self.owner(capital.id).is_none_or(|controller| controller.alliance == power.alliance)
+        self.owner(capital.id) == Some(power)
     }
 
     /// Seat entitled to submit the next phase action (for auth / client signing).
