@@ -131,12 +131,12 @@ impl<'a> GameState<'a> {
             .find(|territory| territory.has_trait(TerritoryTrait::Capital) && territory.original_owner.is_some_and(|owner| owner.id == power.id))
     }
 
-    /// Whether `power`'s capital is controlled by a power on a different alliance.
-    pub fn capital_is_enemy_held(&self, power: PowerDef<'a>) -> bool {
+    /// Whether `power`'s capital is controlled by that power (or no capital exists).
+    pub fn capital_controlled_by_original_owner(&self, power: PowerDef<'a>) -> bool {
         let Some(capital) = self.capital_of(power) else {
-            return false;
+            return true;
         };
-        self.owner(capital.id).is_some_and(|controller| controller.alliance != power.alliance)
+        self.owner(capital.id) == Some(power)
     }
 
     /// Seat entitled to submit the next phase action (for auth / client signing).
@@ -273,7 +273,7 @@ impl<'a> GameState<'a> {
     pub(crate) fn collect_income(&mut self) {
         // 1942 2e p.21: capital-held powers skip this phase entirely via turn routing.
         debug_assert!(
-            !self.capital_is_enemy_held(self.current_power),
+            self.capital_controlled_by_original_owner(self.current_power),
             "collect_income must not run while the active power's capital is enemy-held"
         );
         let mut income = 0u16;
