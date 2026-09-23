@@ -48,6 +48,7 @@ export type SelectedStack = {
 export type MoveDraftAction =
   | Extract<PhaseAction, { kind: 'CombatMove' }>
   | Extract<PhaseAction, { kind: 'NoncombatMove' }>
+  | Extract<PhaseAction, { kind: 'StrandedAircraftLanding' }>
 
 export type CargoPickState = {
   landId: TerritoryId
@@ -55,7 +56,7 @@ export type CargoPickState = {
 }
 
 export function isMovePhase(phase: GameState['phase']): phase is MovePhase {
-  return phase === 'CombatMove' || phase === 'NoncombatMove'
+  return phase === 'CombatMove' || phase === 'NoncombatMove' || phase === 'StrandedAircraftLanding'
 }
 
 export function stackDraftKey(origin: TerritoryId, stackIndex: number): StackDraftKey {
@@ -88,7 +89,7 @@ export function parseDraftSlotKey(key: DraftSlotKey): {
 }
 
 function channelMoves(action: MoveDraftAction, channel: CombatOrderKind): UnitMove[] {
-  if (action.kind === 'NoncombatMove' || channel === 'assault') return action.moves
+  if (action.kind !== 'CombatMove' || channel === 'assault') return action.moves
   return action.strategic_bombing_moves
 }
 
@@ -97,7 +98,7 @@ function withChannelMoves(
   channel: CombatOrderKind,
   moves: UnitMove[],
 ): MoveDraftAction {
-  if (action.kind === 'NoncombatMove' || channel === 'assault') {
+  if (action.kind !== 'CombatMove' || channel === 'assault') {
     return { ...action, moves }
   }
   return { ...action, strategic_bombing_moves: moves }
@@ -106,6 +107,9 @@ function withChannelMoves(
 export function emptyMoveDraft(phase: MovePhase): MoveDraftAction {
   if (phase === 'CombatMove') {
     return { kind: 'CombatMove', moves: [], strategic_bombing_moves: [] }
+  }
+  if (phase === 'StrandedAircraftLanding') {
+    return { kind: 'StrandedAircraftLanding', moves: [] }
   }
   return { kind: 'NoncombatMove', moves: [] }
 }

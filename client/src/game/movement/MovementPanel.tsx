@@ -221,15 +221,13 @@ export function MovementPanel({
           ) : null}
         </>
       ) : !inMovePhase ? (
-        <p className="muted">Available during Combat Move and Noncombat Move.</p>
+        <p className="muted">Available during Combat Move, Stranded Aircraft Landing, and Noncombat Move.</p>
       ) : (
         <>
           <p className="muted movement-hint">
-            Click a unit on the map, scroll the wheel over it to peel count, then
-            right-click a destination within movement range to queue. Remaining
-            units stay selectable for another destination. For transports,
-            right-click adjacent land to load or unload. The transport stays
-            selected so you can load more, move, and unload in any order.
+            {phase === 'StrandedAircraftLanding'
+              ? 'Land stranded defending fighters up to one space onto friendly land or a friendly carrier, then end the phase. Fighters left at sea are destroyed.'
+              : 'Click a unit on the map, scroll the wheel over it to peel count, then right-click a destination within movement range to queue. Remaining units stay selectable for another destination. For transports, right-click adjacent land to load or unload. The transport stays selected so you can load more, move, and unload in any order.'}
             {phase === 'CombatMove'
               ? ' Bombers can assault enemy units or strategically bomb a hostile factory — switch order type below, peel count, and queue each channel separately.'
               : ''}

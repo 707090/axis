@@ -35,6 +35,7 @@ export function subviewForPhase(phase: TurnPhase): DockSubviewId | null {
     case 'CombatDefenderSubmerge':
       return 'combat-submerge'
     case 'CombatMove':
+    case 'StrandedAircraftLanding':
     case 'NoncombatMove':
       return null
   }
