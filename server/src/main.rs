@@ -34,7 +34,7 @@ use axis_engine::random::RollSeed;
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Request, State};
-use axum::http::header::{CONTENT_ENCODING, CONTENT_TYPE, HeaderName};
+use axum::http::header::{CONTENT_ENCODING, CONTENT_TYPE};
 use axum::http::{HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -50,11 +50,10 @@ use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
+use webauthn_rs::prelude::Webauthn;
 
-use lobby::LobbyData;
+use lobby::{Ceremony, LobbyData, webauthn_from_env};
 use store::{GameStore, PersistedGame};
-
-const X_PLAYER_NAME: HeaderName = HeaderName::from_static("x-player-name");
 
 /// How many recent WS frames to retain for late subscribers / slow clients.
 const GAME_BROADCAST_CAPACITY: usize = 128;
@@ -80,6 +79,11 @@ pub(crate) struct AppState {
     games: RwLock<HashMap<Uuid, GameEntry<'static>>>,
     store: Arc<dyn GameStore>,
     lobby: RwLock<LobbyData>,
+    webauthn: Webauthn,
+    ceremonies: RwLock<HashMap<Uuid, Ceremony>>,
+    cookie_secure: bool,
+    /// When true, `POST /lobby/dev/session` may mint sessions by display name (no passkey).
+    dev_auth: bool,
 }
 
 #[derive(Clone)]
@@ -87,17 +91,41 @@ pub(crate) struct ApiState {
     inner: Arc<AppState>,
 }
 
+fn env_flag_enabled(name: &str) -> bool {
+    match env::var(name) {
+        Ok(value) => {
+            let value = value.trim();
+            value == "1" || value.eq_ignore_ascii_case("true") || value.eq_ignore_ascii_case("yes")
+        }
+        Err(_) => false,
+    }
+}
+
 impl ApiState {
-    #[cfg(test)]
-    pub(crate) fn new_for_tests(loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>) -> Self {
+    fn from_parts(loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>, dev_auth: bool) -> Self {
+        let (webauthn, cookie_secure) = webauthn_from_env();
         Self {
             inner: Arc::new(AppState {
                 loaded,
                 games: RwLock::new(HashMap::new()),
                 store,
                 lobby: RwLock::new(LobbyData::default()),
+                webauthn,
+                ceremonies: RwLock::new(HashMap::new()),
+                cookie_secure,
+                dev_auth,
             }),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_for_tests(loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>) -> Self {
+        Self::from_parts(loaded, store, true)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_for_tests_without_dev_auth(loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>) -> Self {
+        Self::from_parts(loaded, store, false)
     }
 }
 
@@ -669,7 +697,8 @@ fn cors_layer() -> CorsLayer {
             HeaderValue::from_static("http://127.0.0.1:5173"),
         ])
         .allow_methods([Method::GET, Method::POST, Method::DELETE])
-        .allow_headers([CONTENT_TYPE, X_PLAYER_NAME])
+        .allow_headers([CONTENT_TYPE])
+        .allow_credentials(true)
 }
 
 fn spa_dir_service(dir: &FsPath) -> ServeDir<ServeFile> {
@@ -702,14 +731,11 @@ async fn main() {
 
     let store = store::open_from_env().await.unwrap_or_else(|err| panic!("failed to open game store: {err}"));
 
-    let app_state = ApiState {
-        inner: Arc::new(AppState {
-            loaded,
-            games: RwLock::new(HashMap::new()),
-            store,
-            lobby: RwLock::new(LobbyData::default()),
-        }),
-    };
+    let dev_auth = env_flag_enabled("AXIS_DEV_AUTH");
+    if dev_auth {
+        tracing::warn!("AXIS_DEV_AUTH enabled: POST /lobby/dev/session accepts name-only login (do not use in production)");
+    }
+    let app_state = ApiState::from_parts(loaded, store, dev_auth);
     lobby::hydrate(&app_state).await;
 
     let api = api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors_layer());
@@ -1060,7 +1086,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cors_allows_vite_origin_and_player_name_header() {
+    async fn cors_allows_vite_origin_and_credentials() {
         use axum::body::Body;
         use axum::http::Request;
         use tower::ServiceExt;
@@ -1074,7 +1100,7 @@ mod tests {
                     .uri("/lobby/rooms")
                     .header("Origin", "http://localhost:5173")
                     .header("Access-Control-Request-Method", "GET")
-                    .header("Access-Control-Request-Headers", "x-player-name")
+                    .header("Access-Control-Request-Headers", "content-type")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -1082,8 +1108,9 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers().get("access-control-allow-origin").unwrap(), "http://localhost:5173");
+        assert_eq!(response.headers().get("access-control-allow-credentials").unwrap(), "true");
         let allowed = response.headers().get("access-control-allow-headers").unwrap().to_str().unwrap().to_ascii_lowercase();
-        assert!(allowed.contains("x-player-name"), "{allowed}");
+        assert!(allowed.contains("content-type"), "{allowed}");
     }
 
     #[tokio::test]

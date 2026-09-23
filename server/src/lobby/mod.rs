@@ -1,5 +1,6 @@
-//! Lobby HTTP API: typed-name players, rooms, seat claims, and host start.
+//! Lobby HTTP API: passkey players, rooms, seat claims, and host start.
 
+mod auth;
 mod persist;
 mod types;
 
@@ -8,9 +9,8 @@ use axis_engine::domain::api::openapi_gen::server::{CreateGameResponse, GamesApi
 use axum::Json;
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{FromRequest, FromRequestParts, Path, Request, State};
+use axum::extract::{FromRequest, Path, Request, State};
 use axum::http::StatusCode;
-use axum::http::request::Parts;
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, post};
 use base64::Engine as _;
@@ -20,11 +20,9 @@ use rand::rngs::OsRng;
 use uuid::Uuid;
 
 use persist::{delete_room, load_lobby, persist_player, persist_room};
-use types::{
-    ClaimSeatRequest, CreateRoomRequest, CreateSessionRequest, ErrorBody, PLAYER_NAME_MAX_CHARS, PersistedPlayer, Player, PlayerGame, Room, RoomSeat,
-    RoomStatus, RulesetSummary, StartRoomResponse,
-};
+use types::{ClaimSeatRequest, CreateRoomRequest, ErrorBody, PLAYER_NAME_MAX_CHARS, PlayerGame, Room, RoomSeat, RoomStatus, RulesetSummary, StartRoomResponse};
 
+pub(crate) use auth::{Ceremony, webauthn_from_env};
 pub use types::LobbyData;
 
 use crate::ApiState;
@@ -86,45 +84,15 @@ where
     }
 }
 
-struct PlayerName(String);
-
-impl<S> FromRequestParts<S> for PlayerName
-where
-    S: Send + Sync,
-{
-    type Rejection = LobbyError;
-
-    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
-        let Some(value) = parts.headers.get("x-player-name") else {
-            return Err(unauthorized("missing X-Player-Name"));
-        };
-        let raw = value.to_str().map_err(|_| unauthorized("invalid X-Player-Name"))?;
-        match normalize_player_name(raw) {
-            Ok(name) => Ok(PlayerName(name)),
-            Err(_) => Err(unauthorized("invalid X-Player-Name")),
-        }
-    }
-}
-
-struct KnownPlayer(String);
-
-impl FromRequestParts<ApiState> for KnownPlayer {
-    type Rejection = LobbyError;
-
-    async fn from_request_parts(parts: &mut Parts, state: &ApiState) -> Result<Self, Self::Rejection> {
-        let PlayerName(name) = PlayerName::from_request_parts(parts, state).await?;
-        let lobby = state.inner.lobby.read().await;
-        if lobby.players.contains_key(&name) {
-            Ok(KnownPlayer(name))
-        } else {
-            Err(unauthorized("unknown X-Player-Name"))
-        }
-    }
-}
-
 pub fn router(state: ApiState) -> Router {
     Router::new()
-        .route("/lobby/session", post(create_session).get(get_session))
+        .route("/lobby/register/options", post(auth::register_options))
+        .route("/lobby/register", post(auth::register))
+        .route("/lobby/login/options", post(auth::login_options))
+        .route("/lobby/login", post(auth::login))
+        .route("/lobby/session", get(auth::get_session).delete(auth::delete_session))
+        .route("/lobby/dev/enabled", get(auth::get_dev_auth_status))
+        .route("/lobby/dev/session", post(auth::create_dev_session))
         .route("/lobby/rulesets", get(list_rulesets))
         .route("/lobby/rooms", get(list_rooms).post(create_room))
         .route("/lobby/rooms/{id}", get(get_room))
@@ -138,7 +106,7 @@ pub fn router(state: ApiState) -> Router {
 pub async fn hydrate(state: &ApiState) {
     match load_lobby(&*state.inner.store).await {
         Ok(data) => {
-            let players = data.players.len();
+            let players = data.players_by_id.len();
             let rooms = data.rooms.len();
             *state.inner.lobby.write().await = data;
             tracing::info!(players, rooms, "hydrated lobby from store");
@@ -147,39 +115,20 @@ pub async fn hydrate(state: &ApiState) {
     }
 }
 
-async fn create_session(State(state): State<ApiState>, Json400(body): Json400<CreateSessionRequest>) -> Result<Json<Player>, LobbyError> {
-    let name = normalize_player_name(&body.name).map_err(bad_request)?;
-    let player = {
-        let mut lobby = state.inner.lobby.write().await;
-        lobby.players.entry(name.clone()).or_insert_with(|| PersistedPlayer::new(name)).clone()
-    };
-    persist_player(&*state.inner.store, &player).await.map_err(|err| persist_failed("player", err))?;
-    Ok(Json(player.public()))
-}
-
-async fn get_session(State(state): State<ApiState>, PlayerName(name): PlayerName) -> Result<Json<Player>, LobbyError> {
-    let lobby = state.inner.lobby.read().await;
-    lobby.players.get(&name).map(|player| Json(player.public())).ok_or_else(|| not_found("player not found"))
-}
-
-async fn list_rulesets(State(state): State<ApiState>, _player: KnownPlayer) -> Json<Vec<RulesetSummary>> {
+async fn list_rulesets(State(state): State<ApiState>, _player: auth::KnownPlayer) -> Json<Vec<RulesetSummary>> {
     Json(vec![RulesetSummary {
         id: state.inner.loaded.name.clone(),
     }])
 }
 
-async fn list_rooms(State(state): State<ApiState>, _player: KnownPlayer) -> Json<Vec<Room>> {
+async fn list_rooms(State(state): State<ApiState>, _player: auth::KnownPlayer) -> Json<Vec<Room>> {
     let lobby = state.inner.lobby.read().await;
     let mut rooms: Vec<Room> = lobby.rooms.values().filter(|room| room.status == RoomStatus::Open).cloned().collect();
     rooms.sort_by(|a, b| a.id.cmp(&b.id));
     Json(rooms)
 }
 
-async fn create_room(
-    State(state): State<ApiState>,
-    KnownPlayer(host): KnownPlayer,
-    Json400(body): Json400<CreateRoomRequest>,
-) -> Result<Json<Room>, LobbyError> {
+async fn create_room(State(state): State<ApiState>, player: auth::KnownPlayer, Json400(body): Json400<CreateRoomRequest>) -> Result<Json<Room>, LobbyError> {
     if body.settings.ruleset_id != state.inner.loaded.name {
         return Err(bad_request(format!("unknown ruleset_id {:?}", body.settings.ruleset_id)));
     }
@@ -199,7 +148,7 @@ async fn create_room(
         .collect();
     let room = Room {
         id: id.to_string(),
-        host_name: host,
+        host_name: player.name,
         status: RoomStatus::Open,
         game_id: None,
         settings: body.settings,
@@ -210,7 +159,7 @@ async fn create_room(
     Ok(Json(room))
 }
 
-async fn get_room(State(state): State<ApiState>, Path(id): Path<String>, _player: KnownPlayer) -> Result<Json<Room>, LobbyError> {
+async fn get_room(State(state): State<ApiState>, Path(id): Path<String>, _player: auth::KnownPlayer) -> Result<Json<Room>, LobbyError> {
     let id = parse_room_id(&id)?;
     let lobby = state.inner.lobby.read().await;
     lobby.rooms.get(&id).cloned().map(Json).ok_or_else(|| not_found("room not found"))
@@ -219,7 +168,7 @@ async fn get_room(State(state): State<ApiState>, Path(id): Path<String>, _player
 async fn claim_seat(
     State(state): State<ApiState>,
     Path(id): Path<String>,
-    KnownPlayer(name): KnownPlayer,
+    player: auth::KnownPlayer,
     Json400(body): Json400<ClaimSeatRequest>,
 ) -> Result<Json<Room>, LobbyError> {
     let id = parse_room_id(&id)?;
@@ -233,7 +182,7 @@ async fn claim_seat(
         if seat.player_name.is_some() {
             return Err(bad_request("seat already claimed"));
         }
-        seat.player_name = Some(name);
+        seat.player_name = Some(player.name);
         room.clone()
     };
     persist_room(&*state.inner.store, &room).await.map_err(|err| persist_failed("room", err))?;
@@ -243,7 +192,7 @@ async fn claim_seat(
 async fn leave_seat(
     State(state): State<ApiState>,
     Path((id, power_id)): Path<(String, u16)>,
-    KnownPlayer(name): KnownPlayer,
+    player: auth::KnownPlayer,
 ) -> Result<impl IntoResponse, LobbyError> {
     let id = parse_room_id(&id)?;
     let room = {
@@ -254,7 +203,7 @@ async fn leave_seat(
         }
         let seat = room.seats.iter_mut().find(|seat| seat.power_id == power_id).ok_or_else(|| not_found("seat not found"))?;
         match &seat.player_name {
-            Some(occupant) if occupant == &name => seat.player_name = None,
+            Some(occupant) if occupant == &player.name => seat.player_name = None,
             Some(_) => return Err(bad_request("seat is claimed by another player")),
             None => return Err(bad_request("seat is empty")),
         }
@@ -264,11 +213,11 @@ async fn leave_seat(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, KnownPlayer(name): KnownPlayer) -> Result<Json<StartRoomResponse>, LobbyError> {
+async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, player: auth::KnownPlayer) -> Result<Json<StartRoomResponse>, LobbyError> {
     let id = parse_room_id(&id)?;
     let mut lobby = state.inner.lobby.write().await;
     let room = lobby.rooms.get(&id).ok_or_else(|| not_found("room not found"))?;
-    if room.host_name != name {
+    if room.host_name != player.name {
         return Err(forbidden("only the host can start this room"));
     }
     if room.status != RoomStatus::Open {
@@ -319,9 +268,9 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, Known
 
     let mut players_to_persist = Vec::new();
     for (player_name, game) in issued {
-        if let Some(player) = lobby.players.get_mut(&player_name) {
-            player.games.push(game);
-            players_to_persist.push(player.clone());
+        if let Some(stored) = lobby.player_by_name_mut(&player_name) {
+            stored.games.push(game);
+            players_to_persist.push(stored.clone());
         }
     }
     drop(lobby);
@@ -329,29 +278,29 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, Known
     if let Err(err) = persist_room(&*state.inner.store, &room_snapshot).await {
         tracing::error!(error = %err, %game_id, "failed to persist started room");
     }
-    for player in &players_to_persist {
-        if let Err(err) = persist_player(&*state.inner.store, player).await {
-            tracing::error!(error = %err, player = %player.name, "failed to persist player keys");
+    for stored in &players_to_persist {
+        if let Err(err) = persist_player(&*state.inner.store, stored).await {
+            tracing::error!(error = %err, player = %stored.name, "failed to persist player keys");
         }
     }
 
     Ok(Json(StartRoomResponse { game_id }))
 }
 
-async fn list_my_games(State(state): State<ApiState>, KnownPlayer(name): KnownPlayer) -> Json<Vec<PlayerGame>> {
+async fn list_my_games(State(state): State<ApiState>, player: auth::KnownPlayer) -> Json<Vec<PlayerGame>> {
     let lobby = state.inner.lobby.read().await;
-    Json(lobby.players.get(&name).map(|player| player.games.clone()).unwrap_or_default())
+    Json(lobby.players_by_id.get(&player.id).map(|stored| stored.games.clone()).unwrap_or_default())
 }
 
 /// Drop player seat keys and started rooms that reference a deleted game.
 pub async fn forget_game(state: &ApiState, game_id: &str) {
     let mut lobby = state.inner.lobby.write().await;
     let mut players_to_persist = Vec::new();
-    for player in lobby.players.values_mut() {
-        let before = player.games.len();
-        player.games.retain(|game| game.game_id != game_id);
-        if player.games.len() != before {
-            players_to_persist.push(player.clone());
+    for stored in lobby.players_by_id.values_mut() {
+        let before = stored.games.len();
+        stored.games.retain(|game| game.game_id != game_id);
+        if stored.games.len() != before {
+            players_to_persist.push(stored.clone());
         }
     }
     let rooms_to_remove: Vec<Uuid> = lobby.rooms.iter().filter(|(_, room)| room.game_id.as_deref() == Some(game_id)).map(|(id, _)| *id).collect();
@@ -360,9 +309,9 @@ pub async fn forget_game(state: &ApiState, game_id: &str) {
     }
     drop(lobby);
 
-    for player in &players_to_persist {
-        if let Err(err) = persist_player(&*state.inner.store, player).await {
-            tracing::error!(error = %err, player = %player.name, %game_id, "failed to persist player after game delete");
+    for stored in &players_to_persist {
+        if let Err(err) = persist_player(&*state.inner.store, stored).await {
+            tracing::error!(error = %err, player = %stored.name, %game_id, "failed to persist player after game delete");
         }
     }
     for room_id in rooms_to_remove {
@@ -379,7 +328,7 @@ mod tests {
 
     use axis_engine::domain::api::loaded::LoadedRuleset;
     use axum::body::Body;
-    use axum::http::{Method, Request, header};
+    use axum::http::{HeaderMap, Method, Request, header};
     use serde_json::{Value, json};
     use tower::ServiceExt;
 
@@ -404,10 +353,10 @@ mod tests {
         (status, json)
     }
 
-    fn json_req(method: Method, uri: &str, player: Option<&str>, body: Option<Value>) -> Request<Body> {
+    fn json_req(method: Method, uri: &str, cookie: Option<&str>, body: Option<Value>) -> Request<Body> {
         let mut builder = Request::builder().method(method).uri(uri);
-        if let Some(name) = player {
-            builder = builder.header("x-player-name", name);
+        if let Some(cookie) = cookie {
+            builder = builder.header(header::COOKIE, cookie);
         }
         if body.is_some() {
             builder = builder.header(header::CONTENT_TYPE, "application/json");
@@ -416,74 +365,122 @@ mod tests {
         builder.body(Body::from(bytes)).unwrap()
     }
 
-    async fn login(app: &Router, name: &str) -> Value {
-        let (status, json) = call(app, json_req(Method::POST, "/lobby/session", None, Some(json!({ "name": name })))).await;
-        assert_eq!(status, StatusCode::OK, "{json}");
-        json
+    async fn login(state: &ApiState, name: &str) -> String {
+        auth::force_login(state, name).await
     }
 
     #[tokio::test]
-    async fn session_upserts_trimmed_name_and_get_session() {
-        let (_state, app) = test_app();
-        let created = login(&app, "  Alice  ").await;
-        assert_eq!(created["name"], "Alice");
-        assert_eq!(created["rating"], 1000);
+    async fn session_requires_cookie_and_survives_login() {
+        let (state, app) = test_app();
+        let cookie = login(&state, "Alice").await;
 
-        let again = login(&app, "Alice").await;
-        assert_eq!(again["name"], "Alice");
-
-        let (status, json) = call(&app, json_req(Method::GET, "/lobby/session", Some("Alice"), None)).await;
+        let (status, json) = call(&app, json_req(Method::GET, "/lobby/session", Some(&cookie), None)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(json["name"], "Alice");
+        assert_eq!(json["rating"], 1000);
 
         let (status, _) = call(&app, json_req(Method::GET, "/lobby/session", None, None)).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-        let (status, _) = call(&app, json_req(Method::GET, "/lobby/session", Some("Bob"), None)).await;
+        let (status, _) = call(&app, json_req(Method::GET, "/lobby/session", Some("axis_session=not-a-uuid"), None)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+        let (status, _) = call(&app, json_req(Method::DELETE, "/lobby/session", Some(&cookie), None)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, _) = call(&app, json_req(Method::GET, "/lobby/session", Some(&cookie), None)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn register_options_rejects_empty_overlong_and_duplicate_names() {
+        let (state, app) = test_app();
+        let (status, _) = call(&app, json_req(Method::POST, "/lobby/register/options", None, Some(json!({ "name": "   " })))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let long = "a".repeat(33);
+        let (status, _) = call(&app, json_req(Method::POST, "/lobby/register/options", None, Some(json!({ "name": long })))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        login(&state, "Alice").await;
+        let (status, json) = call(&app, json_req(Method::POST, "/lobby/register/options", None, Some(json!({ "name": "Alice" })))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
+    }
+
+    #[tokio::test]
+    async fn register_options_sets_ceremony_cookie_and_prefers_resident_key() {
+        let (_state, app) = test_app();
+        let response = app.clone().oneshot(json_req(Method::POST, "/lobby/register/options", None, Some(json!({ "name": "Alice" })))).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let set_cookie = response.headers().get(header::SET_COOKIE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        assert!(set_cookie.contains("axis_webauthn="), "{set_cookie}");
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let json: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(json["publicKey"]["user"]["name"], "Alice");
+        assert_eq!(json["publicKey"]["authenticatorSelection"]["residentKey"], "preferred");
+    }
+
+    #[tokio::test]
+    async fn login_options_sets_ceremony_cookie() {
+        let (_state, app) = test_app();
+        let response = app.clone().oneshot(json_req(Method::POST, "/lobby/login/options", None, None)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let headers: &HeaderMap = response.headers();
+        let set_cookie = headers.get(header::SET_COOKIE).and_then(|v| v.to_str().ok()).unwrap_or("");
+        assert!(set_cookie.contains("axis_webauthn="), "{set_cookie}");
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let json: Value = serde_json::from_slice(&bytes).unwrap();
+        assert!(json.get("publicKey").is_some(), "{json}");
+    }
+
+    #[tokio::test]
+    async fn dev_session_mints_cookie_when_enabled_and_404_when_disabled() {
+        let (_state, app) = test_app();
+        let (status, json) = call(&app, json_req(Method::GET, "/lobby/dev/enabled", None, None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["enabled"], true);
+
+        let response = app.clone().oneshot(json_req(Method::POST, "/lobby/dev/session", None, Some(json!({ "name": "DevAlice" })))).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let set_cookie = response.headers().get(header::SET_COOKIE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        assert!(set_cookie.contains("axis_session="), "{set_cookie}");
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let json: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(json["name"], "DevAlice");
+
+        let cookie = set_cookie.split(';').next().unwrap();
+        let (status, session) = call(&app, json_req(Method::GET, "/lobby/session", Some(cookie), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(session["name"], "DevAlice");
+
+        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
+        let locked = crate::api_router(ApiState::new_for_tests_without_dev_auth(loaded, Arc::new(store::MemoryGameStore::new())));
+        let (status, json) = call(&locked, json_req(Method::GET, "/lobby/dev/enabled", None, None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["enabled"], false);
+        let (status, _) = call(&locked, json_req(Method::POST, "/lobby/dev/session", None, Some(json!({ "name": "Nope" })))).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
-    async fn create_session_rejects_empty_and_overlong_names() {
-        let (_state, app) = test_app();
-        let (status, _) = call(&app, json_req(Method::POST, "/lobby/session", None, Some(json!({ "name": "   " })))).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-
-        let long = "a".repeat(33);
-        let (status, _) = call(&app, json_req(Method::POST, "/lobby/session", None, Some(json!({ "name": long })))).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-    }
-
-    #[tokio::test]
     async fn rulesets_rooms_claim_leave_and_start() {
-        let (_state, app) = test_app();
-        login(&app, "Host").await;
-        login(&app, "Guest").await;
+        let (state, app) = test_app();
+        let host = login(&state, "Host").await;
+        let guest = login(&state, "Guest").await;
 
-        let (status, rulesets) = call(&app, json_req(Method::GET, "/lobby/rulesets", Some("Host"), None)).await;
+        let (status, rulesets) = call(&app, json_req(Method::GET, "/lobby/rulesets", Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(rulesets, json!([{ "id": "tiny" }]));
 
         let (status, _) = call(
             &app,
-            json_req(
-                Method::POST,
-                "/lobby/rooms",
-                Some("Host"),
-                Some(json!({ "settings": { "ruleset_id": "nope" } })),
-            ),
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "ruleset_id": "nope" } }))),
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
         let (status, room) = call(
             &app,
-            json_req(
-                Method::POST,
-                "/lobby/rooms",
-                Some("Host"),
-                Some(json!({ "settings": { "ruleset_id": "tiny" } })),
-            ),
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "ruleset_id": "tiny" } }))),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{room}");
@@ -495,14 +492,14 @@ mod tests {
         assert!(room["seats"][0]["player_name"].is_null());
         let room_id = room["id"].as_str().unwrap().to_string();
 
-        let (status, listed) = call(&app, json_req(Method::GET, "/lobby/rooms", Some("Guest"), None)).await;
+        let (status, listed) = call(&app, json_req(Method::GET, "/lobby/rooms", Some(&guest), None)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(listed.as_array().unwrap().len(), 1);
 
-        let (status, _) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some("Guest"), None)).await;
+        let (status, _) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&guest), None)).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
 
-        let (status, _) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some("Host"), None)).await;
+        let (status, _) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
         let (status, claimed) = call(
@@ -510,7 +507,7 @@ mod tests {
             json_req(
                 Method::POST,
                 &format!("/lobby/rooms/{room_id}/seats"),
-                Some("Host"),
+                Some(&host),
                 Some(json!({ "power_id": 0 })),
             ),
         )
@@ -523,17 +520,17 @@ mod tests {
             json_req(
                 Method::POST,
                 &format!("/lobby/rooms/{room_id}/seats"),
-                Some("Guest"),
+                Some(&guest),
                 Some(json!({ "power_id": 0 })),
             ),
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
-        let (status, _) = call(&app, json_req(Method::DELETE, &format!("/lobby/rooms/{room_id}/seats/0"), Some("Guest"), None)).await;
+        let (status, _) = call(&app, json_req(Method::DELETE, &format!("/lobby/rooms/{room_id}/seats/0"), Some(&guest), None)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
-        let (status, _) = call(&app, json_req(Method::DELETE, &format!("/lobby/rooms/{room_id}/seats/0"), Some("Host"), None)).await;
+        let (status, _) = call(&app, json_req(Method::DELETE, &format!("/lobby/rooms/{room_id}/seats/0"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
 
         let (status, _) = call(
@@ -541,7 +538,7 @@ mod tests {
             json_req(
                 Method::POST,
                 &format!("/lobby/rooms/{room_id}/seats"),
-                Some("Host"),
+                Some(&host),
                 Some(json!({ "power_id": 0 })),
             ),
         )
@@ -552,28 +549,28 @@ mod tests {
             json_req(
                 Method::POST,
                 &format!("/lobby/rooms/{room_id}/seats"),
-                Some("Guest"),
+                Some(&guest),
                 Some(json!({ "power_id": 1 })),
             ),
         )
         .await;
         assert_eq!(status, StatusCode::OK);
 
-        let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some("Host"), None)).await;
+        let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK, "{started}");
         let game_id = started["game_id"].as_str().unwrap();
         assert!(!game_id.is_empty());
 
-        let (status, listed) = call(&app, json_req(Method::GET, "/lobby/rooms", Some("Host"), None)).await;
+        let (status, listed) = call(&app, json_req(Method::GET, "/lobby/rooms", Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK);
         assert!(listed.as_array().unwrap().is_empty());
 
-        let (status, detail) = call(&app, json_req(Method::GET, &format!("/lobby/rooms/{room_id}"), Some("Host"), None)).await;
+        let (status, detail) = call(&app, json_req(Method::GET, &format!("/lobby/rooms/{room_id}"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(detail["status"], "started");
         assert_eq!(detail["game_id"], game_id);
 
-        let (status, games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some("Host"), None)).await;
+        let (status, games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK, "{games}");
         assert_eq!(games.as_array().unwrap().len(), 1);
         assert_eq!(games[0]["power_id"], 0);
@@ -581,7 +578,7 @@ mod tests {
         assert!(!games[0]["public_key"].as_str().unwrap().is_empty());
         assert!(!games[0]["private_key"].as_str().unwrap().is_empty());
 
-        let (status, guest_games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some("Guest"), None)).await;
+        let (status, guest_games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some(&guest), None)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(guest_games.as_array().unwrap().len(), 1);
         assert_eq!(guest_games[0]["power_id"], 1);
@@ -594,22 +591,26 @@ mod tests {
         let (status, _) = call(&app, json_req(Method::DELETE, &format!("/games/{game_id}"), None, None)).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
 
-        let (status, games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some("Host"), None)).await;
+        let (status, games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK, "{games}");
         assert!(games.as_array().unwrap().is_empty());
 
-        let (status, guest_games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some("Guest"), None)).await;
+        let (status, guest_games) = call(&app, json_req(Method::GET, "/lobby/me/games", Some(&guest), None)).await;
         assert_eq!(status, StatusCode::OK, "{guest_games}");
         assert!(guest_games.as_array().unwrap().is_empty());
 
-        let (status, _) = call(&app, json_req(Method::GET, &format!("/lobby/rooms/{room_id}"), Some("Host"), None)).await;
+        let (status, _) = call(&app, json_req(Method::GET, &format!("/lobby/rooms/{room_id}"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
-    async fn unknown_player_is_unauthorized_on_lobby_routes() {
+    async fn unknown_session_is_unauthorized_on_lobby_routes() {
         let (_state, app) = test_app();
-        let (status, _) = call(&app, json_req(Method::GET, "/lobby/rooms", Some("Nobody"), None)).await;
+        let (status, _) = call(
+            &app,
+            json_req(Method::GET, "/lobby/rooms", Some("axis_session=00000000-0000-0000-0000-000000000000"), None),
+        )
+        .await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
 
@@ -621,29 +622,26 @@ mod tests {
         let state = ApiState::new_for_tests(loaded, store.clone());
         let app = crate::api_router(state.clone());
 
-        login(&app, "Host").await;
+        let host = login(&state, "Host").await;
         let (status, room) = call(
             &app,
-            json_req(
-                Method::POST,
-                "/lobby/rooms",
-                Some("Host"),
-                Some(json!({ "settings": { "ruleset_id": "tiny" } })),
-            ),
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "ruleset_id": "tiny" } }))),
         )
         .await;
         assert_eq!(status, StatusCode::OK);
         let room_id = room["id"].as_str().unwrap().to_string();
 
-        state.inner.lobby.write().await.players.clear();
+        state.inner.lobby.write().await.players_by_id.clear();
+        state.inner.lobby.write().await.player_ids_by_name.clear();
         state.inner.lobby.write().await.rooms.clear();
+        state.inner.lobby.write().await.sessions.clear();
         hydrate(&state).await;
 
-        let (status, json) = call(&app, json_req(Method::GET, "/lobby/session", Some("Host"), None)).await;
+        let (status, json) = call(&app, json_req(Method::GET, "/lobby/session", Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(json["name"], "Host");
 
-        let (status, detail) = call(&app, json_req(Method::GET, &format!("/lobby/rooms/{room_id}"), Some("Host"), None)).await;
+        let (status, detail) = call(&app, json_req(Method::GET, &format!("/lobby/rooms/{room_id}"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(detail["id"], room_id);
 
