@@ -121,7 +121,7 @@ fn turn_history_wire_round_trips() {
     let mut sources = BTreeMap::new();
     sources.insert(west.id, BTreeSet::from([east.id, sea.id]));
 
-    let history = TurnHistory::from_parts(control, vec![(sea.id, west.id, 2)], sources, BTreeSet::from([sea.id]));
+    let history = TurnHistory::from_parts(control, BTreeSet::from([sea.id]), vec![(sea.id, west.id, 2)], sources, BTreeSet::from([sea.id]));
     let wire = game_state_to_openapi(catalogs, &{
         let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         state.turn_history = history.clone();
@@ -131,6 +131,7 @@ fn turn_history_wire_round_trips() {
     .turn_history;
 
     assert_eq!(wire.combat_unloads, vec![vec![sea.id.get(), west.id.get(), 2]]);
+    assert_eq!(wire.sea_friendly_at_turn_start, vec![sea.id.get()]);
     assert_eq!(
         wire.combat_attack_sources.additional_properties.get(&west.id.get().to_string()),
         Some(&vec![east.id.get(), sea.id.get()])
@@ -148,6 +149,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
         control_at_turn_start: openapi_gen::TurnHistoryControlAtTurnStart {
             additional_properties: BTreeMap::from([("nope".to_string(), 0u16)]),
         },
+        sea_friendly_at_turn_start: Vec::new(),
         combat_unloads: Vec::new(),
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: BTreeMap::new(),

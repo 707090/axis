@@ -689,6 +689,7 @@ mod bombard_selection_query_tests {
         state.board.layer_mut(BoardLayer::Default).merge(channel, UnitStack::new(red, ca, 1).with_moved(false)).unwrap();
         state.turn_history = TurnHistory::from_parts(
             state.control.clone(),
+            state.turn_history.sea_friendly_at_turn_start().clone(),
             vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 2)],
             Default::default(),
             Default::default(),

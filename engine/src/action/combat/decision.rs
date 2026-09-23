@@ -1,3 +1,4 @@
+use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
@@ -39,6 +40,14 @@ fn validate_retreat<'a>(
     }
 
     if !state.turn_history.valid_retreat_destination(territory, destination.id) {
+        return Err(CombatError::InvalidRetreat(destination.id));
+    }
+
+    // Sea retreats require the destination to have been friendly at turn start (no enemy
+    // surface warships then). Live-board friendliness is wrong: an earlier battle this turn
+    // can clear a zone that was hostile at the start. Land destinations keep the attack-source
+    // + adjacency rules only.
+    if destination.kind == TerritoryKind::Sea && !state.turn_history.sea_was_friendly_at_turn_start(destination.id) {
         return Err(CombatError::InvalidRetreat(destination.id));
     }
 

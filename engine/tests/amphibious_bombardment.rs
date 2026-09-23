@@ -81,6 +81,7 @@ fn place<'a>(state: &mut GameState<'a>, layer: BoardLayer, territory: TerritoryD
 fn set_amphibious_turn_history<'a>(state: &mut GameState<'a>, unload_count: u16) {
     state.turn_history = TurnHistory::from_parts(
         state.control.clone(),
+        state.turn_history.sea_friendly_at_turn_start().clone(),
         vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BLUE_BEACH), unload_count)],
         Default::default(),
         Default::default(),
@@ -442,6 +443,7 @@ fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&loaded, INFANTRY), 5);
     state.turn_history = TurnHistory::from_parts(
         state.control.clone(),
+        state.turn_history.sea_friendly_at_turn_start().clone(),
         vec![
             (TerritoryId::new(CHANNEL), TerritoryId::new(BLUE_BEACH), 1),
             (TerritoryId::new(RED_SEA), TerritoryId::new(BLUE_BEACH), 1),

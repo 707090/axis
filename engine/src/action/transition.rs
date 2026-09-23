@@ -75,7 +75,7 @@ impl<'a> GameState<'a> {
             }
             self.current_power = next;
             self.board.refresh_air_fuel_for_power(self.current_power);
-            self.turn_history = TurnHistory::begin_turn(&self.control);
+            self.turn_history = TurnHistory::begin_turn(&self.control, &self.board, self.current_power, catalogs.iter_territories());
         }
         Ok(())
     }
