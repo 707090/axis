@@ -1,7 +1,7 @@
 use super::error::MovementError;
 use super::load;
 use crate::domain::BattleSide;
-use crate::domain::api::openapi_gen::{TerritoryTrait, UnitAbilityTag, UnitDomain};
+use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use crate::domain::phase::TurnPhase;
@@ -146,11 +146,22 @@ pub(super) fn check_territory_passable(
     match unit.domain {
         UnitDomain::Air => Ok(()),
         UnitDomain::Land | UnitDomain::Sea => {
-            if state.is_territory_hostile(territory, power) && !(allow_blitz && is_blitzable_territory(state, territory, power, unit)) {
-                Err(MovementError::PassedHostileTerritory(territory.id))
-            } else {
-                Ok(())
+            if !state.is_territory_hostile(territory, power) {
+                return Ok(());
             }
+            if allow_blitz && is_blitzable_territory(state, territory, power, unit) {
+                return Ok(());
+            }
+            // SubnauticalMovement (book: Treat Hostile Sea Zones as Friendly): cross hostile
+            // seas unless an enemy AntiSubmarine unit is present in that zone.
+            if territory.kind == TerritoryKind::Sea
+                && unit.get_ability(UnitAbilityTag::SubnauticalMovement).is_some_and(|ability| {
+                    ability.is_active(|tag| state.board.stacks_in(territory.id).filter_units(BattleSide::defending(power) & tag).has_any())
+                })
+            {
+                return Ok(());
+            }
+            Err(MovementError::PassedHostileTerritory(territory.id))
         }
     }
 }
@@ -201,7 +212,11 @@ pub(super) fn is_valid_travel_destination(
             let valid_combat_origin = state.board.stacks_in(origin.id).filter_units(BattleSide::defending(stack.power)).has_any();
             valid_combat_destination || valid_combat_origin
         }
-        TurnPhase::NoncombatMove => !state.is_territory_hostile(dest, stack.power),
+        // Air must land friendly; SubnauticalMovement may end in a hostile sea (destroyer
+        // cancels only transit — ending in the ASW zone is required, not forbidden).
+        TurnPhase::NoncombatMove => {
+            !state.is_territory_hostile(dest, stack.power) || (dest.kind == TerritoryKind::Sea && stack.unit.has_ability(UnitAbilityTag::SubnauticalMovement))
+        }
         _ => false,
     }
 }
@@ -250,7 +265,8 @@ mod tests {
     use crate::random::TestCombatRng;
     use crate::test_support::ids::{BLUE, FIGHTER, INFANTRY, RED};
     use crate::test_support::{
-        UNIT_FIGHTER, UNIT_TANK, alliances_axis, alliances_axis_allies, combat_move, empty_combat_move, noncombat_move, powers_red, powers_red_blue,
+        UNIT_CRUISER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_SUBMARINE, UNIT_TANK, alliances_axis, alliances_axis_allies, combat_move, empty_combat_move,
+        noncombat_move, powers_red, powers_red_blue,
     };
 
     fn impassable_neutral() -> Territory {
@@ -720,6 +736,209 @@ mod tests {
         let red = PowerDef::expect_from_wire(catalogs, &crate::domain::catalog::PowerId::new(RED));
         assert_eq!(state.owner(TerritoryId::new(1)), Some(red));
         assert_eq!(state.owner(TerritoryId::new(2)), Some(red));
+    }
+
+    /// Three seas in a line. Unit 0 = submarine, unit 1 = cruiser (no ASW), unit 2 = destroyer.
+    fn three_sea_subnautical(middle_blue_unit: u16, dest_blue_unit: Option<u16>) -> LoadedRuleset {
+        let mut stacks = vec![(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_new(BLUE, middle_blue_unit, 1))];
+        if let Some(dest_unit) = dest_blue_unit {
+            stacks.push((2u16, wire_stack_new(BLUE, dest_unit, 1)));
+        }
+        LoadedRuleset::from_parts(
+            "subnautical-sea",
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_SUBMARINE.clone(), UNIT_CRUISER.clone(), UNIT_DESTROYER.clone()],
+            vec![Territory::sea("Sea A"), Territory::sea("Sea B"), Territory::sea("Sea C")],
+            vec![],
+            vec![(0u16, 1u16), (1u16, 2u16)],
+            stacks,
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("subnautical-sea ruleset")
+    }
+
+    #[test]
+    fn allows_sub_combat_through_hostile_sea_without_destroyer() {
+        let mut rng = TestCombatRng::new();
+        const SUB: u16 = 0;
+        const CRUISER: u16 = 1;
+        let loaded = three_sea_subnautical(CRUISER, Some(CRUISER));
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, SUB, 1))]),
+                &mut rng,
+            )
+            .unwrap();
+
+        assert_eq!(
+            state.board.stacks_in(TerritoryId::new(2)).iter().find(|s| s.power.id == PowerId::new(RED)).unwrap().count,
+            1
+        );
+    }
+
+    #[test]
+    fn rejects_sub_combat_through_hostile_sea_with_destroyer() {
+        let mut rng = TestCombatRng::new();
+        const SUB: u16 = 0;
+        const CRUISER: u16 = 1;
+        const DESTROYER: u16 = 2;
+        let loaded = three_sea_subnautical(DESTROYER, Some(CRUISER));
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, SUB, 1))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
+    }
+
+    #[test]
+    fn allows_sub_noncombat_through_hostile_without_destroyer() {
+        let mut rng = TestCombatRng::new();
+        const SUB: u16 = 0;
+        const CRUISER: u16 = 1;
+        let loaded = three_sea_subnautical(CRUISER, None);
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, SUB, 1))]),
+                &mut rng,
+            )
+            .unwrap();
+
+        assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].count, 1);
+        assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].power.id, PowerId::new(RED));
+    }
+
+    #[test]
+    fn allows_sub_noncombat_into_hostile_without_destroyer() {
+        let mut rng = TestCombatRng::new();
+        const SUB: u16 = 0;
+        const CRUISER: u16 = 1;
+        let loaded = three_sea_subnautical(CRUISER, None);
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, SUB, 1))]),
+                &mut rng,
+            )
+            .unwrap();
+
+        assert!(state.board.stacks_in(TerritoryId::new(1)).iter().any(|s| s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(SUB)));
+    }
+
+    #[test]
+    fn allows_sub_noncombat_into_hostile_with_destroyer() {
+        let mut rng = TestCombatRng::new();
+        const SUB: u16 = 0;
+        const DESTROYER: u16 = 2;
+        let loaded = three_sea_subnautical(DESTROYER, None);
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, SUB, 1))]),
+                &mut rng,
+            )
+            .unwrap();
+
+        assert!(state.board.stacks_in(TerritoryId::new(1)).iter().any(|s| s.power.id == PowerId::new(RED) && s.unit.id == UnitId::new(SUB)));
+    }
+
+    #[test]
+    fn rejects_sub_noncombat_through_hostile_with_destroyer() {
+        let mut rng = TestCombatRng::new();
+        const SUB: u16 = 0;
+        const DESTROYER: u16 = 2;
+        let loaded = three_sea_subnautical(DESTROYER, None);
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, SUB, 1))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
+    }
+
+    #[test]
+    fn rejects_destroyer_noncombat_through_hostile_cruiser() {
+        let mut rng = TestCombatRng::new();
+        const CRUISER: u16 = 1;
+        let loaded = LoadedRuleset::from_parts(
+            "surface-no-subnautical",
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![UNIT_DESTROYER.clone(), UNIT_CRUISER.clone()],
+            vec![Territory::sea("Sea A"), Territory::sea("Sea B"), Territory::sea("Sea C")],
+            vec![],
+            vec![(0u16, 1u16), (1u16, 2u16)],
+            vec![(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_new(BLUE, CRUISER, 1))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("surface-no-subnautical ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, 0u16, 1))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
     }
 
     fn two_sea_canal(controller_owner: Option<u16>) -> LoadedRuleset {

@@ -15,3 +15,5 @@ description: >
   "suppressed_by":"AntiSubmarine"}.
   Example support: {"ability":{"ability":"Support","stat":"Attack","bonus":1,
   "capacity_per_supporter":2,"targets":{"Include":[0]}}}.
+  Example subnautical (book "Treat Hostile Sea Zones as Friendly"):
+  {"ability":{"ability":"SubnauticalMovement"},"suppressed_by":"AntiSubmarine"}.
