@@ -139,7 +139,7 @@ fn bfs_assault_travel<'a>(
         return (Vec::new(), HashMap::new());
     };
     bfs_travel(state, board, origin, stack, phase, |dest| {
-        is_valid_travel_destination(state, origin_def, dest, stack, phase)
+        is_valid_travel_destination(state, origin_def, dest, stack, phase, false)
     })
 }
 
@@ -188,7 +188,7 @@ pub fn shortest_travel_path<'a>(
     }
     let origin_def = board.territory(origin);
     let dest_def = board.territory(destination);
-    if !is_valid_travel_destination(state, origin_def, dest_def, stack, phase) {
+    if !is_valid_travel_destination(state, origin_def, dest_def, stack, phase, false) {
         return None;
     }
     let (_, parent) = bfs_assault_travel(state, board, origin, stack, phase);

@@ -113,6 +113,25 @@ fn check_air_fuel(unit: UnitId, fuel: Option<u16>, hops: u16) -> Result<(), Move
     Ok(())
 }
 
+/// Empty hostile territory with no structure — legal Blitz hop for a Blitz-capable unit.
+pub(super) fn is_blitzable_territory(state: &GameState<'_>, territory: TerritoryDef<'_>, power: PowerDef<'_>, unit: UnitDef<'_>) -> bool {
+    unit.has_ability(UnitAbilityTag::Blitz)
+        && state.is_territory_hostile(territory, power)
+        && state.board.stacks_in(territory.id).is_empty()
+        && state.structure_at(territory.id).is_none()
+}
+
+/// Whether `unit_move` Travels through at least one blitzable intermediate (not the final hop).
+pub(super) fn path_has_blitz_intermediate(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
+    let mut travels = unit_move.travel_steps().peekable();
+    while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
+        if is_blitzable_territory(state, territory, unit_move.stack.power, unit_move.stack.unit) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Whether `territory` may be traversed by a unit of `unit`'s domain.
 pub(super) fn check_territory_passable(
     state: &GameState<'_>,
@@ -127,12 +146,7 @@ pub(super) fn check_territory_passable(
     match unit.domain {
         UnitDomain::Air => Ok(()),
         UnitDomain::Land | UnitDomain::Sea => {
-            if state.is_territory_hostile(territory, power)
-                && !(allow_blitz
-                    && unit.has_ability(UnitAbilityTag::Blitz)
-                    && state.board.stacks_in(territory.id).is_empty()
-                    && state.structure_at(territory.id).is_none())
-            {
+            if state.is_territory_hostile(territory, power) && !(allow_blitz && is_blitzable_territory(state, territory, power, unit)) {
                 Err(MovementError::PassedHostileTerritory(territory.id))
             } else {
                 Ok(())
@@ -142,12 +156,16 @@ pub(super) fn check_territory_passable(
 }
 
 /// Phase destination filter for Travel-only assault / noncombat moves (no unload / SBR).
+///
+/// `via_blitz` is true when the path includes a blitzable intermediate; Combat Move then allows
+/// ending in a friendly territory (including returning to the origin).
 pub(super) fn is_valid_travel_destination(
     state: &GameState<'_>,
     origin: TerritoryDef<'_>,
     dest: TerritoryDef<'_>,
     stack: &UnitStack<'_>,
     phase: TurnPhase,
+    via_blitz: bool,
 ) -> bool {
     if dest.has_trait(TerritoryTrait::Impassable) {
         return false;
@@ -171,7 +189,11 @@ pub(super) fn is_valid_travel_destination(
 
                     state.is_territory_attackable(dest, stack.power) && some_non_sub_unit
                 }
-                UnitDomain::Land | UnitDomain::Sea => state.is_territory_hostile(dest, stack.power) || state.is_territory_attackable(dest, stack.power),
+                UnitDomain::Land | UnitDomain::Sea => {
+                    state.is_territory_hostile(dest, stack.power)
+                        || state.is_territory_attackable(dest, stack.power)
+                        || (via_blitz && state.is_territory_friendly(dest, stack.power))
+                }
             };
             // Any destination is valid in the combat move phase if there are enemy units in the origin territory.
             // TODO: The above comment is not 100% correct. The exact text of the rule is: "However, if they are sharing a sea zone with enemy surface warships (a hostile sea zone), or you are attacking enemy submarines and/or transports there"
@@ -187,11 +209,7 @@ pub(super) fn is_valid_travel_destination(
 /// Validate passability along intermediate travel steps, excluding the final destination.
 pub(super) fn check_path_intermediates_passable(state: &GameState<'_>, unit_move: &UnitMove<'_>, allow_blitz: bool) -> Result<(), MovementError> {
     let mut travels = unit_move.travel_steps().peekable();
-    while let Some(territory) = travels.next() {
-        // Validate only intermediates, not the final destination
-        if travels.peek().is_none() {
-            break;
-        }
+    while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
         check_territory_passable(state, territory, unit_move.stack.power, unit_move.stack.unit, allow_blitz)?;
     }
     Ok(())
@@ -402,6 +420,29 @@ mod tests {
         .expect("blitz-enemy-middle ruleset")
     }
 
+    fn three_land_friendly_end() -> LoadedRuleset {
+        const TANK: u16 = 0;
+        LoadedRuleset::from_parts(
+            "blitz-friendly-end",
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![
+                UNIT_TANK.clone(),
+                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
+            ],
+            vec![
+                Territory::land("Home A", 2, RED),
+                Territory::land("Enemy B", 3, BLUE),
+                Territory::land("Home C", 2, RED),
+            ],
+            vec![],
+            vec![(0u16, 1u16), (1u16, 2u16)],
+            vec![(0u16, wire_stack_new(RED, TANK, 1))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("blitz-friendly-end ruleset")
+    }
+
     #[test]
     fn allows_tank_blitz_through_empty_enemy_intermediate() {
         let mut rng = TestCombatRng::new();
@@ -422,6 +463,107 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].count, 1);
+        let middle = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(1));
+        let red = PowerDef::expect_from_wire(catalogs, &crate::domain::catalog::PowerId::new(RED));
+        assert_eq!(state.owner(middle.id), Some(red), "blitz intermediate is captured on commit");
+        assert!(
+            !state.pending_battles(&ruleset.board).iter().any(|b| b.territory == TerritoryId::new(1)),
+            "no battle opened in the blitzed intermediate"
+        );
+    }
+
+    #[test]
+    fn allows_tank_blitz_ending_in_friendly_territory() {
+        let mut rng = TestCombatRng::new();
+        const TANK: u16 = 0;
+        let loaded = three_land_friendly_end();
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let middle = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(1));
+        let red = PowerDef::expect_from_wire(catalogs, &crate::domain::catalog::PowerId::new(RED));
+        let blue = PowerDef::expect_from_wire(catalogs, &crate::domain::catalog::PowerId::new(BLUE));
+        assert_eq!(state.owner(middle.id), Some(blue));
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
+                &mut rng,
+            )
+            .unwrap();
+
+        assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].count, 1);
+        assert!(state.board.stacks_in(TerritoryId::new(1)).is_empty());
+        assert_eq!(state.owner(middle.id), Some(red), "blitz intermediate flips to attacker");
+        assert!(state.pending_battles(&ruleset.board).is_empty(), "friendly blitz end opens no battle");
+    }
+
+    #[test]
+    fn allows_tank_blitz_ending_back_at_origin() {
+        let mut rng = TestCombatRng::new();
+        const TANK: u16 = 0;
+        let loaded = three_land_friendly_end();
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let middle = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(1));
+        let red = PowerDef::expect_from_wire(catalogs, &crate::domain::catalog::PowerId::new(RED));
+        state.phase = TurnPhase::CombatMove;
+
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &combat_move(vec![wire_move_new([0u16, 1u16, 0u16], wire_stack_new(RED, TANK, 1))]),
+                &mut rng,
+            )
+            .unwrap();
+
+        assert_eq!(state.board.stacks_in(TerritoryId::new(0))[0].count, 1);
+        assert_eq!(state.owner(middle.id), Some(red));
+        assert!(state.pending_battles(&ruleset.board).is_empty());
+    }
+
+    #[test]
+    fn rejects_infantry_blitz_path_to_friendly_in_combat_move() {
+        let mut rng = TestCombatRng::new();
+        const INFANTRY: u16 = 1;
+        let loaded = LoadedRuleset::from_parts(
+            "infantry-no-blitz-friendly",
+            alliances_axis_allies(),
+            powers_red_blue(),
+            vec![
+                UNIT_TANK.clone(),
+                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
+            ],
+            vec![
+                Territory::land("Home A", 2, RED),
+                Territory::land("Enemy B", 2, BLUE),
+                Territory::land("Home C", 2, RED),
+            ],
+            vec![],
+            vec![(0u16, 1u16), (1u16, 2u16)],
+            vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
+            Vec::<(u16, u16)>::new(),
+        )
+        .expect("infantry-no-blitz-friendly ruleset");
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
     }
 
     #[test]
@@ -429,6 +571,29 @@ mod tests {
         let mut rng = TestCombatRng::new();
         const TANK: u16 = 0;
         let loaded = three_land_enemy_middle();
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.phase = TurnPhase::CombatMove;
+        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.phase = TurnPhase::NoncombatMove;
+
+        let err = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
+    }
+
+    #[test]
+    fn rejects_tank_blitz_to_friendly_during_noncombat_move() {
+        let mut rng = TestCombatRng::new();
+        const TANK: u16 = 0;
+        let loaded = three_land_friendly_end();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -552,6 +717,9 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.board.stacks_in(TerritoryId::new(3))[0].count, 1);
+        let red = PowerDef::expect_from_wire(catalogs, &crate::domain::catalog::PowerId::new(RED));
+        assert_eq!(state.owner(TerritoryId::new(1)), Some(red));
+        assert_eq!(state.owner(TerritoryId::new(2)), Some(red));
     }
 
     fn two_sea_canal(controller_owner: Option<u16>) -> LoadedRuleset {
