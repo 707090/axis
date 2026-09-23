@@ -1,7 +1,7 @@
 use super::error::MovementError;
 use super::load;
 use crate::domain::BattleSide;
-use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag, UnitDomain};
+use crate::domain::api::openapi_gen::{TerritoryTrait, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use crate::domain::phase::TurnPhase;
@@ -113,10 +113,9 @@ fn check_air_fuel(unit: UnitId, fuel: Option<u16>, hops: u16) -> Result<(), Move
     Ok(())
 }
 
-/// Empty hostile land with no industrial complex — legal Blitz hop for a Blitz-capable unit.
+/// Empty hostile territory with no structure — legal Blitz hop for a Blitz-capable unit.
 pub(super) fn is_blitzable_territory(state: &GameState<'_>, territory: TerritoryDef<'_>, power: PowerDef<'_>, unit: UnitDef<'_>) -> bool {
     unit.has_ability(UnitAbilityTag::Blitz)
-        && territory.kind == TerritoryKind::Land
         && state.is_territory_hostile(territory, power)
         && state.board.stacks_in(territory.id).is_empty()
         && state.structure_at(territory.id).is_none()
@@ -125,10 +124,7 @@ pub(super) fn is_blitzable_territory(state: &GameState<'_>, territory: Territory
 /// Whether `unit_move` Travels through at least one blitzable intermediate (not the final hop).
 pub(super) fn path_has_blitz_intermediate(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
     let mut travels = unit_move.travel_steps().peekable();
-    while let Some(territory) = travels.next() {
-        if travels.peek().is_none() {
-            break;
-        }
+    while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
         if is_blitzable_territory(state, territory, unit_move.stack.power, unit_move.stack.unit) {
             return true;
         }
@@ -162,7 +158,7 @@ pub(super) fn check_territory_passable(
 /// Phase destination filter for Travel-only assault / noncombat moves (no unload / SBR).
 ///
 /// `via_blitz` is true when the path includes a blitzable intermediate; Combat Move then allows
-/// ending in friendly land (including returning to the origin).
+/// ending in a friendly territory (including returning to the origin).
 pub(super) fn is_valid_travel_destination(
     state: &GameState<'_>,
     origin: TerritoryDef<'_>,
@@ -196,7 +192,7 @@ pub(super) fn is_valid_travel_destination(
                 UnitDomain::Land | UnitDomain::Sea => {
                     state.is_territory_hostile(dest, stack.power)
                         || state.is_territory_attackable(dest, stack.power)
-                        || (via_blitz && dest.kind == TerritoryKind::Land && state.is_territory_friendly(dest, stack.power))
+                        || (via_blitz && state.is_territory_friendly(dest, stack.power))
                 }
             };
             // Any destination is valid in the combat move phase if there are enemy units in the origin territory.
@@ -213,11 +209,7 @@ pub(super) fn is_valid_travel_destination(
 /// Validate passability along intermediate travel steps, excluding the final destination.
 pub(super) fn check_path_intermediates_passable(state: &GameState<'_>, unit_move: &UnitMove<'_>, allow_blitz: bool) -> Result<(), MovementError> {
     let mut travels = unit_move.travel_steps().peekable();
-    while let Some(territory) = travels.next() {
-        // Validate only intermediates, not the final destination
-        if travels.peek().is_none() {
-            break;
-        }
+    while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
         check_territory_passable(state, territory, unit_move.stack.power, unit_move.stack.unit, allow_blitz)?;
     }
     Ok(())
