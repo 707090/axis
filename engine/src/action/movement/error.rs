@@ -63,10 +63,10 @@ pub enum MovementError {
         unit: UnitId,
     },
     HostileUnloadRequired,
-    LoadFromNonFriendlyLand {
+    LoadInNonFriendlySea {
         territory: TerritoryId,
     },
-    UnloadToFriendlyInCombat {
+    UnloadToNonHostileInCombat {
         territory: TerritoryId,
     },
     UnloadToHostileInNoncombat {
@@ -163,11 +163,14 @@ impl MovementError {
             Self::NoMoveLoading { unit } => format!("unit `{}` cannot load or unload during movement", unit_name(catalogs, *unit)),
             Self::NonCarrierUnit { unit } => format!("unit `{}` is not a cargo carrier", unit_name(catalogs, *unit)),
             Self::HostileUnloadRequired => "combat move load/unload requires a hostile or neutral unload in the path".to_string(),
-            Self::LoadFromNonFriendlyLand { territory } => {
-                format!("cannot load from non-friendly land `{}`", territory_name(catalogs, *territory))
+            Self::LoadInNonFriendlySea { territory } => {
+                format!("cannot load in non-friendly sea zone `{}`", territory_name(catalogs, *territory))
             }
-            Self::UnloadToFriendlyInCombat { territory } => {
-                format!("cannot unload to friendly land `{}` during combat move", territory_name(catalogs, *territory))
+            Self::UnloadToNonHostileInCombat { territory } => {
+                format!(
+                    "cannot unload to non-hostile land `{}` during combat move",
+                    territory_name(catalogs, *territory)
+                )
             }
             Self::UnloadToHostileInNoncombat { territory } => {
                 format!("cannot unload to hostile land `{}` during noncombat move", territory_name(catalogs, *territory))
@@ -254,8 +257,8 @@ impl fmt::Display for MovementError {
             Self::NoMoveLoading { unit } => write!(f, "unit `{unit}` cannot load or unload during movement"),
             Self::NonCarrierUnit { unit } => write!(f, "unit `{unit}` is not a cargo carrier"),
             Self::HostileUnloadRequired => write!(f, "combat move load/unload requires a hostile or neutral unload in the path"),
-            Self::LoadFromNonFriendlyLand { territory } => write!(f, "cannot load from non-friendly land `{territory}`"),
-            Self::UnloadToFriendlyInCombat { territory } => write!(f, "cannot unload to friendly land `{territory}` during combat move"),
+            Self::LoadInNonFriendlySea { territory } => write!(f, "cannot load in non-friendly sea zone `{territory}`"),
+            Self::UnloadToNonHostileInCombat { territory } => write!(f, "cannot unload to non-hostile land `{territory}` during combat move"),
             Self::UnloadToHostileInNoncombat { territory } => write!(f, "cannot unload to hostile land `{territory}` during noncombat move"),
             Self::InvalidCargoComposition => write!(f, "cargo does not match carrier profile"),
             Self::UnitAlreadyMoved { unit } => write!(f, "unit `{unit}` has already moved and cannot load"),

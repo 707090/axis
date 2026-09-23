@@ -104,12 +104,12 @@ impl<'a> GameState<'a> {
     /// Whether `territory` is friendly to `to_power`.
     ///
     /// On land, friendly means controlled by a power in `to_power`'s alliance.
-    /// On sea, friendly means the zone contains no enemy units (including
-    /// [`Passive`](UnitAbilityTag::Passive) ones).
+    /// On sea, friendly is the complement of [`is_territory_hostile`](Self::is_territory_hostile):
+    /// the zone contains no non-[`Passive`](UnitAbilityTag::Passive) enemy units.
     pub fn is_territory_friendly(&self, territory: TerritoryDef<'a>, to_power: PowerDef<'a>) -> bool {
         match territory.kind {
             TerritoryKind::Land => self.owner(territory.id).is_some_and(|owner| owner.alliance == to_power.alliance),
-            TerritoryKind::Sea => self.board.stacks_in(territory.id).filter_units(BattleSide::defending(to_power)).next().is_none(),
+            TerritoryKind::Sea => !self.is_territory_hostile(territory, to_power),
         }
     }
 
@@ -351,7 +351,7 @@ mod tests {
     }
 
     #[test]
-    fn is_territory_friendly_land_by_alliance_and_sea_by_no_enemy_units() {
+    fn is_territory_friendly_land_by_alliance_and_sea_without_enemy_surface_warships() {
         let loaded = LoadedRuleset::example_tiny();
         let catalogs = &loaded.catalogs;
         let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
@@ -363,8 +363,8 @@ mod tests {
 
         assert!(state.is_territory_friendly(eastland, red));
         assert!(!state.is_territory_friendly(westland, red));
-        // Blue's starting transport is Passive (not hostile to red) but still an enemy unit.
-        assert!(!state.is_territory_friendly(narrow_sea, red));
+        // Blue's starting transport is Passive, so the sea zone is still friendly to red.
+        assert!(state.is_territory_friendly(narrow_sea, red));
         assert!(state.is_territory_friendly(narrow_sea, blue));
 
         assert!(!state.is_territory_friendly(eastland, blue));
@@ -422,7 +422,7 @@ mod tests {
         let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
 
         assert!(!state.is_territory_hostile(sea, red));
-        assert!(!state.is_territory_friendly(sea, red));
+        assert!(state.is_territory_friendly(sea, red));
         assert!(state.is_territory_attackable(sea, red));
     }
 

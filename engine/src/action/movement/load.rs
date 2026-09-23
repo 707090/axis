@@ -64,8 +64,8 @@ pub fn validate_load_step<'a>(
     if !board.is_adjacent(at.id, land_from.id) {
         return Err(MovementError::LandNotAdjacent { at: at.id, land: land_from.id });
     }
-    if state.is_territory_hostile(land_from, state.current_power()) {
-        return Err(MovementError::LoadFromNonFriendlyLand { territory: land_from.id });
+    if !state.is_territory_friendly(at, state.current_power()) {
+        return Err(MovementError::LoadInNonFriendlySea { territory: at.id });
     }
     if cargo.power.id != state.current_power().id {
         return Err(MovementError::ForeignCargo);
@@ -130,7 +130,7 @@ pub fn validate_unload_step<'a>(
     let is_hostile = state.is_territory_hostile(land_to, state.current_power());
     match (phase, is_hostile) {
         (TurnPhase::CombatMove, true) | (TurnPhase::NoncombatMove, false) => Ok(()),
-        (TurnPhase::CombatMove, false) => Err(MovementError::UnloadToFriendlyInCombat { territory: land_to.id }),
+        (TurnPhase::CombatMove, false) => Err(MovementError::UnloadToNonHostileInCombat { territory: land_to.id }),
         (TurnPhase::NoncombatMove, true) => Err(MovementError::UnloadToHostileInNoncombat { territory: land_to.id }),
         _ => Err(MovementError::InvalidLoadPhase),
     }

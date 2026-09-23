@@ -3,7 +3,7 @@
 
 use axis_engine::domain::api::convert::{
     game_state_from_openapi, game_state_to_openapi, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new,
-    wire_unload,
+    wire_travel, wire_unload,
 };
 use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::Territory;
@@ -220,12 +220,13 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
             Territory::land("Red Shore", 1, RED),
             Territory::sea("Channel"),
             Territory::land("Blue Beach", 1, BLUE),
+            Territory::sea("Pickup"),
         ],
         vec![],
-        vec![(0u16, 1u16), (1u16, 2u16)],
+        vec![(0u16, 1u16), (1u16, 2u16), (0u16, 3u16), (3u16, 1u16)],
         vec![
             (0u16, wire_stack_new(RED, 0u16, 1)),
-            (1u16, wire_stack_carrier(RED, 1u16, Vec::new())),
+            (3u16, wire_stack_carrier(RED, 1u16, Vec::new())),
             (1u16, wire_stack_new(RED, 2u16, 1)),
             (1u16, wire_stack_new(BLUE, 2u16, 1)),
         ],
@@ -242,8 +243,8 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
             catalogs,
             &ruleset,
             &combat_move(vec![wire_move_with_actions(
-                1u16,
-                [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
+                3u16,
+                [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_travel(1u16), wire_unload(2u16)],
                 wire_stack_carrier(RED, 1u16, Vec::new()),
             )]),
             &mut rng,

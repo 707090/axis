@@ -5,7 +5,8 @@
 
 use axis_engine::domain::PendingBattle;
 use axis_engine::domain::api::convert::{
-    game_state_from_openapi, game_state_to_openapi, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload,
+    game_state_from_openapi, game_state_to_openapi, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel,
+    wire_unload,
 };
 use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::Territory;
@@ -63,12 +64,13 @@ fn amphibious_pending_survives_wire_round_trip() {
             Territory::land("Red Shore", 1, RED),
             Territory::sea("Channel"),
             Territory::land("Blue Beach", 1, BLUE),
+            Territory::sea("Pickup"),
         ],
         vec![],
-        vec![(0u16, 1u16), (1u16, 2u16)],
+        vec![(0u16, 1u16), (1u16, 2u16), (0u16, 3u16), (3u16, 1u16)],
         vec![
             (0u16, wire_stack_new(RED, 0u16, 2)),
-            (1u16, wire_stack_carrier(RED, 1u16, Vec::new())),
+            (3u16, wire_stack_carrier(RED, 1u16, Vec::new())),
             (1u16, wire_stack_new(BLUE, 2u16, 1)),
             (2u16, wire_stack_new(BLUE, 0u16, 1)),
         ],
@@ -84,8 +86,8 @@ fn amphibious_pending_survives_wire_round_trip() {
             catalogs,
             &ruleset,
             &combat_move(vec![wire_move_with_actions(
-                1u16,
-                [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_unload(2u16)],
+                3u16,
+                [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_travel(1u16), wire_unload(2u16)],
                 wire_stack_carrier(RED, 1u16, Vec::new()),
             )]),
             &mut rng,
@@ -173,6 +175,7 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
     const CHANNEL: u16 = 1;
     const GREEN_ISLE: u16 = 2;
     const BLUE_BEACH: u16 = 3;
+    const PICKUP: u16 = 4;
     const INFANTRY: u16 = 0;
     const TRANSPORT: u16 = 1;
     const DESTROYER: u16 = 2;
@@ -187,12 +190,20 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
             Territory::sea("Channel"),
             Territory::land("Green Isle", 1, BLUE),
             Territory::land("Blue Beach", 1, BLUE),
+            Territory::sea("Pickup"),
         ],
         vec![],
-        vec![(RED_SHORE, CHANNEL), (CHANNEL, GREEN_ISLE), (CHANNEL, BLUE_BEACH), (RED_SHORE, BLUE_BEACH)],
+        vec![
+            (RED_SHORE, CHANNEL),
+            (CHANNEL, GREEN_ISLE),
+            (CHANNEL, BLUE_BEACH),
+            (RED_SHORE, BLUE_BEACH),
+            (RED_SHORE, PICKUP),
+            (PICKUP, CHANNEL),
+        ],
         vec![
             (RED_SHORE, wire_stack_new(RED, INFANTRY, 4)),
-            (CHANNEL, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+            (PICKUP, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
             (CHANNEL, wire_stack_new(BLUE, DESTROYER, 1)),
             (GREEN_ISLE, wire_stack_new(BLUE, INFANTRY, 1)),
             (BLUE_BEACH, wire_stack_new(BLUE, INFANTRY, 1)),
@@ -211,8 +222,12 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
             &combat_move(vec![
                 // Genuine amphibious assault: Channel -> Green Isle, contested by the Blue destroyer.
                 wire_move_with_actions(
-                    CHANNEL,
-                    [wire_load(RED_SHORE, wire_stack_new(RED, INFANTRY, 2)), wire_unload(GREEN_ISLE)],
+                    PICKUP,
+                    [
+                        wire_load(RED_SHORE, wire_stack_new(RED, INFANTRY, 2)),
+                        wire_travel(CHANNEL),
+                        wire_unload(GREEN_ISLE),
+                    ],
                     wire_stack_carrier(RED, TRANSPORT, Vec::new()),
                 ),
                 // Unrelated ordinary overland attack: Red Shore -> Blue Beach (no sea zone involved).

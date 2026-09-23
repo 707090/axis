@@ -10,7 +10,7 @@
 //! still finishes after one `SelectDefenderCasualties` (press/retreat is never offered). This
 //! keeps the tests focused on *sequencing* rather than combat-roll mechanics.
 
-use axis_engine::domain::api::convert::{unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
+use axis_engine::domain::api::convert::{unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
 use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryKind, Unit};
 use axis_engine::domain::catalog::{Catalogs, TerritoryId};
@@ -79,8 +79,9 @@ fn answer_defender_casualties<'a>(state: &mut GameState<'a>, catalogs: &'a Catal
         .unwrap();
 }
 
-/// Red Shore -> Channel (sea, Blue destroyer defends) -> Blue Beach (land, Blue infantry
-/// defends): the minimal single sea zone, single land amphibious assault.
+/// Red Shore -> Pickup (friendly sea) -> Channel (sea, Blue destroyer defends) -> Blue Beach
+/// (land, Blue infantry defends): the minimal single sea zone, single land amphibious assault.
+/// The transport loads in Pickup; Channel is already hostile.
 fn single_channel_ruleset() -> LoadedRuleset {
     build(
         "amphibious-auto-chain-basic",
@@ -88,11 +89,12 @@ fn single_channel_ruleset() -> LoadedRuleset {
             Territory::land("Red Shore", 1, RED),
             Territory::sea("Channel"),
             Territory::land("Blue Beach", 1, BLUE),
+            Territory::sea("Pickup"),
         ],
-        vec![(0, 1), (1, 2)],
+        vec![(0, 1), (1, 2), (0, 3), (3, 1)],
         vec![
             (0, wire_stack_new(RED, INFANTRY, 2)),
-            (1, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+            (3, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
             (1, wire_stack_new(RED, DESTROYER, 1)),
             (1, wire_stack_new(BLUE, DESTROYER, 1)),
             (2, wire_stack_new(BLUE, INFANTRY, 1)),
@@ -116,8 +118,8 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
             catalogs,
             &ruleset,
             &combat_move(vec![wire_move_with_actions(
-                1u16,
-                [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(2u16)],
+                3u16,
+                [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_travel(1u16), wire_unload(2u16)],
                 wire_stack_carrier(RED, TRANSPORT, Vec::new()),
             )]),
             &mut rng,
@@ -179,14 +181,16 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
             Territory::sea("Channel A"),
             Territory::sea("Channel B"),
             Territory::land("Blue Beach", 1, BLUE),
+            Territory::sea("Pickup A"),
+            Territory::sea("Pickup B"),
         ],
-        vec![(0, 1), (0, 2), (1, 3), (2, 3)],
+        vec![(0, 1), (0, 2), (1, 3), (2, 3), (0, 4), (4, 1), (0, 5), (5, 2)],
         vec![
             (0, wire_stack_new(RED, INFANTRY, 4)),
-            (1, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+            (4, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
             (1, wire_stack_new(RED, DESTROYER, 1)),
             (1, wire_stack_new(BLUE, DESTROYER, 1)),
-            (2, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+            (5, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
             (2, wire_stack_new(RED, DESTROYER, 1)),
             (2, wire_stack_new(BLUE, DESTROYER, 1)),
             (3, wire_stack_new(BLUE, INFANTRY, 1)),
@@ -202,13 +206,13 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
             &ruleset,
             &combat_move(vec![
                 wire_move_with_actions(
-                    1u16,
-                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(3u16)],
+                    4u16,
+                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_travel(1u16), wire_unload(3u16)],
                     wire_stack_carrier(RED, TRANSPORT, Vec::new()),
                 ),
                 wire_move_with_actions(
-                    2u16,
-                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(3u16)],
+                    5u16,
+                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_travel(2u16), wire_unload(3u16)],
                     wire_stack_carrier(RED, TRANSPORT, Vec::new()),
                 ),
             ]),
@@ -262,11 +266,12 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
             Territory::sea("Channel"),
             Territory::land("Blue Beach A", 1, BLUE),
             Territory::land("Blue Beach B", 1, BLUE),
+            Territory::sea("Pickup"),
         ],
-        vec![(0, 1), (1, 2), (1, 3)],
+        vec![(0, 1), (1, 2), (1, 3), (0, 4), (4, 1)],
         vec![
             (0, wire_stack_new(RED, INFANTRY, 4)),
-            (1, two_transports),
+            (4, two_transports),
             (1, wire_stack_new(RED, DESTROYER, 1)),
             (1, wire_stack_new(BLUE, DESTROYER, 1)),
             (2, wire_stack_new(BLUE, INFANTRY, 1)),
@@ -283,13 +288,13 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
             &ruleset,
             &combat_move(vec![
                 wire_move_with_actions(
-                    1u16,
-                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(2u16)],
+                    4u16,
+                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_travel(1u16), wire_unload(2u16)],
                     wire_stack_carrier(RED, TRANSPORT, Vec::new()),
                 ),
                 wire_move_with_actions(
-                    1u16,
-                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(3u16)],
+                    4u16,
+                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_travel(1u16), wire_unload(3u16)],
                     wire_stack_carrier(RED, TRANSPORT, Vec::new()),
                 ),
             ]),
@@ -340,11 +345,12 @@ fn bombard_via_chain_ruleset() -> LoadedRuleset {
             Territory::sea("Channel"),
             Territory::sea("Home Sea"),
             Territory::land("Blue Beach", 1, BLUE),
+            Territory::sea("Pickup"),
         ],
-        vec![(0, 1), (1, 3), (0, 2), (2, 3)],
+        vec![(0, 1), (1, 3), (0, 2), (2, 3), (0, 4), (4, 1)],
         vec![
             (0, wire_stack_new(RED, INFANTRY, 4)),
-            (1, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+            (4, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
             (1, wire_stack_new(RED, DESTROYER, 1)),
             (1, wire_stack_new(BLUE, DESTROYER, 1)),
             (2, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
@@ -369,8 +375,8 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
             &ruleset,
             &combat_move(vec![
                 wire_move_with_actions(
-                    1u16,
-                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(3u16)],
+                    4u16,
+                    [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_travel(1u16), wire_unload(3u16)],
                     wire_stack_carrier(RED, TRANSPORT, Vec::new()),
                 ),
                 wire_move_with_actions(
