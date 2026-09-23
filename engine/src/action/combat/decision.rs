@@ -133,30 +133,28 @@ pub fn capture_territory<'a>(state: &mut GameState<'a>, territory: TerritoryDef<
         return Ok(());
     };
 
-    let same_side = original.alliance == current.alliance;
-    if same_side {
+    let is_capital = territory.has_trait(TerritoryTrait::Capital);
+    if original.alliance == current.alliance {
         // Liberate when taking the capital itself, or when the original controller's capital is free.
         // Otherwise capture for yourself while their capital remains enemy-held (1942 2e p.19).
-        let liberating = territory.has_trait(TerritoryTrait::Capital) || !state.capital_is_enemy_held(original);
-        if liberating {
+        if is_capital {
             state.control.insert(territory, original);
-            if territory.has_trait(TerritoryTrait::Capital) {
-                revert_friendly_held_originals(state, original);
-            }
-            return Ok(());
+            revert_friendly_held_originals(state, original);
+        } else if !state.capital_is_enemy_held(original) {
+            state.control.insert(territory, original);
+        } else {
+            state.control.insert(territory, current);
+        }
+    } else {
+        // Enemy original (including enemy capital): conquer.
+        if is_capital {
+            let stolen = state.ipc_of(original);
+            *state.ipc_mut_of(original) = 0;
+            let wallet = state.ipc_mut_of(current);
+            *wallet = wallet.saturating_add(stolen);
         }
         state.control.insert(territory, current);
-        return Ok(());
     }
-
-    // Enemy original (including enemy capital): conquer.
-    if territory.has_trait(TerritoryTrait::Capital) {
-        let stolen = state.ipc_of(original);
-        *state.ipc_mut_of(original) = 0;
-        let wallet = state.ipc_mut_of(current);
-        *wallet = wallet.saturating_add(stolen);
-    }
-    state.control.insert(territory, current);
     Ok(())
 }
 
