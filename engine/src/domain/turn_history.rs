@@ -27,14 +27,14 @@ impl<'a> TurnHistory<'a> {
     /// Snapshot start-of-turn land control and sea friendliness for `power`, clearing combat logs.
     pub fn begin_turn(
         control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
-        board: &BoardPlacements<'a>,
+        placements: &BoardPlacements<'a>,
         power: PowerDef<'a>,
         territories: impl IntoIterator<Item = TerritoryDef<'a>>,
     ) -> Self {
         let sea_friendly_at_turn_start = territories
             .into_iter()
             .filter(|territory| territory.kind == TerritoryKind::Sea)
-            .filter(|territory| is_territory_friendly(control, board, *territory, power))
+            .filter(|territory| is_territory_friendly(control, placements, *territory, power))
             .map(|territory| territory.id)
             .collect();
         Self {
