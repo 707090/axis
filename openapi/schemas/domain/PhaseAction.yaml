@@ -12,6 +12,7 @@ oneOf:
   - $ref: './PhaseActionSelectDefenderCasualties.yaml'
   - $ref: './PhaseActionSelectAttackerCasualties.yaml'
   - $ref: './PhaseActionAttackerCombatDecision.yaml'
+  - $ref: './PhaseActionStrandedAircraftLanding.yaml'
   - $ref: './PhaseActionNoncombatMove.yaml'
   - $ref: './PhaseActionMobilization.yaml'
 discriminator:
@@ -30,6 +31,7 @@ discriminator:
     SelectDefenderCasualties: './PhaseActionSelectDefenderCasualties.yaml'
     SelectAttackerCasualties: './PhaseActionSelectAttackerCasualties.yaml'
     AttackerCombatDecision: './PhaseActionAttackerCombatDecision.yaml'
+    StrandedAircraftLanding: './PhaseActionStrandedAircraftLanding.yaml'
     NoncombatMove: './PhaseActionNoncombatMove.yaml'
     Mobilization: './PhaseActionMobilization.yaml'
 description: >
