@@ -178,7 +178,11 @@ pub(crate) fn stow_aircraft_stack<'a>(stacks: &mut UnitStacks<'a>, mut aircraft:
 
 /// After noncombat move: active power aircraft in sea zones stow on friendly carriers when possible.
 pub fn stow_aircraft_on_carriers(state: &mut GameState<'_>) {
-    let power = state.current_power();
+    stow_aircraft_on_carriers_for(state, state.current_power());
+}
+
+/// Stow aircraft belonging to `power` onto friendly carriers in the same sea zone.
+pub fn stow_aircraft_on_carriers_for(state: &mut GameState<'_>, power: crate::domain::catalog::PowerDef<'_>) {
     let territories: Vec<TerritoryId> = state.board.stacks().keys().map(|t| t.id).collect();
     for territory_id in territories {
         let Some(stacks) = state.board.stacks_mut().get_mut(&territory_id) else {

@@ -5,7 +5,7 @@
 //! Load/unload and air combat landing across a move batch are out of scope.
 
 use super::path::{check_canal_edge, check_domain_on_territory, check_territory_passable, is_valid_travel_destination, travel_budget};
-use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
@@ -24,6 +24,7 @@ fn search_supported(phase: TurnPhase, stack: &UnitStack<'_>) -> bool {
     match phase {
         TurnPhase::CombatMove => !stack.unit.has_ability(UnitAbilityTag::AntiAircraft),
         TurnPhase::NoncombatMove => true,
+        TurnPhase::StrandedAircraftLanding => stack.unit.domain == UnitDomain::Air,
         _ => false,
     }
 }

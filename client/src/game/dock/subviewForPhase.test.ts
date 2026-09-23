@@ -38,6 +38,7 @@ assert(
   'defender submerge routes to combat-submerge',
 )
 assert(subviewForPhase('CombatMove') === null, 'combat move has no dock subview')
+assert(subviewForPhase('StrandedAircraftLanding') === null, 'stranded landing has no dock subview')
 assert(subviewForPhase('NoncombatMove') === null, 'noncombat move has no dock subview')
 assert(
   subviewForPhase({ kind: 'GameOver', victor: 0 }) === null,

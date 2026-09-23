@@ -217,6 +217,8 @@ pub(super) fn is_valid_travel_destination(
         TurnPhase::NoncombatMove => {
             !state.is_territory_hostile(dest, stack.power) || (dest.kind == TerritoryKind::Sea && stack.unit.has_ability(UnitAbilityTag::SubnauticalMovement))
         }
+        // Only aircraft use this phase; landing legality is audited on submit.
+        TurnPhase::StrandedAircraftLanding => stack.unit.domain == UnitDomain::Air,
         _ => false,
     }
 }

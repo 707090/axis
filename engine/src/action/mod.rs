@@ -34,6 +34,7 @@ pub enum PhaseAction<'a> {
     SelectDefenderCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
     SelectAttackerCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
     AttackerCombatDecision { order: AttackOrder<'a> },
+    StrandedAircraftLanding(UnitMoves<'a>),
     NoncombatMove(UnitMoves<'a>),
     Mobilization(MobilizationAction<'a>),
 }
@@ -54,6 +55,7 @@ impl<'a> PhaseAction<'a> {
             Self::SelectDefenderCasualties(_) => TurnPhase::CombatDefenderCasualties,
             Self::SelectAttackerCasualties(_) => TurnPhase::CombatAttackerCasualties,
             Self::AttackerCombatDecision { .. } => TurnPhase::CombatAttackerDecision,
+            Self::StrandedAircraftLanding(_) => TurnPhase::StrandedAircraftLanding,
             Self::NoncombatMove(_) => TurnPhase::NoncombatMove,
             Self::Mobilization(_) => TurnPhase::Mobilization,
         }

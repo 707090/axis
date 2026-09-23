@@ -13,6 +13,7 @@ enum:
   - CombatDefenderCasualties
   - CombatAttackerCasualties
   - CombatAttackerDecision
+  - StrandedAircraftLanding
   - NoncombatMove
   - Mobilization
 description: Live (non-terminal) turn phases. Encoded as JSON strings.

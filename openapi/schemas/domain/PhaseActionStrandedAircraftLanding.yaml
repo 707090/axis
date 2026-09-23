@@ -1,0 +1,13 @@
+allOf:
+  - $ref: './UnitMoves.yaml'
+  - type: object
+    required: [kind]
+    properties:
+      kind:
+        type: string
+        enum: [StrandedAircraftLanding]
+    description: >
+      One-space (or same-sea carrier) landing moves for stranded defending fighters
+      whose carrier was destroyed in combat, or SBR interceptors whose home was
+      captured. Submitted by the fighters' owner before the active player's
+      Noncombat Move.

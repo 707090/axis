@@ -1,5 +1,5 @@
 use crate::action::combat::ValidatedCasualties;
-use crate::action::movement::{CombatMoveOrders, air_carrier, air_landing};
+use crate::action::movement::{CombatMoveOrders, MovementError, air_carrier, air_landing};
 use crate::action::{AttackOrder, MobilizationAction, NextPhaseError, PhaseAction, PurchaseAction, combat, mobilization, movement, purchase};
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::convert;
@@ -58,6 +58,7 @@ impl<'a> GameState<'a> {
             PhaseAction::SelectDefenderCasualties(casualties) => self.attempt_casualties(board, &casualties, BattleSide::Defender, rng)?,
             PhaseAction::SelectAttackerCasualties(casualties) => self.attempt_casualties(board, &casualties, BattleSide::Attacker, rng)?,
             PhaseAction::AttackerCombatDecision { order } => self.attempt_attacker_combat_decision(board, order, rng)?,
+            PhaseAction::StrandedAircraftLanding(movement) => self.attempt_stranded_aircraft_landing(board, movement)?,
             PhaseAction::NoncombatMove(movement) => self.attempt_noncombat_move(board, movement, catalogs, ruleset)?,
             PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action, catalogs, ruleset)?,
         };
@@ -155,6 +156,14 @@ impl<'a> GameState<'a> {
     ) -> Result<TurnPhase, NextPhaseError> {
         mobilization::apply(self, board, action)?;
         Ok(self.end_turn(catalogs, ruleset))
+    }
+
+    fn attempt_stranded_aircraft_landing(&mut self, board: &BoardTopology<'a>, movement: UnitMoves<'a>) -> Result<TurnPhase, NextPhaseError> {
+        let Some(power) = self.next_stranded_aircraft_owner() else {
+            return Err(MovementError::NoStrandedAircraft.into());
+        };
+        movement::apply_stranded_aircraft_landing(self, board, power, &movement)?;
+        self.enter_stranded_landing_or_noncombat()
     }
 
     /// Opens the next battle — a fresh caller-issued pick, or `end_battle` auto-chaining into the
@@ -448,14 +457,23 @@ impl<'a> GameState<'a> {
     }
 
     /// After a battle (trivial or otherwise) finishes: drain newly-resolvable trivials, then
-    /// CombatSelectBattle or NoncombatMove.
+    /// CombatSelectBattle, StrandedAircraftLanding, or NoncombatMove.
     fn after_pending_resolved(&mut self, board: &BoardTopology<'a>) -> Result<TurnPhase, NextPhaseError> {
         combat::drain_resolvable_trivial_battles(self, board)?;
         if self.pending_battles(board).is_empty() {
             self.board.flatten_overlays_to_default()?;
-            Ok(TurnPhase::NoncombatMove)
+            self.enter_stranded_landing_or_noncombat()
         } else {
             Ok(TurnPhase::CombatSelectBattle)
+        }
+    }
+
+    fn enter_stranded_landing_or_noncombat(&mut self) -> Result<TurnPhase, NextPhaseError> {
+        movement::restow_non_active_aircraft_onto_carriers(self);
+        if self.has_stranded_aircraft() {
+            Ok(TurnPhase::StrandedAircraftLanding)
+        } else {
+            Ok(TurnPhase::NoncombatMove)
         }
     }
 

@@ -6,11 +6,16 @@ export type { CombatOrderKind, DraftSlotKey, DraftTrailMove, StackDraftKey } fro
 type MoveDraftAction =
   | Extract<PhaseAction, { kind: 'CombatMove' }>
   | Extract<PhaseAction, { kind: 'NoncombatMove' }>
+  | Extract<PhaseAction, { kind: 'StrandedAircraftLanding' }>
 
 export function isMoveDraftAction(
   action: PhaseAction | null | undefined,
 ): action is MoveDraftAction {
-  return action?.kind === 'CombatMove' || action?.kind === 'NoncombatMove'
+  return (
+    action?.kind === 'CombatMove' ||
+    action?.kind === 'NoncombatMove' ||
+    action?.kind === 'StrandedAircraftLanding'
+  )
 }
 
 /** Flat UnitMoves from both assault and SBR arrays (assault first). */
@@ -18,7 +23,7 @@ export function movesFromPhaseAction(
   action: PhaseAction | null | undefined,
 ): readonly UnitMove[] {
   if (!isMoveDraftAction(action)) return []
-  if (action.kind === 'NoncombatMove') return action.moves
+  if (action.kind !== 'CombatMove') return action.moves
   return [...action.moves, ...action.strategic_bombing_moves]
 }
 
@@ -27,7 +32,7 @@ export function trailMovesFromPhaseAction(
   action: PhaseAction | null | undefined,
 ): readonly DraftTrailMove[] {
   if (!isMoveDraftAction(action)) return []
-  if (action.kind === 'NoncombatMove') {
+  if (action.kind !== 'CombatMove') {
     return action.moves.map((move) => ({ move, channel: 'assault' as const }))
   }
   return [

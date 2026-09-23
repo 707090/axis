@@ -156,6 +156,17 @@ impl<'a> TurnHistory<'a> {
     pub fn valid_retreat_destination(&self, battle_territory: TerritoryId, destination: TerritoryId) -> bool {
         self.combat_attack_sources.get(&battle_territory).is_some_and(|sources| sources.contains(&destination))
     }
+
+    /// Hook for escort/interceptor SBR (not yet implemented).
+    ///
+    /// When that rule lands, call this after a land territory is captured while defending
+    /// interceptors from that territory are still aloft, so they join the
+    /// [`TurnPhase::StrandedAircraftLanding`](crate::domain::phase::TurnPhase::StrandedAircraftLanding)
+    /// window. Carrier-destroyed stranded fighters are detected from the board instead.
+    #[allow(dead_code)]
+    pub fn record_stranded_interceptor_origin(&mut self, _home: TerritoryId) {
+        // Intentionally empty until SBR escort/interceptor combat populates stranded status.
+    }
 }
 
 #[cfg(test)]

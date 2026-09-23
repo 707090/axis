@@ -21,7 +21,7 @@ import wasmUrl from './pkg/axis_engine_bg.wasm?url'
 export type { CombatDiceSlot, CombatRollGroup, CombatRollPreview, CombatRollSegment } from './combatRollPreview'
 export type { BombardSeaOption, BombardSelectionQuery } from './bombardSelection'
 
-export type MovePhase = 'CombatMove' | 'NoncombatMove'
+export type MovePhase = 'CombatMove' | 'NoncombatMove' | 'StrandedAircraftLanding'
 
 type WasmQueriesCtor = new (rulesetJson: string) => {
   pending_battles(stateJson: string): string
