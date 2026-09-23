@@ -1,0 +1,8 @@
+type: object
+required: [enabled]
+properties:
+  enabled:
+    type: boolean
+    description: >
+      True when AXIS_DEV_AUTH is enabled on the server. Name-based session
+      minting is available only in that mode.

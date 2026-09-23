@@ -1,0 +1,5 @@
+type: object
+additionalProperties: true
+description: >
+  Opaque WebAuthn JSON. Creation/request options and PublicKeyCredential
+  payloads use base64url for binary fields (webauthn-rs / browser shapes).

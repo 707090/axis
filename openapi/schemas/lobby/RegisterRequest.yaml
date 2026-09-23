@@ -1,0 +1,9 @@
+type: object
+required: [name, credential]
+properties:
+  name:
+    type: string
+    minLength: 1
+    maxLength: 32
+  credential:
+    $ref: './WebAuthnJson.yaml'

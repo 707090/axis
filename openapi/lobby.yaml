@@ -1,24 +1,27 @@
 openapi: 3.1.0
 info:
   title: Lobby API
-  version: 0.1.0
+  version: 0.2.0
   description: >
     Player identity, open rooms, and seat handoff into the Game API.
     This spec does not $ref Game API or domain schemas (GameState, PhaseAction,
-    catalogs, and so on). Identity is a typed name via X-Player-Name (except
-    POST /lobby/session). Rating is stored (default 1000) and is never updated
+    catalogs, and so on). Identity is a passkey account plus an HttpOnly
+    `axis_session` cookie. Rating is stored (default 1000) and is never updated
     in v1.
 
     Future (omitted, not implemented): dice roll mode, initial setup, bidding,
-    victory conditions, room chat, real authentication, Elo updates, empty-seat
+    victory conditions, room chat, Discord OAuth, Elo updates, empty-seat
     / AI start, multiple loaded rulesets.
+
+    Dev-only: when AXIS_DEV_AUTH=1, POST /lobby/dev/session mints a real
+    axis_session from a display name (no passkey). Never enable on Fly.
 servers:
   - url: http://127.0.0.1:3000
-# Typed identity is the X-Player-Name header parameter, not an OpenAPI security scheme.
-security: []
+security:
+  - cookieAuth: []
 tags:
   - name: Session
-    description: Typed-name player upsert and current player
+    description: Passkey register/login and the current session
   - name: Rulesets
     description: Rulesets this server process can host
   - name: Rooms
@@ -26,20 +29,41 @@ tags:
   - name: Me
     description: Games the current player belongs to, including seat keys
 paths:
-  /lobby/session:
+  /lobby/register/options:
     post:
       tags: [Session]
-      operationId: createSession
-      summary: Upsert a player by typed name
-      description: >
-        Creates the player if the name is new, otherwise returns the existing
-        player. Does not use X-Player-Name; identity is the request body `name`.
+      operationId: registerOptions
+      security: []
+      summary: Begin passkey registration
+      description: Rejects duplicate display names. Sets a short-lived ceremony cookie.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: './schemas/lobby/CreateSessionRequest.yaml'
+              $ref: './schemas/lobby/RegisterNameRequest.yaml'
+      responses:
+        '200':
+          description: WebAuthn creation options
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/WebAuthnJson.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /lobby/register:
+    post:
+      tags: [Session]
+      operationId: register
+      security: []
+      summary: Finish passkey registration
+      description: Creates the player and sets the `axis_session` cookie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/lobby/RegisterRequest.yaml'
       responses:
         '200':
           description: Player name and rating
@@ -49,12 +73,51 @@ paths:
                 $ref: './schemas/lobby/Player.yaml'
         '400':
           $ref: '#/components/responses/BadRequest'
+  /lobby/login/options:
+    post:
+      tags: [Session]
+      operationId: loginOptions
+      security: []
+      summary: Begin usernameless passkey login
+      description: Discoverable-credential challenge. Sets a short-lived ceremony cookie.
+      responses:
+        '200':
+          description: WebAuthn request options
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/WebAuthnJson.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /lobby/login:
+    post:
+      tags: [Session]
+      operationId: login
+      security: []
+      summary: Finish passkey login
+      description: Sets the `axis_session` cookie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/lobby/CredentialRequest.yaml'
+      responses:
+        '200':
+          description: Player name and rating
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/Player.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /lobby/session:
     get:
       tags: [Session]
       operationId: getSession
-      summary: Current player from X-Player-Name
-      parameters:
-        - $ref: '#/components/parameters/PlayerName'
+      summary: Current player from the session cookie
       responses:
         '200':
           description: Player name and rating
@@ -64,6 +127,55 @@ paths:
                 $ref: './schemas/lobby/Player.yaml'
         '401':
           $ref: '#/components/responses/Unauthorized'
+    delete:
+      tags: [Session]
+      operationId: deleteSession
+      summary: Log out
+      description: Clears the session cookie. Idempotent if already logged out.
+      security: []
+      responses:
+        '204':
+          description: Logged out
+  /lobby/dev/enabled:
+    get:
+      tags: [Session]
+      operationId: getDevAuthStatus
+      security: []
+      summary: Whether name-based dev login is available
+      description: >
+        Always 200. `enabled` is true only when the server was started with
+        AXIS_DEV_AUTH=1. Use this to show or hide the bypass UI.
+      responses:
+        '200':
+          description: Dev auth flag
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/DevAuthStatus.yaml'
+  /lobby/dev/session:
+    post:
+      tags: [Session]
+      operationId: createDevSession
+      security: []
+      summary: Mint a session from a display name (dev only)
+      description: >
+        Upserts a player by name (no passkey) and sets `axis_session`.
+        Returns 404 unless AXIS_DEV_AUTH=1.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/lobby/RegisterNameRequest.yaml'
+      responses:
+        '200':
+          description: Player name and rating
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/Player.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
   /lobby/rulesets:
@@ -74,8 +186,6 @@ paths:
       description: >
         v1 returns the single ruleset loaded via AXIS_RULESET. Room
         `settings.ruleset_id` must match one of these ids.
-      parameters:
-        - $ref: '#/components/parameters/PlayerName'
       responses:
         '200':
           description: Hostable rulesets
@@ -93,8 +203,6 @@ paths:
       operationId: listRooms
       summary: List open rooms
       description: Rooms that have not been started. Started rooms are omitted.
-      parameters:
-        - $ref: '#/components/parameters/PlayerName'
       responses:
         '200':
           description: Open rooms
@@ -110,9 +218,7 @@ paths:
       tags: [Rooms]
       operationId: createRoom
       summary: Create a room
-      description: Caller (X-Player-Name) becomes the host. Seats are filled from the ruleset with empty player names.
-      parameters:
-        - $ref: '#/components/parameters/PlayerName'
+      description: Caller becomes the host. Seats are filled from the ruleset with empty player names.
       requestBody:
         required: true
         content:
@@ -137,8 +243,6 @@ paths:
       tags: [Rooms]
       operationId: getRoom
       summary: Room detail
-      parameters:
-        - $ref: '#/components/parameters/PlayerName'
       responses:
         '200':
           description: Room
@@ -157,8 +261,6 @@ paths:
       tags: [Rooms]
       operationId: claimSeat
       summary: Claim a power seat
-      parameters:
-        - $ref: '#/components/parameters/PlayerName'
       requestBody:
         required: true
         content:
@@ -186,8 +288,6 @@ paths:
       tags: [Rooms]
       operationId: leaveSeat
       summary: Leave a claimed seat
-      parameters:
-        - $ref: '#/components/parameters/PlayerName'
       responses:
         '204':
           description: Seat released
@@ -209,8 +309,6 @@ paths:
         Mints an Ed25519 keypair per claimed seat, creates the Game API session
         with public keys only, and stores private keys on each player for
         GET /lobby/me/games.
-      parameters:
-        - $ref: '#/components/parameters/PlayerName'
       responses:
         '200':
           description: Created game id
@@ -233,9 +331,8 @@ paths:
       summary: Games this player is in
       description: >
         Includes Ed25519 public and private keys (unpadded base64, same encoding
-        as Game API seat keys) so the lobby can hand off to the game SPA seat URL.
-      parameters:
-        - $ref: '#/components/parameters/PlayerName'
+        as Game API seat keys) so the logged-in client can sign actions.
+        Keys are not placed in table URLs.
       responses:
         '200':
           description: Seat memberships with keys
@@ -249,18 +346,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
 
 components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: axis_session
   parameters:
-    PlayerName:
-      name: X-Player-Name
-      in: header
-      required: true
-      description: >
-        Typed player identity. Anyone who sends this name is that player
-        (including their stored private keys).
-      schema:
-        type: string
-        minLength: 1
-        maxLength: 32
     RoomId:
       name: id
       in: path
@@ -290,7 +381,7 @@ components:
           schema:
             $ref: './schemas/lobby/ErrorBody.yaml'
     Unauthorized:
-      description: Missing or unknown X-Player-Name
+      description: Missing or invalid session cookie
       content:
         application/json:
           schema:
