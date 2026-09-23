@@ -148,7 +148,7 @@ fn conquering_enemy_capital_steals_ipc() {
     assert_eq!(state.owner(TerritoryId::new(MOSCOW)).unwrap().id, PowerId::new(GERMANY));
     assert_eq!(ipc(&state, catalogs, SOVIET), 0);
     assert_eq!(ipc(&state, catalogs, GERMANY), 35);
-    assert!(state.capital_is_enemy_held(PowerDef::expect_from_wire(catalogs, &PowerId::new(SOVIET))));
+    assert!(!state.capital_controlled_by_original_owner(PowerDef::expect_from_wire(catalogs, &PowerId::new(SOVIET))));
 }
 
 #[test]
@@ -291,7 +291,7 @@ fn capital_held_skips_purchase_mobilization_and_income() {
     let mut state = GameState::from_loaded(catalogs, &ruleset);
     // UK holds Berlin; Germany still controls Western Europe but cannot collect.
     set_control(&mut state, catalogs, 0, UK);
-    assert!(state.capital_is_enemy_held(PowerDef::expect_from_wire(catalogs, &PowerId::new(GERMANY))));
+    assert!(!state.capital_controlled_by_original_owner(PowerDef::expect_from_wire(catalogs, &PowerId::new(GERMANY))));
 
     // Finish UK's turn so Germany becomes active with capital held → skip Purchase.
     begin_as_power(&mut state, catalogs, UK);

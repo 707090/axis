@@ -86,10 +86,10 @@ impl<'a> GameState<'a> {
     pub(crate) fn begin_turn_state(&mut self, catalogs: &'a Catalogs) -> TurnPhase {
         self.board.refresh_air_fuel_for_power(self.current_power);
         self.turn_history = TurnHistory::begin_turn(&self.control, &self.board, self.current_power, catalogs.iter_territories());
-        if self.capital_is_enemy_held(self.current_power) {
-            self.begin_combat_move()
-        } else {
+        if self.capital_controlled_by_original_owner(self.current_power) {
             TurnPhase::Purchase
+        } else {
+            self.begin_combat_move()
         }
     }
 
@@ -102,7 +102,7 @@ impl<'a> GameState<'a> {
     /// Collect income (when allowed), advance to the next power, then [`begin_turn_state`].
     fn end_turn(&mut self, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> Result<(), NextPhaseError> {
         // Capital held: no Collect Income phase (1942 2e p.21); turn routing already skipped Purchase.
-        if !self.capital_is_enemy_held(self.current_power) {
+        if self.capital_controlled_by_original_owner(self.current_power) {
             self.collect_income();
         }
         self.board.merge_up_moved(self.current_power);
@@ -120,11 +120,11 @@ impl<'a> GameState<'a> {
 
     /// After Noncombat Move: Mobilization, or end the turn when Purchase was skipped (capital held).
     fn after_noncombat(&mut self, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> Result<(), NextPhaseError> {
-        if self.capital_is_enemy_held(self.current_power) {
-            self.end_turn(catalogs, ruleset)
-        } else {
+        if self.capital_controlled_by_original_owner(self.current_power) {
             self.phase = TurnPhase::Mobilization;
             Ok(())
+        } else {
+            self.end_turn(catalogs, ruleset)
         }
     }
 
