@@ -77,6 +77,46 @@ function sustainKey(abilities: AbilityState): string {
   return 'none'
 }
 
+function fuelKey(abilities: AbilityState): string {
+  if (abilities.fuel === undefined || abilities.fuel === null) return 'nofuel'
+  return `f${abilities.fuel}`
+}
+
+function bombardedKey(abilities: AbilityState): string {
+  if (abilities.bombarded === undefined || abilities.bombarded === null) return 'nobomb'
+  return abilities.bombarded ? 'bomb' : 'unbomb'
+}
+
+/** Stable cargo encoding for combat-identity keys (power/unit/count/abilities). */
+function cargoIdentityKey(cargo: AbilityState['cargo']): string {
+  if (cargo === undefined || cargo === null) return 'nocargo'
+  if (cargo.length === 0) return 'empty'
+  return cargo
+    .map((stack) => {
+      const abilities = cloneAbilities(stack.abilities)
+      return `${stack.power}:${stack.unit}:${stack.count}:${abilitiesIdentityKey(abilities)}`
+    })
+    .join(',')
+}
+
+/** Ability fragment of engine combat removal identity (full AbilityState). */
+export function abilitiesIdentityKey(abilities: AbilityState): string {
+  return `${sustainKey(abilities)}:${fuelKey(abilities)}:${bombardedKey(abilities)}:${cargoIdentityKey(abilities.cargo)}`
+}
+
+/**
+ * Chip / merge key matching engine combat removal identity:
+ * layer + power + unit + abilities (fuel, sustain, bombarded, cargo) — not `moved`.
+ */
+export function combatStackIdentityKey(
+  layer: BoardLayer | string,
+  power: PowerId,
+  unit: UnitStack['unit'],
+  abilities: AbilityState,
+): string {
+  return `${layer}:${power}:${unit}:${abilitiesIdentityKey(abilities)}`
+}
+
 export function cloneAbilities(abilities: AbilityState | undefined): AbilityState {
   if (!abilities) return {}
   const out: AbilityState = {}
@@ -92,6 +132,18 @@ export function hitSlotsPerShip(abilities: AbilityState): number {
   return abilities.sustain_damage === false ? 2 : 1
 }
 
+/** Sort key for split identities (sustain, then fuel ascending, then bombarded/cargo). */
+export function compareAbilityIdentity(left: AbilityState, right: AbilityState): number {
+  const sustain = sustainKey(left).localeCompare(sustainKey(right))
+  if (sustain !== 0) return sustain
+  const leftFuel = left.fuel ?? -1
+  const rightFuel = right.fuel ?? -1
+  if (leftFuel !== rightFuel) return leftFuel - rightFuel
+  const bomb = bombardedKey(left).localeCompare(bombardedKey(right))
+  if (bomb !== 0) return bomb
+  return cargoIdentityKey(left.cargo).localeCompare(cargoIdentityKey(right.cargo))
+}
+
 /** Flatten layered stacks into stepper rows (shared by casualties and submerge). */
 export function flattenEligibleStacks(
   eligible: LayeredUnitStacks,
@@ -103,7 +155,7 @@ export function flattenEligibleStacks(
     if (!stacks) continue
     for (const stack of stacks) {
       const abilities = cloneAbilities(stack.abilities)
-      const key = `${layer}:${stack.power}:${stack.unit}:${sustainKey(abilities)}`
+      const key = combatStackIdentityKey(layer, stack.power, stack.unit, abilities)
       const existing = totals.get(key)
       if (existing) {
         existing.shipCount += stack.count
@@ -126,8 +178,8 @@ export function flattenEligibleStacks(
     const unitOrder = comparePurchaseUnitOrder(left.unit, right.unit)
     if (unitOrder !== 0) return unitOrder
     if (left.power !== right.power) return left.power - right.power
-    const sustain = sustainKey(left.abilities).localeCompare(sustainKey(right.abilities))
-    if (sustain !== 0) return sustain
+    const abilities = compareAbilityIdentity(left.abilities, right.abilities)
+    if (abilities !== 0) return abilities
     return left.layer.localeCompare(right.layer)
   })
 }

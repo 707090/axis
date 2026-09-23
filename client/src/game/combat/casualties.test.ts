@@ -10,8 +10,10 @@ import {
   buildCasualtyAction,
   buildCasualtyStacks,
   chosenDecisionOrder,
+  combatStackIdentityKey,
   decisionOrderReady,
   eligibleCasualtyCapacity,
+  eligibleCasualtyStacks,
   flattenEligibleStacks,
   hitSlotsPerShip,
   maxCountsForEligible,
@@ -64,9 +66,11 @@ assert(hitSlotsPerShip({}) === 1, 'ordinary units take 1 hit slot')
 assert(hitSlotsPerShip({ sustain_damage: false }) === 2, 'undamaged capital ships take 2')
 assert(hitSlotsPerShip({ sustain_damage: true }) === 1, 'damaged capital ships take 1')
 
+const infantryKey = combatStackIdentityKey('default', 0, 0, {})
+const bbKey = combatStackIdentityKey('default', 1, 8, { sustain_damage: false })
 const eligible: EligibleCasualtyStack[] = [
   {
-    key: 'default:0:0:none',
+    key: infantryKey,
     layer: 'default',
     power: 0,
     unit: 0,
@@ -75,7 +79,7 @@ const eligible: EligibleCasualtyStack[] = [
     abilities: {},
   },
   {
-    key: 'default:1:8:undamaged',
+    key: bbKey,
     layer: 'default',
     power: 1,
     unit: 8,
@@ -89,10 +93,10 @@ assert(requiredAssignableCasualties(7, eligible) === 5, 'overkill caps at capaci
 assert(requiredAssignableCasualties(2, eligible) === 2, 'under-budget assigns all hits')
 
 const maxed = maxCountsForEligible(eligible)
-assert(maxed['default:0:0:none'] === 3 && maxed['default:1:8:undamaged'] === 2, 'max counts')
+assert(maxed[infantryKey] === 3 && maxed[bbKey] === 2, 'max counts')
 
 const destroyFirst = buildCasualtyStacks(eligible, {
-  'default:1:8:undamaged': 2,
+  [bbKey]: 2,
 })
 assert(
   destroyFirst.default?.length === 1 &&
@@ -102,7 +106,7 @@ assert(
 )
 
 const damageOnly = buildCasualtyStacks(eligible, {
-  'default:1:8:undamaged': 1,
+  [bbKey]: 1,
 })
 assert(
   damageOnly.default?.length === 1 &&
@@ -123,6 +127,67 @@ const mixed = flattenEligibleStacks({
 assert(
   mixed.map((row) => row.unit).join(',') === '0,3,4,7,6',
   `casualty chips follow purchase order, got ${mixed.map((row) => row.unit).join(',')}`,
+)
+
+// West Russia dump regression: fuel-split fighters must not collapse into one chip.
+const fuelSplit = flattenEligibleStacks({
+  default: [
+    { power: 1, unit: 4, count: 1, abilities: { fuel: 3 } },
+    { power: 1, unit: 4, count: 2, abilities: { fuel: 2 } },
+    { power: 1, unit: 4, count: 2, abilities: { fuel: 1 } },
+  ],
+})
+assert(fuelSplit.length === 3, `fuel-split fighters stay separate rows, got ${fuelSplit.length}`)
+assert(
+  fuelSplit.map((row) => row.abilities.fuel).join(',') === '1,2,3',
+  `fuel rows sort ascending, got ${fuelSplit.map((row) => row.abilities.fuel).join(',')}`,
+)
+assert(
+  fuelSplit.map((row) => row.shipCount).join(',') === '2,2,1',
+  `fuel row ship counts preserved, got ${fuelSplit.map((row) => row.shipCount).join(',')}`,
+)
+assert(
+  new Set(fuelSplit.map((row) => row.key)).size === 3,
+  'each fuel group gets a distinct combat identity key',
+)
+
+const fuelEligible = eligibleCasualtyStacks({
+  default: [
+    { power: 1, unit: 4, count: 1, abilities: { fuel: 3 } },
+    { power: 1, unit: 4, count: 2, abilities: { fuel: 2 } },
+    { power: 1, unit: 4, count: 2, abilities: { fuel: 1 } },
+  ],
+})
+const fuel2 = fuelEligible.find((row) => row.abilities.fuel === 2)!
+const fuel1 = fuelEligible.find((row) => row.abilities.fuel === 1)!
+const assignedFuel = buildCasualtyStacks(fuelEligible, {
+  [fuel2.key]: 1,
+  [fuel1.key]: 1,
+})
+assert(assignedFuel.default?.length === 2, 'two assigned fuel groups emit two wire stacks')
+assert(
+  assignedFuel.default?.every((stack) => stack.count === 1) === true,
+  'each assigned fighter is count 1',
+)
+assert(
+  assignedFuel.default?.some((stack) => stack.abilities?.fuel === 2) === true &&
+    assignedFuel.default?.some((stack) => stack.abilities?.fuel === 1) === true,
+  'wire stacks preserve fuel identity (never merge into fuel:3 count:2)',
+)
+assert(
+  assignedFuel.default?.every((stack) => stack.abilities?.fuel !== 3) === true,
+  'unselected fuel:3 fighter is not in the payload',
+)
+
+const sameFuelMerged = flattenEligibleStacks({
+  default: [
+    { power: 1, unit: 4, count: 1, abilities: { fuel: 2 } },
+    { power: 1, unit: 4, count: 1, abilities: { fuel: 2 } },
+  ],
+})
+assert(
+  sameFuelMerged.length === 1 && sameFuelMerged[0]?.shipCount === 2,
+  'identical fuel identities still coalesce',
 )
 
 const dests = [10, 11, 12] as const

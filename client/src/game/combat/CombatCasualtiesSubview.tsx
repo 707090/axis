@@ -52,9 +52,13 @@ function chipWide(name: string): boolean {
 
 function chipCostLabel(stack: EligibleCasualtyStack): string {
   const abbr = unitAbbrev(stack.unit)
-  if (stack.abilities.sustain_damage === true) return `${abbr} · dmg`
-  if (stack.abilities.sustain_damage === false) return `${abbr} · 2hit`
-  return abbr
+  const parts = [abbr]
+  if (stack.abilities.sustain_damage === true) parts.push('dmg')
+  else if (stack.abilities.sustain_damage === false) parts.push('2hit')
+  if (stack.abilities.fuel !== undefined && stack.abilities.fuel !== null) {
+    parts.push(`f${stack.abilities.fuel}`)
+  }
+  return parts.length === 1 ? abbr : parts.join(' · ')
 }
 
 function maxForStack(

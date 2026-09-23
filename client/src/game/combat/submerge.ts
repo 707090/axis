@@ -11,6 +11,8 @@ import { comparePurchaseUnitOrder } from '../purchase/purchase'
 import {
   buildShipCountStacks,
   cloneAbilities,
+  combatStackIdentityKey,
+  compareAbilityIdentity,
   flattenEligibleStacks,
   type EligibleCasualtyStack,
 } from './casualties'
@@ -65,17 +67,6 @@ export function buildSubmergeStacks(
   return buildShipCountStacks(eligible, counts)
 }
 
-function sustainKey(abilities: EligibleCasualtyStack['abilities']): string {
-  if (abilities.sustain_damage === true) return 'damaged'
-  if (abilities.sustain_damage === false) return 'undamaged'
-  return 'none'
-}
-
-function stackIdentityKey(stack: UnitStack, layer = 'default'): string {
-  const abilities = cloneAbilities(stack.abilities)
-  return `${layer}:${stack.power}:${stack.unit}:${sustainKey(abilities)}`
-}
-
 /**
  * Whether a board stack fights on the submerge-acting side.
  * Mirrors engine `BattleSidePred`: attacker = current power only;
@@ -115,7 +106,7 @@ export function catalogSubmersibleCandidates(
     if (!unitIsSubmersible(stack.unit)) continue
     if (!stackOnSubmergeSide(stack, phase, currentPower, powerAlliance)) continue
     const abilities = cloneAbilities(stack.abilities)
-    const key = stackIdentityKey(stack)
+    const key = combatStackIdentityKey('default', stack.power, stack.unit, abilities)
     const existing = totals.get(key)
     if (existing) {
       existing.shipCount += stack.count
@@ -136,7 +127,7 @@ export function catalogSubmersibleCandidates(
     const unitOrder = comparePurchaseUnitOrder(left.unit, right.unit)
     if (unitOrder !== 0) return unitOrder
     if (left.power !== right.power) return left.power - right.power
-    return sustainKey(left.abilities).localeCompare(sustainKey(right.abilities))
+    return compareAbilityIdentity(left.abilities, right.abilities)
   })
 }
 
@@ -169,8 +160,8 @@ export function classifySubmergeChips(
     const unitOrder = comparePurchaseUnitOrder(left.unit, right.unit)
     if (unitOrder !== 0) return unitOrder
     if (left.power !== right.power) return left.power - right.power
-    const sustain = sustainKey(left.abilities).localeCompare(sustainKey(right.abilities))
-    if (sustain !== 0) return sustain
+    const abilities = compareAbilityIdentity(left.abilities, right.abilities)
+    if (abilities !== 0) return abilities
     return left.layer.localeCompare(right.layer)
   })
 }
