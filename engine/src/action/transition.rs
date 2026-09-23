@@ -94,9 +94,12 @@ impl<'a> GameState<'a> {
         }
     }
 
-    /// Collect income, advance to the next power, then [`begin_turn_state`].
+    /// Collect income (when allowed), advance to the next power, then [`begin_turn_state`].
     fn end_turn(&mut self, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> Result<(), NextPhaseError> {
-        self.collect_income();
+        // Capital held: no Collect Income phase (1942 2e p.21); turn routing already skipped Purchase.
+        if !self.capital_is_enemy_held(self.current_power) {
+            self.collect_income();
+        }
         self.board.merge_up_moved(self.current_power);
         let next = catalogs.next_power_after(self.current_power);
         if next.id.as_usize() == 0 {

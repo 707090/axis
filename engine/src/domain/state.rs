@@ -255,10 +255,11 @@ impl<'a> GameState<'a> {
     }
 
     pub(crate) fn collect_income(&mut self) {
-        // 1942 2e p.21: if your capital is under enemy control, you cannot collect income.
-        if self.capital_is_enemy_held(self.current_power) {
-            return;
-        }
+        // 1942 2e p.21: capital-held powers skip this phase entirely via turn routing.
+        debug_assert!(
+            !self.capital_is_enemy_held(self.current_power),
+            "collect_income must not run while the active power's capital is enemy-held"
+        );
         let mut income = 0u16;
         for (territory, owner) in &self.control {
             if owner.id == self.current_power.id {
