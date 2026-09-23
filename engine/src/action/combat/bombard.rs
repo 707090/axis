@@ -241,6 +241,7 @@ mod tests {
     fn set_unload<'a>(state: &mut GameState<'a>, count: u16) {
         state.turn_history = TurnHistory::from_parts(
             state.control.clone(),
+            state.turn_history.sea_friendly_at_turn_start().clone(),
             vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), count)],
             Default::default(),
             Default::default(),
@@ -431,6 +432,7 @@ mod tests {
         place(&mut state, channel, power(&loaded, RED), unit(&loaded, BATTLESHIP), 1, true);
         state.turn_history = TurnHistory::from_parts(
             state.control.clone(),
+            state.turn_history.sea_friendly_at_turn_start().clone(),
             vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 1)],
             Default::default(),
             BTreeSet::from([TerritoryId::new(CHANNEL)]),
@@ -551,6 +553,7 @@ mod tests {
         place(&mut state, channel, red, unit(&loaded, BATTLESHIP), 2, true);
         state.turn_history = TurnHistory::from_parts(
             state.control.clone(),
+            state.turn_history.sea_friendly_at_turn_start().clone(),
             vec![
                 (TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 1),
                 (TerritoryId::new(CHANNEL), TerritoryId::new(SECOND), 1),

@@ -157,10 +157,13 @@ fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistor
         ids.sort_unstable();
         combat_attack_sources.insert(battle.get().to_string(), ids);
     }
+    let mut sea_friendly_at_turn_start: Vec<u16> = history.sea_friendly_at_turn_start().iter().map(|id| id.get()).collect();
+    sea_friendly_at_turn_start.sort_unstable();
     openapi_gen::TurnHistory {
         control_at_turn_start: openapi_gen::TurnHistoryControlAtTurnStart {
             additional_properties: control_to_openapi(history.control_at_turn_start()).additional_properties,
         },
+        sea_friendly_at_turn_start,
         combat_unloads: history.combat_unloads().iter().map(|&(sea, land, count)| vec![sea.get(), land.get(), count]).collect(),
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: combat_attack_sources,
@@ -177,6 +180,16 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
         let territory = TerritoryDef::from_wire(&catalogs, &(territory_id)).map_err(ConvertError::from_validate)?;
         let power = PowerDef::from_wire(&catalogs, &(PowerId::new(*power_id))).map_err(ConvertError::from_validate)?;
         control_at_turn_start.insert(territory, power);
+    }
+
+    let mut sea_friendly_at_turn_start = BTreeSet::new();
+    for &sea in &wire.sea_friendly_at_turn_start {
+        let sea_id = TerritoryId::new(sea);
+        let territory = TerritoryDef::from_wire(&catalogs, &(sea_id)).map_err(ConvertError::from_validate)?;
+        if territory.kind != crate::domain::api::openapi_gen::TerritoryKind::Sea {
+            return Err(ConvertError::InvalidWire(format!("sea_friendly_at_turn_start entry `{sea}` is not a sea zone")));
+        }
+        sea_friendly_at_turn_start.insert(sea_id);
     }
 
     let mut combat_unloads = Vec::with_capacity(wire.combat_unloads.len());
@@ -217,6 +230,7 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
 
     Ok(TurnHistory::from_parts(
         control_at_turn_start,
+        sea_friendly_at_turn_start,
         combat_unloads,
         combat_attack_sources,
         fought_amphibious_seas,

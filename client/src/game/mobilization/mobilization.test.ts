@@ -95,6 +95,7 @@ const eligibleState = {
   structures: {},
   turn_history: {
     control_at_turn_start: { [land]: 0, [sea]: 0, [zeroIpcLand]: 0 },
+    sea_friendly_at_turn_start: [sea],
     combat_unloads: [],
     combat_attack_sources: {},
     fought_amphibious_seas: [],

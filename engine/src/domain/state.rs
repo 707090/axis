@@ -41,14 +41,15 @@ impl<'a> GameState<'a> {
         board[BoardLayer::Default] = ruleset.unit_setup.clone();
         let structures = ruleset.structure_setup.clone();
 
-        let turn_history = TurnHistory::begin_turn(&control);
+        let current_power = PowerDef::expect_from_wire(&catalogs, &(PowerId::from_index(0)));
+        let turn_history = TurnHistory::begin_turn(&control, &board, current_power, catalogs.iter_territories());
 
         Self {
             control,
             board,
             structures,
             ipc,
-            current_power: PowerDef::expect_from_wire(&catalogs, &(PowerId::from_index(0))),
+            current_power,
             phase: TurnPhase::Purchase,
             pending_purchases: Purchases::new(),
             active_battle: None,

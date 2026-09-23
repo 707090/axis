@@ -1,17 +1,19 @@
-use axis_engine::action::{MobilizationError, NextPhaseError};
+use axis_engine::action::{MobilizationError, NextPhaseError, legal_retreat_destinations};
 use axis_engine::domain::api::convert::{empty_purchases, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::Territory;
-use axis_engine::domain::catalog::{CatalogResolved, StructureDef, StructureId, TerritoryDef, TerritoryId};
+use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId};
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::StructurePlacement;
 use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{
-    MISS, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, combat_move, empty_combat_move, empty_noncombat_move, mobilization_on,
-    noncombat_move, powers_red_blue, purchase_orders, purchase_stack, resolve_combat, retreat,
+    HIT, MISS, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies, combat_move, empty_combat_move,
+    empty_noncombat_move, mobilization_on, noncombat_move, powers_red_blue, purchase_orders, purchase_stack, resolve_combat, retreat, select_attacker_casualty,
+    select_defender_casualty,
 };
 
 #[test]
@@ -264,4 +266,234 @@ fn retreat_rejects_air_only_attack_source() {
 
     let err = state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(LAND_C)), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(LAND_C))));
+}
+
+/// Play one regular combat round of all-misses through to press/retreat (no first-strike units).
+fn resolve_sea_to_attacker_decision<'a>(
+    state: &mut GameState<'a>,
+    catalogs: &'a Catalogs,
+    ruleset: &Ruleset<'a>,
+    battle: TerritoryId,
+    rng: &mut TestCombatRng,
+) {
+    rng.constant(MISS);
+    state.play_wire(catalogs, ruleset, &resolve_combat(battle), rng).unwrap();
+    assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
+}
+
+#[test]
+fn sea_retreat_rejects_origin_that_was_hostile_at_turn_start() {
+    let mut rng = TestCombatRng::new();
+    const SEA_A: u16 = 0;
+    const SEA_B: u16 = 1;
+    const DESTROYER: u16 = 0;
+    let loaded = LoadedRuleset::from_parts(
+        "sea-retreat-hostile-origin",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_DESTROYER.clone()],
+        vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+        vec![],
+        vec![(SEA_A, SEA_B)],
+        vec![
+            (SEA_A, wire_stack_new(RED, DESTROYER, 1)),
+            (SEA_A, wire_stack_new(BLUE, DESTROYER, 1)),
+            (SEA_B, wire_stack_new(BLUE, DESTROYER, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    assert!(!state.turn_history.sea_was_friendly_at_turn_start(TerritoryId::new(SEA_A)));
+    assert!(!state.turn_history.sea_was_friendly_at_turn_start(TerritoryId::new(SEA_B)));
+
+    state.phase = TurnPhase::CombatMove;
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_new([SEA_A, SEA_B], wire_stack_new(RED, DESTROYER, 1))]),
+            &mut rng,
+        )
+        .unwrap();
+    assert!(state.turn_history.valid_retreat_destination(TerritoryId::new(SEA_B), TerritoryId::new(SEA_A)));
+
+    resolve_sea_to_attacker_decision(&mut state, catalogs, &ruleset, TerritoryId::new(SEA_B), &mut rng);
+
+    assert!(
+        !legal_retreat_destinations(&state, &ruleset.board).contains(&TerritoryId::new(SEA_A)),
+        "hostile-at-start origin must not appear in legal retreat destinations"
+    );
+    let err = state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(SEA_A)), &mut rng).unwrap_err();
+    assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(SEA_A))));
+}
+
+#[test]
+fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
+    let mut rng = TestCombatRng::new();
+    const SEA_A: u16 = 0;
+    const SEA_B: u16 = 1;
+    const SEA_C: u16 = 2;
+    const DESTROYER: u16 = 0;
+    let loaded = LoadedRuleset::from_parts(
+        "sea-retreat-cleared-earlier",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_DESTROYER.clone()],
+        vec![Territory::sea("Sea A"), Territory::sea("Sea B"), Territory::sea("Sea C")],
+        vec![],
+        vec![(SEA_A, SEA_B), (SEA_B, SEA_C)],
+        vec![
+            (SEA_A, wire_stack_new(RED, DESTROYER, 2)),
+            (SEA_B, wire_stack_new(RED, DESTROYER, 1)),
+            (SEA_B, wire_stack_new(BLUE, DESTROYER, 1)),
+            (SEA_C, wire_stack_new(BLUE, DESTROYER, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    assert!(!state.turn_history.sea_was_friendly_at_turn_start(TerritoryId::new(SEA_B)));
+
+    state.phase = TurnPhase::CombatMove;
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![
+                wire_move_new([SEA_A, SEA_B], wire_stack_new(RED, DESTROYER, 2)),
+                wire_move_new([SEA_B, SEA_C], wire_stack_new(RED, DESTROYER, 1)),
+            ]),
+            &mut rng,
+        )
+        .unwrap();
+    assert!(state.turn_history.valid_retreat_destination(TerritoryId::new(SEA_C), TerritoryId::new(SEA_B)));
+
+    // Win Sea B first: 2 attackers + 1 defender all hit → blue wiped, one red remains; no press/retreat.
+    rng.constant(HIT);
+    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA_B)), &mut rng).unwrap();
+    while state.active_battle.is_some() {
+        match state.phase {
+            TurnPhase::CombatDefenderCasualties => {
+                let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
+                let available: u16 = state.board.stacks_in(TerritoryId::new(SEA_B)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
+                state.play_wire(catalogs, &ruleset, &select_defender_casualty(BLUE, DESTROYER, hits.min(available)), &mut rng).unwrap();
+            }
+            TurnPhase::CombatAttackerCasualties => {
+                let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
+                let available: u16 = state.board.stacks_in(TerritoryId::new(SEA_B)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
+                state.play_wire(catalogs, &ruleset, &select_attacker_casualty(RED, DESTROYER, hits.min(available)), &mut rng).unwrap();
+            }
+            other => panic!("unexpected phase while clearing Sea B: {other:?}"),
+        }
+    }
+    assert!(
+        state.is_territory_friendly(TerritoryDef::expect_from_wire(catalogs, &(TerritoryId::new(SEA_B))), state.current_power()),
+        "Sea B is empty/friendly on the live board after the first battle"
+    );
+
+    resolve_sea_to_attacker_decision(&mut state, catalogs, &ruleset, TerritoryId::new(SEA_C), &mut rng);
+
+    assert!(!legal_retreat_destinations(&state, &ruleset.board).contains(&TerritoryId::new(SEA_B)));
+    let err = state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(SEA_B)), &mut rng).unwrap_err();
+    assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(SEA_B))));
+}
+
+#[test]
+fn sea_retreat_allows_empty_friendly_route_established_from_hostile_start() {
+    let mut rng = TestCombatRng::new();
+    const SEA_HOSTILE: u16 = 0;
+    const SEA_ROUTE: u16 = 1;
+    const DESTROYER: u16 = 0;
+    let loaded = LoadedRuleset::from_parts(
+        "sea-retreat-establish-route",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_DESTROYER.clone()],
+        vec![Territory::sea("Hostile"), Territory::sea("Route")],
+        vec![],
+        vec![(SEA_HOSTILE, SEA_ROUTE)],
+        vec![
+            (SEA_HOSTILE, wire_stack_new(RED, DESTROYER, 1)),
+            (SEA_HOSTILE, wire_stack_new(BLUE, DESTROYER, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    assert!(!state.turn_history.sea_was_friendly_at_turn_start(TerritoryId::new(SEA_HOSTILE)));
+    assert!(state.turn_history.sea_was_friendly_at_turn_start(TerritoryId::new(SEA_ROUTE)));
+
+    state.phase = TurnPhase::CombatMove;
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_new([SEA_HOSTILE, SEA_ROUTE, SEA_HOSTILE], wire_stack_new(RED, DESTROYER, 1))]),
+            &mut rng,
+        )
+        .unwrap();
+    assert!(state.turn_history.valid_retreat_destination(TerritoryId::new(SEA_HOSTILE), TerritoryId::new(SEA_ROUTE)));
+
+    resolve_sea_to_attacker_decision(&mut state, catalogs, &ruleset, TerritoryId::new(SEA_HOSTILE), &mut rng);
+
+    assert!(legal_retreat_destinations(&state, &ruleset.board).contains(&TerritoryId::new(SEA_ROUTE)));
+    state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(SEA_ROUTE)), &mut rng).unwrap();
+    assert!(state.active_battle.is_none());
+    let red_in_route: u16 = state.board.stacks_in(TerritoryId::new(SEA_ROUTE)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
+    assert_eq!(red_in_route, 1);
+}
+
+#[test]
+fn sea_retreat_allows_origin_with_only_enemy_passive_at_turn_start() {
+    let mut rng = TestCombatRng::new();
+    const SEA_A: u16 = 0;
+    const SEA_B: u16 = 1;
+    const DESTROYER: u16 = 0;
+    const SUBMARINE: u16 = 1;
+    let loaded = LoadedRuleset::from_parts(
+        "sea-retreat-passive-origin",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_DESTROYER.clone(), UNIT_SUBMARINE.clone()],
+        vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+        vec![],
+        vec![(SEA_A, SEA_B)],
+        vec![
+            (SEA_A, wire_stack_new(RED, DESTROYER, 1)),
+            (SEA_A, wire_stack_new(BLUE, SUBMARINE, 1)),
+            (SEA_B, wire_stack_new(BLUE, DESTROYER, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    assert!(
+        state.turn_history.sea_was_friendly_at_turn_start(TerritoryId::new(SEA_A)),
+        "enemy submarine alone does not make the sea hostile"
+    );
+
+    state.phase = TurnPhase::CombatMove;
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_new([SEA_A, SEA_B], wire_stack_new(RED, DESTROYER, 1))]),
+            &mut rng,
+        )
+        .unwrap();
+
+    resolve_sea_to_attacker_decision(&mut state, catalogs, &ruleset, TerritoryId::new(SEA_B), &mut rng);
+
+    assert!(legal_retreat_destinations(&state, &ruleset.board).contains(&TerritoryId::new(SEA_A)));
+    state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(SEA_A)), &mut rng).unwrap();
+    assert!(state.active_battle.is_none());
 }
