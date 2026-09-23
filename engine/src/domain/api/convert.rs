@@ -48,6 +48,7 @@ fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
         TurnPhase::CombatDefenderCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatDefenderCasualties),
         TurnPhase::CombatAttackerCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatAttackerCasualties),
         TurnPhase::CombatAttackerDecision => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatAttackerDecision),
+        TurnPhase::StrandedAircraftLanding => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::StrandedAircraftLanding),
         TurnPhase::NoncombatMove => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::NoncombatMove),
         TurnPhase::Mobilization => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::Mobilization),
         TurnPhase::GameOver { victor } => openapi_gen::TurnPhase::TurnPhaseGameOver(openapi_gen::TurnPhaseGameOver {
@@ -73,6 +74,7 @@ pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhas
             openapi_gen::TurnPhaseLive::CombatDefenderCasualties => TurnPhase::CombatDefenderCasualties,
             openapi_gen::TurnPhaseLive::CombatAttackerCasualties => TurnPhase::CombatAttackerCasualties,
             openapi_gen::TurnPhaseLive::CombatAttackerDecision => TurnPhase::CombatAttackerDecision,
+            openapi_gen::TurnPhaseLive::StrandedAircraftLanding => TurnPhase::StrandedAircraftLanding,
             openapi_gen::TurnPhaseLive::NoncombatMove => TurnPhase::NoncombatMove,
             openapi_gen::TurnPhaseLive::Mobilization => TurnPhase::Mobilization,
         },
@@ -800,6 +802,10 @@ pub fn phase_action_from_openapi<'a>(
         openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(action) => PhaseAction::AttackerCombatDecision {
             order: attack_order_from_openapi(catalogs, &action.order)?,
         },
+        openapi_gen::PhaseAction::PhaseActionStrandedAircraftLanding(action) => {
+            validate_wire_moves(&action.moves)?;
+            PhaseAction::StrandedAircraftLanding(unit_moves_from_openapi(catalogs, &action.moves)?)
+        }
         openapi_gen::PhaseAction::PhaseActionNoncombatMove(action) => {
             validate_wire_moves(&action.moves)?;
             PhaseAction::NoncombatMove(unit_moves_from_openapi(catalogs, &action.moves)?)
@@ -877,6 +883,10 @@ pub fn phase_action_combat_move(moves: Vec<openapi_gen::UnitMove>, strategic_bom
 
 pub fn phase_action_noncombat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionNoncombatMove(openapi_gen::PhaseActionNoncombatMove { moves })
+}
+
+pub fn phase_action_stranded_aircraft_landing(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionStrandedAircraftLanding(openapi_gen::PhaseActionStrandedAircraftLanding { moves })
 }
 
 pub fn phase_action_resolve_combat(territory: TerritoryId, kind: BattleKind) -> openapi_gen::PhaseAction {

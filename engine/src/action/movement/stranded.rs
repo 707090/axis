@@ -1,0 +1,149 @@
+//! Stranded defending-fighter landing (before active-player Noncombat Move).
+
+use super::air_carrier;
+use super::error::MovementError;
+use super::path::{check_destination_passable, check_path_intermediates_passable, plan_unit_move_path};
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
+use crate::domain::board::BoardTopology;
+use crate::domain::catalog::{PowerDef, TerritoryDef, UnitDef};
+use crate::domain::phase::TurnPhase;
+use crate::domain::stack::{BoardLayer, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
+use crate::domain::state::GameState;
+
+/// Whether this aircraft may legally remain (or land) at `territory`: friendly land under current
+/// control, or a sea zone whose aggregated allied carrier capacity covers `count`.
+///
+/// Sea capacity is the same check used for stranded landing destinations — carrier presence alone
+/// is not enough; remaining cargo slots across all allied carriers in the zone must cover the stack.
+pub fn aircraft_can_safely_land_here(state: &GameState<'_>, power: PowerDef<'_>, unit: UnitDef<'_>, territory: TerritoryDef<'_>, count: u16) -> bool {
+    match territory.kind {
+        TerritoryKind::Land => state.is_territory_friendly(territory, power),
+        TerritoryKind::Sea => {
+            let mut capacity = 0u16;
+            for stack in state.board.stacks_in(territory.id).iter() {
+                if stack.power.alliance != power.alliance {
+                    continue;
+                }
+                let Some(profile) = stack.unit.cargo_profile() else {
+                    continue;
+                };
+                let cargo = stack.abilities.cargo.as_ref().map_or_else(UnitStacks::new, |cargo| cargo.clone());
+                capacity = capacity.saturating_add(cargo_remaining_capacity_for_unit(profile, &cargo, unit.id));
+            }
+            capacity >= count
+        }
+    }
+}
+
+/// Powers that own stranded defending aircraft (cannot safely remain where they are), in catalog id order.
+///
+/// Includes free aircraft at sea whose carrier was destroyed and aircraft on land that is no longer
+/// friendly (e.g. SBR interceptors whose home was captured — board state today; turn-history hook
+/// later). Does not include the active power's aircraft.
+pub fn stranded_aircraft_owners<'a>(state: &GameState<'a>) -> Vec<PowerDef<'a>> {
+    let attacker_id = state.current_power().id;
+    let mut owners = Vec::new();
+    for (territory, stacks) in state.board.stacks().iter() {
+        for stack in stacks.iter() {
+            if stack.unit.domain != UnitDomain::Air || stack.power.id == attacker_id {
+                continue;
+            }
+            if aircraft_can_safely_land_here(state, stack.power, stack.unit, *territory, stack.count) {
+                continue;
+            }
+            if !owners.iter().any(|power: &PowerDef<'a>| power.id == stack.power.id) {
+                owners.push(stack.power);
+            }
+        }
+    }
+    owners.sort_by_key(|power| power.id);
+    owners
+}
+
+/// Stow non-active-power aircraft onto allied carriers in their sea zone so same-sea landings that
+/// need no hop are resolved before the stranded phase is considered.
+pub fn restow_non_active_aircraft_onto_carriers(state: &mut GameState<'_>) {
+    let active = state.current_power().id;
+    let mut powers = Vec::new();
+    for (_, stacks) in state.board.stacks().iter() {
+        for stack in stacks.iter() {
+            if stack.unit.domain != UnitDomain::Air || stack.power.id == active {
+                continue;
+            }
+            if !powers.iter().any(|power: &PowerDef<'_>| power.id == stack.power.id) {
+                powers.push(stack.power);
+            }
+        }
+    }
+    for power in powers {
+        air_carrier::stow_aircraft_on_carriers_for(state, power);
+    }
+}
+
+fn plan_stranded_moves<'a>(state: &GameState<'a>, board: &BoardTopology<'a>, power: PowerDef<'a>, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
+    for unit_move in &movement.moves {
+        if unit_move.stack.power.id != power.id {
+            return Err(MovementError::NotStrandedOwner { unit: unit_move.stack.unit.id });
+        }
+        if unit_move.stack.unit.domain != UnitDomain::Air {
+            return Err(MovementError::InvalidPath);
+        }
+        if !unit_move.traveled() {
+            return Err(MovementError::InvalidPath);
+        }
+        plan_unit_move_path(state, board, unit_move, TurnPhase::StrandedAircraftLanding)?;
+        // Air may pass hostile spaces; only intermediates need domain/impassable checks.
+        check_path_intermediates_passable(state, unit_move, false)?;
+        check_destination_passable(unit_move)?;
+        let dest = unit_move.destination();
+        if !aircraft_can_safely_land_here(state, power, unit_move.stack.unit, dest, unit_move.stack.count) {
+            return Err(MovementError::InvalidAirLandingDestination(dest.id));
+        }
+    }
+    let mut scratch = state.clone();
+    for unit_move in &movement.moves {
+        scratch.board.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
+    }
+    Ok(())
+}
+
+/// Apply stranded landing moves for `power`, stow onto carriers, then destroy any of `power`'s
+/// aircraft that still cannot safely land.
+pub fn apply_stranded_aircraft_landing<'a>(
+    state: &mut GameState<'a>,
+    board: &BoardTopology<'a>,
+    power: PowerDef<'a>,
+    movement: &UnitMoves<'a>,
+) -> Result<(), MovementError> {
+    if !stranded_aircraft_owners(state).iter().any(|owner| owner.id == power.id) {
+        return Err(MovementError::NoStrandedAircraft);
+    }
+    plan_stranded_moves(state, board, power, movement)?;
+    super::commit::commit_relocation(state, board, movement, TurnPhase::StrandedAircraftLanding)?;
+    air_carrier::stow_aircraft_on_carriers_for(state, power);
+    destroy_unlanded_stranded_aircraft(state, power);
+    Ok(())
+}
+
+/// Remove free (on-map) aircraft of `power` that still cannot safely land.
+fn destroy_unlanded_stranded_aircraft(state: &mut GameState<'_>, power: PowerDef<'_>) {
+    let doomed: Vec<(crate::domain::catalog::TerritoryId, UnitStack<'_>)> = state
+        .board
+        .stacks()
+        .iter()
+        .flat_map(|(territory, stacks)| {
+            stacks.iter().filter_map(|stack| {
+                if stack.power.id != power.id || stack.unit.domain != UnitDomain::Air {
+                    return None;
+                }
+                if aircraft_can_safely_land_here(state, power, stack.unit, *territory, stack.count) {
+                    return None;
+                }
+                Some((territory.id, stack.clone()))
+            })
+        })
+        .collect();
+    for (territory, stack) in doomed {
+        let _ = state.board.remove_matching_in_layer(BoardLayer::Default, territory, &stack);
+    }
+}

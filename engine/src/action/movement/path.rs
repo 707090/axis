@@ -180,6 +180,8 @@ pub(super) fn is_valid_travel_destination(
             valid_combat_destination || valid_combat_origin
         }
         TurnPhase::NoncombatMove => !state.is_territory_hostile(dest, stack.power),
+        // Only aircraft use this phase; landing legality is audited on submit.
+        TurnPhase::StrandedAircraftLanding => stack.unit.domain == UnitDomain::Air,
         _ => false,
     }
 }

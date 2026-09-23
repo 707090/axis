@@ -129,8 +129,9 @@ impl<'a> GameState<'a> {
 
     /// Seat entitled to submit the next phase action (for auth / client signing).
     ///
-    /// Defender-controlled combat phases use [`ActiveBattle::defender_actor`]; all other
-    /// phases use [`Self::current_power`].
+    /// Defender-controlled combat phases use [`ActiveBattle::defender_actor`];
+    /// [`TurnPhase::StrandedAircraftLanding`] uses the lowest-id power that still has stranded
+    /// defending fighters on the board; all other phases use [`Self::current_power`].
     pub fn acting_power(&self) -> PowerDef<'a> {
         use crate::domain::phase::TurnPhase;
         match self.phase {
@@ -138,8 +139,23 @@ impl<'a> GameState<'a> {
             | TurnPhase::CombatDefenderFirstStrikeCasualties
             | TurnPhase::CombatDefenderCasualties
             | TurnPhase::CombatBombardCasualties => self.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(self.current_power),
+            TurnPhase::StrandedAircraftLanding => self.next_stranded_aircraft_owner().unwrap_or(self.current_power),
             _ => self.current_power,
         }
+    }
+
+    /// Powers that own stranded defending aircraft (cannot safely remain where they are), in
+    /// catalog / seat id order. See [`crate::action::movement::stranded_aircraft_owners`].
+    pub fn stranded_aircraft_owners(&self) -> Vec<PowerDef<'a>> {
+        crate::action::movement::stranded_aircraft_owners(self)
+    }
+
+    pub fn next_stranded_aircraft_owner(&self) -> Option<PowerDef<'a>> {
+        self.stranded_aircraft_owners().into_iter().next()
+    }
+
+    pub fn has_stranded_aircraft(&self) -> bool {
+        self.next_stranded_aircraft_owner().is_some()
     }
 
     pub fn active_battle_stacks(&self) -> Option<&[UnitStack<'a>]> {

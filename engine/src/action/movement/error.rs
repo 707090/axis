@@ -56,6 +56,12 @@ pub enum MovementError {
         unit: UnitId,
         territory: TerritoryId,
     },
+    /// Stranded-landing moves may only relocate the acting power's stranded aircraft.
+    NotStrandedOwner {
+        unit: UnitId,
+    },
+    /// Stranded-landing action submitted when no defending aircraft need the one-space landing.
+    NoStrandedAircraft,
     NoMoveLoading {
         unit: UnitId,
     },
@@ -160,6 +166,8 @@ impl MovementError {
                 unit_name(catalogs, *unit),
                 territory_name(catalogs, *territory)
             ),
+            Self::NotStrandedOwner { unit } => format!("unit `{}` is not owned by the power landing stranded aircraft", unit_name(catalogs, *unit)),
+            Self::NoStrandedAircraft => "no stranded defending aircraft require a landing action".to_string(),
             Self::NoMoveLoading { unit } => format!("unit `{}` cannot load or unload during movement", unit_name(catalogs, *unit)),
             Self::NonCarrierUnit { unit } => format!("unit `{}` is not a cargo carrier", unit_name(catalogs, *unit)),
             Self::HostileUnloadRequired => "combat move load/unload requires a hostile or neutral unload in the path".to_string(),
@@ -254,6 +262,8 @@ impl fmt::Display for MovementError {
                     "unit `{unit}` at `{territory}` is not on a valid landing (ally land held since turn start, or a carrier)"
                 )
             }
+            Self::NotStrandedOwner { unit } => write!(f, "unit `{unit}` is not owned by the power landing stranded aircraft"),
+            Self::NoStrandedAircraft => write!(f, "no stranded defending aircraft require a landing action"),
             Self::NoMoveLoading { unit } => write!(f, "unit `{unit}` cannot load or unload during movement"),
             Self::NonCarrierUnit { unit } => write!(f, "unit `{unit}` is not a cargo carrier"),
             Self::HostileUnloadRequired => write!(f, "combat move load/unload requires a hostile or neutral unload in the path"),

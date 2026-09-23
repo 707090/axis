@@ -11,6 +11,10 @@ use super::validate::{validate, validate_aaa};
 /// - `sustain_damage: false` → flip undamaged ships to damaged (stay on board).
 /// - `sustain_damage: true` → destroy damaged ships, or undamaged ships at 2-hit cost (already validated).
 /// - no sustain → remove matching unit identity.
+///
+/// Defending carrier fighters are already free on the sea when combat starts
+/// ([`crate::action::movement::air_carrier::launch_defender_aircraft_from_carriers`]), so destroying
+/// a carrier never needs to eject air cargo.
 fn apply_casualty_in_active_battle_at_layer<'a>(state: &mut GameState<'a>, layer: BoardLayer, casualty: &UnitStack<'a>) -> Result<(), CombatError> {
     let battle = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
     let territory = battle.territory;
