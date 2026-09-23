@@ -10,3 +10,5 @@ enum:
   - Passive
   - Blitz
   - SustainDamage
+  # Book: "Treat Hostile Sea Zones as Friendly" (submarines).
+  - SubnauticalMovement

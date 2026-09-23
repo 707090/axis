@@ -113,6 +113,7 @@ pub static UNIT_SUBMARINE: LazyLock<Unit> = LazyLock::new(|| {
             UnitAbility::named(UnitAbilityTag::Submersible).suppressed(UnitAbilityTag::AntiSubmarine),
             UnitAbility::named(UnitAbilityTag::FirstStrike).suppressed(UnitAbilityTag::AntiSubmarine),
             UnitAbility::named(UnitAbilityTag::Passive),
+            UnitAbility::named(UnitAbilityTag::SubnauticalMovement).suppressed(UnitAbilityTag::AntiSubmarine),
         ],
     )
 });
