@@ -161,7 +161,7 @@ pub fn capture_territory<'a>(state: &mut GameState<'a>, territory: TerritoryDef<
 /// When a capital is liberated, originals of that power held by friendly powers revert immediately.
 fn revert_friendly_held_originals<'a>(state: &mut GameState<'a>, power: PowerDef<'a>) {
     for (territory, controller) in state.control.iter_mut() {
-        if territory.original_owner.is_some_and(|owner| owner.id == power.id) && controller.alliance == power.alliance && controller.id != power.id {
+        if territory.original_owner.is_some_and(|owner| owner.id == power.id) && controller.alliance == power.alliance {
             *controller = power;
         }
     }
