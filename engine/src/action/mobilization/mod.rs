@@ -88,7 +88,7 @@ fn plan_unit_placements<'a>(
     let mut remaining = state.pending_purchases.units.clone();
     let mut planned = PlacedUnitStacks::new();
     for (factory, destinations) in &action.placements {
-        let site = mobilization_site(state, *factory)?;
+        let site = mobilization_site(state, *factory, board)?;
         let mut count = 0u16;
         for (destination, stacks) in destinations.iter() {
             if !valid_mobilize_destination(board, *factory, *destination) {

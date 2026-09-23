@@ -143,10 +143,15 @@ pub struct MobilizationSite<'a> {
     pub territory: TerritoryDef<'a>,
     pub placement: StructurePlacement<'a>,
     pub capacity: u16,
+    pub can_mobilize_sea: bool,
 }
 
 /// Resolve a single factory into a mobilize site, or the same errors action validation uses.
-pub fn mobilization_site<'a>(state: &crate::domain::state::GameState<'a>, territory: TerritoryDef<'a>) -> Result<MobilizationSite<'a>, MobilizationError> {
+pub fn mobilization_site<'a>(
+    state: &crate::domain::state::GameState<'a>,
+    territory: TerritoryDef<'a>,
+    board: &BoardTopology<'_>,
+) -> Result<MobilizationSite<'a>, MobilizationError> {
     let Some(placement) = state.structure_at(territory.id) else {
         return Err(MobilizationError::NoMobilizeStructure(territory.id));
     };
@@ -163,12 +168,13 @@ pub fn mobilization_site<'a>(state: &crate::domain::state::GameState<'a>, territ
         territory,
         placement,
         capacity: mobilize_capacity(placement, territory.ipc_value),
+        can_mobilize_sea: site_can_mobilize_sea(board, territory),
     })
 }
 
 /// All factories the current power may mobilize from (shared by action validation and WASM queries).
-pub fn mobilization_sites<'a>(state: &crate::domain::state::GameState<'a>) -> Vec<MobilizationSite<'a>> {
-    state.structures.iter().filter_map(|(territory, _)| mobilization_site(state, *territory).ok()).collect()
+pub fn mobilization_sites<'a>(state: &crate::domain::state::GameState<'a>, board: &BoardTopology<'_>) -> Vec<MobilizationSite<'a>> {
+    state.structures.iter().filter_map(|(territory, _)| mobilization_site(state, *territory, board).ok()).collect()
 }
 
 /// Whether units from this factory territory can be placed into an adjacent sea zone.
@@ -183,7 +189,7 @@ pub fn site_can_mobilize_sea(board: &BoardTopology<'_>, factory: TerritoryDef<'_
 pub fn purchase_deploy_caps(state: &crate::domain::state::GameState<'_>, board: &BoardTopology<'_>, repairs: &StructureRepairs<'_>) -> (u16, u16) {
     let mut total = 0u16;
     let mut sea = 0u16;
-    for site in mobilization_sites(state) {
+    for site in mobilization_sites(state, board) {
         let repair = repairs
             .iter()
             .find_map(|(&(territory, structure), &points)| (territory.id == site.territory.id && structure.id == site.placement.structure.id).then_some(points))
@@ -194,7 +200,7 @@ pub fn purchase_deploy_caps(state: &crate::domain::state::GameState<'_>, board: 
         };
         let capacity = mobilize_capacity(adjusted, site.territory.ipc_value);
         total = total.saturating_add(capacity);
-        if site_can_mobilize_sea(board, site.territory) {
+        if site.can_mobilize_sea {
             sea = sea.saturating_add(capacity);
         }
     }

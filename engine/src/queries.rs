@@ -97,14 +97,14 @@ pub fn resolvable_battles_json(loaded: &LoadedRuleset, state_json: &str) -> Resu
 /// Reconstruct live state from wire JSON and return OpenAPI `MobilizationSite` values.
 pub fn mobilization_sites_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<openapi_gen::MobilizationSite>, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
-    let board = &loaded.ruleset().board;
-    Ok(crate::domain::structure::mobilization_sites(&live)
+    let ruleset = loaded.ruleset();
+    Ok(crate::domain::structure::mobilization_sites(&live, &ruleset.board)
         .into_iter()
         .map(|site| openapi_gen::MobilizationSite {
             territory: site.territory.id.get(),
             capacity: site.capacity,
             damage: site.placement.damage,
-            can_mobilize_sea: crate::domain::structure::site_can_mobilize_sea(board, site.territory),
+            can_mobilize_sea: site.can_mobilize_sea,
         })
         .collect())
 }
@@ -707,5 +707,52 @@ mod bombard_selection_query_tests {
         assert_eq!(sea.eligible.len(), 2);
         assert!(sea.eligible.iter().any(|stack| stack.unit == BATTLESHIP && stack.moved == Some(true) && stack.count == 1));
         assert!(sea.eligible.iter().any(|stack| stack.unit == CRUISER && stack.moved != Some(true) && stack.count == 1));
+    }
+}
+
+#[cfg(test)]
+mod aa_1942_mobilization_query_tests {
+    use super::*;
+    use crate::domain::api::convert::game_state_to_openapi;
+    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::purchases::StructureRepairs;
+    use crate::domain::state::GameState;
+    use crate::domain::structure::{purchase_deploy_caps, site_can_mobilize_sea};
+
+    #[test]
+    fn japan_factory_has_sea_deploy_capacity() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
+        let loaded = LoadedRuleset::from_json_path(&path).expect("load aa_1942");
+        let ruleset = loaded.ruleset();
+        let japan = loaded.catalogs.iter_territories().find(|t| t.name == "Japan").expect("Japan");
+        let seas: Vec<_> =
+            ruleset.board.neighbors(japan.id).iter().filter(|n| n.kind == crate::domain::api::openapi_gen::TerritoryKind::Sea).map(|n| n.name).collect();
+        assert!(!seas.is_empty(), "Japan should border sea zones, neighbors={seas:?}");
+        assert!(site_can_mobilize_sea(&ruleset.board, japan), "Japan IC must be coastal");
+
+        let mut state = GameState::from_loaded(&loaded.catalogs, &ruleset);
+        for (territory, _) in state.structures.iter() {
+            let coastal = site_can_mobilize_sea(&ruleset.board, *territory);
+            if territory.name == "Russia" {
+                assert!(!coastal, "Russia IC is landlocked");
+            } else {
+                assert!(coastal, "{} IC must be coastal", territory.name);
+            }
+        }
+
+        state.current_power = loaded.catalogs.iter_powers().find(|p| p.name == "Japan").expect("Japan power");
+        let (total, sea) = purchase_deploy_caps(&state, &ruleset.board, &StructureRepairs::new());
+        assert!(total > 0, "Japan total deploy cap");
+        assert!(sea > 0, "Japan sea deploy cap should be Japan's IPC ({sea} sea / {total} total)");
+
+        let state_json = serde_json::to_string(&game_state_to_openapi(&loaded.catalogs, &state).unwrap()).unwrap();
+        let sites = mobilization_sites_json(&loaded, &state_json).unwrap();
+        let japan_site = sites.iter().find(|s| s.territory == japan.id.get()).expect("Japan mobilization site");
+        let encoded = serde_json::to_string(japan_site).unwrap();
+        assert!(japan_site.can_mobilize_sea, "engine MobilizationSite.can_mobilize_sea; json={encoded}");
+        assert!(
+            encoded.contains("can_mobilize_sea"),
+            "wire JSON must keep snake_case can_mobilize_sea, got {encoded}"
+        );
     }
 }
