@@ -1,0 +1,314 @@
+//! Liberation vs conquest of land territories (1942 2e p.19).
+
+use axis_engine::action::combat::decision::capture_territory;
+use axis_engine::domain::api::convert::{wire_move_new, wire_stack_new};
+use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
+use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
+use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::ruleset::Ruleset;
+use axis_engine::domain::state::GameState;
+use axis_engine::random::TestCombatRng;
+use axis_engine::test_support::ids::*;
+use axis_engine::test_support::{
+    UNIT_INFANTRY, UNIT_TANK, alliances_axis_allies, begin_as_power, combat_move, empty_combat_move, empty_mobilization, empty_noncombat_move, empty_purchase,
+    power_blue, power_red,
+};
+
+const GERMANY: u16 = 0;
+const UK: u16 = 1;
+const SOVIET: u16 = 2;
+
+const MOSCOW: u16 = 0;
+const UKRAINE: u16 = 1;
+const BRITAIN: u16 = 2;
+
+const TANK: u16 = 1;
+
+fn power_soviet(starting_ipc: u16) -> Power {
+    Power::new("Soviet", ALLIES, starting_ipc)
+}
+
+fn powers_germany_uk_soviet() -> Vec<Power> {
+    vec![power_red(20), power_blue(20), power_soviet(15)]
+}
+
+fn set_control<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, territory: u16, power: u16) {
+    let t = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(territory));
+    let p = PowerDef::expect_from_wire(catalogs, &PowerId::new(power));
+    state.control.insert(t, p);
+}
+
+fn ipc(state: &GameState<'_>, catalogs: &Catalogs, power: u16) -> u16 {
+    state.ipc_of(PowerDef::expect_from_wire(catalogs, &PowerId::new(power)))
+}
+
+/// Moscow (Soviet capital), Ukraine (Soviet original), Britain (UK home / capital). Britain–Ukraine adjacent.
+fn liberation_board(units: Vec<(u16, axis_engine::domain::api::openapi_gen::UnitStack)>) -> LoadedRuleset {
+    LoadedRuleset::from_parts(
+        "liberation",
+        alliances_axis_allies(),
+        powers_germany_uk_soviet(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TANK.clone()],
+        vec![
+            Territory::land("Moscow", 8, SOVIET).with_trait(TerritoryTrait::Capital),
+            Territory::land("Ukraine", 3, SOVIET),
+            Territory::land("Britain", 8, UK).with_trait(TerritoryTrait::Capital),
+        ],
+        vec![],
+        vec![(UKRAINE, BRITAIN)],
+        units,
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("liberation ruleset")
+}
+
+fn uk_takes_ukraine_trivial<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) {
+    let mut rng = TestCombatRng::new();
+    begin_as_power(state, catalogs, UK);
+    state.phase = TurnPhase::CombatMove;
+    state
+        .play_wire(
+            catalogs,
+            ruleset,
+            &combat_move(vec![wire_move_new([BRITAIN, UKRAINE], wire_stack_new(UK, INFANTRY, 1))]),
+            &mut rng,
+        )
+        .unwrap();
+    assert_eq!(state.phase, TurnPhase::NoncombatMove);
+}
+
+#[test]
+fn ally_original_capital_free_liberates_to_original_owner() {
+    let loaded = liberation_board(vec![(BRITAIN, wire_stack_new(UK, INFANTRY, 1))]);
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    set_control(&mut state, catalogs, UKRAINE, GERMANY);
+    let soviet_ipc_before = ipc(&state, catalogs, SOVIET);
+    let uk_ipc_before = ipc(&state, catalogs, UK);
+
+    uk_takes_ukraine_trivial(&mut state, catalogs, &ruleset);
+
+    assert_eq!(state.owner(TerritoryId::new(UKRAINE)).unwrap().id, PowerId::new(SOVIET));
+    assert_eq!(ipc(&state, catalogs, SOVIET), soviet_ipc_before);
+    assert_eq!(ipc(&state, catalogs, UK), uk_ipc_before);
+}
+
+#[test]
+fn ally_original_capital_enemy_held_captures_for_liberator() {
+    let loaded = liberation_board(vec![(BRITAIN, wire_stack_new(UK, INFANTRY, 1))]);
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    set_control(&mut state, catalogs, MOSCOW, GERMANY);
+    set_control(&mut state, catalogs, UKRAINE, GERMANY);
+
+    uk_takes_ukraine_trivial(&mut state, catalogs, &ruleset);
+
+    assert_eq!(state.owner(TerritoryId::new(UKRAINE)).unwrap().id, PowerId::new(UK));
+}
+
+#[test]
+fn liberating_capital_reverts_friendly_held_originals_without_ipc_theft() {
+    let loaded = liberation_board(vec![(BRITAIN, wire_stack_new(UK, INFANTRY, 1))]);
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    set_control(&mut state, catalogs, MOSCOW, GERMANY);
+    // Prior "capture instead" while capital was down.
+    set_control(&mut state, catalogs, UKRAINE, UK);
+    let germany_ipc = ipc(&state, catalogs, GERMANY);
+    let soviet_ipc = ipc(&state, catalogs, SOVIET);
+    let uk_ipc = ipc(&state, catalogs, UK);
+
+    begin_as_power(&mut state, catalogs, UK);
+    let moscow = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(MOSCOW));
+    capture_territory(&mut state, moscow).unwrap();
+
+    assert_eq!(state.owner(TerritoryId::new(MOSCOW)).unwrap().id, PowerId::new(SOVIET));
+    assert_eq!(state.owner(TerritoryId::new(UKRAINE)).unwrap().id, PowerId::new(SOVIET));
+    assert_eq!(ipc(&state, catalogs, GERMANY), germany_ipc, "liberator does not take holder IPCs");
+    assert_eq!(ipc(&state, catalogs, SOVIET), soviet_ipc);
+    assert_eq!(ipc(&state, catalogs, UK), uk_ipc);
+    let _ = ruleset;
+}
+
+#[test]
+fn conquering_enemy_capital_steals_ipc() {
+    let loaded = liberation_board(vec![]);
+    let catalogs = &loaded.catalogs;
+    let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
+    assert_eq!(ipc(&state, catalogs, SOVIET), 15);
+
+    begin_as_power(&mut state, catalogs, GERMANY);
+    let moscow = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(MOSCOW));
+    capture_territory(&mut state, moscow).unwrap();
+
+    assert_eq!(state.owner(TerritoryId::new(MOSCOW)).unwrap().id, PowerId::new(GERMANY));
+    assert_eq!(ipc(&state, catalogs, SOVIET), 0);
+    assert_eq!(ipc(&state, catalogs, GERMANY), 35);
+    assert!(state.capital_is_enemy_held(PowerDef::expect_from_wire(catalogs, &PowerId::new(SOVIET))));
+}
+
+#[test]
+fn enemy_non_capital_conquest_assigns_current_power() {
+    let loaded = LoadedRuleset::from_parts(
+        "enemy-non-capital",
+        alliances_axis_allies(),
+        powers_germany_uk_soviet(),
+        vec![UNIT_INFANTRY.clone()],
+        vec![
+            Territory::land("Berlin", 10, GERMANY).with_trait(TerritoryTrait::Capital),
+            Territory::land("Western Europe", 6, GERMANY),
+            Territory::land("Britain", 8, UK).with_trait(TerritoryTrait::Capital),
+        ],
+        vec![],
+        vec![(1u16, 2u16)],
+        vec![(2u16, wire_stack_new(UK, INFANTRY, 1))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("enemy-non-capital");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+
+    let mut rng = TestCombatRng::new();
+    begin_as_power(&mut state, catalogs, UK);
+    state.phase = TurnPhase::CombatMove;
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_new([2u16, 1u16], wire_stack_new(UK, INFANTRY, 1))]),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(state.owner(TerritoryId::new(1)).unwrap().id, PowerId::new(UK));
+}
+
+#[test]
+fn blitz_intermediate_liberates_ally_original_when_capital_free() {
+    let loaded = LoadedRuleset::from_parts(
+        "blitz-liberate",
+        alliances_axis_allies(),
+        powers_germany_uk_soviet(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TANK.clone()],
+        vec![
+            Territory::land("Moscow", 8, SOVIET).with_trait(TerritoryTrait::Capital),
+            Territory::land("Ukraine", 3, SOVIET),
+            Territory::land("Britain", 8, UK).with_trait(TerritoryTrait::Capital),
+            Territory::land("Beyond", 2, UK),
+        ],
+        vec![],
+        vec![(BRITAIN, UKRAINE), (UKRAINE, 3u16)],
+        vec![(BRITAIN, wire_stack_new(UK, TANK, 1))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("blitz-liberate");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    set_control(&mut state, catalogs, UKRAINE, GERMANY);
+
+    let mut rng = TestCombatRng::new();
+    begin_as_power(&mut state, catalogs, UK);
+    state.phase = TurnPhase::CombatMove;
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_new([BRITAIN, UKRAINE, 3u16], wire_stack_new(UK, TANK, 1))]),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(state.owner(TerritoryId::new(UKRAINE)).unwrap().id, PowerId::new(SOVIET));
+}
+
+#[test]
+fn blitz_intermediate_captures_ally_original_when_capital_held() {
+    let loaded = LoadedRuleset::from_parts(
+        "blitz-capture",
+        alliances_axis_allies(),
+        powers_germany_uk_soviet(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TANK.clone()],
+        vec![
+            Territory::land("Moscow", 8, SOVIET).with_trait(TerritoryTrait::Capital),
+            Territory::land("Ukraine", 3, SOVIET),
+            Territory::land("Britain", 8, UK).with_trait(TerritoryTrait::Capital),
+            Territory::land("Beyond", 2, UK),
+        ],
+        vec![],
+        vec![(BRITAIN, UKRAINE), (UKRAINE, 3u16)],
+        vec![(BRITAIN, wire_stack_new(UK, TANK, 1))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("blitz-capture");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    set_control(&mut state, catalogs, MOSCOW, GERMANY);
+    set_control(&mut state, catalogs, UKRAINE, GERMANY);
+
+    let mut rng = TestCombatRng::new();
+    begin_as_power(&mut state, catalogs, UK);
+    state.phase = TurnPhase::CombatMove;
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_new([BRITAIN, UKRAINE, 3u16], wire_stack_new(UK, TANK, 1))]),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(state.owner(TerritoryId::new(UKRAINE)).unwrap().id, PowerId::new(UK));
+}
+
+#[test]
+fn capital_held_skips_purchase_mobilization_and_income() {
+    let mut rng = TestCombatRng::new();
+    let loaded = LoadedRuleset::from_parts(
+        "capital-held-skip",
+        alliances_axis_allies(),
+        vec![power_red(20), power_blue(20)],
+        vec![UNIT_INFANTRY.clone()],
+        vec![
+            Territory::land("Berlin", 10, GERMANY).with_trait(TerritoryTrait::Capital),
+            Territory::land("Western Europe", 6, GERMANY),
+            Territory::land("Britain", 8, UK).with_trait(TerritoryTrait::Capital),
+        ],
+        vec![],
+        Vec::<(u16, u16)>::new(),
+        vec![(1u16, wire_stack_new(GERMANY, INFANTRY, 1)), (2u16, wire_stack_new(UK, INFANTRY, 1))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("capital-held-skip");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    // UK holds Berlin; Germany still controls Western Europe but cannot collect.
+    set_control(&mut state, catalogs, 0, UK);
+    assert!(state.capital_is_enemy_held(PowerDef::expect_from_wire(catalogs, &PowerId::new(GERMANY))));
+
+    // Finish UK's turn so Germany becomes active with capital held → skip Purchase.
+    begin_as_power(&mut state, catalogs, UK);
+    state.phase = TurnPhase::Purchase;
+    state.play_wire(catalogs, &ruleset, &empty_purchase(), &mut rng).unwrap();
+    state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
+    state.play_wire(catalogs, &ruleset, &empty_mobilization(), &mut rng).unwrap();
+
+    assert_eq!(state.current_power().id, PowerId::new(GERMANY));
+    assert_eq!(state.phase, TurnPhase::CombatMove, "capital held skips Purchase");
+
+    let germany_ipc_before = ipc(&state, catalogs, GERMANY);
+    state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
+
+    assert_eq!(state.current_power().id, PowerId::new(UK));
+    assert_eq!(state.phase, TurnPhase::Purchase);
+    assert_eq!(ipc(&state, catalogs, GERMANY), germany_ipc_before, "no income while capital held");
+}

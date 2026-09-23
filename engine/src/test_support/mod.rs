@@ -27,8 +27,9 @@ pub use wire::*;
 
 use crate::domain::PendingBattle;
 use crate::domain::api::openapi_gen::{Territory, TerritoryKind};
-use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleKind;
+use crate::domain::state::GameState;
 
 /// Build a [`PendingBattle`] for test assertions (wire encoding stays id-based).
 pub fn pending_battle(territory: impl Into<TerritoryId>, kind: BattleKind) -> PendingBattle {
@@ -38,6 +39,12 @@ pub fn pending_battle(territory: impl Into<TerritoryId>, kind: BattleKind) -> Pe
 /// Trivial pending battle for test assertions.
 pub fn trivial_pending_battle(territory: impl Into<TerritoryId>, kind: BattleKind) -> PendingBattle {
     PendingBattle::trivial(territory, kind)
+}
+
+/// Switch the active power and enter their turn via [`GameState::begin_turn_state`].
+pub fn begin_as_power<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, power: u16) {
+    state.current_power = PowerDef::expect_from_wire(catalogs, &PowerId::new(power));
+    state.phase = state.begin_turn_state(catalogs);
 }
 
 /// Static land territory stub for unit tests that have no catalogs (battle-order tables, etc.).
