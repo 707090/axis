@@ -140,7 +140,7 @@ pub fn capture_territory<'a>(state: &mut GameState<'a>, territory: TerritoryDef<
         if is_capital {
             state.control.insert(territory, original);
             revert_friendly_held_originals(state, original);
-        } else if !state.capital_is_enemy_held(original) {
+        } else if state.capital_controlled_by_original_owner(original) {
             state.control.insert(territory, original);
         } else {
             state.control.insert(territory, current);
