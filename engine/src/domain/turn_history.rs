@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::catalog::{PowerDef, TerritoryDef, TerritoryId};
-use super::stack::{BattleSide, BoardPlacements, MoveAction, UnitMove, UnitPred, UnitStackSlice};
+use super::stack::{BoardPlacements, MoveAction, UnitMove};
+use super::territory_status::is_territory_friendly;
 use crate::domain::api::openapi_gen::TerritoryKind;
-use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::api::openapi_gen::UnitDomain;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -34,7 +34,7 @@ impl<'a> TurnHistory<'a> {
         let sea_friendly_at_turn_start = territories
             .into_iter()
             .filter(|territory| territory.kind == TerritoryKind::Sea)
-            .filter(|territory| !board.stacks_in(territory.id).filter_units(BattleSide::defending(power)).any(|stack| !UnitAbilityTag::Passive.matches(stack)))
+            .filter(|territory| is_territory_friendly(control, board, *territory, power))
             .map(|territory| territory.id)
             .collect();
         Self {

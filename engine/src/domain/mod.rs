@@ -11,6 +11,7 @@ pub mod session;
 pub mod stack;
 pub mod state;
 pub mod structure;
+pub mod territory_status;
 pub mod turn_history;
 
 pub use crate::action::combat::casualties::eligible_casualties;
@@ -30,4 +31,5 @@ pub use state::GameState;
 pub use structure::{
     MobilizationSite, PlacedStructures, StructurePlacement, mobilization_site, mobilization_sites, purchase_deploy_caps, site_can_mobilize_sea,
 };
+pub use territory_status::{is_territory_attackable, is_territory_friendly, is_territory_hostile, is_territory_owned_by, owner};
 pub use turn_history::TurnHistory;
