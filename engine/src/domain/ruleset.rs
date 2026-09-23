@@ -822,7 +822,7 @@ mod tests {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
         let loaded = LoadedRuleset::from_json_path(&path).expect("load aa_1942");
         let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset());
-        assert_eq!(state.structures.iter().count(), 9);
+        assert_eq!(state.structures.iter().count(), 10);
         let russia = loaded.catalogs.iter_territories().find(|t| t.name == "Russia").expect("Russia");
         let placement = state.structure_at(russia.id).expect("IC on Russia");
         assert_eq!(placement.structure.name, "Industrial Complex");
