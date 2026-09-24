@@ -206,11 +206,12 @@ pub(super) fn is_valid_travel_destination(
                         || (via_blitz && state.is_territory_friendly(dest, stack.power))
                 }
             };
-            // Any destination is valid in the combat move phase if there are enemy units in the origin territory.
-            // TODO: The above comment is not 100% correct. The exact text of the rule is: "However, if they are sharing a sea zone with enemy surface warships (a hostile sea zone), or you are attacking enemy submarines and/or transports there"
-            // This means that if the only enemy is a transport, and your only unit is also a transport, you cannot move.
-            let valid_combat_origin = state.board.stacks_in(origin.id).filter_units(BattleSide::defending(stack.power)).has_any();
-            valid_combat_destination || valid_combat_origin
+            // Hostile sea origin (enemy surface warships / non-Passive): Combat Move may end in a
+            // non-combat destination — leave and conduct no combat (1942 2e p.12 option 4).
+            // Passive-only (friendly) seas use normal Combat Move destination rules; engage/ignore
+            // of Passive enemies is separate backlog work.
+            let valid_hostile_sea_escape = origin.kind == TerritoryKind::Sea && state.is_territory_hostile(origin, stack.power);
+            valid_combat_destination || valid_hostile_sea_escape
         }
         // Air must land friendly; SubnauticalMovement may end in a hostile sea (destroyer
         // cancels only transit — ending in the ASW zone is required, not forbidden).

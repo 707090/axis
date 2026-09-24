@@ -1,16 +1,20 @@
 use axis_engine::action::{MovementError, NextPhaseError};
-use axis_engine::domain::api::convert::{wire_move_new, wire_stack_aircraft, wire_stack_new};
+use axis_engine::domain::PendingBattle;
+use axis_engine::domain::api::convert::{
+    wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
+};
 use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::stack::{UnitStack, UnitStacks};
 use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{
-    HIT, MISS, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, air_fuel_red_vs_blue_loaded, alliances_axis, alliances_axis_allies, combat_move,
-    empty_mobilization, noncombat_move, powers_red, powers_red_blue, red_fighter_fuel, resolve_regular_battle_to_noncombat, two_land_loaded,
+    HIT, MISS, UNIT_CRUISER, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, air_fuel_red_vs_blue_loaded, alliances_axis, alliances_axis_allies,
+    combat_move, empty_mobilization, noncombat_move, powers_red, powers_red_blue, red_fighter_fuel, resolve_regular_battle_to_noncombat, two_land_loaded,
 };
 
 #[test]
@@ -371,4 +375,221 @@ fn allows_contested_sea_escape_from_destroyer() {
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert!(state.pending_battles(&ruleset.board).is_empty());
     assert_eq!(state.board.stacks_in(TerritoryId::new(1))[0].count, 1);
+}
+
+#[test]
+fn allows_hostile_sea_leave_and_return_to_fight() {
+    let mut rng = TestCombatRng::new();
+    const DESTROYER_UNIT: u16 = 0;
+    let loaded = LoadedRuleset::from_parts(
+        "hostile-sea-leave-return",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_DESTROYER.clone()],
+        vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+        vec![],
+        vec![(0u16, 1u16)],
+        vec![(0u16, wire_stack_new(RED, DESTROYER_UNIT, 1)), (0u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("hostile-sea-leave-return ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_new([0u16, 1u16, 0u16], wire_stack_new(RED, DESTROYER_UNIT, 1))]),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+    assert_eq!(
+        state.pending_battles(&ruleset.board),
+        vec![PendingBattle::new(TerritoryId::new(0), BattleKind::Regular)]
+    );
+    assert!(state.board.stacks_in(TerritoryId::new(0)).iter().any(|s| s.power.id == PowerId::new(RED)));
+}
+
+#[test]
+fn allows_combat_load_unload_in_friendly_passive_only_sea() {
+    let mut rng = TestCombatRng::new();
+    const INFANTRY: u16 = 0;
+    const TRANSPORT: u16 = 1;
+    const SUBMARINE: u16 = 2;
+    let loaded = LoadedRuleset::from_parts(
+        "friendly-sub-sea-load",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone()],
+        vec![
+            Territory::land("Red Shore", 1, RED),
+            Territory::sea("Channel"),
+            Territory::land("Blue Beach", 1, BLUE),
+        ],
+        vec![],
+        vec![(0u16, 1u16), (1u16, 2u16)],
+        vec![
+            (0u16, wire_stack_new(RED, INFANTRY, 1)),
+            (1u16, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+            (1u16, wire_stack_new(BLUE, SUBMARINE, 1)),
+            (2u16, wire_stack_new(BLUE, INFANTRY, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("friendly-sub-sea-load ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let channel = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(1));
+    let red = PowerDef::expect_from_wire(catalogs, &PowerId::new(RED));
+    assert!(state.is_territory_friendly(channel, red), "Passive-only sea stays friendly");
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_with_actions(
+                1u16,
+                [wire_load(0u16, wire_stack_new(RED, INFANTRY, 1)), wire_unload(2u16)],
+                wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+            )]),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert!(state.pending_battles(&ruleset.board).iter().any(|b| b.territory == TerritoryId::new(2) && b.kind == BattleKind::Amphibious));
+}
+
+#[test]
+fn rejects_combat_load_in_hostile_sea() {
+    let mut rng = TestCombatRng::new();
+    const INFANTRY: u16 = 0;
+    const TRANSPORT: u16 = 1;
+    const DESTROYER: u16 = 2;
+    let loaded = LoadedRuleset::from_parts(
+        "hostile-sea-load",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone()],
+        vec![
+            Territory::land("Red Shore", 1, RED),
+            Territory::sea("Channel"),
+            Territory::land("Blue Beach", 1, BLUE),
+        ],
+        vec![],
+        vec![(0u16, 1u16), (1u16, 2u16)],
+        vec![
+            (0u16, wire_stack_new(RED, INFANTRY, 1)),
+            (1u16, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+            (1u16, wire_stack_new(BLUE, DESTROYER, 1)),
+            (2u16, wire_stack_new(BLUE, INFANTRY, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("hostile-sea-load ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    let err = state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_with_actions(
+                1u16,
+                [wire_load(0u16, wire_stack_new(RED, INFANTRY, 1)), wire_unload(2u16)],
+                wire_stack_carrier(RED, TRANSPORT, Vec::new()),
+            )]),
+            &mut rng,
+        )
+        .unwrap_err();
+    assert_eq!(
+        err,
+        NextPhaseError::MovementError(MovementError::LoadInNonFriendlySea {
+            territory: TerritoryId::new(1)
+        })
+    );
+}
+
+#[test]
+fn rejects_surface_combat_escape_through_hostile_intermediate() {
+    let mut rng = TestCombatRng::new();
+    const DESTROYER: u16 = 0;
+    const CRUISER: u16 = 1;
+    let loaded = LoadedRuleset::from_parts(
+        "escape-hostile-intermediate",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_DESTROYER.clone(), UNIT_CRUISER.clone()],
+        vec![Territory::sea("Sea A"), Territory::sea("Sea B"), Territory::sea("Sea C")],
+        vec![],
+        vec![(0u16, 1u16), (1u16, 2u16)],
+        vec![
+            (0u16, wire_stack_new(RED, DESTROYER, 1)),
+            (0u16, wire_stack_new(BLUE, DESTROYER, 1)),
+            (1u16, wire_stack_new(BLUE, CRUISER, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("escape-hostile-intermediate ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    let err = state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, DESTROYER, 1))]),
+            &mut rng,
+        )
+        .unwrap_err();
+    assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
+}
+
+#[test]
+fn rejects_passive_only_sea_escape_to_empty_friendly() {
+    let mut rng = TestCombatRng::new();
+    const DESTROYER: u16 = 0;
+    const SUBMARINE: u16 = 1;
+    let loaded = LoadedRuleset::from_parts(
+        "passive-only-no-escape",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_DESTROYER.clone(), UNIT_SUBMARINE.clone()],
+        vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+        vec![],
+        vec![(0u16, 1u16)],
+        vec![(0u16, wire_stack_new(RED, DESTROYER, 1)), (0u16, wire_stack_new(BLUE, SUBMARINE, 1))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("passive-only-no-escape ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let sea_a = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(0));
+    let red = PowerDef::expect_from_wire(catalogs, &PowerId::new(RED));
+    assert!(!state.is_territory_hostile(sea_a, red));
+    state.phase = TurnPhase::CombatMove;
+
+    let err = state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, DESTROYER, 1))]),
+            &mut rng,
+        )
+        .unwrap_err();
+    assert_eq!(
+        err,
+        NextPhaseError::MovementError(MovementError::InvalidMovementDestination(TerritoryId::new(1)))
+    );
 }
