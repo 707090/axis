@@ -259,15 +259,8 @@ impl<'a> GameState<'a> {
     /// Same as [`Self::is_contested`] except Passive-only defender contests are suppressed when
     /// the territory is listed in [`TurnHistory::disengaged_territories`].
     pub(crate) fn is_battle_contested(&self, territory: TerritoryId) -> bool {
-        if !self.is_contested(territory) {
-            return false;
-        }
-        let defenders: Vec<_> = self.board.stacks_in(territory).filter_units(BattleSide::defending(self.current_power)).cloned().collect();
-        let all_passive = defenders.iter().all(|stack| stack.unit.has_ability(UnitAbilityTag::Passive));
-        if !all_passive {
-            return true;
-        }
-        !self.turn_history.is_disengaged(territory)
+        let all_passive = !self.board.stacks_in(territory).filter_units(BattleSide::defending(self.current_power) & !UnitAbilityTag::Passive).has_any();
+        self.is_contested(territory) && (!all_passive || !self.turn_history.is_disengaged(territory))
     }
 
     pub(crate) fn remove_matching_in_active_battle(&mut self, stack: &UnitStack<'a>) -> Result<(), CombatError> {

@@ -169,20 +169,16 @@ pub(super) fn plan_combat_move_orders(state: &GameState<'_>, board: &BoardTopolo
     Ok(())
 }
 
-fn validate_disengaged_territories(state: &GameState<'_>, disengaged: &[TerritoryDef<'_>]) -> Result<(), MovementError> {
-    let mut seen = BTreeSet::new();
+fn validate_disengaged_territories(state: &GameState<'_>, disengaged: &BTreeSet<TerritoryDef<'_>>) -> Result<(), MovementError> {
     for territory in disengaged {
-        if !seen.insert(territory.id) {
-            continue;
-        }
-        let defenders: Vec<_> = state.board.stacks_in(territory.id).filter_units(BattleSide::defending(state.current_power)).cloned().collect();
-        if defenders.is_empty() {
+        let stacks = state.board.stacks_in(territory.id);
+        if !stacks.filter_units(BattleSide::defending(state.current_power)).has_any() {
             return Err(MovementError::DisengageNoEnemies { territory: territory.id });
         }
-        if defenders.iter().any(|stack| !stack.unit.has_ability(UnitAbilityTag::Passive)) {
+        if stacks.filter_units(BattleSide::defending(state.current_power) & !UnitAbilityTag::Passive).has_any() {
             return Err(MovementError::DisengageNotEligible { territory: territory.id });
         }
-        let attackers_present = state.board.stacks_in(territory.id).filter_units(BattleSide::attacking(state.current_power)).has_any()
+        let attackers_present = stacks.filter_units(BattleSide::attacking(state.current_power)).has_any()
             || state.board.stacks_in_beaches(territory.id).filter_units(BattleSide::attacking(state.current_power)).has_any();
         if !attackers_present {
             return Err(MovementError::DisengageNoAttackers { territory: territory.id });

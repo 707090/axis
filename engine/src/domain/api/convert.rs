@@ -726,15 +726,15 @@ pub fn unit_moves_from_openapi<'a>(catalogs: &'a Catalogs, moves: &[openapi_gen:
 }
 
 pub fn combat_move_orders_from_openapi<'a>(catalogs: &'a Catalogs, action: &openapi_gen::PhaseActionCombatMove) -> Result<CombatMoveOrders<'a>, ConvertError> {
-    let mut disengaged = Vec::with_capacity(action.disengaged_territories.len());
+    let mut disengaged = BTreeSet::new();
     for &id in &action.disengaged_territories {
-        disengaged.push(TerritoryDef::from_wire(catalogs, &(TerritoryId::new(id))).map_err(ConvertError::from_validate)?);
+        disengaged.insert(TerritoryDef::from_wire(catalogs, &(TerritoryId::new(id))).map_err(ConvertError::from_validate)?);
     }
     Ok(CombatMoveOrders::new(
         unit_moves_from_openapi(catalogs, &action.moves)?,
         unit_moves_from_openapi(catalogs, &action.strategic_bombing_moves)?,
-    )
-    .with_disengaged(disengaged))
+        disengaged,
+    ))
 }
 
 /// Resolve wire purchase orders into catalog borrows from `catalogs`.
