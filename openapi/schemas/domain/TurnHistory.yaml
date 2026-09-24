@@ -5,6 +5,7 @@ required:
   - combat_unloads
   - combat_attack_sources
   - fought_amphibious_seas
+  - disengaged_territories
 properties:
   control_at_turn_start:
     type: object
@@ -64,6 +65,15 @@ properties:
       Amphibious seas that opened a sea battle this turn, including trivial
       transport sinks. Shore bombardment is ineligible from these seas even
       after the zone is cleared.
+  disengaged_territories:
+    type: array
+    uniqueItems: true
+    items:
+      $ref: './TerritoryId.yaml'
+    description: >
+      Territories the attacker opted out of Passive-only combat during this
+      turn's Combat Move. Pending battles skip Passive-only contests in these
+      territories until the next turn begins.
 description: >
   Per-turn derived history used by rules that depend on combat-move paths,
   start-of-turn control, and start-of-turn sea friendliness (amphibious

@@ -122,6 +122,18 @@ pub enum MovementError {
         arriving: u16,
         cap: u16,
     },
+    /// Disengage listed a territory with no enemy units present after Combat Move.
+    DisengageNoEnemies {
+        territory: TerritoryId,
+    },
+    /// Disengage listed a territory that still has non-Passive enemy units.
+    DisengageNotEligible {
+        territory: TerritoryId,
+    },
+    /// Disengage listed a territory with no attacking units of the active power present.
+    DisengageNoAttackers {
+        territory: TerritoryId,
+    },
 }
 
 impl MovementError {
@@ -230,6 +242,18 @@ impl MovementError {
                 "cannot combat-move {arriving} bombard-capable ships into `{}`: unload cap is {cap}",
                 territory_name(catalogs, *sea)
             ),
+            Self::DisengageNoEnemies { territory } => format!(
+                "cannot disengage `{}`: no enemy units present after combat move",
+                territory_name(catalogs, *territory)
+            ),
+            Self::DisengageNotEligible { territory } => format!(
+                "cannot disengage `{}`: enemy units include non-Passive forces",
+                territory_name(catalogs, *territory)
+            ),
+            Self::DisengageNoAttackers { territory } => format!(
+                "cannot disengage `{}`: no attacking units present after combat move",
+                territory_name(catalogs, *territory)
+            ),
         }
     }
 }
@@ -310,6 +334,9 @@ impl fmt::Display for MovementError {
             Self::BombardArrivalOverCap { sea, arriving, cap } => {
                 write!(f, "cannot combat-move {arriving} bombard-capable ships into `{sea}`: unload cap is {cap}")
             }
+            Self::DisengageNoEnemies { territory } => write!(f, "cannot disengage `{territory}`: no enemy units present after combat move"),
+            Self::DisengageNotEligible { territory } => write!(f, "cannot disengage `{territory}`: enemy units include non-Passive forces"),
+            Self::DisengageNoAttackers { territory } => write!(f, "cannot disengage `{territory}`: no attacking units present after combat move"),
         }
     }
 }

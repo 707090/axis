@@ -161,6 +161,8 @@ fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistor
     }
     let mut sea_friendly_at_turn_start: Vec<u16> = history.sea_friendly_at_turn_start().iter().map(|id| id.get()).collect();
     sea_friendly_at_turn_start.sort_unstable();
+    let mut disengaged_territories: Vec<u16> = history.disengaged_territories().iter().map(|id| id.get()).collect();
+    disengaged_territories.sort_unstable();
     openapi_gen::TurnHistory {
         control_at_turn_start: openapi_gen::TurnHistoryControlAtTurnStart {
             additional_properties: control_to_openapi(history.control_at_turn_start()).additional_properties,
@@ -171,6 +173,7 @@ fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistor
             additional_properties: combat_attack_sources,
         },
         fought_amphibious_seas: history.fought_amphibious_seas().iter().map(|id| id.get()).collect(),
+        disengaged_territories,
     }
 }
 
@@ -230,12 +233,20 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
         fought_amphibious_seas.insert(sea_id);
     }
 
+    let mut disengaged_territories = BTreeSet::new();
+    for &territory in &wire.disengaged_territories {
+        let territory_id = TerritoryId::new(territory);
+        TerritoryDef::from_wire(&catalogs, &(territory_id)).map_err(ConvertError::from_validate)?;
+        disengaged_territories.insert(territory_id);
+    }
+
     Ok(TurnHistory::from_parts(
         control_at_turn_start,
         sea_friendly_at_turn_start,
         combat_unloads,
         combat_attack_sources,
         fought_amphibious_seas,
+        disengaged_territories,
     ))
 }
 
@@ -715,10 +726,15 @@ pub fn unit_moves_from_openapi<'a>(catalogs: &'a Catalogs, moves: &[openapi_gen:
 }
 
 pub fn combat_move_orders_from_openapi<'a>(catalogs: &'a Catalogs, action: &openapi_gen::PhaseActionCombatMove) -> Result<CombatMoveOrders<'a>, ConvertError> {
+    let mut disengaged = Vec::with_capacity(action.disengaged_territories.len());
+    for &id in &action.disengaged_territories {
+        disengaged.push(TerritoryDef::from_wire(catalogs, &(TerritoryId::new(id))).map_err(ConvertError::from_validate)?);
+    }
     Ok(CombatMoveOrders::new(
         unit_moves_from_openapi(catalogs, &action.moves)?,
         unit_moves_from_openapi(catalogs, &action.strategic_bombing_moves)?,
-    ))
+    )
+    .with_disengaged(disengaged))
 }
 
 /// Resolve wire purchase orders into catalog borrows from `catalogs`.
@@ -889,9 +905,18 @@ pub fn phase_action_purchase(orders: openapi_gen::Purchases) -> openapi_gen::Pha
 }
 
 pub fn phase_action_combat_move(moves: Vec<openapi_gen::UnitMove>, strategic_bombing_moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
+    phase_action_combat_move_disengaged(moves, strategic_bombing_moves, Vec::new())
+}
+
+pub fn phase_action_combat_move_disengaged(
+    moves: Vec<openapi_gen::UnitMove>,
+    strategic_bombing_moves: Vec<openapi_gen::UnitMove>,
+    disengaged_territories: Vec<u16>,
+) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionCombatMove(openapi_gen::PhaseActionCombatMove {
         moves,
         strategic_bombing_moves,
+        disengaged_territories,
     })
 }
 

@@ -121,7 +121,14 @@ fn turn_history_wire_round_trips() {
     let mut sources = BTreeMap::new();
     sources.insert(west.id, BTreeSet::from([east.id, sea.id]));
 
-    let history = TurnHistory::from_parts(control, BTreeSet::from([sea.id]), vec![(sea.id, west.id, 2)], sources, BTreeSet::from([sea.id]));
+    let history = TurnHistory::from_parts(
+        control,
+        BTreeSet::from([sea.id]),
+        vec![(sea.id, west.id, 2)],
+        sources,
+        BTreeSet::from([sea.id]),
+        BTreeSet::new(),
+    );
     let wire = game_state_to_openapi(catalogs, &{
         let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         state.turn_history = history.clone();
@@ -155,6 +162,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
             additional_properties: BTreeMap::new(),
         },
         fought_amphibious_seas: Vec::new(),
+        disengaged_territories: Vec::new(),
     };
     let err = turn_history_from_openapi(&loaded.catalogs, &wire).unwrap_err();
     assert!(matches!(

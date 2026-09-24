@@ -85,7 +85,7 @@ impl<'a> GameState<'a> {
                             PendingBattle::new(territory.id, BattleKind::Amphibious)
                         });
                     }
-                } else if self.is_contested(territory.id) {
+                } else if self.is_battle_contested(territory.id) {
                     let trivial = self.is_trivial_regular(*territory);
                     battles.push(if trivial {
                         PendingBattle::trivial(territory.id, BattleKind::Regular)

@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 
 use crate::domain::api::convert::{
     WireMobilizationPlacements, layered_unit_stacks_on, phase_action_attacker_press, phase_action_attacker_retreat, phase_action_combat_move,
-    phase_action_mobilization, phase_action_noncombat_move, phase_action_purchase, phase_action_resolve_combat, phase_action_select_aaa_casualties,
-    phase_action_select_attacker_casualties, phase_action_select_attacker_submerge, phase_action_select_bombard_casualties, phase_action_select_bombardment,
-    phase_action_select_defender_casualties, phase_action_select_defender_submerge, phase_action_stranded_aircraft_landing, purchases_from_units,
-    unit_stacks_from_wire, unit_stacks_single, wire_stack_new,
+    phase_action_combat_move_disengaged, phase_action_mobilization, phase_action_noncombat_move, phase_action_purchase, phase_action_resolve_combat,
+    phase_action_select_aaa_casualties, phase_action_select_attacker_casualties, phase_action_select_attacker_submerge, phase_action_select_bombard_casualties,
+    phase_action_select_bombardment, phase_action_select_defender_casualties, phase_action_select_defender_submerge, phase_action_stranded_aircraft_landing,
+    purchases_from_units, unit_stacks_from_wire, unit_stacks_single, wire_stack_new,
 };
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::TerritoryId;
@@ -34,6 +34,10 @@ pub fn purchase_stack(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAc
 
 pub fn combat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
     phase_action_combat_move(moves, Vec::new())
+}
+
+pub fn combat_move_disengaged(moves: Vec<openapi_gen::UnitMove>, disengaged_territories: Vec<u16>) -> openapi_gen::PhaseAction {
+    phase_action_combat_move_disengaged(moves, Vec::new(), disengaged_territories)
 }
 
 pub fn combat_move_with_sbr(moves: Vec<openapi_gen::UnitMove>, strategic_bombing_moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {

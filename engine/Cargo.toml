@@ -102,3 +102,7 @@ required-features = ["test-support"]
 [[test]]
 name = "stranded_aircraft_landing"
 required-features = ["test-support"]
+
+[[test]]
+name = "disengage_territories"
+required-features = ["test-support"]

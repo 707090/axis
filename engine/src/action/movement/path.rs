@@ -208,8 +208,8 @@ pub(super) fn is_valid_travel_destination(
             };
             // Hostile sea origin (enemy surface warships / non-Passive): Combat Move may end in a
             // non-combat destination — leave and conduct no combat (1942 2e p.12 option 4).
-            // Passive-only (friendly) seas use normal Combat Move destination rules; engage/ignore
-            // of Passive enemies is separate backlog work.
+            // Passive-only (friendly) seas use normal Combat Move destination rules; default
+            // engage, with Combat Move `disengaged_territories` to opt out of Passive-only fights.
             let valid_hostile_sea_escape = origin.kind == TerritoryKind::Sea && state.is_territory_hostile(origin, stack.power);
             valid_combat_destination || valid_hostile_sea_escape
         }

@@ -8,7 +8,7 @@ use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitStack, UnitStack
 use super::structure::{PlacedStructures, StructurePlacement};
 use super::territory_status;
 use super::turn_history::TurnHistory;
-use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait};
+use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::phase::TurnPhase;
@@ -229,7 +229,7 @@ impl<'a> GameState<'a> {
     // TODO: hardcoded to lowest territory id; should let the player choose which
     // contested invading sea zone to resolve first when a land has more than one.
     pub(crate) fn next_contested_invading_sea(&self, land: &TerritoryDef<'a>, board: &BoardTopology<'a>) -> Option<TerritoryDef<'a>> {
-        self.invading_sea_zones(land, board).filter(|&sea| self.is_contested(sea)).map(|sea_id| board.territory(sea_id)).next()
+        self.invading_sea_zones(land, board).filter(|&sea| self.is_battle_contested(sea)).map(|sea_id| board.territory(sea_id)).next()
     }
 
     /// The next concrete step to resolve `land`'s amphibious assault: another contested invading
@@ -239,18 +239,35 @@ impl<'a> GameState<'a> {
     pub(crate) fn next_amphibious_step(&self, land: TerritoryDef<'a>, board: &BoardTopology<'a>) -> Option<TerritoryDef<'a>> {
         if let Some(sea) = self.next_contested_invading_sea(&land, board) {
             Some(sea)
-        } else if self.is_contested(land.id) || self.is_trivial_land_takeover(land) {
+        } else if self.is_battle_contested(land.id) || self.is_trivial_land_takeover(land) {
             Some(land)
         } else {
             None
         }
     }
 
+    /// Physical co-presence of attackers and defenders (any abilities).
     pub(crate) fn is_contested(&self, territory: TerritoryId) -> bool {
         let attackers_on_default = self.board.stacks_in(territory).filter_units(BattleSide::attacking(self.current_power)).has_any();
         let attackers_on_beaches = self.board.stacks_in_beaches(territory).filter_units(BattleSide::attacking(self.current_power)).has_any();
         let defenders = self.board.stacks_in(territory).filter_units(BattleSide::defending(self.current_power)).has_any();
         (attackers_on_default || attackers_on_beaches) && defenders
+    }
+
+    /// Whether `territory` should open a pending battle.
+    ///
+    /// Same as [`Self::is_contested`] except Passive-only defender contests are suppressed when
+    /// the territory is listed in [`TurnHistory::disengaged_territories`].
+    pub(crate) fn is_battle_contested(&self, territory: TerritoryId) -> bool {
+        if !self.is_contested(territory) {
+            return false;
+        }
+        let defenders: Vec<_> = self.board.stacks_in(territory).filter_units(BattleSide::defending(self.current_power)).cloned().collect();
+        let all_passive = defenders.iter().all(|stack| stack.unit.has_ability(UnitAbilityTag::Passive));
+        if !all_passive {
+            return true;
+        }
+        !self.turn_history.is_disengaged(territory)
     }
 
     pub(crate) fn remove_matching_in_active_battle(&mut self, stack: &UnitStack<'a>) -> Result<(), CombatError> {

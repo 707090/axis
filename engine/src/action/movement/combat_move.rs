@@ -16,10 +16,21 @@ pub struct BombardSelection<'a> {
 pub struct CombatMoveOrders<'a> {
     pub assault: UnitMoves<'a>,
     pub strategic_bombing: UnitMoves<'a>,
+    /// Territories opted out of Passive-only combat this Combat Move (default engage).
+    pub disengaged_territories: Vec<TerritoryDef<'a>>,
 }
 
 impl<'a> CombatMoveOrders<'a> {
     pub fn new(assault: UnitMoves<'a>, strategic_bombing: UnitMoves<'a>) -> Self {
-        Self { assault, strategic_bombing }
+        Self {
+            assault,
+            strategic_bombing,
+            disengaged_territories: Vec::new(),
+        }
+    }
+
+    pub fn with_disengaged(mut self, disengaged_territories: Vec<TerritoryDef<'a>>) -> Self {
+        self.disengaged_territories = disengaged_territories;
+        self
     }
 }
