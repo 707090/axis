@@ -3,8 +3,34 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{BoardLayer, MoveAction, UnitStack, cargo_matches};
+use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitStack, UnitStackSlice, cargo_matches};
 use crate::domain::state::GameState;
+
+/// Ally guest Load XOR Unload on a same-alliance carrier (1942 2e p.19 / p.30).
+///
+/// Caller must already know the moving stack is not the active power (`check_stack_ownership`).
+pub fn validate_carrier_control<'a>(state: &GameState<'a>, unit_move: &UnitMove<'a>) -> Result<(), MovementError> {
+    let carrier = &unit_move.stack;
+    let current = state.current_power();
+    debug_assert_ne!(carrier.power.id, current.id);
+
+    let has_load = unit_move.path().iter().any(|step| matches!(step, MoveAction::Load { .. }));
+    let has_unload = unit_move.path().iter().any(|step| matches!(step, MoveAction::Unload(_)));
+    if !has_load && !has_unload {
+        return Err(MovementError::ForeignStack { unit: carrier.unit.id });
+    }
+    if carrier.power.alliance != current.alliance {
+        return Err(MovementError::ForeignCarrier);
+    }
+    if unit_move.traveled() {
+        return Err(MovementError::NotCarrierOwner);
+    }
+    // Guest cargo boards on the owner's turn and offloads on a later turn — not both at once.
+    if has_load && has_unload {
+        return Err(MovementError::AllyCarrierSameTurnLoadUnload);
+    }
+    Ok(())
+}
 
 pub fn validate_only_one_unload_step<'a>(path: &[MoveAction<'a>]) -> Result<(), MovementError> {
     let unload_steps = path.iter().filter(|step| matches!(step, MoveAction::Unload(_)));
@@ -67,7 +93,11 @@ pub fn validate_load_step<'a>(
     if !state.is_territory_friendly(at, state.current_power()) {
         return Err(MovementError::LoadInNonFriendlySea { territory: at.id });
     }
-    if cargo.power.id != state.current_power().id {
+    let current = state.current_power();
+    if carrier.power.alliance != current.alliance {
+        return Err(MovementError::ForeignCarrier);
+    }
+    if cargo.power.id != current.id {
         return Err(MovementError::ForeignCargo);
     }
     if cargo.moved {
@@ -121,22 +151,25 @@ pub fn validate_unload_step<'a>(
     if !board.is_adjacent(at.id, land_to.id) {
         return Err(MovementError::LandNotAdjacent { at: at.id, land: land_to.id });
     }
+    let current = state.current_power();
+    if carrier.power.alliance != current.alliance {
+        return Err(MovementError::ForeignCarrier);
+    }
     let cargo = carrier.abilities.cargo.as_ref().filter(|cargo| !cargo.is_empty()).ok_or(MovementError::EmptyCargo)?;
-    for stack in cargo.iter() {
-        if stack.power.id != state.current_power().id {
-            return Err(MovementError::ForeignCargo);
-        }
+    let has_own = cargo.iter().any(|stack| stack.power.id == current.id);
+    if !has_own {
+        return Err(MovementError::ForeignCargo);
     }
     match phase {
         TurnPhase::CombatMove => {
-            if state.is_territory_hostile(land_to, state.current_power()) {
+            if state.is_territory_hostile(land_to, current) {
                 Ok(())
             } else {
                 Err(MovementError::UnloadToNonHostileInCombat { territory: land_to.id })
             }
         }
         TurnPhase::NoncombatMove => {
-            if state.is_territory_friendly(land_to, state.current_power()) {
+            if state.is_territory_friendly(land_to, current) {
                 Ok(())
             } else {
                 Err(MovementError::UnloadToNonFriendlyInNoncombat { territory: land_to.id })
@@ -151,13 +184,19 @@ pub fn apply_unload_step<'a>(state: &mut GameState<'a>, carrier: &mut UnitStack<
     if hold.is_empty() {
         return Err(MovementError::EmptyCargo);
     }
-    let unloaded = std::mem::take(hold);
+    let current = state.current_power();
+    let unload_stacks = hold.filter_units(current).collect_stacks();
+    let ally_stacks = hold.filter_units(!current).collect_stacks();
+    if unload_stacks.is_empty() {
+        return Err(MovementError::ForeignCargo);
+    }
+    *hold = ally_stacks;
     let layer = match phase {
         TurnPhase::CombatMove => BoardLayer::Beaches,
         TurnPhase::NoncombatMove => BoardLayer::Default,
         _ => return Err(MovementError::InvalidLoadPhase),
     };
-    for stack in unloaded.iter() {
+    for stack in unload_stacks.iter() {
         state.board.add_stack_to_layer(layer, land_to, stack.clone().with_moved(true))?;
     }
     Ok(())

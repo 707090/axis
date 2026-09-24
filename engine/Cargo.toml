@@ -68,6 +68,10 @@ name = "transport_amphibious"
 required-features = ["test-support"]
 
 [[test]]
+name = "allied_transport"
+required-features = ["test-support"]
+
+[[test]]
 name = "turn_history"
 required-features = ["test-support"]
 

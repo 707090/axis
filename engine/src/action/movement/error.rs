@@ -95,6 +95,16 @@ pub enum MovementError {
         territory: TerritoryId,
     },
     ForeignCargo,
+    /// Load/unload only on own or same-alliance carriers.
+    ForeignCarrier,
+    /// Moving stack must belong to the active power (unless an ally-carrier guest exception applies).
+    ForeignStack {
+        unit: UnitId,
+    },
+    /// Travel steps require the carrier to belong to the active power (ally guest use is load/unload only).
+    NotCarrierOwner,
+    /// Guest land units board an ally transport on one turn and offload on a later turn (not both).
+    AllyCarrierSameTurnLoadUnload,
     InvalidLoadPhase,
     InsufficientUnits {
         territory: TerritoryId,
@@ -201,6 +211,10 @@ impl MovementError {
             ),
             Self::NotLandTerritory { territory } => format!("territory `{}` is not land", territory_name(catalogs, *territory)),
             Self::ForeignCargo => "cargo must belong to the active power".to_string(),
+            Self::ForeignCarrier => "carrier must belong to the active power or a friendly power".to_string(),
+            Self::ForeignStack { unit } => format!("unit `{}` does not belong to the active power", unit_name(catalogs, *unit)),
+            Self::NotCarrierOwner => "cannot travel a transport belonging to another power".to_string(),
+            Self::AllyCarrierSameTurnLoadUnload => "land units on a friendly transport must load and offload on separate turns".to_string(),
             Self::InvalidLoadPhase => "load/unload not allowed in this phase".to_string(),
             Self::InsufficientUnits { territory, unit, need, have } => format!(
                 "insufficient units in `{}`: need {need} of `{}`, have {have}",
@@ -282,6 +296,12 @@ impl fmt::Display for MovementError {
             Self::LandNotAdjacent { at, land } => write!(f, "land `{land}` is not adjacent to `{at}`"),
             Self::NotLandTerritory { territory } => write!(f, "territory `{territory}` is not land"),
             Self::ForeignCargo => write!(f, "cargo must belong to the active power"),
+            Self::ForeignCarrier => write!(f, "carrier must belong to the active power or a friendly power"),
+            Self::ForeignStack { unit } => write!(f, "unit `{unit}` does not belong to the active power"),
+            Self::NotCarrierOwner => write!(f, "cannot travel a transport belonging to another power"),
+            Self::AllyCarrierSameTurnLoadUnload => {
+                write!(f, "land units on a friendly transport must load and offload on separate turns")
+            }
             Self::InvalidLoadPhase => write!(f, "load/unload not allowed in this phase"),
             Self::InsufficientUnits { territory, unit, need, have } => write!(f, "insufficient units in `{territory}`: need {need} of `{unit}`, have {have}"),
             Self::MultipleUnloadSteps => write!(f, "movement path has more than one unload step"),
