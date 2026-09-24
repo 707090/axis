@@ -38,8 +38,9 @@ pub fn aircraft_can_safely_land_here(state: &GameState<'_>, power: PowerDef<'_>,
 /// Powers that own stranded defending aircraft (cannot safely remain where they are), in catalog id order.
 ///
 /// Includes free aircraft at sea whose carrier was destroyed and aircraft on land that is no longer
-/// friendly (e.g. SBR interceptors whose home was captured — board state today; turn-history hook
-/// later). Does not include the active power's aircraft.
+/// friendly (e.g. once SBR interceptors exist: fighters whose home was captured while they were
+/// aloft). Detected from board state via [`aircraft_can_safely_land_here`]. Does not include the
+/// active power's aircraft.
 pub fn stranded_aircraft_owners<'a>(state: &GameState<'a>) -> Vec<PowerDef<'a>> {
     let attacker_id = state.current_power().id;
     let mut owners = Vec::new();
