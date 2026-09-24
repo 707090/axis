@@ -66,7 +66,7 @@ fn validate_sea_air_landing<'a>(state: &GameState<'a>, territory: TerritoryDef<'
     }
     air_carrier::split_stacked_cargo_units(&mut scratch);
     for aircraft in air {
-        if let Some(leftover) = air_carrier::stow_aircraft_stack(&mut scratch, aircraft) {
+        if let Some(leftover) = air_carrier::stow_aircraft_stack(&mut scratch, aircraft, air_carrier::CarrierStowPolicy::OwnPower) {
             return Err(MobilizationError::NoSeaLanding {
                 territory: territory.id,
                 unit: leftover.unit.wire().clone(),
@@ -166,7 +166,8 @@ fn plan_structure_placements<'a>(state: &GameState<'a>, action: &MobilizationAct
 /// - each destination is the factory territory itself, or an adjacent sea zone
 /// - total units produced by that factory (all destinations) do not exceed its capacity
 ///   (IPC minus bombing damage)
-/// - sea-zone aircraft have allied carrier deck space (existing or newly placed)
+/// - sea-zone aircraft have deck space on a carrier owned by the mobilizing power
+///   (existing or newly placed; not a friendly power's carrier)
 /// - every placed stack can be taken from pending unit purchases (exact match, no leftovers)
 /// - domain and ownership rules for each stack
 ///
@@ -193,7 +194,7 @@ pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, action: M
         let dest = state.board.stacks_mut().or_default_stacks(territory);
         air_carrier::split_stacked_cargo_units(dest);
         for aircraft in air {
-            if air_carrier::stow_aircraft_stack(dest, aircraft).is_some() {
+            if air_carrier::stow_aircraft_stack(dest, aircraft, air_carrier::CarrierStowPolicy::OwnPower).is_some() {
                 panic!("sea-zone air landing was validated during planning");
             }
         }
@@ -517,6 +518,135 @@ mod tests {
 
         let cargo = state.board.stacks_in(TerritoryId::new(1)).iter().find_map(|stack| stack.abilities.cargo.as_ref()).expect("carrier cargo");
         assert!(cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
+    }
+
+    fn sea_mobilize_ally_setup(name: &str, red_carrier: Option<crate::domain::api::openapi_gen::UnitStacks>) -> LoadedRuleset {
+        const FIGHTER: u16 = 0;
+        const CARRIER: u16 = 1;
+        const GREEN: u16 = 1;
+        let mut stacks = Vec::new();
+        if let Some(cargo) = red_carrier {
+            stacks.push((1u16, wire_stack_carrier(RED, CARRIER, cargo)));
+        }
+        stacks.push((1u16, wire_stack_carrier(GREEN, CARRIER, Vec::new())));
+        red_land_sea()
+            .name(name)
+            .power("Green", AXIS, 20)
+            .structure(industrial_complex())
+            .structure_at(HOME_A, 0)
+            .units([UNIT_FIGHTER.clone(), carrier_for_fighter(FIGHTER)])
+            .stacks(stacks)
+            .expect_build(name)
+    }
+
+    #[test]
+    fn rejects_fighter_mobilized_onto_ally_carrier_only() {
+        let mut rng = TestCombatRng::new();
+        let loaded = sea_mobilize_ally_setup("sea-mobilize-ally-only", None);
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.play_wire(catalogs, &ruleset, &purchase_stack(RED, 0u16, 1), &mut rng).unwrap();
+        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
+        let err = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &mobilization_from(
+                    TerritoryId::new(HOME_A),
+                    TerritoryId::new(1),
+                    unit_stacks_single(wire_stack_aircraft(RED, 0u16, 1, 4)),
+                ),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert!(matches!(err, NextPhaseError::Mobilization(MobilizationError::NoSeaLanding { .. })));
+    }
+
+    #[test]
+    fn rejects_fighter_when_own_carrier_full_even_if_ally_has_room() {
+        use crate::domain::catalog::{PowerDef, UnitDef};
+        use crate::domain::phase::TurnPhase;
+        use crate::domain::purchases::Purchases;
+        use crate::domain::stack::{UnitStack, UnitStacks};
+        use crate::test_support::empty_purchase;
+
+        let mut rng = TestCombatRng::new();
+        // Empty own + ally carriers: combat takeoff would otherwise clear cargo set in setup.
+        let loaded = sea_mobilize_ally_setup("sea-mobilize-own-full-ally-free", Some(Vec::new()));
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.play_wire(catalogs, &ruleset, &empty_purchase(), &mut rng).unwrap();
+        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
+        assert_eq!(state.phase, TurnPhase::Mobilization);
+
+        // Fill Red's carrier to capacity; Green still has free slots.
+        let sea = TerritoryId::new(1);
+        let red = PowerDef::expect_from_wire(catalogs, &(PowerId::new(RED)));
+        let fighter = UnitDef::expect_from_wire(catalogs, &(UnitId::new(0)));
+        let carrier = state
+            .board
+            .stacks_mut()
+            .get_mut(&sea)
+            .expect("sea stacks")
+            .iter_mut()
+            .find(|s| s.power.id == PowerId::new(RED) && s.unit.cargo_profile().is_some())
+            .expect("red carrier");
+        *carrier.abilities.cargo.as_mut().expect("cargo") = UnitStacks::single(UnitStack::new(red, fighter, 2));
+
+        state.pending_purchases = Purchases {
+            units: UnitStacks::single(UnitStack::new(red, fighter, 1)),
+            structures: Default::default(),
+            repairs: Default::default(),
+        };
+        let err = state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &mobilization_from(
+                    TerritoryId::new(HOME_A),
+                    TerritoryId::new(1),
+                    unit_stacks_single(wire_stack_aircraft(RED, 0u16, 1, 4)),
+                ),
+                &mut rng,
+            )
+            .unwrap_err();
+        assert!(matches!(err, NextPhaseError::Mobilization(MobilizationError::NoSeaLanding { .. })));
+    }
+
+    #[test]
+    fn mobilizes_fighter_onto_own_carrier_not_ally() {
+        let mut rng = TestCombatRng::new();
+        let loaded = sea_mobilize_ally_setup("sea-mobilize-own-over-ally", Some(Vec::new()));
+        let catalogs = &loaded.catalogs;
+        let ruleset = loaded.ruleset();
+        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        state.play_wire(catalogs, &ruleset, &purchase_stack(RED, 0u16, 1), &mut rng).unwrap();
+        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
+        state
+            .play_wire(
+                catalogs,
+                &ruleset,
+                &mobilization_from(
+                    TerritoryId::new(HOME_A),
+                    TerritoryId::new(1),
+                    unit_stacks_single(wire_stack_aircraft(RED, 0u16, 1, 4)),
+                ),
+                &mut rng,
+            )
+            .unwrap();
+
+        let sea = state.board.stacks_in(TerritoryId::new(1));
+        let red_carrier = sea.iter().find(|s| s.power.id == PowerId::new(RED) && s.unit.cargo_profile().is_some()).expect("red carrier");
+        let green_carrier = sea.iter().find(|s| s.power.id == PowerId::new(1) && s.unit.cargo_profile().is_some()).expect("green carrier");
+        let red_cargo = red_carrier.abilities.cargo.as_ref().expect("red cargo");
+        assert!(red_cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
+        let green_cargo = green_carrier.abilities.cargo.as_ref().expect("green cargo");
+        assert!(!green_cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air));
     }
 
     #[test]
