@@ -3,19 +3,19 @@ use axis_engine::domain::api::convert::{
     unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
 use axis_engine::domain::api::loaded::LoadedRuleset;
-use axis_engine::domain::api::openapi_gen::Territory;
-use axis_engine::domain::catalog::{Catalogs, PowerId, TerritoryId};
+use axis_engine::domain::api::openapi_gen::{Power, Territory};
+use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
-use axis_engine::domain::stack::BoardLayer;
+use axis_engine::domain::stack::{BoardLayer, UnitStack};
 use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{
-    MISS, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, combat_move, noncombat_move, powers_red_blue, resolve_combat_kind, retreat,
-    select_defender_casualties, transport_ruleset,
+    AXIS, MISS, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, combat_move, noncombat_move, power_blue, power_red, powers_red_blue,
+    resolve_combat_kind, retreat, select_defender_casualties, transport_ruleset,
 };
 
 #[test]
@@ -46,6 +46,236 @@ fn transport_load_and_unload_noncombat() {
     assert!(!beach[0].moved);
     let transport = state.board.stacks_in(TerritoryId::new(1))[0].clone();
     assert!(transport.abilities.cargo.as_ref().is_some_and(|c| c.is_empty()));
+}
+
+fn power_green(starting_ipc: u16) -> Power {
+    // Same alliance as Red (Axis) so Green land is friendly for noncombat offload.
+    Power::new("Green", AXIS, starting_ipc)
+}
+
+fn set_control<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, territory: u16, power: u16) {
+    let t = TerritoryDef::expect_from_wire(catalogs, &(TerritoryId::new(territory)));
+    let p = PowerDef::expect_from_wire(catalogs, &PowerId::new(power));
+    state.control.insert(t, p);
+}
+
+/// Red shore + sea + Green (ally) beach + Blue (enemy) beach + unowned coast, all adjacent to the sea.
+fn noncombat_unload_control_ruleset() -> LoadedRuleset {
+    const GREEN: u16 = 2;
+    LoadedRuleset::from_parts(
+        "noncombat-unload-control",
+        alliances_axis_allies(),
+        vec![power_red(20), power_blue(20), power_green(20)],
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
+        vec![
+            Territory::land("Red Shore", 1, RED),
+            Territory::sea("Channel"),
+            Territory::land("Green Beach", 1, GREEN),
+            Territory::land("Blue Beach", 1, BLUE),
+            Territory::land_neutral("Neutral Coast", 1),
+        ],
+        vec![],
+        vec![(0u16, 1u16), (1u16, 2u16), (1u16, 3u16), (1u16, 4u16)],
+        vec![(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_carrier(RED, 1u16, Vec::new()))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("noncombat unload control ruleset")
+}
+
+#[test]
+fn noncombat_unload_onto_ally_land_succeeds() {
+    let mut rng = TestCombatRng::new();
+    let loaded = noncombat_unload_control_ruleset();
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::NoncombatMove;
+
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &noncombat_move(vec![wire_move_with_actions(
+                1u16,
+                [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
+                wire_stack_carrier(RED, 1u16, Vec::new()),
+            )]),
+            &mut rng,
+        )
+        .unwrap();
+
+    let beach = state.board.stacks_in(TerritoryId::new(2));
+    assert_eq!(beach.len(), 1);
+    assert_eq!(beach[0].count, 1);
+    assert_eq!(beach[0].power.id.get(), RED);
+}
+
+#[test]
+fn noncombat_unload_onto_land_captured_this_turn_succeeds() {
+    let mut rng = TestCombatRng::new();
+    let loaded = noncombat_unload_control_ruleset();
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    // Simulate capture earlier this turn: Blue Beach is now Red-controlled.
+    set_control(&mut state, catalogs, 3, RED);
+    state.phase = TurnPhase::NoncombatMove;
+
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &noncombat_move(vec![wire_move_with_actions(
+                1u16,
+                [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(3u16)],
+                wire_stack_carrier(RED, 1u16, Vec::new()),
+            )]),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(state.board.stacks_in(TerritoryId::new(3)).iter().map(|s| s.count).sum::<u16>(), 1);
+}
+
+#[test]
+fn noncombat_unload_onto_neutral_land_fails() {
+    let mut rng = TestCombatRng::new();
+    let loaded = noncombat_unload_control_ruleset();
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::NoncombatMove;
+
+    let err = state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &noncombat_move(vec![wire_move_with_actions(
+                1u16,
+                [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(4u16)],
+                wire_stack_carrier(RED, 1u16, Vec::new()),
+            )]),
+            &mut rng,
+        )
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        NextPhaseError::MovementError(MovementError::UnloadToNonFriendlyInNoncombat { territory }) if territory == TerritoryId::new(4)
+    ));
+}
+
+#[test]
+fn noncombat_unload_onto_enemy_land_fails() {
+    let mut rng = TestCombatRng::new();
+    let loaded = noncombat_unload_control_ruleset();
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::NoncombatMove;
+
+    let err = state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &noncombat_move(vec![wire_move_with_actions(
+                1u16,
+                [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(3u16)],
+                wire_stack_carrier(RED, 1u16, Vec::new()),
+            )]),
+            &mut rng,
+        )
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        NextPhaseError::MovementError(MovementError::UnloadToNonFriendlyInNoncombat { territory }) if territory == TerritoryId::new(3)
+    ));
+}
+
+#[test]
+fn combat_unload_onto_friendly_land_fails() {
+    let mut rng = TestCombatRng::new();
+    let loaded = transport_ruleset();
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    // Path-level combat transport gate rejects before step validation when no hostile unload.
+    let err = state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_with_actions(
+                1u16,
+                [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
+                wire_stack_carrier(RED, 1u16, Vec::new()),
+            )]),
+            &mut rng,
+        )
+        .unwrap_err();
+    assert!(matches!(err, NextPhaseError::MovementError(MovementError::HostileUnloadRequired)));
+
+    // Step validation itself uses UnloadToNonHostileInCombat (legal_unload_destinations / commit).
+    let carrier = UnitStack::from_wire(catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
+    let at = TerritoryDef::expect_from_wire(catalogs, &(TerritoryId::new(1)));
+    let land = TerritoryDef::expect_from_wire(catalogs, &(TerritoryId::new(2)));
+    let step_err = axis_engine::action::movement::load::validate_unload_step(&state, &ruleset.board, at, &carrier, land, TurnPhase::CombatMove).unwrap_err();
+    assert_eq!(
+        step_err,
+        MovementError::UnloadToNonHostileInCombat {
+            territory: TerritoryId::new(2)
+        }
+    );
+}
+
+#[test]
+fn combat_unload_onto_neutral_land_fails() {
+    let mut rng = TestCombatRng::new();
+    let loaded = LoadedRuleset::from_parts(
+        "combat-unload-neutral",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
+        vec![
+            Territory::land("Red Shore", 1, RED),
+            Territory::sea("Channel"),
+            Territory::land_neutral("Neutral Coast", 1),
+        ],
+        vec![],
+        vec![(0u16, 1u16), (1u16, 2u16)],
+        vec![(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_carrier(RED, 1u16, Vec::new()))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("combat unload neutral ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    let err = state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_with_actions(
+                1u16,
+                [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
+                wire_stack_carrier(RED, 1u16, Vec::new()),
+            )]),
+            &mut rng,
+        )
+        .unwrap_err();
+    assert!(matches!(err, NextPhaseError::MovementError(MovementError::HostileUnloadRequired)));
+
+    let carrier = UnitStack::from_wire(catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
+    let at = TerritoryDef::expect_from_wire(catalogs, &(TerritoryId::new(1)));
+    let land = TerritoryDef::expect_from_wire(catalogs, &(TerritoryId::new(2)));
+    let step_err = axis_engine::action::movement::load::validate_unload_step(&state, &ruleset.board, at, &carrier, land, TurnPhase::CombatMove).unwrap_err();
+    assert_eq!(
+        step_err,
+        MovementError::UnloadToNonHostileInCombat {
+            territory: TerritoryId::new(2)
+        }
+    );
 }
 
 #[test]

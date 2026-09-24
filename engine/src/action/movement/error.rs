@@ -75,7 +75,7 @@ pub enum MovementError {
     UnloadToNonHostileInCombat {
         territory: TerritoryId,
     },
-    UnloadToHostileInNoncombat {
+    UnloadToNonFriendlyInNoncombat {
         territory: TerritoryId,
     },
     InvalidCargoComposition,
@@ -180,8 +180,11 @@ impl MovementError {
                     territory_name(catalogs, *territory)
                 )
             }
-            Self::UnloadToHostileInNoncombat { territory } => {
-                format!("cannot unload to hostile land `{}` during noncombat move", territory_name(catalogs, *territory))
+            Self::UnloadToNonFriendlyInNoncombat { territory } => {
+                format!(
+                    "noncombat offload must be into a friendly territory; `{}` is not friendly",
+                    territory_name(catalogs, *territory)
+                )
             }
             Self::InvalidCargoComposition => "cargo does not match carrier profile".to_string(),
             Self::UnitAlreadyMoved { unit } => format!("unit `{}` has already moved and cannot load", unit_name(catalogs, *unit)),
@@ -269,7 +272,9 @@ impl fmt::Display for MovementError {
             Self::HostileUnloadRequired => write!(f, "combat move load/unload requires a hostile or neutral unload in the path"),
             Self::LoadInNonFriendlySea { territory } => write!(f, "cannot load in non-friendly sea zone `{territory}`"),
             Self::UnloadToNonHostileInCombat { territory } => write!(f, "cannot unload to non-hostile land `{territory}` during combat move"),
-            Self::UnloadToHostileInNoncombat { territory } => write!(f, "cannot unload to hostile land `{territory}` during noncombat move"),
+            Self::UnloadToNonFriendlyInNoncombat { territory } => {
+                write!(f, "noncombat offload must be into a friendly territory; `{territory}` is not friendly")
+            }
             Self::InvalidCargoComposition => write!(f, "cargo does not match carrier profile"),
             Self::UnitAlreadyMoved { unit } => write!(f, "unit `{unit}` has already moved and cannot load"),
             Self::EmptyCargo => write!(f, "carrier has no cargo to unload"),
