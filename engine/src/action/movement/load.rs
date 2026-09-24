@@ -127,11 +127,21 @@ pub fn validate_unload_step<'a>(
             return Err(MovementError::ForeignCargo);
         }
     }
-    let is_hostile = state.is_territory_hostile(land_to, state.current_power());
-    match (phase, is_hostile) {
-        (TurnPhase::CombatMove, true) | (TurnPhase::NoncombatMove, false) => Ok(()),
-        (TurnPhase::CombatMove, false) => Err(MovementError::UnloadToNonHostileInCombat { territory: land_to.id }),
-        (TurnPhase::NoncombatMove, true) => Err(MovementError::UnloadToHostileInNoncombat { territory: land_to.id }),
+    match phase {
+        TurnPhase::CombatMove => {
+            if state.is_territory_hostile(land_to, state.current_power()) {
+                Ok(())
+            } else {
+                Err(MovementError::UnloadToNonHostileInCombat { territory: land_to.id })
+            }
+        }
+        TurnPhase::NoncombatMove => {
+            if state.is_territory_friendly(land_to, state.current_power()) {
+                Ok(())
+            } else {
+                Err(MovementError::UnloadToNonFriendlyInNoncombat { territory: land_to.id })
+            }
+        }
         _ => Err(MovementError::InvalidLoadPhase),
     }
 }
