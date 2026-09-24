@@ -88,8 +88,8 @@ fn plan_assault_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement
         plan_combat_move(unit_move, movement, state, board)?;
         let amphibious_assault_from_sea = !unit_move.traveled() && validate_unloading_to_hostile_land(state, unit_move.path()).is_ok();
         let via_blitz = path_has_blitz_intermediate(state, unit_move);
-        if !amphibious_assault_from_sea
-            && !is_valid_travel_destination(
+        let valid_movement = amphibious_assault_from_sea
+            || is_valid_travel_destination(
                 state,
                 unit_move.origin,
                 unit_move.destination(),
@@ -97,9 +97,9 @@ fn plan_assault_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement
                 TurnPhase::CombatMove,
                 via_blitz,
             )
-            && !is_uncontested_bombard_travel(state, unit_move)
-            && !is_uncontested_amphibious_transport_travel(state, unit_move)
-        {
+            || is_uncontested_bombard_travel(state, unit_move)
+            || is_uncontested_amphibious_transport_travel(state, unit_move);
+        if !valid_movement {
             return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
         }
     }
