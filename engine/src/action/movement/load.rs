@@ -178,12 +178,17 @@ pub fn validate_unload_step<'a>(
     }
 }
 
-pub fn apply_unload_step<'a>(state: &mut GameState<'a>, carrier: &mut UnitStack<'a>, land_to: TerritoryDef<'a>, phase: TurnPhase) -> Result<(), MovementError> {
+pub fn apply_unload_step<'a>(
+    board: &mut BoardPlacements<'a>,
+    current: PowerDef<'a>,
+    carrier: &mut UnitStack<'a>,
+    land_to: TerritoryDef<'a>,
+    phase: TurnPhase,
+) -> Result<(), MovementError> {
     let hold = carrier.abilities.cargo.as_mut().ok_or(MovementError::EmptyCargo)?;
     if hold.is_empty() {
         return Err(MovementError::EmptyCargo);
     }
-    let current = state.current_power();
     let unload_stacks = hold.filter_units(current).collect_stacks();
     let ally_stacks = hold.filter_units(!current).collect_stacks();
     if unload_stacks.is_empty() {
@@ -196,7 +201,7 @@ pub fn apply_unload_step<'a>(state: &mut GameState<'a>, carrier: &mut UnitStack<
         _ => return Err(MovementError::InvalidLoadPhase),
     };
     for stack in unload_stacks.iter() {
-        state.board.add_stack_to_layer(layer, land_to, stack.clone().with_moved(true))?;
+        board.add_stack_to_layer(layer, land_to, stack.clone().with_moved(true))?;
     }
     Ok(())
 }

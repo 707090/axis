@@ -36,7 +36,8 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, un
             }
             MoveAction::Unload(territory) => {
                 load::validate_unload_step(state, board, current, &moving, *territory, phase)?;
-                load::apply_unload_step(state, &mut moving, *territory, phase)?;
+                let current = state.current_power();
+                load::apply_unload_step(&mut state.board, current, &mut moving, *territory, phase)?;
             }
         }
     }
