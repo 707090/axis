@@ -159,7 +159,7 @@ impl<'a> GameState<'a> {
     /// Powers that own stranded defending aircraft (cannot safely remain where they are), in
     /// catalog / seat id order. See [`crate::action::movement::stranded_aircraft_owners`].
     pub fn stranded_aircraft_owners(&self) -> Vec<PowerDef<'a>> {
-        crate::action::movement::stranded_aircraft_owners(self)
+        crate::action::movement::stranded_aircraft_owners(&self.control, &self.board, self.current_power)
     }
 
     pub fn next_stranded_aircraft_owner(&self) -> Option<PowerDef<'a>> {

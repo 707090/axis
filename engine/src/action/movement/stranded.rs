@@ -50,15 +50,18 @@ pub fn aircraft_can_safely_land_here(
 /// friendly (e.g. once SBR interceptors exist: fighters whose home was captured while they were
 /// aloft). Detected from board state via [`aircraft_can_safely_land_here`]. Does not include the
 /// active power's aircraft.
-pub fn stranded_aircraft_owners<'a>(state: &GameState<'a>) -> Vec<PowerDef<'a>> {
-    let attacker_id = state.current_power().id;
+pub fn stranded_aircraft_owners<'a>(
+    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    board: &BoardPlacements<'a>,
+    active: PowerDef<'a>,
+) -> Vec<PowerDef<'a>> {
     let mut owners = Vec::new();
-    for (territory, stacks) in state.board.stacks().iter() {
+    for (territory, stacks) in board.stacks().iter() {
         for stack in stacks.iter() {
-            if stack.unit.domain != UnitDomain::Air || stack.power.id == attacker_id {
+            if stack.unit.domain != UnitDomain::Air || stack.power.id == active.id {
                 continue;
             }
-            if aircraft_can_safely_land_here(&state.control, &state.board, stack.power, stack.unit, *territory, stack.count) {
+            if aircraft_can_safely_land_here(control, board, stack.power, stack.unit, *territory, stack.count) {
                 continue;
             }
             if !owners.iter().any(|power: &PowerDef<'a>| power.id == stack.power.id) {
@@ -124,7 +127,7 @@ pub fn apply_stranded_aircraft_landing<'a>(
     power: PowerDef<'a>,
     movement: &UnitMoves<'a>,
 ) -> Result<(), MovementError> {
-    if !stranded_aircraft_owners(state).iter().any(|owner| owner.id == power.id) {
+    if !stranded_aircraft_owners(&state.control, &state.board, state.current_power()).iter().any(|owner| owner.id == power.id) {
         return Err(MovementError::NoStrandedAircraft);
     }
     plan_stranded_moves(state, board, power, movement)?;
