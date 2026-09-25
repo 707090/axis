@@ -141,66 +141,6 @@
         ]
       },
       {
-        "name": "Transport",
-        "domain": "Sea",
-        "stats": {
-          "attack": 0,
-          "defense": 0,
-          "movement": 2,
-          "cost": 7
-        },
-        "hit_constraint": "Any",
-        "abilities": [
-          {
-            "ability": {
-              "ability": "LastCasualty"
-            }
-          },
-          {
-            "ability": {
-              "ability": "MoveLoading"
-            }
-          },
-          {
-            "ability": {
-              "ability": "Passive"
-            }
-          },
-          {
-            "ability": {
-              "ability": "Cargo",
-              "layouts": [
-                {
-                  "slots": [
-                    {
-                      "min": 0,
-                      "max": 1,
-                      "filter": {
-                        "Include": [
-                          0
-                        ]
-                      }
-                    },
-                    {
-                      "min": 0,
-                      "max": 1,
-                      "filter": {
-                        "Include": [
-                          0,
-                          1,
-                          2,
-                          3
-                        ]
-                      }
-                    }
-                  ]
-                }
-              ]
-            }
-          }
-        ]
-      },
-      {
         "name": "Submarine",
         "domain": "Sea",
         "stats": {
@@ -338,6 +278,66 @@
           {
             "ability": {
               "ability": "SustainDamage"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Transport",
+        "domain": "Sea",
+        "stats": {
+          "attack": 0,
+          "defense": 0,
+          "movement": 2,
+          "cost": 7
+        },
+        "hit_constraint": "Any",
+        "abilities": [
+          {
+            "ability": {
+              "ability": "LastCasualty"
+            }
+          },
+          {
+            "ability": {
+              "ability": "MoveLoading"
+            }
+          },
+          {
+            "ability": {
+              "ability": "Passive"
+            }
+          },
+          {
+            "ability": {
+              "ability": "Cargo",
+              "layouts": [
+                {
+                  "slots": [
+                    {
+                      "min": 0,
+                      "max": 1,
+                      "filter": {
+                        "Include": [
+                          0
+                        ]
+                      }
+                    },
+                    {
+                      "min": 0,
+                      "max": 1,
+                      "filter": {
+                        "Include": [
+                          0,
+                          1,
+                          2,
+                          3
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
             }
           }
         ]
@@ -3183,7 +3183,7 @@
       "3": [
         {
           "power": 0,
-          "unit": 7,
+          "unit": 6,
           "count": 1,
           "abilities": {}
         }
@@ -3191,19 +3191,19 @@
       "4": [
         {
           "power": 1,
+          "unit": 11,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 1,
           "unit": 6,
           "count": 1,
           "abilities": {}
         },
         {
           "power": 1,
-          "unit": 7,
-          "count": 1,
-          "abilities": {}
-        },
-        {
-          "power": 1,
-          "unit": 9,
+          "unit": 8,
           "count": 1,
           "abilities": {}
         }
@@ -3211,19 +3211,19 @@
       "6": [
         {
           "power": 2,
-          "unit": 6,
-          "count": 1,
-          "abilities": {}
-        },
-        {
-          "power": 2,
           "unit": 11,
           "count": 1,
           "abilities": {}
         },
         {
           "power": 2,
-          "unit": 8,
+          "unit": 10,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 2,
+          "unit": 7,
           "count": 1,
           "abilities": {}
         }
@@ -3231,7 +3231,7 @@
       "8": [
         {
           "power": 1,
-          "unit": 7,
+          "unit": 6,
           "count": 2,
           "abilities": {}
         }
@@ -3239,13 +3239,13 @@
       "9": [
         {
           "power": 2,
-          "unit": 6,
+          "unit": 11,
           "count": 1,
           "abilities": {}
         },
         {
           "power": 2,
-          "unit": 8,
+          "unit": 7,
           "count": 1,
           "abilities": {}
         }
@@ -3253,13 +3253,13 @@
       "10": [
         {
           "power": 4,
-          "unit": 6,
+          "unit": 11,
           "count": 2,
           "abilities": {}
         },
         {
           "power": 4,
-          "unit": 8,
+          "unit": 7,
           "count": 1,
           "abilities": {}
         }
@@ -3267,7 +3267,7 @@
       "12": [
         {
           "power": 2,
-          "unit": 9,
+          "unit": 8,
           "count": 1,
           "abilities": {}
         }
@@ -3275,13 +3275,13 @@
       "14": [
         {
           "power": 1,
-          "unit": 6,
+          "unit": 11,
           "count": 1,
           "abilities": {}
         },
         {
           "power": 1,
-          "unit": 11,
+          "unit": 10,
           "count": 1,
           "abilities": {}
         }
@@ -3289,7 +3289,7 @@
       "16": [
         {
           "power": 2,
-          "unit": 8,
+          "unit": 7,
           "count": 1,
           "abilities": {}
         }
@@ -3297,7 +3297,7 @@
       "18": [
         {
           "power": 4,
-          "unit": 9,
+          "unit": 8,
           "count": 1,
           "abilities": {}
         }
@@ -3305,7 +3305,7 @@
       "34": [
         {
           "power": 2,
-          "unit": 10,
+          "unit": 9,
           "count": 1,
           "abilities": {
             "cargo": [
@@ -3320,13 +3320,13 @@
         },
         {
           "power": 2,
-          "unit": 6,
+          "unit": 11,
           "count": 1,
           "abilities": {}
         },
         {
           "power": 2,
-          "unit": 9,
+          "unit": 8,
           "count": 1,
           "abilities": {}
         }
@@ -3334,7 +3334,7 @@
       "36": [
         {
           "power": 3,
-          "unit": 10,
+          "unit": 9,
           "count": 1,
           "abilities": {
             "cargo": [
@@ -3349,12 +3349,18 @@
         },
         {
           "power": 3,
-          "unit": 11,
+          "unit": 10,
           "count": 1,
           "abilities": {}
         }
       ],
       "38": [
+        {
+          "power": 2,
+          "unit": 11,
+          "count": 1,
+          "abilities": {}
+        },
         {
           "power": 2,
           "unit": 6,
@@ -3363,13 +3369,7 @@
         },
         {
           "power": 2,
-          "unit": 7,
-          "count": 1,
-          "abilities": {}
-        },
-        {
-          "power": 2,
-          "unit": 9,
+          "unit": 8,
           "count": 1,
           "abilities": {}
         }
@@ -3377,7 +3377,7 @@
       "43": [
         {
           "power": 3,
-          "unit": 7,
+          "unit": 6,
           "count": 1,
           "abilities": {}
         }
@@ -3385,7 +3385,7 @@
       "49": [
         {
           "power": 3,
-          "unit": 10,
+          "unit": 9,
           "count": 1,
           "abilities": {
             "cargo": [
@@ -3400,7 +3400,7 @@
         },
         {
           "power": 3,
-          "unit": 9,
+          "unit": 8,
           "count": 1,
           "abilities": {}
         }
@@ -3408,7 +3408,7 @@
       "52": [
         {
           "power": 4,
-          "unit": 10,
+          "unit": 9,
           "count": 1,
           "abilities": {
             "cargo": [
@@ -3423,13 +3423,13 @@
         },
         {
           "power": 4,
-          "unit": 7,
+          "unit": 6,
           "count": 1,
           "abilities": {}
         },
         {
           "power": 4,
-          "unit": 8,
+          "unit": 7,
           "count": 1,
           "abilities": {}
         }
@@ -3437,19 +3437,19 @@
       "55": [
         {
           "power": 4,
-          "unit": 6,
-          "count": 1,
-          "abilities": {}
-        },
-        {
-          "power": 4,
-          "unit": 8,
-          "count": 1,
-          "abilities": {}
-        },
-        {
-          "power": 4,
           "unit": 11,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 4,
+          "unit": 7,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 4,
+          "unit": 10,
           "count": 1,
           "abilities": {}
         }
@@ -3457,19 +3457,19 @@
       "59": [
         {
           "power": 3,
-          "unit": 6,
-          "count": 1,
-          "abilities": {}
-        },
-        {
-          "power": 3,
-          "unit": 8,
-          "count": 1,
-          "abilities": {}
-        },
-        {
-          "power": 3,
           "unit": 11,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 3,
+          "unit": 7,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 3,
+          "unit": 10,
           "count": 1,
           "abilities": {}
         }
@@ -3477,13 +3477,13 @@
       "60": [
         {
           "power": 3,
-          "unit": 6,
+          "unit": 11,
           "count": 1,
           "abilities": {}
         },
         {
           "power": 3,
-          "unit": 8,
+          "unit": 7,
           "count": 1,
           "abilities": {}
         }

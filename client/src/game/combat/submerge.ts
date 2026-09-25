@@ -7,7 +7,6 @@ import type {
   UnitId,
   UnitStack,
 } from '../api/types'
-import { comparePurchaseUnitOrder } from '../purchase/purchase'
 import {
   buildShipCountStacks,
   cloneAbilities,
@@ -124,8 +123,7 @@ export function catalogSubmersibleCandidates(
     }
   }
   return [...totals.values()].sort((left, right) => {
-    const unitOrder = comparePurchaseUnitOrder(left.unit, right.unit)
-    if (unitOrder !== 0) return unitOrder
+    if (left.unit !== right.unit) return left.unit - right.unit
     if (left.power !== right.power) return left.power - right.power
     return compareAbilityIdentity(left.abilities, right.abilities)
   })
@@ -157,8 +155,7 @@ export function classifySubmergeChips(
   }
 
   return rows.sort((left, right) => {
-    const unitOrder = comparePurchaseUnitOrder(left.unit, right.unit)
-    if (unitOrder !== 0) return unitOrder
+    if (left.unit !== right.unit) return left.unit - right.unit
     if (left.power !== right.power) return left.power - right.power
     const abilities = compareAbilityIdentity(left.abilities, right.abilities)
     if (abilities !== 0) return abilities

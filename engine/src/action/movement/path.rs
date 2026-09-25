@@ -1144,8 +1144,8 @@ mod tests {
     fn turkish_straits_block_sea_units_and_allow_air() {
         const GERMANY: u16 = 1;
         const FIGHTER: u16 = 4;
-        const DESTROYER: u16 = 8;
-        const BATTLESHIP: u16 = 11;
+        const DESTROYER: u16 = 7;
+        const BATTLESHIP: u16 = 10;
         const SEA_ZONE_15: u16 = 14;
         const SEA_ZONE_16: u16 = 15;
         const ITALY: u16 = 109;
@@ -1159,6 +1159,8 @@ mod tests {
         let ruleset = loaded.ruleset();
         let mut rng = TestCombatRng::new();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let germany = PowerDef::expect_from_wire(catalogs, &PowerId::new(GERMANY));
+        state.current_power = germany;
         state.phase = TurnPhase::NoncombatMove;
 
         let into_black_sea = state
@@ -1179,7 +1181,6 @@ mod tests {
             })
         );
 
-        let germany = PowerDef::expect_from_wire(catalogs, &PowerId::new(GERMANY));
         let destroyer = UnitDef::expect_from_wire(catalogs, &UnitId::new(DESTROYER));
         let sea_zone_16 = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(SEA_ZONE_16));
         state.board.stacks_mut().merge(sea_zone_16, UnitStack::new(germany, destroyer, 1)).unwrap();
@@ -1223,6 +1224,7 @@ mod tests {
         assert_eq!(landed.abilities.fuel, Some(1));
 
         let mut return_state = GameState::from_loaded(catalogs, &ruleset);
+        return_state.current_power = germany;
         return_state.phase = TurnPhase::NoncombatMove;
         let italy = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(ITALY));
         let fighter = UnitDef::expect_from_wire(catalogs, &UnitId::new(FIGHTER));

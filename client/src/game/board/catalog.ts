@@ -114,12 +114,12 @@ const UNIT_ABBREV: Record<number, string> = {
   3: 'AAA',
   4: 'Ftr',
   5: 'Bmb',
-  6: 'Trn',
-  7: 'Sub',
-  8: 'DD',
-  9: 'CA',
-  10: 'CV',
-  11: 'BB',
+  6: 'Sub',
+  7: 'DD',
+  8: 'CA',
+  9: 'CV',
+  10: 'BB',
+  11: 'Trn',
 }
 
 export function unitAbbrev(id: UnitId): string {

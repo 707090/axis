@@ -2,10 +2,9 @@
  * Purchase order helpers (no WASM). Run:
  *   npx --yes tsx src/game/purchase/purchase.test.ts
  */
-import { structureCost, unitCost } from '../board/catalog'
+import { structureCost, unitCost, unitName } from '../board/catalog'
 import {
   buildPurchaseOrders,
-  comparePurchaseUnitOrder,
   damagedOwnedStructures,
   deployCapsFromSites,
   maxAffordableCount,
@@ -85,16 +84,14 @@ assert(maxPurchasableCount(1, 0, 3, 2, 2, false) === 1, 'keep current when unaff
 
 assert(unitPurchaseCategory(0) === 'land', 'infantry land')
 assert(unitPurchaseCategory(4) === 'air', 'fighter air')
-assert(unitPurchaseCategory(6) === 'sea', 'transport sea')
+assert(unitPurchaseCategory(11) === 'sea', 'transport sea')
+assert(unitPurchaseCategory(6) === 'sea', 'submarine sea')
 
-const dockOrder = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].sort(comparePurchaseUnitOrder)
+// Catalog id order is the canonical dock order (land → air → sea, transport last).
 assert(
-  dockOrder.join(',') === '0,1,2,3,4,5,7,8,9,10,11,6',
-  `purchase chip order land/air/sea with AAA+transport last, got ${dockOrder.join(',')}`,
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(unitName).join(',') ===
+    'Infantry,Artillery,Tank,Antiaircraft Artillery,Fighter,Bomber,Submarine,Destroyer,Cruiser,Aircraft Carrier,Battleship,Transport',
+  'catalog unit order matches purchase chip order',
 )
-assert(comparePurchaseUnitOrder(2, 3) < 0, 'tank before AAA despite higher cost')
-assert(comparePurchaseUnitOrder(7, 6) < 0, 'sub before transport despite lower transport cost')
-assert(comparePurchaseUnitOrder(0, 4) < 0, 'land before air')
-assert(comparePurchaseUnitOrder(4, 7) < 0, 'air before sea')
 
 console.log('purchase.test.ts: ok')

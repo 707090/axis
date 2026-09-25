@@ -47,23 +47,23 @@ const query: BombardSelectionQuery = {
       unload_cap: 2,
       min_arrived: 1,
       eligible: [
-        { power: 0, unit: 11, count: 1, moved: true, abilities: {} },
-        { power: 0, unit: 9, count: 2, moved: false, abilities: {} },
-        { power: 0, unit: 11, count: 1, moved: false, abilities: {} },
+        { power: 0, unit: 10, count: 1, moved: true, abilities: {} },
+        { power: 0, unit: 8, count: 2, moved: false, abilities: {} },
+        { power: 0, unit: 10, count: 1, moved: false, abilities: {} },
       ],
     },
   ],
 }
 
-const attackOf = (unit: number) => (unit === 11 ? 4 : unit === 9 ? 3 : 0)
+const attackOf = (unit: number) => (unit === 10 ? 4 : unit === 8 ? 3 : 0)
 const sections = sectionsFromQuery(query, attackOf)
 assert(sections.length === 1, 'one sea section')
 assert(sections[0]!.stacks.length === 3, 'three eligible chip rows')
 
 const ordered = [...sections[0]!.stacks].sort(compareBombardDefaultOrder)
-assert(ordered[0]!.moved && ordered[0]!.unit === 11, 'moved BB sorts first')
-assert(!ordered[1]!.moved && ordered[1]!.unit === 11, 'unmoved BB before CA')
-assert(ordered[2]!.unit === 9, 'CA last by bombard roll')
+assert(ordered[0]!.moved && ordered[0]!.unit === 10, 'moved BB sorts first')
+assert(!ordered[1]!.moved && ordered[1]!.unit === 10, 'unmoved BB before CA')
+assert(ordered[2]!.unit === 8, 'CA last by bombard roll')
 
 const filled = defaultFillCounts(sections)
 assert(filled[ordered[0]!.key] === 1, 'default fills the moved BB')
@@ -76,7 +76,7 @@ assert(totalSelected(sections, filled) === 2, 'total selected matches cap fill')
 
 const section = sections[0]!
 const moved = section.stacks.find((row) => row.moved)!
-const unmovedBb = section.stacks.find((row) => !row.moved && row.unit === 11)!
+const unmovedBb = section.stacks.find((row) => !row.moved && row.unit === 10)!
 assert(atSeaRemaining(moved, filled) === 0, 'default places the only moved BB')
 assert(
   !bombardChipEnabled(moved, filled, 'sea'),
