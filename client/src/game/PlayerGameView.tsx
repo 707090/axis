@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ApiError, dumpGameState } from './api/games'
 import type {
   GameResponse,
   MobilizationAction,
@@ -15,7 +14,6 @@ import {
   useBoardHighlights,
   type CombatBoardChrome,
 } from './board/boardHighlights'
-import { allianceName, powerName } from './board/catalog'
 import {
   combatHighlights,
   isCombatFamilyPhase,
@@ -86,17 +84,12 @@ export function PlayerGameView({
     null,
   )
   const [boardClickTerritoryId, setBoardClickTerritoryId] = useState<TerritoryId | null>(null)
-  const [dumping, setDumping] = useState(false)
-  const [dumpNotice, setDumpNotice] = useState<string | null>(null)
-  const [dumpError, setDumpError] = useState<string | null>(null)
   const moveDraft = useMoveDraft(game.state)
 
   const acting = actingSeatPower(game.state)
   const phase = game.state.phase
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
-  const winnerName = concluded ? allianceName(phase.victor) : null
-  const ownedLabel = ownedPowers.map((power) => powerName(power)).join(', ')
   const inMobilization = phase === 'Mobilization'
   const inAttackerDecision = phase === 'CombatAttackerDecision'
 
@@ -209,26 +202,6 @@ export function PlayerGameView({
       ? mobilizationChrome.selectedDestId
       : selectedTerritoryId
 
-  async function onDumpState() {
-    setDumping(true)
-    setDumpNotice(null)
-    setDumpError(null)
-    try {
-      const result = await dumpGameState(game.state)
-      setDumpNotice(`Saved to ${result.path}`)
-    } catch (err) {
-      setDumpError(
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : String(err),
-      )
-    } finally {
-      setDumping(false)
-    }
-  }
-
   return (
     <div className="player-game-view">
       <div className="player-game-main">
@@ -237,6 +210,7 @@ export function PlayerGameView({
           state={game.state}
           perspectivePower={perspectivePower}
           ownedPowers={ownedPowers}
+          busy={busy}
         />
         <div className="perspective-board">
           <div className="perspective-board-stage">
@@ -300,52 +274,6 @@ export function PlayerGameView({
       </div>
 
       <aside className="player-game-sidebar">
-        <section className="panel">
-          <div className="panel-header">
-            <h2>{concluded ? 'Game over' : 'Your turn'}</h2>
-          </div>
-          <dl className="detail">
-            <div>
-              <dt>Phase</dt>
-              <dd>{concluded ? 'Game over' : phase}</dd>
-            </div>
-            {concluded ? (
-              <div>
-                <dt>Winner</dt>
-                <dd>{winnerName}</dd>
-              </div>
-            ) : (
-              <div>
-                <dt>Acting seat</dt>
-                <dd>{powerName(acting)}</dd>
-              </div>
-            )}
-            <div>
-              <dt>You are</dt>
-              <dd>{ownedLabel}</dd>
-            </div>
-          </dl>
-          {concluded ? (
-            <p className="game-over-result">{winnerName} won</p>
-          ) : !canAct ? (
-            <p className="muted">It&apos;s not your turn.</p>
-          ) : null}
-          <button
-            type="button"
-            className="save-state"
-            disabled={busy || dumping}
-            onClick={() => void onDumpState()}
-          >
-            Save debug state
-          </button>
-          {dumpNotice ? <p className="notice">{dumpNotice}</p> : null}
-          {dumpError ? (
-            <p className="error" role="alert">
-              {dumpError}
-            </p>
-          ) : null}
-        </section>
-
         {!concluded ? (
           <>
             <MovementPanel

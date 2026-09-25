@@ -16,17 +16,19 @@ export type BoardGameHeaderProps = {
   state: GameState
   perspectivePower: PowerId
   ownedPowers: readonly PowerId[]
+  busy: boolean
 }
 
 /**
  * Full-width split-identity game header: acting power roster, turn/phase status,
- * bank + pending purchases, and settings (UI scale).
+ * bank + pending purchases, and settings (UI scale + debug dump).
  */
 export function BoardGameHeader({
   gameId,
   state,
   perspectivePower,
   ownedPowers,
+  busy,
 }: BoardGameHeaderProps) {
   const [rosterOpen, setRosterOpen] = useState(false)
   const [pendingOpen, setPendingOpen] = useState(false)
@@ -113,7 +115,12 @@ export function BoardGameHeader({
         </div>
       </header>
 
-      <GameSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <GameSettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        state={state}
+        busy={busy}
+      />
     </>
   )
 }

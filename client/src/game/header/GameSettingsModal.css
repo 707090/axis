@@ -55,3 +55,32 @@
 .board-game-settings .ui-scale input[type='range'] {
   width: 100%;
 }
+
+.board-game-settings-debug {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--bgh-border, #c5ccb8);
+}
+
+.board-game-settings-save-state {
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--bgh-bar-border, #a8b8c8);
+  background: var(--bgh-white, #ffffff);
+  color: var(--bgh-ink, #243447);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.board-game-settings-save-state:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.board-game-settings-debug .notice,
+.board-game-settings-debug .error {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+}
