@@ -263,7 +263,9 @@ impl<'a> GameState<'a> {
         side: BattleSide,
         rng: &mut dyn CombatRng,
     ) -> Result<TurnPhase, NextPhaseError> {
-        combat::submerge::apply(self, selection, side)?;
+        let current = self.current_power();
+        let battle = self.active_battle.as_ref().ok_or(crate::domain::combat::CombatError::NoActiveBattle)?;
+        combat::submerge::apply(battle, &mut self.board, current, selection, side)?;
         match side {
             BattleSide::Attacker => self.determine_defender_submersibles(board, rng),
             BattleSide::Defender => self.execute_first_strike(board, rng),
