@@ -6,7 +6,7 @@ use super::path::{
     check_destination_passable, check_path_intermediates_passable, is_valid_travel_destination, path_has_blitz_intermediate, plan_unit_move_path,
 };
 use crate::domain::UnitMove;
-use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
@@ -166,6 +166,7 @@ pub(super) fn plan_combat_move_orders(state: &GameState<'_>, board: &BoardTopolo
     let mut post_move = state.clone();
     super::commit::commit_relocation(&mut post_move, board, &orders.assault, TurnPhase::CombatMove)?;
     validate_disengaged_territories(&post_move, &orders.disengaged_territories)?;
+    validate_amphibious_ignored_sub_warship(&post_move, &orders.assault, &orders.disengaged_territories)?;
     Ok(())
 }
 
@@ -182,6 +183,41 @@ fn validate_disengaged_territories(state: &GameState<'_>, disengaged: &BTreeSet<
             || state.board.stacks_in_beaches(territory.id).filter_units(BattleSide::attacking(state.current_power)).has_any();
         if !attackers_present {
             return Err(MovementError::DisengageNoAttackers { territory: territory.id });
+        }
+    }
+    Ok(())
+}
+
+/// 1942 2e p.13: amphibious unload from a sea with ignored enemy submarines requires a warship of
+/// the attacking power in that sea at end of Combat Move. Transports are not warships; own
+/// submarines are. Trigger is ignored enemy Submersible units — transports-only ignore is exempt.
+fn validate_amphibious_ignored_sub_warship(
+    state: &GameState<'_>,
+    assault: &UnitMoves<'_>,
+    disengaged: &BTreeSet<TerritoryDef<'_>>,
+) -> Result<(), MovementError> {
+    let attacker = state.current_power();
+    let mut checked_seas = BTreeSet::new();
+    for unit_move in &assault.moves {
+        // Same combat-amphibious path gate as assault planning / uncontested transport Travel.
+        if validate_unloading_to_hostile_land(state, unit_move.path()).is_err() {
+            continue;
+        }
+        for (sea, _) in unit_move.unloads_with_location() {
+            if !disengaged.contains(&sea) {
+                continue;
+            }
+            if !checked_seas.insert(sea.id) {
+                continue;
+            }
+            let stacks = state.board.stacks_in(sea.id);
+            if !stacks.filter_units(BattleSide::defending(attacker) & UnitAbilityTag::Submersible).has_any() {
+                continue;
+            }
+            let has_warship = stacks.filter_units(BattleSide::attacking(attacker) & UnitDomain::Sea).any(|stack| !stack.unit.is_1942_transport());
+            if !has_warship {
+                return Err(MovementError::AmphibiousIgnoredSubsNeedWarship { sea: sea.id });
+            }
         }
     }
     Ok(())

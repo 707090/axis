@@ -134,6 +134,11 @@ pub enum MovementError {
     DisengageNoAttackers {
         territory: TerritoryId,
     },
+    /// Amphibious unload from a disengaged sea that still has ignored enemy submarines requires
+    /// a warship of the attacking power in that sea (1942 2e p.13).
+    AmphibiousIgnoredSubsNeedWarship {
+        sea: TerritoryId,
+    },
 }
 
 impl MovementError {
@@ -254,6 +259,10 @@ impl MovementError {
                 "cannot disengage `{}`: no attacking units present after combat move",
                 territory_name(catalogs, *territory)
             ),
+            Self::AmphibiousIgnoredSubsNeedWarship { sea } => format!(
+                "cannot amphibious-assault from `{}`: ignored enemy submarines require a warship of the attacking power",
+                territory_name(catalogs, *sea)
+            ),
         }
     }
 }
@@ -337,6 +346,10 @@ impl fmt::Display for MovementError {
             Self::DisengageNoEnemies { territory } => write!(f, "cannot disengage `{territory}`: no enemy units present after combat move"),
             Self::DisengageNotEligible { territory } => write!(f, "cannot disengage `{territory}`: enemy units include non-Passive forces"),
             Self::DisengageNoAttackers { territory } => write!(f, "cannot disengage `{territory}`: no attacking units present after combat move"),
+            Self::AmphibiousIgnoredSubsNeedWarship { sea } => write!(
+                f,
+                "cannot amphibious-assault from `{sea}`: ignored enemy submarines require a warship of the attacking power"
+            ),
         }
     }
 }

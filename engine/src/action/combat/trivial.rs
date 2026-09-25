@@ -73,14 +73,8 @@ fn destroy_defending_aaa<'a>(state: &mut GameState<'a>, territory: TerritoryDef<
 
 fn resolve_trivial_transport_sea<'a>(state: &mut GameState<'a>, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
     let attacker = state.current_power();
-    // Passive + cargo carrier is 1942 rules overfitting for "transport".
-    let transports: Vec<UnitStack<'a>> = state
-        .board
-        .stacks_in(territory.id)
-        .filter_units(BattleSide::defending(attacker))
-        .filter(|s| s.unit.has_ability(UnitAbilityTag::Passive) && s.unit.cargo_profile().is_some())
-        .cloned()
-        .collect();
+    let transports: Vec<UnitStack<'a>> =
+        state.board.stacks_in(territory.id).filter_units(BattleSide::defending(attacker)).filter(|s| s.unit.is_1942_transport()).cloned().collect();
     for stack in transports {
         state.board.remove_matching_in_layer(BoardLayer::Default, territory.id, &stack).map_err(|_| CombatError::BadCasualties)?;
     }

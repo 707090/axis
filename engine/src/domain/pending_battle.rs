@@ -1,6 +1,5 @@
 use super::board::BoardTopology;
 use super::catalog::{TerritoryDef, TerritoryId};
-use super::stack::UnitStack;
 use super::state::GameState;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::combat::BattleKind;
@@ -156,17 +155,12 @@ impl<'a> GameState<'a> {
         if defenders.is_empty() {
             return false;
         }
-        // Identifying transports via Passive + cargo carrier is 1942 rules overfitting.
-        let all_transports = defenders.iter().all(Self::is_transport_unit);
+        let all_transports = defenders.iter().all(|s| s.unit.is_1942_transport());
         if !all_transports {
             return false;
         }
         // Transport-only vs transport-only coexist; only warships (non-transports) sink them.
-        stacks.filter_units(BattleSide::attacking(attacker)).any(|s| !Self::is_transport_unit(s))
-    }
-
-    fn is_transport_unit(stack: &UnitStack<'_>) -> bool {
-        stack.unit.has_ability(UnitAbilityTag::Passive) && stack.unit.cargo_profile().is_some()
+        stacks.filter_units(BattleSide::attacking(attacker)).any(|s| !s.unit.is_1942_transport())
     }
 }
 
