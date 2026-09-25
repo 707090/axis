@@ -5,6 +5,7 @@ import { allianceName } from '../board/catalog'
 import { isGameOverPhase } from '../turnPhase'
 import { formatTurnPhase } from './formatTurnPhase'
 import { GameSettingsModal } from './GameSettingsModal'
+import { HeaderIcon } from './headerChrome'
 import { PendingPurchasesPopout } from './PendingPurchasesPopout'
 import { PowerRoster } from './PowerRoster'
 import { seatOnlinePowers } from './seatPresence'
@@ -104,12 +105,7 @@ export function BoardGameHeader({
                 setSettingsOpen(true)
               }}
             >
-              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-                <path
-                  fill="currentColor"
-                  d="M6.6 1.2h2.8l.3 1.5a5.2 5.2 0 0 1 1.3.75l1.45-.55 1.4 2.4-1.15 1a5.3 5.3 0 0 1 0 1.5l1.15 1-1.4 2.4-1.45-.55a5.2 5.2 0 0 1-1.3.75l-.3 1.5H6.6l-.3-1.5a5.2 5.2 0 0 1-1.3-.75l-1.45.55-1.4-2.4 1.15-1a5.3 5.3 0 0 1 0-1.5l-1.15-1 1.4-2.4 1.45.55a5.2 5.2 0 0 1 1.3-.75l.3-1.5zM8 5.4A2.6 2.6 0 1 0 8 10.6 2.6 2.6 0 0 0 8 5.4z"
-                />
-              </svg>
+              <HeaderIcon kind="settings" />
             </button>
           </div>
         </div>

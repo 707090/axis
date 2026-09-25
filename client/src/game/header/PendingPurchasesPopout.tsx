@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type { Purchases } from '../api/types'
 import { DockChip } from '../ui/DockChip'
+import { HeaderIcon } from './headerChrome'
 import {
   pendingPurchaseChips,
   pendingPurchaseIpc,
@@ -45,12 +46,7 @@ export function PendingPurchasesPopout({
         }
         onClick={onToggle}
       >
-        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-          <path
-            fill="currentColor"
-            d="M4.5 2.5h7l.8 2H14v1.2h-1.1l-.9 8.3H4l-.9-8.3H2V4.5h1.7l.8-2zm1.1 1.2L5.2 4.5h5.6l-.4-.8H5.6zM4.2 5.7l.7 6.8h6.2l.7-6.8H4.2z"
-          />
-        </svg>
+        <HeaderIcon kind="purchase" />
         {pendingQty > 0 ? (
           <span className="board-game-header-badge">{pendingQty}</span>
         ) : null}

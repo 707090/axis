@@ -94,6 +94,15 @@
   cursor: pointer;
 }
 
+.board-game-header-icon {
+  display: block;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  background: currentColor;
+  -webkit-mask: var(--board-game-header-icon) center / contain no-repeat;
+  mask: var(--board-game-header-icon) center / contain no-repeat;
+}
+
 .board-game-header-icon-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;

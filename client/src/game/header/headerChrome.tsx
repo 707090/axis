@@ -1,8 +1,30 @@
+import type { CSSProperties } from 'react'
 import type { PowerId } from '../api/types'
+import purchaseIconUrl from './icons/purchase.png'
+import settingsIconUrl from './icons/settings.png'
 import './headerChrome.css'
 
 export const HEADER_INK = '#243447'
 export const HEADER_WHITE = '#ffffff'
+
+const HEADER_ICON_URLS = {
+  purchase: purchaseIconUrl,
+  settings: settingsIconUrl,
+} as const
+
+export function HeaderIcon({ kind }: { kind: keyof typeof HEADER_ICON_URLS }) {
+  return (
+    <span
+      className="board-game-header-icon"
+      style={
+        {
+          '--board-game-header-icon': `url(${HEADER_ICON_URLS[kind]})`,
+        } as CSSProperties
+      }
+      aria-hidden="true"
+    />
+  )
+}
 
 export function powerInk(power: PowerId): string {
   // UK yellow / Japan gold need dark ink on the fill.
