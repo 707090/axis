@@ -1,13 +1,15 @@
 //! Battle readout data for the play UI: support roll segments, active abilities, and current-batch dice slots.
 
 use super::{aaa_opening_fire_dice, support_roll_segments};
+use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{UnitAbility, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, PowerId, UnitId};
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitPred, UnitStack, UnitStackSlice};
+use crate::domain::stack::{ActiveAbilityPred, BattleSide, BoardPlacements, UnitPred, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
+use crate::domain::turn_history::TurnHistory;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CombatRollSegment {
@@ -99,16 +101,21 @@ fn flatten_dice(groups: &[CombatRollGroup<'_>], include: impl Fn(&CombatRollGrou
     slots
 }
 
-fn fired_bombard_groups<'a>(state: &'a GameState<'a>, board: &BoardTopology<'a>, stacks: &[UnitStack<'a>], attacker: PowerDef<'a>) -> Vec<CombatRollGroup<'a>> {
-    let Some(battle) = state.active_battle.as_ref() else {
-        return Vec::new();
-    };
+fn fired_bombard_groups<'a>(
+    battle: &ActiveBattle<'a>,
+    turn_history: &TurnHistory<'a>,
+    placements: &BoardPlacements<'a>,
+    board: &BoardTopology<'a>,
+    stacks: &[UnitStack<'a>],
+    attacker: PowerDef<'a>,
+) -> Vec<CombatRollGroup<'a>> {
     if battle.kind != BattleKind::Amphibious || battle.amphibious_target.is_some() {
         return Vec::new();
     }
+    let land = battle.territory;
     let mut groups = Vec::new();
-    for sea in state.invading_sea_zones(&battle.territory, board) {
-        for stack in state.board.stacks_in(sea) {
+    for sea in board.neighbors(land.id).iter().copied().map(|sea| sea.id).filter(|&sea| turn_history.combat_unloaded_between(sea, land.id)) {
+        for stack in placements.stacks_in(sea) {
             if stack.abilities.bombarded != Some(true) {
                 continue;
             }
@@ -193,7 +200,7 @@ pub fn combat_roll_preview<'a>(state: &'a GameState<'a>, board: &BoardTopology<'
             });
         }
     }
-    let bombard = fired_bombard_groups(state, board, &stacks, attacker);
+    let bombard = fired_bombard_groups(battle, &state.turn_history, &state.board, board, &stacks, attacker);
     let dice_slots = dice_slots_for_phase(state, &stacks, attacker, &groups, &bombard);
     let facility_aa = battle.kind == BattleKind::StrategicBombing && state.structure_at(battle.territory.id).is_some();
     CombatRollPreview {
