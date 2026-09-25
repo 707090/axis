@@ -7,6 +7,7 @@ use crate::domain::stack::{UnitStack, UnitStacks};
 use crate::domain::state::GameState;
 
 use crate::domain::combat::CombatError;
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AttackOrder<'a> {
@@ -138,7 +139,7 @@ pub fn capture_territory<'a>(state: &mut GameState<'a>, territory: TerritoryDef<
         // Otherwise capture for yourself while their capital remains enemy-held (1942 2e p.19).
         if is_capital {
             state.control.insert(territory, original);
-            revert_friendly_held_originals(state, original);
+            revert_friendly_held_originals(&mut state.control, original);
         } else if state.capital_controlled_by_original_owner(original) {
             state.control.insert(territory, original);
         } else {
@@ -158,8 +159,8 @@ pub fn capture_territory<'a>(state: &mut GameState<'a>, territory: TerritoryDef<
 }
 
 /// When a capital is liberated, originals of that power held by friendly powers revert immediately.
-fn revert_friendly_held_originals<'a>(state: &mut GameState<'a>, power: PowerDef<'a>) {
-    for (territory, controller) in state.control.iter_mut() {
+fn revert_friendly_held_originals<'a>(control: &mut BTreeMap<TerritoryDef<'a>, PowerDef<'a>>, power: PowerDef<'a>) {
+    for (territory, controller) in control.iter_mut() {
         if territory.original_owner.is_some_and(|owner| owner.id == power.id) && controller.alliance == power.alliance {
             *controller = power;
         }
