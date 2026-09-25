@@ -256,6 +256,38 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /lobby/rooms/{id}/settings:
+    parameters:
+      - $ref: '#/components/parameters/RoomId'
+    patch:
+      tags: [Rooms]
+      operationId: updateRoomSettings
+      summary: Update room game options
+      description: >
+        Host only, while the room is open. Replaces `settings.options`
+        (`ruleset_id` is fixed at create). Live clients receive the updated
+        room via `GET /lobby/rooms/{id}/ws` once that channel exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/lobby/UpdateRoomSettingsRequest.yaml'
+      responses:
+        '200':
+          description: Updated room
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/Room.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /lobby/rooms/{id}/seats:
     parameters:
       - $ref: '#/components/parameters/RoomId'

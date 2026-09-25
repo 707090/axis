@@ -16,8 +16,9 @@ import {
   register as registerSdk,
   registerOptions as registerOptionsSdk,
   startRoom as startRoomSdk,
+  updateRoomSettings as updateRoomSettingsSdk,
 } from './generated/sdk.gen'
-import type { ApiErrorBody, Player, PlayerGame, Room, RulesetSummary } from './types'
+import type { ApiErrorBody, GameOptions, Player, PlayerGame, Room, RulesetSummary } from './types'
 import type { DevAuthStatus, WebAuthnJson } from './generated/types.gen'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
@@ -100,6 +101,10 @@ export async function createRoom(rulesetId: string): Promise<Room> {
 
 export async function getRoom(id: string): Promise<Room> {
   return unwrap(await getRoomSdk({ path: { id } }))
+}
+
+export async function updateRoomSettings(id: string, options: GameOptions): Promise<Room> {
+  return unwrap(await updateRoomSettingsSdk({ path: { id }, body: { options } }))
 }
 
 export async function claimSeat(id: string, powerId: number): Promise<Room> {

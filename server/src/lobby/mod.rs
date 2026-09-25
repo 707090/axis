@@ -12,7 +12,7 @@ use axum::body::Bytes;
 use axum::extract::{FromRequest, Path, Request, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, patch, post};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use ed25519_dalek::SigningKey;
@@ -20,7 +20,10 @@ use rand::rngs::OsRng;
 use uuid::Uuid;
 
 use persist::{delete_room, load_lobby, persist_player, persist_room};
-use types::{ClaimSeatRequest, CreateRoomRequest, ErrorBody, PLAYER_NAME_MAX_CHARS, PlayerGame, Room, RoomSeat, RoomStatus, RulesetSummary, StartRoomResponse};
+use types::{
+    ClaimSeatRequest, CreateRoomRequest, ErrorBody, PLAYER_NAME_MAX_CHARS, PlayerGame, Room, RoomSeat, RoomStatus, RulesetSummary, StartRoomResponse,
+    UpdateRoomSettingsRequest,
+};
 
 pub(crate) use auth::{Ceremony, webauthn_from_env};
 pub use types::LobbyData;
@@ -96,6 +99,7 @@ pub fn router(state: ApiState) -> Router {
         .route("/lobby/rulesets", get(list_rulesets))
         .route("/lobby/rooms", get(list_rooms).post(create_room))
         .route("/lobby/rooms/{id}", get(get_room))
+        .route("/lobby/rooms/{id}/settings", patch(update_room_settings))
         .route("/lobby/rooms/{id}/seats", post(claim_seat))
         .route("/lobby/rooms/{id}/seats/{power_id}", delete(leave_seat))
         .route("/lobby/rooms/{id}/start", post(start_room))
@@ -175,6 +179,29 @@ async fn get_room(State(state): State<ApiState>, Path(id): Path<String>, _player
     let id = parse_room_id(&id)?;
     let lobby = state.inner.lobby.read().await;
     lobby.rooms.get(&id).cloned().map(Json).ok_or_else(|| not_found("room not found"))
+}
+
+async fn update_room_settings(
+    State(state): State<ApiState>,
+    Path(id): Path<String>,
+    player: auth::KnownPlayer,
+    Json400(body): Json400<UpdateRoomSettingsRequest>,
+) -> Result<Json<Room>, LobbyError> {
+    let id = parse_room_id(&id)?;
+    let room = {
+        let mut lobby = state.inner.lobby.write().await;
+        let room = lobby.rooms.get_mut(&id).ok_or_else(|| not_found("room not found"))?;
+        if room.host_name != player.name {
+            return Err(forbidden("only the host can update room settings"));
+        }
+        if room.status != RoomStatus::Open {
+            return Err(bad_request("room already started"));
+        }
+        room.settings.options = Some(body.options);
+        room.clone()
+    };
+    persist_room(&*state.inner.store, &room).await.map_err(|err| persist_failed("room", err))?;
+    Ok(Json(room))
 }
 
 async fn claim_seat(
@@ -691,6 +718,89 @@ mod tests {
         let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK, "{started}");
         let game_id = crate::parse_game_id(started["game_id"].as_str().unwrap()).expect("game id");
+
+        let games = state.inner.games.read().await;
+        let entry = games.get(&game_id).expect("started game cached");
+        assert_eq!(entry.session().options.dice_mode, DiceMode::LowLuck);
+        assert!(entry.session().options.sbr_escorts_interceptors);
+    }
+
+    #[tokio::test]
+    async fn host_patches_room_settings_before_start() {
+        use axis_engine::domain::api::openapi_gen::DiceMode;
+
+        let (state, app) = test_app();
+        let host = login(&state, "Host").await;
+        let guest = login(&state, "Guest").await;
+
+        let (status, room) = call(
+            &app,
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "ruleset_id": "tiny" } }))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{room}");
+        let room_id = room["id"].as_str().unwrap().to_string();
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::PATCH,
+                &format!("/lobby/rooms/{room_id}/settings"),
+                Some(&guest),
+                Some(json!({ "options": { "dice_mode": "LowLuck" } })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+
+        let (status, patched) = call(
+            &app,
+            json_req(
+                Method::PATCH,
+                &format!("/lobby/rooms/{room_id}/settings"),
+                Some(&host),
+                Some(json!({
+                    "options": {
+                        "dice_mode": "LowLuck",
+                        "sbr_escorts_interceptors": true
+                    }
+                })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{patched}");
+        assert_eq!(patched["settings"]["options"]["dice_mode"], "LowLuck");
+        assert_eq!(patched["settings"]["options"]["sbr_escorts_interceptors"], true);
+
+        for (cookie, power_id) in [(&host, 0), (&guest, 1)] {
+            let (status, _) = call(
+                &app,
+                json_req(
+                    Method::POST,
+                    &format!("/lobby/rooms/{room_id}/seats"),
+                    Some(cookie),
+                    Some(json!({ "power_id": power_id })),
+                ),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+        }
+
+        let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&host), None)).await;
+        assert_eq!(status, StatusCode::OK, "{started}");
+        let game_id = crate::parse_game_id(started["game_id"].as_str().unwrap()).expect("game id");
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::PATCH,
+                &format!("/lobby/rooms/{room_id}/settings"),
+                Some(&host),
+                Some(json!({ "options": { "dice_mode": "Normal" } })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
 
         let games = state.inner.games.read().await;
         let entry = games.get(&game_id).expect("started game cached");

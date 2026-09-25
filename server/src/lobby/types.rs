@@ -97,6 +97,11 @@ pub struct CreateRoomRequest {
     pub settings: RoomSettings,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+pub struct UpdateRoomSettingsRequest {
+    pub options: axis_engine::domain::api::openapi_gen::GameOptions,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ClaimSeatRequest {
     pub power_id: u16,
