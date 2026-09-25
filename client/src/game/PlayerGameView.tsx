@@ -36,7 +36,7 @@ import {
   movesFromPhaseAction,
   trailMovesFromPhaseAction,
 } from './movement/draftOverlay'
-import { combatMoveTargetIds, useMoveDraft } from './movement/moveQueue'
+import { moveTargetIds, useMoveDraft } from './movement/moveQueue'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
 import { actingSeatPower } from './auth/seatKeys'
 import { UiScaleControl } from '../UiScaleControl'
@@ -151,7 +151,7 @@ export function PlayerGameView({
     () =>
       paintsForIds(
         canAct
-          ? combatMoveTargetIds(
+          ? moveTargetIds(
               game.state,
               moveDraft.selectedStack,
               moveDraft.selectedDraftMove,
