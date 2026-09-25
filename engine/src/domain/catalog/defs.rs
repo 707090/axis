@@ -130,6 +130,14 @@ impl<'a> UnitDef<'a> {
         })
     }
 
+    /// Whether this unit is a 1942 2e transport (Passive cargo carrier).
+    ///
+    /// TODO: Passive + cargo is 1942 rules overfitting — prefer an edition-generic transport
+    /// identity later.
+    pub fn is_1942_transport(self) -> bool {
+        self.has_ability(UnitAbilityTag::Passive) && self.cargo_profile().is_some()
+    }
+
     /// The `Bombard.attack` value, if this unit carries a shore-bombardment ability.
     pub fn bombard_attack(self) -> Option<u16> {
         self.abilities.iter().find_map(|entry| match entry.base() {

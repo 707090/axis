@@ -199,8 +199,12 @@ fn validate_amphibious_ignored_sub_warship(
     let attacker = state.current_power();
     let mut checked_seas = BTreeSet::new();
     for unit_move in &assault.moves {
-        for (sea, land) in unit_move.unloads_with_location() {
-            if !disengaged.contains(&sea) || !state.is_territory_hostile(land, attacker) {
+        // Same combat-amphibious path gate as assault planning / uncontested transport Travel.
+        if validate_unloading_to_hostile_land(state, unit_move.path()).is_err() {
+            continue;
+        }
+        for (sea, _) in unit_move.unloads_with_location() {
+            if !disengaged.contains(&sea) {
                 continue;
             }
             if !checked_seas.insert(sea.id) {
@@ -210,9 +214,7 @@ fn validate_amphibious_ignored_sub_warship(
             if !stacks.filter_units(BattleSide::defending(attacker) & UnitAbilityTag::Submersible).has_any() {
                 continue;
             }
-            let has_warship = stacks
-                .filter_units(BattleSide::attacking(attacker) & UnitDomain::Sea)
-                .any(|stack| !(stack.unit.has_ability(UnitAbilityTag::Passive) && stack.unit.cargo_profile().is_some()));
+            let has_warship = stacks.filter_units(BattleSide::attacking(attacker) & UnitDomain::Sea).any(|stack| !stack.unit.is_1942_transport());
             if !has_warship {
                 return Err(MovementError::AmphibiousIgnoredSubsNeedWarship { sea: sea.id });
             }
