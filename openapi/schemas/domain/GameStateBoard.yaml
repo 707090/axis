@@ -4,7 +4,7 @@ required:
   - default
   - structure_airspace
   - beaches
-  - submerged
+  - retreated
 properties:
   default:
     $ref: './TerritoryUnitStacks.yaml'
@@ -12,5 +12,5 @@ properties:
     $ref: './TerritoryUnitStacks.yaml'
   beaches:
     $ref: './TerritoryUnitStacks.yaml'
-  submerged:
+  retreated:
     $ref: './TerritoryUnitStacks.yaml'

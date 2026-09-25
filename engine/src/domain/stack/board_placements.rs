@@ -18,7 +18,7 @@ pub struct BoardPlacements<'a> {
 
 /// Where unit stacks live on the board.
 ///
-/// Overlay layers (`StructureAirspace`, `Beaches`, `Submerged`) flatten into [`Self::Default`]
+/// Overlay layers (`StructureAirspace`, `Beaches`, `Retreated`) flatten into [`Self::Default`]
 /// only on combat phase exit.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 #[repr(u8)]
@@ -26,16 +26,17 @@ pub enum BoardLayer {
     Default = 0,
     StructureAirspace = 1,
     Beaches = 2,
-    Submerged = 3,
+    /// Left the battle strip but still in the space (submerged submarines).
+    Retreated = 3,
 }
 
 impl BoardLayer {
     pub const COUNT: usize = BOARD_LAYER_COUNT;
 
-    pub const ALL: [Self; Self::COUNT] = [Self::Default, Self::StructureAirspace, Self::Beaches, Self::Submerged];
+    pub const ALL: [Self; Self::COUNT] = [Self::Default, Self::StructureAirspace, Self::Beaches, Self::Retreated];
 
     /// Overlay layers merged into [`Self::Default`] when the combat phase ends.
-    pub const OVERLAYS: [Self; 3] = [Self::StructureAirspace, Self::Beaches, Self::Submerged];
+    pub const OVERLAYS: [Self; 3] = [Self::StructureAirspace, Self::Beaches, Self::Retreated];
 
     pub fn index(self) -> usize {
         self as u8 as usize
@@ -46,7 +47,7 @@ impl BoardLayer {
             0 => Some(Self::Default),
             1 => Some(Self::StructureAirspace),
             2 => Some(Self::Beaches),
-            3 => Some(Self::Submerged),
+            3 => Some(Self::Retreated),
             _ => None,
         }
     }
@@ -56,7 +57,7 @@ impl BoardLayer {
             Self::Default => "default",
             Self::StructureAirspace => "structure_airspace",
             Self::Beaches => "beaches",
-            Self::Submerged => "submerged",
+            Self::Retreated => "retreated",
         }
     }
 
@@ -65,7 +66,7 @@ impl BoardLayer {
             "default" => Some(Self::Default),
             "structure_airspace" => Some(Self::StructureAirspace),
             "beaches" => Some(Self::Beaches),
-            "submerged" => Some(Self::Submerged),
+            "retreated" => Some(Self::Retreated),
             _ => None,
         }
     }

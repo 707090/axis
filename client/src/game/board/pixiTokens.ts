@@ -45,7 +45,7 @@ const QUEUED_STROKE = 0x9fd4ff
 
 /** Side badges for overlay board layers (default has none). */
 const LAYER_BADGE: Partial<Record<BoardLayer, number>> = {
-  submerged: 0x3b82f6,
+  retreated: 0x3b82f6,
   structure_airspace: 0xffffff,
   beaches: 0xd2b48c,
 }
@@ -241,7 +241,7 @@ export type TokenLayerHandlers = {
 
 /**
  * Pixi layer for on-map unit stack tokens at geometry label centroids.
- * Overlay layers (beaches / airspace / submerged) get a colored side badge.
+ * Overlay layers (beaches / airspace / retreated) get a colored side badge.
  * Only current-power default-layer chips are interactive during move phases;
  * others use a muted border and pass hits through to territory inspect /
  * destination queue.

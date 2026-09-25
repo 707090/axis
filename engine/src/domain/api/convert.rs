@@ -135,7 +135,7 @@ fn board_to_openapi(catalogs: &Catalogs, board: &BoardPlacements<'_>) -> openapi
         default: placed_stacks_to_territory_unit_stacks(catalogs, &board[BoardLayer::Default]),
         structure_airspace: placed_stacks_to_territory_unit_stacks(catalogs, &board[BoardLayer::StructureAirspace]),
         beaches: placed_stacks_to_territory_unit_stacks(catalogs, &board[BoardLayer::Beaches]),
-        submerged: placed_stacks_to_territory_unit_stacks(catalogs, &board[BoardLayer::Submerged]),
+        retreated: placed_stacks_to_territory_unit_stacks(catalogs, &board[BoardLayer::Retreated]),
     }
 }
 
@@ -310,8 +310,8 @@ fn board_from_openapi<'a>(catalogs: &'a Catalogs, board: &openapi_gen::GameState
         TerritoryKeyContext::GameStateBoardAirspace,
     )?;
     out[BoardLayer::Beaches] = game_state_stacks_from_openapi(catalogs, &board.beaches.additional_properties, TerritoryKeyContext::GameStateBoardBeaches)?;
-    out[BoardLayer::Submerged] =
-        game_state_stacks_from_openapi(catalogs, &board.submerged.additional_properties, TerritoryKeyContext::GameStateBoardSubmerged)?;
+    out[BoardLayer::Retreated] =
+        game_state_stacks_from_openapi(catalogs, &board.retreated.additional_properties, TerritoryKeyContext::GameStateBoardRetreated)?;
     Ok(out)
 }
 

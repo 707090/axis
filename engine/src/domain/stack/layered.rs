@@ -35,7 +35,7 @@ impl<'a> LayeredUnitStacks<'a> {
         self.inner.into_iter()
     }
 
-    /// Flatten all layers into one stack list (order: Default, StructureAirspace, Beaches, Submerged).
+    /// Flatten all layers into one stack list (order: Default, StructureAirspace, Beaches, Retreated).
     pub fn flattened(&self) -> UnitStacks<'a> {
         let mut out = UnitStacks::new();
         for layer in BoardLayer::ALL {

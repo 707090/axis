@@ -215,8 +215,8 @@ function layerLabel(layer: string): string {
       return 'beach'
     case 'structure_airspace':
       return 'airspace'
-    case 'submerged':
-      return 'submerged'
+    case 'retreated':
+      return 'retreated'
     default:
       return ''
   }
@@ -344,7 +344,7 @@ export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetail
           </li>
           <li>
             <span className="swatch" style={{ background: '#3b82f6' }} />
-            Submerged
+            Retreated
           </li>
         </ul>
       </div>

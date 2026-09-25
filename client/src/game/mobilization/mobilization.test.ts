@@ -227,7 +227,7 @@ assert(!isAircraftCarrierUnit(11), 'Transport is not aircraft carrier')
 assert(!isAircraftCarrierUnit(0), 'Infantry is not carrier')
 
 const emptyBoard = {
-  board: { default: {}, beaches: {}, structure_airspace: {}, submerged: {} },
+  board: { default: {}, beaches: {}, structure_airspace: {}, retreated: {} },
 } as unknown as GameState
 
 const landDest: MobilizeDest = { id: coast, kind: 'Land' }

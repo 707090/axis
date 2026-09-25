@@ -118,7 +118,7 @@ export const BOARD_LAYERS: readonly BoardLayer[] = [
   'default',
   'beaches',
   'structure_airspace',
-  'submerged',
+  'retreated',
 ]
 
 export function stacksAt(
