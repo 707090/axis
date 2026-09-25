@@ -188,7 +188,11 @@ export function PlayerGameView({
         selectedTerritoryId,
         activeTerritoryId,
         retreatDestinationIds:
-          phase === 'CombatAttackerDecision' ? legalRetreatDestinations(game.state) : [],
+          phase === 'CombatAttackerDecision'
+            ? legalRetreatDestinations(game.state).filter(
+                (id): id is TerritoryId => typeof id === 'number',
+              )
+            : [],
         relatedSeaIds:
           landForSeas === null
             ? []

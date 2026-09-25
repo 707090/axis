@@ -5,7 +5,7 @@ use crate::domain::stack::{BoardLayer, BoardPlacements, LayeredUnitStacks, UnitS
 
 use crate::domain::combat::CombatError;
 
-/// Move selected stacks from Default into the Submerged board layer.
+/// Move selected stacks from Default into the Retreated board layer (submerge).
 pub fn apply<'a>(
     battle: &ActiveBattle<'a>,
     board: &mut BoardPlacements<'a>,
@@ -25,7 +25,7 @@ pub fn apply<'a>(
         battle_stacks.filter_units(side.relative_to(current) & with_active_submersible(battle_stacks, current)).collect_stacks();
     for stack in default_layer_selection.iter() {
         submersibles.take_unit(stack).map_err(|_| CombatError::InvalidSubmerge)?;
-        board.transfer_board_layer(territory, BoardLayer::Default, BoardLayer::Submerged, stack.clone()).map_err(|_| CombatError::InvalidSubmerge)?;
+        board.transfer_board_layer(territory, BoardLayer::Default, BoardLayer::Retreated, stack.clone()).map_err(|_| CombatError::InvalidSubmerge)?;
     }
     Ok(())
 }
@@ -80,7 +80,7 @@ mod tests {
 
         let blue = PowerDef::expect_from_wire(catalogs, &PowerId::new(BLUE));
         let sub = UnitDef::expect_from_wire(catalogs, &UnitId::new(SUB));
-        let selection = LayeredUnitStacks::from_layer(BoardLayer::Submerged, UnitStacks::single(UnitStack::new(blue, sub, 1)));
+        let selection = LayeredUnitStacks::from_layer(BoardLayer::Retreated, UnitStacks::single(UnitStack::new(blue, sub, 1)));
 
         let battle = state.active_battle.as_ref().expect("active battle");
         let current = state.current_power();
@@ -91,7 +91,7 @@ mod tests {
     }
 
     #[test]
-    fn submerge_moves_units_to_submerged_layer_and_restores_them() {
+    fn submerge_moves_units_to_retreated_layer_and_restores_them() {
         let mut rng = TestCombatRng::new();
         const SUB: u16 = 0;
         const SEA: u16 = 0;
@@ -125,15 +125,15 @@ mod tests {
 
         state.play_wire(catalogs, &ruleset, &select_attacker_submerge_stack(RED, SUB, 2), &mut rng).unwrap();
         assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power.id != PowerId::new(RED)));
-        let submerged = state.board.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(SEA));
-        assert_eq!(submerged.iter().map(|s| s.count).sum::<u16>(), 2);
-        assert!(submerged.iter().all(|s| s.moved), "a sub that stays and submerges still participated");
+        let retreated = state.board.stacks_in_layer(BoardLayer::Retreated, TerritoryId::new(SEA));
+        assert_eq!(retreated.iter().map(|s| s.count).sum::<u16>(), 2);
+        assert!(retreated.iter().all(|s| s.moved), "a sub that stays and submerges still participated");
 
         state.play_wire(catalogs, &ruleset, &select_defender_submerge_stack(BLUE, SUB, 1), &mut rng).unwrap();
 
-        // Sole pending battle ended → flatten_overlays_to_default merges Submerged into Default.
+        // Sole pending battle ended → flatten_overlays_to_default merges Retreated into Default.
         assert!(state.active_battle.is_none());
-        assert!(state.board.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(SEA)).is_empty());
+        assert!(state.board.stacks_in_layer(BoardLayer::Retreated, TerritoryId::new(SEA)).is_empty());
         let red_total: u16 = state.board.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
         let blue_total: u16 = state.board.stacks_in(TerritoryId::new(SEA)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
         assert_eq!(red_total, 2);

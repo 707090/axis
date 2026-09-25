@@ -209,7 +209,7 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
         state.pending_battles(&ruleset.board),
         vec![pending_battle(TerritoryId::new(2), BattleKind::Amphibious)]
     );
-    assert!(!state.turn_history.sea_fought_amphibious(TerritoryId::new(1)));
+    assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(1)));
 
     state
         .play_wire(
@@ -284,7 +284,8 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
         )
         .unwrap();
     assert_eq!(state.active_battle.as_ref().map(|b| b.territory.id), Some(TerritoryId::new(1)));
-    assert!(state.turn_history.sea_fought_amphibious(TerritoryId::new(1)));
+    // Concluded only after the sea battle ends (`end_battle`), not when it opens.
+    assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(1)));
     assert_ne!(state.phase, TurnPhase::CombatSelectBombardment);
 }
 
@@ -437,7 +438,7 @@ fn amphibious_disengage_with_ignored_subs_allows_own_sub_as_warship() {
         state.pending_battles(&ruleset.board),
         vec![pending_battle(TerritoryId::new(2), BattleKind::Amphibious)]
     );
-    assert!(!state.turn_history.sea_fought_amphibious(TerritoryId::new(1)));
+    assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(1)));
 }
 
 #[test]
@@ -491,7 +492,7 @@ fn amphibious_disengage_transports_only_allows_without_warship() {
         state.pending_battles(&ruleset.board),
         vec![pending_battle(TerritoryId::new(2), BattleKind::Amphibious)]
     );
-    assert!(!state.turn_history.sea_fought_amphibious(TerritoryId::new(1)));
+    assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(1)));
 }
 
 #[test]

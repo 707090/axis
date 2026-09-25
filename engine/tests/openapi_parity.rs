@@ -143,7 +143,7 @@ fn turn_history_wire_round_trips() {
         wire.combat_attack_sources.additional_properties.get(&west.id.get().to_string()),
         Some(&vec![east.id.get(), sea.id.get()])
     );
-    assert_eq!(wire.fought_amphibious_seas, vec![sea.id.get()]);
+    assert_eq!(wire.concluded_combats, vec![sea.id.get()]);
 
     let restored = turn_history_from_openapi(catalogs, &wire).unwrap();
     assert_eq!(restored, history);
@@ -161,7 +161,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: BTreeMap::new(),
         },
-        fought_amphibious_seas: Vec::new(),
+        concluded_combats: Vec::new(),
         disengaged_territories: Vec::new(),
     };
     let err = turn_history_from_openapi(&loaded.catalogs, &wire).unwrap_err();

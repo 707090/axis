@@ -161,13 +161,21 @@ export function casualtySelection(state: GameState): CasualtySelection {
 }
 
 /**
- * Legal retreat destinations for the attacker combat decision.
- * Requires a prior successful [`ensureEngine`].
+ * Sentinel for air-only in-place retreat (engine JSON `null`; maps to wire `territory: null`).
  */
-export function legalRetreatDestinations(state: GameState): TerritoryId[] {
-  return JSON.parse(
+export const RETREAT_IN_PLACE = 'in-place' as const
+
+/**
+ * Legal retreat options for the attacker combat decision.
+ * Maps engine `null` → {@link RETREAT_IN_PLACE}. Requires a prior successful [`ensureEngine`].
+ */
+export function legalRetreatDestinations(
+  state: GameState,
+): Array<TerritoryId | typeof RETREAT_IN_PLACE> {
+  const raw = JSON.parse(
     requireQueries().legal_retreat_destinations(JSON.stringify(state)),
-  ) as TerritoryId[]
+  ) as Array<TerritoryId | null>
+  return raw.map((id) => (id === null ? RETREAT_IN_PLACE : id))
 }
 
 /**

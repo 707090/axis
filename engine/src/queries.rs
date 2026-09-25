@@ -262,10 +262,10 @@ pub fn casualty_selection_json(loaded: &LoadedRuleset, state_json: &str) -> Resu
     Ok(openapi_gen::CasualtySelection { required, eligible })
 }
 
-/// Legal retreat destinations for the current attacker combat decision (territory ids).
-pub fn legal_retreat_destinations_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<u16>, QueryError> {
+/// Legal retreat options for the current attacker combat decision (`null` = air-only in place).
+pub fn legal_retreat_destinations_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<Option<u16>>, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
-    Ok(crate::action::legal_retreat_destinations(&live, &loaded.ruleset().board).into_iter().map(|id| id.get()).collect())
+    Ok(crate::action::legal_retreat_destinations(&live, &loaded.ruleset().board).into_iter().map(|id| id.map(|t| t.get())).collect())
 }
 
 /// Eligible submersible stacks for the current attacker/defender submerge phase.

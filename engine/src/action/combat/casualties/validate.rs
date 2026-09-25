@@ -79,8 +79,8 @@ pub fn validate_casualties<'a>(
     side: BattleSide,
     restrict_domain: Option<UnitDomain>,
 ) -> Result<(), CombatError> {
-    // Submerged units can never be taken as casualties
-    if casualties.get(&BoardLayer::Submerged).is_some() {
+    // Retreated-layer units (submerged subs, retreated air) can never be taken as casualties
+    if casualties.get(&BoardLayer::Retreated).is_some() {
         return Err(CombatError::BadCasualties);
     }
 

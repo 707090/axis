@@ -38,7 +38,7 @@ const state = {
     },
     beaches: {},
     structure_airspace: {},
-    submerged: {},
+    retreated: {},
   },
 } as unknown as GameState
 

@@ -6,4 +6,10 @@ properties:
     type: string
     enum: [Retreat]
   territory:
-    $ref: './TerritoryId.yaml'
+    description: >
+      Adjacent combat-move attack source for Default-layer land/sea attackers.
+      Must be null for air-only retreat: attacking air leaves the fight in place
+      on the Retreated overlay without moving.
+    oneOf:
+      - type: 'null'
+      - $ref: './TerritoryId.yaml'

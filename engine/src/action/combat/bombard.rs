@@ -35,7 +35,7 @@ pub fn bombard_selection_options<'a>(state: &'a GameState<'a>, board: &BoardTopo
     let land = battle.territory;
     let mut seas = Vec::new();
     for sea in state.invading_sea_zones(&land, board) {
-        if state.turn_history.sea_fought_amphibious(sea) {
+        if state.turn_history.has_combat_concluded(sea) {
             continue;
         }
         seas.push(BombardSeaOption {
@@ -58,7 +58,7 @@ pub fn land_needs_bombardment_select(
 ) -> bool {
     board.neighbors(land.id).iter().copied().map(|sea| sea.id).any(|sea| {
         turn_history.combat_unloaded_between(sea, land.id)
-            && !turn_history.sea_fought_amphibious(sea)
+            && !turn_history.has_combat_concluded(sea)
             && eligible_ships_in_sea(placements, current, sea).next().is_some()
     })
 }
@@ -86,7 +86,7 @@ fn validate_selection<'a>(
         if !state.turn_history.combat_unloaded_between(selection.sea.id, land.id) {
             return Err(CombatError::InvalidBombardmentSelection);
         }
-        if state.turn_history.sea_fought_amphibious(selection.sea.id) {
+        if state.turn_history.has_combat_concluded(selection.sea.id) {
             return Err(CombatError::InvalidBombardmentSelection);
         }
         if !is_eligible_firer(state.current_power(), &selection.stack) {
@@ -111,7 +111,7 @@ fn validate_selection<'a>(
     }
 
     for sea in state.invading_sea_zones(&land, board) {
-        if state.turn_history.sea_fought_amphibious(sea) {
+        if state.turn_history.has_combat_concluded(sea) {
             continue;
         }
         let cap = state.turn_history.combat_unload_count(sea, land.id);
@@ -182,6 +182,7 @@ fn is_eligible_firer(current: PowerDef<'_>, stack: &UnitStack<'_>) -> bool {
 mod tests {
     use super::*;
     use crate::action::NextPhaseError;
+    use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
@@ -191,8 +192,8 @@ mod tests {
     use crate::random::TestCombatRng;
     use crate::test_support::ids::{BLUE, RED};
     use crate::test_support::{
-        HIT, MISS, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, bombard_selection, powers_red_blue, resolve_combat_kind, select_bombard_casualty,
-        select_bombardment,
+        HIT, MISS, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, bombard_selection, powers_red_blue, press, resolve_combat_kind,
+        select_attacker_casualties, select_bombard_casualty, select_bombardment, select_defender_casualties,
     };
     use std::collections::BTreeSet;
 
@@ -465,8 +466,9 @@ mod tests {
     }
 
     #[test]
-    fn opening_an_amphibious_sea_battle_records_the_fought_sea() {
+    fn ending_an_amphibious_sea_battle_records_the_concluded_sea() {
         let mut rng = TestCombatRng::new();
+        rng.constant(HIT);
         let loaded = bombard_select_ruleset();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
@@ -484,9 +486,54 @@ mod tests {
                 &mut rng,
             )
             .unwrap();
-        assert!(state.turn_history.sea_fought_amphibious(TerritoryId::new(CHANNEL)));
-        assert_ne!(state.phase, TurnPhase::CombatSelectBombardment);
         assert_eq!(state.active_battle.as_ref().unwrap().territory.id, TerritoryId::new(CHANNEL));
+        assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(CHANNEL)));
+
+        while state.active_battle.as_ref().map(|b| b.territory.id) == Some(TerritoryId::new(CHANNEL)) {
+            match state.phase {
+                TurnPhase::CombatDefenderCasualties => {
+                    let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
+                    let blue_left =
+                        state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
+                    state
+                        .play_wire(
+                            catalogs,
+                            &ruleset,
+                            &select_defender_casualties(if hits > 0 && blue_left > 0 {
+                                unit_stacks_single(wire_stack_new(BLUE, DESTROYER, hits.min(blue_left)))
+                            } else {
+                                Vec::new()
+                            }),
+                            &mut rng,
+                        )
+                        .unwrap();
+                }
+                TurnPhase::CombatAttackerCasualties => {
+                    let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
+                    let red_left =
+                        state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
+                    state
+                        .play_wire(
+                            catalogs,
+                            &ruleset,
+                            &select_attacker_casualties(if hits > 0 && red_left > 0 {
+                                unit_stacks_single(wire_stack_new(RED, BATTLESHIP, hits.min(red_left)))
+                            } else {
+                                Vec::new()
+                            }),
+                            &mut rng,
+                        )
+                        .unwrap();
+                }
+                TurnPhase::CombatAttackerDecision => {
+                    state.play_wire(catalogs, &ruleset, &press(), &mut rng).unwrap();
+                }
+                other => panic!("unexpected sea-battle phase {other:?}"),
+            }
+        }
+
+        assert!(state.turn_history.has_combat_concluded(TerritoryId::new(CHANNEL)));
+        assert_ne!(state.phase, TurnPhase::CombatSelectBombardment);
     }
 
     #[test]

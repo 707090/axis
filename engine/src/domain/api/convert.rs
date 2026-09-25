@@ -135,7 +135,7 @@ fn board_to_openapi(catalogs: &Catalogs, board: &BoardPlacements<'_>) -> openapi
         default: placed_stacks_to_territory_unit_stacks(catalogs, &board[BoardLayer::Default]),
         structure_airspace: placed_stacks_to_territory_unit_stacks(catalogs, &board[BoardLayer::StructureAirspace]),
         beaches: placed_stacks_to_territory_unit_stacks(catalogs, &board[BoardLayer::Beaches]),
-        submerged: placed_stacks_to_territory_unit_stacks(catalogs, &board[BoardLayer::Submerged]),
+        retreated: placed_stacks_to_territory_unit_stacks(catalogs, &board[BoardLayer::Retreated]),
     }
 }
 
@@ -172,7 +172,7 @@ fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistor
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: combat_attack_sources,
         },
-        fought_amphibious_seas: history.fought_amphibious_seas().iter().map(|id| id.get()).collect(),
+        concluded_combats: history.concluded_combats().iter().map(|id| id.get()).collect(),
         disengaged_territories,
     }
 }
@@ -226,11 +226,11 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
         combat_attack_sources.insert(battle, set);
     }
 
-    let mut fought_amphibious_seas = BTreeSet::new();
-    for &sea in &wire.fought_amphibious_seas {
-        let sea_id = TerritoryId::new(sea);
-        TerritoryDef::from_wire(&catalogs, &(sea_id)).map_err(ConvertError::from_validate)?;
-        fought_amphibious_seas.insert(sea_id);
+    let mut concluded_combats = BTreeSet::new();
+    for &territory in &wire.concluded_combats {
+        let territory_id = TerritoryId::new(territory);
+        TerritoryDef::from_wire(&catalogs, &(territory_id)).map_err(ConvertError::from_validate)?;
+        concluded_combats.insert(territory_id);
     }
 
     let mut disengaged_territories = BTreeSet::new();
@@ -245,7 +245,7 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
         sea_friendly_at_turn_start,
         combat_unloads,
         combat_attack_sources,
-        fought_amphibious_seas,
+        concluded_combats,
         disengaged_territories,
     ))
 }
@@ -310,8 +310,8 @@ fn board_from_openapi<'a>(catalogs: &'a Catalogs, board: &openapi_gen::GameState
         TerritoryKeyContext::GameStateBoardAirspace,
     )?;
     out[BoardLayer::Beaches] = game_state_stacks_from_openapi(catalogs, &board.beaches.additional_properties, TerritoryKeyContext::GameStateBoardBeaches)?;
-    out[BoardLayer::Submerged] =
-        game_state_stacks_from_openapi(catalogs, &board.submerged.additional_properties, TerritoryKeyContext::GameStateBoardSubmerged)?;
+    out[BoardLayer::Retreated] =
+        game_state_stacks_from_openapi(catalogs, &board.retreated.additional_properties, TerritoryKeyContext::GameStateBoardRetreated)?;
     Ok(out)
 }
 
@@ -572,13 +572,13 @@ pub fn validate_wire_moves(moves: &[openapi_gen::UnitMove]) -> Result<(), Conver
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AttackOrderWire {
     Press,
-    Retreat(TerritoryId),
+    Retreat(Option<TerritoryId>),
 }
 
 pub fn attack_order_wire_from_openapi(order: &openapi_gen::AttackOrder) -> AttackOrderWire {
     match order {
         openapi_gen::AttackOrder::AttackOrderPress(_) => AttackOrderWire::Press,
-        openapi_gen::AttackOrder::AttackOrderRetreat(retreat) => AttackOrderWire::Retreat(TerritoryId::new(retreat.territory)),
+        openapi_gen::AttackOrder::AttackOrderRetreat(retreat) => AttackOrderWire::Retreat(retreat.territory.map(TerritoryId::new)),
     }
 }
 
@@ -769,9 +769,10 @@ pub fn mobilization_action_from_openapi<'a>(
 pub fn attack_order_from_openapi<'a>(catalogs: &'a Catalogs, order: &openapi_gen::AttackOrder) -> Result<AttackOrder<'a>, ConvertError> {
     match attack_order_wire_from_openapi(order) {
         AttackOrderWire::Press => Ok(AttackOrder::Press),
-        AttackOrderWire::Retreat(territory) => Ok(AttackOrder::Retreat(
+        AttackOrderWire::Retreat(None) => Ok(AttackOrder::Retreat(None)),
+        AttackOrderWire::Retreat(Some(territory)) => Ok(AttackOrder::Retreat(Some(
             TerritoryDef::from_wire(&catalogs, &(territory)).map_err(ConvertError::from_validate)?,
-        )),
+        ))),
     }
 }
 
@@ -1036,9 +1037,11 @@ pub fn phase_action_attacker_press() -> openapi_gen::PhaseAction {
     })
 }
 
-pub fn phase_action_attacker_retreat(territory: TerritoryId) -> openapi_gen::PhaseAction {
+pub fn phase_action_attacker_retreat(territory: Option<TerritoryId>) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(openapi_gen::PhaseActionAttackerCombatDecision {
-        order: openapi_gen::AttackOrder::AttackOrderRetreat(openapi_gen::AttackOrderRetreat { territory: territory.get() }),
+        order: openapi_gen::AttackOrder::AttackOrderRetreat(openapi_gen::AttackOrderRetreat {
+            territory: territory.map(|id| id.get()),
+        }),
     })
 }
 

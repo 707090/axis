@@ -12,8 +12,8 @@ use axis_engine::random::{RecordingRng, RollSeed, TestCombatRng};
 use axis_engine::test_support::ids::*;
 use axis_engine::test_support::{
     HIT, MISS, POWER_RED, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, combat_move, contested_land_loaded, empty_combat_move, pending_battle,
-    power_blue, powers_red_blue, press, resolve_combat, resolve_regular_battle_to_noncombat, retreat, select_aaa_casualty, select_attacker_casualties,
-    select_defender_casualties,
+    power_blue, powers_red_blue, press, resolve_combat, resolve_regular_battle_to_noncombat, retreat, retreat_in_place, select_aaa_casualty,
+    select_attacker_casualties, select_defender_casualties,
 };
 
 #[test]
@@ -414,6 +414,167 @@ fn retreat_moves_attackers_to_adjacent_territory() {
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     let red_in_a: u16 = state.board.stacks_in(TerritoryId::new(HOME_A)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
     assert!(red_in_a > 0);
+}
+
+#[test]
+fn retreat_leaves_air_in_battle_territory() {
+    let mut rng = TestCombatRng::new();
+    rng.constant(MISS);
+    const FIGHTER: u16 = 1;
+    let loaded = LoadedRuleset::from_parts(
+        "retreat-leaves-air",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_FIGHTER.clone()],
+        vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
+        vec![],
+        vec![(HOME_A, HOME_B)],
+        vec![
+            (HOME_A, wire_stack_new(RED, INFANTRY, 3)),
+            (HOME_A, wire_stack_aircraft(RED, FIGHTER, 1, 4)),
+            (HOME_B, wire_stack_new(BLUE, INFANTRY, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("retreat-leaves-air ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![
+                wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 3)),
+                wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, FIGHTER, 1, 4)),
+            ]),
+            &mut rng,
+        )
+        .unwrap();
+    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
+    assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
+
+    state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
+
+    assert!(state.active_battle.is_none());
+    assert_eq!(state.phase, TurnPhase::NoncombatMove);
+    assert!(
+        state.board.stacks_in_layer(axis_engine::domain::stack::BoardLayer::Retreated, TerritoryId::new(HOME_B)).is_empty(),
+        "retreated overlay flattens before Noncombat Move"
+    );
+
+    let red_infantry_in_a: u16 = state
+        .board
+        .stacks_in(TerritoryId::new(HOME_A))
+        .iter()
+        .filter(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Land)
+        .map(|s| s.count)
+        .sum();
+    assert!(red_infantry_in_a > 0, "land units retreat to the attack source");
+
+    let red_air_in_b: u16 = state
+        .board
+        .stacks_in(TerritoryId::new(HOME_B))
+        .iter()
+        .filter(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air)
+        .map(|s| s.count)
+        .sum();
+    assert_eq!(red_air_in_b, 1, "air remains in the contested territory after flatten");
+
+    let red_air_in_a: u16 = state
+        .board
+        .stacks_in(TerritoryId::new(HOME_A))
+        .iter()
+        .filter(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air)
+        .map(|s| s.count)
+        .sum();
+    assert_eq!(red_air_in_a, 0, "air must not move with the land retreat");
+}
+
+#[test]
+fn air_only_retreat_in_place_without_destination() {
+    let mut rng = TestCombatRng::new();
+    rng.constant(MISS);
+    const FIGHTER: u16 = 1;
+    let loaded = LoadedRuleset::from_parts(
+        "air-only-retreat",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_FIGHTER.clone()],
+        vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
+        vec![],
+        vec![(HOME_A, HOME_B)],
+        vec![(HOME_A, wire_stack_aircraft(RED, FIGHTER, 1, 4)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("air-only-retreat ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
+            &mut rng,
+        )
+        .unwrap();
+    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
+    assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
+    assert_eq!(axis_engine::action::legal_retreat_destinations(&state, &ruleset.board), vec![None]);
+
+    let err = state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap_err();
+    assert_eq!(err, NextPhaseError::Combat(CombatError::NoUnitsToRetreat(Some(TerritoryId::new(HOME_A)))));
+
+    state.play_wire(catalogs, &ruleset, &retreat_in_place(), &mut rng).unwrap();
+    assert!(state.active_battle.is_none());
+    assert_eq!(state.phase, TurnPhase::NoncombatMove);
+
+    let red_air_in_b: u16 = state
+        .board
+        .stacks_in(TerritoryId::new(HOME_B))
+        .iter()
+        .filter(|s| s.power.id == PowerId::new(RED) && s.unit.domain == UnitDomain::Air)
+        .map(|s| s.count)
+        .sum();
+    assert_eq!(red_air_in_b, 1, "air-only retreat leaves aircraft in the battle territory");
+}
+
+#[test]
+fn land_retreat_rejects_omitted_destination() {
+    let mut rng = TestCombatRng::new();
+    rng.constant(MISS);
+    let loaded = LoadedRuleset::from_parts(
+        "land-retreat-needs-dest",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone()],
+        vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
+        vec![],
+        vec![(HOME_A, HOME_B)],
+        vec![(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("land-retreat-needs-dest ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, INFANTRY, 3))]),
+            &mut rng,
+        )
+        .unwrap();
+    state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
+    assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
+
+    let err = state.play_wire(catalogs, &ruleset, &retreat_in_place(), &mut rng).unwrap_err();
+    assert_eq!(err, NextPhaseError::Combat(CombatError::LandSeaUnitsRequireRetreatDestination));
 }
 
 #[test]

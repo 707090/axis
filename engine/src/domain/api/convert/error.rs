@@ -16,7 +16,7 @@ pub enum TerritoryKeyContext {
     GameStateBoardDefault,
     GameStateBoardAirspace,
     GameStateBoardBeaches,
-    GameStateBoardSubmerged,
+    GameStateBoardRetreated,
     GameStateStructures,
 }
 
@@ -33,7 +33,7 @@ impl fmt::Display for TerritoryKeyContext {
             Self::GameStateBoardDefault => write!(f, "game state board.default"),
             Self::GameStateBoardAirspace => write!(f, "game state board.structure_airspace"),
             Self::GameStateBoardBeaches => write!(f, "game state board.beaches"),
-            Self::GameStateBoardSubmerged => write!(f, "game state board.submerged"),
+            Self::GameStateBoardRetreated => write!(f, "game state board.retreated"),
             Self::GameStateStructures => write!(f, "game state structures"),
         }
     }

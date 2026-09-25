@@ -4,7 +4,7 @@ required:
   - sea_friendly_at_turn_start
   - combat_unloads
   - combat_attack_sources
-  - fought_amphibious_seas
+  - concluded_combats
   - disengaged_territories
 properties:
   control_at_turn_start:
@@ -56,15 +56,15 @@ properties:
     description: >
       Battle territory id (string key) → territories attackers entered from
       during combat move (retreat validation).
-  fought_amphibious_seas:
+  concluded_combats:
     type: array
     uniqueItems: true
     items:
       $ref: './TerritoryId.yaml'
     description: >
-      Amphibious seas that opened a sea battle this turn, including trivial
-      transport sinks. Shore bombardment is ineligible from these seas even
-      after the zone is cleared.
+      Territories where Conduct Combat has been fought this turn (including
+      amphibious sea battles and trivial transport sinks). Shore bombardment
+      is ineligible from seas in this set even after the zone is cleared.
   disengaged_territories:
     type: array
     uniqueItems: true

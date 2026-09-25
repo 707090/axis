@@ -19,6 +19,7 @@ import {
   maxCountsForEligible,
   pressOrder,
   requiredAssignableCasualties,
+  RETREAT_IN_PLACE,
   retreatOrder,
   type EligibleCasualtyStack,
 } from './casualties'
@@ -60,6 +61,18 @@ assert(
     retreat.order.kind === 'Retreat' &&
     retreat.order.territory === 12,
   'retreat order carries destination',
+)
+
+const retreatInPlace = buildCasualtyAction(
+  'CombatAttackerDecision',
+  {},
+  retreatOrder(RETREAT_IN_PLACE),
+)
+assert(
+  retreatInPlace?.kind === 'AttackerCombatDecision' &&
+    retreatInPlace.order.kind === 'Retreat' &&
+    retreatInPlace.order.territory === null,
+  'in-place retreat maps to wire territory null',
 )
 
 assert(hitSlotsPerShip({}) === 1, 'ordinary units take 1 hit slot')
@@ -233,12 +246,31 @@ assert(decisionOrderReady('Press', null, dests), 'press is always ready')
 assert(!decisionOrderReady('Retreat', null, dests), 'retreat without dest is not ready')
 assert(decisionOrderReady('Retreat', 10, dests), 'retreat with legal dest is ready')
 assert(!decisionOrderReady('Retreat', 99, dests), 'retreat with illegal dest is not ready')
+assert(
+  decisionOrderReady('Retreat', RETREAT_IN_PLACE, [RETREAT_IN_PLACE]),
+  'in-place sentinel is ready',
+)
+assert(!decisionOrderReady('Retreat', null, [RETREAT_IN_PLACE]), 'unselected is not ready')
+assert(!decisionOrderReady('Retreat', null, []), 'empty dests is not ready')
+assert(
+  applyDecisionOrderKind('Retreat', null, [RETREAT_IN_PLACE]).retreatTerritory === RETREAT_IN_PLACE,
+  'single in-place option auto-picks sentinel',
+)
 
 assert(chosenDecisionOrder('Press', 10).kind === 'Press', 'chosen press ignores leftover dest')
 const chosenRetreat = chosenDecisionOrder('Retreat', 12)
 assert(
   chosenRetreat.kind === 'Retreat' && chosenRetreat.territory === 12,
   'chosen retreat carries dest',
+)
+const chosenInPlace = chosenDecisionOrder('Retreat', RETREAT_IN_PLACE)
+assert(
+  chosenInPlace.kind === 'Retreat' && chosenInPlace.territory === null,
+  'chosen in-place retreat maps to wire null',
+)
+assert(
+  chosenDecisionOrder('Retreat', null).kind === 'Press',
+  'unselected retreat falls back to press',
 )
 
 console.log('casualties.test.ts: ok')

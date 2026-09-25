@@ -15,7 +15,7 @@ use crate::domain::stack::{BoardLayer, BoardPlacements};
 
 /// Mark current-power land/sea stacks in this battle as spent-movement so they cannot Noncombat Move.
 ///
-/// Walks every board layer at `territory` (Default, airspace, beaches, submerged). A sub that stays
+/// Walks every board layer at `territory` (Default, airspace, beaches, retreated). A sub that stays
 /// and submerges still participated. Aircraft spend fuel instead of
 /// [`crate::domain::stack::UnitStack::moved`] and are left unchanged. Defenders are not marked —
 /// `moved` persists until that power's own turn ends.
@@ -65,14 +65,14 @@ mod tests {
         let sea = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(0u16));
         let red = PowerDef::expect_from_wire(catalogs, &PowerId::new(RED));
         let sub = UnitDef::expect_from_wire(catalogs, &UnitId::new(0u16));
-        state.board.add_stack_to_layer(BoardLayer::Submerged, sea, UnitStack::new(red, sub, 1)).unwrap();
+        state.board.add_stack_to_layer(BoardLayer::Retreated, sea, UnitStack::new(red, sub, 1)).unwrap();
 
         let power = state.current_power();
         mark_participating_stacks_moved(&mut state.board, power, TerritoryId::new(0u16));
 
-        let submerged = state.board.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(0u16));
-        assert_eq!(submerged.len(), 1);
-        assert!(submerged[0].moved);
+        let retreated = state.board.stacks_in_layer(BoardLayer::Retreated, TerritoryId::new(0u16));
+        assert_eq!(retreated.len(), 1);
+        assert!(retreated[0].moved);
         assert!(!state.board.stacks_in(TerritoryId::new(0u16))[0].moved);
     }
 }

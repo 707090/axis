@@ -141,7 +141,11 @@ pub fn press() -> openapi_gen::PhaseAction {
 }
 
 pub fn retreat(territory: impl Into<TerritoryId>) -> openapi_gen::PhaseAction {
-    phase_action_attacker_retreat(territory.into())
+    phase_action_attacker_retreat(Some(territory.into()))
+}
+
+pub fn retreat_in_place() -> openapi_gen::PhaseAction {
+    phase_action_attacker_retreat(None)
 }
 
 pub fn mobilization(placements: WireMobilizationPlacements) -> openapi_gen::PhaseAction {

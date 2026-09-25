@@ -1,9 +1,9 @@
 use crate::domain::active_battle::ActiveBattle;
-use crate::domain::api::openapi_gen::TerritoryKind;
+use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{UnitStack, UnitStacks};
+use crate::domain::stack::{BoardLayer, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 
 use crate::domain::combat::CombatError;
@@ -13,7 +13,8 @@ use std::collections::BTreeMap;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AttackOrder<'a> {
     Press,
-    Retreat(TerritoryDef<'a>),
+    /// `None` = air-only in-place retreat (Retreated overlay). `Some` = land/sea move to that territory.
+    Retreat(Option<TerritoryDef<'a>>),
 }
 
 /// Validate press/retreat order (no casualty assignment — that is a prior phase).
@@ -22,16 +23,30 @@ pub fn validate(state: &GameState<'_>, board: &BoardTopology<'_>, order: AttackO
 
     if let AttackOrder::Retreat(destination) = order {
         let territory = battle.territory.id;
-        let overland: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
-        if overland.is_empty() {
-            return Err(CombatError::InvalidRetreat(destination.id));
+        // Land/sea on Default only — air does not retreat with them (1942 2e Condition B).
+        let attackers: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
+        let nonair: Vec<_> = attackers.filter_units(!UnitDomain::Air).cloned().collect();
+        match destination {
+            None => {
+                if !nonair.is_empty() {
+                    return Err(CombatError::LandSeaUnitsRequireRetreatDestination);
+                }
+                if !attackers.filter_units(UnitDomain::Air).has_any() {
+                    return Err(CombatError::NoUnitsToRetreat(None));
+                }
+            }
+            Some(destination) => {
+                if nonair.is_empty() {
+                    return Err(CombatError::NoUnitsToRetreat(Some(destination.id)));
+                }
+                validate_retreat_location(state, board, territory, destination, nonair.iter())?;
+            }
         }
-        validate_retreat(state, board, territory, destination, overland.iter())?;
     }
     Ok(())
 }
 
-fn validate_retreat<'a>(
+fn validate_retreat_location<'a>(
     state: &GameState<'_>,
     board: &BoardTopology<'_>,
     territory: TerritoryId,
@@ -66,27 +81,32 @@ fn validate_retreat<'a>(
     Ok(())
 }
 
-/// Adjacent attack-source territories that Default-layer attackers may retreat to.
+/// Legal retreat options for the attacker combat decision.
 ///
-/// Empty outside [`TurnPhase::CombatAttackerDecision`], when no overland attackers remain,
-/// or when no destination passes [`validate_retreat`].
-pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology<'_>) -> Vec<TerritoryId> {
+/// Each entry is either `Some(territory)` (Default-layer land/sea move to an attack source) or
+/// `None` (air-only in-place retreat onto the Retreated overlay). Empty outside
+/// [`TurnPhase::CombatAttackerDecision`], or when no option is legal.
+pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology<'_>) -> Vec<Option<TerritoryId>> {
     if state.phase != TurnPhase::CombatAttackerDecision {
         return Vec::new();
     }
     let Some(battle) = state.active_battle.as_ref() else {
         return Vec::new();
     };
-    let overland: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
-    if overland.is_empty() {
+    let attackers: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
+    let nonair: Vec<_> = attackers.filter_units(!UnitDomain::Air).cloned().collect();
+    if nonair.is_empty() {
+        if attackers.filter_units(UnitDomain::Air).has_any() {
+            return vec![None];
+        }
         return Vec::new();
     }
 
     let territory = battle.territory.id;
     let mut destinations = Vec::new();
     for &destination in board.neighbors(territory) {
-        if validate_retreat(state, board, territory, destination, overland.iter()).is_ok() {
-            destinations.push(destination.id);
+        if validate_retreat_location(state, board, territory, destination, nonair.iter()).is_ok() {
+            destinations.push(Some(destination.id));
         }
     }
     destinations
@@ -98,19 +118,35 @@ pub fn begin_next_round(battle: &mut ActiveBattle<'_>) {
     battle.defender_hits.clear();
 }
 
-/// Move Default-layer (overland) attackers from the active battle territory to an adjacent retreat destination.
-/// Beached attackers on [`crate::domain::stack::BoardLayer::Beaches`] stay in place.
-pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: TerritoryDef<'a>) -> Result<(), CombatError> {
-    let mut to_move = UnitStacks::new();
-    for stack in state.active_battle_default_attacker_stacks() {
-        to_move.push(stack.clone());
+/// Retreat Default-layer attackers: land/sea to `destination` when `Some`, attacking air onto
+/// [`BoardLayer::Retreated`] in place. Beached attackers on [`BoardLayer::Beaches`] stay put.
+/// `destination == None` is air-only (no land/sea to move).
+pub fn retreat_attackers<'a>(state: &mut GameState<'a>, destination: Option<TerritoryDef<'a>>) -> Result<(), CombatError> {
+    let battle_territory = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?.territory;
+    let attackers: Vec<_> = state.active_battle_default_attacker_stacks().cloned().collect();
+    let nonair_to_retreat = attackers.filter_units(!UnitDomain::Air).collect_stacks();
+    let air_to_retreat = attackers.filter_units(UnitDomain::Air).collect_stacks();
+    match destination {
+        None => {
+            if !nonair_to_retreat.is_empty() {
+                return Err(CombatError::LandSeaUnitsRequireRetreatDestination);
+            }
+            if air_to_retreat.is_empty() {
+                return Err(CombatError::NoUnitsToRetreat(None));
+            }
+        }
+        Some(destination) => {
+            if nonair_to_retreat.is_empty() {
+                return Err(CombatError::NoUnitsToRetreat(Some(destination.id)));
+            }
+            for stack in nonair_to_retreat {
+                state.remove_matching_in_active_battle(&stack)?;
+                state.board.add_stack(destination, stack).map_err(|_| CombatError::BadCasualties)?;
+            }
+        }
     }
-    if to_move.is_empty() {
-        return Err(CombatError::InvalidRetreat(destination.id));
-    }
-    for stack in to_move {
-        state.remove_matching_in_active_battle(&stack)?;
-        state.board.add_stack(destination, stack).map_err(|_| CombatError::BadCasualties)?;
+    for stack in air_to_retreat {
+        state.board.transfer_board_layer(battle_territory, BoardLayer::Default, BoardLayer::Retreated, stack).map_err(|_| CombatError::BadCasualties)?;
     }
     Ok(())
 }
