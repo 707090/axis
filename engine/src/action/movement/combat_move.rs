@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use crate::domain::catalog::TerritoryDef;
 use crate::domain::stack::{UnitMoves, UnitStack};
 
@@ -16,10 +18,16 @@ pub struct BombardSelection<'a> {
 pub struct CombatMoveOrders<'a> {
     pub assault: UnitMoves<'a>,
     pub strategic_bombing: UnitMoves<'a>,
+    /// Territories opted out of Passive-only combat this Combat Move (default engage).
+    pub disengaged_territories: BTreeSet<TerritoryDef<'a>>,
 }
 
 impl<'a> CombatMoveOrders<'a> {
-    pub fn new(assault: UnitMoves<'a>, strategic_bombing: UnitMoves<'a>) -> Self {
-        Self { assault, strategic_bombing }
+    pub fn new(assault: UnitMoves<'a>, strategic_bombing: UnitMoves<'a>, disengaged_territories: BTreeSet<TerritoryDef<'a>>) -> Self {
+        Self {
+            assault,
+            strategic_bombing,
+            disengaged_territories,
+        }
     }
 }

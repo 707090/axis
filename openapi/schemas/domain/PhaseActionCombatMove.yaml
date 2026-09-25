@@ -1,15 +1,8 @@
-type: object
-required: [kind, moves, strategic_bombing_moves]
-properties:
-  kind:
-    type: string
-    enum: [CombatMove]
-  moves:
-    type: array
-    items:
-      $ref: './UnitMove.yaml'
-  strategic_bombing_moves:
-    type: array
-    items:
-      $ref: './UnitMove.yaml'
-    default: []
+allOf:
+  - $ref: './CombatMoveOrders.yaml'
+  - type: object
+    required: [kind]
+    properties:
+      kind:
+        type: string
+        enum: [CombatMove]

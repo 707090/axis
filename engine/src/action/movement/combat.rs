@@ -10,7 +10,7 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::UnitMoves;
+use crate::domain::stack::{BattleSide, UnitMoves, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::structure::has_bombing_target;
 
@@ -160,6 +160,29 @@ pub(super) fn plan_combat_move_orders(state: &GameState<'_>, board: &BoardTopolo
     }
     for unit_move in &orders.assault.moves {
         scratch.board.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
+    }
+    // Re-apply assault moves onto a second scratch to validate disengage eligibility against
+    // post-Combat-Move positions (supply check above only removes stacks from origins).
+    let mut post_move = state.clone();
+    super::commit::commit_relocation(&mut post_move, board, &orders.assault, TurnPhase::CombatMove)?;
+    validate_disengaged_territories(&post_move, &orders.disengaged_territories)?;
+    Ok(())
+}
+
+fn validate_disengaged_territories(state: &GameState<'_>, disengaged: &BTreeSet<TerritoryDef<'_>>) -> Result<(), MovementError> {
+    for territory in disengaged {
+        let stacks = state.board.stacks_in(territory.id);
+        if !stacks.filter_units(BattleSide::defending(state.current_power)).has_any() {
+            return Err(MovementError::DisengageNoEnemies { territory: territory.id });
+        }
+        if stacks.filter_units(BattleSide::defending(state.current_power) & !UnitAbilityTag::Passive).has_any() {
+            return Err(MovementError::DisengageNotEligible { territory: territory.id });
+        }
+        let attackers_present = stacks.filter_units(BattleSide::attacking(state.current_power)).has_any()
+            || state.board.stacks_in_beaches(territory.id).filter_units(BattleSide::attacking(state.current_power)).has_any();
+        if !attackers_present {
+            return Err(MovementError::DisengageNoAttackers { territory: territory.id });
+        }
     }
     Ok(())
 }

@@ -21,6 +21,8 @@ pub struct TurnHistory<'a> {
     /// Amphibious seas that opened a sea battle this turn. Shore bombardment is ineligible
     /// from these seas even after the zone is cleared.
     fought_amphibious_seas: BTreeSet<TerritoryId>,
+    /// Territories the attacker opted out of Passive-only combat during Combat Move.
+    disengaged_territories: BTreeSet<TerritoryId>,
 }
 
 impl<'a> TurnHistory<'a> {
@@ -43,6 +45,7 @@ impl<'a> TurnHistory<'a> {
             combat_unloads: Vec::new(),
             combat_attack_sources: BTreeMap::new(),
             fought_amphibious_seas: BTreeSet::new(),
+            disengaged_territories: BTreeSet::new(),
         }
     }
 
@@ -52,6 +55,7 @@ impl<'a> TurnHistory<'a> {
         combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
         combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
         fought_amphibious_seas: BTreeSet<TerritoryId>,
+        disengaged_territories: BTreeSet<TerritoryId>,
     ) -> Self {
         Self {
             control_at_turn_start,
@@ -59,6 +63,7 @@ impl<'a> TurnHistory<'a> {
             combat_unloads,
             combat_attack_sources,
             fought_amphibious_seas,
+            disengaged_territories,
         }
     }
 
@@ -102,6 +107,18 @@ impl<'a> TurnHistory<'a> {
 
     pub fn record_fought_amphibious_sea(&mut self, sea: TerritoryId) {
         self.fought_amphibious_seas.insert(sea);
+    }
+
+    pub fn disengaged_territories(&self) -> &BTreeSet<TerritoryId> {
+        &self.disengaged_territories
+    }
+
+    pub fn is_disengaged(&self, territory: TerritoryId) -> bool {
+        self.disengaged_territories.contains(&territory)
+    }
+
+    pub fn set_disengaged_territories(&mut self, territories: BTreeSet<TerritoryId>) {
+        self.disengaged_territories = territories;
     }
 
     pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'a>) {

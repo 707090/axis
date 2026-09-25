@@ -27,6 +27,7 @@ pub use travel_search::{legal_strategic_bombing_destinations, legal_travel_desti
 /// airspace only when planning succeeds.
 pub fn apply_combat_move_orders<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, orders: &CombatMoveOrders<'a>) -> Result<(), MovementError> {
     combat::plan_combat_move_orders(state, board, orders)?;
+    state.turn_history.set_disengaged_territories(orders.disengaged_territories.iter().map(|territory| territory.id).collect());
     commit::commit_relocation(state, board, &orders.assault, TurnPhase::CombatMove)?;
     commit::commit_sbr_relocation(state, &orders.strategic_bombing)
 }

@@ -693,6 +693,7 @@ mod bombard_selection_query_tests {
             vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 2)],
             Default::default(),
             Default::default(),
+            Default::default(),
         );
         state.phase = TurnPhase::CombatSelectBombardment;
         state.active_battle = Some(ActiveBattle::new(beach, BattleKind::Amphibious, blue, None));

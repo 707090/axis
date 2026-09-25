@@ -1,0 +1,332 @@
+//! Combat Move `disengaged_territories`: default engage Passive-only co-presence; listed
+//! territories suppress pending battles when every defender has the Passive tag.
+
+use axis_engine::action::MovementError;
+use axis_engine::action::NextPhaseError;
+use axis_engine::domain::api::convert::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
+use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::openapi_gen::Territory;
+use axis_engine::domain::catalog::TerritoryId;
+use axis_engine::domain::combat::BattleKind;
+use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::state::GameState;
+use axis_engine::random::TestCombatRng;
+use axis_engine::test_support::ids::{BLUE, RED};
+use axis_engine::test_support::{
+    UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies, combat_move, combat_move_disengaged,
+    empty_combat_move, pending_battle, powers_red_blue,
+};
+
+const INFANTRY: u16 = 0;
+const TRANSPORT: u16 = 1;
+const SUBMARINE: u16 = 2;
+const DESTROYER: u16 = 3;
+
+fn passive_sea_shared() -> LoadedRuleset {
+    LoadedRuleset::from_parts(
+        "disengage-passive-sea",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![
+            UNIT_INFANTRY.clone(),
+            UNIT_TRANSPORT.clone(),
+            UNIT_SUBMARINE.clone(),
+            UNIT_DESTROYER.clone(),
+            UNIT_BATTLESHIP.clone(),
+        ],
+        vec![
+            Territory::land("Red Shore", 1, RED),
+            Territory::sea("Channel"),
+            Territory::land("Blue Beach", 1, BLUE),
+            Territory::sea("Home Sea"),
+            Territory::sea("Far Sea"),
+        ],
+        vec![],
+        vec![(0u16, 1u16), (1u16, 2u16), (0u16, 3u16), (3u16, 1u16), (1u16, 4u16)],
+        vec![
+            (0u16, wire_stack_new(RED, INFANTRY, 1)),
+            (1u16, wire_stack_new(RED, DESTROYER, 1)),
+            (1u16, wire_stack_new(BLUE, SUBMARINE, 1)),
+            (2u16, wire_stack_new(BLUE, INFANTRY, 1)),
+            (3u16, wire_stack_new(RED, DESTROYER, 1)),
+            (4u16, wire_stack_new(BLUE, TRANSPORT, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("disengage-passive-sea ruleset")
+}
+
+#[test]
+fn default_engage_opens_regular_pending_for_passive_only_sea() {
+    let mut rng = TestCombatRng::new();
+    let loaded = passive_sea_shared();
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+
+    assert_eq!(
+        state.pending_battles(&ruleset.board),
+        vec![pending_battle(TerritoryId::new(1), BattleKind::Regular)]
+    );
+    assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+}
+
+#[test]
+fn disengage_suppresses_passive_only_sea_battle() {
+    let mut rng = TestCombatRng::new();
+    let loaded = passive_sea_shared();
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    state.play_wire(catalogs, &ruleset, &combat_move_disengaged(Vec::new(), vec![1u16]), &mut rng).unwrap();
+
+    assert!(state.pending_battles(&ruleset.board).is_empty());
+    assert_eq!(state.phase, TurnPhase::NoncombatMove);
+    assert!(state.turn_history.is_disengaged(TerritoryId::new(1)));
+}
+
+#[test]
+fn mixed_stop_and_pass_engages_destination_and_stop_sea() {
+    let mut rng = TestCombatRng::new();
+    let loaded = passive_sea_shared();
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    // Home Sea DD passes through Channel (Passive sub) into Far Sea (Passive transport).
+    // Channel DD stays put. Channel keeps a Regular fight (sub); Far Sea is a trivial transport
+    // sink drained immediately after Combat Move.
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_new([3u16, 1u16, 4u16], wire_stack_new(RED, DESTROYER, 1))]),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(
+        state.pending_battles(&ruleset.board),
+        vec![pending_battle(TerritoryId::new(1), BattleKind::Regular)]
+    );
+    assert!(
+        state.board.stacks_in(TerritoryId::new(4)).iter().any(|s| s.power.id.get() == RED && s.unit.id.get() == DESTROYER),
+        "passer ended in Far Sea"
+    );
+    assert!(
+        !state.board.stacks_in(TerritoryId::new(4)).iter().any(|s| s.power.id.get() == BLUE),
+        "Far Sea transport was trivially sunk"
+    );
+}
+
+#[test]
+fn rejects_disengage_of_hostile_sea() {
+    let mut rng = TestCombatRng::new();
+    const DD: u16 = 0;
+    let loaded = LoadedRuleset::from_parts(
+        "disengage-hostile-sea",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_DESTROYER.clone()],
+        vec![Territory::sea("Channel"), Territory::sea("Home")],
+        vec![],
+        vec![(0u16, 1u16)],
+        vec![(0u16, wire_stack_new(RED, DD, 1)), (0u16, wire_stack_new(BLUE, DD, 1))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("disengage-hostile-sea ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    let err = state.play_wire(catalogs, &ruleset, &combat_move_disengaged(Vec::new(), vec![0u16]), &mut rng).unwrap_err();
+    assert_eq!(
+        err,
+        NextPhaseError::MovementError(MovementError::DisengageNotEligible {
+            territory: TerritoryId::new(0)
+        })
+    );
+}
+
+#[test]
+fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
+    let mut rng = TestCombatRng::new();
+    const INF: u16 = 0;
+    const TRANS: u16 = 1;
+    const SUB: u16 = 2;
+    const BB: u16 = 3;
+    let loaded = LoadedRuleset::from_parts(
+        "amphib-disengage-bombard",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone(), UNIT_BATTLESHIP.clone()],
+        vec![
+            Territory::land("Red Shore", 1, RED),
+            Territory::sea("Channel"),
+            Territory::land("Blue Beach", 1, BLUE),
+        ],
+        vec![],
+        vec![(0u16, 1u16), (1u16, 2u16)],
+        vec![
+            (0u16, wire_stack_new(RED, INF, 1)),
+            (1u16, wire_stack_carrier(RED, TRANS, Vec::new())),
+            (1u16, wire_stack_new(RED, BB, 1)),
+            (1u16, wire_stack_new(BLUE, SUB, 1)),
+            (2u16, wire_stack_new(BLUE, INF, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("amphib-disengage-bombard ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move_disengaged(
+                vec![wire_move_with_actions(
+                    1u16,
+                    [wire_load(0u16, wire_stack_new(RED, INF, 1)), wire_unload(2u16)],
+                    wire_stack_carrier(RED, TRANS, Vec::new()),
+                )],
+                vec![1u16],
+            ),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(
+        state.pending_battles(&ruleset.board),
+        vec![pending_battle(TerritoryId::new(2), BattleKind::Amphibious)]
+    );
+    assert!(!state.turn_history.sea_fought_amphibious(TerritoryId::new(1)));
+
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &axis_engine::test_support::resolve_combat_kind(TerritoryId::new(2), BattleKind::Amphibious),
+            &mut rng,
+        )
+        .unwrap();
+    assert_eq!(state.phase, TurnPhase::CombatSelectBombardment);
+    assert_eq!(state.active_battle.as_ref().map(|b| b.territory.id), Some(TerritoryId::new(2)));
+}
+
+#[test]
+fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
+    let mut rng = TestCombatRng::new();
+    const INF: u16 = 0;
+    const TRANS: u16 = 1;
+    const SUB: u16 = 2;
+    const BB: u16 = 3;
+    let loaded = LoadedRuleset::from_parts(
+        "amphib-engage-blocks-bombard",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone(), UNIT_BATTLESHIP.clone()],
+        vec![
+            Territory::land("Red Shore", 1, RED),
+            Territory::sea("Channel"),
+            Territory::land("Blue Beach", 1, BLUE),
+        ],
+        vec![],
+        vec![(0u16, 1u16), (1u16, 2u16)],
+        vec![
+            (0u16, wire_stack_new(RED, INF, 1)),
+            (1u16, wire_stack_carrier(RED, TRANS, Vec::new())),
+            (1u16, wire_stack_new(RED, BB, 1)),
+            (1u16, wire_stack_new(BLUE, SUB, 1)),
+            (2u16, wire_stack_new(BLUE, INF, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("amphib-engage-blocks-bombard ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move(vec![wire_move_with_actions(
+                1u16,
+                [wire_load(0u16, wire_stack_new(RED, INF, 1)), wire_unload(2u16)],
+                wire_stack_carrier(RED, TRANS, Vec::new()),
+            )]),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(
+        state.pending_battles(&ruleset.board),
+        vec![pending_battle(TerritoryId::new(2), BattleKind::Amphibious)]
+    );
+
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &axis_engine::test_support::resolve_combat_kind(TerritoryId::new(2), BattleKind::Amphibious),
+            &mut rng,
+        )
+        .unwrap();
+    assert_eq!(state.active_battle.as_ref().map(|b| b.territory.id), Some(TerritoryId::new(1)));
+    assert!(state.turn_history.sea_fought_amphibious(TerritoryId::new(1)));
+    assert_ne!(state.phase, TurnPhase::CombatSelectBombardment);
+}
+
+#[test]
+fn rejects_disengage_with_no_attackers_present() {
+    let mut rng = TestCombatRng::new();
+    const SUB: u16 = 0;
+    const DD: u16 = 1;
+    let loaded = LoadedRuleset::from_parts(
+        "disengage-no-attackers",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_SUBMARINE.clone(), UNIT_DESTROYER.clone()],
+        vec![Territory::sea("Channel"), Territory::sea("Home")],
+        vec![],
+        vec![(0u16, 1u16)],
+        vec![(0u16, wire_stack_new(BLUE, SUB, 1)), (1u16, wire_stack_new(RED, DD, 1))],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("disengage-no-attackers ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    let err = state.play_wire(catalogs, &ruleset, &combat_move_disengaged(Vec::new(), vec![0u16]), &mut rng).unwrap_err();
+    assert_eq!(
+        err,
+        NextPhaseError::MovementError(MovementError::DisengageNoAttackers {
+            territory: TerritoryId::new(0)
+        })
+    );
+}
+
+#[test]
+fn format_disengage_errors_use_territory_names() {
+    let catalogs = &passive_sea_shared().catalogs;
+    let err = MovementError::DisengageNotEligible {
+        territory: TerritoryId::new(1),
+    };
+    assert_eq!(
+        err.format_with_catalogs(catalogs),
+        "cannot disengage `Channel`: enemy units include non-Passive forces"
+    );
+}
