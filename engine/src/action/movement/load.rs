@@ -143,8 +143,9 @@ pub fn apply_load_step<'a>(
 }
 
 pub fn validate_unload_step<'a>(
-    state: &GameState<'a>,
-    board: &BoardTopology<'_>,
+    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    current: PowerDef<'a>,
+    topology: &BoardTopology<'_>,
     at: TerritoryDef<'a>,
     carrier: &UnitStack<'a>,
     land_to: TerritoryDef<'a>,
@@ -159,10 +160,9 @@ pub fn validate_unload_step<'a>(
     if land_to.kind != TerritoryKind::Land {
         return Err(MovementError::NotLandTerritory { territory: land_to.id });
     }
-    if !board.is_adjacent(at.id, land_to.id) {
+    if !topology.is_adjacent(at.id, land_to.id) {
         return Err(MovementError::LandNotAdjacent { at: at.id, land: land_to.id });
     }
-    let current = state.current_power();
     if carrier.power.alliance != current.alliance {
         return Err(MovementError::ForeignCarrier);
     }
@@ -173,14 +173,14 @@ pub fn validate_unload_step<'a>(
     }
     match phase {
         TurnPhase::CombatMove => {
-            if state.is_territory_hostile(land_to, current) {
+            if territory_status::owner(control, land_to.id).is_some_and(|owner| owner.alliance != current.alliance) {
                 Ok(())
             } else {
                 Err(MovementError::UnloadToNonHostileInCombat { territory: land_to.id })
             }
         }
         TurnPhase::NoncombatMove => {
-            if state.is_territory_friendly(land_to, current) {
+            if territory_status::owner(control, land_to.id).is_some_and(|owner| owner.alliance == current.alliance) {
                 Ok(())
             } else {
                 Err(MovementError::UnloadToNonFriendlyInNoncombat { territory: land_to.id })
@@ -276,7 +276,7 @@ pub fn legal_unload_destinations<'a>(
     let at_def = board.territory(at);
     let mut lands = Vec::new();
     for &land in board.neighbors(at) {
-        if validate_unload_step(state, board, at_def, carrier, land, phase).is_ok() {
+        if validate_unload_step(&state.control, state.current_power(), board, at_def, carrier, land, phase).is_ok() {
             lands.push(land.id);
         }
     }
