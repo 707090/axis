@@ -62,7 +62,12 @@ pub fn validate_unloading_to_hostile_land<'a>(
 
 /// During combat move, load/unload steps are only valid on an amphibious assault path
 /// (one that includes an unload to hostile or neutral land).
-pub fn validate_combat_transport_path<'a>(state: &GameState<'a>, path: &[MoveAction<'a>], phase: TurnPhase) -> Result<(), MovementError> {
+pub fn validate_combat_transport_path<'a>(
+    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    current: PowerDef<'a>,
+    path: &[MoveAction<'a>],
+    phase: TurnPhase,
+) -> Result<(), MovementError> {
     if phase != TurnPhase::CombatMove {
         return Ok(());
     }
@@ -70,7 +75,7 @@ pub fn validate_combat_transport_path<'a>(state: &GameState<'a>, path: &[MoveAct
     if !has_transport_steps {
         return Ok(());
     }
-    validate_unloading_to_hostile_land(&state.control, state.current_power(), path)?;
+    validate_unloading_to_hostile_land(control, current, path)?;
     Ok(())
 }
 

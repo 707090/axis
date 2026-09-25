@@ -271,7 +271,7 @@ pub(super) fn check_stack_ownership(current: PowerDef<'_>, unit_move: &UnitMove<
 
 pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>, phase: TurnPhase) -> Result<(), MovementError> {
     check_stack_ownership(state.current_power(), unit_move)?;
-    load::validate_combat_transport_path(state, unit_move.path(), phase)?;
+    load::validate_combat_transport_path(&state.control, state.current_power(), unit_move.path(), phase)?;
     check_unit_domain_on_path(unit_move)?;
     check_path_adjacency(board, unit_move)?;
     check_canal_passages(&state.turn_history, board, unit_move)?;
