@@ -477,7 +477,8 @@ impl<'a> GameState<'a> {
     }
 
     fn enter_stranded_landing_or_noncombat(&mut self) -> Result<TurnPhase, NextPhaseError> {
-        movement::restow_non_active_aircraft_onto_carriers(self);
+        let power = self.current_power();
+        movement::restow_non_active_aircraft_onto_carriers(&mut self.board, power);
         if self.has_stranded_aircraft() {
             Ok(TurnPhase::StrandedAircraftLanding)
         } else {

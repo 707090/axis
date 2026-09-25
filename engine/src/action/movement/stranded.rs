@@ -7,7 +7,7 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, UnitDef};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{BoardLayer, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
+use crate::domain::stack::{BoardLayer, BoardPlacements, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
 use crate::domain::state::GameState;
 
 /// Whether this aircraft may legally remain (or land) at `territory`: friendly land under current
@@ -63,12 +63,11 @@ pub fn stranded_aircraft_owners<'a>(state: &GameState<'a>) -> Vec<PowerDef<'a>> 
 
 /// Stow non-active-power aircraft onto allied carriers in their sea zone so same-sea landings that
 /// need no hop are resolved before the stranded phase is considered.
-pub fn restow_non_active_aircraft_onto_carriers(state: &mut GameState<'_>) {
-    let active = state.current_power().id;
+pub fn restow_non_active_aircraft_onto_carriers(board: &mut BoardPlacements<'_>, active: PowerDef<'_>) {
     let mut powers = Vec::new();
-    for (_, stacks) in state.board.stacks().iter() {
+    for (_, stacks) in board.stacks().iter() {
         for stack in stacks.iter() {
-            if stack.unit.domain != UnitDomain::Air || stack.power.id == active {
+            if stack.unit.domain != UnitDomain::Air || stack.power.id == active.id {
                 continue;
             }
             if !powers.iter().any(|power: &PowerDef<'_>| power.id == stack.power.id) {
@@ -77,7 +76,7 @@ pub fn restow_non_active_aircraft_onto_carriers(state: &mut GameState<'_>) {
         }
     }
     for power in powers {
-        air_carrier::stow_aircraft_on_carriers_for(&mut state.board, power);
+        air_carrier::stow_aircraft_on_carriers_for(board, power);
     }
 }
 
