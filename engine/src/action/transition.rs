@@ -245,7 +245,9 @@ impl<'a> GameState<'a> {
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let casualties = ValidatedCasualties::new(casualties.clone());
-        combat::casualties::stage_casualties(self, &battle_stacks, &casualties, BattleSide::Defender)?;
+        let current = self.current_power();
+        let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+        combat::casualties::stage_casualties(battle, current, &battle_stacks, &casualties, BattleSide::Defender)?;
         self.attempt_aaa_defense(board, rng)
     }
 
@@ -281,12 +283,15 @@ impl<'a> GameState<'a> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let casualties = ValidatedCasualties::new(casualties.clone());
         let is_sbr = self.active_battle.as_ref().is_some_and(|battle| battle.kind == BattleKind::StrategicBombing);
+        let current = self.current_power();
+        {
+            let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+            combat::casualties::apply_aaa(&mut self.board, battle, current, &battle_stacks, &casualties)?;
+        }
         if is_sbr {
-            combat::casualties::apply_aaa(self, &battle_stacks, &casualties)?;
             combat::strategic_bombing::apply_structure_damage(self, rng)?;
             return self.end_battle(board, rng);
         }
-        combat::casualties::apply_aaa(self, &battle_stacks, &casualties)?;
         self.begin_combat_round(board, rng)
     }
 
@@ -299,7 +304,11 @@ impl<'a> GameState<'a> {
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let casualties = ValidatedCasualties::new(casualties.clone());
-        combat::casualties::apply(self, &battle_stacks, &casualties, side)?;
+        let current = self.current_power();
+        {
+            let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+            combat::casualties::apply(&mut self.board, battle, current, &battle_stacks, &casualties, side)?;
+        }
         match side {
             BattleSide::Defender => self.enter_attacker_first_strike_casualties(board, rng),
             BattleSide::Attacker => self.execute_general_combat(board, rng),
@@ -315,7 +324,11 @@ impl<'a> GameState<'a> {
     ) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let casualties = ValidatedCasualties::new(casualties.clone());
-        combat::casualties::apply(self, &battle_stacks, &casualties, side)?;
+        let current = self.current_power();
+        {
+            let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+            combat::casualties::apply(&mut self.board, battle, current, &battle_stacks, &casualties, side)?;
+        }
         match side {
             BattleSide::Defender => self.enter_attacker_casualties_or_order(board, rng),
             BattleSide::Attacker => self.enter_attacker_order_or_end(board, rng),
@@ -431,7 +444,10 @@ impl<'a> GameState<'a> {
         // Casualties staged before this roll (e.g. shore bombardment's opening fire) fought as live
         // defenders in the roll above via the live-board read in `battle_stacks`; now that round is
         // resolved, actually remove them — before the defender is asked to pick further casualties.
-        combat::casualties::resolve_staged_casualties(self)?;
+        {
+            let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+            combat::casualties::resolve_staged_casualties(&mut self.board, battle)?;
+        }
         let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderCasualties)
@@ -443,7 +459,9 @@ impl<'a> GameState<'a> {
     fn end_battle(&mut self, board: &BoardTopology<'a>, rng: &mut dyn CombatRng) -> Result<TurnPhase, NextPhaseError> {
         // Safety net: a battle can end before `execute_general_combat` ever resolves staged
         // casualties (e.g. the attacker is wiped out by AAA before round 1), so drain them here too.
-        combat::casualties::resolve_staged_casualties(self)?;
+        if let Some(battle) = self.active_battle.as_mut() {
+            combat::casualties::resolve_staged_casualties(&mut self.board, battle)?;
+        }
 
         let battle = self.active_battle.take().ok_or(CombatError::NoActiveBattle)?;
         let territory = battle.territory;
