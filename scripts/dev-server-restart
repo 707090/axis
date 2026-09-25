@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Signal the user-owned ./scripts/dev-server supervisor to rebuild and restart
+# axis-server (touches .dev/restart). Does not bind :3000 itself.
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DEV_DIR="$ROOT/.dev"
+SUPERVISOR_PID_FILE="$DEV_DIR/supervisor.pid"
+RESTART_FILE="$DEV_DIR/restart"
+
+pid_alive() {
+  local pid="$1"
+  [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
+}
+
+if [[ ! -f "$SUPERVISOR_PID_FILE" ]]; then
+  echo "[dev-server-restart] no supervisor (.dev/supervisor.pid missing)." >&2
+  echo "[dev-server-restart] Start ./scripts/dev-server in your terminal, then retry." >&2
+  exit 1
+fi
+
+supervisor_pid="$(cat "$SUPERVISOR_PID_FILE" 2>/dev/null || true)"
+if ! pid_alive "$supervisor_pid"; then
+  echo "[dev-server-restart] supervisor pid $supervisor_pid is not running." >&2
+  echo "[dev-server-restart] Start ./scripts/dev-server in your terminal, then retry." >&2
+  exit 1
+fi
+
+mkdir -p "$DEV_DIR"
+touch "$RESTART_FILE"
+echo "[dev-server-restart] signaled supervisor $supervisor_pid (touched .dev/restart)"

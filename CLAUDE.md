@@ -20,7 +20,8 @@ Workspace layout (Cargo workspace at repo root, members `engine` and `server`):
 ### Server / engine (Rust)
 
 ```bash
-cargo run -p axis-server                 # run the server (0.0.0.0:3000 by default; PORT/AXIS_PORT, AXIS_RULESET env vars)
+./scripts/dev-server                      # preferred interactive run: user-owned supervisor on :3000; agents reload via ./scripts/dev-server-restart
+cargo run -p axis-server                  # one-shot run (0.0.0.0:3000 by default; PORT/AXIS_PORT, AXIS_RULESET env vars)
 cargo build -p axis-engine                # regenerates OpenAPI types/scaffolding from openapi/openapi.yaml via build.rs
 cargo fmt --all                           # from repo root, so the root rustfmt.toml applies — always run before presenting a commit diff
 cargo test -p axis-engine                 # unit tests + integration tests (engine/tests/*.rs)

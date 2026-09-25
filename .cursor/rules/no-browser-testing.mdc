@@ -13,12 +13,27 @@ This overrides any general “verify UI in the browser” instruction for this r
 
 When a change needs visual confirmation (layout, routing, client state, rendered data):
 
-1. Start the relevant local servers if they are not already running (`axis-server` on **3000**, Vite `npm run dev` on **5173** as needed).
+1. Prefer an already-running local stack. Check `:3000` / a live `.dev/supervisor.pid` for `axis-server`, and `:5173` for Vite.
 2. Give the user a **clickable local URL** (path + query if the flow is not `/`) and a one-line note of what to look at.
 3. Do **not** click through the UI yourself.
 
 Automated tests (`cargo test`, unit/integration tests, curl against the API) remain the default verification. A local instance is only for human visual QA.
 
+## axis-server lifecycle (user-owned supervisor)
+
+Interactive Rust server work uses the user-owned supervisor in **their** terminal:
+
+- User starts: `./scripts/dev-server` (keeps rebuild+restart in that terminal)
+- Agents reload after server/engine changes: `./scripts/dev-server-restart` (touches `.dev/restart`; never `kill` / re-`cargo run` on `:3000`)
+
+Rules for agents:
+
+- If `:3000` is listening **or** `.dev/supervisor.pid` is alive: **do not** start a competing `axis-server`. Use `./scripts/dev-server-restart` when a rebuild is needed.
+- If nothing is listening and there is no live supervisor: tell the user to run `./scripts/dev-server` in **their** terminal. Only start the server in an agent terminal if the user **explicitly** asks.
+- Do not free `:3000` by killing processes you did not start, unless the user asks.
+
+Vite (`npm run dev` on **5173**) may be started when needed for UI; it hot-reloads on its own.
+
 ## Shutdown
 
-Leave the local instance running until the user **commits** the change or **merges** the PR. Then stop the servers you started (do not kill unrelated terminals). If they ask to shut it down earlier, do so immediately.
+Do **not** stop the user’s `./scripts/dev-server` supervisor unless they ask. If you started Vite (or an explicitly requested agent-owned server), leave it running until the user **commits** the change or **merges** the PR, then stop only what you started (do not kill unrelated terminals). If they ask to shut it down earlier, do so immediately.

@@ -12,7 +12,14 @@ Rust game engine and HTTP server plus a React web client.
 
 ## Run the server
 
-From the repo root (Cargo workspace):
+From the repo root (Cargo workspace). For interactive local work (so rebuilds stay in your terminal), prefer the supervisor:
+
+```bash
+./scripts/dev-server            # build + run; Ctrl-C stops
+./scripts/dev-server-restart    # signal rebuild+restart (agents use this)
+```
+
+One-shot without the supervisor:
 
 ```bash
 cargo run -p axis-server
