@@ -43,13 +43,19 @@ fn is_uncontested_bombard_travel(board: &BoardPlacements<'_>, unit_move: &UnitMo
 /// Combat Move exception: a transport may Travel into a non-hostile sea when the path includes an
 /// amphibious unload onto hostile land (rulebook p.11 / p.13). Mirrors bombard travel; does not
 /// open uncontested seas to other sea units.
-fn is_uncontested_amphibious_transport_travel(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
+fn is_uncontested_amphibious_transport_travel(
+    control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
+    board: &BoardPlacements<'_>,
+    current: PowerDef<'_>,
+    unit_move: &UnitMove<'_>,
+) -> bool {
+    let dest = unit_move.destination();
     unit_move.traveled()
         && unit_move.stack.unit.has_ability(UnitAbilityTag::MoveLoading)
         && unit_move.stack.unit.cargo_profile().is_some()
-        && unit_move.destination().kind == TerritoryKind::Sea
-        && !state.is_territory_hostile(unit_move.destination(), unit_move.stack.power)
-        && validate_unloading_to_hostile_land(&state.control, state.current_power(), unit_move.path()).is_ok()
+        && dest.kind == TerritoryKind::Sea
+        && !board.stacks_in(dest.id).filter_units(BattleSide::defending(unit_move.stack.power) & !UnitAbilityTag::Passive).has_any()
+        && validate_unloading_to_hostile_land(control, current, unit_move.path()).is_ok()
 }
 
 fn unload_counts_by_sea_and_land(movement: &UnitMoves<'_>) -> BTreeMap<TerritoryId, BTreeMap<TerritoryId, u16>> {
@@ -100,7 +106,7 @@ fn plan_assault_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement
                 via_blitz,
             )
             || is_uncontested_bombard_travel(&state.board, unit_move)
-            || is_uncontested_amphibious_transport_travel(state, unit_move);
+            || is_uncontested_amphibious_transport_travel(&state.control, &state.board, state.current_power(), unit_move);
         if !valid_movement {
             return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
         }
