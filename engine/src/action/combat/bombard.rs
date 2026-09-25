@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::action::movement::BombardSelection;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::phase::TurnPhase;
@@ -78,7 +78,7 @@ fn validate_selection<'a>(
         if state.turn_history.sea_fought_amphibious(selection.sea.id) {
             return Err(CombatError::InvalidBombardmentSelection);
         }
-        if !is_eligible_firer(state, &selection.stack) {
+        if !is_eligible_firer(state.current_power(), &selection.stack) {
             return Err(CombatError::InvalidBombardmentSelection);
         }
     }
@@ -159,11 +159,12 @@ fn remaining_other_unload_cap(state: &GameState<'_>, board: &BoardTopology<'_>, 
 }
 
 pub(crate) fn eligible_ships_in_sea<'a>(state: &'a GameState<'a>, sea: TerritoryId) -> impl Iterator<Item = &'a UnitStack<'a>> {
-    state.board.stacks_in(sea).iter().filter(move |stack| is_eligible_firer(state, stack))
+    let current = state.current_power();
+    state.board.stacks_in(sea).iter().filter(move |stack| is_eligible_firer(current, stack))
 }
 
-fn is_eligible_firer(state: &GameState<'_>, stack: &UnitStack<'_>) -> bool {
-    stack.power.id == state.current_power().id && stack.unit.bombard_attack().is_some() && stack.abilities.bombarded != Some(true)
+fn is_eligible_firer(current: PowerDef<'_>, stack: &UnitStack<'_>) -> bool {
+    stack.power.id == current.id && stack.unit.bombard_attack().is_some() && stack.abilities.bombarded != Some(true)
 }
 
 #[cfg(test)]
