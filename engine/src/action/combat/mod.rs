@@ -12,7 +12,6 @@ pub use trivial::{drain_resolvable_trivial_battles, resolve_trivial_battle};
 
 use crate::domain::catalog::{PowerDef, TerritoryId};
 use crate::domain::stack::{BoardLayer, BoardPlacements};
-use crate::domain::state::GameState;
 
 /// Mark current-power land/sea stacks in this battle as spent-movement so they cannot Noncombat Move.
 ///
@@ -68,7 +67,8 @@ mod tests {
         let sub = UnitDef::expect_from_wire(catalogs, &UnitId::new(0u16));
         state.board.add_stack_to_layer(BoardLayer::Submerged, sea, UnitStack::new(red, sub, 1)).unwrap();
 
-        mark_participating_stacks_moved(&mut state.board, state.current_power(), TerritoryId::new(0u16));
+        let power = state.current_power();
+        mark_participating_stacks_moved(&mut state.board, power, TerritoryId::new(0u16));
 
         let submerged = state.board.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(0u16));
         assert_eq!(submerged.len(), 1);
