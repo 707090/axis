@@ -29,7 +29,7 @@ pub fn apply_combat_move_orders<'a>(state: &mut GameState<'a>, board: &BoardTopo
     combat::plan_combat_move_orders(state, board, orders)?;
     state.turn_history.set_disengaged_territories(orders.disengaged_territories.iter().map(|territory| territory.id).collect());
     commit::commit_relocation(state, board, &orders.assault, TurnPhase::CombatMove)?;
-    commit::commit_sbr_relocation(state, &orders.strategic_bombing)
+    commit::commit_sbr_relocation(&mut state.board, &mut state.turn_history, &orders.strategic_bombing)
 }
 
 /// Apply noncombat-move orders atomically.

@@ -4,8 +4,9 @@ use super::path::is_blitzable_territory;
 use crate::action::combat::decision::capture_territory;
 use crate::domain::board::BoardTopology;
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
+use crate::domain::stack::{BoardPlacements, MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
+use crate::domain::turn_history::TurnHistory;
 
 fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, unit_move: &UnitMove<'a>, phase: TurnPhase) -> Result<(), MovementError> {
     if phase == TurnPhase::CombatMove {
@@ -61,15 +62,19 @@ pub(super) fn commit_relocation<'a>(
     Ok(())
 }
 
-pub(super) fn commit_sbr_relocation<'a>(state: &mut GameState<'a>, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
+pub(super) fn commit_sbr_relocation<'a>(
+    board: &mut BoardPlacements<'a>,
+    turn_history: &mut TurnHistory<'a>,
+    movement: &UnitMoves<'a>,
+) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         let origin = unit_move.origin;
         let dest = unit_move.destination();
-        state.turn_history.record_attack_source(dest.id, origin.id);
-        state.board.take_stack_for_move(origin.id, &unit_move.stack)?;
+        turn_history.record_attack_source(dest.id, origin.id);
+        board.take_stack_for_move(origin.id, &unit_move.stack)?;
         let placed = unit_move.stack.clone().spend_fuel(unit_move.hops())?;
-        state.board.add_stack_to_airspace(dest, placed)?;
+        board.add_stack_to_airspace(dest, placed)?;
     }
-    state.board.consolidate_stacks();
+    board.consolidate_stacks();
     Ok(())
 }
