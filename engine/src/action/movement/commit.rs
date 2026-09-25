@@ -27,7 +27,8 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, un
                     && dest.id != final_dest
                     && is_blitzable_territory(&state.control, &state.board, &state.structures, *dest, moving.power, moving.unit)
                 {
-                    capture_territory(state, *dest).map_err(|_| MovementError::InvalidPath)?;
+                    let current = state.current_power();
+                    capture_territory(&mut state.control, &mut state.ipc, current, *dest).map_err(|_| MovementError::InvalidPath)?;
                 }
             }
             MoveAction::Load { territory, cargo } => {

@@ -459,7 +459,8 @@ impl<'a> GameState<'a> {
                 !stacks.filter_units(BattleSide::defending(self.current_power)).has_any(),
                 "battle ended with defenders still present in land territory {territory:?}"
             );
-            combat::decision::capture_territory(self, territory)?;
+            let current = self.current_power();
+            combat::decision::capture_territory(&mut self.control, &mut self.ipc, current, territory)?;
         }
 
         self.after_pending_resolved(board)

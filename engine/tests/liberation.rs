@@ -124,7 +124,8 @@ fn liberating_capital_reverts_friendly_held_originals_without_ipc_theft() {
 
     begin_as_power(&mut state, catalogs, UK);
     let moscow = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(MOSCOW));
-    capture_territory(&mut state, moscow).unwrap();
+    let current = state.current_power();
+    capture_territory(&mut state.control, &mut state.ipc, current, moscow).unwrap();
 
     assert_eq!(state.owner(TerritoryId::new(MOSCOW)).unwrap().id, PowerId::new(SOVIET));
     assert_eq!(state.owner(TerritoryId::new(UKRAINE)).unwrap().id, PowerId::new(SOVIET));
@@ -143,7 +144,8 @@ fn conquering_enemy_capital_steals_ipc() {
 
     begin_as_power(&mut state, catalogs, GERMANY);
     let moscow = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(MOSCOW));
-    capture_territory(&mut state, moscow).unwrap();
+    let current = state.current_power();
+    capture_territory(&mut state.control, &mut state.ipc, current, moscow).unwrap();
 
     assert_eq!(state.owner(TerritoryId::new(MOSCOW)).unwrap().id, PowerId::new(GERMANY));
     assert_eq!(ipc(&state, catalogs, SOVIET), 0);
