@@ -90,7 +90,8 @@ impl<'a> GameState<'a> {
 
     /// Launch carrier aircraft and enter Combat Move (after Purchase, or when Purchase is skipped).
     fn begin_combat_move(&mut self) -> TurnPhase {
-        air_carrier::launch_active_power_aircraft_from_carriers(self);
+        let power = self.current_power();
+        air_carrier::launch_active_power_aircraft_from_carriers(&mut self.board, power);
         TurnPhase::CombatMove
     }
 

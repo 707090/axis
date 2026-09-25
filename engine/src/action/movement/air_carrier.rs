@@ -54,11 +54,10 @@ fn launch_from_territory_carriers<'a>(
 }
 
 /// At combat-move phase start: active power aircraft leave allied carrier cargo for the sea zone.
-pub fn launch_active_power_aircraft_from_carriers(state: &mut GameState<'_>) {
-    let power = state.current_power();
-    let territories: Vec<TerritoryId> = state.board.stacks().keys().map(|t| t.id).collect();
+pub fn launch_active_power_aircraft_from_carriers(board: &mut BoardPlacements<'_>, power: PowerDef<'_>) {
+    let territories: Vec<TerritoryId> = board.stacks().keys().map(|t| t.id).collect();
     for territory_id in territories {
-        let Some(stacks) = state.board.stacks_mut().get_mut(&territory_id) else {
+        let Some(stacks) = board.stacks_mut().get_mut(&territory_id) else {
             continue;
         };
         let launched = launch_from_territory_carriers(
