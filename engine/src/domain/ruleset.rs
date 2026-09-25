@@ -355,7 +355,7 @@ impl<'a> Ruleset<'a> {
             return errors;
         }
         for (&alliance, &threshold) in thresholds {
-            if catalogs.alliances.get(alliance.as_usize()).is_none() {
+            if catalogs.alliances.get(&alliance).is_none() {
                 errors.push(ValidateError::UnknownAllianceId(alliance));
             }
             if threshold == 0 {
