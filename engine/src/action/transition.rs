@@ -202,7 +202,7 @@ impl<'a> GameState<'a> {
         if kind == BattleKind::StrategicBombing {
             return self.begin_sbr_raid(board, rng);
         }
-        if land_step && combat::bombard::land_needs_bombardment_select(self, board, land) {
+        if land_step && combat::bombard::land_needs_bombardment_select(&self.turn_history, &self.board, self.current_power(), board, land) {
             return Ok(TurnPhase::CombatSelectBombardment);
         }
         self.attempt_aaa_defense(board, rng)

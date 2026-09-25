@@ -10,6 +10,7 @@ use crate::domain::combat::CombatError;
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardPlacements, UnitStack};
 use crate::domain::state::GameState;
+use crate::domain::turn_history::TurnHistory;
 
 /// One invading sea zone the firer picker must cover for the active amphibious land battle.
 #[derive(Clone, Debug)]
@@ -48,10 +49,18 @@ pub fn bombard_selection_options<'a>(state: &'a GameState<'a>, board: &BoardTopo
 }
 
 /// Whether the attacker must choose firers before this land battle's opening fire.
-pub fn land_needs_bombardment_select(state: &GameState<'_>, board: &BoardTopology<'_>, land: TerritoryDef<'_>) -> bool {
-    state
-        .invading_sea_zones(&land, board)
-        .any(|sea| !state.turn_history.sea_fought_amphibious(sea) && eligible_ships_in_sea(&state.board, state.current_power(), sea).next().is_some())
+pub fn land_needs_bombardment_select(
+    turn_history: &TurnHistory<'_>,
+    placements: &BoardPlacements<'_>,
+    current: PowerDef<'_>,
+    board: &BoardTopology<'_>,
+    land: TerritoryDef<'_>,
+) -> bool {
+    board.neighbors(land.id).iter().copied().map(|sea| sea.id).any(|sea| {
+        turn_history.combat_unloaded_between(sea, land.id)
+            && !turn_history.sea_fought_amphibious(sea)
+            && eligible_ships_in_sea(placements, current, sea).next().is_some()
+    })
 }
 
 pub fn apply_selection<'a>(state: &mut GameState<'a>, board: &BoardTopology<'a>, selections: &[BombardSelection<'a>]) -> Result<(), CombatError> {
