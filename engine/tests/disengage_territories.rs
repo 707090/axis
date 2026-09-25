@@ -5,16 +5,16 @@ use axis_engine::action::MovementError;
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::api::convert::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
 use axis_engine::domain::api::loaded::LoadedRuleset;
-use axis_engine::domain::api::openapi_gen::Territory;
+use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::TerritoryId;
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
-use axis_engine::test_support::ids::{BLUE, RED};
+use axis_engine::test_support::ids::{AXIS, BLUE, RED};
 use axis_engine::test_support::{
     UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies, combat_move, combat_move_disengaged,
-    empty_combat_move, pending_battle, powers_red_blue,
+    empty_combat_move, pending_battle, power_blue, power_red, powers_red_blue,
 };
 
 const INFANTRY: u16 = 0;
@@ -328,5 +328,234 @@ fn format_disengage_errors_use_territory_names() {
     assert_eq!(
         err.format_with_catalogs(catalogs),
         "cannot disengage `Channel`: enemy units include non-Passive forces"
+    );
+}
+
+#[test]
+fn amphibious_disengage_with_ignored_subs_rejects_transport_only() {
+    let mut rng = TestCombatRng::new();
+    const INF: u16 = 0;
+    const TRANS: u16 = 1;
+    const SUB: u16 = 2;
+    let loaded = LoadedRuleset::from_parts(
+        "amphib-disengage-needs-warship",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone()],
+        vec![
+            Territory::land("Red Shore", 1, RED),
+            Territory::sea("Channel"),
+            Territory::land("Blue Beach", 1, BLUE),
+        ],
+        vec![],
+        vec![(0u16, 1u16), (1u16, 2u16)],
+        vec![
+            (0u16, wire_stack_new(RED, INF, 1)),
+            (1u16, wire_stack_carrier(RED, TRANS, Vec::new())),
+            (1u16, wire_stack_new(BLUE, SUB, 1)),
+            (2u16, wire_stack_new(BLUE, INF, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("amphib-disengage-needs-warship ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    let err = state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move_disengaged(
+                vec![wire_move_with_actions(
+                    1u16,
+                    [wire_load(0u16, wire_stack_new(RED, INF, 1)), wire_unload(2u16)],
+                    wire_stack_carrier(RED, TRANS, Vec::new()),
+                )],
+                vec![1u16],
+            ),
+            &mut rng,
+        )
+        .unwrap_err();
+    assert_eq!(
+        err,
+        NextPhaseError::MovementError(MovementError::AmphibiousIgnoredSubsNeedWarship { sea: TerritoryId::new(1) })
+    );
+}
+
+#[test]
+fn amphibious_disengage_with_ignored_subs_allows_own_sub_as_warship() {
+    let mut rng = TestCombatRng::new();
+    const INF: u16 = 0;
+    const TRANS: u16 = 1;
+    const SUB: u16 = 2;
+    let loaded = LoadedRuleset::from_parts(
+        "amphib-disengage-own-sub-warship",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone()],
+        vec![
+            Territory::land("Red Shore", 1, RED),
+            Territory::sea("Channel"),
+            Territory::land("Blue Beach", 1, BLUE),
+        ],
+        vec![],
+        vec![(0u16, 1u16), (1u16, 2u16)],
+        vec![
+            (0u16, wire_stack_new(RED, INF, 1)),
+            (1u16, wire_stack_carrier(RED, TRANS, Vec::new())),
+            (1u16, wire_stack_new(RED, SUB, 1)),
+            (1u16, wire_stack_new(BLUE, SUB, 1)),
+            (2u16, wire_stack_new(BLUE, INF, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("amphib-disengage-own-sub-warship ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move_disengaged(
+                vec![wire_move_with_actions(
+                    1u16,
+                    [wire_load(0u16, wire_stack_new(RED, INF, 1)), wire_unload(2u16)],
+                    wire_stack_carrier(RED, TRANS, Vec::new()),
+                )],
+                vec![1u16],
+            ),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(
+        state.pending_battles(&ruleset.board),
+        vec![pending_battle(TerritoryId::new(2), BattleKind::Amphibious)]
+    );
+    assert!(!state.turn_history.sea_fought_amphibious(TerritoryId::new(1)));
+}
+
+#[test]
+fn amphibious_disengage_transports_only_allows_without_warship() {
+    let mut rng = TestCombatRng::new();
+    const INF: u16 = 0;
+    const TRANS: u16 = 1;
+    let loaded = LoadedRuleset::from_parts(
+        "amphib-disengage-transports-only",
+        alliances_axis_allies(),
+        powers_red_blue(),
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
+        vec![
+            Territory::land("Red Shore", 1, RED),
+            Territory::sea("Channel"),
+            Territory::land("Blue Beach", 1, BLUE),
+        ],
+        vec![],
+        vec![(0u16, 1u16), (1u16, 2u16)],
+        vec![
+            (0u16, wire_stack_new(RED, INF, 1)),
+            (1u16, wire_stack_carrier(RED, TRANS, Vec::new())),
+            (1u16, wire_stack_carrier(BLUE, TRANS, Vec::new())),
+            (2u16, wire_stack_new(BLUE, INF, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("amphib-disengage-transports-only ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move_disengaged(
+                vec![wire_move_with_actions(
+                    1u16,
+                    [wire_load(0u16, wire_stack_new(RED, INF, 1)), wire_unload(2u16)],
+                    wire_stack_carrier(RED, TRANS, Vec::new()),
+                )],
+                vec![1u16],
+            ),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(
+        state.pending_battles(&ruleset.board),
+        vec![pending_battle(TerritoryId::new(2), BattleKind::Amphibious)]
+    );
+    assert!(!state.turn_history.sea_fought_amphibious(TerritoryId::new(1)));
+}
+
+#[test]
+fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
+    let mut rng = TestCombatRng::new();
+    const INF: u16 = 0;
+    const TRANS: u16 = 1;
+    const SUB: u16 = 2;
+    const DD: u16 = 3;
+    const GREEN: u16 = 2;
+    let loaded = LoadedRuleset::from_parts(
+        "amphib-disengage-ally-warship",
+        alliances_axis_allies(),
+        vec![power_red(20), power_blue(20), Power::new("Green", AXIS, 20)],
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone(), UNIT_DESTROYER.clone()],
+        vec![
+            Territory::land("Red Shore", 1, RED),
+            Territory::sea("Channel"),
+            Territory::land("Blue Beach", 1, BLUE),
+        ],
+        vec![],
+        vec![(0u16, 1u16), (1u16, 2u16)],
+        vec![
+            (0u16, wire_stack_new(RED, INF, 1)),
+            (1u16, wire_stack_carrier(RED, TRANS, Vec::new())),
+            (1u16, wire_stack_new(GREEN, DD, 1)),
+            (1u16, wire_stack_new(BLUE, SUB, 1)),
+            (2u16, wire_stack_new(BLUE, INF, 1)),
+        ],
+        Vec::<(u16, u16)>::new(),
+    )
+    .expect("amphib-disengage-ally-warship ruleset");
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+
+    let err = state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move_disengaged(
+                vec![wire_move_with_actions(
+                    1u16,
+                    [wire_load(0u16, wire_stack_new(RED, INF, 1)), wire_unload(2u16)],
+                    wire_stack_carrier(RED, TRANS, Vec::new()),
+                )],
+                vec![1u16],
+            ),
+            &mut rng,
+        )
+        .unwrap_err();
+    assert_eq!(
+        err,
+        NextPhaseError::MovementError(MovementError::AmphibiousIgnoredSubsNeedWarship { sea: TerritoryId::new(1) })
+    );
+}
+
+#[test]
+fn format_amphibious_ignored_subs_need_warship_uses_territory_name() {
+    let catalogs = &passive_sea_shared().catalogs;
+    let err = MovementError::AmphibiousIgnoredSubsNeedWarship { sea: TerritoryId::new(1) };
+    assert_eq!(
+        err.format_with_catalogs(catalogs),
+        "cannot amphibious-assault from `Channel`: ignored enemy submarines require a warship of the attacking power"
     );
 }
