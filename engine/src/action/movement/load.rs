@@ -3,7 +3,7 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitStack, UnitStackSlice, cargo_matches};
+use crate::domain::stack::{BoardLayer, BoardPlacements, MoveAction, UnitMove, UnitStack, UnitStackSlice, cargo_matches};
 use crate::domain::state::GameState;
 
 /// Ally guest Load XOR Unload on a same-alliance carrier (1942 2e p.19 / p.30).
@@ -119,12 +119,12 @@ pub fn validate_load_step<'a>(
 }
 
 pub fn apply_load_step<'a>(
-    state: &mut GameState<'a>,
+    board: &mut BoardPlacements<'a>,
     carrier: &mut UnitStack<'a>,
     land_from: TerritoryDef<'a>,
     cargo: &UnitStack<'a>,
 ) -> Result<(), MovementError> {
-    state.board.take_stack(land_from.id, cargo)?;
+    board.take_stack(land_from.id, cargo)?;
     let hold = carrier.abilities.cargo.as_mut().ok_or(MovementError::NonCarrierUnit { unit: carrier.unit.id })?;
     hold.merge(cargo.clone());
     Ok(())
