@@ -117,8 +117,8 @@ impl<'a> TurnHistory<'a> {
         self.disengaged_territories.contains(&territory)
     }
 
-    pub fn set_disengaged_territories(&mut self, territories: impl IntoIterator<Item = TerritoryId>) {
-        self.disengaged_territories = territories.into_iter().collect();
+    pub fn set_disengaged_territories(&mut self, territories: BTreeSet<TerritoryId>) {
+        self.disengaged_territories = territories;
     }
 
     pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'a>) {

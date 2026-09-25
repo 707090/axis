@@ -18,4 +18,11 @@ properties:
     default: []
     description: >
       Territories where the attacker opts out of fighting Passive-only enemy
-      forces this Combat Move. See PhaseActionCombatMove.disengaged_territories.
+      forces this Combat Move. Default is engage: omit a territory (or leave
+      this list empty) to open the usual pending battle when co-present with
+      Passive defenders. Listing a territory suppresses that battle. Entries
+      are rejected when any non-Passive defender is present or no attackers
+      of the active power end in the territory.
+description: >
+  Combat Move assault paths, strategic-bombing paths, and optional Passive-only
+  disengage list (without the PhaseAction `kind` tag).
