@@ -23,7 +23,10 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, un
             MoveAction::Travel(dest) => {
                 current = *dest;
                 // Blitz: take control of each empty hostile land hopped through (not the final dest).
-                if phase == TurnPhase::CombatMove && dest.id != final_dest && is_blitzable_territory(state, *dest, moving.power, moving.unit) {
+                if phase == TurnPhase::CombatMove
+                    && dest.id != final_dest
+                    && is_blitzable_territory(&state.control, &state.board, &state.structures, *dest, moving.power, moving.unit)
+                {
                     capture_territory(state, *dest).map_err(|_| MovementError::InvalidPath)?;
                 }
             }

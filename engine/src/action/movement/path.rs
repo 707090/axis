@@ -5,9 +5,12 @@ use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbility
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
+use crate::domain::stack::{BoardPlacements, MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
+use crate::domain::structure::PlacedStructures;
+use crate::domain::territory_status;
 use crate::domain::turn_history::TurnHistory;
+use std::collections::BTreeMap;
 
 /// Hop budget for Travel search/validation: remaining fuel, else catalog movement.
 pub(super) fn travel_budget(stack: &UnitStack<'_>) -> u16 {
@@ -114,18 +117,32 @@ fn check_air_fuel(unit: UnitId, fuel: Option<u16>, hops: u16) -> Result<(), Move
 }
 
 /// Empty hostile territory with no structure — legal Blitz hop for a Blitz-capable unit.
-pub(super) fn is_blitzable_territory(state: &GameState<'_>, territory: TerritoryDef<'_>, power: PowerDef<'_>, unit: UnitDef<'_>) -> bool {
+pub(super) fn is_blitzable_territory(
+    control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
+    board: &BoardPlacements<'_>,
+    structures: &PlacedStructures<'_>,
+    territory: TerritoryDef<'_>,
+    power: PowerDef<'_>,
+    unit: UnitDef<'_>,
+) -> bool {
     unit.has_ability(UnitAbilityTag::Blitz)
-        && state.is_territory_hostile(territory, power)
-        && state.board.stacks_in(territory.id).is_empty()
-        && state.structure_at(territory.id).is_none()
+        && territory_status::owner(control, territory.id).is_some_and(|owner| owner.alliance != power.alliance)
+        && board.stacks_in(territory.id).is_empty()
+        && structures.get(&territory.id).is_none()
 }
 
 /// Whether `unit_move` Travels through at least one blitzable intermediate (not the final hop).
 pub(super) fn path_has_blitz_intermediate(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
     let mut travels = unit_move.travel_steps().peekable();
     while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
-        if is_blitzable_territory(state, territory, unit_move.stack.power, unit_move.stack.unit) {
+        if is_blitzable_territory(
+            &state.control,
+            &state.board,
+            &state.structures,
+            territory,
+            unit_move.stack.power,
+            unit_move.stack.unit,
+        ) {
             return true;
         }
     }
@@ -149,7 +166,7 @@ pub(super) fn check_territory_passable(
             if !state.is_territory_hostile(territory, power) {
                 return Ok(());
             }
-            if allow_blitz && is_blitzable_territory(state, territory, power, unit) {
+            if allow_blitz && is_blitzable_territory(&state.control, &state.board, &state.structures, territory, power, unit) {
                 return Ok(());
             }
             // SubnauticalMovement (book: Treat Hostile Sea Zones as Friendly): cross hostile
