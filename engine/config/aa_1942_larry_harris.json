@@ -4400,6 +4400,9 @@
       }
     },
     "geometry_url": "/geometry/aa_1942.json",
-    "victory_cities_to_win": 8
+    "victory_cities_to_win": {
+      "0": 9,
+      "1": 10
+    }
   }
 }

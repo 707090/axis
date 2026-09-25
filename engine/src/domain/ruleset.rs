@@ -169,7 +169,14 @@ pub enum ValidateError {
         ability: &'static str,
     },
     InvalidStructureRepairKey(String),
-    ZeroVictoryCitiesToWin,
+    EmptyVictoryCitiesToWin,
+    ZeroVictoryCitiesToWin {
+        alliance: AllianceId,
+    },
+    MissingVictoryCitiesThreshold {
+        alliance: AllianceId,
+    },
+    InvalidVictoryCitiesKey(String),
 }
 
 impl fmt::Display for ValidateError {
@@ -298,8 +305,17 @@ impl fmt::Display for ValidateError {
             ValidateError::InvalidStructureRepairKey(key) => {
                 write!(f, "invalid structure repair key `{key}`")
             }
-            ValidateError::ZeroVictoryCitiesToWin => {
-                write!(f, "victory_cities_to_win must be at least 1")
+            ValidateError::EmptyVictoryCitiesToWin => {
+                write!(f, "victory_cities_to_win must not be empty")
+            }
+            ValidateError::ZeroVictoryCitiesToWin { alliance } => {
+                write!(f, "victory_cities_to_win for alliance `{alliance}` must be at least 1")
+            }
+            ValidateError::MissingVictoryCitiesThreshold { alliance } => {
+                write!(f, "victory_cities_to_win missing threshold for alliance `{alliance}`")
+            }
+            ValidateError::InvalidVictoryCitiesKey(key) => {
+                write!(f, "invalid victory_cities_to_win key `{key}`")
             }
         }
     }
@@ -313,18 +329,38 @@ pub struct Ruleset<'a> {
     pub board: BoardTopology<'a>,
     pub unit_setup: PlacedUnitStacks<'a>,
     pub structure_setup: PlacedStructures<'a>,
-    pub victory_cities_to_win: u16,
+    pub victory_cities_to_win: BTreeMap<AllianceId, u16>,
 }
 
 impl<'a> Ruleset<'a> {
-    pub fn validate(&self) -> Result<(), Vec<ValidateError>> {
+    pub fn validate(&self, catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();
         errors.extend(self.board.validate_canals());
         errors.extend(self.structure_setup_errors());
-        if self.victory_cities_to_win == 0 {
-            errors.push(ValidateError::ZeroVictoryCitiesToWin);
-        }
+        errors.extend(Self::victory_cities_errors(catalogs, &self.victory_cities_to_win));
         if errors.is_empty() { Ok(()) } else { Err(errors) }
+    }
+
+    pub(crate) fn victory_cities_errors(catalogs: &Catalogs, thresholds: &BTreeMap<AllianceId, u16>) -> Vec<ValidateError> {
+        let mut errors = Vec::new();
+        if thresholds.is_empty() {
+            errors.push(ValidateError::EmptyVictoryCitiesToWin);
+            return errors;
+        }
+        for (&alliance, &threshold) in thresholds {
+            if catalogs.alliances.get(alliance.as_usize()).is_none() {
+                errors.push(ValidateError::UnknownAllianceId(alliance));
+            }
+            if threshold == 0 {
+                errors.push(ValidateError::ZeroVictoryCitiesToWin { alliance });
+            }
+        }
+        for alliance in catalogs.iter_alliances() {
+            if !thresholds.contains_key(&alliance.id) {
+                errors.push(ValidateError::MissingVictoryCitiesThreshold { alliance: alliance.id });
+            }
+        }
+        errors
     }
 
     fn structure_setup_errors(&self) -> Vec<ValidateError> {

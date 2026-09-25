@@ -297,19 +297,29 @@ impl<'a> GameState<'a> {
         *wallet = wallet.saturating_add(income);
     }
 
-    /// First catalog alliance holding the maximum VictoryCity count, if that count meets `threshold`.
-    pub(crate) fn concluding_victor(&self, threshold: u16) -> Option<AllianceId> {
+    /// Alliance that meets its own VictoryCity threshold after a round wraps, if any.
+    ///
+    /// Candidates are alliances with `tally >= thresholds[alliance]`. No candidates → none.
+    /// One candidate → that alliance. Multiple → highest VC count, then lowest catalog alliance id.
+    pub(crate) fn concluding_victor(&self, thresholds: &BTreeMap<AllianceId, u16>) -> Option<AllianceId> {
         let mut tallies = BTreeMap::<AllianceId, u16>::new();
         for (territory, owner) in &self.control {
             if territory.has_trait(TerritoryTrait::VictoryCity) {
                 *tallies.entry(owner.alliance).or_insert(0) += 1;
             }
         }
-        let max = tallies.values().copied().max().unwrap_or(0);
-        if max < threshold {
-            return None;
+        let mut best: Option<(AllianceId, u16)> = None;
+        for (&alliance, &threshold) in thresholds {
+            let count = tallies.get(&alliance).copied().unwrap_or(0);
+            if count < threshold {
+                continue;
+            }
+            best = Some(match best {
+                Some((best_alliance, best_count)) if best_count > count || (best_count == count && best_alliance < alliance) => (best_alliance, best_count),
+                _ => (alliance, count),
+            });
         }
-        tallies.into_iter().find_map(|(alliance, count)| (count == max).then_some(alliance))
+        best.map(|(alliance, _)| alliance)
     }
 }
 

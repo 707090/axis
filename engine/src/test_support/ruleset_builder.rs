@@ -1,6 +1,9 @@
+use std::collections::BTreeMap;
+
 use crate::domain::api::loaded::LoadedRuleset;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, TerritoryTrait, Unit, UnitStack};
 use crate::domain::board::CanalSpec;
+use crate::domain::catalog::AllianceId;
 use crate::domain::ruleset::ValidateError;
 
 use super::catalog::{UNIT_INFANTRY, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue};
@@ -20,7 +23,7 @@ pub struct RulesetBuilder {
     stacks: Vec<(u16, UnitStack)>,
     structure_setup: Vec<(u16, u16)>,
     canals: Vec<CanalSpec>,
-    victory_cities_to_win: Option<u16>,
+    victory_cities_to_win: Option<BTreeMap<AllianceId, u16>>,
 }
 
 impl RulesetBuilder {
@@ -44,8 +47,8 @@ impl RulesetBuilder {
             self.structure_setup,
         )?;
         let mut revalidate = false;
-        if let Some(threshold) = self.victory_cities_to_win {
-            loaded.set_victory_cities_to_win(threshold);
+        if let Some(thresholds) = self.victory_cities_to_win {
+            loaded.set_victory_cities_to_win(thresholds);
             revalidate = true;
         }
         if !self.canals.is_empty() {
@@ -184,8 +187,8 @@ impl RulesetBuilder {
         self
     }
 
-    pub fn victory_cities_to_win(mut self, n: u16) -> Self {
-        self.victory_cities_to_win = Some(n);
+    pub fn victory_cities_to_win(mut self, thresholds: impl IntoIterator<Item = (u16, u16)>) -> Self {
+        self.victory_cities_to_win = Some(thresholds.into_iter().map(|(alliance, n)| (AllianceId::new(alliance), n)).collect());
         self
     }
 

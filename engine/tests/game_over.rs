@@ -1,5 +1,5 @@
 //! Victory-city game over: a complete round wrapping to catalog power 0 concludes
-//! when the leading alliance meets `victory_cities_to_win`.
+//! when an alliance meets its own `victory_cities_to_win` threshold.
 
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
@@ -20,6 +20,10 @@ fn skip_turn(session: &mut Session<'_>) {
     session.play_wire(empty_mobilization()).unwrap();
 }
 
+fn uniform_thresholds(threshold: u16) -> [(u16, u16); 2] {
+    [(AXIS, threshold), (ALLIES, threshold)]
+}
+
 /// Axis owns one VictoryCity (HOME_A); Allies own a non-city (HOME_B).
 fn one_vc(threshold: u16) -> LoadedRuleset {
     RulesetBuilder::new("one-vc")
@@ -29,7 +33,7 @@ fn one_vc(threshold: u16) -> LoadedRuleset {
         .land("Home B", 2, BLUE)
         .edge(HOME_A, HOME_B)
         .unit(&UNIT_INFANTRY)
-        .victory_cities_to_win(threshold)
+        .victory_cities_to_win(uniform_thresholds(threshold))
         .expect_build("one-vc")
 }
 
@@ -42,7 +46,7 @@ fn tied_vc(threshold: u16) -> LoadedRuleset {
         .land_with_trait("Home B", 2, BLUE, TerritoryTrait::VictoryCity)
         .edge(HOME_A, HOME_B)
         .unit(&UNIT_INFANTRY)
-        .victory_cities_to_win(threshold)
+        .victory_cities_to_win(uniform_thresholds(threshold))
         .expect_build("tied-vc")
 }
 
@@ -56,8 +60,24 @@ fn allies_lead_vc(threshold: u16) -> LoadedRuleset {
         .land_with_trait("Home C", 2, BLUE, TerritoryTrait::VictoryCity)
         .edges([(HOME_A, HOME_B), (HOME_B, HOME_C)])
         .unit(&UNIT_INFANTRY)
-        .victory_cities_to_win(threshold)
+        .victory_cities_to_win(uniform_thresholds(threshold))
         .expect_build("allies-lead-vc")
+}
+
+/// 1942 Standard thresholds (Axis 9 / Allies 10) with the given VictoryCity counts.
+fn asymmetric_1942(axis_vcs: u16, allies_vcs: u16) -> LoadedRuleset {
+    let mut builder = RulesetBuilder::new("asymmetric-1942")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .unit(&UNIT_INFANTRY)
+        .victory_cities_to_win([(AXIS, 9), (ALLIES, 10)]);
+    for i in 0..axis_vcs {
+        builder = builder.land_with_trait(format!("Axis VC {i}"), 1, RED, TerritoryTrait::VictoryCity);
+    }
+    for i in 0..allies_vcs {
+        builder = builder.land_with_trait(format!("Allies VC {i}"), 1, BLUE, TerritoryTrait::VictoryCity);
+    }
+    builder.expect_build("asymmetric-1942")
 }
 
 fn play_full_round(session: &mut Session<'_>) {
@@ -116,6 +136,39 @@ fn tied_max_that_meets_threshold_awards_first_catalog_alliance() {
 #[test]
 fn unique_higher_count_wins_when_both_meet_threshold() {
     let loaded = allies_lead_vc(1);
+    let mut session = Session::from_loaded(&loaded);
+
+    play_full_round(&mut session);
+    assert_eq!(
+        session.state.phase,
+        TurnPhase::GameOver {
+            victor: AllianceId::new(ALLIES)
+        }
+    );
+}
+
+#[test]
+fn axis_with_nine_wins_under_1942_standard_thresholds() {
+    let loaded = asymmetric_1942(9, 0);
+    let mut session = Session::from_loaded(&loaded);
+
+    play_full_round(&mut session);
+    assert_eq!(session.state.phase, TurnPhase::GameOver { victor: AllianceId::new(AXIS) });
+}
+
+#[test]
+fn allies_with_nine_does_not_win_under_1942_standard_thresholds() {
+    let loaded = asymmetric_1942(0, 9);
+    let mut session = Session::from_loaded(&loaded);
+
+    play_full_round(&mut session);
+    assert_eq!(session.state.phase, TurnPhase::Purchase);
+    assert_eq!(session.state.current_power().id, PowerId::new(RED));
+}
+
+#[test]
+fn allies_with_ten_wins_under_1942_standard_thresholds() {
+    let loaded = asymmetric_1942(0, 10);
     let mut session = Session::from_loaded(&loaded);
 
     play_full_round(&mut session);

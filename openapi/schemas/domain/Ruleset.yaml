@@ -33,13 +33,19 @@ properties:
       file; the client fetches and interprets it directly. Frontend-only;
       the engine ignores this field.
   victory_cities_to_win:
-    type: integer
-    format: uint16
-    minimum: 1
+    type: object
+    additionalProperties:
+      type: integer
+      format: uint16
+      minimum: 1
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
     description: >
       After a complete round of play (when turn order wraps to the first catalog
-      power), if the maximum VictoryCity count among alliances is at least this
-      value, the first catalog alliance holding that maximum wins.
+      power), each alliance’s VictoryCity count is compared to its own threshold
+      (keyed by alliance catalog id).
 description: >
   Scenario rules: display name, board topology, starting unit and structure
-  placements, victory-city threshold, and optional URL for frontend map geometry.
+  placements, per-alliance victory-city thresholds, and optional URL for
+  frontend map geometry.
