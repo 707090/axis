@@ -10,8 +10,6 @@ import type {
   UnitStack,
   UnitStacks,
 } from '../api/types'
-import { comparePurchaseUnitOrder } from '../purchase/purchase'
-
 export type EligibleCasualtyStack = {
   key: string
   layer: BoardLayer
@@ -175,8 +173,7 @@ export function flattenEligibleStacks(
   }
 
   return [...totals.values()].sort((left, right) => {
-    const unitOrder = comparePurchaseUnitOrder(left.unit, right.unit)
-    if (unitOrder !== 0) return unitOrder
+    if (left.unit !== right.unit) return left.unit - right.unit
     if (left.power !== right.power) return left.power - right.power
     const abilities = compareAbilityIdentity(left.abilities, right.abilities)
     if (abilities !== 0) return abilities

@@ -1,5 +1,5 @@
-import type { GameState, MobilizationSite, PowerId, Purchases, TerritoryId, UnitDomain, UnitId } from '../api/types'
-import { describeTerritory, ruleset, structureCost, unitCost, unitHasAbility } from '../board/catalog'
+import type { GameState, MobilizationSite, PowerId, Purchases, TerritoryId, UnitDomain } from '../api/types'
+import { describeTerritory, ruleset, structureCost, unitCost } from '../board/catalog'
 
 export type RepairTarget = {
   readonly territory: TerritoryId
@@ -156,35 +156,4 @@ function domainToCategory(domain: UnitDomain | undefined): Exclude<PurchaseCateg
 /** Map a catalog unit id to a dock category tab. */
 export function unitPurchaseCategory(unitId: number): Exclude<PurchaseCategory, 'facilities'> {
   return domainToCategory(ruleset.catalogs.units[unitId]?.domain)
-}
-
-const DOMAIN_ORDER: Record<Exclude<PurchaseCategory, 'facilities'>, number> = {
-  land: 0,
-  air: 1,
-  sea: 2,
-}
-
-/**
- * Purchase-dock chip order: land → air → sea; within land cheapest→expensive with AAA last;
- * within sea cheapest→expensive with transports last; within air cheapest→expensive.
- */
-export function comparePurchaseUnitOrder(left: UnitId, right: UnitId): number {
-  const leftCat = unitPurchaseCategory(left)
-  const rightCat = unitPurchaseCategory(right)
-  const domain = DOMAIN_ORDER[leftCat] - DOMAIN_ORDER[rightCat]
-  if (domain !== 0) return domain
-
-  if (leftCat === 'land') {
-    const leftAaa = unitHasAbility(left, 'AntiAircraft') ? 1 : 0
-    const rightAaa = unitHasAbility(right, 'AntiAircraft') ? 1 : 0
-    if (leftAaa !== rightAaa) return leftAaa - rightAaa
-  } else if (leftCat === 'sea') {
-    const leftTransport = unitHasAbility(left, 'LastCasualty') ? 1 : 0
-    const rightTransport = unitHasAbility(right, 'LastCasualty') ? 1 : 0
-    if (leftTransport !== rightTransport) return leftTransport - rightTransport
-  }
-
-  const cost = unitCost(left) - unitCost(right)
-  if (cost !== 0) return cost
-  return left - right
 }

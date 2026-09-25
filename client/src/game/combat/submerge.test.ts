@@ -45,9 +45,9 @@ assert(
 )
 
 const board: UnitStack[] = [
-  { power: 1, unit: 7, count: 2, abilities: {} },
-  { power: 1, unit: 8, count: 1, abilities: {} },
-  { power: 0, unit: 7, count: 1, abilities: {} },
+  { power: 1, unit: 6, count: 2, abilities: {} },
+  { power: 1, unit: 7, count: 1, abilities: {} },
+  { power: 0, unit: 6, count: 1, abilities: {} },
 ]
 
 const candidates = catalogSubmersibleCandidates(
@@ -55,10 +55,10 @@ const candidates = catalogSubmersibleCandidates(
   'CombatAttackerSubmerge',
   1,
   (p) => alliances[p],
-  (unit) => unit === 7,
+  (unit) => unit === 6,
 )
 assert(candidates.length === 1, 'only current-power Submersible candidates')
-assert(candidates[0]?.shipCount === 2 && candidates[0]?.unit === 7, 'candidate aggregates count')
+assert(candidates[0]?.shipCount === 2 && candidates[0]?.unit === 6, 'candidate aggregates count')
 
 const eligible: EligibleCasualtyStack[] = []
 const blockedOnly = classifySubmergeChips(candidates, eligible)
@@ -71,7 +71,7 @@ const eligibleRows: EligibleCasualtyStack[] = [
     key: candidates[0]!.key,
     layer: 'default',
     power: 1,
-    unit: 7,
+    unit: 6,
     shipCount: 2,
     max: 2,
     abilities: {},
@@ -83,10 +83,10 @@ assert(emptySubmergeCounts(open)[open[0]!.key] === 0, 'selectable counts start a
 
 const orphanEligible: EligibleCasualtyStack[] = [
   {
-    key: 'default:4:7:none:nofuel:nobomb:nocargo',
+    key: 'default:4:6:none:nofuel:nobomb:nocargo',
     layer: 'default',
     power: 4,
-    unit: 7,
+    unit: 6,
     shipCount: 1,
     max: 1,
     abilities: {},
@@ -96,7 +96,7 @@ const union = classifySubmergeChips([], orphanEligible)
 assert(union.length === 1 && union[0]?.selectable === true, 'eligible-only rows still surface')
 
 const flat = eligibleSubmergeStacks({
-  default: [{ power: 1, unit: 7, count: 2, abilities: {} }],
+  default: [{ power: 1, unit: 6, count: 2, abilities: {} }],
 })
 assert(flat.length === 1 && flat[0]?.max === 2, 'eligibleSubmergeStacks flattens selection')
 
@@ -123,10 +123,10 @@ assert(
 const rows: SubmergeChipRow[] = [
   { ...eligibleRows[0]!, selectable: true },
   {
-    key: 'default:1:7:blocked',
+    key: 'default:1:6:blocked',
     layer: 'default',
     power: 1,
-    unit: 7,
+    unit: 6,
     shipCount: 1,
     max: 1,
     abilities: {},

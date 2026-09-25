@@ -203,7 +203,7 @@ assert(resolveProducer(sites, coast, null)?.territory === coast || resolveProduc
 assert(resolveProducer(sites, adjSea, coast)?.territory === coast, 'resolveProducer keeps current when valid')
 
 const stack: UnitStack = { power: 0, unit: 0, count: 3, abilities: {} }
-const seaStack: UnitStack = { power: 0, unit: 8, count: 1, abilities: {} }
+const seaStack: UnitStack = { power: 0, unit: 7, count: 1, abilities: {} }
 const keyLand = placementKey(coast, coast, stack)
 const keySea = placementKey(coast, adjSea, seaStack)
 assert(keyLand === `${coast}|${coast}|0|0`, 'placementKey land shape')
@@ -214,15 +214,15 @@ assert(assignedAtSite(coast, counts) === 3, 'assignedAtSite sums all dests')
 assert(assignedForUnit(stack, counts) === 2, 'assignedForUnit land stack')
 assert(remainingForUnit(stack, counts) === 1, 'remainingForUnit')
 assert(draftStacksAtDest(counts, coast).some((row) => row.unit === 0 && row.count === 2), 'draftStacksAtDest land')
-assert(draftStacksAtDest(counts, adjSea).some((row) => row.unit === 8 && row.count === 1), 'draftStacksAtDest sea')
+assert(draftStacksAtDest(counts, adjSea).some((row) => row.unit === 7 && row.count === 1), 'draftStacksAtDest sea')
 
 const built = buildMobilizationPlacements([siteA], [stack, seaStack], counts)
 assert(built[String(coast)]?.[String(coast)]?.[0]?.count === 2, 'build land dest stacks')
-assert(built[String(coast)]?.[String(adjSea)]?.[0]?.unit === 8, 'build sea dest stacks')
+assert(built[String(coast)]?.[String(adjSea)]?.[0]?.unit === 7, 'build sea dest stacks')
 assert(mobilizationIsComplete([stack, seaStack], { ...counts, [keyLand]: 3 }), 'complete when all assigned')
 
-assert(isAircraftCarrierUnit(10), 'Aircraft Carrier unit id 10')
-assert(!isAircraftCarrierUnit(6), 'Transport is not aircraft carrier')
+assert(isAircraftCarrierUnit(9), 'Aircraft Carrier unit id 9')
+assert(!isAircraftCarrierUnit(11), 'Transport is not aircraft carrier')
 assert(!isAircraftCarrierUnit(0), 'Infantry is not carrier')
 
 const emptyBoard = {
@@ -233,11 +233,11 @@ const landDest: MobilizeDest = { id: coast, kind: 'Land' }
 const seaDest: MobilizeDest = { id: adjSea, kind: 'Sea' }
 assert(unitAllowedAt(0, landDest, emptyBoard, {}), 'infantry on land')
 assert(!unitAllowedAt(0, seaDest, emptyBoard, {}), 'infantry not on sea')
-assert(unitAllowedAt(8, seaDest, emptyBoard, {}), 'destroyer on sea')
-assert(!unitAllowedAt(8, landDest, emptyBoard, {}), 'destroyer not on land')
+assert(unitAllowedAt(7, seaDest, emptyBoard, {}), 'destroyer on sea')
+assert(!unitAllowedAt(7, landDest, emptyBoard, {}), 'destroyer not on land')
 assert(!unitAllowedAt(4, seaDest, emptyBoard, {}), 'fighter needs carrier on sea')
 assert(
-  unitAllowedAt(4, seaDest, emptyBoard, { [placementKey(coast, adjSea, { power: 0, unit: 10 })]: 1 }),
+  unitAllowedAt(4, seaDest, emptyBoard, { [placementKey(coast, adjSea, { power: 0, unit: 9 })]: 1 }),
   'fighter ok with draft CV',
 )
 

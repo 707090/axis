@@ -351,8 +351,8 @@ mod tests {
     fn sustain_damage_seeds_undamaged_for_battleship_only() {
         let loaded = LoadedRuleset::from_json(include_str!("../../../config/aa_1942.json")).expect("aa_1942");
         let power = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
-        let battleship = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(11)));
-        let cruiser = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(9)));
+        let battleship = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(10)));
+        let cruiser = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(8)));
         assert_eq!(UnitStack::new(power, battleship, 1).abilities.sustain_damage, Some(false));
         assert!(battleship.has_ability(UnitAbilityTag::SustainDamage));
         assert_eq!(UnitStack::new(power, cruiser, 1).abilities.sustain_damage, None);
@@ -363,8 +363,8 @@ mod tests {
     fn bombarded_seeds_unfired_for_bombard_ships() {
         let loaded = LoadedRuleset::from_json(include_str!("../../../config/aa_1942.json")).expect("aa_1942");
         let power = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
-        let battleship = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(11)));
-        let cruiser = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(9)));
+        let battleship = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(10)));
+        let cruiser = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(8)));
         let infantry = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0)));
         assert_eq!(UnitStack::new(power, battleship, 1).abilities.bombarded, Some(false));
         assert_eq!(UnitStack::new(power, cruiser, 1).abilities.bombarded, Some(false));

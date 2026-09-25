@@ -67,7 +67,7 @@ assert(hitSlotsPerShip({ sustain_damage: false }) === 2, 'undamaged capital ship
 assert(hitSlotsPerShip({ sustain_damage: true }) === 1, 'damaged capital ships take 1')
 
 const infantryKey = combatStackIdentityKey('default', 0, 0, {})
-const bbKey = combatStackIdentityKey('default', 1, 8, { sustain_damage: false })
+const bbKey = combatStackIdentityKey('default', 1, 10, { sustain_damage: false })
 const eligible: EligibleCasualtyStack[] = [
   {
     key: infantryKey,
@@ -82,7 +82,7 @@ const eligible: EligibleCasualtyStack[] = [
     key: bbKey,
     layer: 'default',
     power: 1,
-    unit: 8,
+    unit: 10,
     shipCount: 1,
     max: 2,
     abilities: { sustain_damage: false },
@@ -117,16 +117,16 @@ assert(
 
 const mixed = flattenEligibleStacks({
   default: [
-    { power: 0, unit: 6, count: 1, abilities: {} },
+    { power: 0, unit: 11, count: 1, abilities: {} },
     { power: 0, unit: 3, count: 1, abilities: {} },
     { power: 0, unit: 4, count: 1, abilities: {} },
     { power: 0, unit: 0, count: 2, abilities: {} },
-    { power: 0, unit: 7, count: 1, abilities: {} },
+    { power: 0, unit: 6, count: 1, abilities: {} },
   ],
 })
 assert(
-  mixed.map((row) => row.unit).join(',') === '0,3,4,7,6',
-  `casualty chips follow purchase order, got ${mixed.map((row) => row.unit).join(',')}`,
+  mixed.map((row) => row.unit).join(',') === '0,3,4,6,11',
+  `casualty chips follow catalog id order, got ${mixed.map((row) => row.unit).join(',')}`,
 )
 
 // West Russia dump regression: fuel-split fighters must not collapse into one chip.

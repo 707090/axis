@@ -21,7 +21,7 @@ function assert(cond: unknown, msg: string): asserts cond {
 
 const transport: UnitStack = {
   power: 0,
-  unit: 6,
+  unit: 11,
   count: 1,
   moved: false,
   abilities: { cargo: [] },
