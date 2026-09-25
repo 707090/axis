@@ -77,7 +77,7 @@ pub fn restow_non_active_aircraft_onto_carriers(state: &mut GameState<'_>) {
         }
     }
     for power in powers {
-        air_carrier::stow_aircraft_on_carriers_for(state, power);
+        air_carrier::stow_aircraft_on_carriers_for(&mut state.board, power);
     }
 }
 
@@ -121,7 +121,7 @@ pub fn apply_stranded_aircraft_landing<'a>(
     }
     plan_stranded_moves(state, board, power, movement)?;
     super::commit::commit_relocation(state, board, movement, TurnPhase::StrandedAircraftLanding)?;
-    air_carrier::stow_aircraft_on_carriers_for(state, power);
+    air_carrier::stow_aircraft_on_carriers_for(&mut state.board, power);
     destroy_unlanded_stranded_aircraft(state, power);
     Ok(())
 }
