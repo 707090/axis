@@ -80,8 +80,10 @@ pub fn validate_combat_transport_path<'a>(
 }
 
 pub fn validate_load_step<'a>(
-    state: &GameState<'a>,
-    board: &BoardTopology<'_>,
+    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    placements: &BoardPlacements<'a>,
+    current: PowerDef<'a>,
+    topology: &BoardTopology<'_>,
     at: TerritoryDef<'a>,
     carrier: &UnitStack<'a>,
     land_from: TerritoryDef<'a>,
@@ -97,13 +99,12 @@ pub fn validate_load_step<'a>(
     if land_from.kind != TerritoryKind::Land {
         return Err(MovementError::NotLandTerritory { territory: land_from.id });
     }
-    if !board.is_adjacent(at.id, land_from.id) {
+    if !topology.is_adjacent(at.id, land_from.id) {
         return Err(MovementError::LandNotAdjacent { at: at.id, land: land_from.id });
     }
-    if !state.is_territory_friendly(at, state.current_power()) {
+    if !territory_status::is_territory_friendly(control, placements, at, current) {
         return Err(MovementError::LoadInNonFriendlySea { territory: at.id });
     }
-    let current = state.current_power();
     if carrier.power.alliance != current.alliance {
         return Err(MovementError::ForeignCarrier);
     }
@@ -113,7 +114,7 @@ pub fn validate_load_step<'a>(
     if cargo.moved {
         return Err(MovementError::UnitAlreadyMoved { unit: cargo.unit.id });
     }
-    let land_stacks = state.board.stacks_in(land_from.id);
+    let land_stacks = placements.stacks_in(land_from.id);
     if !land_stacks.iter().any(|existing| existing.same_identity(cargo)) {
         return Err(MovementError::CargoNotPresent {
             territory: land_from.id,
@@ -246,7 +247,7 @@ pub fn legal_load_destinations<'a>(
         let has_loadable = state.board.stacks_in(land.id).iter().any(|stack| {
             let mut probe = stack.clone();
             probe.count = 1;
-            validate_load_step(state, board, at_def, carrier, land, &probe, phase).is_ok()
+            validate_load_step(&state.control, &state.board, state.current_power(), board, at_def, carrier, land, &probe, phase).is_ok()
         });
         if has_loadable {
             lands.push(land.id);
@@ -318,7 +319,19 @@ pub fn legal_load_cargo<'a>(
         }
         let mut probe = stack.clone();
         probe.count = max;
-        if validate_load_step(state, board, at_def, carrier, land_def, &probe, phase).is_ok() {
+        if validate_load_step(
+            &state.control,
+            &state.board,
+            state.current_power(),
+            board,
+            at_def,
+            carrier,
+            land_def,
+            &probe,
+            phase,
+        )
+        .is_ok()
+        {
             out.push(probe);
         }
     }
