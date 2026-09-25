@@ -1,4 +1,5 @@
 import type { PowerId } from '../api/types'
+import './headerChrome.css'
 
 export const HEADER_INK = '#243447'
 export const HEADER_WHITE = '#ffffff'

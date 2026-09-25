@@ -8,6 +8,7 @@ import { GameSettingsModal } from './GameSettingsModal'
 import { PendingPurchasesPopout } from './PendingPurchasesPopout'
 import { PowerRoster } from './PowerRoster'
 import { seatOnlinePowers } from './seatPresence'
+import './headerChrome.css'
 import './BoardGameHeader.css'
 
 export type BoardGameHeaderProps = {

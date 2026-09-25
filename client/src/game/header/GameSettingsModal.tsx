@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { UiScaleControl } from '../../UiScaleControl'
+import './GameSettingsModal.css'
 
 export type GameSettingsModalProps = {
   open: boolean

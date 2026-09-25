@@ -1,0 +1,57 @@
+.board-game-settings-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(20, 30, 40, 0.35);
+}
+
+.board-game-settings {
+  width: 100%;
+  max-width: 20rem;
+  padding: 1rem 1.125rem 1.125rem;
+  border: 1px solid var(--bgh-bar-border, #a8b8c8);
+  background: var(--bgh-cream, #f7f8f4);
+  color: var(--bgh-ink, #243447);
+}
+
+.board-game-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.board-game-settings-title {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--bgh-muted, #5a6350);
+}
+
+.board-game-settings-close {
+  border: 1px solid var(--bgh-bar-border, #a8b8c8);
+  background: var(--bgh-white, #ffffff);
+  color: var(--bgh-ink, #243447);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.2rem 0.5rem;
+  cursor: pointer;
+}
+
+.board-game-settings .ui-scale {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.board-game-settings .ui-scale input[type='range'] {
+  width: 100%;
+}

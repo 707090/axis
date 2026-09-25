@@ -1,0 +1,107 @@
+/* Shared header chrome tokens — set on the shell so children inherit. */
+.board-game-header {
+  --bgh-cream: #f7f8f4;
+  --bgh-ink: #243447;
+  --bgh-muted: #5a6350;
+  --bgh-soft: #6a7360;
+  --bgh-border: #c5ccb8;
+  --bgh-bar: #e8eef4;
+  --bgh-bar-border: #a8b8c8;
+  --bgh-white: #ffffff;
+  --bgh-online: #2c6b3c;
+  --bgh-offline: #a8b8c8;
+  --bgh-wait: #6a5a40;
+  --bgh-win: #2c3a2a;
+}
+
+.board-game-header-online {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  background: transparent;
+  border: 1.5px solid var(--bgh-offline);
+}
+
+.board-game-header-online.is-online {
+  background: var(--bgh-online);
+  border-color: var(--bgh-online);
+}
+
+.board-game-header-online.on-accent.is-online {
+  background: #9fd4a8;
+  border-color: #9fd4a8;
+}
+
+.board-game-header-online.on-accent:not(.is-online) {
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.board-game-header-online.on-accent.is-light:not(.is-online) {
+  border-color: var(--bgh-offline);
+}
+
+.board-game-header-online.on-accent.is-light.is-online {
+  background: var(--bgh-online);
+  border-color: var(--bgh-online);
+}
+
+.board-game-header-you {
+  flex-shrink: 0;
+  padding: 0.0625rem 0.3125rem;
+  border: 1px solid var(--bgh-border);
+  background: var(--bgh-cream);
+  color: var(--bgh-muted);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.board-game-header-you.on-accent {
+  color: inherit;
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.board-game-header-you.on-accent.is-light {
+  background: rgba(0, 0, 0, 0.12);
+  border-color: rgba(0, 0, 0, 0.2);
+}
+
+.board-game-header-dismiss {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  border: none;
+  background: transparent;
+  cursor: default;
+}
+
+.board-game-header-icon-btn {
+  position: relative;
+  flex-shrink: 0;
+  width: 1.875rem;
+  height: 1.875rem;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--bgh-bar-border);
+  border-radius: 0.25rem;
+  background: var(--bgh-white);
+  color: var(--bgh-ink);
+  cursor: pointer;
+}
+
+.board-game-header-icon-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 900px), (max-height: 560px) {
+  .board-game-header-icon-btn {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+}

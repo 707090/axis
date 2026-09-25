@@ -1,6 +1,7 @@
 import type { PowerId } from '../api/types'
 import { POWER_COLORS, catalogEntryIds, powerName, ruleset } from '../board/catalog'
 import { HEADER_INK, OnlineDot, YouBadge, powerInk } from './headerChrome'
+import './PowerRoster.css'
 
 export type PowerRosterProps = {
   open: boolean

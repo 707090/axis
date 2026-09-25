@@ -6,6 +6,8 @@ import {
   pendingPurchaseIpc,
   pendingPurchaseQty,
 } from './pendingPurchaseChips'
+import './headerChrome.css'
+import './PendingPurchasesPopout.css'
 
 export type PendingPurchasesPopoutProps = {
   open: boolean
