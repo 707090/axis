@@ -9,12 +9,6 @@
   overflow: hidden;
 }
 
-/* Drawer chrome is compact-only. */
-.player-game-view .panels-toggle,
-.player-game-scrim {
-  display: none;
-}
-
 .player-game-main {
   flex: 1 1 0;
   min-width: 0;
@@ -22,54 +16,6 @@
   display: flex;
   flex-direction: column;
   background: #c5d4e0;
-}
-
-.player-game-view .perspective-bar {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.45rem 0.75rem;
-  background: #e8eef4;
-  border-bottom: 1px solid #a8b8c8;
-  font-size: 0.9rem;
-}
-
-.player-game-view .perspective-label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: 600;
-  color: #243447;
-}
-
-.player-game-view .perspective-label select {
-  font: inherit;
-  padding: 0.2rem 0.4rem;
-}
-
-.player-game-view .perspective-bar-end {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-}
-
-.player-game-view .perspective-ipc {
-  color: #3a4a5a;
-}
-
-.player-game-view .perspective-waiting {
-  color: #6a5a40;
-  font-weight: 500;
-}
-
-.player-game-view .game-over-result {
-  margin: 0.5rem 0 0;
-  font-weight: 600;
-  color: #2c3a2a;
 }
 
 .player-game-view .perspective-board {
@@ -117,59 +63,16 @@
   border-left: 1px solid #c5ccb8;
 }
 
-.player-game-sidebar .save-state {
-  margin-top: 0.65rem;
-  width: 100%;
-  padding: 0.4rem 0.6rem;
-  cursor: pointer;
-}
-
 /*
- * Compact (phones, short landscape viewports): the board keeps the full
- * viewport and the action panels slide in over it as a drawer.
+ * Compact (phones, short landscape viewports): aside stays in the layout for
+ * now (Panels toggle removed with the board header). Drawer/scrim CSS may
+ * return when compact aside access is redesigned.
  */
 @media (max-width: 900px), (max-height: 560px) {
-  .player-game-view .perspective-bar {
-    padding: 0.3rem 0.5rem;
-    gap: 0.5rem;
-    font-size: 0.8rem;
-  }
-
-  .player-game-view .panels-toggle {
-    display: inline-block;
-    font: inherit;
-    padding: 0.25rem 0.6rem;
-    border: 1px solid #a8b8c8;
-    border-radius: 0.1875rem;
-    background: #ffffff;
-    color: #243447;
-  }
-
-  .player-game-view.is-drawer-open .player-game-scrim {
-    display: block;
-    position: absolute;
-    inset: 0;
-    z-index: 15;
-    background: rgba(20, 30, 40, 0.35);
-  }
-
   .player-game-sidebar {
-    position: absolute;
-    top: 0;
-    right: 0;
-    z-index: 20;
-    height: 100%;
-    flex: 0 0 auto;
     width: min(20rem, 85vw);
     max-width: none;
     padding: 0.75rem 0.75rem 1.25rem;
     gap: 0.6rem;
-    transform: translateX(100%);
-    transition: transform 0.18s ease-out;
-    box-shadow: -0.25rem 0 0.875rem rgba(20, 30, 40, 0.25);
-  }
-
-  .player-game-view.is-drawer-open .player-game-sidebar {
-    transform: none;
   }
 }

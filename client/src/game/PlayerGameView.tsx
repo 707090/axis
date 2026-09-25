@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ApiError, dumpGameState } from './api/games'
 import type {
   GameResponse,
   MobilizationAction,
@@ -15,7 +14,6 @@ import {
   useBoardHighlights,
   type CombatBoardChrome,
 } from './board/boardHighlights'
-import { allianceName, catalogEntryIds, powerName, ruleset } from './board/catalog'
 import {
   combatHighlights,
   isCombatFamilyPhase,
@@ -28,6 +26,7 @@ import {
   pendingBattles,
   resolvableBattles,
 } from './engine'
+import { BoardGameHeader } from './header/BoardGameHeader'
 import { MovementPanel } from './movement/MovementPanel'
 import {
   draftEntriesFromMoves,
@@ -39,7 +38,6 @@ import {
 import { combatMoveTargetIds, useMoveDraft } from './movement/moveQueue'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
 import { actingSeatPower } from './auth/seatKeys'
-import { UiScaleControl } from '../UiScaleControl'
 import './PlayerGameView.css'
 
 export type PlayerGameViewProps = {
@@ -48,11 +46,6 @@ export type PlayerGameViewProps = {
   perspectivePower: PowerId
   /** Powers this viewer can play; action UI turns on when the acting seat is in this list. */
   ownedPowers: PowerId[]
-  /**
-   * When set (hotseat), show a perspective dropdown.
-   * Omit for a fixed seat UI.
-   */
-  onPerspectiveChange?: (power: PowerId) => void
   busy: boolean
   /** Opponent in-progress action from the game WebSocket; ignored while this seat can act. */
   remoteDraft?: PhaseAction | null
@@ -68,15 +61,12 @@ export function PlayerGameView({
   game,
   perspectivePower,
   ownedPowers,
-  onPerspectiveChange,
   busy,
   remoteDraft = null,
   onDraftChange,
   onAction,
 }: PlayerGameViewProps) {
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
-  // Compact layout only: the sidebar is a drawer over the board.
-  const [panelsOpen, setPanelsOpen] = useState(false)
   /** Mobile dock expanded — board taps dismiss it. */
   const [dockExpanded, setDockExpanded] = useState(false)
   /** Purchase-phase draft published over the game WebSocket (move drafts use `moveDraft`). */
@@ -88,18 +78,12 @@ export function PlayerGameView({
     null,
   )
   const [boardClickTerritoryId, setBoardClickTerritoryId] = useState<TerritoryId | null>(null)
-  const [dumping, setDumping] = useState(false)
-  const [dumpNotice, setDumpNotice] = useState<string | null>(null)
-  const [dumpError, setDumpError] = useState<string | null>(null)
   const moveDraft = useMoveDraft(game.state)
 
   const acting = actingSeatPower(game.state)
   const phase = game.state.phase
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
-  const winnerName = concluded ? allianceName(phase.victor) : null
-  const perspectiveIpc = game.state.ipc[perspectivePower] ?? 0
-  const ownedLabel = ownedPowers.map((power) => powerName(power)).join(', ')
   const inMobilization = phase === 'Mobilization'
   const inAttackerDecision = phase === 'CombatAttackerDecision'
 
@@ -212,75 +196,16 @@ export function PlayerGameView({
       ? mobilizationChrome.selectedDestId
       : selectedTerritoryId
 
-  async function onDumpState() {
-    setDumping(true)
-    setDumpNotice(null)
-    setDumpError(null)
-    try {
-      const result = await dumpGameState(game.state)
-      setDumpNotice(`Saved to ${result.path}`)
-    } catch (err) {
-      setDumpError(
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : String(err),
-      )
-    } finally {
-      setDumping(false)
-    }
-  }
-
   return (
-    <div className={panelsOpen ? 'player-game-view is-drawer-open' : 'player-game-view'}>
+    <div className="player-game-view">
       <div className="player-game-main">
-        <div className="perspective-bar">
-          {onPerspectiveChange ? (
-            <label className="perspective-label">
-              Perspective
-              <select
-                value={perspectivePower}
-                disabled={busy}
-                onChange={(e) => onPerspectiveChange(Number(e.target.value) as PowerId)}
-              >
-                {catalogEntryIds(ruleset.catalogs.powers).map((id) => {
-                  const power = ruleset.catalogs.powers[id]
-                  if (!power) return null
-                  return (
-                  <option key={id} value={id}>
-                    {power.name}
-                  </option>
-                  )
-                })}
-              </select>
-            </label>
-          ) : (
-            <span className="perspective-label">{powerName(perspectivePower)}</span>
-          )}
-          <button
-            type="button"
-            className="panels-toggle"
-            aria-expanded={panelsOpen}
-            onClick={() => setPanelsOpen((open) => !open)}
-          >
-            {panelsOpen ? 'Hide panels' : 'Panels'}
-          </button>
-          <span className="perspective-bar-end">
-            <span className="perspective-ipc">
-              Bank: {perspectiveIpc} IPC
-              {concluded ? (
-                <span className="perspective-waiting"> · Game over · {winnerName} won</span>
-              ) : !canAct ? (
-                <span className="perspective-waiting">
-                  {' '}
-                  · waiting on {powerName(acting)}
-                </span>
-              ) : null}
-            </span>
-            <UiScaleControl />
-          </span>
-        </div>
+        <BoardGameHeader
+          gameId={game.id}
+          state={game.state}
+          perspectivePower={perspectivePower}
+          ownedPowers={ownedPowers}
+          busy={busy}
+        />
         <div className="perspective-board">
           <div className="perspective-board-stage">
             {dockExpanded ? (
@@ -342,59 +267,7 @@ export function PlayerGameView({
         </div>
       </div>
 
-      <div
-        className="player-game-scrim"
-        role="presentation"
-        onClick={() => setPanelsOpen(false)}
-      />
-
       <aside className="player-game-sidebar">
-        <section className="panel">
-          <div className="panel-header">
-            <h2>{concluded ? 'Game over' : 'Your turn'}</h2>
-          </div>
-          <dl className="detail">
-            <div>
-              <dt>Phase</dt>
-              <dd>{concluded ? 'Game over' : phase}</dd>
-            </div>
-            {concluded ? (
-              <div>
-                <dt>Winner</dt>
-                <dd>{winnerName}</dd>
-              </div>
-            ) : (
-              <div>
-                <dt>Acting seat</dt>
-                <dd>{powerName(acting)}</dd>
-              </div>
-            )}
-            <div>
-              <dt>You are</dt>
-              <dd>{ownedLabel}</dd>
-            </div>
-          </dl>
-          {concluded ? (
-            <p className="game-over-result">{winnerName} won</p>
-          ) : !canAct ? (
-            <p className="muted">It&apos;s not your turn.</p>
-          ) : null}
-          <button
-            type="button"
-            className="save-state"
-            disabled={busy || dumping}
-            onClick={() => void onDumpState()}
-          >
-            Save debug state
-          </button>
-          {dumpNotice ? <p className="notice">{dumpNotice}</p> : null}
-          {dumpError ? (
-            <p className="error" role="alert">
-              {dumpError}
-            </p>
-          ) : null}
-        </section>
-
         {!concluded ? (
           <>
             <MovementPanel
