@@ -13,7 +13,6 @@ import { actingSeatPower, isSeatKeyValid, signPhaseAction } from './auth/seatKey
 import { isGameOverPhase } from './turnPhase'
 import { FeatureBoot } from '../boot'
 import { PlayerGameView } from './PlayerGameView'
-import { RotateGate } from './RotateGate'
 import { ApiError as LobbyApiError, listMyGames } from '../lobby/api/lobby'
 import { denseSeatKeys, appPath } from '../routes'
 import './SeatApp.css'
@@ -267,7 +266,6 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
 
   return (
     <div className="seat-app">
-      <RotateGate />
       <div className="seat-app-banner">
         <strong>{ownedLabel}</strong>
         <code>{gameId}</code>
