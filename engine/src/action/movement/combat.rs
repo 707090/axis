@@ -8,9 +8,9 @@ use super::path::{
 use crate::domain::UnitMove;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{BattleSide, UnitMoves, UnitStackSlice};
+use crate::domain::stack::{BattleSide, BoardPlacements, UnitMoves, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::structure::has_bombing_target;
 
@@ -165,22 +165,22 @@ pub(super) fn plan_combat_move_orders(state: &GameState<'_>, board: &BoardTopolo
     // post-Combat-Move positions (supply check above only removes stacks from origins).
     let mut post_move = state.clone();
     super::commit::commit_relocation(&mut post_move, board, &orders.assault, TurnPhase::CombatMove)?;
-    validate_disengaged_territories(&post_move, &orders.disengaged_territories)?;
+    validate_disengaged_territories(&post_move.board, post_move.current_power(), &orders.disengaged_territories)?;
     validate_amphibious_ignored_sub_warship(&post_move, &orders.assault, &orders.disengaged_territories)?;
     Ok(())
 }
 
-fn validate_disengaged_territories(state: &GameState<'_>, disengaged: &BTreeSet<TerritoryDef<'_>>) -> Result<(), MovementError> {
+fn validate_disengaged_territories(board: &BoardPlacements<'_>, attacker: PowerDef<'_>, disengaged: &BTreeSet<TerritoryDef<'_>>) -> Result<(), MovementError> {
     for territory in disengaged {
-        let stacks = state.board.stacks_in(territory.id);
-        if !stacks.filter_units(BattleSide::defending(state.current_power)).has_any() {
+        let stacks = board.stacks_in(territory.id);
+        if !stacks.filter_units(BattleSide::defending(attacker)).has_any() {
             return Err(MovementError::DisengageNoEnemies { territory: territory.id });
         }
-        if stacks.filter_units(BattleSide::defending(state.current_power) & !UnitAbilityTag::Passive).has_any() {
+        if stacks.filter_units(BattleSide::defending(attacker) & !UnitAbilityTag::Passive).has_any() {
             return Err(MovementError::DisengageNotEligible { territory: territory.id });
         }
-        let attackers_present = stacks.filter_units(BattleSide::attacking(state.current_power)).has_any()
-            || state.board.stacks_in_beaches(territory.id).filter_units(BattleSide::attacking(state.current_power)).has_any();
+        let attackers_present = stacks.filter_units(BattleSide::attacking(attacker)).has_any()
+            || board.stacks_in_beaches(territory.id).filter_units(BattleSide::attacking(attacker)).has_any();
         if !attackers_present {
             return Err(MovementError::DisengageNoAttackers { territory: territory.id });
         }
