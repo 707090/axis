@@ -191,7 +191,8 @@ pub(crate) fn stow_aircraft_stack<'a>(stacks: &mut UnitStacks<'a>, mut aircraft:
 
 /// After noncombat move: active power aircraft in sea zones stow on friendly carriers when possible.
 pub fn stow_aircraft_on_carriers(state: &mut GameState<'_>) {
-    stow_aircraft_on_carriers_for(&mut state.board, state.current_power());
+    let power = state.current_power();
+    stow_aircraft_on_carriers_for(&mut state.board, power);
 }
 
 /// Stow aircraft belonging to `power` onto friendly carriers in the same sea zone.
