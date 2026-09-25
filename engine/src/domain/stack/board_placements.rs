@@ -26,7 +26,7 @@ pub enum BoardLayer {
     Default = 0,
     StructureAirspace = 1,
     Beaches = 2,
-    /// Left the battle strip but still in the space (submerged submarines).
+    /// Left the battle strip but still in the space: submerged subs, retreated attacking air.
     Retreated = 3,
 }
 

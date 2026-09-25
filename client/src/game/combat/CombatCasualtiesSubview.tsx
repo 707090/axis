@@ -21,8 +21,10 @@ import {
   maxCountsForEligible,
   pressOrder,
   requiredAssignableCasualties,
+  RETREAT_IN_PLACE,
   type DecisionOrderKind,
   type EligibleCasualtyStack,
+  type RetreatDestination,
 } from './casualties'
 import './CombatCasualtiesSubview.css'
 
@@ -104,7 +106,7 @@ export function CombatCasualtiesSubview({
     () => (isDecision ? legalRetreatDestinations(state) : []),
     [isDecision, state],
   )
-  const retreatDestKey = retreatDestinations.join('|')
+  const retreatDestKey = retreatDestinations.map(String).join('|')
 
   const [counts, setCounts] = useState<Record<string, number>>(() => {
     if (mustTakeAll) return maxCountsForEligible(eligible)
@@ -113,7 +115,7 @@ export function CombatCasualtiesSubview({
   })
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const [orderKind, setOrderKind] = useState<DecisionOrderKind>('Press')
-  const [retreatTerritory, setRetreatTerritory] = useState<TerritoryId | null>(null)
+  const [retreatTerritory, setRetreatTerritory] = useState<RetreatDestination | null>(null)
 
   useEffect(() => {
     if (mustTakeAll) {
@@ -254,7 +256,7 @@ export function CombatCasualtiesSubview({
     setRetreatTerritory(next.retreatTerritory)
   }
 
-  function onSelectRetreatDest(territory: TerritoryId) {
+  function onSelectRetreatDest(territory: RetreatDestination) {
     if (decisionLocked) return
     const next = applyDecisionRetreatDest(territory, retreatDestinations)
     if (!next) return
@@ -345,7 +347,7 @@ export function CombatCasualtiesSubview({
             const selected = orderKind === 'Retreat' && territory === retreatTerritory
             return (
               <button
-                key={territory}
+                key={territory === RETREAT_IN_PLACE ? RETREAT_IN_PLACE : territory}
                 type="button"
                 className={
                   selected
@@ -355,7 +357,9 @@ export function CombatCasualtiesSubview({
                 disabled={decisionLocked}
                 onClick={() => onSelectRetreatDest(territory)}
               >
-                {describeTerritory(territory).name}
+                {territory === RETREAT_IN_PLACE
+                  ? 'In place (air)'
+                  : describeTerritory(territory).name}
               </button>
             )
           })}
@@ -366,11 +370,13 @@ export function CombatCasualtiesSubview({
 
   if (collapsed) {
     const collapsedSummary = isDecision
-      ? orderKind === 'Retreat' && retreatTerritory !== null
+      ? orderKind === 'Retreat' && typeof retreatTerritory === 'number'
         ? `Retreat → ${describeTerritory(retreatTerritory).name}`
-        : orderKind === 'Retreat'
-          ? 'Retreat (pick dest)'
-          : 'Press or retreat'
+        : orderKind === 'Retreat' && retreatTerritory === RETREAT_IN_PLACE
+          ? 'Retreat in place (air)'
+          : orderKind === 'Retreat'
+            ? 'Retreat (pick dest)'
+            : 'Press or retreat'
       : assignTotal > 0
         ? `${selectedTotal} / ${assignTotal} hits`
         : hitTotal > 0

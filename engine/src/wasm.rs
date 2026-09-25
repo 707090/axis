@@ -85,9 +85,9 @@ impl WasmQueries {
         serde_json::to_string(&selection).map_err(to_js_err)
     }
 
-    /// Legal retreat destinations for the attacker combat decision.
+    /// Legal retreat options for the attacker combat decision (`null` = air-only in place).
     ///
-    /// Returns a JSON array of territory ids.
+    /// Returns a JSON array of territory ids or null.
     #[wasm_bindgen]
     pub fn legal_retreat_destinations(&self, state_json: &str) -> Result<String, JsValue> {
         let destinations = legal_retreat_destinations_json(&self.loaded, state_json).map_err(to_js_err)?;

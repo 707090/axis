@@ -323,7 +323,7 @@ fn sea_retreat_rejects_origin_that_was_hostile_at_turn_start() {
     resolve_sea_to_attacker_decision(&mut state, catalogs, &ruleset, TerritoryId::new(SEA_B), &mut rng);
 
     assert!(
-        !legal_retreat_destinations(&state, &ruleset.board).contains(&TerritoryId::new(SEA_A)),
+        !legal_retreat_destinations(&state, &ruleset.board).contains(&Some(TerritoryId::new(SEA_A))),
         "hostile-at-start origin must not appear in legal retreat destinations"
     );
     let err = state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(SEA_A)), &mut rng).unwrap_err();
@@ -398,7 +398,7 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
 
     resolve_sea_to_attacker_decision(&mut state, catalogs, &ruleset, TerritoryId::new(SEA_C), &mut rng);
 
-    assert!(!legal_retreat_destinations(&state, &ruleset.board).contains(&TerritoryId::new(SEA_B)));
+    assert!(!legal_retreat_destinations(&state, &ruleset.board).contains(&Some(TerritoryId::new(SEA_B))));
     let err = state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(SEA_B)), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(SEA_B))));
 }
@@ -443,7 +443,7 @@ fn sea_retreat_allows_empty_friendly_route_established_from_hostile_start() {
 
     resolve_sea_to_attacker_decision(&mut state, catalogs, &ruleset, TerritoryId::new(SEA_HOSTILE), &mut rng);
 
-    assert!(legal_retreat_destinations(&state, &ruleset.board).contains(&TerritoryId::new(SEA_ROUTE)));
+    assert!(legal_retreat_destinations(&state, &ruleset.board).contains(&Some(TerritoryId::new(SEA_ROUTE))));
     state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(SEA_ROUTE)), &mut rng).unwrap();
     assert!(state.active_battle.is_none());
     let red_in_route: u16 = state.board.stacks_in(TerritoryId::new(SEA_ROUTE)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
@@ -493,7 +493,7 @@ fn sea_retreat_allows_origin_with_only_enemy_passive_at_turn_start() {
 
     resolve_sea_to_attacker_decision(&mut state, catalogs, &ruleset, TerritoryId::new(SEA_B), &mut rng);
 
-    assert!(legal_retreat_destinations(&state, &ruleset.board).contains(&TerritoryId::new(SEA_A)));
+    assert!(legal_retreat_destinations(&state, &ruleset.board).contains(&Some(TerritoryId::new(SEA_A))));
     state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(SEA_A)), &mut rng).unwrap();
     assert!(state.active_battle.is_none());
 }

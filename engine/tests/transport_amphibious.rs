@@ -543,7 +543,7 @@ fn pure_beach_retreat_is_rejected() {
     let land = TerritoryId::new(2);
     play_to_attacker_decision_on_land(&mut state, catalogs, &ruleset, land, &mut rng);
     let err = state.play_wire(catalogs, &ruleset, &retreat(TerritoryId::new(0)), &mut rng).unwrap_err();
-    assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(0))));
+    assert_eq!(err, NextPhaseError::Combat(CombatError::NoUnitsToRetreat(Some(TerritoryId::new(0)))));
     assert!(state.active_battle.is_some());
     assert!(!state.board.stacks_in_beaches(land).is_empty());
 }
@@ -587,7 +587,7 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
         .play_wire(
             catalogs,
             &ruleset,
-            &axis_engine::domain::api::convert::phase_action_attacker_retreat(TerritoryId::new(3)),
+            &axis_engine::domain::api::convert::phase_action_attacker_retreat(Some(TerritoryId::new(3))),
             &mut rng,
         )
         .unwrap();

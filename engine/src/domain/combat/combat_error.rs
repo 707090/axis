@@ -12,7 +12,12 @@ pub enum CombatError {
     /// No defending power present when starting or authorizing a battle.
     NoDefenderActor,
     InvalidSubmerge,
+    /// Bad retreat destination (adjacency, attack-source, domain, …). Air-only retreat uses `territory: null`.
     InvalidRetreat(TerritoryId),
+    /// `territory: null` was sent while Default-layer land/sea attackers still need a destination.
+    LandSeaUnitsRequireRetreatDestination,
+    /// `None`: no air units to retreat in place. `Some`: no land/sea units to move to that destination.
+    NoUnitsToRetreat(Option<TerritoryId>),
     NotContested(TerritoryId),
     MustResolveFirst {
         territory: TerritoryId,
@@ -44,9 +49,15 @@ impl CombatError {
             Self::NoActiveBattle => "no active battle".to_string(),
             Self::NoDefenderActor => "no defending power present for battle".to_string(),
             Self::InvalidSubmerge => "invalid submerge selection".to_string(),
-            Self::InvalidRetreat(territory) => {
-                format!("invalid retreat destination `{}`", territory_name(catalogs, *territory))
+            Self::InvalidRetreat(territory) => format!(
+                "invalid retreat destination `{}` (air-only retreat uses territory null)",
+                territory_name(catalogs, *territory)
+            ),
+            Self::LandSeaUnitsRequireRetreatDestination => {
+                "land/sea attackers require a retreat destination (air-only retreat uses territory null)".to_string()
             }
+            Self::NoUnitsToRetreat(None) => "no air units to retreat in place".to_string(),
+            Self::NoUnitsToRetreat(Some(territory)) => format!("no land/sea units to retreat to `{}`", territory_name(catalogs, *territory)),
             Self::NotContested(territory) => {
                 format!("territory `{}` is not a pending battle", territory_name(catalogs, *territory))
             }
@@ -85,7 +96,14 @@ impl fmt::Display for CombatError {
             Self::NoActiveBattle => write!(f, "no active battle"),
             Self::NoDefenderActor => write!(f, "no defending power present for battle"),
             Self::InvalidSubmerge => write!(f, "invalid submerge selection"),
-            Self::InvalidRetreat(territory) => write!(f, "invalid retreat destination `{territory}`"),
+            Self::InvalidRetreat(territory) => {
+                write!(f, "invalid retreat destination `{territory}` (air-only retreat uses territory null)")
+            }
+            Self::LandSeaUnitsRequireRetreatDestination => {
+                write!(f, "land/sea attackers require a retreat destination (air-only retreat uses territory null)")
+            }
+            Self::NoUnitsToRetreat(None) => write!(f, "no air units to retreat in place"),
+            Self::NoUnitsToRetreat(Some(territory)) => write!(f, "no land/sea units to retreat to `{territory}`"),
             Self::NotContested(territory) => write!(f, "territory `{territory}` is not a pending battle"),
             Self::MustResolveFirst { territory, kind, required } => {
                 write!(f, "cannot resolve {kind:?} battle in `{territory}` while {required} remain")

@@ -572,13 +572,13 @@ pub fn validate_wire_moves(moves: &[openapi_gen::UnitMove]) -> Result<(), Conver
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AttackOrderWire {
     Press,
-    Retreat(TerritoryId),
+    Retreat(Option<TerritoryId>),
 }
 
 pub fn attack_order_wire_from_openapi(order: &openapi_gen::AttackOrder) -> AttackOrderWire {
     match order {
         openapi_gen::AttackOrder::AttackOrderPress(_) => AttackOrderWire::Press,
-        openapi_gen::AttackOrder::AttackOrderRetreat(retreat) => AttackOrderWire::Retreat(TerritoryId::new(retreat.territory)),
+        openapi_gen::AttackOrder::AttackOrderRetreat(retreat) => AttackOrderWire::Retreat(retreat.territory.map(TerritoryId::new)),
     }
 }
 
@@ -769,9 +769,10 @@ pub fn mobilization_action_from_openapi<'a>(
 pub fn attack_order_from_openapi<'a>(catalogs: &'a Catalogs, order: &openapi_gen::AttackOrder) -> Result<AttackOrder<'a>, ConvertError> {
     match attack_order_wire_from_openapi(order) {
         AttackOrderWire::Press => Ok(AttackOrder::Press),
-        AttackOrderWire::Retreat(territory) => Ok(AttackOrder::Retreat(
+        AttackOrderWire::Retreat(None) => Ok(AttackOrder::Retreat(None)),
+        AttackOrderWire::Retreat(Some(territory)) => Ok(AttackOrder::Retreat(Some(
             TerritoryDef::from_wire(&catalogs, &(territory)).map_err(ConvertError::from_validate)?,
-        )),
+        ))),
     }
 }
 
@@ -1036,9 +1037,11 @@ pub fn phase_action_attacker_press() -> openapi_gen::PhaseAction {
     })
 }
 
-pub fn phase_action_attacker_retreat(territory: TerritoryId) -> openapi_gen::PhaseAction {
+pub fn phase_action_attacker_retreat(territory: Option<TerritoryId>) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(openapi_gen::PhaseActionAttackerCombatDecision {
-        order: openapi_gen::AttackOrder::AttackOrderRetreat(openapi_gen::AttackOrderRetreat { territory: territory.get() }),
+        order: openapi_gen::AttackOrder::AttackOrderRetreat(openapi_gen::AttackOrderRetreat {
+            territory: territory.map(|id| id.get()),
+        }),
     })
 }
 

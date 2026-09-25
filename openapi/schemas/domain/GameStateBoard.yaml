@@ -14,3 +14,7 @@ properties:
     $ref: './TerritoryUnitStacks.yaml'
   retreated:
     $ref: './TerritoryUnitStacks.yaml'
+    description: >
+      Units that have left the battle strip but remain in the space until combat
+      phase exit (submerged submarines, and attacking air after an attacker retreat).
+      Flattened into `default` with other overlays when Conduct Combat ends.
