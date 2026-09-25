@@ -251,10 +251,12 @@ pub fn casualty_selection_json(loaded: &LoadedRuleset, state_json: &str) -> Resu
     use crate::domain::api::convert::{combat_hits_to_openapi, layered_unit_stacks_to_openapi};
 
     let live = decode_live_state(loaded, state_json)?;
-    let required = required_casualty_selection(&live).map(|selection| openapi_gen::RequiredCasualtySelection {
-        side: battle_side_to_openapi(selection.side),
-        hits: combat_hits_to_openapi(&selection.hits),
-        total: selection.hits.total(),
+    let required = live.active_battle.as_ref().and_then(|battle| required_casualty_selection(live.phase, battle)).map(|selection| {
+        openapi_gen::RequiredCasualtySelection {
+            side: battle_side_to_openapi(selection.side),
+            hits: combat_hits_to_openapi(&selection.hits),
+            total: selection.hits.total(),
+        }
     });
     let eligible = layered_unit_stacks_to_openapi(&loaded.catalogs, &eligible_casualty_stacks(&live));
     Ok(openapi_gen::CasualtySelection { required, eligible })
