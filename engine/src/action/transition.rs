@@ -212,8 +212,9 @@ impl<'a> GameState<'a> {
         rng: &mut dyn CombatRng,
     ) -> Result<TurnPhase, NextPhaseError> {
         combat::bombard::apply_selection(self, board, selections)?;
+        let mode = self.dice_mode.clone();
         let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-        if combat::roll::roll_bombard(battle, selections, rng) {
+        if combat::roll::roll_bombard(battle, selections, rng, &mode) {
             Ok(TurnPhase::CombatBombardCasualties)
         } else {
             self.attempt_aaa_defense(board, rng)
@@ -226,8 +227,9 @@ impl<'a> GameState<'a> {
     fn attempt_aaa_defense(&mut self, board: &BoardTopology<'a>, rng: &mut dyn CombatRng) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power();
+        let mode = self.dice_mode.clone();
         let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-        if combat::roll::roll_aaa(battle, &battle_stacks, attacker, rng) {
+        if combat::roll::roll_aaa(battle, &battle_stacks, attacker, rng, &mode) {
             Ok(TurnPhase::CombatAaaCasualties)
         } else {
             self.begin_combat_round(board, rng)
@@ -402,8 +404,9 @@ impl<'a> GameState<'a> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power();
         let rolling: Vec<_> = battle_stacks.filter_units(with_active_first_strike(&battle_stacks, attacker)).cloned().collect();
+        let mode = self.dice_mode.clone();
         let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-        combat::roll::roll_and_store_hits(battle, &rolling, attacker, rng);
+        combat::roll::roll_and_store_hits(battle, &rolling, attacker, rng, &mode);
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderFirstStrikeCasualties)
         } else {
@@ -435,8 +438,9 @@ impl<'a> GameState<'a> {
         let attacker = self.current_power();
         let rolling: Vec<_> = battle_stacks.filter_units(!with_active_first_strike(&battle_stacks, attacker)).cloned().collect();
         {
+            let mode = self.dice_mode.clone();
             let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
-            combat::roll::roll_and_store_hits(battle, &rolling, attacker, rng);
+            combat::roll::roll_and_store_hits(battle, &rolling, attacker, rng, &mode);
         }
         // Casualties staged before this roll (e.g. shore bombardment's opening fire) fought as live
         // defenders in the roll above via the live-board read in `battle_stacks`; now that round is

@@ -1,15 +1,15 @@
 use crate::action::movement::BombardSelection;
 use crate::domain::active_battle::ActiveBattle;
-use crate::domain::api::openapi_gen::UnitAbilityTag;
+use crate::domain::api::openapi_gen::{DiceMode, UnitAbilityTag};
 use crate::domain::catalog::PowerDef;
 use crate::domain::combat::{BattleSide, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
 use crate::domain::stack::{UnitStack, UnitStackSlice};
 use crate::random::{CombatRng, roll_hits};
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
-pub fn roll_aaa(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], attacker: PowerDef<'_>, rng: &mut dyn CombatRng) -> bool {
+pub fn roll_aaa(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], attacker: PowerDef<'_>, rng: &mut dyn CombatRng, mode: &DiceMode) -> bool {
     let seed = rng.begin_batch();
-    let hits = combat_roll_aaa(battle_stacks, rng, attacker);
+    let hits = combat_roll_aaa(battle_stacks, rng, attacker, mode);
     let has_hits = !hits.is_empty();
     battle.roll_seed = Some(seed);
     battle.defender_hits = hits;
@@ -18,14 +18,14 @@ pub fn roll_aaa(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], 
 
 /// Roll shore-bombardment opening fire for the attacker's `SelectBombardment` assignment.
 /// Returns `true` when the defender must select casualties.
-pub fn roll_bombard(battle: &mut ActiveBattle<'_>, selections: &[BombardSelection<'_>], rng: &mut dyn CombatRng) -> bool {
+pub fn roll_bombard(battle: &mut ActiveBattle<'_>, selections: &[BombardSelection<'_>], rng: &mut dyn CombatRng, mode: &DiceMode) -> bool {
     let ships: Vec<(UnitStack<'_>, u16)> =
         selections.iter().filter_map(|selection| selection.stack.unit.bombard_attack().map(|attack| (selection.stack.clone(), attack))).collect();
     if ships.is_empty() {
         return false;
     }
     let seed = rng.begin_batch();
-    let hits = domain_roll_bombard(&ships, rng);
+    let hits = domain_roll_bombard(&ships, rng, mode);
     let has_hits = !hits.is_empty();
     battle.roll_seed = Some(seed);
     battle.attacker_hits = hits;
@@ -38,10 +38,16 @@ pub fn roll_bombard(battle: &mut ActiveBattle<'_>, selections: &[BombardSelectio
 ///
 /// Both sides fire inside one batch: the defender's return fire is simultaneous, so it must not be
 /// separately predictable from the attacker's.
-pub fn roll_and_store_hits(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, rng: &mut dyn CombatRng) {
+pub fn roll_and_store_hits(
+    battle: &mut ActiveBattle<'_>,
+    battle_stacks: &[UnitStack<'_>],
+    current_power: PowerDef<'_>,
+    rng: &mut dyn CombatRng,
+    mode: &DiceMode,
+) {
     let seed = rng.begin_batch();
-    let attacker_hits = roll_side(battle_stacks, rng, current_power, BattleSide::Attacker);
-    let defender_hits = roll_side(battle_stacks, rng, current_power, BattleSide::Defender);
+    let attacker_hits = roll_side(battle_stacks, rng, current_power, BattleSide::Attacker, mode);
+    let defender_hits = roll_side(battle_stacks, rng, current_power, BattleSide::Defender, mode);
     battle.roll_seed = Some(seed);
     battle.attacker_hits = attacker_hits;
     battle.defender_hits = defender_hits;
@@ -53,9 +59,9 @@ fn raiding_bomber_count(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> u16
 
 /// Industrial-complex AA during a strategic bombing raid: one die per raiding strategic bomber.
 /// Ground-stack AAA does not participate.
-pub(crate) fn roll_facility_aaa(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, attacker: PowerDef<'_>) -> u16 {
+pub(crate) fn roll_facility_aaa(stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng, attacker: PowerDef<'_>, mode: &DiceMode) -> u16 {
     let bombers = raiding_bomber_count(stacks, attacker);
-    roll_hits(rng, bombers, 1)
+    roll_hits(rng, bombers, 1, mode)
 }
 
 /// One d6 of industrial damage per surviving raiding strategic bomber.
@@ -74,6 +80,7 @@ mod tests {
     use super::*;
     use crate::domain::api::convert::wire_stack_new;
     use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
     use crate::domain::stack::{AbilityState, UnitStack};
@@ -121,9 +128,9 @@ mod tests {
         rng.begin_batch();
 
         rng.constant(HIT);
-        assert_eq!(roll_facility_aaa(&stacks, &mut rng, attacker), 5);
+        assert_eq!(roll_facility_aaa(&stacks, &mut rng, attacker, &DiceMode::Normal), 5);
         rng.constant(MISS);
-        assert_eq!(roll_facility_aaa(&stacks, &mut rng, attacker), 0);
+        assert_eq!(roll_facility_aaa(&stacks, &mut rng, attacker, &DiceMode::Normal), 0);
     }
 
     #[test]

@@ -58,7 +58,8 @@ impl<'a> Session<'a> {
 
     pub fn with_rng(loaded: &'a LoadedRuleset, rng: CombatRngBox, options: GameOptions) -> Self {
         let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(&loaded.catalogs, &ruleset);
+        let mut state = GameState::from_loaded(&loaded.catalogs, &ruleset);
+        state.dice_mode = options.dice_mode.clone();
         Self {
             catalogs: &loaded.catalogs,
             ruleset,
@@ -123,8 +124,18 @@ impl<'a> Session<'a> {
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
         roll_log: Vec<RollSeed>,
     ) -> Result<Self, ReplayError> {
+        Self::replay_from_log_with_options(loaded, history, roll_log, GameOptions::default())
+    }
+
+    /// Rebuild a session from its public record with the same behavioral options used at create.
+    pub fn replay_from_log_with_options(
+        loaded: &'a LoadedRuleset,
+        history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
+        roll_log: Vec<RollSeed>,
+        options: GameOptions,
+    ) -> Result<Self, ReplayError> {
         let logged = roll_log.len();
-        let mut session = Self::with_rng(loaded, ReplayRng::new(roll_log).into(), GameOptions::default());
+        let mut session = Self::with_rng(loaded, ReplayRng::new(roll_log).into(), options);
         for entry in history {
             session.play_wire(entry).map_err(ReplayError::Phase)?;
         }
@@ -165,8 +176,7 @@ impl<'a> Session<'a> {
         options: GameOptions,
     ) -> Result<Self, ReplayError> {
         let next_batch = roll_log.len() as u64;
-        let mut session = Self::replay_from_log(loaded, history, roll_log)?;
-        session.options = options;
+        let mut session = Self::replay_from_log_with_options(loaded, history, roll_log, options)?;
         session.rng = SecureMasterRng::from_master_at(master, next_batch).into();
         Ok(session)
     }

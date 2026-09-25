@@ -8,6 +8,7 @@ use super::catalog::{PowerDef, UnitId};
 use super::stack::{UnitStack, UnitStackSlice, enemy_has_suppressor};
 use crate::domain::api::openapi_gen::{UnitAbilityTag, UnitDomain};
 
+use crate::domain::api::openapi_gen::DiceMode;
 use crate::random::{CombatRng, roll_hits};
 
 pub use super::stack::{BattleSide, BattleSidePred, with_active_first_strike, with_active_submersible};
@@ -79,10 +80,10 @@ pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState<'
 ///
 /// Hits are recorded per AAA firer unit id as defender hits (against the attacker).
 /// AAA casualty phases restrict assignment to air units; do not rely on firer hit_constraint.
-pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], rng: &mut dyn CombatRng, attacker: PowerDef<'a>) -> CombatHits {
+pub fn roll_aaa<'a>(stacks: &[UnitStack<'a>], rng: &mut dyn CombatRng, attacker: PowerDef<'a>, mode: &DiceMode) -> CombatHits {
     let mut hits = CombatHits::default();
     for stack in aaa_opening_fire_dice(stacks, attacker) {
-        add_unit_hits(&mut hits, stack.unit.id, roll_hits(rng, 1, 1));
+        add_unit_hits(&mut hits, stack.unit.id, roll_hits(rng, 1, 1, mode));
     }
     hits
 }
@@ -114,10 +115,10 @@ pub(crate) fn aaa_opening_fire_dice<'a>(stacks: &'a [UnitStack<'a>], attacker: P
 /// by the defender), bombard is fired by the attacker's ships, so callers store the result on
 /// [`crate::domain::active_battle::ActiveBattle::attacker_hits`] and casualty selection reuses the
 /// ordinary defender-casualty path.
-pub fn roll_bombard(ships: &[(UnitStack<'_>, u16)], rng: &mut dyn CombatRng) -> CombatHits {
+pub fn roll_bombard(ships: &[(UnitStack<'_>, u16)], rng: &mut dyn CombatRng, mode: &DiceMode) -> CombatHits {
     let mut hits = CombatHits::default();
     for (stack, attack_value) in ships {
-        add_unit_hits(&mut hits, stack.unit.id, roll_hits(rng, stack.count, *attack_value));
+        add_unit_hits(&mut hits, stack.unit.id, roll_hits(rng, stack.count, *attack_value, mode));
     }
     hits
 }
@@ -129,7 +130,7 @@ fn add_unit_hits(hits: &mut CombatHits, unit: UnitId, count: u16) {
     *hits.by_unit.entry(unit).or_insert(0) += count;
 }
 
-pub fn roll_side<'a>(stacks: &[UnitStack<'a>], rng: &mut dyn CombatRng, attacker: PowerDef<'a>, side: BattleSide) -> CombatHits {
+pub fn roll_side<'a>(stacks: &[UnitStack<'a>], rng: &mut dyn CombatRng, attacker: PowerDef<'a>, side: BattleSide, mode: &DiceMode) -> CombatHits {
     let mut hits = CombatHits::default();
     let side_stacks: Vec<&UnitStack<'a>> = stacks.filter_units(side.relative_to(attacker)).collect();
     let roll_segments = support_roll_segments(&side_stacks, stacks, attacker, side);
@@ -142,11 +143,11 @@ pub fn roll_side<'a>(stacks: &[UnitStack<'a>], rng: &mut dyn CombatRng, attacker
         };
         let mut rolled = 0u16;
         for &(count, bonus) in &roll_segments[stack_idx] {
-            add_unit_hits(&mut hits, unit.id, roll_hits(rng, count, base.saturating_add(bonus)));
+            add_unit_hits(&mut hits, unit.id, roll_hits(rng, count, base.saturating_add(bonus), mode));
             rolled = rolled.saturating_add(count);
         }
         let unsupported = stack.count.saturating_sub(rolled);
-        add_unit_hits(&mut hits, unit.id, roll_hits(rng, unsupported, base));
+        add_unit_hits(&mut hits, unit.id, roll_hits(rng, unsupported, base, mode));
     }
     hits
 }
