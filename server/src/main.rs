@@ -249,19 +249,19 @@ fn entry_from_persisted(ruleset_json: &'static str, base: &Arc<LoadedRuleset>, r
     let id = record.parse_id()?;
     let master = record.parse_master_seed()?;
     let roll_log = record.parse_roll_log()?;
+    let options = axis_engine::domain::GameOptions::from_openapi(record.options.as_ref());
+    let effective = derive_loaded(ruleset_json, base, &options).map_err(|errors| errors.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "))?;
     let mut seat_keys = Vec::with_capacity(record.seat_keys.len());
     for wire in &record.seat_keys {
         seat_keys.push(decode_verifying_key(wire)?);
     }
-    if seat_keys.len() != base.catalogs.powers.len() {
+    if seat_keys.len() != effective.catalogs.powers.len() {
         return Err(format!(
             "persisted seat_keys length {} does not match catalog powers {}",
             seat_keys.len(),
-            base.catalogs.powers.len()
+            effective.catalogs.powers.len()
         ));
     }
-    let options = axis_engine::domain::GameOptions::from_openapi(record.options.as_ref());
-    let effective = derive_loaded(ruleset_json, base, &options).map_err(|errors| errors.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "))?;
     let seat_keys_wire = record.seat_keys;
     let history = record.history;
     let owned_session = OwnedSession::try_new(effective, |loaded| {
@@ -473,11 +473,6 @@ impl GamesApi for ApiState {
     }
 
     async fn create_game(&self, body: CreateGameRequest) -> CreateGameResponse {
-        let (seat_keys, seat_keys_wire) = match parse_seat_keys(self.inner.base.as_ref(), &body) {
-            Ok(keys) => keys,
-            Err(err) => return CreateGameResponse::BadRequest(err),
-        };
-
         let options = axis_engine::domain::GameOptions::from_openapi(body.options.as_ref());
         let loaded = match derive_loaded(self.inner.ruleset_json, &self.inner.base, &options) {
             Ok(loaded) => loaded,
@@ -486,6 +481,10 @@ impl GamesApi for ApiState {
                     error: errors.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "),
                 });
             }
+        };
+        let (seat_keys, seat_keys_wire) = match parse_seat_keys(loaded.as_ref(), &body) {
+            Ok(keys) => keys,
+            Err(err) => return CreateGameResponse::BadRequest(err),
         };
 
         let id = Uuid::new_v4();
@@ -855,10 +854,10 @@ mod tests {
     }
 
     fn entry_with_keys(loaded: &LoadedRuleset, request: &CreateGameRequest) -> GameEntry {
-        let (seat_keys, seat_keys_wire) = parse_seat_keys(loaded, request).unwrap();
-        let master = [7u8; 32];
         let options = axis_engine::domain::GameOptions::from_openapi(request.options.as_ref());
         let effective = derive_loaded("", &Arc::new(loaded.clone()), &options).expect("options");
+        let (seat_keys, seat_keys_wire) = parse_seat_keys(effective.as_ref(), request).unwrap();
+        let master = [7u8; 32];
         let owned_session = OwnedSession::new(effective, |loaded| Session::secure_with_options(loaded.as_ref(), master, options));
         GameEntry {
             owned_session,
