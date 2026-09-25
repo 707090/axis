@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { GameState, Purchases } from '../api/types'
 import {
+  catalogEntryIds,
   describeTerritory,
   ruleset,
   structureAbbrev,
@@ -44,8 +45,10 @@ export type PurchaseSubviewProps = {
   onDraftChange?: (orders: Purchases | null) => void
 }
 
-const UNIT_COUNT = ruleset.catalogs.units.length
-const STRUCTURE_COUNT = ruleset.catalogs.structures.length
+const UNIT_IDS = catalogEntryIds(ruleset.catalogs.units)
+const STRUCTURE_IDS = catalogEntryIds(ruleset.catalogs.structures)
+const UNIT_COUNT = UNIT_IDS.length === 0 ? 0 : Math.max(...UNIT_IDS) + 1
+const STRUCTURE_COUNT = STRUCTURE_IDS.length === 0 ? 0 : Math.max(...STRUCTURE_IDS) + 1
 
 function emptyUnitCounts(): number[] {
   return Array(UNIT_COUNT).fill(0)
@@ -191,7 +194,7 @@ export function PurchaseSubview({
   const chips: { item: DockChipItem; qty: number; canAdd: boolean }[] = []
 
   if (category === 'facilities') {
-    for (let structureId = 0; structureId < STRUCTURE_COUNT; structureId++) {
+    for (const structureId of STRUCTURE_IDS) {
       const qty = structureCounts[structureId] ?? 0
       const cost = structureCost(structureId)
       const max = maxAffordableCount(qty, remainingIpc, cost)
@@ -223,7 +226,7 @@ export function PurchaseSubview({
       })
     }
   } else {
-    for (let unitId = 0; unitId < UNIT_COUNT; unitId++) {
+    for (const unitId of UNIT_IDS) {
       if (unitPurchaseCategory(unitId) !== category) continue
       const qty = unitCounts[unitId] ?? 0
       const cost = unitCost(unitId)

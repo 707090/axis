@@ -15,7 +15,7 @@ import {
   useBoardHighlights,
   type CombatBoardChrome,
 } from './board/boardHighlights'
-import { allianceName, powerName, ruleset } from './board/catalog'
+import { allianceName, catalogEntryIds, powerName, ruleset } from './board/catalog'
 import {
   combatHighlights,
   isCombatFamilyPhase,
@@ -244,11 +244,15 @@ export function PlayerGameView({
                 disabled={busy}
                 onChange={(e) => onPerspectiveChange(Number(e.target.value) as PowerId)}
               >
-                {ruleset.catalogs.powers.map((power, id) => (
+                {catalogEntryIds(ruleset.catalogs.powers).map((id) => {
+                  const power = ruleset.catalogs.powers[id]
+                  if (!power) return null
+                  return (
                   <option key={id} value={id}>
                     {power.name}
                   </option>
-                ))}
+                  )
+                })}
               </select>
             </label>
           ) : (

@@ -2,7 +2,7 @@
  * Mobilization helpers (no WASM). Run:
  *   npx --yes tsx src/game/mobilization/mobilization.test.ts
  */
-import { adjacentTerritories, describeTerritory, ruleset } from '../board/catalog'
+import { adjacentTerritories, catalogEntryIds, describeTerritory, ruleset } from '../board/catalog'
 import {
   applyPlacementSelection,
   allDeployableZones,
@@ -38,16 +38,16 @@ function assert(cond: unknown, msg: string): asserts cond {
 }
 
 function territoryId(kind: 'Land' | 'Sea', minIpc: number, maxIpc = Number.POSITIVE_INFINITY): number {
-  const id = ruleset.catalogs.territories.findIndex((_, index) => {
+  const id = catalogEntryIds(ruleset.catalogs.territories).find((index) => {
     const info = describeTerritory(index)
     return info.kind === kind && info.ipc >= minIpc && info.ipc <= maxIpc
   })
-  assert(id >= 0, `missing ${kind} territory with ipc ${minIpc}..${maxIpc}`)
+  assert(id !== undefined, `missing ${kind} territory with ipc ${minIpc}..${maxIpc}`)
   return id
 }
 
 function coastalLandWithSea(): { land: number; sea: number } {
-  for (let id = 0; id < ruleset.catalogs.territories.length; id++) {
+  for (const id of catalogEntryIds(ruleset.catalogs.territories)) {
     if (describeTerritory(id).kind !== 'Land') continue
     const sea = adjacentTerritories(id).find((adj) => describeTerritory(adj).kind === 'Sea')
     if (sea !== undefined) return { land: id, sea }

@@ -4,7 +4,7 @@ properties:
   power_id:
     type: integer
     format: uint16
-    description: Catalog power index. Defined here so the lobby spec does not $ref Game API types.
+    description: Catalog power id. Defined here so the lobby spec does not $ref Game API types.
   power_name:
     type: string
     minLength: 1

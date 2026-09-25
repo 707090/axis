@@ -1,4 +1,4 @@
-import { describeTerritory, ruleset } from '../game/board/catalog'
+import { describeTerritory, catalogEntryIds, ruleset } from '../game/board/catalog'
 
 export type TerritoryOption = {
   id: number
@@ -8,7 +8,7 @@ export type TerritoryOption = {
 }
 
 export const TERRITORY_OPTIONS: TerritoryOption[] =
-  ruleset.catalogs.territories.map((_, id) => {
+  catalogEntryIds(ruleset.catalogs.territories).map((id) => {
     const info = describeTerritory(id)
     return {
       id,

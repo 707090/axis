@@ -5,6 +5,17 @@ import rulesetJson from '../../data/aa_1942.json'
 
 export const ruleset = rulesetJson as unknown as RulesetFile
 
+/** Ascending numeric catalog ids from a map-keyed collection (`"0"`, `"1"`, …). */
+export function catalogEntryIds(collection: Record<string, unknown> | readonly unknown[]): number[] {
+  if (Array.isArray(collection)) {
+    return collection.map((_, id) => id)
+  }
+  return Object.keys(collection)
+    .map((key) => Number(key))
+    .filter((id) => Number.isInteger(id) && id >= 0)
+    .sort((a, b) => a - b)
+}
+
 export const POWER_COLORS: Record<number, string> = {
   0: '#c45c4a', // Soviet Union
   1: '#4a4a4a', // Germany (~10% lighter than #363636)

@@ -360,11 +360,11 @@ fn active_battle_from_openapi<'a>(catalogs: &'a Catalogs, battle: &openapi_gen::
 ///
 /// Derived pending battles are not on the wire; use [`GameState::pending_battles`] after decode.
 pub fn game_state_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen::GameState) -> Result<GameState<'a>, ConvertError> {
-    if wire.ipc.len() != catalogs.powers.len() {
+    if wire.ipc.len() != catalogs.power_index_span() {
         return Err(ConvertError::InvalidWire(format!(
-            "ipc length {} does not match power count {}",
+            "ipc length {} does not match power index span {}",
             wire.ipc.len(),
-            catalogs.powers.len()
+            catalogs.power_index_span()
         )));
     }
 

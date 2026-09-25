@@ -9,6 +9,7 @@ import type {
 } from '../api/types'
 import {
   adjacentTerritories,
+  catalogEntryIds,
   describeTerritory,
   hasTrait,
   ruleset,
@@ -85,8 +86,8 @@ export function isEligibleStructureTerritory(
 export function eligibleStructureTerritories(
   state: Pick<GameState, 'control' | 'structures' | 'turn_history' | 'current_power'>,
 ): TerritoryId[] {
-  return ruleset.catalogs.territories
-    .map((_, id) => id as TerritoryId)
+  return catalogEntryIds(ruleset.catalogs.territories)
+    .map((id) => id as TerritoryId)
     .filter((id) => isEligibleStructureTerritory(id, state))
     .sort((left, right) =>
       describeTerritory(left).name.localeCompare(describeTerritory(right).name),
