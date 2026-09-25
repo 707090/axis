@@ -41,7 +41,7 @@ pub fn bombard_selection_options<'a>(state: &'a GameState<'a>, board: &BoardTopo
             sea,
             unload_cap: state.turn_history.combat_unload_count(sea, land.id),
             min_arrived: min_arrived(state, board, sea, land),
-            eligible: eligible_ships_in_sea(state, sea).collect(),
+            eligible: eligible_ships_in_sea(&state.board, state.current_power(), sea).collect(),
         });
     }
     Some((land, seas))
@@ -49,7 +49,9 @@ pub fn bombard_selection_options<'a>(state: &'a GameState<'a>, board: &BoardTopo
 
 /// Whether the attacker must choose firers before this land battle's opening fire.
 pub fn land_needs_bombardment_select(state: &GameState<'_>, board: &BoardTopology<'_>, land: TerritoryDef<'_>) -> bool {
-    state.invading_sea_zones(&land, board).any(|sea| !state.turn_history.sea_fought_amphibious(sea) && eligible_ships_in_sea(state, sea).next().is_some())
+    state
+        .invading_sea_zones(&land, board)
+        .any(|sea| !state.turn_history.sea_fought_amphibious(sea) && eligible_ships_in_sea(&state.board, state.current_power(), sea).next().is_some())
 }
 
 pub fn apply_selection<'a>(state: &mut GameState<'a>, board: &BoardTopology<'a>, selections: &[BombardSelection<'a>]) -> Result<(), CombatError> {
@@ -139,7 +141,8 @@ fn mark_fired<'a>(board: &mut BoardPlacements<'a>, selections: &[BombardSelectio
 }
 
 pub(crate) fn min_arrived(state: &GameState<'_>, board: &BoardTopology<'_>, sea: TerritoryId, land: TerritoryDef<'_>) -> u16 {
-    let arrived = eligible_ships_in_sea(state, sea).filter(|stack| stack.moved).map(|stack| stack.count).fold(0u16, u16::saturating_add);
+    let arrived =
+        eligible_ships_in_sea(&state.board, state.current_power(), sea).filter(|stack| stack.moved).map(|stack| stack.count).fold(0u16, u16::saturating_add);
     let other_cap = remaining_other_unload_cap(state, board, sea, land.id);
     arrived.saturating_sub(other_cap)
 }
@@ -158,9 +161,8 @@ fn remaining_other_unload_cap(state: &GameState<'_>, board: &BoardTopology<'_>, 
     cap
 }
 
-pub(crate) fn eligible_ships_in_sea<'a>(state: &'a GameState<'a>, sea: TerritoryId) -> impl Iterator<Item = &'a UnitStack<'a>> {
-    let current = state.current_power();
-    state.board.stacks_in(sea).iter().filter(move |stack| is_eligible_firer(current, stack))
+pub(crate) fn eligible_ships_in_sea<'a>(board: &'a BoardPlacements<'a>, current: PowerDef<'a>, sea: TerritoryId) -> impl Iterator<Item = &'a UnitStack<'a>> {
+    board.stacks_in(sea).iter().filter(move |stack| is_eligible_firer(current, stack))
 }
 
 fn is_eligible_firer(current: PowerDef<'_>, stack: &UnitStack<'_>) -> bool {
