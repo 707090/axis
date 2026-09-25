@@ -60,6 +60,7 @@ impl<'a> Session<'a> {
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(&loaded.catalogs, &ruleset);
         state.dice_mode = options.dice_mode.clone();
+        state.sbr_escorts_interceptors = options.sbr_escorts_interceptors;
         Self {
             catalogs: &loaded.catalogs,
             ruleset,
@@ -212,6 +213,20 @@ mod tests {
         session.play_wire(wire.clone()).expect("purchase");
         assert_eq!(session.history.len(), 1);
         assert_eq!(serde_json::to_string(&session.history[0]).unwrap(), serde_json::to_string(&wire).unwrap());
+    }
+
+    #[test]
+    fn game_options_plumb_sbr_escorts_flag_onto_state() {
+        let loaded = LoadedRuleset::example_tiny();
+        let session = Session::from_loaded_with_options(
+            &loaded,
+            GameOptions {
+                sbr_escorts_interceptors: true,
+                ..GameOptions::default()
+            },
+        );
+        assert!(session.state.sbr_escorts_interceptors);
+        assert!(session.options.sbr_escorts_interceptors);
     }
 
     #[test]

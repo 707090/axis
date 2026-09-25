@@ -29,6 +29,8 @@ pub struct GameState<'a> {
     pub turn_history: TurnHistory<'a>,
     /// Combat hit resolution mode (from [`crate::domain::GameOptions`]; not part of wire GameState).
     pub dice_mode: DiceMode,
+    /// When true, SBR escorts/interceptors optional rule is active (from GameOptions).
+    pub sbr_escorts_interceptors: bool,
 }
 
 impl<'a> GameState<'a> {
@@ -65,6 +67,7 @@ impl<'a> GameState<'a> {
             active_battle: None,
             turn_history,
             dice_mode: DiceMode::default(),
+            sbr_escorts_interceptors: false,
         }
     }
 
@@ -91,6 +94,7 @@ impl<'a> GameState<'a> {
             active_battle,
             turn_history,
             dice_mode: DiceMode::default(),
+            sbr_escorts_interceptors: false,
         }
     }
 
