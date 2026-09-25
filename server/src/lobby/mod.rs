@@ -248,7 +248,7 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
         ));
     }
 
-    let created = match state.create_game(CreateGameRequest { seat_keys }).await {
+    let created = match state.create_game(CreateGameRequest::new(seat_keys)).await {
         CreateGameResponse::Ok(body) => body,
         CreateGameResponse::BadRequest(err) => return Err(bad_request(err.error)),
         CreateGameResponse::InternalServerError(err) => {

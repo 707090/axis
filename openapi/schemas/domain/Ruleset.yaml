@@ -1,51 +1,17 @@
-type: object
-required:
-  - name
-  - board
-  - unit_setup
-  - structure_setup
-  - victory_cities_to_win
-properties:
-  name:
-    type: string
-  board:
-    $ref: './BoardTopology.yaml'
-  unit_setup:
-    type: object
-    additionalProperties:
-      $ref: './UnitStacks.yaml'
-    propertyNames:
-      type: string
-      pattern: '^[0-9]+$'
-  structure_setup:
-    type: object
-    additionalProperties:
-      $ref: './StructurePlacement.yaml'
-    propertyNames:
-      type: string
-      pattern: '^[0-9]+$'
-  geometry_url:
-    type: string
-    description: >
-      Optional client-relative URL path to the baked map geometry JSON
-      (territory paths + labels). Produced by the client bake step from
-      the authored unbaked_* geometry file. No OpenAPI schema for that
-      file; the client fetches and interprets it directly. Frontend-only;
-      the engine ignores this field.
-  victory_cities_to_win:
-    type: object
-    additionalProperties:
-      type: integer
-      format: uint16
-      minimum: 1
-    propertyNames:
-      type: string
-      pattern: '^[0-9]+$'
-    description: >
-      After a complete round of play (when turn order wraps to the first catalog
-      power), each alliance’s VictoryCity count is compared to its own threshold
-      (keyed by alliance catalog id).
+allOf:
+  - $ref: './RulesetOverlay.yaml'
+  - type: object
+    required:
+      - name
+      - board
+      - unit_setup
+      - structure_setup
+      - victory_cities_to_win
+    properties:
+      # Narrow Partial board → full BoardTopology (edges required).
+      board:
+        $ref: './BoardTopology.yaml'
 description: >
   Scenario rules: display name, board topology, starting unit and structure
-  placements, per-alliance victory-city thresholds, and optional URL for
-  frontend map geometry.
+  placements, per-alliance victory-city thresholds, optional URL for frontend
+  map geometry, and optional-rule overlays.

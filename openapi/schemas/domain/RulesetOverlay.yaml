@@ -1,0 +1,69 @@
+type: object
+properties:
+  name:
+    type: string
+  board:
+    $ref: './BoardTopologyOverlay.yaml'
+  unit_setup:
+    type: object
+    additionalProperties:
+      $ref: './UnitStacks.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  structure_setup:
+    type: object
+    additionalProperties:
+      $ref: './StructurePlacement.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  geometry_url:
+    type: string
+    description: >
+      Optional client-relative URL path to the baked map geometry JSON
+      (territory paths + labels). Produced by the client bake step from
+      the authored unbaked_* geometry file. No OpenAPI schema for that
+      file; the client fetches and interprets it directly. Frontend-only;
+      the engine ignores this field.
+  victory_cities_to_win:
+    type: object
+    additionalProperties:
+      type: integer
+      format: uint16
+      minimum: 1
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+    description: >
+      After a complete round of play (when turn order wraps to the first catalog
+      power), each alliance’s VictoryCity count is compared to its own threshold
+      (keyed by alliance catalog id).
+  overlays:
+    type: object
+    additionalProperties:
+      $ref: './RulesetOverlay.yaml'
+    propertyNames:
+      type: string
+      minLength: 1
+    description: >
+      Named partial Ruleset patches selectable via optional_rules. Overlay
+      documents must not themselves define overlays or optional_rules. The
+      loader applies selected overlays to the ruleset JSON before parsing.
+  optional_rules:
+    type: object
+    additionalProperties:
+      $ref: './OptionalRuleCategory.yaml'
+    propertyNames:
+      type: string
+      minLength: 1
+    description: >
+      Categories of optional rules. Each category maps choice ids to an overlay
+      name (or null for the unmodified base ruleset).
+description: >
+  Partial Ruleset (`Partial<Ruleset>`): every Ruleset field, all optional.
+  Property definitions live here; [`Ruleset`](./Ruleset.yaml) is this schema
+  plus required fields. Overlay entries should omit `overlays` /
+  `optional_rules` (the loader ignores nested tables). Merge rules are defined
+  by the engine (deep-merge for unit_setup/structure_setup/canals; replace for
+  scalars and victory_cities_to_win).

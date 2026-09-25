@@ -3,6 +3,7 @@ pub mod api;
 pub mod board;
 pub mod catalog;
 pub mod combat;
+pub mod game_options;
 pub mod pending_battle;
 pub mod phase;
 pub mod purchases;
@@ -21,6 +22,7 @@ pub use catalog::{
     AllianceDef, AllianceId, CatalogResolved, Catalogs, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId,
 };
 pub use combat::{CombatHits, eligible_submerge_stacks};
+pub use game_options::GameOptions;
 pub use pending_battle::{PendingBattle, check_battle_order};
 pub use purchases::{Purchases, StructureOrder, StructureOrders, StructureRepairs};
 pub use ruleset::{CatalogKind, Ruleset, ValidateError};

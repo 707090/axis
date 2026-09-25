@@ -145,8 +145,18 @@ components:
       $ref: './schemas/domain/Ruleset.yaml'
     RulesetFile:
       $ref: './schemas/domain/RulesetFile.yaml'
+    RulesetOverlay:
+      $ref: './schemas/domain/RulesetOverlay.yaml'
     BoardTopology:
       $ref: './schemas/domain/BoardTopology.yaml'
+    BoardTopologyOverlay:
+      $ref: './schemas/domain/BoardTopologyOverlay.yaml'
+    OptionalRuleCategory:
+      $ref: './schemas/domain/OptionalRuleCategory.yaml'
+    GameOptions:
+      $ref: './schemas/domain/GameOptions.yaml'
+    DiceMode:
+      $ref: './schemas/domain/DiceMode.yaml'
     Canal:
       $ref: './schemas/domain/Canal.yaml'
     TerritoryKind:
