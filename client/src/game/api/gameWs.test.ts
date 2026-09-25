@@ -34,6 +34,7 @@ const draftJson = serializeGameWsDraft(3, {
   kind: 'CombatMove',
   moves: [],
   strategic_bombing_moves: [],
+  disengaged_territories: [],
 } as PhaseAction)
 const draft = parseGameWsMessage(draftJson)
 assert(draft?.kind === 'Draft', 'draft kind')

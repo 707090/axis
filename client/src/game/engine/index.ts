@@ -16,7 +16,9 @@ import type {
 import type { CombatRollPreview } from './combatRollPreview'
 import type { BombardSelectionQuery } from './bombardSelection'
 import rulesetJson from '../../data/aa_1942.json'
-import wasmUrl from './pkg/axis_engine_bg.wasm?url'
+
+/** Asset URL without a static `.wasm` import — Node/tsx unit tests import this module without loading WASM. */
+const wasmUrl = new URL('./pkg/axis_engine_bg.wasm', import.meta.url).href
 
 export type { CombatDiceSlot, CombatRollGroup, CombatRollPreview, CombatRollSegment } from './combatRollPreview'
 export type { BombardSeaOption, BombardSelectionQuery } from './bombardSelection'

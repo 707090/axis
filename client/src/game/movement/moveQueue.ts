@@ -106,7 +106,7 @@ function withChannelMoves(
 
 export function emptyMoveDraft(phase: MovePhase): MoveDraftAction {
   if (phase === 'CombatMove') {
-    return { kind: 'CombatMove', moves: [], strategic_bombing_moves: [] }
+    return { kind: 'CombatMove', moves: [], strategic_bombing_moves: [], disengaged_territories: [] }
   }
   if (phase === 'StrandedAircraftLanding') {
     return { kind: 'StrandedAircraftLanding', moves: [] }

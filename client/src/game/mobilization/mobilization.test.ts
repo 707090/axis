@@ -99,6 +99,7 @@ const eligibleState = {
     combat_unloads: [],
     combat_attack_sources: {},
     fought_amphibious_seas: [],
+    disengaged_territories: [],
   },
 }
 

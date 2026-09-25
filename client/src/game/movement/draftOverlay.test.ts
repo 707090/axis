@@ -77,6 +77,7 @@ assert(
     kind: 'CombatMove',
     moves: [],
     strategic_bombing_moves: [],
+    disengaged_territories: [],
   }),
   'combat move',
 )
@@ -97,6 +98,7 @@ const combatWithSbr = {
   kind: 'CombatMove' as const,
   moves: [twoInfantry],
   strategic_bombing_moves: [tankMove],
+  disengaged_territories: [] as number[],
 }
 assert(movesFromPhaseAction(combatWithSbr).length === 2, 'includes SBR moves')
 const trails = trailMovesFromPhaseAction(combatWithSbr)
