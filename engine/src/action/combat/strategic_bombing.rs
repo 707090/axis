@@ -21,7 +21,7 @@ pub fn begin_raid(state: &mut GameState<'_>, rng: &mut dyn CombatRng) -> Result<
     let num_bombers = battle_stacks.filter_units(current_power & UnitAbilityTag::StrategicBomber).count_units();
     if num_bombers > 0 {
         let seed = rng.begin_batch();
-        let hits = roll_facility_aaa(&battle_stacks, rng, current_power);
+        let hits = roll_facility_aaa(&battle_stacks, rng, current_power, &state.dice_mode);
         let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
         battle.roll_seed = Some(seed);
         if hits > 0 {

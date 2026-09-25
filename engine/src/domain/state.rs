@@ -8,6 +8,7 @@ use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitStack, UnitStack
 use super::structure::{PlacedStructures, StructurePlacement};
 use super::territory_status;
 use super::turn_history::TurnHistory;
+use crate::domain::api::openapi_gen::DiceMode;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
@@ -26,6 +27,10 @@ pub struct GameState<'a> {
     pub pending_purchases: Purchases<'a>,
     pub active_battle: Option<ActiveBattle<'a>>,
     pub turn_history: TurnHistory<'a>,
+    /// Combat hit resolution mode (from [`crate::domain::GameOptions`]; not part of wire GameState).
+    pub dice_mode: DiceMode,
+    /// When true, SBR escorts/interceptors optional rule is active (from GameOptions).
+    pub sbr_escorts_interceptors: bool,
 }
 
 impl<'a> GameState<'a> {
@@ -61,6 +66,8 @@ impl<'a> GameState<'a> {
             pending_purchases: Purchases::new(),
             active_battle: None,
             turn_history,
+            dice_mode: DiceMode::default(),
+            sbr_escorts_interceptors: false,
         }
     }
 
@@ -86,6 +93,8 @@ impl<'a> GameState<'a> {
             pending_purchases,
             active_battle,
             turn_history,
+            dice_mode: DiceMode::default(),
+            sbr_escorts_interceptors: false,
         }
     }
 

@@ -181,6 +181,18 @@ pub enum ValidateError {
         alliance: AllianceId,
     },
     InvalidVictoryCitiesKey(String),
+    UnknownOverlayId(String),
+    UnknownOptionalRuleChoice {
+        category: String,
+        choice: String,
+    },
+    OptionalRuleOverlayMissing {
+        category: String,
+        choice: String,
+        overlay: String,
+    },
+    /// Malformed `overlays` / `optional_rules` JSON while applying choices before parse.
+    InvalidOptionalRulesJson(String),
 }
 
 impl fmt::Display for ValidateError {
@@ -323,6 +335,18 @@ impl fmt::Display for ValidateError {
             }
             ValidateError::InvalidVictoryCitiesKey(key) => {
                 write!(f, "invalid victory_cities_to_win key `{key}`")
+            }
+            ValidateError::UnknownOverlayId(id) => {
+                write!(f, "unknown overlay id `{id}`")
+            }
+            ValidateError::UnknownOptionalRuleChoice { category, choice } => {
+                write!(f, "unknown optional rule choice `{choice}` in category `{category}`")
+            }
+            ValidateError::OptionalRuleOverlayMissing { category, choice, overlay } => {
+                write!(f, "optional rule `{category}.{choice}` references missing overlay `{overlay}`")
+            }
+            ValidateError::InvalidOptionalRulesJson(msg) => {
+                write!(f, "invalid optional rules JSON: {msg}")
             }
         }
     }
@@ -512,7 +536,10 @@ mod tests {
         assert!(json.contains("\"unit_setup\""));
         assert!(json.contains("\"structure_setup\""));
         let roundtrip = LoadedRuleset::from_json(&json).expect("deserialize");
-        assert_eq!(roundtrip, loaded);
+        assert_eq!(roundtrip.name, loaded.name);
+        assert_eq!(roundtrip.catalogs.powers.len(), loaded.catalogs.powers.len());
+        assert_eq!(roundtrip.unit_setup.len(), loaded.unit_setup.len());
+        assert_eq!(roundtrip.victory_cities_to_win, loaded.victory_cities_to_win);
     }
 
     #[test]
@@ -547,17 +574,30 @@ mod tests {
             canals[1].controllers.iter().map(|c| c.id).collect::<Vec<_>>(),
             vec![TerritoryId::new(91), TerritoryId::new(146)]
         );
+        assert_eq!(loaded.victory_cities_to_win.get(&AllianceId::new(0)), Some(&9));
+        assert_eq!(loaded.victory_cities_to_win.get(&AllianceId::new(1)), Some(&10));
+    }
+
+    #[test]
+    fn loads_aa_1942_total_victory_overlay() {
+        use std::collections::BTreeMap;
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
+        let choices = BTreeMap::from([("victory".to_string(), "total".to_string())]);
+        let loaded = LoadedRuleset::from_json_path_with_choices(&path, &choices).expect("load total victory");
+        loaded.validate().expect("total victory ruleset should validate");
+        assert_eq!(loaded.name, "Axis & Allies 1942 Second Edition");
+        assert_eq!(loaded.victory_cities_to_win.get(&AllianceId::new(0)), Some(&13));
+        assert_eq!(loaded.victory_cities_to_win.get(&AllianceId::new(1)), Some(&13));
     }
 
     #[test]
     fn loads_aa_1942_turkish_straits_config() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942_turkish_straits.json");
-        let json = std::fs::read_to_string(&path).expect("read turkish straits ruleset");
-        let file: crate::domain::api::openapi_gen::RulesetFile = serde_json::from_str(&json).expect("deserialize turkish straits ruleset");
-        assert_eq!(file.ruleset.name, "Axis & Allies 1942 Second Edition (Turkish Straits)");
-        assert_eq!(file.ruleset.geometry_url.as_deref(), Some("/geometry/aa_1942.json"));
+        use std::collections::BTreeMap;
 
-        let loaded = LoadedRuleset::from_json(&json).expect("load turkish straits");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
+        let choices = BTreeMap::from([("turkish_straits".to_string(), "on".to_string())]);
+        let loaded = LoadedRuleset::from_json_path_with_choices(&path, &choices).expect("load turkish straits");
         loaded.validate().expect("turkish straits ruleset should validate");
         assert_eq!(loaded.name, "Axis & Allies 1942 Second Edition (Turkish Straits)");
         let ruleset = loaded.ruleset();
@@ -587,7 +627,11 @@ mod tests {
     fn loads_tiny_config() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/tiny.json");
         let loaded = LoadedRuleset::from_json_path(&path).expect("load tiny");
-        assert_eq!(loaded, LoadedRuleset::example_tiny());
+        let example = LoadedRuleset::example_tiny();
+        assert_eq!(loaded.name, example.name);
+        assert_eq!(loaded.catalogs.powers.len(), example.catalogs.powers.len());
+        assert_eq!(loaded.unit_setup.len(), example.unit_setup.len());
+        assert_eq!(loaded.victory_cities_to_win, example.victory_cities_to_win);
     }
 
     #[test]

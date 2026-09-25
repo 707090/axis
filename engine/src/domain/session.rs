@@ -1,5 +1,6 @@
 use super::api::LoadedRuleset;
 use super::catalog::Catalogs;
+use super::game_options::GameOptions;
 use super::ruleset::Ruleset;
 use super::state::GameState;
 use crate::action::{NextPhaseError, PhaseAction};
@@ -26,6 +27,8 @@ pub struct Session<'a> {
     pub roll_log: Vec<RollSeed>,
     /// Secret in production. Never serialized — publishing it would let clients predict future dice.
     pub rng: CombatRngBox,
+    /// Per-game options (overlay choices already applied to `ruleset`; behavioral flags live here).
+    pub options: GameOptions,
 }
 
 /// Replaying recorded history against a recorded roll log went off the rails.
@@ -46,12 +49,18 @@ pub enum ReplayError {
 impl<'a> Session<'a> {
     /// Fresh session with a deterministic test RNG (convenient for non-dice tests).
     pub fn from_loaded(loaded: &'a LoadedRuleset) -> Self {
-        Self::with_rng(loaded, TestCombatRng::new().into())
+        Self::with_rng(loaded, TestCombatRng::new().into(), GameOptions::default())
     }
 
-    pub fn with_rng(loaded: &'a LoadedRuleset, rng: CombatRngBox) -> Self {
+    pub fn from_loaded_with_options(loaded: &'a LoadedRuleset, options: GameOptions) -> Self {
+        Self::with_rng(loaded, TestCombatRng::new().into(), options)
+    }
+
+    pub fn with_rng(loaded: &'a LoadedRuleset, rng: CombatRngBox, options: GameOptions) -> Self {
         let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(&loaded.catalogs, &ruleset);
+        let mut state = GameState::from_loaded(&loaded.catalogs, &ruleset);
+        state.dice_mode = options.dice_mode.clone();
+        state.sbr_escorts_interceptors = options.sbr_escorts_interceptors;
         Self {
             catalogs: &loaded.catalogs,
             ruleset,
@@ -59,12 +68,17 @@ impl<'a> Session<'a> {
             history: Vec::new(),
             roll_log: Vec::new(),
             rng,
+            options,
         }
     }
 
     /// Live game whose dice come from a secret master seed (callers supply CSPRNG bytes).
     pub fn secure(loaded: &'a LoadedRuleset, master: [u8; 32]) -> Self {
-        Self::with_rng(loaded, CombatRngBox::Secure(SecureMasterRng::from_master(master)))
+        Self::with_rng(loaded, CombatRngBox::Secure(SecureMasterRng::from_master(master)), GameOptions::default())
+    }
+
+    pub fn secure_with_options(loaded: &'a LoadedRuleset, master: [u8; 32], options: GameOptions) -> Self {
+        Self::with_rng(loaded, CombatRngBox::Secure(SecureMasterRng::from_master(master)), options)
     }
 
     /// Apply a resolved phase action, recording any minted batch seeds. Does not append to history.
@@ -111,8 +125,18 @@ impl<'a> Session<'a> {
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
         roll_log: Vec<RollSeed>,
     ) -> Result<Self, ReplayError> {
+        Self::replay_from_log_with_options(loaded, history, roll_log, GameOptions::default())
+    }
+
+    /// Rebuild a session from its public record with the same behavioral options used at create.
+    pub fn replay_from_log_with_options(
+        loaded: &'a LoadedRuleset,
+        history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
+        roll_log: Vec<RollSeed>,
+        options: GameOptions,
+    ) -> Result<Self, ReplayError> {
         let logged = roll_log.len();
-        let mut session = Self::with_rng(loaded, ReplayRng::new(roll_log).into());
+        let mut session = Self::with_rng(loaded, ReplayRng::new(roll_log).into(), options);
         for entry in history {
             session.play_wire(entry).map_err(ReplayError::Phase)?;
         }
@@ -142,8 +166,18 @@ impl<'a> Session<'a> {
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
         roll_log: Vec<RollSeed>,
     ) -> Result<Self, ReplayError> {
+        Self::resume_secure_with_options(loaded, master, history, roll_log, GameOptions::default())
+    }
+
+    pub fn resume_secure_with_options(
+        loaded: &'a LoadedRuleset,
+        master: [u8; 32],
+        history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
+        roll_log: Vec<RollSeed>,
+        options: GameOptions,
+    ) -> Result<Self, ReplayError> {
         let next_batch = roll_log.len() as u64;
-        let mut session = Self::replay_from_log(loaded, history, roll_log)?;
+        let mut session = Self::replay_from_log_with_options(loaded, history, roll_log, options)?;
         session.rng = SecureMasterRng::from_master_at(master, next_batch).into();
         Ok(session)
     }
@@ -179,6 +213,20 @@ mod tests {
         session.play_wire(wire.clone()).expect("purchase");
         assert_eq!(session.history.len(), 1);
         assert_eq!(serde_json::to_string(&session.history[0]).unwrap(), serde_json::to_string(&wire).unwrap());
+    }
+
+    #[test]
+    fn game_options_plumb_sbr_escorts_flag_onto_state() {
+        let loaded = LoadedRuleset::example_tiny();
+        let session = Session::from_loaded_with_options(
+            &loaded,
+            GameOptions {
+                sbr_escorts_interceptors: true,
+                ..GameOptions::default()
+            },
+        );
+        assert!(session.state.sbr_escorts_interceptors);
+        assert!(session.options.sbr_escorts_interceptors);
     }
 
     #[test]

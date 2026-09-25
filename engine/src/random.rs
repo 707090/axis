@@ -50,15 +50,40 @@ pub trait CombatRng {
 }
 
 /// Roll `dice` d6 in the current batch and count results `<= threshold`.
-pub fn roll_hits(rng: &mut dyn CombatRng, dice: u16, threshold: u16) -> u16 {
-    let threshold = u8::try_from(threshold).unwrap_or(u8::MAX);
-    let mut hits = 0u16;
-    for _ in 0..dice {
-        if rng.roll_d6() <= threshold {
-            hits += 1;
+///
+/// [`DiceMode::LowLuck`] resolves `floor(dice * threshold / 6)` automatic hits plus one remainder
+/// die against `dice * threshold % 6` (classic Low Luck expected-hit math).
+pub fn roll_hits(rng: &mut dyn CombatRng, dice: u16, threshold: u16, mode: &crate::domain::api::openapi_gen::DiceMode) -> u16 {
+    use crate::domain::api::openapi_gen::DiceMode;
+
+    if dice == 0 || threshold == 0 {
+        return 0;
+    }
+    match mode {
+        DiceMode::Normal => {
+            let threshold = u8::try_from(threshold).unwrap_or(u8::MAX);
+            let mut hits = 0u16;
+            for _ in 0..dice {
+                if rng.roll_d6() <= threshold {
+                    hits += 1;
+                }
+            }
+            hits
+        }
+        DiceMode::LowLuck => {
+            let face = u32::from(threshold.min(6));
+            let product = u32::from(dice) * face;
+            let automatic = (product / 6) as u16;
+            let remainder = (product % 6) as u8;
+            if remainder == 0 {
+                automatic
+            } else if rng.roll_d6() <= remainder {
+                automatic.saturating_add(1)
+            } else {
+                automatic
+            }
         }
     }
-    hits
 }
 
 /// Expand a published batch seed into `count` d6 faces for UI / audit.
@@ -329,6 +354,7 @@ impl From<ReplayRng> for CombatRngBox {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::api::openapi_gen::DiceMode;
     use crate::test_support::{HIT, MISS};
 
     #[test]
@@ -426,18 +452,32 @@ mod tests {
         rng.constant(HIT);
         rng.begin_batch();
         assert!((0..20).all(|_| rng.roll_d6() == HIT));
-        assert_eq!(roll_hits(&mut rng, 5, 1), 5);
+        assert_eq!(roll_hits(&mut rng, 5, 1, &DiceMode::Normal), 5);
 
         rng.constant(MISS);
         assert!((0..20).all(|_| rng.roll_d6() == MISS));
-        assert_eq!(roll_hits(&mut rng, 5, 5), 0);
+        assert_eq!(roll_hits(&mut rng, 5, 5, &DiceMode::Normal), 0);
 
         rng.force_rolls_cycling([HIT, MISS]);
         assert_eq!((0..4).map(|_| rng.roll_d6()).collect::<Vec<_>>(), vec![HIT, MISS, HIT, MISS]);
-        assert_eq!(roll_hits(&mut rng, 4, 1), 2, "half the dice hit at threshold 1");
+        assert_eq!(roll_hits(&mut rng, 4, 1, &DiceMode::Normal), 2, "half the dice hit at threshold 1");
 
         rng.real_dice();
         assert!((0..60).map(|_| rng.roll_d6()).any(|face| face != 6));
+    }
+
+    #[test]
+    fn low_luck_uses_expected_hits_plus_remainder_die() {
+        let mut rng = TestCombatRng::new();
+        rng.begin_batch();
+        // 10 dice at 1: floor(10/6)=1 automatic, remainder 4 → one die <= 4.
+        rng.constant(HIT);
+        assert_eq!(roll_hits(&mut rng, 10, 1, &DiceMode::LowLuck), 2);
+        rng.constant(MISS);
+        assert_eq!(roll_hits(&mut rng, 10, 1, &DiceMode::LowLuck), 1);
+        // Exact multiple of 6: no remainder die.
+        assert_eq!(roll_hits(&mut rng, 6, 1, &DiceMode::LowLuck), 1);
+        assert_eq!(roll_hits(&mut rng, 0, 1, &DiceMode::LowLuck), 0);
     }
 
     #[test]
