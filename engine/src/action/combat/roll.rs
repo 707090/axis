@@ -10,17 +10,13 @@ use crate::random::{CombatRng, roll_hits};
 use crate::domain::combat::CombatError;
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
-///
-/// Caller must ensure an active battle exists.
-pub fn roll_aaa(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng) -> Result<bool, CombatError> {
-    let attacker = state.current_power();
+pub fn roll_aaa(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], attacker: PowerDef<'_>, rng: &mut dyn CombatRng) -> bool {
     let seed = rng.begin_batch();
     let hits = combat_roll_aaa(battle_stacks, rng, attacker);
     let has_hits = !hits.is_empty();
-    let battle = state.active_battle.as_mut().expect("roll_aaa requires active battle");
     battle.roll_seed = Some(seed);
     battle.defender_hits = hits;
-    Ok(has_hits)
+    has_hits
 }
 
 /// Roll shore-bombardment opening fire for the attacker's `SelectBombardment` assignment.

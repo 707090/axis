@@ -225,7 +225,9 @@ impl<'a> GameState<'a> {
     /// resolve, so AAA still gets its chance even when bombard fired first.
     fn attempt_aaa_defense(&mut self, board: &BoardTopology<'a>, rng: &mut dyn CombatRng) -> Result<TurnPhase, NextPhaseError> {
         let battle_stacks = self.active_battle_stacks_owned()?;
-        if combat::roll::roll_aaa(self, &battle_stacks, rng)? {
+        let attacker = self.current_power();
+        let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+        if combat::roll::roll_aaa(battle, &battle_stacks, attacker, rng) {
             Ok(TurnPhase::CombatAaaCasualties)
         } else {
             self.begin_combat_round(board, rng)
