@@ -216,6 +216,9 @@
         "damage": 0
       }
     },
-    "victory_cities_to_win": 65535
+    "victory_cities_to_win": {
+      "0": 65535,
+      "1": 65535
+    }
   }
 }

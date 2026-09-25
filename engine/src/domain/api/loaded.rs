@@ -4,7 +4,7 @@ use std::fmt;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, Unit};
 use crate::domain::board::{BoardTopology, Canal, CanalSpec};
-use crate::domain::catalog::{CatalogResolved, Catalogs, StructureId, TerritoryId};
+use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, StructureId, TerritoryId};
 use crate::domain::ruleset::{Ruleset, ValidateError, validate_wire_setup};
 use crate::domain::stack::PlacedUnitStacks;
 use crate::domain::structure::PlacedStructures;
@@ -61,7 +61,7 @@ pub struct LoadedRuleset {
     pub name: String,
     pub unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
     pub structure_setup: BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
-    pub victory_cities_to_win: u16,
+    pub victory_cities_to_win: BTreeMap<AllianceId, u16>,
     edges: Vec<(TerritoryId, TerritoryId)>,
     canals: Vec<CanalSpec>,
 }
@@ -103,9 +103,9 @@ impl LoadedRuleset {
             board,
             unit_setup,
             structure_setup,
-            victory_cities_to_win: self.victory_cities_to_win,
+            victory_cities_to_win: self.victory_cities_to_win.clone(),
         };
-        if let Err(mut ruleset_errors) = ruleset.validate() {
+        if let Err(mut ruleset_errors) = ruleset.validate(&self.catalogs) {
             errors.append(&mut ruleset_errors);
         }
         if errors.is_empty() { Ok(ruleset) } else { Err(errors) }
@@ -120,7 +120,7 @@ impl LoadedRuleset {
         self.canals = canals;
     }
 
-    pub fn set_victory_cities_to_win(&mut self, victory_cities_to_win: u16) {
+    pub fn set_victory_cities_to_win(&mut self, victory_cities_to_win: BTreeMap<AllianceId, u16>) {
         self.victory_cities_to_win = victory_cities_to_win;
     }
 
@@ -158,7 +158,9 @@ impl LoadedRuleset {
                 unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(&self.unit_setup),
                 structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(&self.structure_setup),
                 geometry_url: None,
-                victory_cities_to_win: self.victory_cities_to_win,
+                victory_cities_to_win: openapi_gen::RulesetVictoryCitiesToWin {
+                    additional_properties: self.victory_cities_to_win.iter().map(|(alliance, threshold)| (alliance.get().to_string(), *threshold)).collect(),
+                },
             },
         }
     }
@@ -230,12 +232,14 @@ impl LoadedRuleset {
             })
             .collect();
 
+        let victory_cities_to_win = (0..catalogs.alliances.len()).map(|index| (AllianceId::from_index(index), u16::MAX)).collect();
+
         let loaded = Self {
             catalogs,
             name: name.into(),
             unit_setup,
             structure_setup,
-            victory_cities_to_win: u16::MAX,
+            victory_cities_to_win,
             edges,
             canals: Vec::new(),
         };
@@ -367,12 +371,15 @@ impl LoadedRuleset {
             }
         };
 
+        let (victory_cities_to_win, parse_errors) = parse_victory_cities_to_win(&file.ruleset.victory_cities_to_win);
+        errors.extend(parse_errors);
+
         let loaded = Self {
             catalogs,
             name: file.ruleset.name,
             unit_setup,
             structure_setup,
-            victory_cities_to_win: file.ruleset.victory_cities_to_win,
+            victory_cities_to_win,
             edges,
             canals,
         };
@@ -398,6 +405,22 @@ fn pairs_from_openapi_edges(edges: &[Vec<openapi_gen::TerritoryId>], errors: &mu
         out.push((TerritoryId::new(pair[0]), TerritoryId::new(pair[1])));
     }
     out
+}
+
+fn parse_victory_cities_to_win(wire: &openapi_gen::RulesetVictoryCitiesToWin) -> (BTreeMap<AllianceId, u16>, Vec<ValidateError>) {
+    let mut thresholds = BTreeMap::new();
+    let mut errors = Vec::new();
+    for (key, threshold) in &wire.additional_properties {
+        let alliance = match key.parse::<u16>() {
+            Ok(id) => AllianceId::new(id),
+            Err(_) => {
+                errors.push(ValidateError::InvalidVictoryCitiesKey(key.clone()));
+                continue;
+            }
+        };
+        thresholds.insert(alliance, *threshold);
+    }
+    (thresholds, errors)
 }
 
 fn canal_to_openapi(canal: &Canal<'_>) -> openapi_gen::Canal {
