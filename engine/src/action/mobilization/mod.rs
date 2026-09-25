@@ -8,7 +8,7 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::TerritoryDef;
 use crate::domain::purchases::{Purchases, StructureTakeError};
-use crate::domain::stack::{PlacedUnitStacks, UnitStacks};
+use crate::domain::stack::{BoardPlacements, PlacedUnitStacks, UnitStacks};
 use crate::domain::state::GameState;
 use crate::domain::structure::{PlacedStructures, StructurePlacement, mobilization_site, validate_new_ic_placement};
 
@@ -46,7 +46,7 @@ fn valid_mobilize_destination(board: &BoardTopology<'_>, factory: TerritoryDef<'
     destination.id == factory.id || (destination.kind == TerritoryKind::Sea && board.is_adjacent(factory.id, destination.id))
 }
 
-fn validate_sea_air_landing<'a>(state: &GameState<'a>, territory: TerritoryDef<'a>, planned: &UnitStacks<'a>) -> Result<(), MobilizationError> {
+fn validate_sea_air_landing<'a>(board: &BoardPlacements<'a>, territory: TerritoryDef<'a>, planned: &UnitStacks<'a>) -> Result<(), MobilizationError> {
     let mut air = Vec::new();
     let mut rest = UnitStacks::new();
     for stack in planned.iter().cloned() {
@@ -60,7 +60,7 @@ fn validate_sea_air_landing<'a>(state: &GameState<'a>, territory: TerritoryDef<'
         return Ok(());
     }
 
-    let mut scratch = state.board.stacks().get(&territory.id).cloned().unwrap_or_default();
+    let mut scratch = board.stacks().get(&territory.id).cloned().unwrap_or_default();
     for stack in rest {
         scratch.merge(stack);
     }
@@ -118,7 +118,7 @@ fn plan_unit_placements<'a>(
 
     for (territory, stacks) in planned.iter() {
         if territory.kind == TerritoryKind::Sea {
-            validate_sea_air_landing(state, *territory, stacks)?;
+            validate_sea_air_landing(&state.board, *territory, stacks)?;
         }
     }
     Ok(planned)

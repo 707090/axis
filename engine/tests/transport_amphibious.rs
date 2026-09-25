@@ -219,7 +219,16 @@ fn combat_unload_onto_friendly_land_fails() {
     let carrier = UnitStack::from_wire(catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
     let at = TerritoryDef::expect_from_wire(catalogs, &(TerritoryId::new(1)));
     let land = TerritoryDef::expect_from_wire(catalogs, &(TerritoryId::new(2)));
-    let step_err = axis_engine::action::movement::load::validate_unload_step(&state, &ruleset.board, at, &carrier, land, TurnPhase::CombatMove).unwrap_err();
+    let step_err = axis_engine::action::movement::load::validate_unload_step(
+        &state.control,
+        state.current_power(),
+        &ruleset.board,
+        at,
+        &carrier,
+        land,
+        TurnPhase::CombatMove,
+    )
+    .unwrap_err();
     assert_eq!(
         step_err,
         MovementError::UnloadToNonHostileInCombat {
@@ -269,7 +278,16 @@ fn combat_unload_onto_neutral_land_fails() {
     let carrier = UnitStack::from_wire(catalogs, &wire_stack_carrier(RED, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1)))).unwrap();
     let at = TerritoryDef::expect_from_wire(catalogs, &(TerritoryId::new(1)));
     let land = TerritoryDef::expect_from_wire(catalogs, &(TerritoryId::new(2)));
-    let step_err = axis_engine::action::movement::load::validate_unload_step(&state, &ruleset.board, at, &carrier, land, TurnPhase::CombatMove).unwrap_err();
+    let step_err = axis_engine::action::movement::load::validate_unload_step(
+        &state.control,
+        state.current_power(),
+        &ruleset.board,
+        at,
+        &carrier,
+        land,
+        TurnPhase::CombatMove,
+    )
+    .unwrap_err();
     assert_eq!(
         step_err,
         MovementError::UnloadToNonHostileInCombat {

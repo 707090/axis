@@ -4,8 +4,9 @@ use super::path::is_blitzable_territory;
 use crate::action::combat::decision::capture_territory;
 use crate::domain::board::BoardTopology;
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
+use crate::domain::stack::{BoardPlacements, MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
+use crate::domain::turn_history::TurnHistory;
 
 fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, unit_move: &UnitMove<'a>, phase: TurnPhase) -> Result<(), MovementError> {
     if phase == TurnPhase::CombatMove {
@@ -22,17 +23,32 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, un
             MoveAction::Travel(dest) => {
                 current = *dest;
                 // Blitz: take control of each empty hostile land hopped through (not the final dest).
-                if phase == TurnPhase::CombatMove && dest.id != final_dest && is_blitzable_territory(state, *dest, moving.power, moving.unit) {
-                    capture_territory(state, *dest).map_err(|_| MovementError::InvalidPath)?;
+                if phase == TurnPhase::CombatMove
+                    && dest.id != final_dest
+                    && is_blitzable_territory(&state.control, &state.board, &state.structures, *dest, moving.power, moving.unit)
+                {
+                    let current = state.current_power();
+                    capture_territory(&mut state.control, &mut state.ipc, current, *dest).map_err(|_| MovementError::InvalidPath)?;
                 }
             }
             MoveAction::Load { territory, cargo } => {
-                load::validate_load_step(state, board, current, &moving, *territory, cargo, phase)?;
-                load::apply_load_step(state, &mut moving, *territory, cargo)?;
+                load::validate_load_step(
+                    &state.control,
+                    &state.board,
+                    state.current_power(),
+                    board,
+                    current,
+                    &moving,
+                    *territory,
+                    cargo,
+                    phase,
+                )?;
+                load::apply_load_step(&mut state.board, &mut moving, *territory, cargo)?;
             }
             MoveAction::Unload(territory) => {
-                load::validate_unload_step(state, board, current, &moving, *territory, phase)?;
-                load::apply_unload_step(state, &mut moving, *territory, phase)?;
+                load::validate_unload_step(&state.control, state.current_power(), board, current, &moving, *territory, phase)?;
+                let current = state.current_power();
+                load::apply_unload_step(&mut state.board, current, &mut moving, *territory, phase)?;
             }
         }
     }
@@ -61,15 +77,19 @@ pub(super) fn commit_relocation<'a>(
     Ok(())
 }
 
-pub(super) fn commit_sbr_relocation<'a>(state: &mut GameState<'a>, movement: &UnitMoves<'a>) -> Result<(), MovementError> {
+pub(super) fn commit_sbr_relocation<'a>(
+    board: &mut BoardPlacements<'a>,
+    turn_history: &mut TurnHistory<'a>,
+    movement: &UnitMoves<'a>,
+) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         let origin = unit_move.origin;
         let dest = unit_move.destination();
-        state.turn_history.record_attack_source(dest.id, origin.id);
-        state.board.take_stack_for_move(origin.id, &unit_move.stack)?;
+        turn_history.record_attack_source(dest.id, origin.id);
+        board.take_stack_for_move(origin.id, &unit_move.stack)?;
         let placed = unit_move.stack.clone().spend_fuel(unit_move.hops())?;
-        state.board.add_stack_to_airspace(dest, placed)?;
+        board.add_stack_to_airspace(dest, placed)?;
     }
-    state.board.consolidate_stacks();
+    board.consolidate_stacks();
     Ok(())
 }

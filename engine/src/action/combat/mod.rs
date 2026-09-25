@@ -10,9 +10,8 @@ pub use casualties::{ValidatedCasualties, eligible_casualties};
 pub use decision::{AttackOrder, legal_retreat_destinations};
 pub use trivial::{drain_resolvable_trivial_battles, resolve_trivial_battle};
 
-use crate::domain::catalog::TerritoryId;
-use crate::domain::stack::BoardLayer;
-use crate::domain::state::GameState;
+use crate::domain::catalog::{PowerDef, TerritoryId};
+use crate::domain::stack::{BoardLayer, BoardPlacements};
 
 /// Mark current-power land/sea stacks in this battle as spent-movement so they cannot Noncombat Move.
 ///
@@ -20,10 +19,9 @@ use crate::domain::state::GameState;
 /// and submerges still participated. Aircraft spend fuel instead of
 /// [`crate::domain::stack::UnitStack::moved`] and are left unchanged. Defenders are not marked —
 /// `moved` persists until that power's own turn ends.
-pub(crate) fn mark_participating_stacks_moved(state: &mut GameState<'_>, territory: TerritoryId) {
-    let power = state.current_power;
+pub(crate) fn mark_participating_stacks_moved(board: &mut BoardPlacements<'_>, power: PowerDef<'_>, territory: TerritoryId) {
     for layer in BoardLayer::ALL {
-        let Some(stacks) = state.board.layer_mut(layer).get_mut(&territory) else {
+        let Some(stacks) = board.layer_mut(layer).get_mut(&territory) else {
             continue;
         };
         for stack in stacks.iter_mut() {
@@ -69,7 +67,8 @@ mod tests {
         let sub = UnitDef::expect_from_wire(catalogs, &UnitId::new(0u16));
         state.board.add_stack_to_layer(BoardLayer::Submerged, sea, UnitStack::new(red, sub, 1)).unwrap();
 
-        mark_participating_stacks_moved(&mut state, TerritoryId::new(0u16));
+        let power = state.current_power();
+        mark_participating_stacks_moved(&mut state.board, power, TerritoryId::new(0u16));
 
         let submerged = state.board.stacks_in_layer(BoardLayer::Submerged, TerritoryId::new(0u16));
         assert_eq!(submerged.len(), 1);

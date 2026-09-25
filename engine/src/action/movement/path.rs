@@ -5,8 +5,12 @@ use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbility
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
+use crate::domain::stack::{BoardPlacements, MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
+use crate::domain::structure::PlacedStructures;
+use crate::domain::territory_status;
+use crate::domain::turn_history::TurnHistory;
+use std::collections::BTreeMap;
 
 /// Hop budget for Travel search/validation: remaining fuel, else catalog movement.
 pub(super) fn travel_budget(stack: &UnitStack<'_>) -> u16 {
@@ -31,7 +35,7 @@ pub(super) fn check_domain_on_territory(unit: UnitDef<'_>, territory: TerritoryD
 
 /// Canal gate for a single Travel edge. Air ignores canals; same-territory hops are free.
 pub(super) fn check_canal_edge(
-    state: &GameState<'_>,
+    turn_history: &TurnHistory<'_>,
     board: &BoardTopology<'_>,
     from: TerritoryId,
     to: TerritoryId,
@@ -42,8 +46,7 @@ pub(super) fn check_canal_edge(
         return Ok(());
     }
     if let Some(canal) = board.canal_between(from, to) {
-        if let Some(blocker) = canal.controllers.iter().copied().find(|&controller| !state.turn_history.alliance_controlled_at_turn_start(controller.id, power))
-        {
+        if let Some(blocker) = canal.controllers.iter().copied().find(|&controller| !turn_history.alliance_controlled_at_turn_start(controller.id, power)) {
             return Err(MovementError::CanalClosed {
                 canal: canal.name.clone(),
                 from,
@@ -78,13 +81,13 @@ fn check_path_adjacency(board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> 
     Ok(())
 }
 
-fn check_canal_passages(state: &GameState<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+fn check_canal_passages(turn_history: &TurnHistory<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let mut current = unit_move.origin;
     for step in unit_move.path() {
         let MoveAction::Travel(dest) = step else {
             continue;
         };
-        check_canal_edge(state, board, current.id, dest.id, unit_move.stack.unit, unit_move.stack.power)?;
+        check_canal_edge(turn_history, board, current.id, dest.id, unit_move.stack.unit, unit_move.stack.power)?;
         current = *dest;
     }
     Ok(())
@@ -114,18 +117,32 @@ fn check_air_fuel(unit: UnitId, fuel: Option<u16>, hops: u16) -> Result<(), Move
 }
 
 /// Empty hostile territory with no structure — legal Blitz hop for a Blitz-capable unit.
-pub(super) fn is_blitzable_territory(state: &GameState<'_>, territory: TerritoryDef<'_>, power: PowerDef<'_>, unit: UnitDef<'_>) -> bool {
+pub(super) fn is_blitzable_territory(
+    control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
+    board: &BoardPlacements<'_>,
+    structures: &PlacedStructures<'_>,
+    territory: TerritoryDef<'_>,
+    power: PowerDef<'_>,
+    unit: UnitDef<'_>,
+) -> bool {
     unit.has_ability(UnitAbilityTag::Blitz)
-        && state.is_territory_hostile(territory, power)
-        && state.board.stacks_in(territory.id).is_empty()
-        && state.structure_at(territory.id).is_none()
+        && territory_status::owner(control, territory.id).is_some_and(|owner| owner.alliance != power.alliance)
+        && board.stacks_in(territory.id).is_empty()
+        && structures.get(&territory.id).is_none()
 }
 
 /// Whether `unit_move` Travels through at least one blitzable intermediate (not the final hop).
 pub(super) fn path_has_blitz_intermediate(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
     let mut travels = unit_move.travel_steps().peekable();
     while let (Some(territory), Some(_)) = (travels.next(), travels.peek()) {
-        if is_blitzable_territory(state, territory, unit_move.stack.power, unit_move.stack.unit) {
+        if is_blitzable_territory(
+            &state.control,
+            &state.board,
+            &state.structures,
+            territory,
+            unit_move.stack.power,
+            unit_move.stack.unit,
+        ) {
             return true;
         }
     }
@@ -149,7 +166,7 @@ pub(super) fn check_territory_passable(
             if !state.is_territory_hostile(territory, power) {
                 return Ok(());
             }
-            if allow_blitz && is_blitzable_territory(state, territory, power, unit) {
+            if allow_blitz && is_blitzable_territory(&state.control, &state.board, &state.structures, territory, power, unit) {
                 return Ok(());
             }
             // SubnauticalMovement (book: Treat Hostile Sea Zones as Friendly): cross hostile
@@ -244,20 +261,20 @@ pub(super) fn check_destination_passable(unit_move: &UnitMove<'_>) -> Result<(),
 
 /// Own stacks may move freely. Unowned stacks are allowed only via
 /// [`load::validate_carrier_control`] (ally guest Load XOR Unload).
-pub(super) fn check_stack_ownership(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
-    if unit_move.stack.power.id == state.current_power().id {
+pub(super) fn check_stack_ownership(current: PowerDef<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+    if unit_move.stack.power.id == current.id {
         Ok(())
     } else {
-        load::validate_carrier_control(state, unit_move)
+        load::validate_carrier_control(current, unit_move)
     }
 }
 
 pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>, phase: TurnPhase) -> Result<(), MovementError> {
-    check_stack_ownership(state, unit_move)?;
-    load::validate_combat_transport_path(state, unit_move.path(), phase)?;
+    check_stack_ownership(state.current_power(), unit_move)?;
+    load::validate_combat_transport_path(&state.control, state.current_power(), unit_move.path(), phase)?;
     check_unit_domain_on_path(unit_move)?;
     check_path_adjacency(board, unit_move)?;
-    check_canal_passages(state, board, unit_move)?;
+    check_canal_passages(&state.turn_history, board, unit_move)?;
     if unit_move.stack.spends_fuel() {
         check_air_fuel(unit_move.stack.unit.id, unit_move.stack.abilities.fuel, unit_move.hops())?;
     } else {

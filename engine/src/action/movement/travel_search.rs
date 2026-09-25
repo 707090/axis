@@ -7,13 +7,14 @@
 use super::path::{check_canal_edge, check_domain_on_territory, check_territory_passable, is_valid_travel_destination, travel_budget};
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::UnitStack;
 use crate::domain::state::GameState;
-use crate::domain::structure::has_bombing_target;
+use crate::domain::structure::{PlacedStructures, has_bombing_target};
+use crate::domain::territory_status;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 /// Whether combat-move search may blitz through empty hostile intermediates.
 fn allow_blitz(phase: TurnPhase) -> bool {
@@ -30,17 +31,23 @@ fn search_supported(phase: TurnPhase, stack: &UnitStack<'_>) -> bool {
 }
 
 /// Destination filter matching [`super::combat::plan_strategic_bombing_moves`].
-fn is_valid_strategic_bombing_destination(state: &GameState<'_>, dest: TerritoryDef<'_>, stack: &UnitStack<'_>) -> bool {
+fn is_valid_strategic_bombing_destination(
+    control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
+    structures: &PlacedStructures<'_>,
+    dest: TerritoryDef<'_>,
+    stack: &UnitStack<'_>,
+) -> bool {
     if !stack.unit.has_ability(UnitAbilityTag::StrategicBomber) {
         return false;
     }
     if dest.kind != TerritoryKind::Land {
         return false;
     }
-    if !state.is_territory_hostile(dest, stack.power) {
+    // Land hostility is control-only.
+    if !territory_status::owner(control, dest.id).is_some_and(|owner| owner.alliance != stack.power.alliance) {
         return false;
     }
-    let Some(placement) = state.structure_at(dest.id) else {
+    let Some(placement) = structures.get(&dest.id).copied() else {
         return false;
     };
     has_bombing_target(placement)
@@ -92,7 +99,7 @@ fn bfs_travel<'a>(
             if check_domain_on_territory(stack.unit, next_def).is_err() {
                 continue;
             }
-            if check_canal_edge(state, board, current, next, stack.unit, stack.power).is_err() {
+            if check_canal_edge(&state.turn_history, board, current, next, stack.unit, stack.power).is_err() {
                 continue;
             }
 
@@ -154,7 +161,7 @@ fn bfs_strategic_bombing_travel<'a>(
         return (Vec::new(), HashMap::new());
     }
     bfs_travel(state, board, origin, stack, TurnPhase::CombatMove, |dest| {
-        is_valid_strategic_bombing_destination(state, dest, stack)
+        is_valid_strategic_bombing_destination(&state.control, &state.structures, dest, stack)
     })
 }
 
@@ -223,7 +230,7 @@ pub fn shortest_strategic_bombing_path<'a>(
         return None;
     }
     let dest_def = board.territory(destination);
-    if !is_valid_strategic_bombing_destination(state, dest_def, stack) {
+    if !is_valid_strategic_bombing_destination(&state.control, &state.structures, dest_def, stack) {
         return None;
     }
     let (_, parent) = bfs_strategic_bombing_travel(state, board, origin, stack);

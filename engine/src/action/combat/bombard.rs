@@ -4,12 +4,13 @@ use std::collections::BTreeMap;
 
 use crate::action::movement::BombardSelection;
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::UnitStack;
+use crate::domain::stack::{BoardPlacements, UnitStack};
 use crate::domain::state::GameState;
+use crate::domain::turn_history::TurnHistory;
 
 /// One invading sea zone the firer picker must cover for the active amphibious land battle.
 #[derive(Clone, Debug)]
@@ -41,15 +42,25 @@ pub fn bombard_selection_options<'a>(state: &'a GameState<'a>, board: &BoardTopo
             sea,
             unload_cap: state.turn_history.combat_unload_count(sea, land.id),
             min_arrived: min_arrived(state, board, sea, land),
-            eligible: eligible_ships_in_sea(state, sea).collect(),
+            eligible: eligible_ships_in_sea(&state.board, state.current_power(), sea).collect(),
         });
     }
     Some((land, seas))
 }
 
 /// Whether the attacker must choose firers before this land battle's opening fire.
-pub fn land_needs_bombardment_select(state: &GameState<'_>, board: &BoardTopology<'_>, land: TerritoryDef<'_>) -> bool {
-    state.invading_sea_zones(&land, board).any(|sea| !state.turn_history.sea_fought_amphibious(sea) && eligible_ships_in_sea(state, sea).next().is_some())
+pub fn land_needs_bombardment_select(
+    turn_history: &TurnHistory<'_>,
+    placements: &BoardPlacements<'_>,
+    current: PowerDef<'_>,
+    board: &BoardTopology<'_>,
+    land: TerritoryDef<'_>,
+) -> bool {
+    board.neighbors(land.id).iter().copied().map(|sea| sea.id).any(|sea| {
+        turn_history.combat_unloaded_between(sea, land.id)
+            && !turn_history.sea_fought_amphibious(sea)
+            && eligible_ships_in_sea(placements, current, sea).next().is_some()
+    })
 }
 
 pub fn apply_selection<'a>(state: &mut GameState<'a>, board: &BoardTopology<'a>, selections: &[BombardSelection<'a>]) -> Result<(), CombatError> {
@@ -59,7 +70,7 @@ pub fn apply_selection<'a>(state: &mut GameState<'a>, board: &BoardTopology<'a>,
     }
     let land = battle.territory;
     validate_selection(state, board, land, selections)?;
-    mark_fired(state, selections)
+    mark_fired(&mut state.board, selections)
 }
 
 fn validate_selection<'a>(
@@ -78,7 +89,7 @@ fn validate_selection<'a>(
         if state.turn_history.sea_fought_amphibious(selection.sea.id) {
             return Err(CombatError::InvalidBombardmentSelection);
         }
-        if !is_eligible_firer(state, &selection.stack) {
+        if !is_eligible_firer(state.current_power(), &selection.stack) {
             return Err(CombatError::InvalidBombardmentSelection);
         }
     }
@@ -127,19 +138,20 @@ fn validate_selection<'a>(
     Ok(())
 }
 
-fn mark_fired<'a>(state: &mut GameState<'a>, selections: &[BombardSelection<'a>]) -> Result<(), CombatError> {
+fn mark_fired<'a>(board: &mut BoardPlacements<'a>, selections: &[BombardSelection<'a>]) -> Result<(), CombatError> {
     for selection in selections {
-        state.board.take_stack(selection.sea.id, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
+        board.take_stack(selection.sea.id, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
         let mut fired = selection.stack.clone().with_moved(true);
         fired.abilities.bombarded = Some(true);
-        state.board.add_stack(selection.sea, fired).map_err(|_| CombatError::InvalidBombardmentSelection)?;
+        board.add_stack(selection.sea, fired).map_err(|_| CombatError::InvalidBombardmentSelection)?;
     }
-    state.board.consolidate_stacks();
+    board.consolidate_stacks();
     Ok(())
 }
 
 pub(crate) fn min_arrived(state: &GameState<'_>, board: &BoardTopology<'_>, sea: TerritoryId, land: TerritoryDef<'_>) -> u16 {
-    let arrived = eligible_ships_in_sea(state, sea).filter(|stack| stack.moved).map(|stack| stack.count).fold(0u16, u16::saturating_add);
+    let arrived =
+        eligible_ships_in_sea(&state.board, state.current_power(), sea).filter(|stack| stack.moved).map(|stack| stack.count).fold(0u16, u16::saturating_add);
     let other_cap = remaining_other_unload_cap(state, board, sea, land.id);
     arrived.saturating_sub(other_cap)
 }
@@ -158,12 +170,12 @@ fn remaining_other_unload_cap(state: &GameState<'_>, board: &BoardTopology<'_>, 
     cap
 }
 
-pub(crate) fn eligible_ships_in_sea<'a>(state: &'a GameState<'a>, sea: TerritoryId) -> impl Iterator<Item = &'a UnitStack<'a>> {
-    state.board.stacks_in(sea).iter().filter(move |stack| is_eligible_firer(state, stack))
+pub(crate) fn eligible_ships_in_sea<'a>(board: &'a BoardPlacements<'a>, current: PowerDef<'a>, sea: TerritoryId) -> impl Iterator<Item = &'a UnitStack<'a>> {
+    board.stacks_in(sea).iter().filter(move |stack| is_eligible_firer(current, stack))
 }
 
-fn is_eligible_firer(state: &GameState<'_>, stack: &UnitStack<'_>) -> bool {
-    stack.power.id == state.current_power().id && stack.unit.bombard_attack().is_some() && stack.abilities.bombarded != Some(true)
+fn is_eligible_firer(current: PowerDef<'_>, stack: &UnitStack<'_>) -> bool {
+    stack.power.id == current.id && stack.unit.bombard_attack().is_some() && stack.abilities.bombarded != Some(true)
 }
 
 #[cfg(test)]

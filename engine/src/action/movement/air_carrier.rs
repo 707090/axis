@@ -1,10 +1,9 @@
 use crate::domain::api::openapi_gen::UnitDomain;
-use crate::domain::catalog::TerritoryId;
+use crate::domain::catalog::{PowerDef, TerritoryId};
 use crate::domain::combat::BattleSide;
 use crate::domain::stack::UnitPred;
-use crate::domain::stack::{UnitStack, UnitStacks};
+use crate::domain::stack::{BoardPlacements, UnitStack, UnitStacks};
 use crate::domain::stack::{cargo_accepts_unit, cargo_has_capacity_for_unit, cargo_remaining_capacity_for_unit};
-use crate::domain::state::GameState;
 
 const DEFENDER_COMBAT_TAKEOFF_FUEL: u16 = 1;
 
@@ -54,11 +53,10 @@ fn launch_from_territory_carriers<'a>(
 }
 
 /// At combat-move phase start: active power aircraft leave allied carrier cargo for the sea zone.
-pub fn launch_active_power_aircraft_from_carriers(state: &mut GameState<'_>) {
-    let power = state.current_power();
-    let territories: Vec<TerritoryId> = state.board.stacks().keys().map(|t| t.id).collect();
+pub fn launch_active_power_aircraft_from_carriers(board: &mut BoardPlacements<'_>, power: PowerDef<'_>) {
+    let territories: Vec<TerritoryId> = board.stacks().keys().map(|t| t.id).collect();
     for territory_id in territories {
-        let Some(stacks) = state.board.stacks_mut().get_mut(&territory_id) else {
+        let Some(stacks) = board.stacks_mut().get_mut(&territory_id) else {
             continue;
         };
         let launched = launch_from_territory_carriers(
@@ -74,9 +72,8 @@ pub fn launch_active_power_aircraft_from_carriers(state: &mut GameState<'_>) {
 }
 
 /// When a battle begins: defender aircraft on carriers in the battle zone take off with 1 fuel.
-pub fn launch_defender_aircraft_from_carriers(state: &mut GameState<'_>, territory: TerritoryId) {
-    let attacker = state.current_power();
-    let Some(stacks) = state.board.stacks_mut().get_mut(&territory) else {
+pub fn launch_defender_aircraft_from_carriers(board: &mut BoardPlacements<'_>, attacker: PowerDef<'_>, territory: TerritoryId) {
+    let Some(stacks) = board.stacks_mut().get_mut(&territory) else {
         return;
     };
     let launched = launch_from_territory_carriers(
@@ -190,15 +187,15 @@ pub(crate) fn stow_aircraft_stack<'a>(stacks: &mut UnitStacks<'a>, mut aircraft:
 }
 
 /// After noncombat move: active power aircraft in sea zones stow on friendly carriers when possible.
-pub fn stow_aircraft_on_carriers(state: &mut GameState<'_>) {
-    stow_aircraft_on_carriers_for(state, state.current_power());
+pub fn stow_aircraft_on_carriers(board: &mut BoardPlacements<'_>, power: PowerDef<'_>) {
+    stow_aircraft_on_carriers_for(board, power);
 }
 
 /// Stow aircraft belonging to `power` onto friendly carriers in the same sea zone.
-pub fn stow_aircraft_on_carriers_for(state: &mut GameState<'_>, power: crate::domain::catalog::PowerDef<'_>) {
-    let territories: Vec<TerritoryId> = state.board.stacks().keys().map(|t| t.id).collect();
+pub fn stow_aircraft_on_carriers_for(board: &mut BoardPlacements<'_>, power: PowerDef<'_>) {
+    let territories: Vec<TerritoryId> = board.stacks().keys().map(|t| t.id).collect();
     for territory_id in territories {
-        let Some(stacks) = state.board.stacks_mut().get_mut(&territory_id) else {
+        let Some(stacks) = board.stacks_mut().get_mut(&territory_id) else {
             continue;
         };
         let mut index = 0;

@@ -1,3 +1,4 @@
+use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitDomain};
 use crate::domain::combat::{BattleKind, BattleSide};
 use crate::domain::phase::TurnPhase;
@@ -12,9 +13,8 @@ pub fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], side: BattleSidePred<'a
 }
 
 /// Phase-driven required casualty assignment for the UI / WASM query ABI.
-pub fn required_casualty_selection(state: &GameState<'_>) -> Option<RequiredCasualtySelection> {
-    let battle = state.active_battle.as_ref()?;
-    let (side, hits) = match state.phase {
+pub fn required_casualty_selection(phase: TurnPhase, battle: &ActiveBattle<'_>) -> Option<RequiredCasualtySelection> {
+    let (side, hits) = match phase {
         TurnPhase::CombatBombardCasualties => (BattleSide::Defender, &battle.attacker_hits),
         TurnPhase::CombatAaaCasualties => (BattleSide::Attacker, &battle.defender_hits),
         TurnPhase::CombatDefenderFirstStrikeCasualties => (BattleSide::Defender, &battle.attacker_hits),
@@ -32,10 +32,10 @@ pub fn required_casualty_selection(state: &GameState<'_>) -> Option<RequiredCasu
 /// AAA casualty phases further restrict to air units (phase-enforced, not firer constraint).
 /// Eligible stacks are keyed under their board layer (SBR → structure_airspace; land → default and beaches).
 pub fn eligible_casualty_stacks<'a>(state: &'a GameState<'a>) -> LayeredUnitStacks<'a> {
-    let Some(required) = required_casualty_selection(state) else {
+    let Some(battle) = state.active_battle.as_ref() else {
         return LayeredUnitStacks::new();
     };
-    let Some(battle) = state.active_battle.as_ref() else {
+    let Some(required) = required_casualty_selection(state.phase, battle) else {
         return LayeredUnitStacks::new();
     };
     let Ok(battle_stacks) = state.active_battle_stacks_owned() else {

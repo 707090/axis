@@ -106,8 +106,9 @@ impl<'a> ActiveBattle<'a> {
                 "Reglular and sea battles are never automatically chained together, so there should never be an active battle when starting one"
             );
             // Todo: move this outside of the resolve logic, and to the actual battle procedures.
-            air_carrier::launch_defender_aircraft_from_carriers(state, territory.id);
-            let defender_actor = choose_defender_actor_from_stacks(state.board.stacks_in(territory.id), state.current_power())?;
+            let attacker = state.current_power();
+            air_carrier::launch_defender_aircraft_from_carriers(&mut state.board, attacker, territory.id);
+            let defender_actor = choose_defender_actor_from_stacks(state.board.stacks_in(territory.id), attacker)?;
             Ok(Self::new(territory, kind, defender_actor, None))
         }
     }

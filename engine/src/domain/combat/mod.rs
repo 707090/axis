@@ -851,7 +851,11 @@ mod tests {
         let damage = LayeredUnitStacks::from_layer(BoardLayer::Default, UnitStacks::single(UnitStack::new(blue, battleship, 1)));
         let damage = crate::action::combat::ValidatedCasualties::new(damage);
         let stacks = state.active_battle_stacks_owned().unwrap();
-        crate::action::combat::casualties::apply(&mut state, &stacks, &damage, BattleSide::Defender).unwrap();
+        let current = state.current_power();
+        {
+            let battle = state.active_battle.as_mut().unwrap();
+            crate::action::combat::casualties::apply(&mut state.board, battle, current, &stacks, &damage, BattleSide::Defender).unwrap();
+        }
 
         let after_damage: Vec<_> = state.board.stacks_in(sea.id).iter().filter(|s| s.power.id == blue.id).cloned().collect();
         assert_eq!(after_damage.len(), 1);
@@ -865,7 +869,11 @@ mod tests {
         );
         let destroy = crate::action::combat::ValidatedCasualties::new(destroy);
         let stacks = state.active_battle_stacks_owned().unwrap();
-        crate::action::combat::casualties::apply(&mut state, &stacks, &destroy, BattleSide::Defender).unwrap();
+        let current = state.current_power();
+        {
+            let battle = state.active_battle.as_mut().unwrap();
+            crate::action::combat::casualties::apply(&mut state.board, battle, current, &stacks, &destroy, BattleSide::Defender).unwrap();
+        }
 
         assert!(!state.board.stacks_in(sea.id).iter().any(|s| s.power.id == blue.id));
     }
