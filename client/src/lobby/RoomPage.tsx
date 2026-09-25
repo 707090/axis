@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, claimSeat, getRoom, leaveSeat, listMyGames, startRoom } from './api/lobby'
+import { ApiError, claimSeat, getRoom, leaveSeat, listMyGames, roomWebSocketUrl, startRoom } from './api/lobby'
+import { parseRoomWsMessage } from './api/roomWs'
 import type { Player, PlayerGame, Room } from './api/types'
 import { navigate, seatUrl } from '../routes'
+
+const WS_RECONNECT_MIN_MS = 500
+const WS_RECONNECT_MAX_MS = 8000
 
 type Props = {
   player: Player
@@ -14,18 +18,51 @@ export function RoomPage({ player, roomId }: Props) {
   const [busy, setBusy] = useState(false)
   const [myGames, setMyGames] = useState<PlayerGame[]>([])
 
+  const applyRoom = useCallback(
+    async (next: Room) => {
+      setRoom(next)
+      if (next.game_id) {
+        try {
+          const games = await listMyGames()
+          setMyGames(games.filter((game) => game.game_id === next.game_id))
+        } catch {
+          // Keep last known memberships if the follow-up GET fails.
+        }
+      } else {
+        setMyGames([])
+      }
+    },
+    [],
+  )
+
   const refresh = useCallback(async () => {
     const next = await getRoom(roomId)
-    setRoom(next)
-    if (next.game_id) {
-      const games = await listMyGames()
-      setMyGames(games.filter((game) => game.game_id === next.game_id))
-    }
-  }, [player.name, roomId])
+    await applyRoom(next)
+  }, [applyRoom, roomId])
 
   useEffect(() => {
     let cancelled = false
-    async function load() {
+    let socket: WebSocket | null = null
+    let reconnectTimer: number | undefined
+    let backoffMs = WS_RECONNECT_MIN_MS
+
+    const clearReconnect = () => {
+      if (reconnectTimer !== undefined) {
+        window.clearTimeout(reconnectTimer)
+        reconnectTimer = undefined
+      }
+    }
+
+    const scheduleReconnect = () => {
+      clearReconnect()
+      reconnectTimer = window.setTimeout(() => {
+        void connect()
+      }, backoffMs)
+      backoffMs = Math.min(backoffMs * 2, WS_RECONNECT_MAX_MS)
+    }
+
+    const connect = async () => {
+      if (cancelled) return
       try {
         await refresh()
         if (!cancelled) setError(null)
@@ -34,14 +71,41 @@ export function RoomPage({ player, roomId }: Props) {
           setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : String(err))
         }
       }
+      if (cancelled) return
+
+      const ws = new WebSocket(roomWebSocketUrl(roomId))
+      socket = ws
+
+      ws.onopen = () => {
+        backoffMs = WS_RECONNECT_MIN_MS
+      }
+
+      ws.onmessage = (event) => {
+        if (typeof event.data !== 'string') return
+        const message = parseRoomWsMessage(event.data)
+        if (!message) return
+        void applyRoom(message.room)
+      }
+
+      ws.onclose = () => {
+        if (socket === ws) socket = null
+        if (!cancelled) scheduleReconnect()
+      }
+
+      ws.onerror = () => {
+        ws.close()
+      }
     }
-    void load()
-    const timer = window.setInterval(() => void load(), 3000)
+
+    void connect()
+
     return () => {
       cancelled = true
-      window.clearInterval(timer)
+      clearReconnect()
+      socket?.close()
+      socket = null
     }
-  }, [refresh])
+  }, [applyRoom, refresh, roomId])
 
   async function withBusy(run: () => Promise<void>) {
     setBusy(true)

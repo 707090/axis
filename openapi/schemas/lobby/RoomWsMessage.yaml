@@ -1,0 +1,9 @@
+oneOf:
+  - $ref: './RoomWsSnapshot.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    Snapshot: './RoomWsSnapshot.yaml'
+description: >
+  Internally tagged union keyed by `kind` (e.g. {"kind":"Snapshot","room":{...}}).
+  Server→client uses Snapshot today; client→server frames are ignored until chat.

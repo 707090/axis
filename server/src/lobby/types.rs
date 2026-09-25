@@ -107,9 +107,16 @@ pub struct ClaimSeatRequest {
     pub power_id: u16,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StartRoomResponse {
     pub game_id: String,
+}
+
+/// Server→client frame for `GET /lobby/rooms/{id}/ws`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum RoomWsMessage {
+    Snapshot { room: Room },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

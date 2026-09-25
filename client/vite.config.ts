@@ -13,7 +13,10 @@ export default defineConfig({
         target: 'http://127.0.0.1:3000',
         ws: true,
       },
-      '/lobby': 'http://127.0.0.1:3000',
+      '/lobby': {
+        target: 'http://127.0.0.1:3000',
+        ws: true,
+      },
       '/debug': 'http://127.0.0.1:3000',
     },
   },

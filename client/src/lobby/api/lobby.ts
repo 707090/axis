@@ -28,6 +28,22 @@ client.setConfig({
   credentials: 'include',
 })
 
+/** WebSocket URL for live `RoomWsMessage` frames (`GET /lobby/rooms/{id}/ws`). */
+export function roomWebSocketUrl(id: string): string {
+  const path = `/lobby/rooms/${encodeURIComponent(id)}/ws`
+  if (API_BASE) {
+    const base = new URL(API_BASE, window.location.href)
+    base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:'
+    base.pathname = `${base.pathname.replace(/\/$/, '')}${path}`
+    base.search = ''
+    base.hash = ''
+    return base.toString()
+  }
+  const { protocol, host } = window.location
+  const wsProtocol = protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${wsProtocol}//${host}${path}`
+}
+
 export class ApiError extends Error {
   status: number
 

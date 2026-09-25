@@ -12,8 +12,12 @@ info:
     `axis_session` cookie. Rating is stored (default 1000) and is never
     updated in v1.
 
-    Future (omitted, not implemented): bidding, room chat, Discord OAuth, Elo
+    Future (omitted, not implemented): bidding, room chat payloads, Discord OAuth, Elo
     updates, empty-seat / AI start, multiple base ruleset packages.
+
+    Live room updates: `GET /lobby/rooms/{id}/ws` (session cookie required) pushes
+    `RoomWsMessage` frames (`Snapshot` today). Mutations remain HTTP
+    (seats / settings / start); the socket fans out the new room state.
 
     Dev-only: when AXIS_DEV_AUTH=1, POST /lobby/dev/session mints a real
     axis_session from a display name (no passkey). Never enable on Fly.
@@ -400,6 +404,11 @@ components:
       schema:
         type: integer
         format: uint16
+
+  schemas:
+    # Room WebSocket envelope (GET /lobby/rooms/{id}/ws is hand-mounted, not an HTTP op).
+    RoomWsMessage:
+      $ref: './schemas/lobby/RoomWsMessage.yaml'
 
   responses:
     NotFound:

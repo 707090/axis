@@ -108,6 +108,8 @@ pub(crate) struct AppState {
     games: RwLock<HashMap<Uuid, GameEntry>>,
     store: Arc<dyn GameStore>,
     lobby: RwLock<LobbyData>,
+    /// Live room snapshot fans for `GET /lobby/rooms/{id}/ws` (not persisted).
+    pub(crate) room_updates: RwLock<HashMap<Uuid, broadcast::Sender<String>>>,
     webauthn: Webauthn,
     ceremonies: RwLock<HashMap<Uuid, Ceremony>>,
     cookie_secure: bool,
@@ -140,6 +142,7 @@ impl ApiState {
                 games: RwLock::new(HashMap::new()),
                 store,
                 lobby: RwLock::new(LobbyData::default()),
+                room_updates: RwLock::new(HashMap::new()),
                 webauthn,
                 ceremonies: RwLock::new(HashMap::new()),
                 cookie_secure,
@@ -778,7 +781,7 @@ fn cors_layer() -> CorsLayer {
             HeaderValue::from_static("http://localhost:5173"),
             HeaderValue::from_static("http://127.0.0.1:5173"),
         ])
-        .allow_methods([Method::GET, Method::POST, Method::DELETE])
+        .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE])
         .allow_headers([CONTENT_TYPE])
         .allow_credentials(true)
 }
