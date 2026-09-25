@@ -244,16 +244,16 @@ pub(super) fn check_destination_passable(unit_move: &UnitMove<'_>) -> Result<(),
 
 /// Own stacks may move freely. Unowned stacks are allowed only via
 /// [`load::validate_carrier_control`] (ally guest Load XOR Unload).
-pub(super) fn check_stack_ownership(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
-    if unit_move.stack.power.id == state.current_power().id {
+pub(super) fn check_stack_ownership(current: PowerDef<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+    if unit_move.stack.power.id == current.id {
         Ok(())
     } else {
-        load::validate_carrier_control(state.current_power(), unit_move)
+        load::validate_carrier_control(current, unit_move)
     }
 }
 
 pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>, phase: TurnPhase) -> Result<(), MovementError> {
-    check_stack_ownership(state, unit_move)?;
+    check_stack_ownership(state.current_power(), unit_move)?;
     load::validate_combat_transport_path(state, unit_move.path(), phase)?;
     check_unit_domain_on_path(unit_move)?;
     check_path_adjacency(board, unit_move)?;
