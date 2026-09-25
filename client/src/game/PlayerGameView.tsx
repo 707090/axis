@@ -15,7 +15,7 @@ import {
   useBoardHighlights,
   type CombatBoardChrome,
 } from './board/boardHighlights'
-import { allianceName, catalogEntryIds, powerName, ruleset } from './board/catalog'
+import { allianceName, powerName } from './board/catalog'
 import {
   combatHighlights,
   isCombatFamilyPhase,
@@ -28,6 +28,7 @@ import {
   pendingBattles,
   resolvableBattles,
 } from './engine'
+import { BoardGameHeader } from './header/BoardGameHeader'
 import { MovementPanel } from './movement/MovementPanel'
 import {
   draftEntriesFromMoves,
@@ -39,7 +40,6 @@ import {
 import { combatMoveTargetIds, useMoveDraft } from './movement/moveQueue'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
 import { actingSeatPower } from './auth/seatKeys'
-import { UiScaleControl } from '../UiScaleControl'
 import './PlayerGameView.css'
 
 export type PlayerGameViewProps = {
@@ -68,15 +68,13 @@ export function PlayerGameView({
   game,
   perspectivePower,
   ownedPowers,
-  onPerspectiveChange,
+  onPerspectiveChange: _onPerspectiveChange,
   busy,
   remoteDraft = null,
   onDraftChange,
   onAction,
 }: PlayerGameViewProps) {
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
-  // Compact layout only: the sidebar is a drawer over the board.
-  const [panelsOpen, setPanelsOpen] = useState(false)
   /** Mobile dock expanded — board taps dismiss it. */
   const [dockExpanded, setDockExpanded] = useState(false)
   /** Purchase-phase draft published over the game WebSocket (move drafts use `moveDraft`). */
@@ -98,7 +96,6 @@ export function PlayerGameView({
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
   const winnerName = concluded ? allianceName(phase.victor) : null
-  const perspectiveIpc = game.state.ipc[perspectivePower] ?? 0
   const ownedLabel = ownedPowers.map((power) => powerName(power)).join(', ')
   const inMobilization = phase === 'Mobilization'
   const inAttackerDecision = phase === 'CombatAttackerDecision'
@@ -233,54 +230,14 @@ export function PlayerGameView({
   }
 
   return (
-    <div className={panelsOpen ? 'player-game-view is-drawer-open' : 'player-game-view'}>
+    <div className="player-game-view">
       <div className="player-game-main">
-        <div className="perspective-bar">
-          {onPerspectiveChange ? (
-            <label className="perspective-label">
-              Perspective
-              <select
-                value={perspectivePower}
-                disabled={busy}
-                onChange={(e) => onPerspectiveChange(Number(e.target.value) as PowerId)}
-              >
-                {catalogEntryIds(ruleset.catalogs.powers).map((id) => {
-                  const power = ruleset.catalogs.powers[id]
-                  if (!power) return null
-                  return (
-                  <option key={id} value={id}>
-                    {power.name}
-                  </option>
-                  )
-                })}
-              </select>
-            </label>
-          ) : (
-            <span className="perspective-label">{powerName(perspectivePower)}</span>
-          )}
-          <button
-            type="button"
-            className="panels-toggle"
-            aria-expanded={panelsOpen}
-            onClick={() => setPanelsOpen((open) => !open)}
-          >
-            {panelsOpen ? 'Hide panels' : 'Panels'}
-          </button>
-          <span className="perspective-bar-end">
-            <span className="perspective-ipc">
-              Bank: {perspectiveIpc} IPC
-              {concluded ? (
-                <span className="perspective-waiting"> · Game over · {winnerName} won</span>
-              ) : !canAct ? (
-                <span className="perspective-waiting">
-                  {' '}
-                  · waiting on {powerName(acting)}
-                </span>
-              ) : null}
-            </span>
-            <UiScaleControl />
-          </span>
-        </div>
+        <BoardGameHeader
+          gameId={game.id}
+          state={game.state}
+          perspectivePower={perspectivePower}
+          ownedPowers={ownedPowers}
+        />
         <div className="perspective-board">
           <div className="perspective-board-stage">
             {dockExpanded ? (
@@ -341,12 +298,6 @@ export function PlayerGameView({
           />
         </div>
       </div>
-
-      <div
-        className="player-game-scrim"
-        role="presentation"
-        onClick={() => setPanelsOpen(false)}
-      />
 
       <aside className="player-game-sidebar">
         <section className="panel">
