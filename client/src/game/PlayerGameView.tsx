@@ -7,7 +7,8 @@ import type {
   Purchases,
   TerritoryId,
 } from './api/types'
-import { Board, BoardTerritoryDetail } from './board/Board'
+import { Board } from './board/Board'
+import { BoardLegend } from './board/BoardLegend'
 import {
   MOVE_HIGHLIGHT,
   paintsForIds,
@@ -35,7 +36,7 @@ import {
   movesFromPhaseAction,
   trailMovesFromPhaseAction,
 } from './movement/draftOverlay'
-import { combatMoveTargetIds, useMoveDraft } from './movement/moveQueue'
+import { moveTargetIds, useMoveDraft } from './movement/moveQueue'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
 import { actingSeatPower } from './auth/seatKeys'
 import './PlayerGameView.css'
@@ -135,7 +136,7 @@ export function PlayerGameView({
     () =>
       paintsForIds(
         canAct
-          ? combatMoveTargetIds(
+          ? moveTargetIds(
               game.state,
               moveDraft.selectedStack,
               moveDraft.selectedDraftMove,
@@ -305,7 +306,7 @@ export function PlayerGameView({
           </>
         ) : null}
 
-        <BoardTerritoryDetail state={game.state} selectedId={selectedTerritoryId} />
+        <BoardLegend />
       </aside>
     </div>
   )

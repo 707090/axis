@@ -1,0 +1,222 @@
+.territory-popover {
+  position: absolute;
+  z-index: 12;
+  box-sizing: border-box;
+  background: #ffffff;
+  border: 1px solid #c5ccb8;
+  overflow: hidden;
+  max-height: min(70vh, 28rem);
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+}
+
+.territory-popover-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  flex-shrink: 0;
+}
+
+.territory-popover-header-main {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.territory-popover-kind-icon {
+  display: block;
+  flex-shrink: 0;
+}
+
+.territory-popover-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.territory-popover-ipc {
+  flex-shrink: 0;
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.territory-popover-close {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0 0.15rem;
+  opacity: 0.85;
+}
+
+.territory-popover-close:hover {
+  opacity: 1;
+}
+
+.territory-popover-body {
+  padding: 0.5rem 0.65rem 0.65rem;
+  display: grid;
+  gap: 0.55rem;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.territory-popover-meta {
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.territory-popover-meta > div {
+  display: grid;
+  grid-template-columns: 4.2rem 1fr;
+  gap: 0.4rem;
+}
+
+.territory-popover-meta dt {
+  margin: 0;
+  color: #5c6652;
+}
+
+.territory-popover-meta dd {
+  margin: 0;
+  color: #243447;
+}
+
+.territory-popover-section-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6a7360;
+  margin-bottom: 0.35rem;
+}
+
+.territory-popover-empty {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #6a7360;
+}
+
+.territory-popover-stack-groups {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.territory-popover-stack-group {
+  display: grid;
+  gap: 0.3rem;
+  justify-items: start;
+}
+
+.territory-popover-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: flex-start;
+}
+
+.territory-popover-chip-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.12rem;
+  flex-shrink: 0;
+}
+
+.territory-popover-structure-chip {
+  align-items: flex-start;
+}
+
+.territory-popover-chip {
+  cursor: default;
+  border-left-width: 4px;
+  border-left-style: solid;
+}
+
+.territory-popover-chip-abbrev {
+  font-size: 0.65rem;
+  color: #5c6652;
+  line-height: 1.1;
+}
+
+.territory-popover-chip-note {
+  font-size: 0.6rem;
+  color: #6a7360;
+  line-height: 1.1;
+}
+
+.territory-popover-cargo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding-left: 0.35rem;
+  margin-left: 0.2rem;
+  border-left: 2px solid #b8c4d0;
+}
+
+.stack-layer-tag {
+  display: inline-block;
+  margin-right: 0.35rem;
+  padding: 0 0.3rem;
+  border-radius: 0.125rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.25;
+  vertical-align: middle;
+  color: #1a1a1a;
+  border: 1px solid #2a3324;
+}
+
+.stack-layer-beaches {
+  background: #d2b48c;
+}
+
+.stack-layer-structure_airspace {
+  background: #ffffff;
+}
+
+.stack-layer-submerged,
+.stack-layer-retreated {
+  background: #3b82f6;
+  color: #ffffff;
+}
+
+.territory-trait-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.territory-trait-tag {
+  display: inline-block;
+  padding: 0 0.3rem;
+  border-radius: 0.125rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.25;
+  vertical-align: middle;
+  color: #1a1a1a;
+  border: 1px solid #2a3324;
+}
+
+.territory-trait-VictoryCity {
+  background: #ffd24a;
+}
+
+.territory-trait-Capital {
+  background: #fff3c4;
+}
+

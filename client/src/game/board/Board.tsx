@@ -11,26 +11,20 @@ import type {
   GameState,
   MobilizationAction,
   TerritoryId,
-  TerritoryTrait,
-  UnitStacks,
 } from '../api/types'
 import type { Highlight } from './boardHighlights'
 import type { DraftTrailMove, SelectedStack, StackDraftKey } from '../movement/moveQueue'
 import {
-  BOARD_LAYERS,
   canSelectStackAfterDraft,
   stackDraftKey,
   stacksAt,
 } from '../movement/moveQueue'
 import {
-  describeTerritory,
-  formatStack,
   NEUTRAL_SEA,
-  powerName,
   stackCount,
-  structureName,
   territoryPaths,
 } from './catalog'
+import { TerritoryInfoPopover } from './TerritoryInfoPopover'
 import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
@@ -187,157 +181,6 @@ type BoardProps = {
   onQueueMoveTo: (destination: TerritoryId) => void
 }
 
-type BoardTerritoryDetailProps = {
-  state: GameState | null
-  selectedId: TerritoryId | null
-}
-
-function stacksFor(
-  state: GameState | null,
-  id: TerritoryId,
-): Array<{ layer: string; stack: UnitStacks[number]; index: number }> {
-  if (!state) return []
-  const out: Array<{ layer: string; stack: UnitStacks[number]; index: number }> = []
-  for (const layer of BOARD_LAYERS) {
-    const stacks = stacksAt(state, id, layer)
-    stacks.forEach((stack, index) => {
-      out.push({ layer, stack, index })
-    })
-  }
-  return out
-}
-
-function layerLabel(layer: string): string {
-  switch (layer) {
-    case 'beaches':
-      return 'beach'
-    case 'structure_airspace':
-      return 'airspace'
-    case 'retreated':
-      return 'retreated'
-    default:
-      return ''
-  }
-}
-
-const TRAIT_LABEL: Partial<Record<TerritoryTrait, string>> = {
-  VictoryCity: 'Victory city',
-  Capital: 'Capital',
-}
-
-export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetailProps) {
-  const selected = selectedId === null ? null : describeTerritory(selectedId)
-  const selectedStacks =
-    selectedId === null ? [] : stacksFor(state, selectedId)
-  const selectedOwner =
-    selectedId === null || !state ? null : (state.control[selectedId] ?? null)
-  const selectedStructure =
-    selectedId === null || !state
-      ? null
-      : (state.structures[String(selectedId)] ?? null)
-
-  return (
-    <section className="panel board-detail-panel">
-      <h2>Territory</h2>
-      {selectedId === null || !selected ? (
-        <p className="muted">Click a territory on the map.</p>
-      ) : (
-        <dl className="board-detail-list">
-          <div>
-            <dt>Name</dt>
-            <dd>{selected.name}</dd>
-          </div>
-          <div>
-            <dt>Id</dt>
-            <dd>
-              <code>{selectedId}</code>
-            </dd>
-          </div>
-          <div>
-            <dt>Kind</dt>
-            <dd>{selected.kind}</dd>
-          </div>
-          <div>
-            <dt>IPC</dt>
-            <dd>{selected.ipc}</dd>
-          </div>
-          <div>
-            <dt>Control</dt>
-            <dd>{powerName(selectedOwner)}</dd>
-          </div>
-          <div>
-            <dt>Traits</dt>
-            <dd>
-              {selected.traits.length === 0 ? (
-                '—'
-              ) : (
-                <span className="territory-trait-list">
-                  {selected.traits.map((trait) => (
-                    <span key={trait} className={`territory-trait-tag territory-trait-${trait}`}>
-                      {TRAIT_LABEL[trait] ?? trait}
-                    </span>
-                  ))}
-                </span>
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Structure</dt>
-            <dd>
-              {selectedStructure
-                ? selectedStructure.damage > 0
-                  ? `${structureName(selectedStructure.structure)} (${selectedStructure.damage} damage)`
-                  : structureName(selectedStructure.structure)
-                : '—'}
-            </dd>
-          </div>
-          <div>
-            <dt>Stacks</dt>
-            <dd>
-              {selectedStacks.length === 0 ? (
-                '—'
-              ) : (
-                <ul className="stack-list">
-                  {selectedStacks.map(({ layer, stack, index }) => {
-                    const tag = layerLabel(layer)
-                    return (
-                      <li key={`${layer}:${index}`}>
-                        {tag ? (
-                          <span className={`stack-layer-tag stack-layer-${layer}`}>
-                            {tag}
-                          </span>
-                        ) : null}
-                        {formatStack(stack)}
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </dd>
-          </div>
-        </dl>
-      )}
-      <div className="board-legend">
-        <h3>Stack layers</h3>
-        <ul>
-          <li>
-            <span className="swatch" style={{ background: '#d2b48c' }} />
-            Beaches
-          </li>
-          <li>
-            <span className="swatch" style={{ background: '#ffffff', border: '1px solid #999' }} />
-            Airspace
-          </li>
-          <li>
-            <span className="swatch" style={{ background: '#3b82f6' }} />
-            Retreated
-          </li>
-        </ul>
-      </div>
-    </section>
-  )
-}
-
 type BoardRuntime = {
   app: Application
   world: Container | null
@@ -404,12 +247,17 @@ export function Board({
   territoryHighlightsRef.current = territoryHighlights
   mobilizationDraftRef.current = mobilizationDraft
 
-  const [, setTransform] = useState<ViewTransform>({
+  const [transform, setTransform] = useState<ViewTransform>({
     zoom: 1,
     pan: { x: 0, y: 0 },
   })
+  const [viewportSize, setViewportSize] = useState({ w: 0, h: 0 })
+  /** Territory info popover — opened via Ctrl/Cmd+click, not normal selection. */
+  const [infoTerritoryId, setInfoTerritoryId] = useState<TerritoryId | null>(null)
   const [isPanning, setIsPanning] = useState(false)
   const transformRef = useRef<ViewTransform>({ zoom: 1, pan: { x: 0, y: 0 } })
+  const setInfoTerritoryIdRef = useRef(setInfoTerritoryId)
+  setInfoTerritoryIdRef.current = setInfoTerritoryId
   const minZoomRef = useRef(1)
   const hasFittedRef = useRef(false)
   const suppressQueueRef = useRef(false)
@@ -431,6 +279,11 @@ export function Board({
     startPan: { x: number; y: number }
     startMid: { x: number; y: number }
   } | null>(null)
+
+  /** Toggle or switch the Ctrl/Cmd+click territory info popover. */
+  function inspectTerritory(id: TerritoryId) {
+    setInfoTerritoryIdRef.current((prev) => (prev === id ? null : id))
+  }
 
   /** A pan or pinch swallows the tap Pixi emits on release. */
   function tapSuppressed(): boolean {
@@ -475,6 +328,7 @@ export function Board({
         }
       }
       commitTransform(next)
+      setViewportSize({ w: vw, h: vh })
     }
 
     applyViewportSize()
@@ -894,6 +748,10 @@ export function Board({
                   selectedCount: remaining,
                 })
               },
+              onInspectTerritory: (territoryId) => {
+                if (tapSuppressed()) return
+                inspectTerritory(territoryId)
+              },
               onQueueMoveTo: (id) => {
                 if (suppressQueueRef.current) return
                 onQueueMoveToRef.current(id)
@@ -972,8 +830,12 @@ export function Board({
       const territoryLayer = buildTerritoryLayer(
         [...territoryPaths()],
         glowFilter,
-        (id) => {
+        (id, event) => {
           if (tapSuppressed()) return
+          if (event.ctrlKey || event.metaKey) {
+            inspectTerritory(id)
+            return
+          }
           onSelectTerritoryRef.current(id)
           onSelectStackRef.current(null)
         },
@@ -1133,6 +995,16 @@ export function Board({
         onPointerCancel={handlePointerUp}
       >
         <div className="board-map-pixi" ref={hostRef} />
+        {infoTerritoryId !== null ? (
+          <TerritoryInfoPopover
+            state={state}
+            selectedId={infoTerritoryId}
+            transform={transform}
+            viewportWidth={viewportSize.w}
+            viewportHeight={viewportSize.h}
+            onClose={() => setInfoTerritoryId(null)}
+          />
+        ) : null}
       </div>
     </div>
   )

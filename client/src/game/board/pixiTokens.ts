@@ -234,6 +234,8 @@ export type TokenLayerHandlers = {
     layer: BoardLayer,
     stackIndex: number,
   ) => void
+  /** Ctrl/Cmd+click on a stack chip — territory info, not stack select. */
+  onInspectTerritory: (territoryId: TerritoryId) => void
   onQueueMoveTo: (territoryId: TerritoryId) => void
   onHover: (id: TerritoryId | null) => void
   onHoverStack: (stack: HoveredStack | null) => void
@@ -384,6 +386,10 @@ export function syncTokenLayer(
       hit.hitArea = footprint
       hit.on('pointertap', (event) => {
         event.stopPropagation()
+        if (event.ctrlKey || event.metaKey) {
+          handlers.onInspectTerritory(id)
+          return
+        }
         handlers.onSelectStack(id, boardLayer, stackIndex)
       })
       hit.on('rightclick', (event) => {
