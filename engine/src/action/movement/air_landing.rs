@@ -5,7 +5,7 @@ use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{UnitMove, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
+use crate::domain::stack::{BoardPlacements, UnitMove, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
 use crate::domain::state::GameState;
 
 /// Remaining aircraft cargo capacity at each sea zone, keyed by territory.
@@ -35,11 +35,11 @@ pub fn is_ally_land_landing_zone(state: &GameState<'_>, power: PowerDef<'_>, ter
 }
 
 /// Friendly carrier present in a sea zone with cargo capacity for `unit`.
-pub fn is_acc_landing_zone(state: &GameState<'_>, power: PowerDef<'_>, unit: UnitDef<'_>, territory: TerritoryDef<'_>, count: u16) -> bool {
+pub fn is_acc_landing_zone(board: &BoardPlacements<'_>, power: PowerDef<'_>, unit: UnitDef<'_>, territory: TerritoryDef<'_>, count: u16) -> bool {
     if territory.kind != TerritoryKind::Sea {
         return false;
     }
-    state.board.stacks_in(territory.id).iter().any(|stack| carrier_accepts_aircraft(stack, power, unit, count))
+    board.stacks_in(territory.id).iter().any(|stack| carrier_accepts_aircraft(stack, power, unit, count))
 }
 
 /// Combat planning: sea zones that could host allied carrier capacity for `unit` by end of noncombat.
@@ -363,7 +363,7 @@ mod tests {
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
         let channel = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(1)));
 
-        assert!(is_acc_landing_zone(&state, power, fighter, channel, 1));
+        assert!(is_acc_landing_zone(&state.board, power, fighter, channel, 1));
     }
 
     #[test]
@@ -458,7 +458,7 @@ mod tests {
         let carrier_move = UnitMove::new(sea_a, vec![MoveAction::Travel(sea_b)], carrier_stack).expect("carrier move");
         let orders = UnitMoves::new(vec![carrier_move]);
 
-        assert!(!is_acc_landing_zone(&state, power, fighter, sea_b, 1));
+        assert!(!is_acc_landing_zone(&state.board, power, fighter, sea_b, 1));
         assert!(is_actual_acc_landing_zone(&state, &ruleset.board, power, fighter, sea_b, 1, &orders));
     }
 
