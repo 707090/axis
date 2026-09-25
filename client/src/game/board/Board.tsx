@@ -23,13 +23,10 @@ import {
   stacksAt,
 } from '../movement/moveQueue'
 import {
-  controlFill,
-  catalogEntryIds,
   describeTerritory,
   formatStack,
   NEUTRAL_SEA,
   powerName,
-  ruleset,
   stackCount,
   structureName,
   territoryPaths,
@@ -321,22 +318,6 @@ export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetail
         </dl>
       )}
       <div className="board-legend">
-        <h3>Powers</h3>
-        <ul>
-          {catalogEntryIds(ruleset.catalogs.powers).map((id) => {
-            const power = ruleset.catalogs.powers[id]
-            if (!power) return null
-            return (
-            <li key={power.name}>
-              <span
-                className="swatch"
-                style={{ background: controlFill(id, 'Land') }}
-              />
-              {power.name}
-            </li>
-            )
-          })}
-        </ul>
         <h3>Stack layers</h3>
         <ul>
           <li>
