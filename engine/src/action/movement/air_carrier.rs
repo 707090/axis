@@ -4,7 +4,6 @@ use crate::domain::combat::BattleSide;
 use crate::domain::stack::UnitPred;
 use crate::domain::stack::{BoardPlacements, UnitStack, UnitStacks};
 use crate::domain::stack::{cargo_accepts_unit, cargo_has_capacity_for_unit, cargo_remaining_capacity_for_unit};
-use crate::domain::state::GameState;
 
 const DEFENDER_COMBAT_TAKEOFF_FUEL: u16 = 1;
 
@@ -188,9 +187,8 @@ pub(crate) fn stow_aircraft_stack<'a>(stacks: &mut UnitStacks<'a>, mut aircraft:
 }
 
 /// After noncombat move: active power aircraft in sea zones stow on friendly carriers when possible.
-pub fn stow_aircraft_on_carriers(state: &mut GameState<'_>) {
-    let power = state.current_power();
-    stow_aircraft_on_carriers_for(&mut state.board, power);
+pub fn stow_aircraft_on_carriers(board: &mut BoardPlacements<'_>, power: PowerDef<'_>) {
+    stow_aircraft_on_carriers_for(board, power);
 }
 
 /// Stow aircraft belonging to `power` onto friendly carriers in the same sea zone.

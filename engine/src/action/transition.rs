@@ -140,7 +140,8 @@ impl<'a> GameState<'a> {
     ) -> Result<TurnPhase, NextPhaseError> {
         self.board.flatten_overlays_to_default()?;
         movement::apply_noncombat_move(self, board, &movement)?;
-        air_carrier::stow_aircraft_on_carriers(self);
+        let power = self.current_power();
+        air_carrier::stow_aircraft_on_carriers(&mut self.board, power);
         air_landing::check_active_power_aircraft_landed(self)?;
         // Land/sea cannot move again this turn; collapse moved vs unmoved splits now
         // instead of waiting until after mobilization.
