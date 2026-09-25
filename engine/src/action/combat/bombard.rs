@@ -8,7 +8,7 @@ use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::UnitStack;
+use crate::domain::stack::{BoardPlacements, UnitStack};
 use crate::domain::state::GameState;
 
 /// One invading sea zone the firer picker must cover for the active amphibious land battle.
@@ -59,7 +59,7 @@ pub fn apply_selection<'a>(state: &mut GameState<'a>, board: &BoardTopology<'a>,
     }
     let land = battle.territory;
     validate_selection(state, board, land, selections)?;
-    mark_fired(state, selections)
+    mark_fired(&mut state.board, selections)
 }
 
 fn validate_selection<'a>(
@@ -127,14 +127,14 @@ fn validate_selection<'a>(
     Ok(())
 }
 
-fn mark_fired<'a>(state: &mut GameState<'a>, selections: &[BombardSelection<'a>]) -> Result<(), CombatError> {
+fn mark_fired<'a>(board: &mut BoardPlacements<'a>, selections: &[BombardSelection<'a>]) -> Result<(), CombatError> {
     for selection in selections {
-        state.board.take_stack(selection.sea.id, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
+        board.take_stack(selection.sea.id, &selection.stack).map_err(|_| CombatError::InvalidBombardmentSelection)?;
         let mut fired = selection.stack.clone().with_moved(true);
         fired.abilities.bombarded = Some(true);
-        state.board.add_stack(selection.sea, fired).map_err(|_| CombatError::InvalidBombardmentSelection)?;
+        board.add_stack(selection.sea, fired).map_err(|_| CombatError::InvalidBombardmentSelection)?;
     }
-    state.board.consolidate_stacks();
+    board.consolidate_stacks();
     Ok(())
 }
 
