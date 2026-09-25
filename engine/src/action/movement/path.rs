@@ -248,7 +248,7 @@ pub(super) fn check_stack_ownership(state: &GameState<'_>, unit_move: &UnitMove<
     if unit_move.stack.power.id == state.current_power().id {
         Ok(())
     } else {
-        load::validate_carrier_control(state, unit_move)
+        load::validate_carrier_control(state.current_power(), unit_move)
     }
 }
 

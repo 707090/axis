@@ -1,7 +1,7 @@
 use super::MovementError;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
-use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitStack, UnitStackSlice, cargo_matches};
 use crate::domain::state::GameState;
@@ -9,9 +9,8 @@ use crate::domain::state::GameState;
 /// Ally guest Load XOR Unload on a same-alliance carrier (1942 2e p.19 / p.30).
 ///
 /// Caller must already know the moving stack is not the active power (`check_stack_ownership`).
-pub fn validate_carrier_control<'a>(state: &GameState<'a>, unit_move: &UnitMove<'a>) -> Result<(), MovementError> {
+pub fn validate_carrier_control<'a>(current: PowerDef<'a>, unit_move: &UnitMove<'a>) -> Result<(), MovementError> {
     let carrier = &unit_move.stack;
-    let current = state.current_power();
     debug_assert_ne!(carrier.power.id, current.id);
 
     let has_load = unit_move.path().iter().any(|step| matches!(step, MoveAction::Load { .. }));
