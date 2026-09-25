@@ -1,27 +1,22 @@
-import type { CSSProperties } from 'react'
 import type { PowerId } from '../api/types'
-import purchaseIconUrl from './icons/purchase.png'
-import settingsIconUrl from './icons/settings.png'
+import purchaseSvg from './icons/purchase.svg?raw'
+import settingsSvg from './icons/settings.svg?raw'
 import './headerChrome.css'
 
 export const HEADER_INK = '#243447'
 export const HEADER_WHITE = '#ffffff'
 
-const HEADER_ICON_URLS = {
-  purchase: purchaseIconUrl,
-  settings: settingsIconUrl,
+const HEADER_ICONS = {
+  purchase: purchaseSvg,
+  settings: settingsSvg,
 } as const
 
-export function HeaderIcon({ kind }: { kind: keyof typeof HEADER_ICON_URLS }) {
+export function HeaderIcon({ kind }: { kind: keyof typeof HEADER_ICONS }) {
   return (
     <span
       className="board-game-header-icon"
-      style={
-        {
-          '--board-game-header-icon': `url(${HEADER_ICON_URLS[kind]})`,
-        } as CSSProperties
-      }
       aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: HEADER_ICONS[kind] }}
     />
   )
 }
