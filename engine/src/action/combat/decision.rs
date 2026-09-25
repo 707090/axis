@@ -1,3 +1,4 @@
+use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::TerritoryKind;
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
@@ -90,11 +91,9 @@ pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology<'
 }
 
 /// Clear hit buckets before the next combat round.
-pub fn begin_next_round(state: &mut GameState<'_>) -> Result<(), CombatError> {
-    let battle = state.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+pub fn begin_next_round(battle: &mut ActiveBattle<'_>) {
     battle.attacker_hits.clear();
     battle.defender_hits.clear();
-    Ok(())
 }
 
 /// Move Default-layer (overland) attackers from the active battle territory to an adjacent retreat destination.

@@ -324,7 +324,7 @@ impl<'a> GameState<'a> {
 
         match order {
             AttackOrder::Press => {
-                combat::decision::begin_next_round(self)?;
+                combat::decision::begin_next_round(self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?);
                 self.determine_attacker_submersibles(board, rng)
             }
             AttackOrder::Retreat(destination) => {
@@ -332,7 +332,7 @@ impl<'a> GameState<'a> {
                 let attackers_left = self.side_has_units_in_active_battle(BattleSide::Attacker);
                 let defenders_left = self.side_has_units_in_active_battle(BattleSide::Defender);
                 if attackers_left && defenders_left {
-                    combat::decision::begin_next_round(self)?;
+                    combat::decision::begin_next_round(self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?);
                     self.determine_attacker_submersibles(board, rng)
                 } else {
                     self.end_battle(board, rng)
