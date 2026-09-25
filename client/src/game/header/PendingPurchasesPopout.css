@@ -1,0 +1,77 @@
+.board-game-header-icon-btn.has-pending {
+  background: var(--bgh-bar);
+}
+
+.board-game-header-badge {
+  position: absolute;
+  top: -0.3rem;
+  right: -0.3rem;
+  min-width: 0.875rem;
+  height: 0.875rem;
+  padding: 0 0.2rem;
+  border-radius: 0.45rem;
+  background: var(--bgh-ink);
+  color: var(--bgh-white);
+  font-size: 0.5625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.875rem;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.board-game-header-pending-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.board-game-header-pending {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  right: 0;
+  z-index: 40;
+  min-width: 16.25rem;
+  max-width: 21.25rem;
+  padding: 0.625rem 0.75rem 0.75rem;
+  border: 1px solid var(--bgh-bar-border);
+  background: var(--bgh-white);
+}
+
+.board-game-header-pending-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.625rem;
+  margin-bottom: 0.5rem;
+}
+
+.board-game-header-pending-title {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--bgh-muted);
+}
+
+.board-game-header-pending-total {
+  font-size: 0.6875rem;
+  color: var(--bgh-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.board-game-header-pending-empty {
+  font-size: 0.75rem;
+  color: var(--bgh-soft);
+}
+
+.board-game-header-pending-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+@media (max-width: 900px), (max-height: 560px) {
+  .board-game-header-pending {
+    min-width: 12.5rem;
+    max-width: 16.25rem;
+  }
+}

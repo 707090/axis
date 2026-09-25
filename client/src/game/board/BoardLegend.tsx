@@ -1,24 +1,10 @@
-import { catalogEntryIds, controlFill, ruleset } from './catalog'
 import './BoardLegend.css'
 
-/** Power + stack-layer legend (formerly under the territory detail card). */
+/** Stack-layer legend (powers live in the board header roster). */
 export function BoardLegend() {
   return (
     <section className="panel board-legend-panel">
       <div className="board-legend">
-        <h3>Powers</h3>
-        <ul>
-          {catalogEntryIds(ruleset.catalogs.powers).map((id) => {
-            const power = ruleset.catalogs.powers[id]
-            if (!power) return null
-            return (
-              <li key={power.name}>
-                <span className="swatch" style={{ background: controlFill(id, 'Land') }} />
-                {power.name}
-              </li>
-            )
-          })}
-        </ul>
         <h3>Stack layers</h3>
         <ul>
           <li>
