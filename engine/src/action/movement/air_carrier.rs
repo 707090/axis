@@ -73,9 +73,8 @@ pub fn launch_active_power_aircraft_from_carriers(board: &mut BoardPlacements<'_
 }
 
 /// When a battle begins: defender aircraft on carriers in the battle zone take off with 1 fuel.
-pub fn launch_defender_aircraft_from_carriers(state: &mut GameState<'_>, territory: TerritoryId) {
-    let attacker = state.current_power();
-    let Some(stacks) = state.board.stacks_mut().get_mut(&territory) else {
+pub fn launch_defender_aircraft_from_carriers(board: &mut BoardPlacements<'_>, attacker: PowerDef<'_>, territory: TerritoryId) {
+    let Some(stacks) = board.stacks_mut().get_mut(&territory) else {
         return;
     };
     let launched = launch_from_territory_carriers(
