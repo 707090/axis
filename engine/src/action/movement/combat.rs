@@ -32,11 +32,12 @@ fn plan_combat_move(unit_move: &UnitMove<'_>, all_moves: &UnitMoves<'_>, state: 
 /// Combat Move exception: bombard-capable ships may Travel into a sea that is not hostile so they
 /// can join an amphibious assault. `legal_travel_destinations` is left unchanged — the client would
 /// otherwise highlight every clear sea with no unload cap.
-fn is_uncontested_bombard_travel(state: &GameState<'_>, unit_move: &UnitMove<'_>) -> bool {
+fn is_uncontested_bombard_travel(board: &BoardPlacements<'_>, unit_move: &UnitMove<'_>) -> bool {
+    let dest = unit_move.destination();
     unit_move.traveled()
         && unit_move.stack.unit.bombard_attack().is_some()
-        && unit_move.destination().kind == TerritoryKind::Sea
-        && !state.is_territory_hostile(unit_move.destination(), unit_move.stack.power)
+        && dest.kind == TerritoryKind::Sea
+        && !board.stacks_in(dest.id).filter_units(BattleSide::defending(unit_move.stack.power) & !UnitAbilityTag::Passive).has_any()
 }
 
 /// Combat Move exception: a transport may Travel into a non-hostile sea when the path includes an
@@ -64,11 +65,11 @@ fn unload_counts_by_sea_and_land(movement: &UnitMoves<'_>) -> BTreeMap<Territory
 
 /// Arrivals into uncontested sea `S` may not exceed that sea's full unload total. Ships already
 /// in `S` do not shrink the cap.
-fn check_bombard_arrival_caps(state: &GameState<'_>, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
+fn check_bombard_arrival_caps(board: &BoardPlacements<'_>, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
     let unload_counts = unload_counts_by_sea_and_land(movement);
     let mut arriving: BTreeMap<TerritoryId, u16> = BTreeMap::new();
     for unit_move in &movement.moves {
-        if !is_uncontested_bombard_travel(state, unit_move) {
+        if !is_uncontested_bombard_travel(board, unit_move) {
             continue;
         }
         let count = arriving.entry(unit_move.destination().id).or_insert(0u16);
@@ -97,13 +98,13 @@ fn plan_assault_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement
                 TurnPhase::CombatMove,
                 via_blitz,
             )
-            || is_uncontested_bombard_travel(state, unit_move)
+            || is_uncontested_bombard_travel(&state.board, unit_move)
             || is_uncontested_amphibious_transport_travel(state, unit_move);
         if !valid_movement {
             return Err(MovementError::InvalidMovementDestination(unit_move.destination().id));
         }
     }
-    check_bombard_arrival_caps(state, movement)
+    check_bombard_arrival_caps(&state.board, movement)
 }
 
 fn validate_all_sbrs_contain_at_least_one_bomber(orders: &CombatMoveOrders<'_>) -> Result<(), MovementError> {
