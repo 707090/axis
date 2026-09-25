@@ -64,9 +64,12 @@ pub enum RoomStatus {
     Started,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RoomSettings {
     pub ruleset_id: String,
+    /// Forwarded to `POST /games` as `CreateGameRequest.options` on room start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<axis_engine::domain::api::openapi_gen::GameOptions>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -76,7 +79,7 @@ pub struct RoomSeat {
     pub player_name: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Room {
     pub id: String,
     pub host_name: String,
@@ -86,7 +89,7 @@ pub struct Room {
     pub seats: Vec<RoomSeat>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CreateRoomRequest {
     pub settings: RoomSettings,
 }

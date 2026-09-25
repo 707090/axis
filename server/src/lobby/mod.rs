@@ -228,6 +228,7 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
 
     let seats = room.seats.clone();
     let ruleset_id = room.settings.ruleset_id.clone();
+    let room_options = room.settings.options.clone();
     let mut seat_keys = Vec::with_capacity(seats.len());
     let mut issued: Vec<(String, PlayerGame)> = Vec::with_capacity(seats.len());
     for seat in &seats {
@@ -248,7 +249,9 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
         ));
     }
 
-    let created = match state.create_game(CreateGameRequest::new(seat_keys)).await {
+    let mut create_request = CreateGameRequest::new(seat_keys);
+    create_request.options = room_options;
+    let created = match state.create_game(create_request).await {
         CreateGameResponse::Ok(body) => body,
         CreateGameResponse::BadRequest(err) => return Err(bad_request(err.error)),
         CreateGameResponse::InternalServerError(err) => {

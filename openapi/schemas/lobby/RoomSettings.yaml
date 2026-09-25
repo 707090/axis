@@ -1,10 +1,17 @@
 type: object
 required: [ruleset_id]
 description: >
-  v1 room settings. Future fields (not implemented): dice roll mode, initial
-  setup, bidding, victory conditions.
+  Room settings fixed at create. `ruleset_id` selects the process base package;
+  optional `options` are forwarded to POST /games as GameOptions (overlay
+  choices and behavioral flags). Bidding and other lobby-only fields remain
+  future work.
 properties:
   ruleset_id:
     type: string
     minLength: 1
     description: Must match an id from GET /lobby/rulesets.
+  options:
+    $ref: '../domain/GameOptions.yaml'
+    description: >
+      Per-game options forwarded into CreateGameRequest when the room starts.
+      Omitted fields use Game API defaults.
