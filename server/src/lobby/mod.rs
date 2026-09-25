@@ -115,9 +115,22 @@ pub async fn hydrate(state: &ApiState) {
     }
 }
 
+fn optional_rules_from_source(ruleset_json: &str) -> Option<axis_engine::domain::api::openapi_gen::RulesetOverlayOptionalRules> {
+    if ruleset_json.is_empty() {
+        return None;
+    }
+    let doc: serde_json::Value = serde_json::from_str(ruleset_json).ok()?;
+    let raw = doc.get("ruleset")?.get("optional_rules")?;
+    if raw.as_object().is_none_or(|obj| obj.is_empty()) {
+        return None;
+    }
+    serde_json::from_value(raw.clone()).ok()
+}
+
 async fn list_rulesets(State(state): State<ApiState>, _player: auth::KnownPlayer) -> Json<Vec<RulesetSummary>> {
     Json(vec![RulesetSummary {
         id: state.inner.base.name.clone(),
+        optional_rules: optional_rules_from_source(state.inner.ruleset_json),
     }])
 }
 
@@ -461,6 +474,31 @@ mod tests {
         assert_eq!(json["enabled"], false);
         let (status, _) = call(&locked, json_req(Method::POST, "/lobby/dev/session", None, Some(json!({ "name": "Nope" })))).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn rulesets_include_optional_rules_from_source() {
+        let source = r#"{
+            "version": 1,
+            "ruleset": {
+                "name": "tiny",
+                "optional_rules": {
+                    "initial_setup": { "standard": "", "larry_harris": "larry_harris" }
+                }
+            }
+        }"#;
+        let loaded = Arc::new(LoadedRuleset::example_tiny());
+        let state = ApiState::new_for_tests_with_source(source, Arc::clone(&loaded), Arc::new(store::MemoryGameStore::new()));
+        let app = crate::api_router(state.clone());
+        let host = login(&state, "Host").await;
+
+        let (status, rulesets) = call(&app, json_req(Method::GET, "/lobby/rulesets", Some(&host), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(rulesets[0]["id"], "tiny");
+        assert_eq!(
+            rulesets[0]["optional_rules"],
+            json!({ "initial_setup": { "standard": "", "larry_harris": "larry_harris" } })
+        );
     }
 
     #[tokio::test]

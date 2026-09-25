@@ -52,9 +52,12 @@ pub struct LoginRequest {
     pub credential: PublicKeyCredential,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RulesetSummary {
     pub id: String,
+    /// Categories from the loaded base ruleset JSON (`ruleset.optional_rules`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optional_rules: Option<axis_engine::domain::api::openapi_gen::RulesetOverlayOptionalRules>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

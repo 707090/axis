@@ -5,11 +5,12 @@ info:
   description: >
     Player identity, open rooms, and seat handoff into the Game API.
     This spec does not $ref Game API schemas for live game state (GameState,
-    PhaseAction, catalogs, and so on). The one intentional exception is
-    `RoomSettings.options` → domain `GameOptions`, so lobby create settings
-    share the same wire shape as POST /games. Identity is a passkey account
-    plus an HttpOnly `axis_session` cookie. Rating is stored (default 1000)
-    and is never updated in v1.
+    PhaseAction, catalogs, and so on). Intentional domain exceptions:
+    `RoomSettings.options` → `GameOptions` (same wire shape as POST /games),
+    and `RulesetSummary.optional_rules` → `OptionalRuleCategory` maps from the
+    loaded base JSON. Identity is a passkey account plus an HttpOnly
+    `axis_session` cookie. Rating is stored (default 1000) and is never
+    updated in v1.
 
     Future (omitted, not implemented): bidding, room chat, Discord OAuth, Elo
     updates, empty-seat / AI start, multiple base ruleset packages.
