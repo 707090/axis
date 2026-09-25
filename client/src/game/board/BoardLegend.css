@@ -1,0 +1,35 @@
+.board-legend-panel h3 {
+  margin: 0 0 0.55rem;
+  font-size: 0.95rem;
+}
+
+.board-legend h3 {
+  margin: 0.75rem 0 0.35rem;
+  font-size: 0.85rem;
+}
+
+.board-legend h3:first-child {
+  margin-top: 0;
+}
+
+.board-legend ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.board-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+}
+
+.board-legend .swatch {
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 1px solid #2a3324;
+  flex: 0 0 auto;
+}

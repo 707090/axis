@@ -8,7 +8,8 @@ import type {
   Purchases,
   TerritoryId,
 } from './api/types'
-import { Board, BoardTerritoryDetail } from './board/Board'
+import { Board } from './board/Board'
+import { BoardLegend } from './board/BoardLegend'
 import {
   MOVE_HIGHLIGHT,
   paintsForIds,
@@ -432,7 +433,7 @@ export function PlayerGameView({
           </>
         ) : null}
 
-        <BoardTerritoryDetail state={game.state} selectedId={selectedTerritoryId} />
+        <BoardLegend />
       </aside>
     </div>
   )
