@@ -93,6 +93,11 @@ impl GameEntry {
     fn with_session_mut<R>(&mut self, f: impl FnOnce(&mut Session<'_>) -> R) -> R {
         self.owned_session.with_dependent_mut(|_owner, session| f(session))
     }
+
+    #[cfg(test)]
+    fn loaded_arc(&self) -> &Arc<LoadedRuleset> {
+        self.owned_session.borrow_owner()
+    }
 }
 
 pub(crate) struct AppState {
@@ -152,6 +157,11 @@ impl ApiState {
     #[cfg(test)]
     pub(crate) fn new_for_tests_without_dev_auth(loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>) -> Self {
         Self::from_parts("", Arc::new(loaded.clone()), store, false)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_for_tests_with_source(ruleset_json: &'static str, base: Arc<LoadedRuleset>, store: Arc<dyn GameStore>) -> Self {
+        Self::from_parts(ruleset_json, base, store, true)
     }
 }
 
@@ -1160,6 +1170,102 @@ mod tests {
         assert_eq!(played2.history.len(), 2);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn aa_1942_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<LoadedRuleset>) {
+        let json: &'static str = include_str!("../../engine/config/aa_1942.json");
+        let base = Arc::new(LoadedRuleset::from_json(json).expect("aa_1942"));
+        (ApiState::new_for_tests_with_source(json, Arc::clone(&base), store), base)
+    }
+
+    fn request_with_choices(n: usize, choices: &[(&str, &str)]) -> CreateGameRequest {
+        let (_signing, mut request) = sample_keys(n);
+        let mut additional_properties = std::collections::BTreeMap::new();
+        for &(category, choice) in choices {
+            additional_properties.insert(category.to_string(), choice.to_string());
+        }
+        request.options = Some(axis_engine::domain::api::openapi_gen::GameOptions {
+            optional_rule_choices: Some(axis_engine::domain::api::openapi_gen::GameOptionsOptionalRuleChoices { additional_properties }),
+            dice_mode: None,
+            sbr_escorts_interceptors: None,
+        });
+        request
+    }
+
+    #[tokio::test]
+    async fn optioned_create_and_resume_applies_larry_harris() {
+        let dir = std::env::temp_dir().join(format!("axis-game-store-opts-{}", Uuid::new_v4()));
+        let store = Arc::new(store::FsGameStore::new(&dir));
+        let (app_state, base) = aa_1942_test_state(store);
+
+        let request = request_with_choices(base.catalogs.powers.len(), &[("initial_setup", "larry_harris")]);
+        let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
+            panic!("create_game with larry_harris failed");
+        };
+        let game_id = parse_game_id(&created.id).unwrap();
+
+        {
+            let games = app_state.inner.games.read().await;
+            let entry = games.get(&game_id).expect("cached");
+            assert_eq!(
+                entry.session().options.optional_rule_choices.get("initial_setup").map(String::as_str),
+                Some("larry_harris")
+            );
+            assert_ne!(entry.loaded_arc().unit_setup, base.unit_setup);
+            assert!(!Arc::ptr_eq(entry.loaded_arc(), &base));
+        }
+
+        app_state.inner.games.write().await.clear();
+        let GetGameResponse::Ok(_) = app_state.get_game(created.id.clone()).await else {
+            panic!("resume after eviction failed");
+        };
+        {
+            let games = app_state.inner.games.read().await;
+            let entry = games.get(&game_id).expect("rehydrated");
+            assert_eq!(
+                entry.session().options.optional_rule_choices.get("initial_setup").map(String::as_str),
+                Some("larry_harris")
+            );
+            assert_ne!(entry.loaded_arc().unit_setup, base.unit_setup);
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn distinct_choice_maps_own_distinct_arcs_empty_shares_base() {
+        let (app_state, base) = aa_1942_test_state(Arc::new(store::MemoryGameStore::new()));
+        let n = base.catalogs.powers.len();
+
+        let CreateGameResponse::Ok(larry) = app_state.create_game(request_with_choices(n, &[("initial_setup", "larry_harris")])).await else {
+            panic!("larry create failed");
+        };
+        let CreateGameResponse::Ok(straits) = app_state.create_game(request_with_choices(n, &[("turkish_straits", "on")])).await else {
+            panic!("straits create failed");
+        };
+        let CreateGameResponse::Ok(plain) = app_state.create_game(sample_keys(n).1).await else {
+            panic!("plain create failed");
+        };
+
+        let games = app_state.inner.games.read().await;
+        let larry_arc = games.get(&parse_game_id(&larry.id).unwrap()).unwrap().loaded_arc().clone();
+        let straits_arc = games.get(&parse_game_id(&straits.id).unwrap()).unwrap().loaded_arc().clone();
+        let plain_arc = games.get(&parse_game_id(&plain.id).unwrap()).unwrap().loaded_arc().clone();
+        assert!(!Arc::ptr_eq(&larry_arc, &straits_arc));
+        assert!(!Arc::ptr_eq(&larry_arc, &base));
+        assert!(!Arc::ptr_eq(&straits_arc, &base));
+        assert!(Arc::ptr_eq(&plain_arc, &base));
+    }
+
+    #[tokio::test]
+    async fn create_game_rejects_seat_key_count_mismatch_after_derive() {
+        let (app_state, base) = aa_1942_test_state(Arc::new(store::MemoryGameStore::new()));
+        let mut request = request_with_choices(base.catalogs.powers.len(), &[("initial_setup", "larry_harris")]);
+        request.seat_keys.pop();
+        let CreateGameResponse::BadRequest(err) = app_state.create_game(request).await else {
+            panic!("expected BadRequest for seat_keys mismatch");
+        };
+        assert!(err.error.contains("expected"), "{err:?}");
     }
 
     #[tokio::test]

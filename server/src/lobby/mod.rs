@@ -606,6 +606,61 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn room_start_forwards_settings_options() {
+        use axis_engine::domain::api::openapi_gen::DiceMode;
+
+        let (state, app) = test_app();
+        let host = login(&state, "Host").await;
+        let guest = login(&state, "Guest").await;
+
+        let (status, room) = call(
+            &app,
+            json_req(
+                Method::POST,
+                "/lobby/rooms",
+                Some(&host),
+                Some(json!({
+                    "settings": {
+                        "ruleset_id": "tiny",
+                        "options": {
+                            "dice_mode": "LowLuck",
+                            "sbr_escorts_interceptors": true
+                        }
+                    }
+                })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{room}");
+        assert_eq!(room["settings"]["options"]["dice_mode"], "LowLuck");
+        assert_eq!(room["settings"]["options"]["sbr_escorts_interceptors"], true);
+        let room_id = room["id"].as_str().unwrap().to_string();
+
+        for (cookie, power_id) in [(&host, 0), (&guest, 1)] {
+            let (status, _) = call(
+                &app,
+                json_req(
+                    Method::POST,
+                    &format!("/lobby/rooms/{room_id}/seats"),
+                    Some(cookie),
+                    Some(json!({ "power_id": power_id })),
+                ),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+        }
+
+        let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&host), None)).await;
+        assert_eq!(status, StatusCode::OK, "{started}");
+        let game_id = crate::parse_game_id(started["game_id"].as_str().unwrap()).expect("game id");
+
+        let games = state.inner.games.read().await;
+        let entry = games.get(&game_id).expect("started game cached");
+        assert_eq!(entry.session().options.dice_mode, DiceMode::LowLuck);
+        assert!(entry.session().options.sbr_escorts_interceptors);
+    }
+
+    #[tokio::test]
     async fn unknown_session_is_unauthorized_on_lobby_routes() {
         let (_state, app) = test_app();
         let (status, _) = call(
