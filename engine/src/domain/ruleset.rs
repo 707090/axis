@@ -40,6 +40,10 @@ pub enum ValidateError {
         kind: CatalogKind,
         name: String,
     },
+    InvalidCatalogKey {
+        kind: CatalogKind,
+        key: String,
+    },
     UnknownAlliance {
         power: PowerId,
         alliance: AllianceId,
@@ -187,6 +191,9 @@ impl fmt::Display for ValidateError {
             }
             ValidateError::DuplicateName { kind, name } => {
                 write!(f, "duplicate {kind} name `{name}`")
+            }
+            ValidateError::InvalidCatalogKey { kind, key } => {
+                write!(f, "invalid {kind} catalog key `{key}` (expected decimal id)")
             }
             ValidateError::UnknownAlliance { power, alliance } => {
                 write!(f, "power `{power}` references unknown alliance `{alliance}`")
@@ -518,13 +525,13 @@ mod tests {
         assert_eq!(loaded.catalogs.units.len(), 12);
         assert_eq!(loaded.catalogs.territories.len(), 161);
         assert_eq!(loaded.catalogs.structures.len(), 1);
-        assert_eq!(loaded.catalogs.structures[0].name, "Industrial Complex");
+        assert_eq!(loaded.catalogs.structures.get(&StructureId::from_index(0)).unwrap().name, "Industrial Complex");
         assert_eq!(loaded.structure_setup.len(), 10);
         assert!(loaded.structure_setup.values().all(|p| p.damage == 0));
         let india = loaded.catalogs.iter_territories().find(|t| t.name == "India").expect("India");
         assert!(loaded.structure_setup.contains_key(&india.id));
-        assert_eq!(loaded.catalogs.powers[0].name, "Soviet Union");
-        assert_eq!(loaded.catalogs.powers[0].starting_ipc, 24);
+        assert_eq!(loaded.catalogs.powers.get(&PowerId::from_index(0)).unwrap().name, "Soviet Union");
+        assert_eq!(loaded.catalogs.powers.get(&PowerId::from_index(0)).unwrap().starting_ipc, 24);
         assert!(loaded.catalogs.iter_territories().any(|t| t.name == "Germany" && t.has_trait(TerritoryTrait::Capital)));
         let ruleset = loaded.ruleset();
         let canals = ruleset.board.canals();

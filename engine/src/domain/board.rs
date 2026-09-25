@@ -31,6 +31,7 @@ impl<'b, 'a> Iterator for TerritoriesWithinRange<'b, 'a> {
 /// Control-gated sea passage overlaying an undirected adjacency edge.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Canal<'a> {
+    pub id: String,
     pub name: String,
     a: TerritoryDef<'a>,
     b: TerritoryDef<'a>,
@@ -40,6 +41,7 @@ pub struct Canal<'a> {
 impl<'a> Canal<'a> {
     pub fn new(
         catalogs: &'a Catalogs,
+        id: impl Into<String>,
         name: impl Into<String>,
         a: impl Into<TerritoryId>,
         b: impl Into<TerritoryId>,
@@ -49,6 +51,7 @@ impl<'a> Canal<'a> {
         let b = TerritoryDef::expect_from_wire(catalogs, &b.into());
         let (a, b) = if a.id <= b.id { (a, b) } else { (b, a) };
         Self {
+            id: id.into(),
             name: name.into(),
             a,
             b,
@@ -68,6 +71,7 @@ impl<'a> Canal<'a> {
 /// Owned canal endpoints/controllers used while assembling a ruleset before catalogs exist.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CanalSpec {
+    pub id: String,
     pub name: String,
     pub a: TerritoryId,
     pub b: TerritoryId,
@@ -81,10 +85,23 @@ impl CanalSpec {
         b: impl Into<TerritoryId>,
         controllers: impl IntoIterator<Item = impl Into<TerritoryId>>,
     ) -> Self {
+        let name = name.into();
+        let id = canal_slug_from_name(&name);
+        Self::with_id(id, name, a, b, controllers)
+    }
+
+    pub fn with_id(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        a: impl Into<TerritoryId>,
+        b: impl Into<TerritoryId>,
+        controllers: impl IntoIterator<Item = impl Into<TerritoryId>>,
+    ) -> Self {
         let a = a.into();
         let b = b.into();
         let (a, b) = if a <= b { (a, b) } else { (b, a) };
         Self {
+            id: id.into(),
             name: name.into(),
             a,
             b,
@@ -93,8 +110,27 @@ impl CanalSpec {
     }
 
     pub fn resolve<'a>(&self, catalogs: &'a Catalogs) -> Canal<'a> {
-        Canal::new(catalogs, self.name.clone(), self.a, self.b, self.controllers.iter().copied())
+        Canal::new(catalogs, self.id.clone(), self.name.clone(), self.a, self.b, self.controllers.iter().copied())
     }
+}
+
+/// Derive a canal slug from a display name for test builders (`Panama Canal` → `panama_canal`).
+fn canal_slug_from_name(name: &str) -> String {
+    let mut slug = String::new();
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+        } else if !slug.is_empty() && !slug.ends_with('_') {
+            slug.push('_');
+        }
+    }
+    while slug.ends_with('_') {
+        slug.pop();
+    }
+    if slug.is_empty() || !slug.as_bytes()[0].is_ascii_lowercase() {
+        slug.insert(0, 'c');
+    }
+    slug
 }
 
 /// Board topology: undirected adjacency plus optional control-gated sea passages.
@@ -114,14 +150,20 @@ impl<'a> BoardTopology<'a> {
         A: Into<TerritoryId>,
         B: Into<TerritoryId>,
     {
-        let territory_count = catalogs.territories.len();
-        let mut adjacency = vec![Vec::new(); territory_count];
+        let span = catalogs.territory_index_span();
+        let mut adjacency = vec![Vec::new(); span];
         for (a, b) in edges {
             let a = a.into();
             let b = b.into();
             let ai = a.as_usize();
             let bi = b.as_usize();
-            if ai < territory_count && bi < territory_count && a != b && !adjacency[ai].iter().any(|n: &TerritoryDef<'a>| n.id == b) {
+            if catalogs.territories.contains_key(&a)
+                && catalogs.territories.contains_key(&b)
+                && a != b
+                && ai < span
+                && bi < span
+                && !adjacency[ai].iter().any(|n: &TerritoryDef<'a>| n.id == b)
+            {
                 let a_def = TerritoryDef::expect_from_wire(catalogs, &a);
                 let b_def = TerritoryDef::expect_from_wire(catalogs, &b);
                 adjacency[ai].push(b_def);
@@ -156,11 +198,11 @@ impl<'a> BoardTopology<'a> {
     }
 
     pub fn territory_count(&self) -> usize {
-        self.adjacency.len()
+        self.catalogs.territories.len()
     }
 
     pub fn has_territory(&self, id: TerritoryId) -> bool {
-        id.as_usize() < self.adjacency.len()
+        self.catalogs.territories.contains_key(&id)
     }
 
     pub fn neighbors(&self, id: TerritoryId) -> &[TerritoryDef<'a>] {
@@ -185,7 +227,7 @@ impl<'a> BoardTopology<'a> {
         }
     }
 
-    pub(crate) fn validate_edges(territory_count: usize, edges: &[(TerritoryId, TerritoryId)]) -> Vec<ValidateError> {
+    pub(crate) fn validate_edges(catalogs: &Catalogs, edges: &[(TerritoryId, TerritoryId)]) -> Vec<ValidateError> {
         let mut errors = Vec::new();
         let mut seen = BTreeSet::new();
         for &(a, b) in edges {
@@ -193,10 +235,10 @@ impl<'a> BoardTopology<'a> {
                 errors.push(ValidateError::SelfAdjacency(a));
                 continue;
             }
-            if a.as_usize() >= territory_count {
+            if !catalogs.territories.contains_key(&a) {
                 errors.push(ValidateError::UnknownTerritory(a));
             }
-            if b.as_usize() >= territory_count {
+            if !catalogs.territories.contains_key(&b) {
                 errors.push(ValidateError::UnknownTerritory(b));
             }
             let (a, b) = if a <= b { (a, b) } else { (b, a) };

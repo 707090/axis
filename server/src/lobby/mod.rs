@@ -139,9 +139,8 @@ async fn create_room(State(state): State<ApiState>, player: auth::KnownPlayer, J
         .catalogs
         .powers
         .iter()
-        .enumerate()
-        .map(|(index, power)| RoomSeat {
-            power_id: index as u16,
+        .map(|(power_id, power)| RoomSeat {
+            power_id: power_id.get(),
             power_name: power.name.clone(),
             player_name: None,
         })

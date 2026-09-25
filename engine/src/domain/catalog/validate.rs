@@ -2,11 +2,9 @@ use std::collections::{BTreeSet, HashSet};
 use std::mem::{Discriminant, discriminant};
 
 use super::catalogs::Catalogs;
-use super::ids::{StructureId, TerritoryId, UnitId};
+use super::ids::UnitId;
 use super::{AllianceDef, CatalogResolved, PowerDef};
-use crate::domain::api::openapi_gen::{
-    CargoSlot, StructureAbility, Territory, UnitAbilityBase, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude,
-};
+use crate::domain::api::openapi_gen::{CargoSlot, StructureAbility, UnitAbilityBase, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
 pub(super) fn validate(catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
@@ -40,13 +38,17 @@ fn nonempty_catalog_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
 }
 
 fn check_unique_catalog_names(catalogs: &Catalogs, errors: &mut Vec<ValidateError>) {
-    check_unique_names(CatalogKind::Alliance, catalogs.alliances.iter().map(|alliance| alliance.name.as_str()), errors);
-    check_unique_names(CatalogKind::Power, catalogs.powers.iter().map(|power| power.name.as_str()), errors);
-    check_unique_names(CatalogKind::Unit, catalogs.units.iter().map(|unit| unit.name.as_str()), errors);
-    check_unique_names(CatalogKind::Territory, catalogs.territories.iter().map(Territory::name), errors);
+    check_unique_names(
+        CatalogKind::Alliance,
+        catalogs.alliances.values().map(|alliance| alliance.name.as_str()),
+        errors,
+    );
+    check_unique_names(CatalogKind::Power, catalogs.powers.values().map(|power| power.name.as_str()), errors);
+    check_unique_names(CatalogKind::Unit, catalogs.units.values().map(|unit| unit.name.as_str()), errors);
+    check_unique_names(CatalogKind::Territory, catalogs.territories.values().map(|territory| territory.name()), errors);
     check_unique_names(
         CatalogKind::Structure,
-        catalogs.structures.iter().map(|structure| structure.name.as_str()),
+        catalogs.structures.values().map(|structure| structure.name.as_str()),
         errors,
     );
 }
@@ -79,13 +81,10 @@ fn reference_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
         }
     }
 
-    for (index, territory) in catalogs.territories.iter().enumerate() {
+    for (id, territory) in &catalogs.territories {
         if let Some(power) = territory.original_owner() {
             if PowerDef::from_wire(&catalogs, &(power)).is_err() {
-                errors.push(ValidateError::UnknownOriginalOwner {
-                    territory: TerritoryId::from_index(index),
-                    power,
-                });
+                errors.push(ValidateError::UnknownOriginalOwner { territory: *id, power });
             }
         }
     }
@@ -99,16 +98,15 @@ fn reference_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
 
 fn cargo_profile_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
-    let unit_count = catalogs.units.len();
     for unit in catalogs.iter_units() {
         if let Some(profile) = unit.cargo_profile() {
-            errors.extend(validate_cargo_profile(unit.id, profile, unit_count));
+            errors.extend(validate_cargo_profile(unit.id, profile, catalogs));
         }
     }
     errors
 }
 
-fn validate_cargo_profile(owner: UnitId, profile: &UnitAbilityCargo, unit_count: usize) -> Vec<ValidateError> {
+fn validate_cargo_profile(owner: UnitId, profile: &UnitAbilityCargo, catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     if profile.layouts.is_empty() {
         errors.push(ValidateError::EmptyCargoLayouts { unit: owner });
@@ -123,13 +121,13 @@ fn validate_cargo_profile(owner: UnitId, profile: &UnitAbilityCargo, unit_count:
             continue;
         }
         for (slot_idx, slot) in layout.slots.iter().enumerate() {
-            errors.extend(validate_cargo_slot(owner, layout_idx, slot_idx, slot, unit_count));
+            errors.extend(validate_cargo_slot(owner, layout_idx, slot_idx, slot, catalogs));
         }
     }
     errors
 }
 
-fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &CargoSlot, unit_count: usize) -> Vec<ValidateError> {
+fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &CargoSlot, catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     if slot_def.max == 0 || slot_def.min > slot_def.max {
         errors.push(ValidateError::InvalidCargoSlotBounds {
@@ -146,12 +144,12 @@ fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &Car
         }
     }
     errors.extend(
-        out_of_bounds_unit_ids(
+        unknown_unit_ids(
             match &slot_def.filter {
                 UnitFilter::UnitFilterInclude(UnitFilterInclude { include }) => include.as_slice(),
                 UnitFilter::UnitFilterExclude(UnitFilterExclude { exclude }) => exclude.as_slice(),
             },
-            unit_count,
+            catalogs,
         )
         .map(|filter_unit| ValidateError::UnknownCargoFilterUnit { unit: owner, filter_unit }),
     );
@@ -160,7 +158,6 @@ fn validate_cargo_slot(owner: UnitId, layout: usize, slot: usize, slot_def: &Car
 
 fn support_ability_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
-    let unit_count = catalogs.units.len();
     for unit in catalogs.iter_units() {
         for entry in unit.abilities {
             let UnitAbilityBase::UnitAbilitySupport(support) = entry.base() else {
@@ -178,12 +175,12 @@ fn support_ability_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
                 errors.push(ValidateError::EmptySupportIncludeFilter { unit: unit.id });
             }
             errors.extend(
-                out_of_bounds_unit_ids(
+                unknown_unit_ids(
                     match &support.targets {
                         UnitFilter::UnitFilterInclude(UnitFilterInclude { include }) => include.as_slice(),
                         UnitFilter::UnitFilterExclude(UnitFilterExclude { exclude }) => exclude.as_slice(),
                     },
-                    unit_count,
+                    catalogs,
                 )
                 .map(|filter_unit| ValidateError::UnknownSupportFilterUnit { unit: unit.id, filter_unit }),
             );
@@ -198,11 +195,10 @@ fn support_ability_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
 
 fn structure_ability_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
     let mut errors = Vec::new();
-    for (index, structure) in catalogs.structures.iter().enumerate() {
-        let structure_id = StructureId::from_index(index);
+    for (structure_id, structure) in &catalogs.structures {
         for ability in duplicate_discriminants(&structure.abilities) {
             errors.push(ValidateError::DuplicateStructureAbility {
-                structure: structure_id,
+                structure: *structure_id,
                 ability: structure_ability_label(ability),
             });
         }
@@ -221,9 +217,12 @@ fn structure_ability_label(ability: &StructureAbility) -> &'static str {
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-/// Catalog unit ids in `ids` that are outside `0..unit_count`.
-fn out_of_bounds_unit_ids(ids: &[u16], unit_count: usize) -> impl Iterator<Item = UnitId> + '_ {
-    ids.iter().copied().filter_map(move |id| ((id as usize) >= unit_count).then(|| UnitId::new(id)))
+/// Catalog unit ids in `ids` that are not present in `catalogs.units`.
+fn unknown_unit_ids<'a>(ids: &'a [u16], catalogs: &'a Catalogs) -> impl Iterator<Item = UnitId> + 'a {
+    ids.iter().copied().filter_map(move |id| {
+        let unit = UnitId::new(id);
+        (!catalogs.units.contains_key(&unit)).then_some(unit)
+    })
 }
 
 /// Enum variants (by discriminant) that appear more than once in `items`.
@@ -250,15 +249,53 @@ mod tests {
         CargoLayout, CargoSlot, StructureAbilityBombingTarget, StructureAbilityBombingTargetAbility, StructureAbilityMobilize, StructureAbilityMobilizeAbility,
         StructureCap, UnitAbilityCargo, UnitAbilityCargoAbility, UnitFilterInclude,
     };
+    use crate::domain::catalog::ids::StructureId;
+    use std::collections::BTreeMap;
 
     #[test]
-    fn out_of_bounds_unit_ids_skips_in_range() {
-        let bad: Vec<_> = out_of_bounds_unit_ids(&[0, 4, 2, 5], 4).collect();
+    fn unknown_unit_ids_skips_present() {
+        let catalogs = Catalogs {
+            alliances: BTreeMap::new(),
+            powers: BTreeMap::new(),
+            units: (0..4u16)
+                .map(|id| {
+                    (
+                        UnitId::new(id),
+                        crate::domain::api::openapi_gen::Unit::new(
+                            format!("U{id}"),
+                            crate::domain::api::openapi_gen::UnitDomain::Land,
+                            crate::domain::api::openapi_gen::CombatStats::new(1, 1, 1, 1),
+                            crate::domain::api::openapi_gen::HitConstraint::Any,
+                            [],
+                        ),
+                    )
+                })
+                .collect(),
+            territories: BTreeMap::new(),
+            structures: BTreeMap::new(),
+        };
+        let bad: Vec<_> = unknown_unit_ids(&[0, 4, 2, 5], &catalogs).collect();
         assert_eq!(bad, vec![UnitId::new(4), UnitId::new(5)]);
     }
 
     #[test]
     fn rejects_empty_include_in_profile_validation() {
+        let catalogs = Catalogs {
+            alliances: BTreeMap::new(),
+            powers: BTreeMap::new(),
+            units: BTreeMap::from([(
+                UnitId::new(0),
+                crate::domain::api::openapi_gen::Unit::new(
+                    "U0",
+                    crate::domain::api::openapi_gen::UnitDomain::Land,
+                    crate::domain::api::openapi_gen::CombatStats::new(1, 1, 1, 1),
+                    crate::domain::api::openapi_gen::HitConstraint::Any,
+                    [],
+                ),
+            )]),
+            territories: BTreeMap::new(),
+            structures: BTreeMap::new(),
+        };
         let profile = UnitAbilityCargo {
             ability: UnitAbilityCargoAbility::Cargo,
             layouts: vec![CargoLayout {
@@ -269,7 +306,7 @@ mod tests {
                 }],
             }],
         };
-        let errors = validate_cargo_profile(UnitId::new(0), &profile, 5);
+        let errors = validate_cargo_profile(UnitId::new(0), &profile, &catalogs);
         assert!(errors.iter().any(|err| matches!(err, ValidateError::EmptyIncludeFilter { .. })));
     }
 
@@ -308,11 +345,11 @@ mod tests {
             ],
         );
         let catalogs = Catalogs {
-            alliances: vec![],
-            powers: vec![],
-            units: vec![],
-            territories: vec![],
-            structures: vec![structure],
+            alliances: BTreeMap::new(),
+            powers: BTreeMap::new(),
+            units: BTreeMap::new(),
+            territories: BTreeMap::new(),
+            structures: BTreeMap::from([(StructureId::from_index(0), structure)]),
         };
         let errors = structure_ability_errors(&catalogs);
         assert_eq!(errors.len(), 1);

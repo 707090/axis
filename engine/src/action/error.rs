@@ -68,7 +68,7 @@ impl NextPhaseError {
             Self::Convert(err) => err.format_with_catalogs(catalogs),
             Self::InvalidWire(message) => format!("invalid wire action: {message}"),
             Self::GameOver { victor } => {
-                let name = catalogs.alliances.get(victor.as_usize()).map(|alliance| alliance.name.as_str()).unwrap_or("unknown");
+                let name = catalogs.alliances.get(victor).map(|alliance| alliance.name.as_str()).unwrap_or("unknown");
                 format!("game is over: {name} won")
             }
         }

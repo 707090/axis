@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js'
-import { describeTerritory, labelPosition, ruleset } from './catalog'
+import { catalogEntryIds, describeTerritory, labelPosition, ruleset } from './catalog'
 
 /** Sizes are in 0–100 board space (height is always 100). */
 const NAME_FONT_SIZE = 1.3
@@ -119,8 +119,7 @@ export function buildTerritoryLabelLayer(): TerritoryLabelLayer {
     starScale: 0,
   }
 
-  const count = ruleset.catalogs.territories.length
-  for (let id = 0; id < count; id++) {
+  for (const id of catalogEntryIds(ruleset.catalogs.territories)) {
     const info = describeTerritory(id)
     if (info.kind !== 'Land') continue
     const pos = labelPosition(id)

@@ -24,6 +24,7 @@ import {
 } from '../movement/moveQueue'
 import {
   controlFill,
+  catalogEntryIds,
   describeTerritory,
   formatStack,
   NEUTRAL_SEA,
@@ -322,7 +323,10 @@ export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetail
       <div className="board-legend">
         <h3>Powers</h3>
         <ul>
-          {ruleset.catalogs.powers.map((power, id) => (
+          {catalogEntryIds(ruleset.catalogs.powers).map((id) => {
+            const power = ruleset.catalogs.powers[id]
+            if (!power) return null
+            return (
             <li key={power.name}>
               <span
                 className="swatch"
@@ -330,7 +334,8 @@ export function BoardTerritoryDetail({ state, selectedId }: BoardTerritoryDetail
               />
               {power.name}
             </li>
-          ))}
+            )
+          })}
         </ul>
         <h3>Stack layers</h3>
         <ul>

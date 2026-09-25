@@ -31,7 +31,7 @@ impl<'a> CatalogResolved<'a> for AllianceDef<'a> {
     type Output = AllianceDef<'a>;
 
     fn from_wire(catalogs: &'a Catalogs, input: &AllianceId) -> Result<AllianceDef<'a>, ValidateError> {
-        let alliance = catalogs.alliances.get(input.as_usize()).ok_or(ValidateError::UnknownAllianceId(*input))?;
+        let alliance = catalogs.alliances.get(input).ok_or(ValidateError::UnknownAllianceId(*input))?;
         Ok(AllianceDef {
             id: *input,
             name: &alliance.name,
@@ -66,7 +66,7 @@ impl<'a> CatalogResolved<'a> for PowerDef<'a> {
     type Output = PowerDef<'a>;
 
     fn from_wire(catalogs: &'a Catalogs, input: &PowerId) -> Result<PowerDef<'a>, ValidateError> {
-        let power = catalogs.powers.get(input.as_usize()).ok_or(ValidateError::UnknownPower(*input))?;
+        let power = catalogs.powers.get(input).ok_or(ValidateError::UnknownPower(*input))?;
         Ok(PowerDef {
             id: *input,
             name: &power.name,
@@ -158,7 +158,7 @@ impl<'a> CatalogResolved<'a> for UnitDef<'a> {
     type Output = UnitDef<'a>;
 
     fn from_wire(catalogs: &'a Catalogs, input: &UnitId) -> Result<UnitDef<'a>, ValidateError> {
-        let unit = catalogs.units.get(input.as_usize()).ok_or(ValidateError::UnknownUnit(*input))?;
+        let unit = catalogs.units.get(input).ok_or(ValidateError::UnknownUnit(*input))?;
         Ok(UnitDef {
             id: *input,
             name: &unit.name,
@@ -206,7 +206,7 @@ impl<'a> CatalogResolved<'a> for StructureDef<'a> {
     type Output = StructureDef<'a>;
 
     fn from_wire(catalogs: &'a Catalogs, input: &StructureId) -> Result<StructureDef<'a>, ValidateError> {
-        let structure = catalogs.structures.get(input.as_usize()).ok_or(ValidateError::UnknownStructure(*input))?;
+        let structure = catalogs.structures.get(input).ok_or(ValidateError::UnknownStructure(*input))?;
         Ok(StructureDef {
             id: *input,
             name: &structure.name,
@@ -280,7 +280,7 @@ impl<'a> CatalogResolved<'a> for TerritoryDef<'a> {
     type Output = TerritoryDef<'a>;
 
     fn from_wire(catalogs: &'a Catalogs, input: &TerritoryId) -> Result<TerritoryDef<'a>, ValidateError> {
-        let territory = catalogs.territories.get(input.as_usize()).ok_or(ValidateError::UnknownTerritory(*input))?;
+        let territory = catalogs.territories.get(input).ok_or(ValidateError::UnknownTerritory(*input))?;
         Ok(match territory {
             Territory::TerritoryLand(land) => TerritoryDef::from_parts(
                 *input,

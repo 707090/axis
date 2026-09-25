@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::active_battle::ActiveBattle;
 use super::board::BoardTopology;
-use super::catalog::{AllianceId, CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
+use super::catalog::{AllianceId, Catalogs, PowerDef, TerritoryDef, TerritoryId};
 use super::ruleset::Ruleset;
 use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitStack, UnitStackSlice, empty_board_placements};
 use super::structure::{PlacedStructures, StructurePlacement};
@@ -36,13 +36,19 @@ impl<'a> GameState<'a> {
                 control.insert(territory, owner);
             }
         }
-        let ipc: Vec<u16> = catalogs.iter_powers().map(|power| power.starting_ipc).collect();
+        let ipc: Vec<u16> = {
+            let mut ipc = vec![0u16; catalogs.power_index_span()];
+            for power in catalogs.iter_powers() {
+                ipc[power.id.as_usize()] = power.starting_ipc;
+            }
+            ipc
+        };
 
         let mut board = empty_board_placements();
         board[BoardLayer::Default] = ruleset.unit_setup.clone();
         let structures = ruleset.structure_setup.clone();
 
-        let current_power = PowerDef::expect_from_wire(&catalogs, &(PowerId::from_index(0)));
+        let current_power = catalogs.iter_powers().next().expect("catalogs validate non-empty powers");
         let turn_history = TurnHistory::begin_turn(&control, &board, current_power, catalogs.iter_territories());
 
         Self {
@@ -333,6 +339,7 @@ mod tests {
     use crate::domain::api::convert::{wire_stack_carrier, wire_stack_new};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+    use crate::domain::catalog::CatalogResolved;
     use crate::domain::phase::TurnPhase;
     use crate::random::TestCombatRng;
     use crate::test_support::ids::*;

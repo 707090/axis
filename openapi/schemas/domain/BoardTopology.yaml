@@ -11,9 +11,15 @@ properties:
       items:
         $ref: './TerritoryId.yaml'
   canals:
-    type: array
-    items:
+    type: object
+    additionalProperties:
       $ref: './Canal.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[a-z][a-z0-9_]*$'
+    description: >
+      Optional control-gated sea passages, keyed by a stable slug id
+      (e.g. panama, suez). Values remain Canal objects including display name.
 description: >
   Board topology: undirected adjacency plus optional control-gated sea
   passages. Territory catalog data lives in [`Catalogs`](./Catalogs.yaml).

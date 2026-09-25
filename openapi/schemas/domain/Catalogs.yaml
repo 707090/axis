@@ -7,24 +7,41 @@ required:
   - structures
 properties:
   alliances:
-    type: array
-    items:
+    type: object
+    additionalProperties:
       $ref: './Alliance.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
   powers:
-    type: array
-    items:
+    type: object
+    additionalProperties:
       $ref: './Power.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
   units:
-    type: array
-    items:
+    type: object
+    additionalProperties:
       $ref: './Unit.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
   territories:
-    type: array
-    items:
+    type: object
+    additionalProperties:
       $ref: './Territory.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
   structures:
-    type: array
-    items:
+    type: object
+    additionalProperties:
       $ref: './Structure.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
 description: >
   Static catalog data: alliances, powers, unit types, territories, and structures.
+  Each collection is a map keyed by a stable decimal string id ("0", "1", …).
+  The key is the catalog id; entries need not embed an id field. Ids may be sparse.
