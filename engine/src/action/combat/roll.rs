@@ -4,10 +4,7 @@ use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::catalog::PowerDef;
 use crate::domain::combat::{BattleSide, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
 use crate::domain::stack::{UnitStack, UnitStackSlice};
-use crate::domain::state::GameState;
 use crate::random::{CombatRng, roll_hits};
-
-use crate::domain::combat::CombatError;
 
 /// Roll AAA opening fire if eligible. Returns `true` when the attacker must select casualties.
 pub fn roll_aaa(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], attacker: PowerDef<'_>, rng: &mut dyn CombatRng) -> bool {
@@ -37,20 +34,17 @@ pub fn roll_bombard(battle: &mut ActiveBattle<'_>, selections: &[BombardSelectio
 
 /// Roll attacker and defender hits for the given stacks, storing results on the active battle.
 ///
-/// Caller must ensure an active battle exists and pass only the stacks that should fire this roll.
+/// Caller must pass only the stacks that should fire this roll.
 ///
 /// Both sides fire inside one batch: the defender's return fire is simultaneous, so it must not be
 /// separately predictable from the attacker's.
-pub fn roll_and_store_hits(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>], rng: &mut dyn CombatRng) -> Result<(), CombatError> {
-    let current_power = state.current_power();
+pub fn roll_and_store_hits(battle: &mut ActiveBattle<'_>, battle_stacks: &[UnitStack<'_>], current_power: PowerDef<'_>, rng: &mut dyn CombatRng) {
     let seed = rng.begin_batch();
     let attacker_hits = roll_side(battle_stacks, rng, current_power, BattleSide::Attacker);
     let defender_hits = roll_side(battle_stacks, rng, current_power, BattleSide::Defender);
-    let battle = state.active_battle.as_mut().expect("roll_and_store_hits requires active battle");
     battle.roll_seed = Some(seed);
     battle.attacker_hits = attacker_hits;
     battle.defender_hits = defender_hits;
-    Ok(())
 }
 
 fn raiding_bomber_count(stacks: &[UnitStack<'_>], attacker: PowerDef<'_>) -> u16 {

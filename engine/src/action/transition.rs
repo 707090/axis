@@ -387,8 +387,8 @@ impl<'a> GameState<'a> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power();
         let rolling: Vec<_> = battle_stacks.filter_units(with_active_first_strike(&battle_stacks, attacker)).cloned().collect();
-        combat::roll::roll_and_store_hits(self, &rolling, rng)?;
-        let battle = self.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
+        let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+        combat::roll::roll_and_store_hits(battle, &rolling, attacker, rng);
         if !battle.attacker_hits.is_empty() {
             Ok(TurnPhase::CombatDefenderFirstStrikeCasualties)
         } else {
@@ -419,7 +419,10 @@ impl<'a> GameState<'a> {
         let battle_stacks = self.active_battle_stacks_owned()?;
         let attacker = self.current_power();
         let rolling: Vec<_> = battle_stacks.filter_units(!with_active_first_strike(&battle_stacks, attacker)).cloned().collect();
-        combat::roll::roll_and_store_hits(self, &rolling, rng)?;
+        {
+            let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+            combat::roll::roll_and_store_hits(battle, &rolling, attacker, rng);
+        }
         // Casualties staged before this roll (e.g. shore bombardment's opening fire) fought as live
         // defenders in the roll above via the live-board read in `battle_stacks`; now that round is
         // resolved, actually remove them — before the defender is asked to pick further casualties.
