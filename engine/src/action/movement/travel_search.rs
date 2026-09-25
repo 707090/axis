@@ -92,7 +92,7 @@ fn bfs_travel<'a>(
             if check_domain_on_territory(stack.unit, next_def).is_err() {
                 continue;
             }
-            if check_canal_edge(state, board, current, next, stack.unit, stack.power).is_err() {
+            if check_canal_edge(&state.turn_history, board, current, next, stack.unit, stack.power).is_err() {
                 continue;
             }
 

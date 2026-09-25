@@ -7,6 +7,7 @@ use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef, UnitI
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{MoveAction, UnitMove, UnitPredicate, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
+use crate::domain::turn_history::TurnHistory;
 
 /// Hop budget for Travel search/validation: remaining fuel, else catalog movement.
 pub(super) fn travel_budget(stack: &UnitStack<'_>) -> u16 {
@@ -31,7 +32,7 @@ pub(super) fn check_domain_on_territory(unit: UnitDef<'_>, territory: TerritoryD
 
 /// Canal gate for a single Travel edge. Air ignores canals; same-territory hops are free.
 pub(super) fn check_canal_edge(
-    state: &GameState<'_>,
+    turn_history: &TurnHistory<'_>,
     board: &BoardTopology<'_>,
     from: TerritoryId,
     to: TerritoryId,
@@ -42,8 +43,7 @@ pub(super) fn check_canal_edge(
         return Ok(());
     }
     if let Some(canal) = board.canal_between(from, to) {
-        if let Some(blocker) = canal.controllers.iter().copied().find(|&controller| !state.turn_history.alliance_controlled_at_turn_start(controller.id, power))
-        {
+        if let Some(blocker) = canal.controllers.iter().copied().find(|&controller| !turn_history.alliance_controlled_at_turn_start(controller.id, power)) {
             return Err(MovementError::CanalClosed {
                 canal: canal.name.clone(),
                 from,
@@ -78,13 +78,13 @@ fn check_path_adjacency(board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> 
     Ok(())
 }
 
-fn check_canal_passages(state: &GameState<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
+fn check_canal_passages(turn_history: &TurnHistory<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>) -> Result<(), MovementError> {
     let mut current = unit_move.origin;
     for step in unit_move.path() {
         let MoveAction::Travel(dest) = step else {
             continue;
         };
-        check_canal_edge(state, board, current.id, dest.id, unit_move.stack.unit, unit_move.stack.power)?;
+        check_canal_edge(turn_history, board, current.id, dest.id, unit_move.stack.unit, unit_move.stack.power)?;
         current = *dest;
     }
     Ok(())
@@ -257,7 +257,7 @@ pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology<'
     load::validate_combat_transport_path(state, unit_move.path(), phase)?;
     check_unit_domain_on_path(unit_move)?;
     check_path_adjacency(board, unit_move)?;
-    check_canal_passages(state, board, unit_move)?;
+    check_canal_passages(&state.turn_history, board, unit_move)?;
     if unit_move.stack.spends_fuel() {
         check_air_fuel(unit_move.stack.unit.id, unit_move.stack.abilities.fuel, unit_move.hops())?;
     } else {
