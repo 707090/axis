@@ -21,7 +21,7 @@ export type BoardGameHeaderProps = {
 }
 
 /**
- * Full-width split-identity game header: acting power roster, turn/phase status,
+ * Full-width game board header: acting power roster, turn/phase status,
  * bank + pending purchases, and settings (UI scale + debug dump).
  */
 export function BoardGameHeader({
