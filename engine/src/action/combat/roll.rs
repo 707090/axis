@@ -1,4 +1,5 @@
 use crate::action::movement::BombardSelection;
+use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::UnitAbilityTag;
 use crate::domain::catalog::PowerDef;
 use crate::domain::combat::{BattleSide, roll_aaa as combat_roll_aaa, roll_bombard as domain_roll_bombard, roll_side};
@@ -24,22 +25,18 @@ pub fn roll_aaa(state: &mut GameState<'_>, battle_stacks: &[UnitStack<'_>], rng:
 
 /// Roll shore-bombardment opening fire for the attacker's `SelectBombardment` assignment.
 /// Returns `true` when the defender must select casualties.
-///
-/// Caller must ensure an active battle exists.
-pub fn roll_bombard(state: &mut GameState<'_>, selections: &[BombardSelection<'_>], rng: &mut dyn CombatRng) -> Result<bool, CombatError> {
-    let _ = state.active_battle.as_ref().ok_or(CombatError::NoActiveBattle)?;
+pub fn roll_bombard(battle: &mut ActiveBattle<'_>, selections: &[BombardSelection<'_>], rng: &mut dyn CombatRng) -> bool {
     let ships: Vec<(UnitStack<'_>, u16)> =
         selections.iter().filter_map(|selection| selection.stack.unit.bombard_attack().map(|attack| (selection.stack.clone(), attack))).collect();
     if ships.is_empty() {
-        return Ok(false);
+        return false;
     }
     let seed = rng.begin_batch();
     let hits = domain_roll_bombard(&ships, rng);
     let has_hits = !hits.is_empty();
-    let battle = state.active_battle.as_mut().expect("checked above");
     battle.roll_seed = Some(seed);
     battle.attacker_hits = hits;
-    Ok(has_hits)
+    has_hits
 }
 
 /// Roll attacker and defender hits for the given stacks, storing results on the active battle.

@@ -212,7 +212,8 @@ impl<'a> GameState<'a> {
         rng: &mut dyn CombatRng,
     ) -> Result<TurnPhase, NextPhaseError> {
         combat::bombard::apply_selection(self, board, selections)?;
-        if combat::roll::roll_bombard(self, selections, rng)? {
+        let battle = self.active_battle.as_mut().ok_or(CombatError::NoActiveBattle)?;
+        if combat::roll::roll_bombard(battle, selections, rng) {
             Ok(TurnPhase::CombatBombardCasualties)
         } else {
             self.attempt_aaa_defense(board, rng)
