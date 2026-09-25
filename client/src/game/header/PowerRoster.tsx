@@ -1,0 +1,89 @@
+import type { PowerId } from '../api/types'
+import { POWER_COLORS, catalogEntryIds, powerName, ruleset } from '../board/catalog'
+import { HEADER_INK, OnlineDot, YouBadge, powerInk } from './headerChrome'
+
+export type PowerRosterProps = {
+  open: boolean
+  onToggle: () => void
+  onClose: () => void
+  acting: PowerId
+  ownedPowers: readonly PowerId[]
+  online: ReadonlySet<PowerId>
+}
+
+/** Acting power color block + read-only catalog roster popover. */
+export function PowerRoster({
+  open,
+  onToggle,
+  onClose,
+  acting,
+  ownedPowers,
+  online,
+}: PowerRosterProps) {
+  const accent = POWER_COLORS[acting] ?? '#888888'
+  const ink = powerInk(acting)
+  const actingOnline = online.has(acting)
+  const powerIds = catalogEntryIds(ruleset.catalogs.powers) as PowerId[]
+
+  return (
+    <div className="board-game-header-acting-wrap">
+      <button
+        type="button"
+        className="board-game-header-acting"
+        style={{ background: accent, color: ink }}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`Acting: ${powerName(acting)}. Show all powers.`}
+        onClick={onToggle}
+      >
+        <span className="board-game-header-acting-label">ACTING</span>
+        <span className="board-game-header-acting-row">
+          <span className="board-game-header-acting-name">{powerName(acting)}</span>
+          <OnlineDot online={actingOnline} onAccent lightAccent={ink === HEADER_INK} />
+          <span className="board-game-header-caret" aria-hidden="true">
+            {open ? '▴' : '▾'}
+          </span>
+        </span>
+      </button>
+
+      {open ? (
+        <>
+          <button
+            type="button"
+            className="board-game-header-dismiss"
+            aria-label="Close power roster"
+            onClick={onClose}
+          />
+          <div className="board-game-header-roster" role="dialog" aria-label="Powers">
+            {powerIds.map((id) => {
+              const rowInk = powerInk(id)
+              const light = rowInk === HEADER_INK
+              const mine = ownedPowers.includes(id)
+              const isActing = id === acting
+              return (
+                <div
+                  key={id}
+                  className={[
+                    'board-game-header-roster-row',
+                    isActing ? 'is-acting' : '',
+                    mine ? 'is-mine' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  style={{
+                    background: POWER_COLORS[id] ?? '#888888',
+                    color: rowInk,
+                  }}
+                >
+                  <span className="board-game-header-roster-name">{powerName(id)}</span>
+                  {mine ? <YouBadge lightAccent={light} /> : null}
+                  <OnlineDot online={online.has(id)} onAccent lightAccent={light} />
+                </div>
+              )
+            })}
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+}
