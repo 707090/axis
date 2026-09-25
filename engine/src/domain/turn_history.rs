@@ -18,9 +18,9 @@ pub struct TurnHistory<'a> {
     combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
     /// Battle territory → territories attackers entered from during combat move.
     combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
-    /// Amphibious seas that opened a sea battle this turn. Shore bombardment is ineligible
-    /// from these seas even after the zone is cleared.
-    fought_amphibious_seas: BTreeSet<TerritoryId>,
+    /// Territories where Conduct Combat has been fought this turn. Shore bombardment is
+    /// ineligible from seas in this set even after the zone is cleared.
+    concluded_combats: BTreeSet<TerritoryId>,
     /// Territories the attacker opted out of Passive-only combat during Combat Move.
     disengaged_territories: BTreeSet<TerritoryId>,
 }
@@ -44,7 +44,7 @@ impl<'a> TurnHistory<'a> {
             sea_friendly_at_turn_start,
             combat_unloads: Vec::new(),
             combat_attack_sources: BTreeMap::new(),
-            fought_amphibious_seas: BTreeSet::new(),
+            concluded_combats: BTreeSet::new(),
             disengaged_territories: BTreeSet::new(),
         }
     }
@@ -54,7 +54,7 @@ impl<'a> TurnHistory<'a> {
         sea_friendly_at_turn_start: BTreeSet<TerritoryId>,
         combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
         combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
-        fought_amphibious_seas: BTreeSet<TerritoryId>,
+        concluded_combats: BTreeSet<TerritoryId>,
         disengaged_territories: BTreeSet<TerritoryId>,
     ) -> Self {
         Self {
@@ -62,7 +62,7 @@ impl<'a> TurnHistory<'a> {
             sea_friendly_at_turn_start,
             combat_unloads,
             combat_attack_sources,
-            fought_amphibious_seas,
+            concluded_combats,
             disengaged_territories,
         }
     }
@@ -97,16 +97,16 @@ impl<'a> TurnHistory<'a> {
         &self.combat_attack_sources
     }
 
-    pub fn fought_amphibious_seas(&self) -> &BTreeSet<TerritoryId> {
-        &self.fought_amphibious_seas
+    pub fn concluded_combats(&self) -> &BTreeSet<TerritoryId> {
+        &self.concluded_combats
     }
 
-    pub fn sea_fought_amphibious(&self, sea: TerritoryId) -> bool {
-        self.fought_amphibious_seas.contains(&sea)
+    pub fn has_combat_concluded(&self, territory: TerritoryId) -> bool {
+        self.concluded_combats.contains(&territory)
     }
 
-    pub fn record_fought_amphibious_sea(&mut self, sea: TerritoryId) {
-        self.fought_amphibious_seas.insert(sea);
+    pub fn record_concluded_combat(&mut self, territory: TerritoryId) {
+        self.concluded_combats.insert(territory);
     }
 
     pub fn disengaged_territories(&self) -> &BTreeSet<TerritoryId> {

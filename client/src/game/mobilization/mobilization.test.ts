@@ -98,7 +98,7 @@ const eligibleState = {
     sea_friendly_at_turn_start: [sea],
     combat_unloads: [],
     combat_attack_sources: {},
-    fought_amphibious_seas: [],
+    concluded_combats: [],
     disengaged_territories: [],
   },
 }

@@ -172,7 +172,7 @@ fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistor
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: combat_attack_sources,
         },
-        fought_amphibious_seas: history.fought_amphibious_seas().iter().map(|id| id.get()).collect(),
+        concluded_combats: history.concluded_combats().iter().map(|id| id.get()).collect(),
         disengaged_territories,
     }
 }
@@ -226,11 +226,11 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
         combat_attack_sources.insert(battle, set);
     }
 
-    let mut fought_amphibious_seas = BTreeSet::new();
-    for &sea in &wire.fought_amphibious_seas {
-        let sea_id = TerritoryId::new(sea);
-        TerritoryDef::from_wire(&catalogs, &(sea_id)).map_err(ConvertError::from_validate)?;
-        fought_amphibious_seas.insert(sea_id);
+    let mut concluded_combats = BTreeSet::new();
+    for &territory in &wire.concluded_combats {
+        let territory_id = TerritoryId::new(territory);
+        TerritoryDef::from_wire(&catalogs, &(territory_id)).map_err(ConvertError::from_validate)?;
+        concluded_combats.insert(territory_id);
     }
 
     let mut disengaged_territories = BTreeSet::new();
@@ -245,7 +245,7 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
         sea_friendly_at_turn_start,
         combat_unloads,
         combat_attack_sources,
-        fought_amphibious_seas,
+        concluded_combats,
         disengaged_territories,
     ))
 }

@@ -189,9 +189,6 @@ impl<'a> GameState<'a> {
         }
 
         let opened = ActiveBattle::create(self, board, territory, kind)?;
-        if opened.territory.kind == TerritoryKind::Sea && opened.amphibious_target.is_some() {
-            self.turn_history.record_fought_amphibious_sea(opened.territory.id);
-        }
         let land_step = opened.kind == BattleKind::Amphibious && opened.amphibious_target.is_none();
         let land = opened.territory;
         let battle_territory = opened.territory.id;
@@ -465,6 +462,7 @@ impl<'a> GameState<'a> {
 
         let battle = self.active_battle.take().ok_or(CombatError::NoActiveBattle)?;
         let territory = battle.territory;
+        self.turn_history.record_concluded_combat(territory.id);
 
         // If the active battle has an amphibious target, it means the battle is part of an amphibious assault and we need to resolve the next step of that assault.
         if let Some(land) = battle.amphibious_target {
