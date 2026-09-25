@@ -46,11 +46,6 @@ export type PlayerGameViewProps = {
   perspectivePower: PowerId
   /** Powers this viewer can play; action UI turns on when the acting seat is in this list. */
   ownedPowers: PowerId[]
-  /**
-   * When set (hotseat), show a perspective dropdown.
-   * Omit for a fixed seat UI.
-   */
-  onPerspectiveChange?: (power: PowerId) => void
   busy: boolean
   /** Opponent in-progress action from the game WebSocket; ignored while this seat can act. */
   remoteDraft?: PhaseAction | null
@@ -66,7 +61,6 @@ export function PlayerGameView({
   game,
   perspectivePower,
   ownedPowers,
-  onPerspectiveChange: _onPerspectiveChange,
   busy,
   remoteDraft = null,
   onDraftChange,
