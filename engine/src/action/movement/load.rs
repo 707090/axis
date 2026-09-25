@@ -5,6 +5,8 @@ use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardLayer, BoardPlacements, MoveAction, UnitMove, UnitStack, UnitStackSlice, cargo_matches};
 use crate::domain::state::GameState;
+use crate::domain::territory_status;
+use std::collections::BTreeMap;
 
 /// Ally guest Load XOR Unload on a same-alliance carrier (1942 2e p.19 / p.30).
 ///
@@ -39,14 +41,18 @@ pub fn validate_only_one_unload_step<'a>(path: &[MoveAction<'a>]) -> Result<(), 
     Ok(())
 }
 
-pub fn validate_unloading_to_hostile_land<'a>(state: &GameState<'a>, path: &[MoveAction<'a>]) -> Result<(), MovementError> {
+pub fn validate_unloading_to_hostile_land<'a>(
+    control: &BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    current: PowerDef<'a>,
+    path: &[MoveAction<'a>],
+) -> Result<(), MovementError> {
     let unloads_to_hostile = path
         .iter()
         .filter_map(|step| match step {
             MoveAction::Unload(step) => Some(step),
             _ => None,
         })
-        .any(|territory| state.is_territory_hostile(*territory, state.current_power()));
+        .any(|territory| territory_status::owner(control, territory.id).is_some_and(|owner| owner.alliance != current.alliance));
     if unloads_to_hostile {
         Ok(())
     } else {
@@ -64,7 +70,7 @@ pub fn validate_combat_transport_path<'a>(state: &GameState<'a>, path: &[MoveAct
     if !has_transport_steps {
         return Ok(());
     }
-    validate_unloading_to_hostile_land(state, path)?;
+    validate_unloading_to_hostile_land(&state.control, state.current_power(), path)?;
     Ok(())
 }
 

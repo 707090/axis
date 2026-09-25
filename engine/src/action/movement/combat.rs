@@ -49,7 +49,7 @@ fn is_uncontested_amphibious_transport_travel(state: &GameState<'_>, unit_move: 
         && unit_move.stack.unit.cargo_profile().is_some()
         && unit_move.destination().kind == TerritoryKind::Sea
         && !state.is_territory_hostile(unit_move.destination(), unit_move.stack.power)
-        && validate_unloading_to_hostile_land(state, unit_move.path()).is_ok()
+        && validate_unloading_to_hostile_land(&state.control, state.current_power(), unit_move.path()).is_ok()
 }
 
 fn unload_counts_by_sea_and_land(movement: &UnitMoves<'_>) -> BTreeMap<TerritoryId, BTreeMap<TerritoryId, u16>> {
@@ -87,7 +87,8 @@ fn check_bombard_arrival_caps(board: &BoardPlacements<'_>, movement: &UnitMoves<
 fn plan_assault_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
         plan_combat_move(unit_move, movement, state, board)?;
-        let amphibious_assault_from_sea = !unit_move.traveled() && validate_unloading_to_hostile_land(state, unit_move.path()).is_ok();
+        let amphibious_assault_from_sea =
+            !unit_move.traveled() && validate_unloading_to_hostile_land(&state.control, state.current_power(), unit_move.path()).is_ok();
         let via_blitz = path_has_blitz_intermediate(state, unit_move);
         let valid_movement = amphibious_assault_from_sea
             || is_valid_travel_destination(
@@ -201,7 +202,7 @@ fn validate_amphibious_ignored_sub_warship(
     let mut checked_seas = BTreeSet::new();
     for unit_move in &assault.moves {
         // Same combat-amphibious path gate as assault planning / uncontested transport Travel.
-        if validate_unloading_to_hostile_land(state, unit_move.path()).is_err() {
+        if validate_unloading_to_hostile_land(&state.control, state.current_power(), unit_move.path()).is_err() {
             continue;
         }
         for (sea, _) in unit_move.unloads_with_location() {
