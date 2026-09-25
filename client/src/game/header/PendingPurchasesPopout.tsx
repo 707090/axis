@@ -1,50 +1,17 @@
 import { useMemo } from 'react'
-import type { PowerId, Purchases } from '../api/types'
-import { POWER_COLORS } from '../board/catalog'
+import type { Purchases } from '../api/types'
+import { DockChip } from '../ui/DockChip'
 import {
   pendingPurchaseChips,
   pendingPurchaseIpc,
   pendingPurchaseQty,
-  type PendingPurchaseChip,
 } from './pendingPurchaseChips'
-
-function PendingChip({
-  chip,
-  accent,
-}: {
-  chip: PendingPurchaseChip
-  accent: string
-}) {
-  return (
-    <div
-      className="board-game-header-pending-chip"
-      title={`${chip.name} · ${chip.unitCost * chip.qty} IPC`}
-    >
-      <div
-        className={
-          chip.wide
-            ? 'board-game-header-pending-chip-body is-wide'
-            : 'board-game-header-pending-chip-body'
-        }
-        style={{ borderLeftColor: accent }}
-      >
-        <span className="board-game-header-pending-chip-abbrev">{chip.abbrev}</span>
-        <span className="board-game-header-pending-chip-qty">{chip.qty}</span>
-      </div>
-      <span className="board-game-header-pending-chip-cost">
-        {chip.unitCost * chip.qty} IPC
-      </span>
-    </div>
-  )
-}
 
 export type PendingPurchasesPopoutProps = {
   open: boolean
   onToggle: () => void
   onClose: () => void
   purchases: Purchases
-  /** Power whose color accents the chips (usually the acting seat). */
-  accentPower: PowerId
 }
 
 /** Bank-adjacent bag control + pending unit/structure chip dropout. */
@@ -53,12 +20,10 @@ export function PendingPurchasesPopout({
   onToggle,
   onClose,
   purchases,
-  accentPower,
 }: PendingPurchasesPopoutProps) {
   const chips = useMemo(() => pendingPurchaseChips(purchases), [purchases])
   const pendingQty = pendingPurchaseQty(purchases)
   const pendingIpc = pendingPurchaseIpc(purchases)
-  const accent = POWER_COLORS[accentPower] ?? '#888888'
 
   return (
     <div className="board-game-header-pending-wrap">
@@ -111,7 +76,15 @@ export function PendingPurchasesPopout({
             {chips.length > 0 ? (
               <div className="board-game-header-pending-chips">
                 {chips.map((chip) => (
-                  <PendingChip key={chip.id} chip={chip} accent={accent} />
+                  <DockChip
+                    key={chip.item.id}
+                    item={chip.item}
+                    qty={chip.qty}
+                    canAdd={false}
+                    canRemove={false}
+                    mode="desktop"
+                    title={`${chip.item.name} · ${chip.totalIpc} IPC`}
+                  />
                 ))}
               </div>
             ) : (

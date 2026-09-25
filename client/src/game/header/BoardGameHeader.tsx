@@ -88,7 +88,6 @@ export function BoardGameHeader({
                 }}
                 onClose={() => setPendingOpen(false)}
                 purchases={state.pending_purchases}
-                accentPower={acting}
               />
             </div>
 
