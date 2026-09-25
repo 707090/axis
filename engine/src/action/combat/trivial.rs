@@ -25,7 +25,10 @@ pub fn resolve_trivial_battle<'a>(state: &mut GameState<'a>, board: &BoardTopolo
         }
         BattleKind::Regular => match territory.kind {
             TerritoryKind::Land => resolve_trivial_land(state, territory),
-            TerritoryKind::Sea => resolve_trivial_transport_sea(state, territory),
+            TerritoryKind::Sea => {
+                let attacker = state.current_power();
+                resolve_trivial_transport_sea(&mut state.board, attacker, territory)
+            }
         },
     }
 }
@@ -44,27 +47,27 @@ pub fn drain_resolvable_trivial_battles<'a>(state: &mut GameState<'a>, board: &B
 }
 
 fn resolve_trivial_land<'a>(state: &mut GameState<'a>, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
-    destroy_defending_aaa(state, territory)?;
+    let attacker = state.current_power();
+    destroy_defending_aaa(&mut state.board, attacker, territory)?;
     let stacks = state.board.fighting_stacks_at(territory.id);
     debug_assert!(
-        !stacks.filter_units(BattleSide::defending(state.current_power)).has_any(),
+        !stacks.filter_units(BattleSide::defending(attacker)).has_any(),
         "trivial land resolve left defenders in {territory:?}"
     );
-    if stacks.filter_units(BattleSide::attacking(state.current_power) & UnitDomain::Land).has_any() {
+    if stacks.filter_units(BattleSide::attacking(attacker) & UnitDomain::Land).has_any() {
         capture_territory(state, territory)?;
     }
     Ok(())
 }
 
 /// 1942 2e: AAA guns in a taken territory are destroyed, not captured.
-fn destroy_defending_aaa<'a>(state: &mut GameState<'a>, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
-    let attacker = state.current_power();
+fn destroy_defending_aaa<'a>(board: &mut BoardPlacements<'a>, attacker: PowerDef<'a>, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
     let aaa: Vec<UnitStack<'a>> =
-        state.board.fighting_stacks_at(territory.id).filter_units(BattleSide::defending(attacker) & UnitAbilityTag::AntiAircraft).cloned().collect();
+        board.fighting_stacks_at(territory.id).filter_units(BattleSide::defending(attacker) & UnitAbilityTag::AntiAircraft).cloned().collect();
     for stack in aaa {
         for layer in [BoardLayer::Default, BoardLayer::Beaches] {
-            if state.board.stacks_in_layer(layer, territory.id).iter().any(|s| s.same_unit_identity(&stack)) {
-                state.board.remove_matching_in_layer(layer, territory.id, &stack).map_err(|_| CombatError::BadCasualties)?;
+            if board.stacks_in_layer(layer, territory.id).iter().any(|s| s.same_unit_identity(&stack)) {
+                board.remove_matching_in_layer(layer, territory.id, &stack).map_err(|_| CombatError::BadCasualties)?;
                 break;
             }
         }
@@ -72,12 +75,11 @@ fn destroy_defending_aaa<'a>(state: &mut GameState<'a>, territory: TerritoryDef<
     Ok(())
 }
 
-fn resolve_trivial_transport_sea<'a>(state: &mut GameState<'a>, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
-    let attacker = state.current_power();
+fn resolve_trivial_transport_sea<'a>(board: &mut BoardPlacements<'a>, attacker: PowerDef<'a>, territory: TerritoryDef<'a>) -> Result<(), CombatError> {
     let transports: Vec<UnitStack<'a>> =
-        state.board.stacks_in(territory.id).filter_units(BattleSide::defending(attacker)).filter(|s| s.unit.is_1942_transport()).cloned().collect();
+        board.stacks_in(territory.id).filter_units(BattleSide::defending(attacker)).filter(|s| s.unit.is_1942_transport()).cloned().collect();
     for stack in transports {
-        state.board.remove_matching_in_layer(BoardLayer::Default, territory.id, &stack).map_err(|_| CombatError::BadCasualties)?;
+        board.remove_matching_in_layer(BoardLayer::Default, territory.id, &stack).map_err(|_| CombatError::BadCasualties)?;
     }
     Ok(())
 }
