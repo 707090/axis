@@ -194,7 +194,8 @@ impl<'a> GameState<'a> {
         let land = opened.territory;
         let battle_territory = opened.territory.id;
         self.active_battle = Some(opened);
-        combat::mark_participating_stacks_moved(self, battle_territory);
+        let power = self.current_power();
+        combat::mark_participating_stacks_moved(&mut self.board, power, battle_territory);
 
         if kind == BattleKind::StrategicBombing {
             return self.begin_sbr_raid(board, rng);
