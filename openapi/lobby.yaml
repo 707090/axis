@@ -4,14 +4,15 @@ info:
   version: 0.2.0
   description: >
     Player identity, open rooms, and seat handoff into the Game API.
-    This spec does not $ref Game API or domain schemas (GameState, PhaseAction,
-    catalogs, and so on). Identity is a passkey account plus an HttpOnly
-    `axis_session` cookie. Rating is stored (default 1000) and is never updated
-    in v1.
+    This spec does not $ref Game API schemas for live game state (GameState,
+    PhaseAction, catalogs, and so on). The one intentional exception is
+    `RoomSettings.options` → domain `GameOptions`, so lobby create settings
+    share the same wire shape as POST /games. Identity is a passkey account
+    plus an HttpOnly `axis_session` cookie. Rating is stored (default 1000)
+    and is never updated in v1.
 
-    Future (omitted, not implemented): dice roll mode, initial setup, bidding,
-    victory conditions, room chat, Discord OAuth, Elo updates, empty-seat
-    / AI start, multiple loaded rulesets.
+    Future (omitted, not implemented): bidding, room chat, Discord OAuth, Elo
+    updates, empty-seat / AI start, multiple base ruleset packages.
 
     Dev-only: when AXIS_DEV_AUTH=1, POST /lobby/dev/session mints a real
     axis_session from a display name (no passkey). Never enable on Fly.

@@ -53,6 +53,7 @@ use uuid::Uuid;
 use webauthn_rs::prelude::Webauthn;
 
 use lobby::{Ceremony, LobbyData, webauthn_from_env};
+use self_cell::self_cell;
 use store::{GameStore, PersistedGame};
 
 /// How many recent WS frames to retain for late subscribers / slow clients.
@@ -60,8 +61,18 @@ const GAME_BROADCAST_CAPACITY: usize = 128;
 /// Interval for WebSocket ping frames (keeps proxies from closing idle seats).
 const WS_PING_INTERVAL: Duration = Duration::from_secs(30);
 
-struct GameEntry<'a> {
-    session: Session<'a>,
+self_cell!(
+    /// Owns an [`Arc<LoadedRuleset>`] and a [`Session`] that borrows its catalogs.
+    struct OwnedSession {
+        owner: Arc<LoadedRuleset>,
+
+        #[covariant]
+        dependent: Session,
+    }
+);
+
+struct GameEntry {
+    owned_session: OwnedSession,
     /// Secret master seed (also written to the durable event-log blob; never sent to clients).
     master: [u8; 32],
     /// Verifying keys indexed by [`PowerId`](axis_engine::domain::PowerId) / catalog order.
@@ -74,11 +85,27 @@ struct GameEntry<'a> {
     latest_draft: Option<(u64, Option<PhaseAction>)>,
 }
 
+impl GameEntry {
+    fn session(&self) -> &Session<'_> {
+        self.owned_session.borrow_dependent()
+    }
+
+    fn with_session_mut<R>(&mut self, f: impl FnOnce(&mut Session<'_>) -> R) -> R {
+        self.owned_session.with_dependent_mut(|_owner, session| f(session))
+    }
+
+    #[cfg(test)]
+    fn loaded_arc(&self) -> &Arc<LoadedRuleset> {
+        self.owned_session.borrow_owner()
+    }
+}
+
 pub(crate) struct AppState {
     /// Source ruleset JSON (may include `overlays` / `optional_rules`). Used to materialize optioned loads.
     ruleset_json: &'static str,
-    loaded: &'static LoadedRuleset,
-    games: RwLock<HashMap<Uuid, GameEntry<'static>>>,
+    /// Base ruleset (default optional-rule choices). Shared when a game has empty choices.
+    base: Arc<LoadedRuleset>,
+    games: RwLock<HashMap<Uuid, GameEntry>>,
     store: Arc<dyn GameStore>,
     lobby: RwLock<LobbyData>,
     webauthn: Webauthn,
@@ -104,12 +131,12 @@ fn env_flag_enabled(name: &str) -> bool {
 }
 
 impl ApiState {
-    fn from_parts(ruleset_json: &'static str, loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>, dev_auth: bool) -> Self {
+    fn from_parts(ruleset_json: &'static str, base: Arc<LoadedRuleset>, store: Arc<dyn GameStore>, dev_auth: bool) -> Self {
         let (webauthn, cookie_secure) = webauthn_from_env();
         Self {
             inner: Arc::new(AppState {
                 ruleset_json,
-                loaded,
+                base,
                 games: RwLock::new(HashMap::new()),
                 store,
                 lobby: RwLock::new(LobbyData::default()),
@@ -124,12 +151,17 @@ impl ApiState {
     #[cfg(test)]
     pub(crate) fn new_for_tests(loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>) -> Self {
         // Tests use `example_tiny` (no overlays); empty source JSON is fine when choices stay empty.
-        Self::from_parts("", loaded, store, true)
+        Self::from_parts("", Arc::new(loaded.clone()), store, true)
     }
 
     #[cfg(test)]
     pub(crate) fn new_for_tests_without_dev_auth(loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>) -> Self {
-        Self::from_parts("", loaded, store, false)
+        Self::from_parts("", Arc::new(loaded.clone()), store, false)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_for_tests_with_source(ruleset_json: &'static str, base: Arc<LoadedRuleset>, store: Arc<dyn GameStore>) -> Self {
+        Self::from_parts(ruleset_json, base, store, true)
     }
 }
 
@@ -145,12 +177,13 @@ fn parse_game_id(id: &str) -> Result<Uuid, ErrorBody> {
     })
 }
 
-fn game_response(id: Uuid, entry: &GameEntry<'_>) -> Result<GameResponse, ConvertError> {
+fn game_response(id: Uuid, entry: &GameEntry) -> Result<GameResponse, ConvertError> {
+    let session = entry.session();
     Ok(GameResponse {
         id: id.to_string(),
-        state: convert::game_state_to_openapi(entry.session.catalogs, &entry.session.state)?,
-        history: entry.session.history.clone(),
-        roll_log: entry.session.roll_log.iter().map(RollSeed::to_hex).collect(),
+        state: convert::game_state_to_openapi(session.catalogs, &session.state)?,
+        history: session.history.clone(),
+        roll_log: session.roll_log.iter().map(RollSeed::to_hex).collect(),
         seat_keys: entry.seat_keys_wire.clone(),
     })
 }
@@ -167,7 +200,7 @@ fn ws_draft_message(history_len: u64, action: Option<PhaseAction>) -> GameWsMess
     GameWsMessage::GameWsDraft(GameWsDraft { history_len, action })
 }
 
-fn publish_ws_message(entry: &GameEntry<'_>, message: &GameWsMessage) {
+fn publish_ws_message(entry: &GameEntry, message: &GameWsMessage) {
     match serialize_ws_message(message) {
         Ok(json) => {
             let _ = entry.updates.send(json);
@@ -189,15 +222,16 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
     let Some(entry) = games.get_mut(&id) else {
         return;
     };
-    let history_len = entry.session.history.len() as u64;
+    let history_len = entry.session().history.len() as u64;
     if draft.history_len != history_len {
         return;
     }
     if let Some(action) = draft.action.as_ref() {
-        let Ok(engine_action) = convert::phase_action_from_openapi(entry.session.catalogs, &entry.session.ruleset, action) else {
+        let session = entry.session();
+        let Ok(engine_action) = convert::phase_action_from_openapi(session.catalogs, &session.ruleset, action) else {
             return;
         };
-        if engine_action.phase() != entry.session.state.phase {
+        if engine_action.phase() != session.state.phase {
             return;
         }
     }
@@ -209,69 +243,75 @@ fn new_game_updates() -> broadcast::Sender<String> {
     broadcast::channel(GAME_BROADCAST_CAPACITY).0
 }
 
-fn persisted_from_entry(id: Uuid, entry: &GameEntry<'_>) -> PersistedGame {
+fn persisted_from_entry(id: Uuid, entry: &GameEntry) -> PersistedGame {
+    let session = entry.session();
     PersistedGame::new(
         id,
         entry.master,
         entry.seat_keys_wire.clone(),
-        entry.session.history.clone(),
-        &entry.session.roll_log,
-        Some(entry.session.options.to_openapi()),
+        session.history.clone(),
+        &session.roll_log,
+        Some(session.options.to_openapi()),
     )
 }
 
-fn entry_from_persisted(ruleset_json: &'static str, loaded: &'static LoadedRuleset, record: PersistedGame) -> Result<(Uuid, GameEntry<'static>), String> {
+fn entry_from_persisted(ruleset_json: &'static str, base: &Arc<LoadedRuleset>, record: PersistedGame) -> Result<(Uuid, GameEntry), String> {
     let id = record.parse_id()?;
     let master = record.parse_master_seed()?;
     let roll_log = record.parse_roll_log()?;
+    let options = axis_engine::domain::GameOptions::from_openapi(record.options.as_ref());
+    let effective = derive_loaded(ruleset_json, base, &options).map_err(|errors| errors.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "))?;
     let mut seat_keys = Vec::with_capacity(record.seat_keys.len());
     for wire in &record.seat_keys {
         seat_keys.push(decode_verifying_key(wire)?);
     }
-    if seat_keys.len() != loaded.catalogs.powers.len() {
+    if seat_keys.len() != effective.catalogs.powers.len() {
         return Err(format!(
             "persisted seat_keys length {} does not match catalog powers {}",
             seat_keys.len(),
-            loaded.catalogs.powers.len()
+            effective.catalogs.powers.len()
         ));
     }
-    let options = axis_engine::domain::GameOptions::from_openapi(record.options.as_ref());
-    let effective = resolve_loaded_for_options(ruleset_json, loaded, &options)
-        .map_err(|errors| errors.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "))?;
-    let session = Session::resume_secure_with_options(effective, master, record.history, roll_log, options).map_err(|err| format!("resume failed: {err:?}"))?;
+    let seat_keys_wire = record.seat_keys;
+    let history = record.history;
+    let owned_session = OwnedSession::try_new(effective, |loaded| {
+        Session::resume_secure_with_options(loaded.as_ref(), master, history, roll_log, options)
+    })
+    .map_err(|err| format!("resume failed: {err:?}"))?;
     Ok((
         id,
         GameEntry {
-            session,
+            owned_session,
             master,
             seat_keys,
-            seat_keys_wire: record.seat_keys,
+            seat_keys_wire,
             updates: new_game_updates(),
             latest_draft: None,
         },
     ))
 }
 
-fn resolve_loaded_for_options(
+/// Derive the effective ruleset for a choice map. Empty choices share the process base `Arc`.
+fn derive_loaded(
     ruleset_json: &'static str,
-    base: &'static LoadedRuleset,
+    base: &Arc<LoadedRuleset>,
     options: &axis_engine::domain::GameOptions,
-) -> Result<&'static LoadedRuleset, Vec<axis_engine::domain::ValidateError>> {
+) -> Result<Arc<LoadedRuleset>, Vec<axis_engine::domain::ValidateError>> {
     use axis_engine::domain::ValidateError;
     use axis_engine::domain::api::RulesetLoadError;
 
     if options.optional_rule_choices.is_empty() {
-        return Ok(base);
+        return Ok(Arc::clone(base));
     }
     match LoadedRuleset::from_json_with_choices(ruleset_json, &options.optional_rule_choices) {
-        Ok(effective) => Ok(Box::leak(Box::new(effective))),
+        Ok(effective) => Ok(Arc::new(effective)),
         Err(RulesetLoadError::Invalid(errors)) => Err(errors),
         Err(other) => Err(vec![ValidateError::InvalidOptionalRulesJson(other.to_string())]),
     }
 }
 
 impl ApiState {
-    async fn persist(&self, id: Uuid, entry: &GameEntry<'_>) -> Result<(), String> {
+    async fn persist(&self, id: Uuid, entry: &GameEntry) -> Result<(), String> {
         self.inner.store.put(&persisted_from_entry(id, entry)).await
     }
 
@@ -286,7 +326,7 @@ impl ApiState {
         let Some(record) = self.inner.store.get(id).await? else {
             return Ok(false);
         };
-        let (loaded_id, entry) = entry_from_persisted(self.inner.ruleset_json, self.inner.loaded, record)?;
+        let (loaded_id, entry) = entry_from_persisted(self.inner.ruleset_json, &self.inner.base, record)?;
         if loaded_id != id {
             return Err(format!("persisted id {loaded_id} does not match requested {id}"));
         }
@@ -333,15 +373,16 @@ fn decode_signature(wire: &str) -> Result<Signature, String> {
     Ok(Signature::from_bytes(&bytes))
 }
 
-fn verify_play_signature(game_id: Uuid, entry: &GameEntry<'_>, body: &SignedPhaseAction) -> Result<(), ErrorBody> {
-    let expected_len = entry.session.history.len() as u64;
+fn verify_play_signature(game_id: Uuid, entry: &GameEntry, body: &SignedPhaseAction) -> Result<(), ErrorBody> {
+    let session = entry.session();
+    let expected_len = session.history.len() as u64;
     if body.history_len != expected_len {
         return Err(ErrorBody {
             error: format!("history_len mismatch: got {}, expected {expected_len}", body.history_len),
         });
     }
 
-    let acting = entry.session.state.acting_power();
+    let acting = session.state.acting_power();
     let verifying_key = entry.seat_keys.get(acting.id.as_usize()).ok_or_else(|| ErrorBody {
         error: "acting power has no seat key".into(),
     })?;
@@ -442,13 +483,8 @@ impl GamesApi for ApiState {
     }
 
     async fn create_game(&self, body: CreateGameRequest) -> CreateGameResponse {
-        let (seat_keys, seat_keys_wire) = match parse_seat_keys(self.inner.loaded, &body) {
-            Ok(keys) => keys,
-            Err(err) => return CreateGameResponse::BadRequest(err),
-        };
-
         let options = axis_engine::domain::GameOptions::from_openapi(body.options.as_ref());
-        let loaded = match resolve_loaded_for_options(self.inner.ruleset_json, self.inner.loaded, &options) {
+        let loaded = match derive_loaded(self.inner.ruleset_json, &self.inner.base, &options) {
             Ok(loaded) => loaded,
             Err(errors) => {
                 return CreateGameResponse::BadRequest(ErrorBody {
@@ -456,14 +492,18 @@ impl GamesApi for ApiState {
                 });
             }
         };
+        let (seat_keys, seat_keys_wire) = match parse_seat_keys(loaded.as_ref(), &body) {
+            Ok(keys) => keys,
+            Err(err) => return CreateGameResponse::BadRequest(err),
+        };
 
         let id = Uuid::new_v4();
         // Secret master seed: the source of every sub-seed this game will publish.
         let mut master = [0u8; 32];
         OsRng.fill_bytes(&mut master);
-        let session = Session::secure_with_options(loaded, master, options);
+        let owned_session = OwnedSession::new(loaded, |loaded| Session::secure_with_options(loaded.as_ref(), master, options));
         let entry = GameEntry {
-            session,
+            owned_session,
             master,
             seat_keys,
             seat_keys_wire,
@@ -560,9 +600,9 @@ impl GamesApi for ApiState {
                 return PlayActionResponse::NotFound(not_found());
             };
 
-            if let TurnPhase::GameOver { victor } = entry.session.state.phase {
+            if let TurnPhase::GameOver { victor } = entry.session().state.phase {
                 return PlayActionResponse::BadRequest(ErrorBody {
-                    error: NextPhaseError::GameOver { victor }.format_with_catalogs(entry.session.catalogs),
+                    error: NextPhaseError::GameOver { victor }.format_with_catalogs(entry.session().catalogs),
                 });
             }
 
@@ -571,9 +611,10 @@ impl GamesApi for ApiState {
             }
 
             let SignedPhaseAction { action, .. } = body;
-            if let Err(err) = entry.session.play_wire(action) {
+            let play_result = entry.with_session_mut(|session| session.play_wire(action));
+            if let Err(err) = play_result {
                 return PlayActionResponse::BadRequest(ErrorBody {
-                    error: err.format_with_catalogs(entry.session.catalogs),
+                    error: err.format_with_catalogs(entry.session().catalogs),
                 });
             }
             entry.latest_draft = None;
@@ -597,7 +638,7 @@ impl GamesApi for ApiState {
                 PlayActionResponse::Ok(body)
             }
             Err(err) => PlayActionResponse::BadRequest(ErrorBody {
-                error: err.format_with_catalogs(entry.session.catalogs),
+                error: err.format_with_catalogs(entry.session().catalogs),
             }),
         }
     }
@@ -640,7 +681,7 @@ async fn game_ws_handler(ws: WebSocketUpgrade, Path(id): Path<String>, State(sta
         };
         let mut hello = vec![snapshot];
         if let Some((history_len, action)) = &entry.latest_draft {
-            if *history_len == entry.session.history.len() as u64 {
+            if *history_len == entry.session().history.len() as u64 {
                 match serialize_ws_message(&ws_draft_message(*history_len, action.clone())) {
                     Ok(json) => hello.push(json),
                     Err(err) => {
@@ -705,7 +746,7 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
     }
 }
 
-fn load_ruleset_source() -> (&'static str, &'static LoadedRuleset) {
+fn load_ruleset_source() -> (&'static str, Arc<LoadedRuleset>) {
     let path =
         env::var_os("AXIS_RULESET").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/config/aa_1942.json"));
     let json = std::fs::read_to_string(&path).unwrap_or_else(|err| {
@@ -715,7 +756,7 @@ fn load_ruleset_source() -> (&'static str, &'static LoadedRuleset) {
     let loaded = LoadedRuleset::from_json(json).unwrap_or_else(|err| {
         panic!("failed to load ruleset {}: {err}", path.display());
     });
-    (json, Box::leak(Box::new(loaded)))
+    (json, Arc::new(loaded))
 }
 
 fn listen_addr() -> SocketAddr {
@@ -762,11 +803,11 @@ fn with_static_fallback(api: Router, static_dir: Option<PathBuf>) -> Router {
 async fn main() {
     tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("axis_server=info,tower_http=info"))).init();
 
-    let (ruleset_json, loaded) = load_ruleset_source();
+    let (ruleset_json, base) = load_ruleset_source();
     tracing::info!(
-        name = %loaded.name,
-        territories = loaded.catalogs.territories.len(),
-        powers = loaded.catalogs.powers.len(),
+        name = %base.name,
+        territories = base.catalogs.territories.len(),
+        powers = base.catalogs.powers.len(),
         "loaded ruleset"
     );
 
@@ -776,7 +817,7 @@ async fn main() {
     if dev_auth {
         tracing::warn!("AXIS_DEV_AUTH enabled: POST /lobby/dev/session accepts name-only login (do not use in production)");
     }
-    let app_state = ApiState::from_parts(ruleset_json, loaded, store, dev_auth);
+    let app_state = ApiState::from_parts(ruleset_json, base, store, dev_auth);
     lobby::hydrate(&app_state).await;
 
     let api = api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors_layer());
@@ -822,13 +863,14 @@ mod tests {
         (signing, CreateGameRequest::new(seat_keys))
     }
 
-    fn entry_with_keys(loaded: &'static LoadedRuleset, request: &CreateGameRequest) -> GameEntry<'static> {
-        let (seat_keys, seat_keys_wire) = parse_seat_keys(loaded, request).unwrap();
-        let master = [7u8; 32];
+    fn entry_with_keys(loaded: &LoadedRuleset, request: &CreateGameRequest) -> GameEntry {
         let options = axis_engine::domain::GameOptions::from_openapi(request.options.as_ref());
-        let effective = resolve_loaded_for_options("", loaded, &options).expect("options");
+        let effective = derive_loaded("", &Arc::new(loaded.clone()), &options).expect("options");
+        let (seat_keys, seat_keys_wire) = parse_seat_keys(effective.as_ref(), request).unwrap();
+        let master = [7u8; 32];
+        let owned_session = OwnedSession::new(effective, |loaded| Session::secure_with_options(loaded.as_ref(), master, options));
         GameEntry {
-            session: Session::secure_with_options(effective, master, options),
+            owned_session,
             master,
             seat_keys,
             seat_keys_wire,
@@ -891,7 +933,9 @@ mod tests {
         {
             let mut games = app_state.inner.games.write().await;
             let entry = games.get_mut(&uuid).expect("created game");
-            entry.session.state.phase = TurnPhase::GameOver { victor: AllianceId::new(0) };
+            entry.with_session_mut(|session| {
+                session.state.phase = TurnPhase::GameOver { victor: AllianceId::new(0) };
+            });
         }
 
         let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
@@ -1126,6 +1170,102 @@ mod tests {
         assert_eq!(played2.history.len(), 2);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn aa_1942_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<LoadedRuleset>) {
+        let json: &'static str = include_str!("../../engine/config/aa_1942.json");
+        let base = Arc::new(LoadedRuleset::from_json(json).expect("aa_1942"));
+        (ApiState::new_for_tests_with_source(json, Arc::clone(&base), store), base)
+    }
+
+    fn request_with_choices(n: usize, choices: &[(&str, &str)]) -> CreateGameRequest {
+        let (_signing, mut request) = sample_keys(n);
+        let mut additional_properties = std::collections::BTreeMap::new();
+        for &(category, choice) in choices {
+            additional_properties.insert(category.to_string(), choice.to_string());
+        }
+        request.options = Some(axis_engine::domain::api::openapi_gen::GameOptions {
+            optional_rule_choices: Some(axis_engine::domain::api::openapi_gen::GameOptionsOptionalRuleChoices { additional_properties }),
+            dice_mode: None,
+            sbr_escorts_interceptors: None,
+        });
+        request
+    }
+
+    #[tokio::test]
+    async fn optioned_create_and_resume_applies_larry_harris() {
+        let dir = std::env::temp_dir().join(format!("axis-game-store-opts-{}", Uuid::new_v4()));
+        let store = Arc::new(store::FsGameStore::new(&dir));
+        let (app_state, base) = aa_1942_test_state(store);
+
+        let request = request_with_choices(base.catalogs.powers.len(), &[("initial_setup", "larry_harris")]);
+        let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
+            panic!("create_game with larry_harris failed");
+        };
+        let game_id = parse_game_id(&created.id).unwrap();
+
+        {
+            let games = app_state.inner.games.read().await;
+            let entry = games.get(&game_id).expect("cached");
+            assert_eq!(
+                entry.session().options.optional_rule_choices.get("initial_setup").map(String::as_str),
+                Some("larry_harris")
+            );
+            assert_ne!(entry.loaded_arc().unit_setup, base.unit_setup);
+            assert!(!Arc::ptr_eq(entry.loaded_arc(), &base));
+        }
+
+        app_state.inner.games.write().await.clear();
+        let GetGameResponse::Ok(_) = app_state.get_game(created.id.clone()).await else {
+            panic!("resume after eviction failed");
+        };
+        {
+            let games = app_state.inner.games.read().await;
+            let entry = games.get(&game_id).expect("rehydrated");
+            assert_eq!(
+                entry.session().options.optional_rule_choices.get("initial_setup").map(String::as_str),
+                Some("larry_harris")
+            );
+            assert_ne!(entry.loaded_arc().unit_setup, base.unit_setup);
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn distinct_choice_maps_own_distinct_arcs_empty_shares_base() {
+        let (app_state, base) = aa_1942_test_state(Arc::new(store::MemoryGameStore::new()));
+        let n = base.catalogs.powers.len();
+
+        let CreateGameResponse::Ok(larry) = app_state.create_game(request_with_choices(n, &[("initial_setup", "larry_harris")])).await else {
+            panic!("larry create failed");
+        };
+        let CreateGameResponse::Ok(straits) = app_state.create_game(request_with_choices(n, &[("turkish_straits", "on")])).await else {
+            panic!("straits create failed");
+        };
+        let CreateGameResponse::Ok(plain) = app_state.create_game(sample_keys(n).1).await else {
+            panic!("plain create failed");
+        };
+
+        let games = app_state.inner.games.read().await;
+        let larry_arc = games.get(&parse_game_id(&larry.id).unwrap()).unwrap().loaded_arc().clone();
+        let straits_arc = games.get(&parse_game_id(&straits.id).unwrap()).unwrap().loaded_arc().clone();
+        let plain_arc = games.get(&parse_game_id(&plain.id).unwrap()).unwrap().loaded_arc().clone();
+        assert!(!Arc::ptr_eq(&larry_arc, &straits_arc));
+        assert!(!Arc::ptr_eq(&larry_arc, &base));
+        assert!(!Arc::ptr_eq(&straits_arc, &base));
+        assert!(Arc::ptr_eq(&plain_arc, &base));
+    }
+
+    #[tokio::test]
+    async fn create_game_rejects_seat_key_count_mismatch_after_derive() {
+        let (app_state, base) = aa_1942_test_state(Arc::new(store::MemoryGameStore::new()));
+        let mut request = request_with_choices(base.catalogs.powers.len(), &[("initial_setup", "larry_harris")]);
+        request.seat_keys.pop();
+        let CreateGameResponse::BadRequest(err) = app_state.create_game(request).await else {
+            panic!("expected BadRequest for seat_keys mismatch");
+        };
+        assert!(err.error.contains("expected"), "{err:?}");
     }
 
     #[tokio::test]
