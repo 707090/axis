@@ -578,13 +578,11 @@ mod tests {
 
     #[test]
     fn loads_aa_1942_turkish_straits_config() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942_turkish_straits.json");
-        let json = std::fs::read_to_string(&path).expect("read turkish straits ruleset");
-        let file: crate::domain::api::openapi_gen::RulesetFile = serde_json::from_str(&json).expect("deserialize turkish straits ruleset");
-        assert_eq!(file.ruleset.name, "Axis & Allies 1942 Second Edition (Turkish Straits)");
-        assert_eq!(file.ruleset.geometry_url.as_deref(), Some("/geometry/aa_1942.json"));
+        use std::collections::BTreeMap;
 
-        let loaded = LoadedRuleset::from_json(&json).expect("load turkish straits");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
+        let choices = BTreeMap::from([("turkish_straits".to_string(), "on".to_string())]);
+        let loaded = LoadedRuleset::from_json_path_with_choices(&path, &choices).expect("load turkish straits");
         loaded.validate().expect("turkish straits ruleset should validate");
         assert_eq!(loaded.name, "Axis & Allies 1942 Second Edition (Turkish Straits)");
         let ruleset = loaded.ruleset();

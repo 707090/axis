@@ -1159,6 +1159,8 @@ mod tests {
 
     #[test]
     fn turkish_straits_block_sea_units_and_allow_air() {
+        use std::collections::BTreeMap;
+
         const GERMANY: u16 = 1;
         const FIGHTER: u16 = 4;
         const DESTROYER: u16 = 7;
@@ -1169,8 +1171,9 @@ mod tests {
         const TURKEY: u16 = 147;
         const UKRAINE: u16 = 148;
 
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942_turkish_straits.json");
-        let loaded = LoadedRuleset::from_json_path(&path).expect("load turkish straits");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
+        let choices = BTreeMap::from([("turkish_straits".to_string(), "on".to_string())]);
+        let loaded = LoadedRuleset::from_json_path_with_choices(&path, &choices).expect("load turkish straits");
         loaded.validate().expect("turkish straits ruleset should validate");
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
