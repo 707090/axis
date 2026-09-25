@@ -7,6 +7,8 @@ use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId, UnitDef};
 use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{BoardPlacements, UnitMove, UnitMoves, UnitStack, UnitStacks, cargo_remaining_capacity_for_unit};
 use crate::domain::state::GameState;
+use crate::domain::territory_status;
+use crate::domain::turn_history::TurnHistory;
 
 /// Remaining aircraft cargo capacity at each sea zone, keyed by territory.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -28,10 +30,15 @@ impl AccLandingCapacity {
     }
 }
 
-pub fn is_ally_land_landing_zone(state: &GameState<'_>, power: PowerDef<'_>, territory: TerritoryDef<'_>) -> bool {
+pub fn is_ally_land_landing_zone(
+    control: &BTreeMap<TerritoryDef<'_>, PowerDef<'_>>,
+    turn_history: &TurnHistory<'_>,
+    power: PowerDef<'_>,
+    territory: TerritoryDef<'_>,
+) -> bool {
     territory.kind == TerritoryKind::Land
-        && state.is_territory_friendly(territory, power)
-        && state.turn_history.alliance_controlled_land_at_turn_start(territory, power)
+        && territory_status::owner(control, territory.id).is_some_and(|owner| owner.alliance == power.alliance)
+        && turn_history.alliance_controlled_land_at_turn_start(territory, power)
 }
 
 /// Friendly carrier present in a sea zone with cargo capacity for `unit`.
@@ -152,7 +159,8 @@ fn carrier_accepts_aircraft(stack: &UnitStack<'_>, power: PowerDef<'_>, unit: Un
 }
 
 fn is_combat_landing_zone(state: &GameState<'_>, power: PowerDef<'_>, territory: TerritoryDef<'_>, count: u16, potential_acc: &AccLandingCapacity) -> bool {
-    is_ally_land_landing_zone(state, power, territory) || (territory.kind == TerritoryKind::Sea && potential_acc.covers(territory.id, count))
+    is_ally_land_landing_zone(&state.control, &state.turn_history, power, territory)
+        || (territory.kind == TerritoryKind::Sea && potential_acc.covers(territory.id, count))
 }
 
 fn combat_landing_reachable_from(
@@ -226,7 +234,7 @@ pub fn check_air_noncombat_destination(
     let count = unit_move.stack.count;
 
     let actual_acc = compute_actual_acc_landing_capacity(state, board, power, unit, noncombat_orders);
-    if is_ally_land_landing_zone(state, power, dest) || (dest.kind == TerritoryKind::Sea && actual_acc.covers(dest.id, count)) {
+    if is_ally_land_landing_zone(&state.control, &state.turn_history, power, dest) || (dest.kind == TerritoryKind::Sea && actual_acc.covers(dest.id, count)) {
         Ok(())
     } else {
         Err(MovementError::InvalidAirLandingDestination(dest.id))
@@ -244,7 +252,7 @@ pub fn check_active_power_aircraft_landed(state: &GameState<'_>) -> Result<(), M
 
     for (territory, stacks) in state.board.stacks().iter() {
         for stack in stacks.iter() {
-            if stack.spends_fuel() && stack.power.id == power.id && !is_ally_land_landing_zone(state, power, *territory) {
+            if stack.spends_fuel() && stack.power.id == power.id && !is_ally_land_landing_zone(&state.control, &state.turn_history, power, *territory) {
                 return Err(MovementError::AirNotLanded {
                     unit: stack.unit.id,
                     territory: territory.id,
