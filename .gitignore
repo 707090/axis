@@ -2,6 +2,8 @@
 /server/target
 /engine/target
 /.game-store
+# Local dev-server supervisor state (pids / restart signal)
+.dev/
 client/node_modules
 client/dist
 client/src/game/api/generated/
