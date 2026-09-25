@@ -574,6 +574,21 @@ mod tests {
             canals[1].controllers.iter().map(|c| c.id).collect::<Vec<_>>(),
             vec![TerritoryId::new(91), TerritoryId::new(146)]
         );
+        assert_eq!(loaded.victory_cities_to_win.get(&AllianceId::new(0)), Some(&9));
+        assert_eq!(loaded.victory_cities_to_win.get(&AllianceId::new(1)), Some(&10));
+    }
+
+    #[test]
+    fn loads_aa_1942_total_victory_overlay() {
+        use std::collections::BTreeMap;
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
+        let choices = BTreeMap::from([("victory".to_string(), "total".to_string())]);
+        let loaded = LoadedRuleset::from_json_path_with_choices(&path, &choices).expect("load total victory");
+        loaded.validate().expect("total victory ruleset should validate");
+        assert_eq!(loaded.name, "Axis & Allies 1942 Second Edition");
+        assert_eq!(loaded.victory_cities_to_win.get(&AllianceId::new(0)), Some(&13));
+        assert_eq!(loaded.victory_cities_to_win.get(&AllianceId::new(1)), Some(&13));
     }
 
     #[test]

@@ -4540,6 +4540,12 @@
             }
           }
         }
+      },
+      "total_victory": {
+        "victory_cities_to_win": {
+          "0": 13,
+          "1": 13
+        }
       }
     },
     "optional_rules": {
@@ -4550,6 +4556,10 @@
       "turkish_straits": {
         "off": "",
         "on": "turkish_straits"
+      },
+      "victory": {
+        "standard": "",
+        "total": "total_victory"
       }
     }
   }
