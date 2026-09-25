@@ -117,7 +117,7 @@ pub async fn hydrate(state: &ApiState) {
 
 async fn list_rulesets(State(state): State<ApiState>, _player: auth::KnownPlayer) -> Json<Vec<RulesetSummary>> {
     Json(vec![RulesetSummary {
-        id: state.inner.loaded.name.clone(),
+        id: state.inner.base.name.clone(),
     }])
 }
 
@@ -129,13 +129,13 @@ async fn list_rooms(State(state): State<ApiState>, _player: auth::KnownPlayer) -
 }
 
 async fn create_room(State(state): State<ApiState>, player: auth::KnownPlayer, Json400(body): Json400<CreateRoomRequest>) -> Result<Json<Room>, LobbyError> {
-    if body.settings.ruleset_id != state.inner.loaded.name {
+    if body.settings.ruleset_id != state.inner.base.name {
         return Err(bad_request(format!("unknown ruleset_id {:?}", body.settings.ruleset_id)));
     }
     let id = Uuid::new_v4();
     let seats = state
         .inner
-        .loaded
+        .base
         .catalogs
         .powers
         .iter()

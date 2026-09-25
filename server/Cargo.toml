@@ -25,6 +25,7 @@ rust-s3 = { version = "0.35", default-features = false, features = ["tokio-rustl
 webauthn-rs = { version = "0.5", features = ["conditional-ui"] }
 url = "2"
 cookie = "0.18"
+self_cell = "1.2"
 
 [dev-dependencies]
 axis-engine = { path = "../engine", features = ["http", "test-support"] }
