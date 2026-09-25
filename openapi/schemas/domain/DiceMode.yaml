@@ -1,0 +1,7 @@
+type: string
+enum:
+  - Normal
+  - LowLuck
+description: >
+  Combat dice resolution mode. Normal rolls one d6 per die. LowLuck uses
+  expected-hit floor plus a remainder roll. Server remains the sole dice authority.

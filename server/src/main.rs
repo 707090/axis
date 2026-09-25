@@ -75,6 +75,8 @@ struct GameEntry<'a> {
 }
 
 pub(crate) struct AppState {
+    /// Source ruleset JSON (may include `overlays` / `optional_rules`). Used to materialize optioned loads.
+    ruleset_json: &'static str,
     loaded: &'static LoadedRuleset,
     games: RwLock<HashMap<Uuid, GameEntry<'static>>>,
     store: Arc<dyn GameStore>,
@@ -102,10 +104,11 @@ fn env_flag_enabled(name: &str) -> bool {
 }
 
 impl ApiState {
-    fn from_parts(loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>, dev_auth: bool) -> Self {
+    fn from_parts(ruleset_json: &'static str, loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>, dev_auth: bool) -> Self {
         let (webauthn, cookie_secure) = webauthn_from_env();
         Self {
             inner: Arc::new(AppState {
+                ruleset_json,
                 loaded,
                 games: RwLock::new(HashMap::new()),
                 store,
@@ -120,12 +123,13 @@ impl ApiState {
 
     #[cfg(test)]
     pub(crate) fn new_for_tests(loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>) -> Self {
-        Self::from_parts(loaded, store, true)
+        // Tests use `example_tiny` (no overlays); empty source JSON is fine when choices stay empty.
+        Self::from_parts("", loaded, store, true)
     }
 
     #[cfg(test)]
     pub(crate) fn new_for_tests_without_dev_auth(loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>) -> Self {
-        Self::from_parts(loaded, store, false)
+        Self::from_parts("", loaded, store, false)
     }
 }
 
@@ -212,10 +216,11 @@ fn persisted_from_entry(id: Uuid, entry: &GameEntry<'_>) -> PersistedGame {
         entry.seat_keys_wire.clone(),
         entry.session.history.clone(),
         &entry.session.roll_log,
+        Some(entry.session.options.to_openapi()),
     )
 }
 
-fn entry_from_persisted(loaded: &'static LoadedRuleset, record: PersistedGame) -> Result<(Uuid, GameEntry<'static>), String> {
+fn entry_from_persisted(ruleset_json: &'static str, loaded: &'static LoadedRuleset, record: PersistedGame) -> Result<(Uuid, GameEntry<'static>), String> {
     let id = record.parse_id()?;
     let master = record.parse_master_seed()?;
     let roll_log = record.parse_roll_log()?;
@@ -230,7 +235,10 @@ fn entry_from_persisted(loaded: &'static LoadedRuleset, record: PersistedGame) -
             loaded.catalogs.powers.len()
         ));
     }
-    let session = Session::resume_secure(loaded, master, record.history, roll_log).map_err(|err| format!("resume failed: {err:?}"))?;
+    let options = axis_engine::domain::GameOptions::from_openapi(record.options.as_ref());
+    let effective = resolve_loaded_for_options(ruleset_json, loaded, &options)
+        .map_err(|errors| errors.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "))?;
+    let session = Session::resume_secure_with_options(effective, master, record.history, roll_log, options).map_err(|err| format!("resume failed: {err:?}"))?;
     Ok((
         id,
         GameEntry {
@@ -242,6 +250,24 @@ fn entry_from_persisted(loaded: &'static LoadedRuleset, record: PersistedGame) -
             latest_draft: None,
         },
     ))
+}
+
+fn resolve_loaded_for_options(
+    ruleset_json: &'static str,
+    base: &'static LoadedRuleset,
+    options: &axis_engine::domain::GameOptions,
+) -> Result<&'static LoadedRuleset, Vec<axis_engine::domain::ValidateError>> {
+    use axis_engine::domain::ValidateError;
+    use axis_engine::domain::api::RulesetLoadError;
+
+    if options.optional_rule_choices.is_empty() {
+        return Ok(base);
+    }
+    match LoadedRuleset::from_json_with_choices(ruleset_json, &options.optional_rule_choices) {
+        Ok(effective) => Ok(Box::leak(Box::new(effective))),
+        Err(RulesetLoadError::Invalid(errors)) => Err(errors),
+        Err(other) => Err(vec![ValidateError::InvalidOptionalRulesJson(other.to_string())]),
+    }
 }
 
 impl ApiState {
@@ -260,7 +286,7 @@ impl ApiState {
         let Some(record) = self.inner.store.get(id).await? else {
             return Ok(false);
         };
-        let (loaded_id, entry) = entry_from_persisted(self.inner.loaded, record)?;
+        let (loaded_id, entry) = entry_from_persisted(self.inner.ruleset_json, self.inner.loaded, record)?;
         if loaded_id != id {
             return Err(format!("persisted id {loaded_id} does not match requested {id}"));
         }
@@ -421,11 +447,21 @@ impl GamesApi for ApiState {
             Err(err) => return CreateGameResponse::BadRequest(err),
         };
 
+        let options = axis_engine::domain::GameOptions::from_openapi(body.options.as_ref());
+        let loaded = match resolve_loaded_for_options(self.inner.ruleset_json, self.inner.loaded, &options) {
+            Ok(loaded) => loaded,
+            Err(errors) => {
+                return CreateGameResponse::BadRequest(ErrorBody {
+                    error: errors.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "),
+                });
+            }
+        };
+
         let id = Uuid::new_v4();
         // Secret master seed: the source of every sub-seed this game will publish.
         let mut master = [0u8; 32];
         OsRng.fill_bytes(&mut master);
-        let session = Session::secure(self.inner.loaded, master);
+        let session = Session::secure_with_options(loaded, master, options);
         let entry = GameEntry {
             session,
             master,
@@ -669,12 +705,17 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
     }
 }
 
-fn load_ruleset() -> LoadedRuleset {
+fn load_ruleset_source() -> (&'static str, &'static LoadedRuleset) {
     let path =
         env::var_os("AXIS_RULESET").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/config/aa_1942.json"));
-    LoadedRuleset::from_json_path(&path).unwrap_or_else(|err| {
+    let json = std::fs::read_to_string(&path).unwrap_or_else(|err| {
+        panic!("failed to read ruleset {}: {err}", path.display());
+    });
+    let json: &'static str = Box::leak(json.into_boxed_str());
+    let loaded = LoadedRuleset::from_json(json).unwrap_or_else(|err| {
         panic!("failed to load ruleset {}: {err}", path.display());
-    })
+    });
+    (json, Box::leak(Box::new(loaded)))
 }
 
 fn listen_addr() -> SocketAddr {
@@ -721,7 +762,7 @@ fn with_static_fallback(api: Router, static_dir: Option<PathBuf>) -> Router {
 async fn main() {
     tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("axis_server=info,tower_http=info"))).init();
 
-    let loaded: &'static LoadedRuleset = Box::leak(Box::new(load_ruleset()));
+    let (ruleset_json, loaded) = load_ruleset_source();
     tracing::info!(
         name = %loaded.name,
         territories = loaded.catalogs.territories.len(),
@@ -735,7 +776,7 @@ async fn main() {
     if dev_auth {
         tracing::warn!("AXIS_DEV_AUTH enabled: POST /lobby/dev/session accepts name-only login (do not use in production)");
     }
-    let app_state = ApiState::from_parts(loaded, store, dev_auth);
+    let app_state = ApiState::from_parts(ruleset_json, loaded, store, dev_auth);
     lobby::hydrate(&app_state).await;
 
     let api = api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors_layer());
@@ -778,14 +819,16 @@ mod tests {
             seat_keys.push(STANDARD_NO_PAD.encode(key.verifying_key().as_bytes()));
             signing.push(key);
         }
-        (signing, CreateGameRequest { seat_keys })
+        (signing, CreateGameRequest::new(seat_keys))
     }
 
     fn entry_with_keys(loaded: &'static LoadedRuleset, request: &CreateGameRequest) -> GameEntry<'static> {
         let (seat_keys, seat_keys_wire) = parse_seat_keys(loaded, request).unwrap();
         let master = [7u8; 32];
+        let options = axis_engine::domain::GameOptions::from_openapi(request.options.as_ref());
+        let effective = resolve_loaded_for_options("", loaded, &options).expect("options");
         GameEntry {
-            session: Session::secure(loaded, master),
+            session: Session::secure_with_options(effective, master, options),
             master,
             seat_keys,
             seat_keys_wire,
@@ -806,7 +849,7 @@ mod tests {
     #[test]
     fn parse_seat_keys_rejects_wrong_count() {
         let loaded = LoadedRuleset::example_tiny();
-        let err = parse_seat_keys(&loaded, &CreateGameRequest { seat_keys: vec![] }).unwrap_err();
+        let err = parse_seat_keys(&loaded, &CreateGameRequest::new(vec![])).unwrap_err();
         assert!(err.error.contains("expected"));
     }
 
