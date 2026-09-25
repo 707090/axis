@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { GameState, TerritoryId, TerritoryTrait, UnitStack } from '../api/types'
+import { readUiScale, subscribeUiScale } from '../../uiScale'
 import { unitSilhouetteByName } from '../units/silhouettes'
 import '../ui/DockChip.css'
 import {
@@ -22,6 +23,8 @@ import {
   unitAbbrev,
   unitName,
 } from './catalog'
+import mountainSvg from './icons/mountain.svg?raw'
+import wavesSvg from './icons/waves.svg?raw'
 import './TerritoryInfoPopover.css'
 
 const TRAIT_LABEL: Partial<Record<TerritoryTrait, string>> = {
@@ -29,7 +32,13 @@ const TRAIT_LABEL: Partial<Record<TerritoryTrait, string>> = {
   Capital: 'Capital',
 }
 
-const POPOVER_WIDTH = 272
+/** Base width at UI scale 1; CSS uses rem so it tracks `--ui-scale`. */
+const POPOVER_WIDTH_FALLBACK = 272
+
+const KIND_ICONS = {
+  Land: mountainSvg,
+  Sea: wavesSvg,
+} as const
 
 type ViewTransform = {
   zoom: number
@@ -70,54 +79,13 @@ function layerLabel(layer: string): string {
 }
 
 function KindIcon({ kind }: { kind: 'Land' | 'Sea' }) {
-  if (kind === 'Land') {
-    return (
-      <svg
-        className="territory-popover-kind-icon"
-        width={13}
-        height={13}
-        viewBox="0 0 16 16"
-        aria-label="Land"
-        role="img"
-      >
-        <path
-          fill="currentColor"
-          d="M1.5 13.5h13L10.2 6.4 8 9.2 5.6 5.5 1.5 13.5Zm3.3-1.5h6.4L9.6 8.4 8 10.6 6.5 8.6 4.8 12Z"
-        />
-      </svg>
-    )
-  }
   return (
-    <svg
+    <span
       className="territory-popover-kind-icon"
-      width={13}
-      height={13}
-      viewBox="0 0 16 16"
-      aria-label="Sea"
       role="img"
-    >
-      <path
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        d="M1.5 5c1.1 1.3 2.3 1.3 3.4 0s2.3-1.3 3.4 0 2.3 1.3 3.4 0 2.3-1.3 2.8 0"
-      />
-      <path
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        d="M1.5 8.5c1.1 1.3 2.3 1.3 3.4 0s2.3-1.3 3.4 0 2.3 1.3 3.4 0 2.3-1.3 2.8 0"
-      />
-      <path
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        d="M1.5 12c1.1 1.3 2.3 1.3 3.4 0s2.3-1.3 3.4 0 2.3 1.3 3.4 0 2.3-1.3 2.8 0"
-      />
-    </svg>
+      aria-label={kind === 'Land' ? 'Land' : 'Sea'}
+      dangerouslySetInnerHTML={{ __html: KIND_ICONS[kind] }}
+    />
   )
 }
 
@@ -210,7 +178,8 @@ export function TerritoryInfoPopover({
   onClose,
 }: TerritoryInfoPopoverProps) {
   const rootRef = useRef<HTMLDivElement>(null)
-  const [height, setHeight] = useState(0)
+  const uiScale = useSyncExternalStore(subscribeUiScale, readUiScale, () => 1)
+  const [box, setBox] = useState({ width: POPOVER_WIDTH_FALLBACK, height: 0 })
 
   const info = describeTerritory(selectedId)
   const owner = state?.control[selectedId] ?? null
@@ -242,13 +211,14 @@ export function TerritoryInfoPopover({
   useLayoutEffect(() => {
     const el = rootRef.current
     if (!el) return
-    setHeight(el.offsetHeight)
-  }, [selectedId, state, stacks.length, structure?.damage, structure?.structure])
+    setBox({ width: el.offsetWidth, height: el.offsetHeight })
+  }, [selectedId, state, stacks.length, structure?.damage, structure?.structure, uiScale])
 
-  const maxLeft = Math.max(8, viewportWidth - POPOVER_WIDTH - 8)
-  const maxTop = Math.max(8, viewportHeight - Math.max(height, 120) - 8)
-  const left = Math.min(Math.max(8, anchorX + 14), maxLeft)
-  const top = Math.min(Math.max(8, anchorY - 12), maxTop)
+  const edge = 8 * uiScale
+  const maxLeft = Math.max(edge, viewportWidth - box.width - edge)
+  const maxTop = Math.max(edge, viewportHeight - Math.max(box.height, 120 * uiScale) - edge)
+  const left = Math.min(Math.max(edge, anchorX + 14 * uiScale), maxLeft)
+  const top = Math.min(Math.max(edge, anchorY - 12 * uiScale), maxTop)
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -264,7 +234,7 @@ export function TerritoryInfoPopover({
       className="territory-popover"
       role="dialog"
       aria-label={`Territory: ${info.name}`}
-      style={{ left, top, width: POPOVER_WIDTH }}
+      style={{ left, top }}
       onPointerDown={(e) => e.stopPropagation()}
       onPointerMove={(e) => e.stopPropagation()}
       onPointerUp={(e) => e.stopPropagation()}

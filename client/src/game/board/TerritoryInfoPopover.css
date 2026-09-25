@@ -2,6 +2,8 @@
   position: absolute;
   z-index: 12;
   box-sizing: border-box;
+  /* 17rem ≈ 272px at default root; scales with html `--ui-scale`. */
+  width: 17rem;
   background: #ffffff;
   border: 1px solid #c5ccb8;
   overflow: hidden;
@@ -31,8 +33,19 @@
 }
 
 .territory-popover-kind-icon {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+  width: 0.9rem;
+  height: 0.9rem;
+  color: inherit;
+}
+
+.territory-popover-kind-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .territory-popover-name {
