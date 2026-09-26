@@ -40,6 +40,7 @@ export function pendingPurchaseChips(purchases: Purchases): PendingPurchaseChip[
       item: {
         id: `s-${order.structure}`,
         name: structureName(order.structure),
+        structureId: order.structure,
         costLabel: `${totalIpc} IPC`,
       },
       qty: order.count,

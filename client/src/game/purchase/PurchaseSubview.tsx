@@ -201,6 +201,7 @@ export function PurchaseSubview({
         item: {
           id: `s:${structureId}`,
           name: structureName(structureId),
+          structureId,
           costLabel: `${cost} IPC`,
         },
         qty,
@@ -216,7 +217,7 @@ export function PurchaseSubview({
         item: {
           id: `r:${key}`,
           name,
-          iconName: structureName(target.structure),
+          structureId: target.structure,
           costLabel: `1 IPC · max ${target.damage}`,
         },
         qty,

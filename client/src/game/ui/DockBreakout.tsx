@@ -1,5 +1,5 @@
 import type { DockChipItem } from './DockChip'
-import { structureSilhouetteByName } from '../structures/silhouettes'
+import { structureSilhouette } from '../structures/silhouettes'
 import { unitSilhouetteByName } from '../units/silhouettes'
 import './DockChip.css'
 import './DockBreakout.css'
@@ -35,10 +35,11 @@ export function DockBreakout({
   }
 
   const removable = canRemove ?? qty > 0
-  const silhouetteKey = item.iconName ?? item.name
   const silhouette = item.glyph
     ? null
-    : (unitSilhouetteByName(silhouetteKey) ?? structureSilhouetteByName(silhouetteKey))
+    : item.structureId !== undefined
+      ? structureSilhouette(item.structureId)
+      : unitSilhouetteByName(item.name)
   const heading = title ?? item.name
 
   return (

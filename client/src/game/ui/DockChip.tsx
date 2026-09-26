@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { structureSilhouetteByName } from '../structures/silhouettes'
+import type { StructureId } from '../api/types'
+import { structureSilhouette } from '../structures/silhouettes'
 import { unitSilhouetteByName } from '../units/silhouettes'
 import './DockChip.css'
 
@@ -10,8 +11,8 @@ export type DockChipItem = {
   readonly wide?: boolean
   /** When set, render this instead of a unit/structure silhouette (e.g. AA). */
   readonly glyph?: string
-  /** Silhouette lookup key when `name` is composite (e.g. repair chips). */
-  readonly iconName?: string
+  /** Structure silhouette. Unit chips leave this unset and match `name` to the unit catalog. */
+  readonly structureId?: StructureId
 }
 
 type DockChipProps = {
@@ -81,10 +82,11 @@ export function DockChip({
     return () => el.removeEventListener('wheel', onWheel)
   }, [mode])
 
-  const silhouetteKey = item.iconName ?? item.name
   const silhouette = item.glyph
     ? null
-    : (unitSilhouetteByName(silhouetteKey) ?? structureSilhouetteByName(silhouetteKey))
+    : item.structureId !== undefined
+      ? structureSilhouette(item.structureId)
+      : unitSilhouetteByName(item.name)
   const defaultTitle = enabled
     ? mode === 'mobile'
       ? item.name
