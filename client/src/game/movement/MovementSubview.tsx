@@ -1,4 +1,5 @@
 import type { GameState, TerritoryId, UnitMove, UnitStack } from '../api/types'
+import { formatTurnPhase } from '../turnPhase'
 import { DockHeader } from '../ui/DockHeader'
 import { MovementPanel, type MovementPanelProps } from './MovementPanel'
 import {
@@ -17,19 +18,6 @@ export type MovementSubviewProps = {
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
 } & Omit<MovementPanelProps, 'state'>
-
-function phaseTitle(phase: GameState['phase']): string {
-  switch (phase) {
-    case 'CombatMove':
-      return 'Combat Move'
-    case 'NoncombatMove':
-      return 'Noncombat Move'
-    case 'StrandedAircraftLanding':
-      return 'Land aircraft'
-    default:
-      return 'Move'
-  }
-}
 
 function queuedCount(draft: MoveDraftAction | null): number {
   if (!draft) return 0
@@ -72,7 +60,7 @@ export function MovementSubview({
 }: MovementSubviewProps) {
   if (!isMovePhase(state.phase)) return null
 
-  const title = phaseTitle(state.phase)
+  const title = formatTurnPhase(state.phase)
   const count = queuedCount(draft)
 
   if (collapsed) {
