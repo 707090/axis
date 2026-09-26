@@ -35,7 +35,6 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=builder /app/target/release/axis-server /app/bin/axis-server
 COPY --from=builder /app/engine/config/aa_1942.json /app/config/aa_1942.json
-COPY --from=builder /app/engine/config/aa_1942_larry_harris.json /app/config/aa_1942_larry_harris.json
 COPY --from=builder /app/client/dist /app/static
 
 ENV AXIS_RULESET=/app/config/aa_1942.json \
