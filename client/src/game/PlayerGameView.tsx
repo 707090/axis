@@ -205,25 +205,24 @@ export function PlayerGameView({
     draft: canAct ? moveDraft.draft : observerMoveDraft,
     draftEntries: canAct ? moveDraft.draftEntries : remoteDraftEntries,
     remainingCount: moveDraft.remainingCount,
-    destinationsForStack: moveDraft.destinationsForStack,
     combatOrderKind: canAct ? moveDraft.combatOrderKind : 'assault',
     onSelectStack: (stack) => {
       if (!canAct) return
       moveDraft.setSelectedStack(stack)
       if (stack) setSelectedTerritoryId(stack.territoryId)
     },
+    onAdjustSelectedCount: (territoryId, layer, stackIndex, delta) => {
+      if (!canAct) return
+      moveDraft.adjustSelectedCount(territoryId, layer, stackIndex, delta)
+    },
     onSetCombatOrderKind: (kind) => {
       if (!canAct) return
       moveDraft.setCombatOrderKind(kind)
     },
-    onSetDestination: moveDraft.setDestination,
     onRemoveDraftMove: moveDraft.removeDraftMove,
-    onRemoveLastStep: moveDraft.removeLastStep,
     onTruncateDraftMoveAt: moveDraft.truncateDraftMoveAt,
     onConfirmCargoLoad: moveDraft.confirmCargoLoad,
     onCancelCargoPick: moveDraft.cancelCargoPick,
-    onBeginLoadAt: moveDraft.beginLoadAt,
-    onUnloadAt: moveDraft.unloadAt,
     onClearDraft: moveDraft.clearDraft,
   }
 
