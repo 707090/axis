@@ -40,12 +40,6 @@ import {
   type TokenLayer,
 } from './pixiTokens'
 import {
-  buildStructureLayer,
-  setStructureTextResolution,
-  syncStructureLayer,
-  type StructureLayer,
-} from './pixiStructures'
-import {
   buildMovePathLayer,
   setMovePathTextResolution,
   syncMovePathLayer,
@@ -188,7 +182,6 @@ type BoardRuntime = {
   world: Container | null
   territoryLayer: TerritoryLayer | null
   labelLayer: TerritoryLabelLayer | null
-  structureLayer: StructureLayer | null
   tokenLayer: TokenLayer | null
   movePathLayer: MovePathLayer | null
   glowFilter: Filter | null
@@ -646,7 +639,6 @@ export function Board({
       world: null,
       territoryLayer: null,
       labelLayer: null,
-      structureLayer: null,
       tokenLayer: null,
       movePathLayer: null,
       glowFilter: null,
@@ -665,9 +657,6 @@ export function Board({
         this.world.scale.set(view.zoom)
         if (this.labelLayer) {
           setTerritoryLabelView(this.labelLayer, view.zoom)
-        }
-        if (this.structureLayer) {
-          setStructureTextResolution(this.structureLayer, view.zoom)
         }
         if (this.tokenLayer) {
           setTokenTextResolution(this.tokenLayer, view.zoom)
@@ -699,7 +688,6 @@ export function Board({
         if (
           !this.ready ||
           !this.territoryLayer ||
-          !this.structureLayer ||
           !this.tokenLayer ||
           !this.movePathLayer
         )
@@ -712,7 +700,6 @@ export function Board({
           this.territoryHighlights,
         )
         // Chip destroy fires pointerout; keep hover across rebuild so wheel peel stays active.
-        syncStructureLayer(this.structureLayer, this.state)
         suppressHoverStackClearRef.current = true
         try {
           syncTokenLayer(
@@ -869,19 +856,16 @@ export function Board({
       runtime.territoryLayer = territoryLayer
       const labelLayer = buildTerritoryLabelLayer()
       runtime.labelLayer = labelLayer
-      const structureLayer = buildStructureLayer()
-      runtime.structureLayer = structureLayer
       const tokenLayer = buildTokenLayer()
       runtime.tokenLayer = tokenLayer
       const movePathLayer = buildMovePathLayer()
       runtime.movePathLayer = movePathLayer
 
-      // Territories → name/IPC → tokens → structures → move trails.
+      // Territories → name/IPC → tokens (units + ICs) → move trails.
       world.addChild(
         territoryLayer.container,
         labelLayer.container,
         tokenLayer.container,
-        structureLayer.container,
         movePathLayer.container,
       )
       runtime.app.stage.addChild(world)

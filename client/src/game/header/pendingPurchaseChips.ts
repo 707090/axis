@@ -1,6 +1,5 @@
 import type { Purchases } from '../api/types'
 import {
-  structureAbbrev,
   structureCost,
   structureName,
   unitCost,
@@ -42,7 +41,6 @@ export function pendingPurchaseChips(purchases: Purchases): PendingPurchaseChip[
         id: `s-${order.structure}`,
         name: structureName(order.structure),
         costLabel: `${totalIpc} IPC`,
-        glyph: structureAbbrev(order.structure),
       },
       qty: order.count,
       totalIpc,

@@ -1,5 +1,13 @@
 import { Container, Graphics, GraphicsPath, Matrix, Rectangle, Text, type FederatedPointerEvent } from 'pixi.js'
-import type { BoardLayer, GameState, MobilizationAction, TerritoryId, UnitStackIds } from '../api/types'
+import type {
+  BoardLayer,
+  GameState,
+  MobilizationAction,
+  StructureId,
+  TerritoryId,
+  UnitStackIds,
+} from '../api/types'
+import { structureSilhouette } from '../structures/silhouettes'
 import { unitSilhouette, type UnitSilhouette } from '../units/silhouettes'
 import {
   BOARD_LAYERS,
@@ -18,6 +26,7 @@ import {
   stackCount,
   stackPower,
   stackUnit,
+  structureAbbrev,
   unitAbbrev,
 } from './catalog'
 import { beginLongPress } from './touchGestures'
@@ -122,37 +131,33 @@ type ChipSpec = {
   selectable: boolean
 }
 
-function measureChip(
-  stack: UnitStackIds,
-  boardLayer: BoardLayer,
+function makeChipLabel(label: string, ink: number): Text {
+  const text = new Text({
+    text: label,
+    resolution: tokenTextResolution,
+    style: {
+      fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+      fontSize: FONT_SIZE,
+      fontWeight: '700',
+      fill: ink,
+      align: 'center',
+    },
+  })
+  text.anchor.set(0.5)
+  return text
+}
+
+function finishChipSpec(
+  fill: string,
+  ink: number,
+  icon: UnitSilhouette | undefined,
+  label: string,
+  badgeColor: number | undefined,
   selected: boolean,
   queued: boolean,
   selectable: boolean,
-  displayCount: number,
 ): ChipSpec {
-  const power = stackPower(stack)
-  const fill = darkenHex(POWER_COLORS[power] ?? '#888888')
-  const ink = contrastInk(fill)
-  const badgeColor = LAYER_BADGE[boardLayer]
-  const icon = unitSilhouette(stackUnit(stack))
-  const label = stackLabel(stack, displayCount, icon !== undefined)
-
-  let text: Text | null = null
-  if (label) {
-    text = new Text({
-      text: label,
-      resolution: tokenTextResolution,
-      style: {
-        fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-        fontSize: FONT_SIZE,
-        fontWeight: '700',
-        fill: ink,
-        align: 'center',
-      },
-    })
-    text.anchor.set(0.5)
-  }
-
+  const text = label ? makeChipLabel(label, ink) : null
   const badgePad = badgeColor === undefined ? 0 : BADGE_W
   const textW = text?.width ?? 0
   let inner = textW
@@ -171,6 +176,46 @@ function measureChip(
     queued,
     selectable,
   }
+}
+
+function measureStackChip(
+  stack: UnitStackIds,
+  boardLayer: BoardLayer,
+  selected: boolean,
+  queued: boolean,
+  selectable: boolean,
+  displayCount: number,
+): ChipSpec {
+  const power = stackPower(stack)
+  const fill = darkenHex(POWER_COLORS[power] ?? '#888888')
+  const ink = contrastInk(fill)
+  const icon = unitSilhouette(stackUnit(stack))
+  return finishChipSpec(
+    fill,
+    ink,
+    icon,
+    stackLabel(stack, displayCount, icon !== undefined),
+    LAYER_BADGE[boardLayer],
+    selected,
+    queued,
+    selectable,
+  )
+}
+
+/** IC (and other structures): power-colored body + factory icon; damage count when > 0. */
+function measureStructureChip(power: number, structureId: StructureId, damage: number): ChipSpec {
+  const fill = darkenHex(POWER_COLORS[power] ?? '#888888')
+  const ink = contrastInk(fill)
+  const icon = structureSilhouette(structureId)
+  const abbrev = structureAbbrev(structureId)
+  const label = icon
+    ? damage > 0
+      ? String(damage)
+      : ''
+    : damage > 0
+      ? `${abbrev}×${damage}`
+      : abbrev
+  return finishChipSpec(fill, ink, icon, label, undefined, false, false, false)
 }
 
 /** Draw a chip centered at (cx, cy) into the shared Graphics; returns its footprint. */
@@ -260,10 +305,20 @@ export function buildTokenLayer(): TokenLayer {
 }
 
 type LaidOutStack = {
+  kind: 'stack'
   stack: UnitStackIds
   layer: BoardLayer
   stackIndex: number
 }
+
+type LaidOutStructure = {
+  kind: 'structure'
+  structureId: StructureId
+  damage: number
+  power: number
+}
+
+type LaidOutChip = LaidOutStack | LaidOutStructure
 
 function stacksForTerritory(state: GameState, id: TerritoryId): LaidOutStack[] {
   const out: LaidOutStack[] = []
@@ -271,13 +326,25 @@ function stacksForTerritory(state: GameState, id: TerritoryId): LaidOutStack[] {
     const stacks = state.board[layer][String(id)]
     if (!stacks || stacks.length === 0) continue
     stacks.forEach((stack, stackIndex) => {
-      out.push({ stack, layer, stackIndex })
+      out.push({ kind: 'stack', stack, layer, stackIndex })
     })
   }
   return out
 }
 
-function territoryIdsWithStacks(state: GameState): TerritoryId[] {
+function structureForTerritory(state: GameState, id: TerritoryId): LaidOutStructure | null {
+  const placement = state.structures[String(id)]
+  if (!placement) return null
+  const owner = state.control[String(id)] ?? state.control[id]
+  return {
+    kind: 'structure',
+    structureId: placement.structure,
+    damage: placement.damage,
+    power: owner as number,
+  }
+}
+
+function territoryIdsWithTokens(state: GameState): TerritoryId[] {
   const ids = new Set<number>()
   for (const layer of BOARD_LAYERS) {
     for (const [key, stacks] of Object.entries(state.board[layer])) {
@@ -285,6 +352,10 @@ function territoryIdsWithStacks(state: GameState): TerritoryId[] {
       const id = Number(key)
       if (Number.isFinite(id)) ids.add(id)
     }
+  }
+  for (const key of Object.keys(state.structures)) {
+    const id = Number(key)
+    if (Number.isFinite(id)) ids.add(id)
   }
   return [...ids].sort((a, b) => a - b) as TerritoryId[]
 }
@@ -308,20 +379,24 @@ export function syncTokenLayer(
   }
   if (!state) return
 
-  for (const id of territoryIdsWithStacks(state)) {
-    const entries = stacksForTerritory(state, id)
-    if (entries.length === 0) continue
+  for (const id of territoryIdsWithTokens(state)) {
+    const structure = structureForTerritory(state, id)
+    const stacks = stacksForTerritory(state, id)
+    if (!structure && stacks.length === 0) continue
     const pos = labelPosition(id)
     if (!pos) continue
 
-    // Keep layer + stackIndex for identity; sort only for layout.
-    const ordered = [...entries].sort((a, b) => {
-      const layerCmp = BOARD_LAYERS.indexOf(a.layer) - BOARD_LAYERS.indexOf(b.layer)
-      if (layerCmp !== 0) return layerCmp
-      const unitCmp = stackUnit(a.stack) - stackUnit(b.stack)
-      if (unitCmp !== 0) return unitCmp
-      return stackPower(a.stack) - stackPower(b.stack)
-    })
+    // Structures sort above unit stacks; stacks keep layer → unit → power order.
+    const ordered: LaidOutChip[] = [
+      ...(structure ? [structure] : []),
+      ...[...stacks].sort((a, b) => {
+        const layerCmp = BOARD_LAYERS.indexOf(a.layer) - BOARD_LAYERS.indexOf(b.layer)
+        if (layerCmp !== 0) return layerCmp
+        const unitCmp = stackUnit(a.stack) - stackUnit(b.stack)
+        if (unitCmp !== 0) return unitCmp
+        return stackPower(a.stack) - stackPower(b.stack)
+      }),
+    ]
 
     const [cx, cy] = pos
     const cols = ordered.length > 3 ? 2 : 1
@@ -331,33 +406,38 @@ export function syncTokenLayer(
     const originY = STACK_ORIGIN_Y
 
     let maxColWidth = 0
-    const chips: { spec: ChipSpec; entry: LaidOutStack; col: number; row: number }[] = []
+    const chips: { spec: ChipSpec; entry: LaidOutChip; col: number; row: number }[] = []
     ordered.forEach((entry, layoutIndex) => {
-      const { stack, layer: boardLayer, stackIndex } = entry
-      const selected =
-        selectedStack?.territoryId === id &&
-        selectedStack.layer === boardLayer &&
-        selectedStack.stackIndex === stackIndex
-      const drafted =
-        boardLayer === 'default'
-          ? (draftedByStack.get(stackDraftKey(id, stackIndex)) ?? 0)
-          : 0
-      const remaining = Math.max(0, stackCount(stack) - drafted)
-      const queued = drafted > 0
-      const movable = isMovableStack(state, {
-        territoryId: id,
-        layer: boardLayer,
-        stackIndex,
-        selectedCount: 1,
-      })
-      // Fully queued land units stay visible but are not re-selectable.
-      // Transports remain selectable so further load/travel/unload can be queued.
-      const selectable = movable && canSelectStackAfterDraft(stack, remaining, drafted)
-      const displayCount = selected
-        ? selectedStack.selectedCount
-        : stackDraftDisplayCount(stack, remaining, drafted)
-      const spec = measureChip(stack, boardLayer, selected, queued, selectable, displayCount)
-      maxColWidth = Math.max(maxColWidth, spec.width * (selected ? SELECTED_SCALE : 1))
+      let spec: ChipSpec
+      if (entry.kind === 'structure') {
+        spec = measureStructureChip(entry.power, entry.structureId, entry.damage)
+      } else {
+        const { stack, layer: boardLayer, stackIndex } = entry
+        const selected =
+          selectedStack?.territoryId === id &&
+          selectedStack.layer === boardLayer &&
+          selectedStack.stackIndex === stackIndex
+        const drafted =
+          boardLayer === 'default'
+            ? (draftedByStack.get(stackDraftKey(id, stackIndex)) ?? 0)
+            : 0
+        const remaining = Math.max(0, stackCount(stack) - drafted)
+        const queued = drafted > 0
+        const movable = isMovableStack(state, {
+          territoryId: id,
+          layer: boardLayer,
+          stackIndex,
+          selectedCount: 1,
+        })
+        // Fully queued land units stay visible but are not re-selectable.
+        // Transports remain selectable so further load/travel/unload can be queued.
+        const selectable = movable && canSelectStackAfterDraft(stack, remaining, drafted)
+        const displayCount = selected
+          ? selectedStack.selectedCount
+          : stackDraftDisplayCount(stack, remaining, drafted)
+        spec = measureStackChip(stack, boardLayer, selected, queued, selectable, displayCount)
+      }
+      maxColWidth = Math.max(maxColWidth, spec.width * (spec.selected ? SELECTED_SCALE : 1))
       chips.push({
         spec,
         entry,
@@ -377,8 +457,8 @@ export function syncTokenLayer(
         layer.texts.push(spec.text)
       }
 
-      // Unselectable chips pass hits through to territory inspect / destination queue.
-      if (!spec.selectable) continue
+      // Unselectable chips (structures, enemy, emptied drafts) pass hits through.
+      if (!spec.selectable || entry.kind !== 'stack') continue
       const { layer: boardLayer, stackIndex } = entry
       const hit = new Container()
       hit.eventMode = 'static'

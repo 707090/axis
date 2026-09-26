@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { GameState, TerritoryId, TerritoryTrait, UnitStack } from '../api/types'
 import { readUiScale, subscribeUiScale } from '../../uiScale'
+import { structureSilhouette } from '../structures/silhouettes'
 import { unitSilhouetteByName } from '../units/silhouettes'
 import '../ui/DockChip.css'
 import {
@@ -150,6 +151,7 @@ function StructureChipView({
   const name = structureName(structureId)
   const title = damage > 0 ? `${name} (${damage} damage)` : name
   const stripe = power === null ? '#b8c4d0' : chipStripe(power)
+  const silhouette = structureSilhouette(structureId)
 
   return (
     <div className="territory-popover-chip-wrap territory-popover-structure-chip">
@@ -158,9 +160,18 @@ function StructureChipView({
         style={{ borderLeftColor: stripe }}
         title={title}
       >
-        <span className="dock-chip-glyph" aria-hidden="true">
-          {abbrev}
-        </span>
+        {silhouette ? (
+          <span
+            className="dock-chip-icon"
+            aria-hidden="true"
+            dangerouslySetInnerHTML={{ __html: silhouette.svg }}
+          />
+        ) : (
+          <span className="dock-chip-glyph" aria-hidden="true">
+            {abbrev}
+          </span>
+        )}
+        {damage > 0 ? <span className="dock-chip-qty">{damage}</span> : null}
       </div>
       {damage > 0 ? (
         <span className="territory-popover-chip-note">{damage} dmg</span>

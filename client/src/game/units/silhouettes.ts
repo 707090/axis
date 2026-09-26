@@ -22,7 +22,8 @@ export type UnitSilhouette = {
   svg: string
 }
 
-function silhouetteFromSvg(svg: string, aspect = 1): UnitSilhouette | undefined {
+/** Parse a unit/structure icon SVG (`viewBox` + single `path d`) into a Pixi path. */
+export function silhouetteFromSvg(svg: string, aspect = 1): UnitSilhouette | undefined {
   try {
     const viewBoxMatch = /viewBox="([^"]+)"/.exec(svg)
     const pathMatch = /\sd="([^"]+)"/.exec(svg)
