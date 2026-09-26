@@ -44,8 +44,8 @@
 .path-bomb-icon {
   display: block;
   flex-shrink: 0;
-  width: 14px;
-  height: 14px;
+  width: 0.875rem;
+  height: 0.875rem;
   color: #3a6ea5;
 }
 
