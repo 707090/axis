@@ -1,10 +1,10 @@
+import type { Geometry } from '../board/geometry'
 import type { DockChipItem } from './DockChip'
-import { structureSilhouette } from '../structures/silhouettes'
-import { unitSilhouetteByName } from '../units/silhouettes'
 import './DockChip.css'
 import './DockBreakout.css'
 
 type DockBreakoutProps = {
+  geometry: Geometry
   item: DockChipItem | null
   qty: number
   canAdd: boolean
@@ -18,6 +18,7 @@ type DockBreakoutProps = {
 
 /** Mobile type-4 quantity editor: name + − / qty / + (stepper slides right). */
 export function DockBreakout({
+  geometry,
   item,
   qty,
   canAdd,
@@ -38,8 +39,8 @@ export function DockBreakout({
   const silhouette = item.glyph
     ? null
     : item.structureId !== undefined
-      ? structureSilhouette(item.structureId)
-      : unitSilhouetteByName(item.name)
+      ? geometry.structureSilhouette(item.structureId)
+      : geometry.unitSilhouetteByName(item.name)
   const heading = title ?? item.name
 
   return (

@@ -7,8 +7,6 @@ import type {
   TerritoryId,
   UnitStackIds,
 } from '../api/types'
-import { structureSilhouette } from '../structures/silhouettes'
-import { unitSilhouette, type UnitSilhouette } from '../units/silhouettes'
 import {
   BOARD_LAYERS,
   canSelectStackAfterDraft,
@@ -19,16 +17,15 @@ import {
   type StackDraftKey,
 } from '../movement/moveQueue'
 import {
-  powerColor,
   contrastInk,
   darkenHex,
-  labelPosition,
   stackCount,
   stackPower,
   stackUnit,
   structureAbbrev,
   unitAbbrev,
 } from './catalog'
+import type { Geometry, UnitSilhouette } from './geometry'
 import { beginLongPress } from './touchGestures'
 
 /** Sizes are in 0–100 board space (height is always 100). */
@@ -84,6 +81,7 @@ export type TokenLayer = {
   shapes: Graphics
   texts: Text[]
   hits: Container
+  geometry: Geometry
 }
 
 /**
@@ -179,6 +177,7 @@ function finishChipSpec(
 }
 
 function measureStackChip(
+  geometry: Geometry,
   stack: UnitStackIds,
   boardLayer: BoardLayer,
   selected: boolean,
@@ -187,9 +186,9 @@ function measureStackChip(
   displayCount: number,
 ): ChipSpec {
   const power = stackPower(stack)
-  const fill = darkenHex(powerColor(power))
+  const fill = darkenHex(geometry.powerColor(power))
   const ink = contrastInk(fill)
-  const icon = unitSilhouette(stackUnit(stack))
+  const icon = geometry.unitSilhouette(stackUnit(stack))
   return finishChipSpec(
     fill,
     ink,
@@ -203,10 +202,15 @@ function measureStackChip(
 }
 
 /** IC (and other structures): power-colored body + factory icon; damage count when > 0. */
-function measureStructureChip(power: number, structureId: StructureId, damage: number): ChipSpec {
-  const fill = darkenHex(powerColor(power))
+function measureStructureChip(
+  geometry: Geometry,
+  power: number,
+  structureId: StructureId,
+  damage: number,
+): ChipSpec {
+  const fill = darkenHex(geometry.powerColor(power))
   const ink = contrastInk(fill)
-  const icon = structureSilhouette(structureId)
+  const icon = geometry.structureSilhouette(structureId)
   const abbrev = structureAbbrev(structureId)
   const label = icon
     ? damage > 0
@@ -293,7 +297,7 @@ export type TokenLayerHandlers = {
  * others use a muted border and pass hits through to territory inspect /
  * destination queue.
  */
-export function buildTokenLayer(): TokenLayer {
+export function buildTokenLayer(geometry: Geometry): TokenLayer {
   const container = new Container()
   container.eventMode = 'passive'
   const shapes = new Graphics()
@@ -301,7 +305,7 @@ export function buildTokenLayer(): TokenLayer {
   const hits = new Container()
   hits.eventMode = 'passive'
   container.addChild(shapes, hits)
-  return { container, shapes, texts: [], hits }
+  return { container, shapes, texts: [], hits, geometry }
 }
 
 type LaidOutStack = {
@@ -383,7 +387,7 @@ export function syncTokenLayer(
     const structure = structureForTerritory(state, id)
     const stacks = stacksForTerritory(state, id)
     if (!structure && stacks.length === 0) continue
-    const pos = labelPosition(id)
+    const pos = layer.geometry.labelPosition(id)
     if (!pos) continue
 
     // Structures sort above unit stacks; stacks keep layer → unit → power order.
@@ -410,7 +414,7 @@ export function syncTokenLayer(
     ordered.forEach((entry, layoutIndex) => {
       let spec: ChipSpec
       if (entry.kind === 'structure') {
-        spec = measureStructureChip(entry.power, entry.structureId, entry.damage)
+        spec = measureStructureChip(layer.geometry, entry.power, entry.structureId, entry.damage)
       } else {
         const { stack, layer: boardLayer, stackIndex } = entry
         const selected =
@@ -435,7 +439,15 @@ export function syncTokenLayer(
         const displayCount = selected
           ? selectedStack.selectedCount
           : stackDraftDisplayCount(stack, remaining, drafted)
-        spec = measureStackChip(stack, boardLayer, selected, queued, selectable, displayCount)
+        spec = measureStackChip(
+          layer.geometry,
+          stack,
+          boardLayer,
+          selected,
+          queued,
+          selectable,
+          displayCount,
+        )
       }
       maxColWidth = Math.max(maxColWidth, spec.width * (spec.selected ? SELECTED_SCALE : 1))
       chips.push({
@@ -512,7 +524,7 @@ export function syncTokenLayer(
     }
     for (const [id, unitCounts] of byDest) {
       if (unitCounts.size === 0) continue
-      const pos = labelPosition(id as TerritoryId)
+      const pos = layer.geometry.labelPosition(id as TerritoryId)
       if (!pos) continue
       const [cx, cy] = pos
       const label = [...unitCounts.entries()]

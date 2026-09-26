@@ -19,15 +19,10 @@ import {
   stackDraftKey,
   stacksAt,
 } from '../movement/moveQueue'
-import {
-  NEUTRAL_SEA,
-  stackCount,
-  territoryPaths,
-} from './catalog'
+import { NEUTRAL_SEA, stackCount } from './catalog'
+import type { Geometry } from './geometry'
 import { TerritoryInfoPopover } from './TerritoryInfoPopover'
 import {
-  BOARD_HEIGHT,
-  BOARD_WIDTH,
   buildTerritoryLayer,
   syncTerritoryFills,
   type TerritoryLayer,
@@ -93,9 +88,9 @@ type ViewTransform = {
 }
 
 /** Zoom floor: stop zooming out once height or width first fills the viewport (cover). */
-function fitZoom(viewportW: number, viewportH: number): number {
+function fitZoom(viewportW: number, viewportH: number, boardW: number, boardH: number): number {
   if (viewportW <= 0 || viewportH <= 0) return 1
-  return Math.max(viewportW / BOARD_WIDTH, viewportH / BOARD_HEIGHT)
+  return Math.max(viewportW / boardW, viewportH / boardH)
 }
 
 function maxZoom(minZoom: number): number {
@@ -107,9 +102,11 @@ function clampPan(
   zoom: number,
   viewportW: number,
   viewportH: number,
+  boardW: number,
+  boardH: number,
 ): { x: number; y: number } {
-  const scaledW = BOARD_WIDTH * zoom
-  const scaledH = BOARD_HEIGHT * zoom
+  const scaledW = boardW * zoom
+  const scaledH = boardH * zoom
 
   let minX: number
   let maxX: number
@@ -139,22 +136,27 @@ function centeredTransform(
   zoom: number,
   viewportW: number,
   viewportH: number,
+  boardW: number,
+  boardH: number,
 ): ViewTransform {
   return {
     zoom,
     pan: clampPan(
       {
-        x: (viewportW - BOARD_WIDTH * zoom) / 2,
-        y: (viewportH - BOARD_HEIGHT * zoom) / 2,
+        x: (viewportW - boardW * zoom) / 2,
+        y: (viewportH - boardH * zoom) / 2,
       },
       zoom,
       viewportW,
       viewportH,
+      boardW,
+      boardH,
     ),
   }
 }
 
 type BoardProps = {
+  geometry: Geometry
   state: GameState | null
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
@@ -202,6 +204,7 @@ type BoardRuntime = {
 }
 
 export function Board({
+  geometry,
   state,
   selectedId,
   selectedStack,
@@ -304,7 +307,7 @@ export function Board({
       const vh = viewport!.clientHeight
       if (vw <= 0 || vh <= 0) return
 
-      const nextMin = fitZoom(vw, vh)
+      const nextMin = fitZoom(vw, vh, geometry.width, geometry.height)
       const prevMin = minZoomRef.current
       minZoomRef.current = nextMin
 
@@ -312,17 +315,17 @@ export function Board({
       let next: ViewTransform
       if (!hasFittedRef.current) {
         hasFittedRef.current = true
-        next = centeredTransform(nextMin, vw, vh)
+        next = centeredTransform(nextMin, vw, vh, geometry.width, geometry.height)
       } else if (
         prev.zoom <= prevMin + 1e-6 &&
         Math.abs(nextMin - prevMin) > 1e-6
       ) {
-        next = centeredTransform(nextMin, vw, vh)
+        next = centeredTransform(nextMin, vw, vh, geometry.width, geometry.height)
       } else {
         const zoom = Math.min(maxZoom(nextMin), Math.max(nextMin, prev.zoom))
         next = {
           zoom,
-          pan: clampPan(prev.pan, zoom, vw, vh),
+          pan: clampPan(prev.pan, zoom, vw, vh, geometry.width, geometry.height),
         }
       }
       commitTransform(next)
@@ -333,7 +336,7 @@ export function Board({
     const observer = new ResizeObserver(applyViewportSize)
     observer.observe(viewport)
     return () => observer.disconnect()
-  }, [])
+  }, [geometry])
 
   // Cursor-centered wheel zoom (same feel as the board editor).
   useEffect(() => {
@@ -387,13 +390,15 @@ export function Board({
           newZoom,
           vw,
           vh,
+          geometry.width,
+          geometry.height,
         ),
       })
     }
 
     viewport.addEventListener('wheel', onWheel, { passive: false })
     return () => viewport.removeEventListener('wheel', onWheel)
-  }, [])
+  }, [geometry])
 
   // Clear right-drag state if the button is released outside the viewport
   // before the pan threshold (no pointer capture yet).
@@ -491,6 +496,8 @@ export function Board({
           zoom,
           vw,
           vh,
+          geometry.width,
+          geometry.height,
         ),
       })
       return
@@ -517,6 +524,8 @@ export function Board({
         zoom,
         vw,
         vh,
+        geometry.width,
+        geometry.height,
       ),
     })
   }
@@ -587,6 +596,8 @@ export function Board({
         zoom,
         viewport.clientWidth,
         viewport.clientHeight,
+        geometry.width,
+        geometry.height,
       ),
     })
   }
@@ -668,7 +679,7 @@ export function Board({
           // Halo size tracks board units on screen so it stays usable when zoomed.
           setGlowRadius(
             this.glowFilter,
-            glowRadiusForView(BOARD_WIDTH * view.zoom, BOARD_HEIGHT * view.zoom),
+            glowRadiusForView(geometry.width * view.zoom, geometry.height * view.zoom),
           )
         }
         this.app.render()
@@ -822,7 +833,7 @@ export function Board({
       }
       runtime.glowFilter = glowFilter
       const territoryLayer = buildTerritoryLayer(
-        [...territoryPaths()],
+        geometry,
         glowFilter,
         (id, event) => {
           if (tapSuppressed()) return
@@ -854,11 +865,11 @@ export function Board({
         },
       )
       runtime.territoryLayer = territoryLayer
-      const labelLayer = buildTerritoryLabelLayer()
+      const labelLayer = buildTerritoryLabelLayer(geometry)
       runtime.labelLayer = labelLayer
-      const tokenLayer = buildTokenLayer()
+      const tokenLayer = buildTokenLayer(geometry)
       runtime.tokenLayer = tokenLayer
-      const movePathLayer = buildMovePathLayer()
+      const movePathLayer = buildMovePathLayer(geometry)
       runtime.movePathLayer = movePathLayer
 
       // Territories → name/IPC → tokens (units + ICs) → move trails.
@@ -954,7 +965,7 @@ export function Board({
       runtimeRef.current = null
       destroyApp()
     }
-  }, [])
+  }, [geometry])
 
   useEffect(() => {
     const runtime = runtimeRef.current
@@ -993,6 +1004,7 @@ export function Board({
         <div className="board-map-pixi" ref={hostRef} />
         {infoTerritoryId !== null ? (
           <TerritoryInfoPopover
+            geometry={geometry}
             state={state}
             selectedId={infoTerritoryId}
             transform={transform}

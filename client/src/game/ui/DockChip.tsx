@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { StructureId } from '../api/types'
-import { structureSilhouette } from '../structures/silhouettes'
-import { unitSilhouetteByName } from '../units/silhouettes'
+import type { Geometry } from '../board/geometry'
 import './DockChip.css'
 
 export type DockChipItem = {
@@ -16,6 +15,7 @@ export type DockChipItem = {
 }
 
 type DockChipProps = {
+  geometry: Geometry
   item: DockChipItem
   qty: number
   canAdd: boolean
@@ -39,6 +39,7 @@ type DockChipProps = {
  * Mobile: tap to focus only (quantity via breakout).
  */
 export function DockChip({
+  geometry,
   item,
   qty,
   canAdd,
@@ -85,8 +86,8 @@ export function DockChip({
   const silhouette = item.glyph
     ? null
     : item.structureId !== undefined
-      ? structureSilhouette(item.structureId)
-      : unitSilhouetteByName(item.name)
+      ? geometry.structureSilhouette(item.structureId)
+      : geometry.unitSilhouetteByName(item.name)
   const defaultTitle = enabled
     ? mode === 'mobile'
       ? item.name

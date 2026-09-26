@@ -5,7 +5,7 @@ import {
   unitCost,
   unitName,
 } from '../board/catalog'
-import { unitSilhouette } from '../units/silhouettes'
+import type { Geometry } from '../board/geometry'
 import { pendingStructureCount } from '../mobilization/mobilizationHelpers'
 import type { DockChipItem } from '../ui/DockChip'
 
@@ -16,7 +16,7 @@ export type PendingPurchaseChip = {
 }
 
 /** DockChip rows from committed `pending_purchases` (units + structures; no repairs). */
-export function pendingPurchaseChips(purchases: Purchases): PendingPurchaseChip[] {
+export function pendingPurchaseChips(geometry: Geometry, purchases: Purchases): PendingPurchaseChip[] {
   const chips: PendingPurchaseChip[] = []
   for (const stack of purchases.units) {
     if (stack.count <= 0) continue
@@ -27,7 +27,7 @@ export function pendingPurchaseChips(purchases: Purchases): PendingPurchaseChip[
         id: `u-${stack.unit}`,
         name,
         costLabel: `${totalIpc} IPC`,
-        wide: unitSilhouette(stack.unit)?.aspect === 2,
+        wide: geometry.unitSilhouette(stack.unit)?.aspect === 2,
       },
       qty: stack.count,
       totalIpc,

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { GameState, PhaseAction, UnitId } from '../api/types'
 import { describeTerritory, ruleset, unitAbbrev, unitName } from '../board/catalog'
+import type { Geometry } from '../board/geometry'
 import { bombardSelection } from '../engine'
-import { unitSilhouetteByName } from '../units/silhouettes'
 import { DockBreakout } from '../ui/DockBreakout'
 import { DockChip, type DockChipItem } from '../ui/DockChip'
 import { DockHeader } from '../ui/DockHeader'
@@ -31,6 +31,7 @@ import {
 import './CombatBombardSubview.css'
 
 export type CombatBombardSubviewProps = {
+  geometry: Geometry
   state: GameState
   busy: boolean
   /** False when the UI perspective is not the seat entitled to act. */
@@ -43,8 +44,8 @@ export type CombatBombardSubviewProps = {
   onDraftChange?: (action: PhaseAction | null) => void
 }
 
-function chipWide(name: string): boolean {
-  return unitSilhouetteByName(name)?.aspect === 2
+function chipWide(geometry: Geometry, name: string): boolean {
+  return geometry.unitSilhouetteByName(name)?.aspect === 2
 }
 
 /** Catalog `Bombard.attack` for default-fill ordering (0 when missing). */
@@ -65,19 +66,20 @@ function unitBombardAttack(unitId: UnitId): number {
   return 0
 }
 
-function chipItem(row: BombardChipRow): DockChipItem {
+function chipItem(geometry: Geometry, row: BombardChipRow): DockChipItem {
   const name = unitName(row.unit)
   const abbrev = unitAbbrev(row.unit)
   return {
     id: row.key,
     name: row.moved ? `${name} (moved)` : name,
     costLabel: bombardChipLabel(abbrev, row.moved),
-    wide: chipWide(name),
+    wide: chipWide(geometry, name),
   }
 }
 
 /** Combat-family dock subview for shore-bombardment firer selection. */
 export function CombatBombardSubview({
+  geometry,
   state,
   busy,
   canAct,
@@ -195,7 +197,7 @@ export function CombatBombardSubview({
         </div>
       )}
 
-      <BattleReadoutView state={state} />
+      <BattleReadoutView geometry={geometry} state={state} />
 
       {!canAct ? <p className="muted">It&apos;s not your turn — viewing only.</p> : null}
 
@@ -210,6 +212,7 @@ export function CombatBombardSubview({
           sections.map((section) => (
             <BombardSeaBlock
               key={section.sea}
+              geometry={geometry}
               section={section}
               counts={counts}
               canAct={canAct}
@@ -230,6 +233,7 @@ export function CombatBombardSubview({
 }
 
 type BombardSeaBlockProps = {
+  geometry: Geometry
   section: BombardSeaSection
   counts: Record<string, number>
   canAct: boolean
@@ -242,6 +246,7 @@ type BombardSeaBlockProps = {
 }
 
 function BombardSeaBlock({
+  geometry,
   section,
   counts,
   canAct,
@@ -257,7 +262,7 @@ function BombardSeaBlock({
   const seaName = describeTerritory(section.sea).name
   const showTicker = compact && focusedId !== null && section.stacks.some((row) => row.key === focusedId)
   const focusRow = section.stacks.find((row) => row.key === focusedId) ?? null
-  const focusItem = focusRow ? chipItem(focusRow) : null
+  const focusItem = focusRow ? chipItem(geometry, focusRow) : null
   const focusSelected = focusRow ? selectedOnRow(counts, focusRow.key) : 0
   const focusCanPlace = focusRow
     ? canPlaceBombard(section, focusRow, counts, 'sea')
@@ -286,9 +291,9 @@ function BombardSeaBlock({
               const rem = atSeaRemaining(row, counts)
               const enabled = canAct && bombardChipEnabled(row, counts, 'sea')
               const locked = row.moved && rem === 0
-              const item = chipItem(row)
+              const item = chipItem(geometry, row)
               return (
-                <DockChip
+                <DockChip geometry={geometry}
                   key={`sea-${row.key}`}
                   item={item}
                   qty={rem}
@@ -326,9 +331,9 @@ function BombardSeaBlock({
               .map((row) => {
                 const here = selectedOnRow(counts, row.key)
                 const enabled = canAct && bombardChipEnabled(row, counts, 'battlefield')
-                const item = chipItem(row)
+                const item = chipItem(geometry, row)
                 return (
-                  <DockChip
+                  <DockChip geometry={geometry}
                     key={`bf-${row.key}`}
                     item={item}
                     qty={here}
@@ -355,7 +360,7 @@ function BombardSeaBlock({
       </div>
 
       {showTicker ? (
-        <DockBreakout
+        <DockBreakout geometry={geometry}
           item={focusItem}
           title={
             focusRow

@@ -1,5 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js'
-import { catalogEntryIds, describeTerritory, labelPosition, ruleset } from './catalog'
+import { catalogEntryIds, describeTerritory, ruleset } from './catalog'
+import type { Geometry } from './geometry'
 
 /** Sizes are in 0–100 board space (height is always 100). */
 const NAME_FONT_SIZE = 1.3
@@ -106,7 +107,7 @@ export function setTerritoryLabelView(
  * Static Pixi layer: land territory name + IPC at geometry label centroids.
  * Sea zones are omitted to avoid clutter; IPC is land-only.
  */
-export function buildTerritoryLabelLayer(): TerritoryLabelLayer {
+export function buildTerritoryLabelLayer(geometry: Geometry): TerritoryLabelLayer {
   const container = new Container()
   container.eventMode = 'none'
   const stars = new Graphics()
@@ -122,7 +123,7 @@ export function buildTerritoryLabelLayer(): TerritoryLabelLayer {
   for (const id of catalogEntryIds(ruleset.catalogs.territories)) {
     const info = describeTerritory(id)
     if (info.kind !== 'Land') continue
-    const pos = labelPosition(id)
+    const pos = geometry.labelPosition(id)
     if (!pos) continue
 
     const [cx, cy] = pos

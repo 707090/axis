@@ -1,9 +1,11 @@
 import type { PowerId } from '../api/types'
-import { catalogEntryIds, powerColor, powerName, ruleset } from '../board/catalog'
+import { catalogEntryIds, powerName, ruleset } from '../board/catalog'
+import type { Geometry } from '../board/geometry'
 import { HEADER_INK, OnlineDot, YouBadge, powerInk } from './headerChrome'
 import './PowerRoster.css'
 
 export type PowerRosterProps = {
+  geometry: Geometry
   open: boolean
   onToggle: () => void
   onClose: () => void
@@ -14,6 +16,7 @@ export type PowerRosterProps = {
 
 /** Acting power color block + read-only catalog roster popover. */
 export function PowerRoster({
+  geometry,
   open,
   onToggle,
   onClose,
@@ -21,7 +24,7 @@ export function PowerRoster({
   ownedPowers,
   online,
 }: PowerRosterProps) {
-  const accent = powerColor(acting)
+  const accent = geometry.powerColor(acting)
   const ink = powerInk(acting)
   const actingOnline = online.has(acting)
   const powerIds = catalogEntryIds(ruleset.catalogs.powers) as PowerId[]
@@ -72,7 +75,7 @@ export function PowerRoster({
                     .filter(Boolean)
                     .join(' ')}
                   style={{
-                    background: powerColor(id),
+                    background: geometry.powerColor(id),
                     color: rowInk,
                   }}
                 >

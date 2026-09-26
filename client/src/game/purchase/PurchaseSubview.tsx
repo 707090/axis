@@ -9,8 +9,8 @@ import {
   unitCost,
   unitName,
 } from '../board/catalog'
+import type { Geometry } from '../board/geometry'
 import { mobilizationSites } from '../engine'
-import { unitSilhouetteByName } from '../units/silhouettes'
 import { DockBreakout } from '../ui/DockBreakout'
 import { DockChip, type DockChipItem } from '../ui/DockChip'
 import { DockHeader } from '../ui/DockHeader'
@@ -33,6 +33,7 @@ import {
 import './PurchaseSubview.css'
 
 export type PurchaseSubviewProps = {
+  geometry: Geometry
   state: GameState
   busy: boolean
   canAct: boolean
@@ -57,8 +58,8 @@ function emptyStructureCounts(): number[] {
   return Array(STRUCTURE_COUNT).fill(0)
 }
 
-function chipWide(name: string): boolean {
-  return unitSilhouetteByName(name)?.aspect === 2
+function chipWide(geometry: Geometry, name: string): boolean {
+  return geometry.unitSilhouetteByName(name)?.aspect === 2
 }
 
 /**
@@ -66,6 +67,7 @@ function chipWide(name: string): boolean {
  * mobile type-4 interactions, IPC + deploy (+ sea) hard limits.
  */
 export function PurchaseSubview({
+  geometry,
   state,
   busy,
   canAct,
@@ -244,7 +246,7 @@ export function PurchaseSubview({
           id: `u:${unitId}`,
           name,
           costLabel: `${cost} IPC`,
-          wide: chipWide(name),
+          wide: chipWide(geometry, name),
         },
         qty,
         canAdd: qty < max,
@@ -330,7 +332,7 @@ export function PurchaseSubview({
       </div>
       <div className="purchase-dock-chips">
         {chips.map(({ item, qty, canAdd }) => (
-          <DockChip
+          <DockChip geometry={geometry}
             key={item.id}
             item={item}
             qty={qty}
@@ -348,7 +350,7 @@ export function PurchaseSubview({
         ))}
       </div>
       {compact ? (
-        <DockBreakout
+        <DockBreakout geometry={geometry}
           item={focusChip?.item ?? null}
           qty={focusChip?.qty ?? 0}
           canAdd={focusChip?.canAdd ?? false}

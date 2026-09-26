@@ -8,6 +8,7 @@ import type {
   TerritoryId,
 } from './api/types'
 import { Board } from './board/Board'
+import { Geometry } from './board/geometry'
 import { BoardLegend } from './board/BoardLegend'
 import {
   MOVE_HIGHLIGHT,
@@ -69,6 +70,8 @@ export function PlayerGameView({
   onDraftChange,
   onAction,
 }: PlayerGameViewProps) {
+  const [geometry, setGeometry] = useState<Geometry | null>(null)
+  const [geometryError, setGeometryError] = useState<string | null>(null)
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
   /** Mobile dock expanded — board taps dismiss it. */
   const [dockExpanded, setDockExpanded] = useState(false)
@@ -91,6 +94,20 @@ export function PlayerGameView({
   const canAct = !concluded && ownedPowers.includes(acting)
   const inMobilization = phase === 'Mobilization'
   const inAttackerDecision = phase === 'CombatAttackerDecision'
+
+  useEffect(() => {
+    let cancelled = false
+    void Geometry.load()
+      .then((loaded) => {
+        if (!cancelled) setGeometry(loaded)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setGeometryError(err instanceof Error ? err.message : String(err))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     setListFilter(NO_LIST_FILTER)
@@ -235,10 +252,18 @@ export function PlayerGameView({
     onClearListFilter: () => setListFilter(NO_LIST_FILTER),
   }
 
+  if (geometryError) {
+    return <p className="boot-status boot-error">{geometryError}</p>
+  }
+  if (!geometry) {
+    return <p className="boot-status">Loading…</p>
+  }
+
   return (
     <div className="player-game-view">
       <div className="player-game-main">
         <BoardGameHeader
+          geometry={geometry}
           gameId={game.id}
           state={game.state}
           perspectivePower={perspectivePower}
@@ -256,6 +281,7 @@ export function PlayerGameView({
               />
             ) : null}
             <Board
+              geometry={geometry}
               state={game.state}
               selectedId={boardSelectedId}
               selectedStack={canAct ? moveDraft.selectedStack : null}
@@ -330,6 +356,7 @@ export function PlayerGameView({
             />
           </div>
           <Dock
+            geometry={geometry}
             state={game.state}
             selectedTerritoryId={selectedTerritoryId}
             busy={busy}
