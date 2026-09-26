@@ -287,6 +287,10 @@ export function PlayerGameView({
               onSelectStack={(stack) => {
                 if (!canAct) return
                 if (dockExpanded) setDockExpanded(false)
+                if (stack === null) {
+                  moveDraft.selectStack(null)
+                  return
+                }
                 const same =
                   moveDraft.selectedStack !== null &&
                   moveDraft.selectedStack.territoryId === stack.territoryId &&

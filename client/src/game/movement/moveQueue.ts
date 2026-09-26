@@ -407,6 +407,23 @@ function applyRemainingSelection(
   return { ...prev, selectedCount: nextRemaining }
 }
 
+/**
+ * Sync-effect decision when the selected stack's remaining draft pool is exhausted.
+ * Any stack with a primary draft stays selected (dock-row retarget / carrier
+ * load-travel-unload). No draft → clear.
+ */
+export function selectionAfterRemainingExhausted(
+  selected: SelectedStack,
+  primary: { move: UnitMove } | undefined,
+): SelectedStack | null {
+  if (!primary) return null
+  const n = primary.move.stack.count
+  if (selected.selectedCount !== n) {
+    return { ...selected, selectedCount: n }
+  }
+  return selected
+}
+
 export function useMoveDraft(state: GameState | null) {
   const phase = state?.phase
   const currentPower = state?.current_power
@@ -448,23 +465,31 @@ export function useMoveDraft(state: GameState | null) {
       selectedStack.stackIndex,
     )
     if (remaining < 1) {
-      const primary = isCarrierStack(stack)
-        ? primaryStackDraft(
-            action,
-            slots,
-            selectedStack.territoryId,
-            selectedStack.stackIndex,
-            'assault',
-          )
-        : undefined
-      if (primary) {
-        const n = primary.move.stack.count
-        if (selectedStack.selectedCount !== n) {
-          setSelectedStack({ ...selectedStack, selectedCount: n })
-        }
+      const preferred: CombatOrderKind = combatOrderKind === 'sbr' ? 'sbr' : 'assault'
+      const fallback: CombatOrderKind = preferred === 'sbr' ? 'assault' : 'sbr'
+      const primary =
+        primaryStackDraft(
+          action,
+          slots,
+          selectedStack.territoryId,
+          selectedStack.stackIndex,
+          preferred,
+        ) ??
+        primaryStackDraft(
+          action,
+          slots,
+          selectedStack.territoryId,
+          selectedStack.stackIndex,
+          fallback,
+        )
+      const next = selectionAfterRemainingExhausted(selectedStack, primary)
+      if (next === null) {
+        setSelectedStack(null)
         return
       }
-      setSelectedStack(null)
+      if (next.selectedCount !== selectedStack.selectedCount) {
+        setSelectedStack(next)
+      }
       return
     }
     if (selectedStack.selectedCount > remaining) {
@@ -487,7 +512,6 @@ export function useMoveDraft(state: GameState | null) {
       return next
     })
   }, [])
-
   const setOrderKind = useCallback((kind: CombatOrderKind) => {
     setCombatOrderKind(kind)
     setCargoPick(null)
