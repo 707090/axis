@@ -8,7 +8,6 @@ import type {
   TerritoryId,
 } from './api/types'
 import { Board } from './board/Board'
-import { BoardLegend } from './board/BoardLegend'
 import {
   MOVE_HIGHLIGHT,
   SBR_MOVE_HIGHLIGHT,
@@ -348,10 +347,6 @@ export function PlayerGameView({
           />
         </div>
       </div>
-
-      <aside className="player-game-sidebar">
-        <BoardLegend />
-      </aside>
     </div>
   )
 }
