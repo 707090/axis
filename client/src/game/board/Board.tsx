@@ -179,6 +179,8 @@ type BoardProps = {
     delta: number,
   ) => void
   onQueueMoveTo: (destination: TerritoryId) => void
+  /** Click a drafted travel trail segment to filter the move list. */
+  onSelectMoveEdge?: (from: TerritoryId, to: TerritoryId) => void
 }
 
 type BoardRuntime = {
@@ -218,6 +220,7 @@ export function Board({
   onSelectStack,
   onAdjustSelectedCount,
   onQueueMoveTo,
+  onSelectMoveEdge,
 }: BoardProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
@@ -226,6 +229,7 @@ export function Board({
   const onSelectStackRef = useRef(onSelectStack)
   const onAdjustSelectedCountRef = useRef(onAdjustSelectedCount)
   const onQueueMoveToRef = useRef(onQueueMoveTo)
+  const onSelectMoveEdgeRef = useRef(onSelectMoveEdge)
   const stateRef = useRef(state)
   const selectedRef = useRef(selectedId)
   const selectedStackRef = useRef(selectedStack)
@@ -239,6 +243,7 @@ export function Board({
   onSelectStackRef.current = onSelectStack
   onAdjustSelectedCountRef.current = onAdjustSelectedCount
   onQueueMoveToRef.current = onQueueMoveTo
+  onSelectMoveEdgeRef.current = onSelectMoveEdge
   stateRef.current = state
   selectedRef.current = selectedId
   selectedStackRef.current = selectedStack
@@ -777,7 +782,9 @@ export function Board({
           console.error('Token layer sync failed', err)
         }
         suppressHoverStackClearRef.current = false
-        syncMovePathLayer(this.movePathLayer, this.draftMoves)
+        syncMovePathLayer(this.movePathLayer, this.draftMoves, (from, to) => {
+          onSelectMoveEdgeRef.current?.(from, to)
+        })
         this.app.render()
       },
     }

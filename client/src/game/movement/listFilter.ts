@@ -1,4 +1,6 @@
-import type { TerritoryId } from '../api/types'
+import type { TerritoryId, UnitMove } from '../api/types'
+import { describeTerritory } from '../board/catalog'
+import type { CombatOrderKind, DraftSlotKey } from './types'
 
 /** Queued-move list filter driven by board clicks (territory / stack / travel edge). */
 export type ListFilter =
@@ -11,4 +13,72 @@ export const NO_LIST_FILTER: ListFilter = { kind: 'none' }
 
 export function listFilterActive(filter: ListFilter): boolean {
   return filter.kind !== 'none'
+}
+
+export function travelEdgesInMove(move: UnitMove): { from: TerritoryId; to: TerritoryId }[] {
+  const edges: { from: TerritoryId; to: TerritoryId }[] = []
+  let tip = move.origin
+  for (const step of move.path) {
+    if (step.kind === 'Travel') {
+      edges.push({ from: tip, to: step.territory })
+      tip = step.territory
+    }
+  }
+  return edges
+}
+
+function moveTouchesTerritory(move: UnitMove, territoryId: TerritoryId): boolean {
+  if (move.origin === territoryId) return true
+  return move.path.some((step) => step.territory === territoryId)
+}
+
+function moveTouchesStack(
+  key: DraftSlotKey,
+  origin: TerritoryId,
+  stackIndex: number,
+): boolean {
+  const match = /^(\d+):(\d+):/.exec(key)
+  if (!match) return false
+  return Number(match[1]) === origin && Number(match[2]) === stackIndex
+}
+
+function moveTouchesEdge(move: UnitMove, from: TerritoryId, to: TerritoryId): boolean {
+  return travelEdgesInMove(move).some((edge) => edge.from === from && edge.to === to)
+}
+
+export type DraftEntry = {
+  key: DraftSlotKey
+  move: UnitMove
+  channel: CombatOrderKind
+}
+
+/** Filter queued draft rows for the move dock list. */
+export function filterDraftEntries(
+  entries: readonly DraftEntry[],
+  filter: ListFilter,
+): DraftEntry[] {
+  if (filter.kind === 'none') return [...entries]
+  if (filter.kind === 'territory') {
+    return entries.filter((entry) => moveTouchesTerritory(entry.move, filter.territoryId))
+  }
+  if (filter.kind === 'stack') {
+    return entries.filter((entry) =>
+      moveTouchesStack(entry.key, filter.origin, filter.stackIndex),
+    )
+  }
+  return entries.filter((entry) => moveTouchesEdge(entry.move, filter.from, filter.to))
+}
+
+/** Short label for the dock filter chip. */
+export function listFilterLabel(filter: ListFilter): string {
+  switch (filter.kind) {
+    case 'none':
+      return 'All moves'
+    case 'territory':
+      return describeTerritory(filter.territoryId).name
+    case 'stack':
+      return `Stack @ ${describeTerritory(filter.origin).name}`
+    case 'edge':
+      return `${describeTerritory(filter.from).name} → ${describeTerritory(filter.to).name}`
+  }
 }

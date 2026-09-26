@@ -37,7 +37,7 @@ import {
   trailMovesFromPhaseAction,
 } from './movement/draftOverlay'
 import { listFilterActive, NO_LIST_FILTER, type ListFilter } from './movement/listFilter'
-import { moveTargetIds, useMoveDraft } from './movement/moveQueue'
+import { isMovePhase, moveTargetIds, useMoveDraft } from './movement/moveQueue'
 import type { DockMovementProps } from './movement/MovementSubview'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
 import { actingSeatPower } from './auth/seatKeys'
@@ -232,6 +232,8 @@ export function PlayerGameView({
     onConfirmCargoLoad: moveDraft.confirmCargoLoad,
     onCancelCargoPick: moveDraft.cancelCargoPick,
     onClearDraft: moveDraft.clearDraft,
+    listFilter,
+    onClearListFilter: () => setListFilter(NO_LIST_FILTER),
   }
 
   return (
@@ -272,6 +274,13 @@ export function PlayerGameView({
                   return
                 }
                 setSelectedTerritoryId(id)
+                if (isMovePhase(phase)) {
+                  setListFilter((prev) =>
+                    prev.kind === 'territory' && prev.territoryId === id
+                      ? NO_LIST_FILTER
+                      : { kind: 'territory', territoryId: id },
+                  )
+                }
                 if (canAct && (inMobilization || inAttackerDecision)) {
                   setBoardClickTerritoryId(id)
                 }
@@ -279,7 +288,28 @@ export function PlayerGameView({
               onSelectStack={(stack) => {
                 if (!canAct) return
                 if (dockExpanded) setDockExpanded(false)
+                const same =
+                  moveDraft.selectedStack !== null &&
+                  moveDraft.selectedStack.territoryId === stack.territoryId &&
+                  moveDraft.selectedStack.layer === stack.layer &&
+                  moveDraft.selectedStack.stackIndex === stack.stackIndex
                 moveDraft.selectStack(stack)
+                if (!isMovePhase(phase)) return
+                if (same) {
+                  setListFilter((prev) =>
+                    prev.kind === 'stack' &&
+                    prev.origin === stack.territoryId &&
+                    prev.stackIndex === stack.stackIndex
+                      ? NO_LIST_FILTER
+                      : prev,
+                  )
+                } else {
+                  setListFilter({
+                    kind: 'stack',
+                    origin: stack.territoryId,
+                    stackIndex: stack.stackIndex,
+                  })
+                }
               }}
               onAdjustSelectedCount={(territoryId, layer, stackIndex, delta) => {
                 if (!canAct) return
@@ -288,6 +318,15 @@ export function PlayerGameView({
               onQueueMoveTo={(destination) => {
                 if (!canAct) return
                 moveDraft.queueToDestination(destination)
+              }}
+              onSelectMoveEdge={(from, to) => {
+                if (!isMovePhase(phase)) return
+                if (dockExpanded) setDockExpanded(false)
+                setListFilter((prev) =>
+                  prev.kind === 'edge' && prev.from === from && prev.to === to
+                    ? NO_LIST_FILTER
+                    : { kind: 'edge', from, to },
+                )
               }}
             />
           </div>

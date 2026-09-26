@@ -14,6 +14,12 @@ import { DockChip, type DockChipItem } from '../ui/DockChip'
 import { DockHeader } from '../ui/DockHeader'
 import { unitSilhouetteByName } from '../units/silhouettes'
 import { MoveRemainingBadge } from './MoveRemainingBadge'
+import {
+  filterDraftEntries,
+  listFilterActive,
+  listFilterLabel,
+  type ListFilter,
+} from './listFilter'
 import { cargoStepperId, moveTravelBudget } from './movePath'
 import { PathMinis } from './PathMinis'
 import {
@@ -62,6 +68,8 @@ export type DockMovementProps = {
   onConfirmCargoLoad: (counts: Record<string, number>) => boolean
   onCancelCargoPick: () => void
   onClearDraft: () => void
+  listFilter: ListFilter
+  onClearListFilter: () => void
 }
 
 function queuedCount(draft: MoveDraftAction | null): number {
@@ -111,6 +119,8 @@ export function MovementSubview({
   onConfirmCargoLoad,
   onCancelCargoPick,
   onClearDraft,
+  listFilter,
+  onClearListFilter,
 }: MovementSubviewProps) {
   const [cargoCounts, setCargoCounts] = useState<Record<string, number>>({})
   const [focusedPeel, setFocusedPeel] = useState(false)
@@ -121,6 +131,11 @@ export function MovementSubview({
   const title = formatTurnPhase(phase)
   const count = queuedCount(draft)
   const mode = compact ? 'mobile' : 'desktop'
+  const visibleEntries = useMemo(
+    () => filterDraftEntries(draftEntries, listFilter),
+    [draftEntries, listFilter],
+  )
+  const filterOn = listFilterActive(listFilter)
 
   useEffect(() => {
     setCargoCounts({})
@@ -242,9 +257,11 @@ export function MovementSubview({
   const queueList =
     draftEntries.length === 0 ? (
       <p className="movement-dock-empty muted">No moves yet.</p>
+    ) : visibleEntries.length === 0 ? (
+      <p className="movement-dock-empty muted">No moves match this filter.</p>
     ) : (
       <ul className="movement-dock-queue">
-        {draftEntries.map(({ key, move, channel }) => {
+        {visibleEntries.map(({ key, move, channel }) => {
           const budget = moveTravelBudget(move)
           const parsed = parseDraftSlotKey(key)
           const isRowSel =
@@ -363,7 +380,28 @@ export function MovementSubview({
       {!canAct ? (
         <>
           <p className="muted movement-dock-hint">Observing queued moves.</p>
-          {queueList}
+          <div className="movement-dock-queue-section">
+            <div className="dock-toolbar">
+              <strong className="dock-title">Queued</strong>
+              <span
+                className={
+                  filterOn ? 'dock-meta grow movement-dock-filter-active' : 'dock-meta grow'
+                }
+              >
+                {filterOn ? listFilterLabel(listFilter) : count === 0 ? 'None' : `${count}`}
+              </span>
+              {filterOn ? (
+                <button
+                  type="button"
+                  className="movement-dock-filter-clear"
+                  onClick={onClearListFilter}
+                >
+                  Clear filter
+                </button>
+              ) : null}
+            </div>
+            {queueList}
+          </div>
         </>
       ) : (
         <>
@@ -524,9 +562,27 @@ export function MovementSubview({
               <div className="movement-dock-queue-section">
                 <div className="dock-toolbar">
                   <strong className="dock-title">Queued</strong>
-                  <span className="dock-meta grow">
-                    {count === 0 ? 'None' : `${count}`}
+                  <span
+                    className={
+                      filterOn ? 'dock-meta grow movement-dock-filter-active' : 'dock-meta grow'
+                    }
+                  >
+                    {filterOn
+                      ? listFilterLabel(listFilter)
+                      : count === 0
+                        ? 'None'
+                        : `${count}`}
                   </span>
+                  {filterOn ? (
+                    <button
+                      type="button"
+                      className="movement-dock-filter-clear"
+                      disabled={busy}
+                      onClick={onClearListFilter}
+                    >
+                      Clear filter
+                    </button>
+                  ) : null}
                 </div>
                 {queueList}
               </div>

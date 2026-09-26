@@ -41,6 +41,8 @@ function quantizeTextResolution(value: number): number {
 export type MovePathLayer = {
   container: Container
   shapes: Graphics
+  /** Transparent travel-edge hit strips (above shapes, below tokens when reordered). */
+  hits: Container
   texts: Text[]
 }
 
@@ -120,10 +122,13 @@ export function groupMoveTrails(draftMoves: readonly DraftTrailMove[]): MoveTrai
 
 export function buildMovePathLayer(): MovePathLayer {
   const container = new Container()
-  container.eventMode = 'none'
+  container.eventMode = 'passive'
   const shapes = new Graphics()
-  container.addChild(shapes)
-  return { container, shapes, texts: [] }
+  shapes.eventMode = 'none'
+  const hits = new Container()
+  hits.eventMode = 'static'
+  container.addChild(shapes, hits)
+  return { container, shapes, hits, texts: [] }
 }
 
 function insetPoint(
@@ -254,11 +259,12 @@ function drawPolyline(
 
 /**
  * Rebuild multi-leg trails for drafted combat/noncombat UnitMoves.
- * Non-interactive: hits pass through to territories and tokens.
+ * Optional `onSelectEdge` adds clickable hit strips on Travel hops for list filtering.
  */
 export function syncMovePathLayer(
   layer: MovePathLayer,
   draftMoves: readonly DraftTrailMove[],
+  onSelectEdge?: (from: TerritoryId, to: TerritoryId) => void,
 ): void {
   const graphics = layer.shapes
   graphics.clear()
@@ -267,6 +273,9 @@ export function syncMovePathLayer(
     text.destroy()
   }
   layer.texts = []
+  for (const hit of layer.hits.removeChildren()) {
+    hit.destroy()
+  }
 
   const trails = groupMoveTrails(draftMoves)
   for (const trail of trails) {
@@ -346,4 +355,62 @@ export function syncMovePathLayer(
       layer.texts.push(label)
     }
   }
+
+  if (onSelectEdge) {
+    const seen = new Set<string>()
+    for (const { move } of draftMoves) {
+      let tip = move.origin
+      for (const step of move.path) {
+        if (step.kind !== 'Travel') continue
+        const from = tip
+        const to = step.territory
+        tip = to
+        const key = `${from}>${to}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        const a = labelPosition(from)
+        const b = labelPosition(to)
+        if (!a || !b) continue
+        const [x0, y0] = insetPoint(a[0], a[1], b[0], b[1], END_INSET)
+        const [x1, y1] = insetPoint(b[0], b[1], a[0], a[1], END_INSET)
+        addEdgeHit(layer.hits, x0, y0, x1, y1, from, to, onSelectEdge)
+      }
+    }
+  }
+}
+
+const EDGE_HIT_HALF = 1.15
+
+function addEdgeHit(
+  hits: Container,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  from: TerritoryId,
+  to: TerritoryId,
+  onSelectEdge: (from: TerritoryId, to: TerritoryId) => void,
+): void {
+  const dx = x1 - x0
+  const dy = y1 - y0
+  const len = Math.hypot(dx, dy)
+  if (len < 0.5) return
+  const ux = dx / len
+  const uy = dy / len
+  const px = -uy * EDGE_HIT_HALF
+  const py = ux * EDGE_HIT_HALF
+  const g = new Graphics()
+  g.eventMode = 'static'
+  g.cursor = 'pointer'
+  g.moveTo(x0 + px, y0 + py)
+  g.lineTo(x1 + px, y1 + py)
+  g.lineTo(x1 - px, y1 - py)
+  g.lineTo(x0 - px, y0 - py)
+  g.closePath()
+  g.fill({ color: 0xffffff, alpha: 0.001 })
+  g.on('pointertap', (event) => {
+    event.stopPropagation()
+    onSelectEdge(from, to)
+  })
+  hits.addChild(g)
 }
