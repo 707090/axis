@@ -105,6 +105,22 @@ pub fn sbr_ruleset() -> LoadedRuleset {
     red_blue_with_ic_ipc().name("sbr").unit(&UNIT_BOMBER).stack(HOME_A, wire_stack_new(RED, BOMBER, 1)).structure_at(HOME_B, 0).expect_build("sbr ruleset")
 }
 
+/// Bomber (id 1) + fighter escort/interceptor (id 2) on adjacent homes with an IC on B.
+pub fn sbr_escorts_ruleset() -> LoadedRuleset {
+    const SBR_BOMBER: u16 = 1;
+    const SBR_FIGHTER: u16 = 2;
+    red_blue_with_ic_ipc()
+        .name("sbr-escorts")
+        .units([UNIT_BOMBER.clone(), UNIT_FIGHTER.clone()])
+        .stacks([
+            (HOME_A, wire_stack_new(RED, SBR_BOMBER, 1)),
+            (HOME_A, wire_stack_new(RED, SBR_FIGHTER, 1)),
+            (HOME_B, wire_stack_new(BLUE, SBR_FIGHTER, 2)),
+        ])
+        .structure_at(HOME_B, 0)
+        .expect_build("sbr escorts ruleset")
+}
+
 pub fn split_bomber_ruleset() -> LoadedRuleset {
     red_blue_with_ic_ipc()
         .name("split-bomber")

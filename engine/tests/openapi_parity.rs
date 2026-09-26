@@ -164,6 +164,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
         },
         concluded_combats: Vec::new(),
         disengaged_territories: Vec::new(),
+        sbr_interceptor_commit_done: Vec::new(),
     };
     let err = turn_history_from_openapi(&loaded.catalogs, &wire).unwrap_err();
     assert!(matches!(

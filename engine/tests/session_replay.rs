@@ -5,6 +5,7 @@ use axis_engine::domain::api::convert::{unit_stacks_single, wire_stack_new};
 use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
+use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::session::{ReplayError, Session};
 use axis_engine::domain::state::GameState;
@@ -92,7 +93,7 @@ fn a_press_prompt_publishes_no_seed_for_the_round_it_is_deciding() {
     let loaded = pitched_battle_loaded();
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let mut session = Session::with_rng(&loaded, rng.into());
+    let mut session = Session::with_rng(&loaded, rng.into(), GameOptions::default());
     for action in [purchase_stack(RED, INFANTRY, 0), empty_combat_move(), resolve_combat(TerritoryId::new(HOME_A))] {
         session.play_wire(action).unwrap();
     }
