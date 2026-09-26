@@ -832,6 +832,11 @@ export function Board({
         glowFilter,
         (id, event) => {
           if (tapSuppressed()) return
+          if (id === null) {
+            onSelectTerritoryRef.current(null)
+            onSelectStackRef.current(null)
+            return
+          }
           if (event.ctrlKey || event.metaKey) {
             inspectTerritory(id)
             return

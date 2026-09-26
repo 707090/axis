@@ -19,6 +19,15 @@ export const MOVE_HIGHLIGHT: Highlight = {
   hatch: false,
 }
 
+/** Strategic bombing destination tint (lavender; assault keeps {@link MOVE_HIGHLIGHT}). */
+export const SBR_MOVE_HIGHLIGHT: Highlight = {
+  fill: 0xe8d5e8,
+  fillAlpha: 0.88,
+  stroke: 0x8a5a8a,
+  strokeWidth: 0.14,
+  hatch: false,
+}
+
 export const QUEUED_HIGHLIGHT: Highlight = {
   fill: 0xf6ebdf,
   fillAlpha: 0.92,

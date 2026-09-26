@@ -166,7 +166,7 @@ export function territoryAt(
 export function buildTerritoryLayer(
   paths: TerritoryPath[],
   glowFilter: Filter | null,
-  onSelect: (id: TerritoryId, event: FederatedPointerEvent) => void,
+  onSelect: (id: TerritoryId | null, event: FederatedPointerEvent) => void,
   onHover: (id: TerritoryId | null) => void,
   onRightClick?: (id: TerritoryId) => void,
 ): TerritoryLayer {
@@ -225,7 +225,7 @@ export function buildTerritoryLayer(
   })
   fills.on('pointertap', (event) => {
     const id = resolve(event)
-    if (id !== null) onSelect(id, event)
+    onSelect(id, event)
   })
   if (onRightClick) {
     fills.on('rightclick', (event) => {

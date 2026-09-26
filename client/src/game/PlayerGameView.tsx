@@ -11,6 +11,7 @@ import { Board } from './board/Board'
 import { BoardLegend } from './board/BoardLegend'
 import {
   MOVE_HIGHLIGHT,
+  SBR_MOVE_HIGHLIGHT,
   paintsForIds,
   useBoardHighlights,
   type CombatBoardChrome,
@@ -35,6 +36,7 @@ import {
   movesFromPhaseAction,
   trailMovesFromPhaseAction,
 } from './movement/draftOverlay'
+import { listFilterActive, NO_LIST_FILTER, type ListFilter } from './movement/listFilter'
 import { moveTargetIds, useMoveDraft } from './movement/moveQueue'
 import type { DockMovementProps } from './movement/MovementSubview'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
@@ -79,6 +81,8 @@ export function PlayerGameView({
     null,
   )
   const [boardClickTerritoryId, setBoardClickTerritoryId] = useState<TerritoryId | null>(null)
+  /** Queued-move list filter (board-driven; cleared on empty-board click). */
+  const [listFilter, setListFilter] = useState<ListFilter>(NO_LIST_FILTER)
   const moveDraft = useMoveDraft(game.state)
 
   const acting = actingSeatPower(game.state)
@@ -87,6 +91,10 @@ export function PlayerGameView({
   const canAct = !concluded && ownedPowers.includes(acting)
   const inMobilization = phase === 'Mobilization'
   const inAttackerDecision = phase === 'CombatAttackerDecision'
+
+  useEffect(() => {
+    setListFilter(NO_LIST_FILTER)
+  }, [phase])
 
   useEffect(() => {
     if (!canAct || !onDraftChange) return
@@ -143,7 +151,7 @@ export function PlayerGameView({
               moveDraft.combatOrderKind,
             )
           : [],
-        MOVE_HIGHLIGHT,
+        moveDraft.combatOrderKind === 'sbr' ? SBR_MOVE_HIGHLIGHT : MOVE_HIGHLIGHT,
       ),
     [
       canAct,
@@ -258,6 +266,11 @@ export function PlayerGameView({
               }
               onSelectTerritory={(id) => {
                 if (dockExpanded) setDockExpanded(false)
+                if (id === null) {
+                  setSelectedTerritoryId(null)
+                  if (listFilterActive(listFilter)) setListFilter(NO_LIST_FILTER)
+                  return
+                }
                 setSelectedTerritoryId(id)
                 if (canAct && (inMobilization || inAttackerDecision)) {
                   setBoardClickTerritoryId(id)
