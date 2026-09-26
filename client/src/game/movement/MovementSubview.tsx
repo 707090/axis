@@ -282,7 +282,6 @@ export function MovementSubview({
                       qty={stackCount(move.stack)}
                       canAdd={false}
                       canRemove={false}
-                      enabled={false}
                       busy={busy}
                       mode="desktop"
                       title={`${unitName(stackUnit(move.stack))} ×${stackCount(move.stack)}`}
