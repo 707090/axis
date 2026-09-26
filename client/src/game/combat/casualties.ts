@@ -53,6 +53,12 @@ export function casualtyPhaseLabel(phase: TurnPhase): string {
       return 'Shore bombardment casualties'
     case 'CombatAaaCasualties':
       return 'Anti-aircraft casualties'
+    case 'StrategicBombingAaaCasualties':
+      return 'Strategic bombing AA casualties'
+    case 'StrategicBombingDefenderCasualties':
+      return 'Interceptor casualties'
+    case 'StrategicBombingAttackerCasualties':
+      return 'Escort / bomber casualties'
     case 'CombatAttackerSubmerge':
       return 'Attacker submerge'
     case 'CombatDefenderSubmerge':
@@ -366,6 +372,21 @@ export function buildCasualtyAction(
       return { kind: 'SelectBombardCasualties', SelectBombardCasualties: stacks }
     case 'CombatAaaCasualties':
       return { kind: 'SelectAaaCasualties', SelectAaaCasualties: stacks }
+    case 'StrategicBombingAaaCasualties':
+      return {
+        kind: 'SelectStrategicBombingAaaCasualties',
+        SelectStrategicBombingAaaCasualties: stacks,
+      }
+    case 'StrategicBombingDefenderCasualties':
+      return {
+        kind: 'SelectStrategicBombingDefenderCasualties',
+        SelectStrategicBombingDefenderCasualties: stacks,
+      }
+    case 'StrategicBombingAttackerCasualties':
+      return {
+        kind: 'SelectStrategicBombingAttackerCasualties',
+        SelectStrategicBombingAttackerCasualties: stacks,
+      }
     case 'CombatDefenderFirstStrikeCasualties':
       return {
         kind: 'SelectDefenderFirstStrikeCasualties',

@@ -7,7 +7,7 @@ import type {
   UnitMove,
   UnitStack,
 } from '../api/types'
-import { stackCount, unitIsStrategicBomber } from '../board/catalog'
+import { stackCount, unitCanStrategicBomb } from '../board/catalog'
 import {
   legalTravelDestinations,
   type MovePhase,
@@ -206,7 +206,9 @@ export function legalMoveDestinations(
 ): TerritoryId[] {
   if (!isMovePhase(state.phase)) return []
   if (channel === 'sbr') {
-    if (state.phase !== 'CombatMove' || !unitIsStrategicBomber(stack.unit)) return []
+    if (state.phase !== 'CombatMove' || !unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)) {
+      return []
+    }
     return legalStrategicBombingLands(state, origin, stack)
   }
   if (existing && existing.path.length > 0) {
@@ -214,7 +216,11 @@ export function legalMoveDestinations(
     const carrier = carrierAfterPath(existing)
     const travel = carrierTravelLands(state, existing, state.phase)
     if (!isCarrierStack(stack)) {
-      if (channel === 'assault' || state.phase !== 'CombatMove' || !unitIsStrategicBomber(stack.unit)) {
+      if (
+        channel === 'assault' ||
+        state.phase !== 'CombatMove' ||
+        !unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)
+      ) {
         return travel
       }
       return [...new Set([...travel, ...legalStrategicBombingLands(state, origin, stack)])]
@@ -229,7 +235,11 @@ export function legalMoveDestinations(
     const unloads = carrierUnloadLands(state, origin, stack, state.phase)
     return [...new Set([...travel, ...loads, ...unloads])]
   }
-  if (channel === 'assault' || state.phase !== 'CombatMove' || !unitIsStrategicBomber(stack.unit)) {
+  if (
+    channel === 'assault' ||
+    state.phase !== 'CombatMove' ||
+    !unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)
+  ) {
     return travel
   }
   return [...new Set([...travel, ...legalStrategicBombingLands(state, origin, stack)])]
@@ -437,7 +447,10 @@ export function useMoveDraft(state: GameState | null) {
       setCargoPick(null)
       return
     }
-    if (combatOrderKind === 'sbr' && !unitIsStrategicBomber(stack.unit)) {
+    if (
+      combatOrderKind === 'sbr' &&
+      !unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)
+    ) {
       setCombatOrderKind('assault')
     }
     const remaining = remainingForStack(
@@ -532,7 +545,7 @@ export function useMoveDraft(state: GameState | null) {
     const orderChannel: CombatOrderKind =
       state.phase === 'CombatMove' &&
       combatOrderKind === 'sbr' &&
-      unitIsStrategicBomber(stack.unit) &&
+      unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors) &&
       !isCarrierStack(stack)
         ? 'sbr'
         : 'assault'
@@ -708,7 +721,7 @@ export function useMoveDraft(state: GameState | null) {
     const orderChannel: CombatOrderKind =
       state.phase === 'CombatMove' &&
       combatOrderKind === 'sbr' &&
-      unitIsStrategicBomber(stack.unit) &&
+      unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors) &&
       !isCarrierStack(stack)
         ? 'sbr'
         : 'assault'

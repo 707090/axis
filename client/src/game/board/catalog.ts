@@ -117,6 +117,18 @@ export function unitIsStrategicBomber(id: UnitId): boolean {
   return unitHasAbility(id, 'StrategicBomber')
 }
 
+export function unitIsBomberEscort(id: UnitId): boolean {
+  return unitHasAbility(id, 'BomberEscort')
+}
+
+/** Units that may enter the SBR combat-move channel (bombers, or escorts when the option is on). */
+export function unitCanStrategicBomb(
+  id: UnitId,
+  sbrEscortsInterceptors: boolean | undefined,
+): boolean {
+  return unitIsStrategicBomber(id) || (Boolean(sbrEscortsInterceptors) && unitIsBomberEscort(id))
+}
+
 /** Short map labels for stack tokens (Inf, DD, …). */
 const UNIT_ABBREV: Record<number, string> = {
   0: 'Inf',

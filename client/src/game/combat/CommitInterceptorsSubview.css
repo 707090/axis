@@ -1,0 +1,21 @@
+.commit-interceptors-context {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+}
+
+.commit-interceptors-empty {
+  margin: 0;
+  opacity: 0.75;
+  font-size: 0.9rem;
+}
+
+.commit-interceptors-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.commit-interceptors-confirm {
+  margin-top: 0.5rem;
+}

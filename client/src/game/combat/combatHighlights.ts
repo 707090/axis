@@ -26,9 +26,15 @@ const HIGHLIGHT_RANK = new Map<Highlight, number>([
   [SELECTED_HIGHLIGHT, 3],
 ])
 
-/** Conduct Combat family (not Combat Move). */
+/** Conduct Combat family (not Combat Move): Combat*, CommitInterceptors, StrategicBombing*. */
 export function isCombatFamilyPhase(phase: TurnPhase): boolean {
-  return typeof phase === 'string' && phase.startsWith('Combat') && phase !== 'CombatMove'
+  if (typeof phase !== 'string') return false
+  if (phase === 'CombatMove') return false
+  return (
+    phase.startsWith('Combat') ||
+    phase === 'CommitInterceptors' ||
+    phase.startsWith('StrategicBombing')
+  )
 }
 
 /**
@@ -81,6 +87,12 @@ export function combatHighlights(input: CombatHighlightInput): ReadonlyMap<Terri
       setHighlight(selectedBattle.territory, SELECTED_HIGHLIGHT)
       if (selectedBattle.kind === 'Amphibious') {
         for (const sea of input.relatedSeaIds) setHighlight(sea, SELECTED_HIGHLIGHT)
+      }
+    }
+  } else if (input.phase === 'CommitInterceptors') {
+    for (const battle of input.pending) {
+      if (battle.kind === 'StrategicBombing') {
+        setHighlight(battle.territory, CHOOSABLE_HIGHLIGHT)
       }
     }
   } else {

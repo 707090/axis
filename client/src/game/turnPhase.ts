@@ -10,6 +10,7 @@ export function isGameOverPhase(
 const PHASE_LABELS: Record<string, string> = {
   Purchase: 'Purchase',
   CombatMove: 'Combat Move',
+  CommitInterceptors: 'Commit Interceptors',
   CombatSelectBattle: 'Select Battle',
   CombatSelectBombardment: 'Select Bombardment',
   CombatBombardCasualties: 'Bombard Casualties',
@@ -21,6 +22,9 @@ const PHASE_LABELS: Record<string, string> = {
   CombatDefenderCasualties: 'Defender Casualties',
   CombatAttackerCasualties: 'Attacker Casualties',
   CombatAttackerDecision: 'Attacker Decision',
+  StrategicBombingDefenderCasualties: 'SBR Interceptor Casualties',
+  StrategicBombingAttackerCasualties: 'SBR Raider Casualties',
+  StrategicBombingAaaCasualties: 'SBR AA Casualties',
   StrandedAircraftLanding: 'Stranded Aircraft',
   NoncombatMove: 'Noncombat Move',
   Mobilization: 'Mobilization',

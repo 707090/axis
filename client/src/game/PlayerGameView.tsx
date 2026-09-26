@@ -165,6 +165,7 @@ export function PlayerGameView({
   const combatChrome = useMemo((): CombatBoardChrome | null => {
     if (!isCombatFamilyPhase(phase)) return null
     const inSelect = phase === 'CombatSelectBattle'
+    const inCommitInterceptors = phase === 'CommitInterceptors'
     const active = game.state.active_battle
     const activeTerritoryId = active?.territory ?? null
     const landForSeas =
@@ -176,7 +177,7 @@ export function PlayerGameView({
     return {
       highlights: combatHighlights({
         phase,
-        pending: inSelect ? pendingBattles(game.state) : [],
+        pending: inSelect || inCommitInterceptors ? pendingBattles(game.state) : [],
         resolvable: inSelect ? resolvableBattles(game.state) : [],
         selectedTerritoryId,
         activeTerritoryId,

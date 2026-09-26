@@ -5,7 +5,7 @@ import {
   stackCount,
   stackUnit,
   unitAbbrev,
-  unitIsStrategicBomber,
+  unitCanStrategicBomb,
   unitName,
 } from '../board/catalog'
 import { formatTurnPhase } from '../turnPhase'
@@ -158,7 +158,7 @@ export function MovementSubview({
   const selectedIsBomber =
     phase === 'CombatMove' &&
     selectedUnit !== null &&
-    unitIsStrategicBomber(stackUnit(selectedUnit.stack)) &&
+    unitCanStrategicBomb(stackUnit(selectedUnit.stack), state.sbr_escorts_interceptors) &&
     !isCarrierStack(selectedUnit.stack)
 
   const peelItem: DockChipItem | null = selectedUnit
