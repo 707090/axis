@@ -43,6 +43,9 @@ impl<'a> GameState<'a> {
         self.phase = match action {
             PhaseAction::Purchase(action) => self.attempt_purchase(board, action)?,
             PhaseAction::CombatMove(movement) => self.attempt_combat_move(board, movement)?,
+            PhaseAction::CommitInterceptors(_) => {
+                return Err(NextPhaseError::InvalidWire("CommitInterceptors not yet implemented".into()));
+            }
             PhaseAction::ResolveCombat { territory, kind } => self.attempt_resolve_combat(board, territory, kind, rng)?,
             PhaseAction::SelectBombardment(commitments) => self.attempt_select_bombardment(board, &commitments, rng)?,
             PhaseAction::SelectBombardCasualties(casualties) => self.attempt_bombard_casualties(board, &casualties, rng)?,
@@ -58,6 +61,19 @@ impl<'a> GameState<'a> {
             PhaseAction::SelectDefenderCasualties(casualties) => self.attempt_casualties(board, &casualties, BattleSide::Defender, rng)?,
             PhaseAction::SelectAttackerCasualties(casualties) => self.attempt_casualties(board, &casualties, BattleSide::Attacker, rng)?,
             PhaseAction::AttackerCombatDecision { order } => self.attempt_attacker_combat_decision(board, order, rng)?,
+            PhaseAction::SelectStrategicBombingDefenderCasualties(_) => {
+                return Err(NextPhaseError::InvalidWire(
+                    "SelectStrategicBombingDefenderCasualties not yet implemented".into(),
+                ));
+            }
+            PhaseAction::SelectStrategicBombingAttackerCasualties(_) => {
+                return Err(NextPhaseError::InvalidWire(
+                    "SelectStrategicBombingAttackerCasualties not yet implemented".into(),
+                ));
+            }
+            PhaseAction::SelectStrategicBombingAaaCasualties(_) => {
+                return Err(NextPhaseError::InvalidWire("SelectStrategicBombingAaaCasualties not yet implemented".into()));
+            }
             PhaseAction::StrandedAircraftLanding(movement) => self.attempt_stranded_aircraft_landing(board, movement)?,
             PhaseAction::NoncombatMove(movement) => self.attempt_noncombat_move(board, movement, catalogs, ruleset)?,
             PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action, catalogs, ruleset)?,

@@ -4,6 +4,8 @@ use crate::domain::catalog::AllianceId;
 pub enum TurnPhase {
     Purchase,
     CombatMove,
+    /// Defenders commit fighters as SBR interceptors after Combat Move (optional escorts rule).
+    CommitInterceptors,
     CombatSelectBattle,
     /// Attacker assigns shore-bombardment firers for the land step of an amphibious assault
     /// (Conduct Combat step 2), before opening-fire rolls.
@@ -22,6 +24,12 @@ pub enum TurnPhase {
     CombatAttackerCasualties,
     /// Attacker chooses press or retreat after casualties; only reached while both sides remain.
     CombatAttackerDecision,
+    /// Defender assigns interceptor casualties during an SBR air duel.
+    StrategicBombingDefenderCasualties,
+    /// Attacker assigns escort/bomber casualties during an SBR air duel.
+    StrategicBombingAttackerCasualties,
+    /// Attacker assigns bomber casualties from facility AA during an SBR.
+    StrategicBombingAaaCasualties,
     /// Defending fighters stranded after combat (carrier destroyed, or SBR interceptors whose home
     /// was captured) take their one-space landing before the active player's Noncombat Move.
     /// [`GameState::acting_power`](crate::domain::state::GameState::acting_power) is the owner of

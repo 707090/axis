@@ -2,6 +2,7 @@ type: string
 enum:
   - Purchase
   - CombatMove
+  - CommitInterceptors
   - CombatSelectBattle
   - CombatSelectBombardment
   - CombatBombardCasualties
@@ -13,6 +14,9 @@ enum:
   - CombatDefenderCasualties
   - CombatAttackerCasualties
   - CombatAttackerDecision
+  - StrategicBombingDefenderCasualties
+  - StrategicBombingAttackerCasualties
+  - StrategicBombingAaaCasualties
   - StrandedAircraftLanding
   - NoncombatMove
   - Mobilization

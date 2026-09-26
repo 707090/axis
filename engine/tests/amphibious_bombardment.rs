@@ -86,6 +86,7 @@ fn set_amphibious_turn_history<'a>(state: &mut GameState<'a>, unload_count: u16)
         Default::default(),
         Default::default(),
         Default::default(),
+        Default::default(),
     );
 }
 
@@ -449,6 +450,7 @@ fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
             (TerritoryId::new(CHANNEL), TerritoryId::new(BLUE_BEACH), 1),
             (TerritoryId::new(RED_SEA), TerritoryId::new(BLUE_BEACH), 1),
         ],
+        Default::default(),
         Default::default(),
         Default::default(),
         Default::default(),

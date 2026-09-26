@@ -33,6 +33,7 @@ fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
     match phase {
         TurnPhase::Purchase => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::Purchase),
         TurnPhase::CombatMove => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatMove),
+        TurnPhase::CommitInterceptors => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CommitInterceptors),
         TurnPhase::CombatSelectBattle => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatSelectBattle),
         TurnPhase::CombatSelectBombardment => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatSelectBombardment),
         TurnPhase::CombatBombardCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatBombardCasualties),
@@ -48,6 +49,9 @@ fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
         TurnPhase::CombatDefenderCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatDefenderCasualties),
         TurnPhase::CombatAttackerCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatAttackerCasualties),
         TurnPhase::CombatAttackerDecision => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatAttackerDecision),
+        TurnPhase::StrategicBombingDefenderCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::StrategicBombingDefenderCasualties),
+        TurnPhase::StrategicBombingAttackerCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::StrategicBombingAttackerCasualties),
+        TurnPhase::StrategicBombingAaaCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::StrategicBombingAaaCasualties),
         TurnPhase::StrandedAircraftLanding => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::StrandedAircraftLanding),
         TurnPhase::NoncombatMove => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::NoncombatMove),
         TurnPhase::Mobilization => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::Mobilization),
@@ -63,6 +67,7 @@ pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhas
         openapi_gen::TurnPhase::TurnPhaseLive(live) => match live {
             openapi_gen::TurnPhaseLive::Purchase => TurnPhase::Purchase,
             openapi_gen::TurnPhaseLive::CombatMove => TurnPhase::CombatMove,
+            openapi_gen::TurnPhaseLive::CommitInterceptors => TurnPhase::CommitInterceptors,
             openapi_gen::TurnPhaseLive::CombatSelectBattle => TurnPhase::CombatSelectBattle,
             openapi_gen::TurnPhaseLive::CombatSelectBombardment => TurnPhase::CombatSelectBombardment,
             openapi_gen::TurnPhaseLive::CombatBombardCasualties => TurnPhase::CombatBombardCasualties,
@@ -74,6 +79,9 @@ pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhas
             openapi_gen::TurnPhaseLive::CombatDefenderCasualties => TurnPhase::CombatDefenderCasualties,
             openapi_gen::TurnPhaseLive::CombatAttackerCasualties => TurnPhase::CombatAttackerCasualties,
             openapi_gen::TurnPhaseLive::CombatAttackerDecision => TurnPhase::CombatAttackerDecision,
+            openapi_gen::TurnPhaseLive::StrategicBombingDefenderCasualties => TurnPhase::StrategicBombingDefenderCasualties,
+            openapi_gen::TurnPhaseLive::StrategicBombingAttackerCasualties => TurnPhase::StrategicBombingAttackerCasualties,
+            openapi_gen::TurnPhaseLive::StrategicBombingAaaCasualties => TurnPhase::StrategicBombingAaaCasualties,
             openapi_gen::TurnPhaseLive::StrandedAircraftLanding => TurnPhase::StrandedAircraftLanding,
             openapi_gen::TurnPhaseLive::NoncombatMove => TurnPhase::NoncombatMove,
             openapi_gen::TurnPhaseLive::Mobilization => TurnPhase::Mobilization,
@@ -163,6 +171,8 @@ fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistor
     sea_friendly_at_turn_start.sort_unstable();
     let mut disengaged_territories: Vec<u16> = history.disengaged_territories().iter().map(|id| id.get()).collect();
     disengaged_territories.sort_unstable();
+    let mut sbr_interceptor_commit_done: Vec<u16> = history.sbr_interceptor_commit_done().iter().map(|id| id.get()).collect();
+    sbr_interceptor_commit_done.sort_unstable();
     openapi_gen::TurnHistory {
         control_at_turn_start: openapi_gen::TurnHistoryControlAtTurnStart {
             additional_properties: control_to_openapi(history.control_at_turn_start()).additional_properties,
@@ -174,6 +184,7 @@ fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistor
         },
         concluded_combats: history.concluded_combats().iter().map(|id| id.get()).collect(),
         disengaged_territories,
+        sbr_interceptor_commit_done,
     }
 }
 
@@ -240,6 +251,13 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
         disengaged_territories.insert(territory_id);
     }
 
+    let mut sbr_interceptor_commit_done = BTreeSet::new();
+    for &power in &wire.sbr_interceptor_commit_done {
+        let power_id = PowerId::new(power);
+        PowerDef::from_wire(&catalogs, &(power_id)).map_err(ConvertError::from_validate)?;
+        sbr_interceptor_commit_done.insert(power_id);
+    }
+
     Ok(TurnHistory::from_parts(
         control_at_turn_start,
         sea_friendly_at_turn_start,
@@ -247,6 +265,7 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
         combat_attack_sources,
         concluded_combats,
         disengaged_territories,
+        sbr_interceptor_commit_done,
     ))
 }
 
@@ -267,6 +286,7 @@ pub fn game_state_to_openapi(catalogs: &Catalogs, state: &GameState<'_>) -> Resu
         pending_purchases: Purchases::to_wire(&catalogs, &state.pending_purchases),
         active_battle: state.active_battle.as_ref().map(|battle| active_battle_to_openapi(catalogs, battle)),
         turn_history: turn_history_to_openapi(&state.turn_history),
+        sbr_escorts_interceptors: Some(state.sbr_escorts_interceptors),
     })
 }
 
@@ -376,7 +396,7 @@ pub fn game_state_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen::G
     let active_battle = wire.active_battle.as_ref().map(|battle| active_battle_from_openapi(catalogs, battle)).transpose()?;
     let turn_history = turn_history_from_openapi(catalogs, &wire.turn_history)?;
 
-    Ok(GameState::from_parts(
+    let mut state = GameState::from_parts(
         control,
         board,
         structures,
@@ -386,7 +406,9 @@ pub fn game_state_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen::G
         pending_purchases,
         active_battle,
         turn_history,
-    ))
+    );
+    state.sbr_escorts_interceptors = wire.sbr_escorts_interceptors.unwrap_or(false);
+    Ok(state)
 }
 
 pub fn wire_stack_power(stack: &openapi_gen::UnitStack) -> PowerId {
@@ -661,6 +683,14 @@ fn parse_territory_unit_stacks_wire(
     Ok(out)
 }
 
+fn placed_unit_stacks_from_territory_unit_stacks<'a>(
+    catalogs: &'a Catalogs,
+    wire: &openapi_gen::TerritoryUnitStacks,
+) -> Result<PlacedUnitStacks<'a>, ConvertError> {
+    let placements = parse_territory_unit_stacks_wire(&wire.additional_properties)?;
+    PlacedUnitStacks::from_wire(&catalogs, &placements).map_err(ConvertError::from_validate)
+}
+
 pub fn placed_unit_stacks_to_openapi(placements: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>) -> openapi_gen::PlacedUnitStacks {
     let mut additional_properties = BTreeMap::new();
     for (territory, stacks) in placements {
@@ -795,6 +825,9 @@ pub fn phase_action_from_openapi<'a>(
             validate_wire_moves(&action.strategic_bombing_moves)?;
             PhaseAction::CombatMove(combat_move_orders_from_openapi(catalogs, action)?)
         }
+        openapi_gen::PhaseAction::PhaseActionCommitInterceptors(action) => {
+            PhaseAction::CommitInterceptors(placed_unit_stacks_from_territory_unit_stacks(catalogs, &action.commit_interceptors)?)
+        }
         openapi_gen::PhaseAction::PhaseActionResolveCombat(action) => PhaseAction::ResolveCombat {
             territory: TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(action.resolve_combat.territory))).map_err(ConvertError::from_validate)?,
             kind: battle_kind_from_openapi(action.resolve_combat.kind.clone()),
@@ -833,6 +866,15 @@ pub fn phase_action_from_openapi<'a>(
         openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(action) => PhaseAction::AttackerCombatDecision {
             order: attack_order_from_openapi(catalogs, &action.order)?,
         },
+        openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingDefenderCasualties(action) => PhaseAction::SelectStrategicBombingDefenderCasualties(
+            layered_unit_stacks_from_openapi(catalogs, &action.select_strategic_bombing_defender_casualties)?,
+        ),
+        openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingAttackerCasualties(action) => PhaseAction::SelectStrategicBombingAttackerCasualties(
+            layered_unit_stacks_from_openapi(catalogs, &action.select_strategic_bombing_attacker_casualties)?,
+        ),
+        openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingAaaCasualties(action) => {
+            PhaseAction::SelectStrategicBombingAaaCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_strategic_bombing_aaa_casualties)?)
+        }
         openapi_gen::PhaseAction::PhaseActionStrandedAircraftLanding(action) => {
             validate_wire_moves(&action.moves)?;
             PhaseAction::StrandedAircraftLanding(unit_moves_from_openapi(catalogs, &action.moves)?)
@@ -907,6 +949,10 @@ pub fn phase_action_purchase(orders: openapi_gen::Purchases) -> openapi_gen::Pha
 
 pub fn phase_action_combat_move(moves: Vec<openapi_gen::UnitMove>, strategic_bombing_moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
     phase_action_combat_move_disengaged(moves, strategic_bombing_moves, Vec::new())
+}
+
+pub fn phase_action_commit_interceptors(stacks: openapi_gen::TerritoryUnitStacks) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionCommitInterceptors(openapi_gen::PhaseActionCommitInterceptors { commit_interceptors: stacks })
 }
 
 pub fn phase_action_combat_move_disengaged(
@@ -1028,6 +1074,24 @@ pub fn phase_action_select_defender_casualties(stacks: openapi_gen::LayeredUnitS
 pub fn phase_action_select_attacker_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionSelectAttackerCasualties(openapi_gen::PhaseActionSelectAttackerCasualties {
         select_attacker_casualties: stacks,
+    })
+}
+
+pub fn phase_action_select_strategic_bombing_defender_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingDefenderCasualties(openapi_gen::PhaseActionSelectStrategicBombingDefenderCasualties {
+        select_strategic_bombing_defender_casualties: stacks,
+    })
+}
+
+pub fn phase_action_select_strategic_bombing_attacker_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingAttackerCasualties(openapi_gen::PhaseActionSelectStrategicBombingAttackerCasualties {
+        select_strategic_bombing_attacker_casualties: stacks,
+    })
+}
+
+pub fn phase_action_select_strategic_bombing_aaa_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingAaaCasualties(openapi_gen::PhaseActionSelectStrategicBombingAaaCasualties {
+        select_strategic_bombing_aaa_casualties: stacks,
     })
 }
 

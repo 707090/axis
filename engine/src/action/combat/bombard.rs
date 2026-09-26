@@ -259,6 +259,7 @@ mod tests {
             Default::default(),
             Default::default(),
             Default::default(),
+            Default::default(),
         );
     }
 
@@ -451,6 +452,7 @@ mod tests {
             Default::default(),
             BTreeSet::from([TerritoryId::new(CHANNEL)]),
             Default::default(),
+            Default::default(),
         );
 
         state
@@ -619,6 +621,7 @@ mod tests {
                 (TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 1),
                 (TerritoryId::new(CHANNEL), TerritoryId::new(SECOND), 1),
             ],
+            Default::default(),
             Default::default(),
             Default::default(),
             Default::default(),

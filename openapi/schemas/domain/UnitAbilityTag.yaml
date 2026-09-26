@@ -5,6 +5,7 @@ enum:
   - AntiSubmarine
   - AntiAircraft
   - StrategicBomber
+  - BomberEscort
   - LastCasualty
   - MoveLoading
   - Passive

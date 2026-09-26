@@ -128,6 +128,7 @@ fn turn_history_wire_round_trips() {
         sources,
         BTreeSet::from([sea.id]),
         BTreeSet::new(),
+        BTreeSet::new(),
     );
     let wire = game_state_to_openapi(catalogs, &{
         let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());

@@ -120,7 +120,13 @@
           "cost": 10
         },
         "hit_constraint": "Any",
-        "abilities": []
+        "abilities": [
+          {
+            "ability": {
+              "ability": "BomberEscort"
+            }
+          }
+        ]
       },
       "5": {
         "name": "Bomber",

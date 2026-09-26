@@ -8,7 +8,7 @@ mod transition;
 use crate::domain::catalog::TerritoryDef;
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::UnitMoves;
+use crate::domain::stack::{LayeredUnitStacks, PlacedUnitStacks, UnitMoves};
 
 use movement::{BombardSelection, CombatMoveOrders};
 
@@ -23,17 +23,27 @@ pub use purchase::PurchaseError;
 pub enum PhaseAction<'a> {
     Purchase(PurchaseAction<'a>),
     CombatMove(CombatMoveOrders<'a>),
-    ResolveCombat { territory: TerritoryDef<'a>, kind: BattleKind },
+    /// Defending power commits fighters as SBR interceptors (keyed by raided territory).
+    CommitInterceptors(PlacedUnitStacks<'a>),
+    ResolveCombat {
+        territory: TerritoryDef<'a>,
+        kind: BattleKind,
+    },
     SelectBombardment(Vec<BombardSelection<'a>>),
-    SelectBombardCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
-    SelectAaaCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
-    SelectAttackerSubmerge(crate::domain::stack::LayeredUnitStacks<'a>),
-    SelectDefenderSubmerge(crate::domain::stack::LayeredUnitStacks<'a>),
-    SelectDefenderFirstStrikeCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
-    SelectAttackerFirstStrikeCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
-    SelectDefenderCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
-    SelectAttackerCasualties(crate::domain::stack::LayeredUnitStacks<'a>),
-    AttackerCombatDecision { order: AttackOrder<'a> },
+    SelectBombardCasualties(LayeredUnitStacks<'a>),
+    SelectAaaCasualties(LayeredUnitStacks<'a>),
+    SelectAttackerSubmerge(LayeredUnitStacks<'a>),
+    SelectDefenderSubmerge(LayeredUnitStacks<'a>),
+    SelectDefenderFirstStrikeCasualties(LayeredUnitStacks<'a>),
+    SelectAttackerFirstStrikeCasualties(LayeredUnitStacks<'a>),
+    SelectDefenderCasualties(LayeredUnitStacks<'a>),
+    SelectAttackerCasualties(LayeredUnitStacks<'a>),
+    AttackerCombatDecision {
+        order: AttackOrder<'a>,
+    },
+    SelectStrategicBombingDefenderCasualties(LayeredUnitStacks<'a>),
+    SelectStrategicBombingAttackerCasualties(LayeredUnitStacks<'a>),
+    SelectStrategicBombingAaaCasualties(LayeredUnitStacks<'a>),
     StrandedAircraftLanding(UnitMoves<'a>),
     NoncombatMove(UnitMoves<'a>),
     Mobilization(MobilizationAction<'a>),
@@ -44,6 +54,7 @@ impl<'a> PhaseAction<'a> {
         match self {
             Self::Purchase(_) => TurnPhase::Purchase,
             Self::CombatMove(_) => TurnPhase::CombatMove,
+            Self::CommitInterceptors(_) => TurnPhase::CommitInterceptors,
             Self::ResolveCombat { .. } => TurnPhase::CombatSelectBattle,
             Self::SelectBombardment(_) => TurnPhase::CombatSelectBombardment,
             Self::SelectBombardCasualties(_) => TurnPhase::CombatBombardCasualties,
@@ -55,6 +66,9 @@ impl<'a> PhaseAction<'a> {
             Self::SelectDefenderCasualties(_) => TurnPhase::CombatDefenderCasualties,
             Self::SelectAttackerCasualties(_) => TurnPhase::CombatAttackerCasualties,
             Self::AttackerCombatDecision { .. } => TurnPhase::CombatAttackerDecision,
+            Self::SelectStrategicBombingDefenderCasualties(_) => TurnPhase::StrategicBombingDefenderCasualties,
+            Self::SelectStrategicBombingAttackerCasualties(_) => TurnPhase::StrategicBombingAttackerCasualties,
+            Self::SelectStrategicBombingAaaCasualties(_) => TurnPhase::StrategicBombingAaaCasualties,
             Self::StrandedAircraftLanding(_) => TurnPhase::StrandedAircraftLanding,
             Self::NoncombatMove(_) => TurnPhase::NoncombatMove,
             Self::Mobilization(_) => TurnPhase::Mobilization,
