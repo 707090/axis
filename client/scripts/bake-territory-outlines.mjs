@@ -9,10 +9,12 @@
  *
  * Run via `npm run bake:territory-paths` (also hooked from predev / prebuild).
  *
- *   public/geometry/unbaked_aa_1942.json  → editor / authoring source
+ *   src/data/unbaked_aa_1942.json         → editor / authoring source
  *   public/geometry/aa_1942.json          → baked presentation catalog
- *   src/game/units/icons/*.svg            → unit symbol sources
- *   src/game/structures/icons/*.svg       → structure symbol sources
+ *   src/data/*.svg                        → unit and structure symbol sources
+ *
+ * `src/data` is a symlink to `engine/config`, so these authoring files are
+ * stored next to the ruleset. Only the baked JSON is written under `public/`.
  *
  * Bake space (territories):
  *   1. offset so (minX, minY) → (0, 0)
@@ -24,11 +26,10 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const svgPath = join(root, 'src/data/aa_1942.svg')
-const unbakedPath = join(root, 'public/geometry/unbaked_aa_1942.json')
+const dataDir = join(root, 'src/data')
+const unbakedPath = join(dataDir, 'unbaked_aa_1942.json')
 const bakedPath = join(root, 'public/geometry/aa_1942.json')
 const rulesetPath = join(root, '../engine/config/aa_1942.json')
-const unitIconsDir = join(root, 'src/game/units/icons')
-const structureIconsDir = join(root, 'src/game/structures/icons')
 
 /** Catalog unit name → source SVG and chip slot aspect (2 = naval). */
 const UNIT_SYMBOLS = {
@@ -390,9 +391,9 @@ function bake() {
     height: transform.height,
     catalogs: {
       powers: powerColors(catalogs.powers),
-      units: symbolsFor(catalogs.units, UNIT_SYMBOLS, unitIconsDir, 'unit'),
+      units: symbolsFor(catalogs.units, UNIT_SYMBOLS, dataDir, 'unit'),
       territories: territoryCatalog(paths, labels),
-      structures: symbolsFor(catalogs.structures, STRUCTURE_SYMBOLS, structureIconsDir, 'structure'),
+      structures: symbolsFor(catalogs.structures, STRUCTURE_SYMBOLS, dataDir, 'structure'),
     },
   }
   writeFileSync(bakedPath, `${JSON.stringify(output, null, 2)}\n`)

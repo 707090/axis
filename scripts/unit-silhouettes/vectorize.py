@@ -7,7 +7,7 @@ Usage (from repo root):
     python3 scripts/unit-silhouettes/vectorize.py
 
 `--split` reads each `*-original.png` in this folder (labels are dropped by taking
-only large ink blobs). Default traces each `{name}.png` into `client/src/units/icons/`.
+only large ink blobs). Default traces each `{name}.png` into `client/src/data/`.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-ICON_DIR = ROOT / "client" / "src" / "units" / "icons"
+ICON_DIR = ROOT / "client" / "src" / "data"
 DEPS = HERE / ".deps"
 
 # Each sheet is cropped top→bottom, left→right within a row.
