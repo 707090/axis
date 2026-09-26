@@ -4,23 +4,30 @@ mod auth;
 mod persist;
 mod types;
 
+use std::time::Duration;
+
 use axis_engine::domain::api::openapi_gen::CreateGameRequest;
 use axis_engine::domain::api::openapi_gen::server::{CreateGameResponse, GamesApi};
 use axum::Json;
 use axum::Router;
 use axum::body::Bytes;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{FromRequest, Path, Request, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, patch, post};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use ed25519_dalek::SigningKey;
 use rand::rngs::OsRng;
+use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use persist::{delete_room, load_lobby, persist_player, persist_room};
-use types::{ClaimSeatRequest, CreateRoomRequest, ErrorBody, PLAYER_NAME_MAX_CHARS, PlayerGame, Room, RoomSeat, RoomStatus, RulesetSummary, StartRoomResponse};
+use types::{
+    ClaimSeatRequest, CreateRoomRequest, ErrorBody, PLAYER_NAME_MAX_CHARS, PlayerGame, Room, RoomSeat, RoomStatus, RoomWsMessage, RulesetSummary,
+    StartRoomResponse, UpdateRoomSettingsRequest,
+};
 
 pub(crate) use auth::{Ceremony, webauthn_from_env};
 pub use types::LobbyData;
@@ -28,6 +35,9 @@ pub use types::LobbyData;
 use crate::ApiState;
 
 type LobbyError = (StatusCode, Json<ErrorBody>);
+
+const ROOM_BROADCAST_CAPACITY: usize = 64;
+const ROOM_WS_PING_INTERVAL: Duration = Duration::from_secs(30);
 
 fn unauthorized(msg: impl Into<String>) -> LobbyError {
     (StatusCode::UNAUTHORIZED, Json(ErrorBody::new(msg)))
@@ -50,6 +60,32 @@ fn persist_failed(what: &str, err: String) -> LobbyError {
         StatusCode::INTERNAL_SERVER_ERROR,
         Json(ErrorBody::new(format!("failed to persist {what}: {err}"))),
     )
+}
+
+fn new_room_updates() -> broadcast::Sender<String> {
+    broadcast::channel(ROOM_BROADCAST_CAPACITY).0
+}
+
+fn serialize_room_ws(message: &RoomWsMessage) -> Result<String, String> {
+    serde_json::to_string(message).map_err(|err| format!("failed to serialize room websocket message: {err}"))
+}
+
+async fn publish_room_snapshot(state: &ApiState, room: &Room) {
+    let Ok(id) = Uuid::parse_str(&room.id) else {
+        return;
+    };
+    let message = RoomWsMessage::Snapshot { room: room.clone() };
+    let Ok(json) = serialize_room_ws(&message) else {
+        tracing::error!(room_id = %room.id, "failed to serialize room snapshot for websocket");
+        return;
+    };
+    let mut fans = state.inner.room_updates.write().await;
+    let tx = fans.entry(id).or_insert_with(new_room_updates);
+    let _ = tx.send(json);
+}
+
+async fn drop_room_updates(state: &ApiState, room_id: Uuid) {
+    state.inner.room_updates.write().await.remove(&room_id);
 }
 
 fn normalize_player_name(raw: &str) -> Result<String, String> {
@@ -96,6 +132,8 @@ pub fn router(state: ApiState) -> Router {
         .route("/lobby/rulesets", get(list_rulesets))
         .route("/lobby/rooms", get(list_rooms).post(create_room))
         .route("/lobby/rooms/{id}", get(get_room))
+        .route("/lobby/rooms/{id}/ws", get(room_ws_handler))
+        .route("/lobby/rooms/{id}/settings", patch(update_room_settings))
         .route("/lobby/rooms/{id}/seats", post(claim_seat))
         .route("/lobby/rooms/{id}/seats/{power_id}", delete(leave_seat))
         .route("/lobby/rooms/{id}/start", post(start_room))
@@ -115,9 +153,22 @@ pub async fn hydrate(state: &ApiState) {
     }
 }
 
+fn optional_rules_from_source(ruleset_json: &str) -> Option<axis_engine::domain::api::openapi_gen::RulesetOverlayOptionalRules> {
+    if ruleset_json.is_empty() {
+        return None;
+    }
+    let doc: serde_json::Value = serde_json::from_str(ruleset_json).ok()?;
+    let raw = doc.get("ruleset")?.get("optional_rules")?;
+    if raw.as_object().is_none_or(|obj| obj.is_empty()) {
+        return None;
+    }
+    serde_json::from_value(raw.clone()).ok()
+}
+
 async fn list_rulesets(State(state): State<ApiState>, _player: auth::KnownPlayer) -> Json<Vec<RulesetSummary>> {
     Json(vec![RulesetSummary {
         id: state.inner.base.name.clone(),
+        optional_rules: optional_rules_from_source(state.inner.ruleset_json),
     }])
 }
 
@@ -155,6 +206,7 @@ async fn create_room(State(state): State<ApiState>, player: auth::KnownPlayer, J
     };
     state.inner.lobby.write().await.rooms.insert(id, room.clone());
     persist_room(&*state.inner.store, &room).await.map_err(|err| persist_failed("room", err))?;
+    publish_room_snapshot(&state, &room).await;
     Ok(Json(room))
 }
 
@@ -162,6 +214,30 @@ async fn get_room(State(state): State<ApiState>, Path(id): Path<String>, _player
     let id = parse_room_id(&id)?;
     let lobby = state.inner.lobby.read().await;
     lobby.rooms.get(&id).cloned().map(Json).ok_or_else(|| not_found("room not found"))
+}
+
+async fn update_room_settings(
+    State(state): State<ApiState>,
+    Path(id): Path<String>,
+    player: auth::KnownPlayer,
+    Json400(body): Json400<UpdateRoomSettingsRequest>,
+) -> Result<Json<Room>, LobbyError> {
+    let id = parse_room_id(&id)?;
+    let room = {
+        let mut lobby = state.inner.lobby.write().await;
+        let room = lobby.rooms.get_mut(&id).ok_or_else(|| not_found("room not found"))?;
+        if room.host_name != player.name {
+            return Err(forbidden("only the host can update room settings"));
+        }
+        if room.status != RoomStatus::Open {
+            return Err(bad_request("room already started"));
+        }
+        room.settings.options = Some(body.options);
+        room.clone()
+    };
+    persist_room(&*state.inner.store, &room).await.map_err(|err| persist_failed("room", err))?;
+    publish_room_snapshot(&state, &room).await;
+    Ok(Json(room))
 }
 
 async fn claim_seat(
@@ -185,6 +261,7 @@ async fn claim_seat(
         room.clone()
     };
     persist_room(&*state.inner.store, &room).await.map_err(|err| persist_failed("room", err))?;
+    publish_room_snapshot(&state, &room).await;
     Ok(Json(room))
 }
 
@@ -209,6 +286,7 @@ async fn leave_seat(
         room.clone()
     };
     persist_room(&*state.inner.store, &room).await.map_err(|err| persist_failed("room", err))?;
+    publish_room_snapshot(&state, &room).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -285,8 +363,74 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
             tracing::error!(error = %err, player = %stored.name, "failed to persist player keys");
         }
     }
+    publish_room_snapshot(&state, &room_snapshot).await;
 
     Ok(Json(StartRoomResponse { game_id }))
+}
+
+/// `GET /lobby/rooms/{id}/ws` — subscribe to `RoomWsMessage` Snapshot frames.
+async fn room_ws_handler(
+    ws: WebSocketUpgrade,
+    Path(id): Path<String>,
+    State(state): State<ApiState>,
+    _player: auth::KnownPlayer,
+) -> Result<impl IntoResponse, LobbyError> {
+    let id = parse_room_id(&id)?;
+    let (hello, rx) = {
+        let lobby = state.inner.lobby.read().await;
+        let room = lobby.rooms.get(&id).ok_or_else(|| not_found("room not found"))?;
+        let hello =
+            serialize_room_ws(&RoomWsMessage::Snapshot { room: room.clone() }).map_err(|err| (StatusCode::INTERNAL_SERVER_ERROR, Json(ErrorBody::new(err))))?;
+        drop(lobby);
+        let mut fans = state.inner.room_updates.write().await;
+        let tx = fans.entry(id).or_insert_with(new_room_updates);
+        (hello, tx.subscribe())
+    };
+    Ok(ws.on_upgrade(move |socket| handle_room_socket(socket, hello, rx)))
+}
+
+async fn handle_room_socket(mut socket: WebSocket, hello: String, mut rx: broadcast::Receiver<String>) {
+    if socket.send(Message::Text(hello.into())).await.is_err() {
+        return;
+    }
+
+    let mut ping = tokio::time::interval(ROOM_WS_PING_INTERVAL);
+    ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    ping.tick().await;
+
+    loop {
+        tokio::select! {
+            msg = socket.recv() => {
+                match msg {
+                    Some(Ok(Message::Close(_))) | None => break,
+                    Some(Ok(Message::Ping(payload))) => {
+                        if socket.send(Message::Pong(payload)).await.is_err() {
+                            break;
+                        }
+                    }
+                    // Inbound chat / mutations deferred; ignore text for now.
+                    Some(Ok(_)) => {}
+                    Some(Err(_)) => break,
+                }
+            }
+            update = rx.recv() => {
+                match update {
+                    Ok(json) => {
+                        if socket.send(Message::Text(json.into())).await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => break,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+            _ = ping.tick() => {
+                if socket.send(Message::Ping(Vec::new().into())).await.is_err() {
+                    break;
+                }
+            }
+        }
+    }
 }
 
 async fn list_my_games(State(state): State<ApiState>, player: auth::KnownPlayer) -> Json<Vec<PlayerGame>> {
@@ -320,6 +464,7 @@ pub async fn forget_game(state: &ApiState, game_id: &str) {
         if let Err(err) = delete_room(&*state.inner.store, room_id).await {
             tracing::error!(error = %err, %room_id, %game_id, "failed to delete room after game delete");
         }
+        drop_room_updates(state, room_id).await;
     }
 }
 
@@ -461,6 +606,31 @@ mod tests {
         assert_eq!(json["enabled"], false);
         let (status, _) = call(&locked, json_req(Method::POST, "/lobby/dev/session", None, Some(json!({ "name": "Nope" })))).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn rulesets_include_optional_rules_from_source() {
+        let source = r#"{
+            "version": 1,
+            "ruleset": {
+                "name": "tiny",
+                "optional_rules": {
+                    "initial_setup": { "standard": "", "larry_harris": "larry_harris" }
+                }
+            }
+        }"#;
+        let loaded = Arc::new(LoadedRuleset::example_tiny());
+        let state = ApiState::new_for_tests_with_source(source, Arc::clone(&loaded), Arc::new(store::MemoryGameStore::new()));
+        let app = crate::api_router(state.clone());
+        let host = login(&state, "Host").await;
+
+        let (status, rulesets) = call(&app, json_req(Method::GET, "/lobby/rulesets", Some(&host), None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(rulesets[0]["id"], "tiny");
+        assert_eq!(
+            rulesets[0]["optional_rules"],
+            json!({ "initial_setup": { "standard": "", "larry_harris": "larry_harris" } })
+        );
     }
 
     #[tokio::test]
@@ -658,6 +828,185 @@ mod tests {
         let entry = games.get(&game_id).expect("started game cached");
         assert_eq!(entry.session().options.dice_mode, DiceMode::LowLuck);
         assert!(entry.session().options.sbr_escorts_interceptors);
+    }
+
+    #[tokio::test]
+    async fn host_patches_room_settings_before_start() {
+        use axis_engine::domain::api::openapi_gen::DiceMode;
+
+        let (state, app) = test_app();
+        let host = login(&state, "Host").await;
+        let guest = login(&state, "Guest").await;
+
+        let (status, room) = call(
+            &app,
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "ruleset_id": "tiny" } }))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{room}");
+        let room_id = room["id"].as_str().unwrap().to_string();
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::PATCH,
+                &format!("/lobby/rooms/{room_id}/settings"),
+                Some(&guest),
+                Some(json!({ "options": { "dice_mode": "LowLuck" } })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+
+        let (status, patched) = call(
+            &app,
+            json_req(
+                Method::PATCH,
+                &format!("/lobby/rooms/{room_id}/settings"),
+                Some(&host),
+                Some(json!({
+                    "options": {
+                        "dice_mode": "LowLuck",
+                        "sbr_escorts_interceptors": true
+                    }
+                })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{patched}");
+        assert_eq!(patched["settings"]["options"]["dice_mode"], "LowLuck");
+        assert_eq!(patched["settings"]["options"]["sbr_escorts_interceptors"], true);
+
+        for (cookie, power_id) in [(&host, 0), (&guest, 1)] {
+            let (status, _) = call(
+                &app,
+                json_req(
+                    Method::POST,
+                    &format!("/lobby/rooms/{room_id}/seats"),
+                    Some(cookie),
+                    Some(json!({ "power_id": power_id })),
+                ),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+        }
+
+        let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&host), None)).await;
+        assert_eq!(status, StatusCode::OK, "{started}");
+        let game_id = crate::parse_game_id(started["game_id"].as_str().unwrap()).expect("game id");
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::PATCH,
+                &format!("/lobby/rooms/{room_id}/settings"),
+                Some(&host),
+                Some(json!({ "options": { "dice_mode": "Normal" } })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let games = state.inner.games.read().await;
+        let entry = games.get(&game_id).expect("started game cached");
+        assert_eq!(entry.session().options.dice_mode, DiceMode::LowLuck);
+        assert!(entry.session().options.sbr_escorts_interceptors);
+    }
+
+    #[tokio::test]
+    async fn room_ws_hello_and_claim_fan_out() {
+        use futures_util::StreamExt;
+        use tokio_tungstenite::tungstenite::Message as WsMessage;
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+        use tokio_tungstenite::tungstenite::http::header::COOKIE;
+
+        let (state, app) = test_app();
+        let host = login(&state, "Host").await;
+        let guest = login(&state, "Guest").await;
+
+        let (status, room) = call(
+            &app,
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "ruleset_id": "tiny" } }))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{room}");
+        let room_id = room["id"].as_str().unwrap().to_string();
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let live = crate::api_router(state.clone());
+        tokio::spawn(async move {
+            axum::serve(listener, live).await.unwrap();
+        });
+
+        async fn connect_room_ws(
+            addr: std::net::SocketAddr,
+            room_id: &str,
+            cookie: &str,
+        ) -> tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>> {
+            let mut req = format!("ws://{addr}/lobby/rooms/{room_id}/ws").into_client_request().unwrap();
+            req.headers_mut().insert(COOKIE, cookie.parse().unwrap());
+            let (ws, _) = tokio_tungstenite::connect_async(req).await.expect("room websocket connect");
+            ws
+        }
+
+        let mut ws_a = connect_room_ws(addr, &room_id, &host).await;
+        let mut ws_b = connect_room_ws(addr, &room_id, &guest).await;
+
+        for (label, ws) in [("A", &mut ws_a), ("B", &mut ws_b)] {
+            let hello = match ws.next().await {
+                Some(Ok(WsMessage::Text(text))) => text,
+                other => panic!("expected hello text on {label}, got {other:?}"),
+            };
+            let hello_json: Value = serde_json::from_str(&hello).unwrap();
+            assert_eq!(hello_json["kind"], "Snapshot");
+            assert_eq!(hello_json["room"]["id"], room_id);
+            assert!(hello_json["room"]["seats"][0]["player_name"].is_null());
+        }
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/seats"),
+                Some(&host),
+                Some(json!({ "power_id": 0 })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        for (label, ws) in [("A", &mut ws_a), ("B", &mut ws_b)] {
+            let pushed = match ws.next().await {
+                Some(Ok(WsMessage::Text(text))) => text,
+                other => panic!("expected claim snapshot on {label}, got {other:?}"),
+            };
+            let pushed_json: Value = serde_json::from_str(&pushed).unwrap();
+            assert_eq!(pushed_json["kind"], "Snapshot");
+            assert_eq!(pushed_json["room"]["seats"][0]["player_name"], "Host");
+        }
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::PATCH,
+                &format!("/lobby/rooms/{room_id}/settings"),
+                Some(&host),
+                Some(json!({ "options": { "dice_mode": "LowLuck" } })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        for (label, ws) in [("A", &mut ws_a), ("B", &mut ws_b)] {
+            let pushed = match ws.next().await {
+                Some(Ok(WsMessage::Text(text))) => text,
+                other => panic!("expected settings snapshot on {label}, got {other:?}"),
+            };
+            let pushed_json: Value = serde_json::from_str(&pushed).unwrap();
+            assert_eq!(pushed_json["kind"], "Snapshot");
+            assert_eq!(pushed_json["room"]["settings"]["options"]["dice_mode"], "LowLuck");
+        }
     }
 
     #[tokio::test]

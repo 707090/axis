@@ -5,14 +5,19 @@ info:
   description: >
     Player identity, open rooms, and seat handoff into the Game API.
     This spec does not $ref Game API schemas for live game state (GameState,
-    PhaseAction, catalogs, and so on). The one intentional exception is
-    `RoomSettings.options` → domain `GameOptions`, so lobby create settings
-    share the same wire shape as POST /games. Identity is a passkey account
-    plus an HttpOnly `axis_session` cookie. Rating is stored (default 1000)
-    and is never updated in v1.
+    PhaseAction, catalogs, and so on). Intentional domain exceptions:
+    `RoomSettings.options` → `GameOptions` (same wire shape as POST /games),
+    and `RulesetSummary.optional_rules` → `OptionalRuleCategory` maps from the
+    loaded base JSON. Identity is a passkey account plus an HttpOnly
+    `axis_session` cookie. Rating is stored (default 1000) and is never
+    updated in v1.
 
-    Future (omitted, not implemented): bidding, room chat, Discord OAuth, Elo
+    Future (omitted, not implemented): bidding, room chat payloads, Discord OAuth, Elo
     updates, empty-seat / AI start, multiple base ruleset packages.
+
+    Live room updates: `GET /lobby/rooms/{id}/ws` (session cookie required) pushes
+    `RoomWsMessage` frames (`Snapshot` today). Mutations remain HTTP
+    (seats / settings / start); the socket fans out the new room state.
 
     Dev-only: when AXIS_DEV_AUTH=1, POST /lobby/dev/session mints a real
     axis_session from a display name (no passkey). Never enable on Fly.
@@ -255,6 +260,38 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /lobby/rooms/{id}/settings:
+    parameters:
+      - $ref: '#/components/parameters/RoomId'
+    patch:
+      tags: [Rooms]
+      operationId: updateRoomSettings
+      summary: Update room game options
+      description: >
+        Host only, while the room is open. Replaces `settings.options`
+        (`ruleset_id` is fixed at create). Live clients receive the updated
+        room via `GET /lobby/rooms/{id}/ws` once that channel exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/lobby/UpdateRoomSettingsRequest.yaml'
+      responses:
+        '200':
+          description: Updated room
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/lobby/Room.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /lobby/rooms/{id}/seats:
     parameters:
       - $ref: '#/components/parameters/RoomId'
@@ -367,6 +404,11 @@ components:
       schema:
         type: integer
         format: uint16
+
+  schemas:
+    # Room WebSocket envelope (GET /lobby/rooms/{id}/ws is hand-mounted, not an HTTP op).
+    RoomWsMessage:
+      $ref: './schemas/lobby/RoomWsMessage.yaml'
 
   responses:
     NotFound:

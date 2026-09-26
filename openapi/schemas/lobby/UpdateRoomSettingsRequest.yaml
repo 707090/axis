@@ -1,0 +1,8 @@
+type: object
+required: [options]
+properties:
+  options:
+    $ref: '../domain/GameOptions.yaml'
+    description: >
+      Replaces RoomSettings.options. ruleset_id is immutable after create.
+description: Host-only body for PATCH /lobby/rooms/{id}/settings while the room is open.

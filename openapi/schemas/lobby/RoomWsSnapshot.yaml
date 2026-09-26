@@ -1,0 +1,11 @@
+type: object
+required: [kind, room]
+properties:
+  kind:
+    type: string
+    enum: [Snapshot]
+  room:
+    $ref: './Room.yaml'
+description: >
+  Full room snapshot pushed on WebSocket hello and after seat, settings, or
+  start mutations. Chat message kinds will share this envelope later.

@@ -59,7 +59,7 @@ form.panel input {
   padding: 0.4rem 0.5rem;
 }
 
-.future-settings {
+.room-settings {
   border: 1px dashed #c5ccb8;
   margin: 0.75rem 0 0;
   padding: 0.65rem 0.75rem;
@@ -68,14 +68,25 @@ form.panel input {
   gap: 0.45rem;
 }
 
-.future-settings legend {
+.room-settings legend {
   font-size: 0.85rem;
   color: #6a7360;
 }
 
-.future-settings label {
+.room-settings label {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
   font-size: 0.9rem;
+}
+
+.room-settings-check {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.45rem !important;
+}
+
+.room-settings select {
+  font: inherit;
+  padding: 0.35rem 0.45rem;
 }

@@ -16,8 +16,9 @@ import {
   register as registerSdk,
   registerOptions as registerOptionsSdk,
   startRoom as startRoomSdk,
+  updateRoomSettings as updateRoomSettingsSdk,
 } from './generated/sdk.gen'
-import type { ApiErrorBody, Player, PlayerGame, Room, RulesetSummary } from './types'
+import type { ApiErrorBody, GameOptions, Player, PlayerGame, Room, RulesetSummary } from './types'
 import type { DevAuthStatus, WebAuthnJson } from './generated/types.gen'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
@@ -26,6 +27,22 @@ client.setConfig({
   baseUrl: API_BASE,
   credentials: 'include',
 })
+
+/** WebSocket URL for live `RoomWsMessage` frames (`GET /lobby/rooms/{id}/ws`). */
+export function roomWebSocketUrl(id: string): string {
+  const path = `/lobby/rooms/${encodeURIComponent(id)}/ws`
+  if (API_BASE) {
+    const base = new URL(API_BASE, window.location.href)
+    base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:'
+    base.pathname = `${base.pathname.replace(/\/$/, '')}${path}`
+    base.search = ''
+    base.hash = ''
+    return base.toString()
+  }
+  const { protocol, host } = window.location
+  const wsProtocol = protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${wsProtocol}//${host}${path}`
+}
 
 export class ApiError extends Error {
   status: number
@@ -100,6 +117,10 @@ export async function createRoom(rulesetId: string): Promise<Room> {
 
 export async function getRoom(id: string): Promise<Room> {
   return unwrap(await getRoomSdk({ path: { id } }))
+}
+
+export async function updateRoomSettings(id: string, options: GameOptions): Promise<Room> {
+  return unwrap(await updateRoomSettingsSdk({ path: { id }, body: { options } }))
 }
 
 export async function claimSeat(id: string, powerId: number): Promise<Room> {

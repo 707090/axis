@@ -52,9 +52,12 @@ pub struct LoginRequest {
     pub credential: PublicKeyCredential,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RulesetSummary {
     pub id: String,
+    /// Categories from the loaded base ruleset JSON (`ruleset.optional_rules`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optional_rules: Option<axis_engine::domain::api::openapi_gen::RulesetOverlayOptionalRules>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -94,14 +97,26 @@ pub struct CreateRoomRequest {
     pub settings: RoomSettings,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+pub struct UpdateRoomSettingsRequest {
+    pub options: axis_engine::domain::api::openapi_gen::GameOptions,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ClaimSeatRequest {
     pub power_id: u16,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StartRoomResponse {
     pub game_id: String,
+}
+
+/// Server→client frame for `GET /lobby/rooms/{id}/ws`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum RoomWsMessage {
+    Snapshot { room: Room },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
