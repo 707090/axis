@@ -35,7 +35,7 @@ import {
 } from './moveQueue'
 import './MovementPanel.css'
 
-type MovementPanelProps = {
+export type MovementPanelProps = {
   state: GameState
   selectedTerritoryId: TerritoryId | null
   selectedStack: SelectedStack | null

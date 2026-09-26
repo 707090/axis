@@ -4,6 +4,7 @@ import { isGameOverPhase } from '../turnPhase'
 export type DockSubviewId =
   | 'purchase'
   | 'mobilize'
+  | 'move'
   | 'combat-select-battle'
   | 'combat-bombard'
   | 'combat-casualties'
@@ -19,6 +20,10 @@ export function subviewForPhase(phase: TurnPhase): DockSubviewId | null {
       return 'purchase'
     case 'Mobilization':
       return 'mobilize'
+    case 'CombatMove':
+    case 'StrandedAircraftLanding':
+    case 'NoncombatMove':
+      return 'move'
     case 'CombatSelectBattle':
       return 'combat-select-battle'
     case 'CombatSelectBombardment':
@@ -34,9 +39,5 @@ export function subviewForPhase(phase: TurnPhase): DockSubviewId | null {
     case 'CombatAttackerSubmerge':
     case 'CombatDefenderSubmerge':
       return 'combat-submerge'
-    case 'CombatMove':
-    case 'StrandedAircraftLanding':
-    case 'NoncombatMove':
-      return null
   }
 }

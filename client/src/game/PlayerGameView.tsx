@@ -28,7 +28,6 @@ import {
   resolvableBattles,
 } from './engine'
 import { BoardGameHeader } from './header/BoardGameHeader'
-import { MovementPanel } from './movement/MovementPanel'
 import {
   draftEntriesFromMoves,
   draftedByStackFromMoves,
@@ -37,6 +36,7 @@ import {
   trailMovesFromPhaseAction,
 } from './movement/draftOverlay'
 import { moveTargetIds, useMoveDraft } from './movement/moveQueue'
+import type { DockMovementProps } from './movement/MovementSubview'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
 import { actingSeatPower } from './auth/seatKeys'
 import './PlayerGameView.css'
@@ -197,6 +197,35 @@ export function PlayerGameView({
       ? mobilizationChrome.selectedDestId
       : selectedTerritoryId
 
+  const movementProps: DockMovementProps = {
+    selectedTerritoryId,
+    selectedStack: canAct ? moveDraft.selectedStack : null,
+    selectedDraftMove: canAct ? moveDraft.selectedDraftMove : undefined,
+    cargoPick: canAct ? moveDraft.cargoPick : null,
+    draft: canAct ? moveDraft.draft : observerMoveDraft,
+    draftEntries: canAct ? moveDraft.draftEntries : remoteDraftEntries,
+    remainingCount: moveDraft.remainingCount,
+    destinationsForStack: moveDraft.destinationsForStack,
+    combatOrderKind: canAct ? moveDraft.combatOrderKind : 'assault',
+    onSelectStack: (stack) => {
+      if (!canAct) return
+      moveDraft.setSelectedStack(stack)
+      if (stack) setSelectedTerritoryId(stack.territoryId)
+    },
+    onSetCombatOrderKind: (kind) => {
+      if (!canAct) return
+      moveDraft.setCombatOrderKind(kind)
+    },
+    onSetDestination: moveDraft.setDestination,
+    onRemoveDraftMove: moveDraft.removeDraftMove,
+    onRemoveLastStep: moveDraft.removeLastStep,
+    onConfirmCargoLoad: moveDraft.confirmCargoLoad,
+    onCancelCargoPick: moveDraft.cancelCargoPick,
+    onBeginLoadAt: moveDraft.beginLoadAt,
+    onUnloadAt: moveDraft.unloadAt,
+    onClearDraft: moveDraft.clearDraft,
+  }
+
   return (
     <div className="player-game-view">
       <div className="player-game-main">
@@ -264,48 +293,12 @@ export function PlayerGameView({
             onBoardChromeChange={setMobilizationChrome}
             boardClickTerritoryId={boardClickTerritoryId}
             onBoardClickHandled={() => setBoardClickTerritoryId(null)}
+            movement={movementProps}
           />
         </div>
       </div>
 
       <aside className="player-game-sidebar">
-        {!concluded ? (
-          <>
-            <MovementPanel
-              state={game.state}
-              selectedTerritoryId={selectedTerritoryId}
-              selectedStack={canAct ? moveDraft.selectedStack : null}
-              selectedDraftMove={canAct ? moveDraft.selectedDraftMove : undefined}
-              cargoPick={canAct ? moveDraft.cargoPick : null}
-              draft={canAct ? moveDraft.draft : observerMoveDraft}
-              draftEntries={canAct ? moveDraft.draftEntries : remoteDraftEntries}
-              remainingCount={moveDraft.remainingCount}
-              destinationsForStack={moveDraft.destinationsForStack}
-              combatOrderKind={canAct ? moveDraft.combatOrderKind : 'assault'}
-              busy={busy}
-              canAct={canAct}
-              onSelectStack={(stack) => {
-                if (!canAct) return
-                moveDraft.setSelectedStack(stack)
-                if (stack) setSelectedTerritoryId(stack.territoryId)
-              }}
-              onSetCombatOrderKind={(kind) => {
-                if (!canAct) return
-                moveDraft.setCombatOrderKind(kind)
-              }}
-              onSetDestination={moveDraft.setDestination}
-              onRemoveDraftMove={moveDraft.removeDraftMove}
-              onRemoveLastStep={moveDraft.removeLastStep}
-              onConfirmCargoLoad={moveDraft.confirmCargoLoad}
-              onCancelCargoPick={moveDraft.cancelCargoPick}
-              onBeginLoadAt={moveDraft.beginLoadAt}
-              onUnloadAt={moveDraft.unloadAt}
-              onClearDraft={moveDraft.clearDraft}
-              onMove={onAction}
-            />
-          </>
-        ) : null}
-
         <BoardLegend />
       </aside>
     </div>
