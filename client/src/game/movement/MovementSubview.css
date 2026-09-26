@@ -1,0 +1,200 @@
+.movement-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.movement-dock-hint {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.movement-dock-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.movement-dock-pill {
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.25rem;
+  border: 1px solid #b8c4d0;
+  background: #e8eef4;
+  color: #243447;
+  cursor: pointer;
+}
+
+.movement-dock-pill.is-active {
+  border-color: #3a6ea5;
+  background: #d5dde6;
+  font-weight: 600;
+}
+
+.movement-dock-pill:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.movement-dock-peel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.movement-dock-peel-label {
+  font-size: 0.75rem;
+}
+
+.movement-dock-chips {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.55rem;
+}
+
+.movement-dock-cargo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.35rem 0.4rem;
+  border-radius: 0.25rem;
+  border: 1px solid #3a6ea5;
+  background: #eef3f8;
+}
+
+.movement-dock-cargo-cancel {
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid #b8c4d0;
+  border-radius: 0.25rem;
+  background: #f7f8f4;
+  color: #243447;
+  cursor: pointer;
+}
+
+.movement-dock-queue-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.movement-dock-empty {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.movement-dock-queue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-height: 11rem;
+  overflow: auto;
+}
+
+.movement-dock-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.35rem;
+  border-radius: 0.25rem;
+  border: 1px solid #b8c4d0;
+  background: #ffffff;
+  min-width: 0;
+}
+
+.movement-dock-row[role='button'] {
+  cursor: pointer;
+}
+
+.movement-dock-row.is-selected {
+  border-color: #3a6ea5;
+  background: #d5dde6;
+  outline: 2px solid #3a6ea5;
+  outline-offset: 1px;
+}
+
+.movement-dock-row-path {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.movement-dock-row-unit {
+  flex-shrink: 0;
+}
+
+.movement-dock-row-unit .dock-chip-wrap {
+  pointer-events: none;
+}
+
+.movement-dock-row-remove {
+  flex-shrink: 0;
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  border: none;
+  background: transparent;
+  color: #5a6a7a;
+  cursor: pointer;
+  padding: 0.1rem 0.25rem;
+}
+
+.movement-dock-row-remove:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.movement-dock-filter-active {
+  color: #3a6ea5;
+  font-weight: 600;
+}
+
+.movement-dock-filter-clear {
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid #3a6ea5;
+  border-radius: 0.25rem;
+  background: #eef3f8;
+  color: #3a6ea5;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.movement-dock-filter-clear:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.movement-dock-confirm {
+  width: 100%;
+  font: inherit;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid #3a6ea5;
+  border-radius: 0.25rem;
+  background: #3a6ea5;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.movement-dock-confirm:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dock-collapsed .movement-dock-confirm {
+  width: auto;
+  flex: 0 0 auto;
+}

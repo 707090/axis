@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
-import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId, TurnPhase } from '../api/types'
+import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId } from '../api/types'
 import { describeTerritory } from '../board/catalog'
 import { pendingBattles, resolvableBattles } from '../engine'
+import { formatTurnPhase } from '../turnPhase'
 import { DockHeader } from '../ui/DockHeader'
 import { BattleReadoutView } from './BattleReadoutView'
 import { isCombatFamilyPhase } from './combatHighlights'
@@ -37,15 +38,6 @@ function battleKindLabel(kind: BattleKind, territory: TerritoryId, trivial?: boo
       return 'Amphibious assault'
     case 'Regular':
       return describeTerritory(territory).kind === 'Sea' ? 'Sea battle' : 'Land battle'
-  }
-}
-
-function combatPhaseTitle(phase: TurnPhase): string {
-  switch (phase) {
-    case 'CombatSelectBattle':
-      return 'Select battle'
-    default:
-      return 'Combat'
   }
 }
 
@@ -85,7 +77,7 @@ export function CombatSelectBattleSubview({
 
   if (!inCombat) return null
 
-  const title = combatPhaseTitle(state.phase)
+  const title = formatTurnPhase(state.phase)
   const selectedResolvable =
     selectedTerritoryId === null
       ? []

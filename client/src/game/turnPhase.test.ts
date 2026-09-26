@@ -1,8 +1,8 @@
 /**
- * Game-over phase helper (no WASM). Run:
+ * Turn-phase helpers (no WASM). Run:
  *   npx --yes tsx src/game/turnPhase.test.ts
  */
-import { isGameOverPhase } from './turnPhase'
+import { formatTurnPhase, isGameOverPhase } from './turnPhase'
 import type { TurnPhase } from './api/types'
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -15,5 +15,11 @@ assert(!isGameOverPhase(purchase), 'live string phase is not game over')
 const over = { kind: 'GameOver', victor: 0 } as TurnPhase
 assert(isGameOverPhase(over), 'kind-tagged GameOver is concluded')
 assert(over.victor === 0, 'narrows to victor')
+
+assert(formatTurnPhase('CombatMove') === 'Combat Move', 'combat move label')
+assert(formatTurnPhase('NoncombatMove') === 'Noncombat Move', 'noncombat label')
+assert(formatTurnPhase('StrandedAircraftLanding') === 'Stranded Aircraft', 'stranded label')
+assert(formatTurnPhase('CombatSelectBattle') === 'Select Battle', 'select battle label')
+assert(formatTurnPhase(over) === 'Game over', 'game over label')
 
 console.log('turnPhase tests passed')

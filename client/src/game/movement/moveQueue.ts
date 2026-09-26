@@ -28,7 +28,7 @@ import {
   loadCargoCandidates,
   pathHasTransportStep,
   pathSeaTip,
-  popLastMoveStep,
+  truncateMovePathAt,
   replaceStrategicBombingMove,
   replaceTravelMove,
 } from './movePath'
@@ -974,7 +974,7 @@ export function useMoveDraft(state: GameState | null) {
     return true
   }, [state, selectedStack, action, slots])
 
-  const removeLastStep = useCallback((key: DraftSlotKey) => {
+  const truncateDraftMoveAt = useCallback((key: DraftSlotKey, pathIndex: number) => {
     if (action === null) return
     const index = slots[key]
     if (index === undefined) return
@@ -982,17 +982,28 @@ export function useMoveDraft(state: GameState | null) {
     const channel = parsed?.channel ?? 'assault'
     const existing = channelMoves(action, channel)[index]
     if (!existing) return
-    const popped = popLastMoveStep(existing)
-    if (!popped) {
+    const truncated = truncateMovePathAt(existing, pathIndex)
+    if (!truncated) {
       const next = removeDraftSlot(action, slots, key)
       setAction(next.action)
       setSlots(next.slots)
       return
     }
-    const next = upsertDraftMove(action, slots, key, popped)
+    const next = upsertDraftMove(action, slots, key, truncated)
     setAction(next.action)
     setSlots(next.slots)
   }, [action, slots])
+
+  const removeLastStep = useCallback((key: DraftSlotKey) => {
+    if (action === null) return
+    const index = slots[key]
+    if (index === undefined) return
+    const parsed = parseDraftSlotKey(key)
+    const channel = parsed?.channel ?? 'assault'
+    const existing = channelMoves(action, channel)[index]
+    if (!existing || existing.path.length === 0) return
+    truncateDraftMoveAt(key, existing.path.length - 1)
+  }, [action, slots, truncateDraftMoveAt])
 
   const removeDraftMove = useCallback((key: DraftSlotKey) => {
     if (action === null) return
@@ -1154,6 +1165,7 @@ export function useMoveDraft(state: GameState | null) {
     beginLoadAt,
     unloadAt,
     removeLastStep,
+    truncateDraftMoveAt,
     removeDraftMove,
     clearDraft,
   }

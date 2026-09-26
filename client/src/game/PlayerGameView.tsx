@@ -11,6 +11,7 @@ import { Board } from './board/Board'
 import { BoardLegend } from './board/BoardLegend'
 import {
   MOVE_HIGHLIGHT,
+  SBR_MOVE_HIGHLIGHT,
   paintsForIds,
   useBoardHighlights,
   type CombatBoardChrome,
@@ -28,7 +29,6 @@ import {
   resolvableBattles,
 } from './engine'
 import { BoardGameHeader } from './header/BoardGameHeader'
-import { MovementPanel } from './movement/MovementPanel'
 import {
   draftEntriesFromMoves,
   draftedByStackFromMoves,
@@ -36,7 +36,9 @@ import {
   movesFromPhaseAction,
   trailMovesFromPhaseAction,
 } from './movement/draftOverlay'
-import { moveTargetIds, useMoveDraft } from './movement/moveQueue'
+import { listFilterActive, NO_LIST_FILTER, type ListFilter } from './movement/listFilter'
+import { isMovePhase, moveTargetIds, useMoveDraft } from './movement/moveQueue'
+import type { DockMovementProps } from './movement/MovementSubview'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
 import { actingSeatPower } from './auth/seatKeys'
 import './PlayerGameView.css'
@@ -79,6 +81,8 @@ export function PlayerGameView({
     null,
   )
   const [boardClickTerritoryId, setBoardClickTerritoryId] = useState<TerritoryId | null>(null)
+  /** Queued-move list filter (board-driven; cleared on empty-board click). */
+  const [listFilter, setListFilter] = useState<ListFilter>(NO_LIST_FILTER)
   const moveDraft = useMoveDraft(game.state)
 
   const acting = actingSeatPower(game.state)
@@ -87,6 +91,10 @@ export function PlayerGameView({
   const canAct = !concluded && ownedPowers.includes(acting)
   const inMobilization = phase === 'Mobilization'
   const inAttackerDecision = phase === 'CombatAttackerDecision'
+
+  useEffect(() => {
+    setListFilter(NO_LIST_FILTER)
+  }, [phase])
 
   useEffect(() => {
     if (!canAct || !onDraftChange) return
@@ -143,7 +151,7 @@ export function PlayerGameView({
               moveDraft.combatOrderKind,
             )
           : [],
-        MOVE_HIGHLIGHT,
+        moveDraft.combatOrderKind === 'sbr' ? SBR_MOVE_HIGHLIGHT : MOVE_HIGHLIGHT,
       ),
     [
       canAct,
@@ -197,6 +205,36 @@ export function PlayerGameView({
       ? mobilizationChrome.selectedDestId
       : selectedTerritoryId
 
+  const movementProps: DockMovementProps = {
+    selectedTerritoryId,
+    selectedStack: canAct ? moveDraft.selectedStack : null,
+    cargoPick: canAct ? moveDraft.cargoPick : null,
+    draft: canAct ? moveDraft.draft : observerMoveDraft,
+    draftEntries: canAct ? moveDraft.draftEntries : remoteDraftEntries,
+    remainingCount: moveDraft.remainingCount,
+    combatOrderKind: canAct ? moveDraft.combatOrderKind : 'assault',
+    onSelectStack: (stack) => {
+      if (!canAct) return
+      moveDraft.setSelectedStack(stack)
+      if (stack) setSelectedTerritoryId(stack.territoryId)
+    },
+    onAdjustSelectedCount: (territoryId, layer, stackIndex, delta) => {
+      if (!canAct) return
+      moveDraft.adjustSelectedCount(territoryId, layer, stackIndex, delta)
+    },
+    onSetCombatOrderKind: (kind) => {
+      if (!canAct) return
+      moveDraft.setCombatOrderKind(kind)
+    },
+    onRemoveDraftMove: moveDraft.removeDraftMove,
+    onTruncateDraftMoveAt: moveDraft.truncateDraftMoveAt,
+    onConfirmCargoLoad: moveDraft.confirmCargoLoad,
+    onCancelCargoPick: moveDraft.cancelCargoPick,
+    onClearDraft: moveDraft.clearDraft,
+    listFilter,
+    onClearListFilter: () => setListFilter(NO_LIST_FILTER),
+  }
+
   return (
     <div className="player-game-view">
       <div className="player-game-main">
@@ -229,7 +267,19 @@ export function PlayerGameView({
               }
               onSelectTerritory={(id) => {
                 if (dockExpanded) setDockExpanded(false)
+                if (id === null) {
+                  setSelectedTerritoryId(null)
+                  if (listFilterActive(listFilter)) setListFilter(NO_LIST_FILTER)
+                  return
+                }
                 setSelectedTerritoryId(id)
+                if (isMovePhase(phase)) {
+                  setListFilter((prev) =>
+                    prev.kind === 'territory' && prev.territoryId === id
+                      ? NO_LIST_FILTER
+                      : { kind: 'territory', territoryId: id },
+                  )
+                }
                 if (canAct && (inMobilization || inAttackerDecision)) {
                   setBoardClickTerritoryId(id)
                 }
@@ -237,7 +287,28 @@ export function PlayerGameView({
               onSelectStack={(stack) => {
                 if (!canAct) return
                 if (dockExpanded) setDockExpanded(false)
+                const same =
+                  moveDraft.selectedStack !== null &&
+                  moveDraft.selectedStack.territoryId === stack.territoryId &&
+                  moveDraft.selectedStack.layer === stack.layer &&
+                  moveDraft.selectedStack.stackIndex === stack.stackIndex
                 moveDraft.selectStack(stack)
+                if (!isMovePhase(phase)) return
+                if (same) {
+                  setListFilter((prev) =>
+                    prev.kind === 'stack' &&
+                    prev.origin === stack.territoryId &&
+                    prev.stackIndex === stack.stackIndex
+                      ? NO_LIST_FILTER
+                      : prev,
+                  )
+                } else {
+                  setListFilter({
+                    kind: 'stack',
+                    origin: stack.territoryId,
+                    stackIndex: stack.stackIndex,
+                  })
+                }
               }}
               onAdjustSelectedCount={(territoryId, layer, stackIndex, delta) => {
                 if (!canAct) return
@@ -246,6 +317,15 @@ export function PlayerGameView({
               onQueueMoveTo={(destination) => {
                 if (!canAct) return
                 moveDraft.queueToDestination(destination)
+              }}
+              onSelectMoveEdge={(from, to) => {
+                if (!isMovePhase(phase)) return
+                if (dockExpanded) setDockExpanded(false)
+                setListFilter((prev) =>
+                  prev.kind === 'edge' && prev.from === from && prev.to === to
+                    ? NO_LIST_FILTER
+                    : { kind: 'edge', from, to },
+                )
               }}
             />
           </div>
@@ -264,48 +344,12 @@ export function PlayerGameView({
             onBoardChromeChange={setMobilizationChrome}
             boardClickTerritoryId={boardClickTerritoryId}
             onBoardClickHandled={() => setBoardClickTerritoryId(null)}
+            movement={movementProps}
           />
         </div>
       </div>
 
       <aside className="player-game-sidebar">
-        {!concluded ? (
-          <>
-            <MovementPanel
-              state={game.state}
-              selectedTerritoryId={selectedTerritoryId}
-              selectedStack={canAct ? moveDraft.selectedStack : null}
-              selectedDraftMove={canAct ? moveDraft.selectedDraftMove : undefined}
-              cargoPick={canAct ? moveDraft.cargoPick : null}
-              draft={canAct ? moveDraft.draft : observerMoveDraft}
-              draftEntries={canAct ? moveDraft.draftEntries : remoteDraftEntries}
-              remainingCount={moveDraft.remainingCount}
-              destinationsForStack={moveDraft.destinationsForStack}
-              combatOrderKind={canAct ? moveDraft.combatOrderKind : 'assault'}
-              busy={busy}
-              canAct={canAct}
-              onSelectStack={(stack) => {
-                if (!canAct) return
-                moveDraft.setSelectedStack(stack)
-                if (stack) setSelectedTerritoryId(stack.territoryId)
-              }}
-              onSetCombatOrderKind={(kind) => {
-                if (!canAct) return
-                moveDraft.setCombatOrderKind(kind)
-              }}
-              onSetDestination={moveDraft.setDestination}
-              onRemoveDraftMove={moveDraft.removeDraftMove}
-              onRemoveLastStep={moveDraft.removeLastStep}
-              onConfirmCargoLoad={moveDraft.confirmCargoLoad}
-              onCancelCargoPick={moveDraft.cancelCargoPick}
-              onBeginLoadAt={moveDraft.beginLoadAt}
-              onUnloadAt={moveDraft.unloadAt}
-              onClearDraft={moveDraft.clearDraft}
-              onMove={onAction}
-            />
-          </>
-        ) : null}
-
         <BoardLegend />
       </aside>
     </div>

@@ -69,6 +69,13 @@ export function remainingTravelHops(stack: UnitStack, move: UnitMove): number {
   return Math.max(0, unitMovement(stack) - travelHopCount(move))
 }
 
+/** Remaining / max travel hops for the move-remaining badge. */
+export function moveTravelBudget(move: UnitMove): { left: number; max: number; used: number } {
+  const max = unitMovement(move.stack)
+  const used = travelHopCount(move)
+  return { left: Math.max(0, max - used), max, used }
+}
+
 function sameCargoIdentity(a: UnitStack, b: UnitStack): boolean {
   return (
     a.power === b.power &&
@@ -249,11 +256,18 @@ export function appendLoadsToMove(
   return { ...move, path: [...move.path, ...steps] }
 }
 
-export function popLastMoveStep(move: UnitMove): UnitMove | null {
-  if (move.path.length === 0) return null
-  const nextPath = move.path.slice(0, -1)
+export function truncateMovePathAt(move: UnitMove, pathIndex: number): UnitMove | null {
+  if (pathIndex <= 0) return null
+  if (pathIndex >= move.path.length) return move
+  const nextPath = move.path.slice(0, pathIndex)
   if (nextPath.length === 0) return null
   return { ...move, path: nextPath }
+}
+
+/** Drop the last path step; sole remaining step clears the move. */
+export function popLastMoveStep(move: UnitMove): UnitMove | null {
+  if (move.path.length === 0) return null
+  return truncateMovePathAt(move, move.path.length - 1)
 }
 
 export function emptyUnitMove(origin: TerritoryId, stack: UnitStack): UnitMove {

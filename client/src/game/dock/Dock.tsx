@@ -5,6 +5,10 @@ import { CombatCasualtiesSubview } from '../combat/CombatCasualtiesSubview'
 import { CombatSelectBattleSubview } from '../combat/CombatSelectBattleSubview'
 import { CombatSubmergeSubview } from '../combat/CombatSubmergeSubview'
 import { MobilizationSubview, type MobilizationBoardChrome } from '../mobilization/MobilizationSubview'
+import {
+  MovementSubview,
+  type DockMovementProps,
+} from '../movement/MovementSubview'
 import { PurchaseSubview } from '../purchase/PurchaseSubview'
 import { useCompactLayout } from '../ui/useMediaQuery'
 import { useDockExpand } from '../ui/useDockExpand'
@@ -31,12 +35,14 @@ export type DockProps = {
   /** Parent-driven territory click, forwarded to mobilize / combat-decision subviews. */
   boardClickTerritoryId?: TerritoryId | null
   onBoardClickHandled?: () => void
+  /** Move-phase draft + selection; required when `subviewForPhase` is `move`. */
+  movement?: DockMovementProps
 }
 
 /**
  * Single bottom action dock: owns the one shared expand/collapse state and the
  * collapsed-pill / expanded chrome, and renders exactly one subview for the active
- * turn phase (purchase, mobilize, or a combat-family subview) inside it.
+ * turn phase (purchase, mobilize, move, or a combat-family subview) inside it.
  */
 export function Dock({
   state,
@@ -53,6 +59,7 @@ export function Dock({
   onBoardChromeChange,
   boardClickTerritoryId,
   onBoardClickHandled,
+  movement,
 }: DockProps) {
   const compact = useCompactLayout()
   const { expanded, setExpanded } = useDockExpand({ compact, onExpandedChange })
@@ -100,6 +107,20 @@ export function Dock({
           onBoardClickHandled={onBoardClickHandled}
         />
       )
+      break
+    case 'move':
+      content = movement ? (
+        <MovementSubview
+          state={state}
+          busy={busy}
+          canAct={canAct}
+          compact={compact}
+          collapsed={collapsed}
+          onExpandedChange={setExpanded}
+          onMove={onAction}
+          {...movement}
+        />
+      ) : null
       break
     case 'combat-select-battle':
       content = (
