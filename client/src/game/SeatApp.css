@@ -7,37 +7,8 @@
   overflow: hidden;
 }
 
-.seat-app-banner {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.4rem 0.8rem;
-  background: #2b4c7e;
-  color: #ffffff;
-  font-size: 0.9rem;
-}
-
-.seat-app-banner code {
-  font-size: 0.8rem;
-  opacity: 0.8;
-}
-
 .seat-app-status {
   padding: 1rem;
-}
-
-@media (max-width: 900px), (max-height: 560px) {
-  .seat-app-banner {
-    padding: 0.25rem 0.5rem;
-    font-size: 0.78rem;
-  }
-
-  .seat-app-banner code {
-    /* The game id is noise on a phone-sized banner. */
-    display: none;
-  }
 }
 
 .seat-app .error {

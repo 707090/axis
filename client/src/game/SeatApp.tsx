@@ -8,7 +8,6 @@ import {
   serializeGameWsDraft,
 } from './api/games'
 import type { GameResponse, PhaseAction, PowerId } from './api/types'
-import { powerName } from './board/catalog'
 import { actingSeatPower, isSeatKeyValid, signPhaseAction } from './auth/seatKeys'
 import { isGameOverPhase } from './turnPhase'
 import { FeatureBoot } from '../boot'
@@ -262,14 +261,8 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
     )
   }
 
-  const ownedLabel = ownedPowers.map((power) => powerName(power)).join(', ')
-
   return (
     <div className="seat-app">
-      <div className="seat-app-banner">
-        <strong>{ownedLabel}</strong>
-        <code>{gameId}</code>
-      </div>
       {error ? (
         <div className="error" role="alert">
           {error}
