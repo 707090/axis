@@ -19,7 +19,7 @@ import {
   type StackDraftKey,
 } from '../movement/moveQueue'
 import {
-  POWER_COLORS,
+  powerColor,
   contrastInk,
   darkenHex,
   labelPosition,
@@ -187,7 +187,7 @@ function measureStackChip(
   displayCount: number,
 ): ChipSpec {
   const power = stackPower(stack)
-  const fill = darkenHex(POWER_COLORS[power] ?? '#888888')
+  const fill = darkenHex(powerColor(power) ?? '#888888')
   const ink = contrastInk(fill)
   const icon = unitSilhouette(stackUnit(stack))
   return finishChipSpec(
@@ -204,7 +204,7 @@ function measureStackChip(
 
 /** IC (and other structures): power-colored body + factory icon; damage count when > 0. */
 function measureStructureChip(power: number, structureId: StructureId, damage: number): ChipSpec {
-  const fill = darkenHex(POWER_COLORS[power] ?? '#888888')
+  const fill = darkenHex(powerColor(power) ?? '#888888')
   const ink = contrastInk(fill)
   const icon = structureSilhouette(structureId)
   const abbrev = structureAbbrev(structureId)

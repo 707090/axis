@@ -3,12 +3,18 @@
  * path `d` strings, normalize from the dots' bounding box, then write the
  * baked playtime geometry file served at `geometry_url`.
  *
+ * The baked document mirrors ruleset catalogs: territory label/path in board
+ * space, unit and structure symbols in their own view boxes, and power colors.
+ * Root width/height describe the board only.
+ *
  * Run via `npm run bake:territory-paths` (also hooked from predev / prebuild).
  *
  *   public/geometry/unbaked_aa_1942.json  → editor / authoring source
- *   public/geometry/aa_1942.json          → baked (0–100 height paths + labels)
+ *   public/geometry/aa_1942.json          → baked presentation catalog
+ *   src/game/units/icons/*.svg            → unit symbol sources
+ *   src/game/structures/icons/*.svg       → structure symbol sources
  *
- * Bake space:
+ * Bake space (territories):
  *   1. offset so (minX, minY) → (0, 0)
  *   2. uniform scale so maxY → NORMALIZED_HEIGHT (width → 0–N)
  */
@@ -20,6 +26,39 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const svgPath = join(root, 'src/data/aa_1942.svg')
 const unbakedPath = join(root, 'public/geometry/unbaked_aa_1942.json')
 const bakedPath = join(root, 'public/geometry/aa_1942.json')
+const rulesetPath = join(root, '../engine/config/aa_1942.json')
+const unitIconsDir = join(root, 'src/game/units/icons')
+const structureIconsDir = join(root, 'src/game/structures/icons')
+
+/** Catalog unit name → source SVG and chip slot aspect (2 = naval). */
+const UNIT_SYMBOLS = {
+  Infantry: { file: 'infantry.svg', aspect: 1 },
+  Artillery: { file: 'artillery.svg', aspect: 1 },
+  Tank: { file: 'tank.svg', aspect: 1 },
+  'Antiaircraft Artillery': { file: 'antiaircraft-artillery.svg', aspect: 1 },
+  Fighter: { file: 'fighter.svg', aspect: 1 },
+  Bomber: { file: 'heavy-bomber.svg', aspect: 1 },
+  Submarine: { file: 'submarine.svg', aspect: 2 },
+  Destroyer: { file: 'destroyer.svg', aspect: 2 },
+  Cruiser: { file: 'cruiser.svg', aspect: 2 },
+  'Aircraft Carrier': { file: 'aircraft-carrier.svg', aspect: 2 },
+  Battleship: { file: 'battleship.svg', aspect: 2 },
+  Transport: { file: 'transport.svg', aspect: 2 },
+}
+
+/** Catalog structure name → source SVG. Mechanized/tactical icons stay unwired. */
+const STRUCTURE_SYMBOLS = {
+  'Industrial Complex': { file: 'factory.svg', aspect: 1 },
+}
+
+/** Catalog power name → map fill. Neutrals are not powers. */
+const POWER_COLORS = {
+  'Soviet Union': '#c45c4a',
+  Germany: '#4a4a4a',
+  'United Kingdom': '#f0ed90',
+  Japan: '#ca9c03',
+  'United States': '#2d9941',
+}
 
 /** Destination vertical extent after normalize (SVG user units). */
 const NORMALIZED_HEIGHT = 100
@@ -240,6 +279,69 @@ function normalizeTerritoryPaths(paths, transform) {
   }))
 }
 
+function territoryCatalog(paths, labels) {
+  const ids = new Set()
+  for (const p of paths) ids.add(p.id)
+  for (let i = 0; i < labels.length; i++) {
+    if (labels[i] != null) ids.add(i)
+  }
+  const pathById = new Map(paths.map((p) => [p.id, p.d]))
+  const territories = {}
+  for (const id of [...ids].sort((a, b) => a - b)) {
+    const entry = {}
+    const label = labels[id]
+    if (Array.isArray(label)) entry.label = label
+    const path = pathById.get(id)
+    if (typeof path === 'string') entry.path = path
+    if (entry.label || entry.path) territories[String(id)] = entry
+  }
+  return territories
+}
+
+function parseSymbolSvg(svg, file) {
+  const viewBoxMatch = /viewBox="([^"]+)"/.exec(svg)
+  const pathMatch = /\sd="([^"]+)"/.exec(svg)
+  if (!viewBoxMatch || !pathMatch) {
+    throw new Error(`${file} is missing viewBox or path data`)
+  }
+  return { view_box: viewBoxMatch[1], path: pathMatch[1] }
+}
+
+function sortIdKeys(record) {
+  const out = {}
+  for (const id of Object.keys(record).sort((a, b) => Number(a) - Number(b))) {
+    out[id] = record[id]
+  }
+  return out
+}
+
+function symbolsFor(collection, specs, iconsDir, label) {
+  const out = {}
+  for (const [id, entry] of Object.entries(collection ?? {})) {
+    const name = entry?.name
+    const spec = specs[name]
+    if (!spec) {
+      throw new Error(`bake refused: no ${label} presentation for "${name}" (id ${id})`)
+    }
+    const file = join(iconsDir, spec.file)
+    const parsed = parseSymbolSvg(readFileSync(file, 'utf8'), spec.file)
+    out[id] = { aspect: spec.aspect, view_box: parsed.view_box, path: parsed.path }
+  }
+  return sortIdKeys(out)
+}
+
+function powerColors(powers) {
+  const out = {}
+  for (const [id, entry] of Object.entries(powers ?? {})) {
+    const color = POWER_COLORS[entry?.name]
+    if (!color) {
+      throw new Error(`bake refused: no color for power "${entry?.name}" (id ${id})`)
+    }
+    out[id] = { color }
+  }
+  return sortIdKeys(out)
+}
+
 function normalizeLabels(labels, transform) {
   const { offsetX, offsetY, scale } = transform
   if (!Array.isArray(labels)) return []
@@ -280,18 +382,25 @@ function bake() {
   const overlayIds = new Set(overlays.map((p) => p.id))
   const authored = paths.filter((p) => overlayIds.has(p.id)).length
 
+  const ruleset = JSON.parse(readFileSync(rulesetPath, 'utf8'))
+  const catalogs = ruleset.catalogs ?? {}
   const output = {
-    version: 1,
     generatedBy: 'scripts/bake-territory-outlines.mjs',
     width: transform.width,
     height: transform.height,
-    labels,
-    paths,
+    catalogs: {
+      powers: powerColors(catalogs.powers),
+      units: symbolsFor(catalogs.units, UNIT_SYMBOLS, unitIconsDir, 'unit'),
+      territories: territoryCatalog(paths, labels),
+      structures: symbolsFor(catalogs.structures, STRUCTURE_SYMBOLS, structureIconsDir, 'structure'),
+    },
   }
   writeFileSync(bakedPath, `${JSON.stringify(output, null, 2)}\n`)
 
   console.log(
-    `baked ${paths.length} territory paths (${authored} from geometry rings, ${paths.length - authored} svg stubs) → ${bakedPath} [${transform.width}×${transform.height}]` +
+    `baked ${paths.length} territory paths (${authored} from geometry rings, ${paths.length - authored} svg stubs), ` +
+      `${Object.keys(output.catalogs.units).length} units, ${Object.keys(output.catalogs.structures).length} structures, ` +
+      `${Object.keys(output.catalogs.powers).length} powers → ${bakedPath} [${transform.width}×${transform.height}]` +
       ` (dots offset ${fmt(transform.offsetX)},${fmt(transform.offsetY)}; scale ${fmt(transform.scale)}; ${placedLabels} labels)`,
   )
 }

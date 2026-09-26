@@ -16,14 +16,6 @@ export function catalogEntryIds(collection: Record<string, unknown> | readonly u
     .sort((a, b) => a - b)
 }
 
-export const POWER_COLORS: Record<number, string> = {
-  0: '#c45c4a', // Soviet Union
-  1: '#4a4a4a', // Germany (~10% lighter than #363636)
-  2: '#f0ed90', // United Kingdom
-  3: '#ca9c03', // Japan
-  4: '#2d9941', // United States
-}
-
 export const NEUTRAL_LAND = '#e9e9e9'
 export const NEUTRAL_SEA = '#66acdb'
 /** Uncontrolled land (true neutrals / unowned) — light gray, not a warning red. */
@@ -38,23 +30,32 @@ export type TerritoryPath = {
 export let BOARD_WIDTH: number = 100
 export let BOARD_HEIGHT: number = 100
 
-let geometryLabels: ReadonlyArray<readonly [number, number]> | null = null
-let geometryPaths: ReadonlyArray<TerritoryPath> | null = null
+const EMPTY_GEOMETRY: BoardGeometry = {
+  width: BOARD_WIDTH,
+  height: BOARD_HEIGHT,
+  catalogs: { powers: {}, units: {}, territories: {}, structures: {} },
+}
+
+let geometry: BoardGeometry | null = null
 let geometryPromise: Promise<void> | null = null
 
+/** Presentation catalogs loaded by `ensureGeometry`, or null before it resolves. */
+export function geometryCatalogs(): BoardGeometry['catalogs'] | null {
+  return geometry?.catalogs ?? null
+}
+
 /**
- * Fetch board geometry from `ruleset.geometry_url` when set.
- * The JSON has no OpenAPI schema; play uses 0–100-height `labels` + `paths`.
- * Idempotent. Must resolve before board modules read `BOARD_*` / paths.
+ * Fetch presentation JSON from `ruleset.geometry_url` when set.
+ * The file has no OpenAPI schema. Idempotent. Must resolve before board
+ * modules read `BOARD_*`, territory paths, symbols, or power colors.
  */
 export function ensureGeometry(): Promise<void> {
-  if (geometryLabels && geometryPaths) return Promise.resolve()
+  if (geometry) return Promise.resolve()
   if (geometryPromise) return geometryPromise
 
   const url = ruleset.ruleset.geometry_url
   if (!url) {
-    geometryLabels = []
-    geometryPaths = []
+    geometry = EMPTY_GEOMETRY
     return Promise.resolve()
   }
 
@@ -69,12 +70,23 @@ export function ensureGeometry(): Promise<void> {
         throw new Error(`Failed to load geometry from ${href}: ${res.status} ${res.statusText}`)
       }
       const data = (await res.json()) as Partial<BoardGeometry>
-      geometryLabels = Array.isArray(data.labels) ? data.labels : []
-      geometryPaths = Array.isArray(data.paths)
-        ? data.paths.map((p) => ({ id: p.id, d: p.d }))
-        : []
-      if (typeof data.width === 'number' && data.width > 0) BOARD_WIDTH = data.width
-      if (typeof data.height === 'number' && data.height > 0) BOARD_HEIGHT = data.height
+      const catalogs = data.catalogs
+      if (!catalogs || typeof catalogs.territories !== 'object' || catalogs.territories === null) {
+        throw new Error(`Geometry at ${href} is missing catalogs.territories`)
+      }
+      geometry = {
+        generatedBy: data.generatedBy,
+        width: typeof data.width === 'number' && data.width > 0 ? data.width : BOARD_WIDTH,
+        height: typeof data.height === 'number' && data.height > 0 ? data.height : BOARD_HEIGHT,
+        catalogs: {
+          powers: catalogs.powers ?? {},
+          units: catalogs.units ?? {},
+          territories: catalogs.territories,
+          structures: catalogs.structures ?? {},
+        },
+      }
+      BOARD_WIDTH = geometry.width
+      BOARD_HEIGHT = geometry.height
     })
     .catch((err) => {
       geometryPromise = null
@@ -86,7 +98,25 @@ export function ensureGeometry(): Promise<void> {
 
 /** Baked territory outlines loaded by `ensureGeometry`, or empty if not ready. */
 export function territoryPaths(): ReadonlyArray<TerritoryPath> {
-  return geometryPaths ?? []
+  const territories = geometry?.catalogs.territories
+  if (!territories) return []
+  return catalogEntryIds(territories).flatMap((id) => {
+    const path = territories[String(id)]?.path
+    return path ? [{ id, d: path }] : []
+  })
+}
+
+/** One baked territory outline, or undefined when that id has no path. */
+export function territoryPath(id: TerritoryId): TerritoryPath | undefined {
+  const path = geometry?.catalogs.territories[String(id)]?.path
+  if (!path) return undefined
+  return { id, d: path }
+}
+
+/** Power map fill from baked geometry, or undefined when that power has no color. */
+export function powerColor(id: PowerId): string | undefined {
+  const color = geometry?.catalogs.powers[String(id)]?.color
+  return typeof color === 'string' && color.length > 0 ? color : undefined
 }
 
 export function powerName(id: PowerId | null | undefined): string {
@@ -160,9 +190,9 @@ export function structureCost(id: StructureId): number {
 
 /** Territory label centroid in baked board world space, or null if missing. */
 export function labelPosition(id: TerritoryId): readonly [number, number] | null {
-  const labels = geometryLabels
-  if (!labels || id < 0 || id >= labels.length) return null
-  return labels[id]
+  const label = geometry?.catalogs.territories[String(id)]?.label
+  if (!label || label.length < 2) return null
+  return label
 }
 
 /** Readable text fill for a power (or other) hex background. */
@@ -271,5 +301,5 @@ export function controlFill(
   if (owner === null || owner === undefined) {
     return kind === 'Sea' ? NEUTRAL_SEA : UNOWNED_LAND
   }
-  return POWER_COLORS[owner] ?? NEUTRAL_LAND
+  return powerColor(owner) ?? NEUTRAL_LAND
 }

@@ -1,5 +1,5 @@
 import type { PowerId } from '../api/types'
-import { POWER_COLORS, catalogEntryIds, powerName, ruleset } from '../board/catalog'
+import { catalogEntryIds, powerColor, powerName, ruleset } from '../board/catalog'
 import { HEADER_INK, OnlineDot, YouBadge, powerInk } from './headerChrome'
 import './PowerRoster.css'
 
@@ -21,7 +21,7 @@ export function PowerRoster({
   ownedPowers,
   online,
 }: PowerRosterProps) {
-  const accent = POWER_COLORS[acting] ?? '#888888'
+  const accent = powerColor(acting) ?? '#888888'
   const ink = powerInk(acting)
   const actingOnline = online.has(acting)
   const powerIds = catalogEntryIds(ruleset.catalogs.powers) as PowerId[]
@@ -72,7 +72,7 @@ export function PowerRoster({
                     .filter(Boolean)
                     .join(' ')}
                   style={{
-                    background: POWER_COLORS[id] ?? '#888888',
+                    background: powerColor(id) ?? '#888888',
                     color: rowInk,
                   }}
                 >

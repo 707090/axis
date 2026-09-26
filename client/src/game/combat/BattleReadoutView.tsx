@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import type { GameState } from '../api/types'
-import { POWER_COLORS, powerName } from '../board/catalog'
+import { powerColor, powerName } from '../board/catalog'
 import { combatDice, combatRollPreview } from '../engine'
-import { unitSilhouetteByName } from '../units/silhouettes'
+import { unitSilhouette } from '../units/silhouettes'
 import '../ui/DockChip.css'
 import {
   buildBattleReadout,
@@ -43,7 +43,7 @@ function PowerHeader({ powers }: { powers: BattleReadout['attackerPowers'] }) {
     <div className="combat-dock-readout-powers">
       {powers.map((power) => (
         <span key={power} className="combat-dock-readout-power">
-          <span className="combat-dock-readout-swatch" style={{ background: POWER_COLORS[power] ?? '#888888' }} />
+          <span className="combat-dock-readout-swatch" style={{ background: powerColor(power) ?? '#888888' }} />
           {powerName(power)}
         </span>
       ))}
@@ -52,7 +52,7 @@ function PowerHeader({ powers }: { powers: BattleReadout['attackerPowers'] }) {
 }
 
 function ReadoutChipView({ chip }: { chip: ReadoutChip }) {
-  const silhouette = chip.glyph || chip.unit === null ? null : unitSilhouetteByName(chip.name)
+  const silhouette = chip.glyph || chip.unit === null ? null : unitSilhouette(chip.unit)
   return (
     <div className="dock-chip is-active combat-dock-readout-chip" title={`${chip.name} ×${chip.count}`}>
       {chip.glyph ? (

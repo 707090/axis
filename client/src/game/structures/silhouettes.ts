@@ -1,23 +1,18 @@
 import type { StructureId } from '../api/types'
-import { structureName } from '../board/catalog'
-import { silhouetteFromSvg, type UnitSilhouette } from '../units/silhouettes'
-import factorySvg from './icons/factory.svg?raw'
+import { catalogEntryIds, ruleset, structureName } from '../board/catalog'
+import { catalogSilhouette, type UnitSilhouette } from '../units/silhouettes'
 
 /** Same shape as unit silhouettes — Pixi path + DOM SVG for dock chips. */
 export type StructureSilhouette = UnitSilhouette
 
-/**
- * Catalog structure name → silhouette. 1942 2e only ships Industrial Complex;
- * later editions can add names here the same way units do.
- */
-const SILHOUETTES: Record<string, StructureSilhouette | undefined> = {
-  'Industrial Complex': silhouetteFromSvg(factorySvg),
-}
-
 export function structureSilhouette(id: StructureId): StructureSilhouette | undefined {
-  return SILHOUETTES[structureName(id)]
+  return catalogSilhouette('structures', id)
 }
 
+/** Resolve a display name through the rules catalog, then look up the baked symbol by id. */
 export function structureSilhouetteByName(name: string): StructureSilhouette | undefined {
-  return SILHOUETTES[name]
+  for (const id of catalogEntryIds(ruleset.catalogs.structures)) {
+    if (structureName(id) === name) return structureSilhouette(id)
+  }
+  return undefined
 }

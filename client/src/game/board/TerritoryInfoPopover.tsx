@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import type { GameState, TerritoryId, TerritoryTrait, UnitStack } from '../api/types'
 import { readUiScale, subscribeUiScale } from '../../uiScale'
 import { structureSilhouette } from '../structures/silhouettes'
-import { unitSilhouetteByName } from '../units/silhouettes'
+import { unitSilhouette } from '../units/silhouettes'
 import '../ui/DockChip.css'
 import {
   BOARD_LAYERS,
@@ -14,7 +14,7 @@ import {
   darkenHex,
   describeTerritory,
   labelPosition,
-  POWER_COLORS,
+  powerColor,
   powerName,
   stackCount,
   stackPower,
@@ -61,7 +61,7 @@ function contrastInkCss(hex: string): string {
 
 /** Left stripe on cream chips — darken light power fills so the bar reads. */
 function chipStripe(power: number): string {
-  const base = POWER_COLORS[power] ?? '#888888'
+  const base = powerColor(power) ?? '#888888'
   // United Kingdom (2) is near-yellow; darken for contrast on chip fill.
   return power === 2 ? darkenHex(base, 0.72) : base
 }
@@ -96,7 +96,7 @@ function StackChipView({ stack }: { stack: UnitStack }) {
   const name = unitName(unit)
   const abbrev = unitAbbrev(unit)
   const qty = stackCount(stack)
-  const silhouette = unitSilhouetteByName(name)
+  const silhouette = unitSilhouette(unit)
   const fuel = stack.abilities.fuel
   const cargo = stack.abilities.cargo
   const title = `${powerName(power)} ${name} ×${qty}${fuel !== undefined ? ` (fuel ${fuel})` : ''}`

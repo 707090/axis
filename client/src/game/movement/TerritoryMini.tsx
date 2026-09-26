@@ -5,7 +5,7 @@ import {
   BOARD_WIDTH,
   controlFill,
   describeTerritory,
-  territoryPaths,
+  territoryPath,
 } from '../board/catalog'
 import './TerritoryMini.css'
 
@@ -47,10 +47,7 @@ export function TerritoryMini({ territoryId, state, height = 22 }: TerritoryMini
   const info = describeTerritory(territoryId)
   const owner = state.control[territoryId] ?? state.control[String(territoryId)] ?? null
   const fill = controlFill(owner, info.kind)
-  const path = useMemo(
-    () => territoryPaths().find((entry) => entry.id === territoryId),
-    [territoryId],
-  )
+  const path = useMemo(() => territoryPath(territoryId), [territoryId])
   const box = path ? approxPathBBox(path.d) : null
   const viewBox = box
     ? `${box.x} ${box.y} ${box.w} ${box.h}`

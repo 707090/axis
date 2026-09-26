@@ -5,7 +5,7 @@ import {
   unitCost,
   unitName,
 } from '../board/catalog'
-import { unitSilhouetteByName } from '../units/silhouettes'
+import { unitSilhouette } from '../units/silhouettes'
 import { pendingStructureCount } from '../mobilization/mobilizationHelpers'
 import type { DockChipItem } from '../ui/DockChip'
 
@@ -27,7 +27,7 @@ export function pendingPurchaseChips(purchases: Purchases): PendingPurchaseChip[
         id: `u-${stack.unit}`,
         name,
         costLabel: `${totalIpc} IPC`,
-        wide: unitSilhouetteByName(name)?.aspect === 2,
+        wide: unitSilhouette(stack.unit)?.aspect === 2,
       },
       qty: stack.count,
       totalIpc,
