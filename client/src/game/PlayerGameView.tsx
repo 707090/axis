@@ -208,7 +208,6 @@ export function PlayerGameView({
   const movementProps: DockMovementProps = {
     selectedTerritoryId,
     selectedStack: canAct ? moveDraft.selectedStack : null,
-    selectedDraftMove: canAct ? moveDraft.selectedDraftMove : undefined,
     cargoPick: canAct ? moveDraft.cargoPick : null,
     draft: canAct ? moveDraft.draft : observerMoveDraft,
     draftEntries: canAct ? moveDraft.draftEntries : remoteDraftEntries,

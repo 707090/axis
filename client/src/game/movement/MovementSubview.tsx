@@ -49,7 +49,6 @@ export type MovementSubviewProps = {
 export type DockMovementProps = {
   selectedTerritoryId: TerritoryId | null
   selectedStack: SelectedStack | null
-  selectedDraftMove?: UnitMove
   cargoPick: CargoPickState | null
   draft: MoveDraftAction | null
   draftEntries: readonly { key: DraftSlotKey; move: UnitMove; channel: CombatOrderKind }[]

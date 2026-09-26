@@ -9,6 +9,7 @@ import {
   CHOOSABLE_HIGHLIGHT,
   mergeBoardHighlights,
   MOVE_HIGHLIGHT,
+  SBR_MOVE_HIGHLIGHT,
   paintsForIds,
   QUEUED_HIGHLIGHT,
   RETREAT_HIGHLIGHT,
@@ -78,6 +79,13 @@ const decisionState = { phase: 'CombatAttackerDecision' } as GameState
 const moveMapped = boardTerritoryHighlights(moveState, sources())
 assert(moveMapped.size === 2 && moveMapped.get(9) === MOVE_HIGHLIGHT, 'combat-move dests paint as move')
 assert(moveMapped.get(10) === MOVE_HIGHLIGHT, 'preserves combat-move ids')
+
+const sbrPaints = paintsForIds([9], SBR_MOVE_HIGHLIGHT)
+assert(
+  boardTerritoryHighlights(moveState, sources({ combatMoveHighlights: sbrPaints })).get(9) ===
+    SBR_MOVE_HIGHLIGHT,
+  'SBR dests use lavender tint',
+)
 
 const combatMapped = boardTerritoryHighlights(
   selectState,
