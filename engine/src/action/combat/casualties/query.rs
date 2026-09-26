@@ -16,9 +16,9 @@ pub fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], side: BattleSidePred<'a
 pub fn required_casualty_selection(phase: TurnPhase, battle: &ActiveBattle<'_>) -> Option<RequiredCasualtySelection> {
     let (side, hits) = match phase {
         TurnPhase::CombatBombardCasualties => (BattleSide::Defender, &battle.attacker_hits),
-        TurnPhase::CombatAaaCasualties => (BattleSide::Attacker, &battle.defender_hits),
-        TurnPhase::CombatDefenderFirstStrikeCasualties => (BattleSide::Defender, &battle.attacker_hits),
-        TurnPhase::CombatAttackerFirstStrikeCasualties => (BattleSide::Attacker, &battle.defender_hits),
+        TurnPhase::CombatAaaCasualties | TurnPhase::StrategicBombingAaaCasualties => (BattleSide::Attacker, &battle.defender_hits),
+        TurnPhase::CombatDefenderFirstStrikeCasualties | TurnPhase::StrategicBombingDefenderCasualties => (BattleSide::Defender, &battle.attacker_hits),
+        TurnPhase::CombatAttackerFirstStrikeCasualties | TurnPhase::StrategicBombingAttackerCasualties => (BattleSide::Attacker, &battle.defender_hits),
         TurnPhase::CombatDefenderCasualties => (BattleSide::Defender, &battle.attacker_hits),
         TurnPhase::CombatAttackerCasualties => (BattleSide::Attacker, &battle.defender_hits),
         _ => return None,
@@ -42,7 +42,7 @@ pub fn eligible_casualty_stacks<'a>(state: &'a GameState<'a>) -> LayeredUnitStac
         return LayeredUnitStacks::new();
     };
     let attacker = state.current_power();
-    let aaa_phase = matches!(state.phase, TurnPhase::CombatAaaCasualties);
+    let aaa_phase = matches!(state.phase, TurnPhase::CombatAaaCasualties | TurnPhase::StrategicBombingAaaCasualties);
 
     let layers = if battle.kind == BattleKind::StrategicBombing {
         &[BoardLayer::StructureAirspace][..]

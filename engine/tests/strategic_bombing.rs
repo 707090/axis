@@ -141,8 +141,14 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
         .unwrap();
 
     assert!(state.active_battle.is_none());
-    assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+    assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert_eq!(state.structure_at(TerritoryId::new(HOME_B)).expect("bombed territory has IC").damage, 2);
+    assert!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).is_empty());
+    // Surviving bombers retreat then flatten into Default when combat ends.
+    assert_eq!(
+        state.board.stacks_in(TerritoryId::new(HOME_B)).iter().filter(|s| s.unit.id == UnitId::new(BOMBER)).map(|s| s.count).sum::<u16>(),
+        1
+    );
 }
 
 #[test]
@@ -189,6 +195,52 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
         .unwrap();
 
     // Facility AA rolls one die per bomber (not three from ground guns), so exactly one hit lands.
-    assert_eq!(state.phase, TurnPhase::CombatAaaCasualties);
+    assert_eq!(state.phase, TurnPhase::StrategicBombingAaaCasualties);
     assert_eq!(state.active_battle.as_ref().unwrap().defender_hits.total(), 1);
+}
+
+#[test]
+fn sbr_surviving_bombers_retreat_while_regular_pending() {
+    // AA miss (2 > 1), then bombing damage die = 2. Regular battle remains pending so overlays
+    // are not flattened yet — bombers stay on Retreated.
+    let mut rng = TestCombatRng::new();
+    rng.constant(2);
+    let loaded = split_bomber_ruleset();
+    let catalogs = &loaded.catalogs;
+    let ruleset = loaded.ruleset();
+    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    state.phase = TurnPhase::CombatMove;
+    let path = [HOME_A, HOME_B];
+    let stack = wire_stack_new(RED, BOMBER, 1);
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &combat_move_with_sbr(vec![wire_move_new(path, stack.clone())], vec![wire_move_new(path, stack)]),
+            &mut rng,
+        )
+        .unwrap();
+
+    state
+        .play_wire(
+            catalogs,
+            &ruleset,
+            &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
+            &mut rng,
+        )
+        .unwrap();
+
+    assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
+    assert!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).is_empty());
+    assert_eq!(
+        state
+            .board
+            .stacks_in_layer(axis_engine::domain::stack::BoardLayer::Retreated, TerritoryId::new(HOME_B))
+            .iter()
+            .filter(|s| s.unit.id == UnitId::new(BOMBER))
+            .map(|s| s.count)
+            .sum::<u16>(),
+        1
+    );
+    assert_eq!(state.structure_at(TerritoryId::new(HOME_B)).expect("IC").damage, 2);
 }

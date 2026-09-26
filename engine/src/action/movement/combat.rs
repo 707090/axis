@@ -136,7 +136,9 @@ fn plan_strategic_bombing_moves(state: &GameState<'_>, board: &BoardTopology<'_>
         plan_combat_move(unit_move, movement, state, board)?;
 
         let dest = unit_move.destination();
-        if !unit_move.stack.unit.has_ability(UnitAbilityTag::StrategicBomber) {
+        let is_bomber = unit_move.stack.unit.has_ability(UnitAbilityTag::StrategicBomber);
+        let is_escort = state.sbr_escorts_interceptors && unit_move.stack.unit.has_ability(UnitAbilityTag::BomberEscort);
+        if !is_bomber && !is_escort {
             return Err(MovementError::IneligibleForStructureAirspace(unit_move.stack.unit.id));
         }
 
