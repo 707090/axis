@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   GameResponse,
   MobilizationAction,
@@ -72,6 +72,12 @@ export function PlayerGameView({
 }: PlayerGameViewProps) {
   const [geometry, setGeometry] = useState<Geometry | null>(null)
   const [geometryError, setGeometryError] = useState<string | null>(null)
+  const geometryKey = useRef(0)
+  const geometryPrev = useRef<Geometry | null>(null)
+  if (geometry !== geometryPrev.current) {
+    geometryPrev.current = geometry
+    geometryKey.current += 1
+  }
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
   /** Mobile dock expanded — board taps dismiss it. */
   const [dockExpanded, setDockExpanded] = useState(false)
@@ -260,7 +266,7 @@ export function PlayerGameView({
   }
 
   return (
-    <div className="player-game-view">
+    <div className="player-game-view" key={geometryKey.current}>
       <div className="player-game-main">
         <BoardGameHeader
           geometry={geometry}

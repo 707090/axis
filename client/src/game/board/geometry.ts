@@ -25,20 +25,33 @@ const EMPTY_GEOMETRY: BoardGeometry = {
 }
 
 /**
- * Playtime presentation: board size, territory outlines and labels, unit and
- * structure symbols, and power colors. Constructed once by the player view
- * and passed into the header, board, and dock.
+ * Immutable playtime presentation: board size, territory outlines and labels,
+ * unit and structure symbols, and power colors. The player view loads one
+ * instance and passes that same reference down. Effects close over it.
+ * Replacing the instance would be the player view's responsibility.
  */
 export class Geometry {
   readonly width: number
   readonly height: number
   private readonly catalogs: BoardGeometry['catalogs']
-  private readonly silhouettes = new Map<string, UnitSilhouette | undefined>()
+  private readonly unitSymbols: Readonly<Record<number, UnitSilhouette | undefined>>
+  private readonly structureSymbols: Readonly<Record<number, UnitSilhouette | undefined>>
+  private readonly unitsByName: Readonly<Record<string, UnitSilhouette | undefined>>
 
   private constructor(data: BoardGeometry) {
     this.width = data.width
     this.height = data.height
+    freezeValue(data.catalogs)
     this.catalogs = data.catalogs
+    this.unitSymbols = symbolTable(data.catalogs.units)
+    this.structureSymbols = symbolTable(data.catalogs.structures)
+    const byName: Record<string, UnitSilhouette | undefined> = {}
+    for (const id of catalogEntryIds(ruleset.catalogs.units)) {
+      const name = unitName(id)
+      if (!Object.hasOwn(byName, name)) byName[name] = this.unitSymbols[id]
+    }
+    this.unitsByName = Object.freeze(byName)
+    Object.freeze(this)
   }
 
   /**
@@ -117,32 +130,34 @@ export class Geometry {
   }
 
   unitSilhouette(id: UnitId): UnitSilhouette | undefined {
-    return this.symbolSilhouette('units', id)
+    return this.unitSymbols[id]
   }
 
   /** Resolve a display name through the rules catalog, then look up the baked symbol by id. */
   unitSilhouetteByName(name: string): UnitSilhouette | undefined {
-    for (const id of catalogEntryIds(ruleset.catalogs.units)) {
-      if (unitName(id) === name) return this.unitSilhouette(id)
-    }
-    return undefined
+    return this.unitsByName[name]
   }
 
   structureSilhouette(id: StructureId): UnitSilhouette | undefined {
-    return this.symbolSilhouette('structures', id)
+    return this.structureSymbols[id]
   }
+}
 
-  private symbolSilhouette(
-    collection: 'units' | 'structures',
-    id: number,
-  ): UnitSilhouette | undefined {
-    const key = `${collection}:${id}`
-    if (this.silhouettes.has(key)) return this.silhouettes.get(key)
-    const symbol = this.catalogs[collection][String(id)]
-    const silhouette = symbol ? silhouetteFromSymbol(symbol) : undefined
-    this.silhouettes.set(key, silhouette)
-    return silhouette
+function freezeValue(value: unknown): void {
+  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return
+  Object.freeze(value)
+  for (const child of Object.values(value as Record<string, unknown>)) freezeValue(child)
+}
+
+function symbolTable(
+  collection: Record<string, SymbolGeometry>,
+): Readonly<Record<number, UnitSilhouette | undefined>> {
+  const symbols: Record<number, UnitSilhouette | undefined> = {}
+  for (const id of catalogEntryIds(collection)) {
+    const symbol = collection[String(id)]
+    symbols[id] = symbol ? silhouetteFromSymbol(symbol) : undefined
   }
+  return Object.freeze(symbols)
 }
 
 /** Normalize a baked symbol (`view_box` + `path` + `aspect`) into a Pixi path and a chip SVG. */

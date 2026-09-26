@@ -43,7 +43,7 @@ export function TerritoryMini({ geometry, territoryId, state, height = 22 }: Ter
   const info = describeTerritory(territoryId)
   const owner = state.control[territoryId] ?? state.control[String(territoryId)] ?? null
   const fill = geometry.controlFill(owner, info.kind)
-  const path = useMemo(() => geometry.territoryPath(territoryId), [geometry, territoryId])
+  const path = useMemo(() => geometry.territoryPath(territoryId), [territoryId])
   const box = path ? approxPathBBox(path.d) : null
   const viewBox = box
     ? `${box.x} ${box.y} ${box.w} ${box.h}`

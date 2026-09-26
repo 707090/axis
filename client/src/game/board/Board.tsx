@@ -336,7 +336,7 @@ export function Board({
     const observer = new ResizeObserver(applyViewportSize)
     observer.observe(viewport)
     return () => observer.disconnect()
-  }, [geometry])
+  }, [])
 
   // Cursor-centered wheel zoom (same feel as the board editor).
   useEffect(() => {
@@ -398,7 +398,7 @@ export function Board({
 
     viewport.addEventListener('wheel', onWheel, { passive: false })
     return () => viewport.removeEventListener('wheel', onWheel)
-  }, [geometry])
+  }, [])
 
   // Clear right-drag state if the button is released outside the viewport
   // before the pan threshold (no pointer capture yet).
@@ -965,7 +965,7 @@ export function Board({
       runtimeRef.current = null
       destroyApp()
     }
-  }, [geometry])
+  }, [])
 
   useEffect(() => {
     const runtime = runtimeRef.current

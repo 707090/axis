@@ -27,7 +27,7 @@ export function PendingPurchasesPopout({
   onClose,
   purchases,
 }: PendingPurchasesPopoutProps) {
-  const chips = useMemo(() => pendingPurchaseChips(geometry, purchases), [geometry, purchases])
+  const chips = useMemo(() => pendingPurchaseChips(geometry, purchases), [purchases])
   const pendingQty = pendingPurchaseQty(purchases)
   const pendingIpc = pendingPurchaseIpc(purchases)
 
