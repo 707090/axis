@@ -12,6 +12,7 @@ import {
   pathSeaTip,
   popLastMoveStep,
   truncateMovePathAt,
+  moveTravelBudget,
   stackDraftDisplayCount,
   travelHopCount,
 } from './movePath'
@@ -91,6 +92,10 @@ assert(
   truncateMovePathAt(move, move.path.length) === move,
   'truncate past end is a no-op',
 )
+
+const budget = moveTravelBudget(move)
+assert(budget.used === 1 && budget.max >= budget.used, 'travel budget counts travel hops only')
+assert(budget.left === budget.max - budget.used, 'left = max - used')
 
 assert(canSelectStackAfterDraft(tank, 1, 0), 'land leftover selectable')
 assert(!canSelectStackAfterDraft(tank, 0, 1), 'fully queued land not selectable')

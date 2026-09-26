@@ -69,6 +69,13 @@ export function remainingTravelHops(stack: UnitStack, move: UnitMove): number {
   return Math.max(0, unitMovement(stack) - travelHopCount(move))
 }
 
+/** Remaining / max travel hops for the move-remaining badge. */
+export function moveTravelBudget(move: UnitMove): { left: number; max: number; used: number } {
+  const max = unitMovement(move.stack)
+  const used = travelHopCount(move)
+  return { left: Math.max(0, max - used), max, used }
+}
+
 function sameCargoIdentity(a: UnitStack, b: UnitStack): boolean {
   return (
     a.power === b.power &&

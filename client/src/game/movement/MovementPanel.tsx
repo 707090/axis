@@ -10,9 +10,11 @@ import {
 import type { UnitCountItem } from '../units/UnitCountStepperList'
 import { UnitCountStepperList } from '../units/UnitCountStepperList'
 import {
-  describeMoveStep,
   cargoStepperId,
+  moveTravelBudget,
 } from './movePath'
+import { MoveRemainingBadge } from './MoveRemainingBadge'
+import { PathMinis } from './PathMinis'
 import {
   canSelectStackAfterDraft,
   carrierLoadLands,
@@ -199,25 +201,17 @@ export function MovementPanel({
                 <p className="muted">No moves queued yet.</p>
               ) : (
                 <ul className="movement-queue-list">
-                  {draftEntries.map(({ key, move, channel }) => (
-                    <li key={key} className="movement-queue-item">
-                      <div className="movement-queue-body">
-                        <span>
-                          {channel === 'sbr' ? 'SBR: ' : ''}
-                          {describeUnitMove(move)}
-                        </span>
-                        {move.path.length > 0 ? (
-                          <ol className="movement-step-list">
-                            {move.path.map((step, stepIndex) => (
-                              <li key={`${key}-${stepIndex}`}>
-                                {describeMoveStep(step)}
-                              </li>
-                            ))}
-                          </ol>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))}
+                  {draftEntries.map(({ key, move, channel }) => {
+                    const budget = moveTravelBudget(move)
+                    return (
+                      <li key={key} className="movement-queue-item">
+                        <div className="movement-queue-body">
+                          <PathMinis state={state} move={move} channel={channel} />
+                        </div>
+                        <MoveRemainingBadge left={budget.left} max={budget.max} />
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
             </div>
@@ -490,20 +484,15 @@ export function MovementPanel({
                       })}
                     </select>
                     {soleEntry && soleDraft && soleDraft.path.length > 0 ? (
-                      <ol className="movement-step-list">
-                        {soleDraft.path.map((step, stepIndex) => (
-                          <li
-                            key={`${step.kind}-${stepIndex}`}
-                            title="Right-click to truncate path here"
-                            onContextMenu={(e) => {
-                              e.preventDefault()
-                              onTruncateDraftMoveAt(soleEntry.key, stepIndex)
-                            }}
-                          >
-                            {describeMoveStep(step)}
-                          </li>
-                        ))}
-                      </ol>
+                      <PathMinis
+                        state={state}
+                        move={soleDraft}
+                        channel={rowChannel}
+                        onTruncateAt={(pathIndex) => {
+                          if (busy) return
+                          onTruncateDraftMoveAt(soleEntry.key, pathIndex)
+                        }}
+                      />
                     ) : null}
                   </li>
                 )
@@ -517,31 +506,25 @@ export function MovementPanel({
               <p className="muted">No moves queued yet.</p>
             ) : (
               <ul className="movement-queue-list">
-                {draftEntries.map(({ key, move, channel }) => (
+                {draftEntries.map(({ key, move, channel }) => {
+                  const budget = moveTravelBudget(move)
+                  return (
                   <li key={key} className="movement-queue-item">
                     <div className="movement-queue-body">
-                      <span>
-                        {channel === 'sbr' ? 'SBR: ' : ''}
-                        {describeUnitMove(move)}
-                      </span>
-                      {move.path.length > 0 ? (
-                        <ol className="movement-step-list">
-                          {move.path.map((step, stepIndex) => (
-                            <li
-                              key={`${step.kind}-${stepIndex}`}
-                              title="Right-click to truncate path here"
-                              onContextMenu={(e) => {
-                                e.preventDefault()
-                                if (!canAct || busy) return
-                                onTruncateDraftMoveAt(key, stepIndex)
-                              }}
-                            >
-                              {describeMoveStep(step)}
-                            </li>
-                          ))}
-                        </ol>
-                      ) : null}
+                      <PathMinis
+                        state={state}
+                        move={move}
+                        channel={channel}
+                        onTruncateAt={
+                          canAct && !busy
+                            ? (pathIndex) => {
+                                onTruncateDraftMoveAt(key, pathIndex)
+                              }
+                            : undefined
+                        }
+                      />
                     </div>
+                    <MoveRemainingBadge left={budget.left} max={budget.max} />
                     <div className="movement-queue-buttons">
                       <button
                         type="button"
@@ -564,7 +547,8 @@ export function MovementPanel({
                       </button>
                     </div>
                   </li>
-                ))}
+                  )
+                })}
               </ul>
             )}
           </div>
