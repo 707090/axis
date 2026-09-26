@@ -16,7 +16,6 @@ export function catalogEntryIds(collection: Record<string, unknown> | readonly u
     .sort((a, b) => a - b)
 }
 
-export const NEUTRAL_LAND = '#e9e9e9'
 export const NEUTRAL_SEA = '#66acdb'
 /** Uncontrolled land (true neutrals / unowned) — light gray, not a warning red. */
 export const UNOWNED_LAND = '#d4d4d4'
@@ -106,17 +105,24 @@ export function territoryPaths(): ReadonlyArray<TerritoryPath> {
   })
 }
 
+const MISSING_POWER_COLOR = '#888888'
+
 /** One baked territory outline, or undefined when that id has no path. */
 export function territoryPath(id: TerritoryId): TerritoryPath | undefined {
   const path = geometry?.catalogs.territories[String(id)]?.path
-  if (!path) return undefined
+  if (!path) {
+    console.error(`territory path not found for territory ${id}`)
+    return undefined
+  }
   return { id, d: path }
 }
 
-/** Power map fill from baked geometry, or undefined when that power has no color. */
-export function powerColor(id: PowerId): string | undefined {
+/** Power map fill from baked geometry. Missing colors log and return a gray fallback. */
+export function powerColor(id: PowerId): string {
   const color = geometry?.catalogs.powers[String(id)]?.color
-  return typeof color === 'string' && color.length > 0 ? color : undefined
+  if (typeof color === 'string' && color.length > 0) return color
+  console.error(`power color not found for power ${id}`)
+  return MISSING_POWER_COLOR
 }
 
 export function powerName(id: PowerId | null | undefined): string {
@@ -301,5 +307,5 @@ export function controlFill(
   if (owner === null || owner === undefined) {
     return kind === 'Sea' ? NEUTRAL_SEA : UNOWNED_LAND
   }
-  return powerColor(owner) ?? NEUTRAL_LAND
+  return powerColor(owner)
 }

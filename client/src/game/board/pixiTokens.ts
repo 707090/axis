@@ -187,7 +187,7 @@ function measureStackChip(
   displayCount: number,
 ): ChipSpec {
   const power = stackPower(stack)
-  const fill = darkenHex(powerColor(power) ?? '#888888')
+  const fill = darkenHex(powerColor(power))
   const ink = contrastInk(fill)
   const icon = unitSilhouette(stackUnit(stack))
   return finishChipSpec(
@@ -204,7 +204,7 @@ function measureStackChip(
 
 /** IC (and other structures): power-colored body + factory icon; damage count when > 0. */
 function measureStructureChip(power: number, structureId: StructureId, damage: number): ChipSpec {
-  const fill = darkenHex(powerColor(power) ?? '#888888')
+  const fill = darkenHex(powerColor(power))
   const ink = contrastInk(fill)
   const icon = structureSilhouette(structureId)
   const abbrev = structureAbbrev(structureId)

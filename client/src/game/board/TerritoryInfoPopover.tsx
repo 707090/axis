@@ -61,7 +61,7 @@ function contrastInkCss(hex: string): string {
 
 /** Left stripe on cream chips — darken light power fills so the bar reads. */
 function chipStripe(power: number): string {
-  const base = powerColor(power) ?? '#888888'
+  const base = powerColor(power)
   // United Kingdom (2) is near-yellow; darken for contrast on chip fill.
   return power === 2 ? darkenHex(base, 0.72) : base
 }

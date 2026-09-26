@@ -21,7 +21,7 @@ export function PowerRoster({
   ownedPowers,
   online,
 }: PowerRosterProps) {
-  const accent = powerColor(acting) ?? '#888888'
+  const accent = powerColor(acting)
   const ink = powerInk(acting)
   const actingOnline = online.has(acting)
   const powerIds = catalogEntryIds(ruleset.catalogs.powers) as PowerId[]
@@ -72,7 +72,7 @@ export function PowerRoster({
                     .filter(Boolean)
                     .join(' ')}
                   style={{
-                    background: powerColor(id) ?? '#888888',
+                    background: powerColor(id),
                     color: rowInk,
                   }}
                 >

@@ -43,7 +43,7 @@ function PowerHeader({ powers }: { powers: BattleReadout['attackerPowers'] }) {
     <div className="combat-dock-readout-powers">
       {powers.map((power) => (
         <span key={power} className="combat-dock-readout-power">
-          <span className="combat-dock-readout-swatch" style={{ background: powerColor(power) ?? '#888888' }} />
+          <span className="combat-dock-readout-swatch" style={{ background: powerColor(power) }} />
           {powerName(power)}
         </span>
       ))}
