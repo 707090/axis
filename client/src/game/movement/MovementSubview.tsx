@@ -51,6 +51,7 @@ export function MovementSubview({
   onSetDestination,
   onRemoveDraftMove,
   onRemoveLastStep,
+  onTruncateDraftMoveAt,
   onConfirmCargoLoad,
   onCancelCargoPick,
   onBeginLoadAt,
@@ -92,6 +93,7 @@ export function MovementSubview({
     onSetDestination,
     onRemoveDraftMove,
     onRemoveLastStep,
+    onTruncateDraftMoveAt,
     onConfirmCargoLoad,
     onCancelCargoPick,
     onBeginLoadAt,
@@ -139,6 +141,7 @@ export type DockMovementProps = {
   ) => void
   onRemoveDraftMove: (key: DraftSlotKey) => void
   onRemoveLastStep: (key: DraftSlotKey) => void
+  onTruncateDraftMoveAt: (key: DraftSlotKey, pathIndex: number) => void
   onConfirmCargoLoad: (counts: Record<string, number>) => boolean
   onCancelCargoPick: () => void
   onBeginLoadAt: (landId: TerritoryId) => boolean

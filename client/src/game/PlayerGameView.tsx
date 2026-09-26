@@ -219,6 +219,7 @@ export function PlayerGameView({
     onSetDestination: moveDraft.setDestination,
     onRemoveDraftMove: moveDraft.removeDraftMove,
     onRemoveLastStep: moveDraft.removeLastStep,
+    onTruncateDraftMoveAt: moveDraft.truncateDraftMoveAt,
     onConfirmCargoLoad: moveDraft.confirmCargoLoad,
     onCancelCargoPick: moveDraft.cancelCargoPick,
     onBeginLoadAt: moveDraft.beginLoadAt,

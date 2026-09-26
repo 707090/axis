@@ -11,6 +11,7 @@ import {
   pathHasTransportStep,
   pathSeaTip,
   popLastMoveStep,
+  truncateMovePathAt,
   stackDraftDisplayCount,
   travelHopCount,
 } from './movePath'
@@ -81,6 +82,15 @@ assert(tankAfter.abilities.cargo === undefined, 'non-carrier must not gain cargo
 const popped = popLastMoveStep(move)
 assert(popped && popped.path.length === 2, 'pop last step')
 assert(popLastMoveStep({ origin: 10, stack: transport, path: [{ kind: 'Travel', territory: 11 }] }) === null, 'pop sole step clears')
+
+const mid = truncateMovePathAt(move, 1)
+assert(mid && mid.path.length === 1 && mid.path[0]?.kind === 'Travel', 'truncate keeps prefix')
+assert(truncateMovePathAt(move, 0) === null, 'truncate at 0 clears move')
+assert(truncateMovePathAt(move, 2) && truncateMovePathAt(move, 2)!.path.length === 2, 'truncate at last index drops final step')
+assert(
+  truncateMovePathAt(move, move.path.length) === move,
+  'truncate past end is a no-op',
+)
 
 assert(canSelectStackAfterDraft(tank, 1, 0), 'land leftover selectable')
 assert(!canSelectStackAfterDraft(tank, 0, 1), 'fully queued land not selectable')

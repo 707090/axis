@@ -63,6 +63,8 @@ export type MovementPanelProps = {
   ) => void
   onRemoveDraftMove: (key: DraftSlotKey) => void
   onRemoveLastStep: (key: DraftSlotKey) => void
+  /** Truncate path at `pathIndex` (keep `path.slice(0, pathIndex)`); empty clears the move. */
+  onTruncateDraftMoveAt: (key: DraftSlotKey, pathIndex: number) => void
   onConfirmCargoLoad: (counts: Record<string, number>) => boolean
   onCancelCargoPick: () => void
   onBeginLoadAt: (landId: TerritoryId) => boolean
@@ -89,6 +91,7 @@ export function MovementPanel({
   onSetDestination,
   onRemoveDraftMove,
   onRemoveLastStep,
+  onTruncateDraftMoveAt,
   onConfirmCargoLoad,
   onCancelCargoPick,
   onBeginLoadAt,
@@ -374,15 +377,16 @@ export function MovementPanel({
                   stackIndex,
                   rowChannel,
                 )
-                const soleDraft =
+                const soleEntry =
                   stackDests.length === 1
                     ? draftEntries.find((entry) => {
                         const prefix = `${selectedTerritoryId}:${stackIndex}:`
                         return (
                           entry.key.startsWith(prefix) && entry.channel === rowChannel
                         )
-                      })?.move
+                      })
                     : undefined
+                const soleDraft = soleEntry?.move
                 const destinations = legalMoveDestinations(
                   state,
                   selectedTerritoryId,
@@ -485,10 +489,17 @@ export function MovementPanel({
                         )
                       })}
                     </select>
-                    {soleDraft && soleDraft.path.length > 0 ? (
+                    {soleEntry && soleDraft && soleDraft.path.length > 0 ? (
                       <ol className="movement-step-list">
                         {soleDraft.path.map((step, stepIndex) => (
-                          <li key={`${step.kind}-${stepIndex}`}>
+                          <li
+                            key={`${step.kind}-${stepIndex}`}
+                            title="Right-click to truncate path here"
+                            onContextMenu={(e) => {
+                              e.preventDefault()
+                              onTruncateDraftMoveAt(soleEntry.key, stepIndex)
+                            }}
+                          >
                             {describeMoveStep(step)}
                           </li>
                         ))}
@@ -516,7 +527,17 @@ export function MovementPanel({
                       {move.path.length > 0 ? (
                         <ol className="movement-step-list">
                           {move.path.map((step, stepIndex) => (
-                            <li key={`${step.kind}-${stepIndex}`}>{describeMoveStep(step)}</li>
+                            <li
+                              key={`${step.kind}-${stepIndex}`}
+                              title="Right-click to truncate path here"
+                              onContextMenu={(e) => {
+                                e.preventDefault()
+                                if (!canAct || busy) return
+                                onTruncateDraftMoveAt(key, stepIndex)
+                              }}
+                            >
+                              {describeMoveStep(step)}
+                            </li>
                           ))}
                         </ol>
                       ) : null}
