@@ -25,6 +25,12 @@ export type SeatAppProps = {
 
 /** Multi-seat view: acts whenever any owned seat is requested to play. */
 export function SeatApp(props: SeatAppProps) {
+  // Lobby pages need document scroll; the board shell must not (mobile overscroll).
+  useEffect(() => {
+    document.documentElement.classList.add('no-page-scroll')
+    return () => document.documentElement.classList.remove('no-page-scroll')
+  }, [])
+
   return (
     <FeatureBoot>
       <SeatKeyLoader gameId={props.gameId} />
