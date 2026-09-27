@@ -11,7 +11,7 @@ import {
 import type { Geometry } from '../board/geometry'
 import { formatTurnPhase } from '../turnPhase'
 import { DockBreakout } from '../ui/DockBreakout'
-import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { Chip, chipFromUnit, type ChipItem } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { MoveRemainingBadge } from './MoveRemainingBadge'
 import {
@@ -159,13 +159,11 @@ export function MovementSubview({
     unitIsStrategicBomber(stackUnit(selectedUnit.stack)) &&
     !isCarrierStack(selectedUnit.stack)
 
-  const peelItem: DockChipItem | null = selectedUnit
-    ? {
+  const peelItem: ChipItem | null = selectedUnit
+    ? chipFromUnit(stackUnit(selectedUnit.stack), {
         id: `peel:${selectedStack!.territoryId}:${selectedStack!.stackIndex}`,
-        name: unitName(stackUnit(selectedUnit.stack)),
-        unitId: stackUnit(selectedUnit.stack),
         costLabel: unitAbbrev(stackUnit(selectedUnit.stack)),
-      }
+      })
     : null
 
   const peelQty = selectedStack?.selectedCount ?? 0
@@ -175,19 +173,14 @@ export function MovementSubview({
   const peelCanAdd = selectedUnit !== null && peelQty < Math.max(selectedUnit.remaining, 1)
 
   const cargoChips = useMemo(() => {
-    if (!cargoPick) return [] as { item: DockChipItem; max: number }[]
-    return cargoPick.candidates.map((stack, index) => {
-      const name = unitName(stack.unit)
-      return {
-        item: {
-          id: cargoStepperId(stack, index),
-          name,
-          unitId: stack.unit,
-          costLabel: unitAbbrev(stack.unit),
-        },
-        max: stack.count,
-      }
-    })
+    if (!cargoPick) return [] as { item: ChipItem; max: number }[]
+    return cargoPick.candidates.map((stack, index) => ({
+      item: chipFromUnit(stack.unit, {
+        id: cargoStepperId(stack, index),
+        costLabel: unitAbbrev(stack.unit),
+      }),
+      max: stack.count,
+    }))
   }, [cargoPick])
 
   if (!inMovePhase) return null
@@ -286,13 +279,11 @@ export function MovementSubview({
               >
                 <div className="movement-dock-row-path">
                   <span className="movement-dock-row-unit" title={unitName(stackUnit(move.stack))}>
-                    <DockChip geometry={geometry}
-                      item={{
+                    <Chip geometry={geometry}
+                      item={chipFromUnit(stackUnit(move.stack), {
                         id: `queued:${key}`,
-                        name: unitName(stackUnit(move.stack)),
-                        unitId: stackUnit(move.stack),
                         costLabel: unitAbbrev(stackUnit(move.stack)),
-                      }}
+                      })}
                       qty={stackCount(move.stack)}
                       canAdd={false}
                       canRemove={false}
@@ -460,7 +451,7 @@ export function MovementSubview({
                   {cargoChips.map(({ item, max }) => {
                     const qty = cargoCounts[item.id] ?? 0
                     return (
-                      <DockChip geometry={geometry}
+                      <Chip geometry={geometry}
                         key={item.id}
                         item={item}
                         qty={qty}
@@ -522,7 +513,7 @@ export function MovementSubview({
                       Peel · {describeTerritory(selectedStack.territoryId).name}
                     </span>
                     <div className="movement-dock-chips">
-                      <DockChip geometry={geometry}
+                      <Chip geometry={geometry}
                         item={peelItem}
                         qty={peelQty}
                         canAdd={peelCanAdd}

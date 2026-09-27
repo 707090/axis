@@ -120,7 +120,7 @@ const sbr = buildBattleReadout(
 assert(sbr.combatRows.length === 0, 'SBR bombers are not on A4')
 assert(sbr.abilityRows.some((row) => row.key === 'SB' && row.attacker.chips[0]?.unit === BOMBER), 'SBR bombers on SB strip')
 const sbrAa = sbr.abilityRows.find((row) => row.key === 'AA')
-assert(sbrAa?.defender.chips[0]?.glyph === 'AA', 'facility AA chip on defender AA strip')
+assert(sbrAa?.defender.chips[0]?.unit === AAA && sbrAa?.defender.chips[0]?.name === 'Facility AA', 'facility AA chip on defender AA strip')
 assert(sbrAa?.defender.dice.length === 2, 'facility AA dice one per bomber')
 assert(sbrAa?.defender.dice[0]?.hit === true && sbrAa?.defender.dice[1]?.hit === false, 'AA dice hit on 1')
 assert(sbr.dieSlotCount === 2, 'SBR AAA slot count matches bomber count')

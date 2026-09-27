@@ -1,23 +1,49 @@
 import { useEffect, useRef, useState } from 'react'
 import type { StructureId, UnitId } from '../api/types'
+import { structureName, unitName } from '../board/catalog'
 import type { Geometry } from '../board/geometry'
-import './DockChip.css'
+import { ChipIcon } from './ChipIcon'
+import './Chip.css'
 
-export type DockChipItem = {
+export type ChipItem = {
   readonly id: string
   readonly name: string
   readonly costLabel: string
-  /** When set, render this instead of a unit/structure silhouette (e.g. AA). */
-  readonly glyph?: string
   /** Unit silhouette. Structure chips set `structureId` instead. */
   readonly unitId?: UnitId
   /** Structure silhouette. */
   readonly structureId?: StructureId
 }
 
-type DockChipProps = {
+/** Build a unit chip; defaults `name` from the catalog. */
+export function chipFromUnit(
+  unitId: UnitId,
+  opts: { readonly id: string; readonly costLabel: string; readonly name?: string },
+): ChipItem {
+  return {
+    id: opts.id,
+    name: opts.name ?? unitName(unitId),
+    unitId,
+    costLabel: opts.costLabel,
+  }
+}
+
+/** Build a structure chip; defaults `name` from the catalog. */
+export function chipFromStructure(
+  structureId: StructureId,
+  opts: { readonly id: string; readonly costLabel: string; readonly name?: string },
+): ChipItem {
+  return {
+    id: opts.id,
+    name: opts.name ?? structureName(structureId),
+    structureId,
+    costLabel: opts.costLabel,
+  }
+}
+
+type ChipProps = {
   geometry: Geometry
-  item: DockChipItem
+  item: ChipItem
   qty: number
   canAdd: boolean
   /** When false, decrement gestures are ignored. Defaults to `qty > 0`. */
@@ -39,7 +65,7 @@ type DockChipProps = {
  * Desktop: click / RMB / Shift+click / wheel / vertical drag.
  * Mobile: tap to focus only (quantity via breakout).
  */
-export function DockChip({
+export function Chip({
   geometry,
   item,
   qty,
@@ -52,7 +78,7 @@ export function DockChip({
   title,
   onAdjust,
   onFocus,
-}: DockChipProps) {
+}: ChipProps) {
   const active = qty > 0
   const removable = canRemove ?? qty > 0
   const chipRef = useRef<HTMLDivElement | null>(null)
@@ -84,13 +110,6 @@ export function DockChip({
     return () => el.removeEventListener('wheel', onWheel)
   }, [mode])
 
-  const silhouette = item.glyph
-    ? null
-    : item.structureId !== undefined
-      ? geometry.structureSilhouette(item.structureId)
-      : item.unitId !== undefined
-        ? geometry.unitSilhouette(item.unitId)
-        : null
   const defaultTitle = enabled
     ? mode === 'mobile'
       ? item.name
@@ -98,7 +117,7 @@ export function DockChip({
     : `${item.name} can’t deploy here`
   const tip = title ?? defaultTitle
   const chipClass = [
-    'dock-chip',
+    'chip',
     active || (mode === 'mobile' && focused) ? 'is-active' : '',
     mode === 'mobile' ? 'is-focusable' : '',
     enabled ? '' : 'is-disabled',
@@ -108,30 +127,19 @@ export function DockChip({
 
   const body = (
     <>
-      {item.glyph ? (
-        <span className="dock-chip-glyph" aria-hidden="true">
-          {item.glyph}
-        </span>
-      ) : silhouette ? (
-        <span
-          className={
-            silhouette.aspect === 2 ? 'dock-chip-icon dock-chip-icon-wide' : 'dock-chip-icon'
-          }
-          aria-hidden="true"
-          dangerouslySetInnerHTML={{ __html: silhouette.svg }}
-        />
-      ) : (
-        <span className="dock-chip-glyph" aria-hidden="true">
-          {item.name.slice(0, 3)}
-        </span>
-      )}
-      <span className="dock-chip-qty">{qty}</span>
+      <ChipIcon
+        geometry={geometry}
+        unitId={item.unitId}
+        structureId={item.structureId}
+        fallback={item.name.slice(0, 3)}
+      />
+      <span className="chip-qty">{qty}</span>
     </>
   )
 
   if (mode === 'mobile') {
     return (
-      <div className="dock-chip-wrap" style={{ opacity: enabled ? 1 : 0.4 }}>
+      <div className="chip-wrap" style={{ opacity: enabled ? 1 : 0.4 }}>
         <button
           type="button"
           className={chipClass}
@@ -145,13 +153,13 @@ export function DockChip({
         >
           {body}
         </button>
-        <span className="dock-chip-cost">{item.costLabel}</span>
+        <span className="chip-cost">{item.costLabel}</span>
       </div>
     )
   }
 
   return (
-    <div className="dock-chip-wrap" style={{ opacity: enabled ? 1 : 0.4 }}>
+    <div className="chip-wrap" style={{ opacity: enabled ? 1 : 0.4 }}>
       <div
         ref={chipRef}
         role="button"
@@ -208,7 +216,7 @@ export function DockChip({
       >
         {body}
       </div>
-      <span className="dock-chip-cost">{item.costLabel}</span>
+      <span className="chip-cost">{item.costLabel}</span>
     </div>
   )
 }

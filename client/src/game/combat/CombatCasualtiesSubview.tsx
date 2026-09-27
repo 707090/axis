@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AttackOrder, GameState, PhaseAction, TerritoryId } from '../api/types'
-import { describeTerritory, powerName, unitAbbrev, unitName } from '../board/catalog'
+import { describeTerritory, powerName, unitAbbrev } from '../board/catalog'
 import type { Geometry } from '../board/geometry'
 import { casualtySelection, legalRetreatDestinations } from '../engine'
 import { DockBreakout } from '../ui/DockBreakout'
-import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import { BattleReadoutView } from './BattleReadoutView'
@@ -209,13 +209,10 @@ export function CombatCasualtiesSubview({
   const chips = eligible.map((stack) => {
     const qty = counts[stack.key] ?? 0
     const maxAllowed = maxForStack(stack, qty, remaining, mustTakeAll)
-    const name = unitName(stack.unit)
-    const item: DockChipItem = {
+    const item = chipFromUnit(stack.unit, {
       id: stack.key,
-      name,
-      unitId: stack.unit,
       costLabel: chipCostLabel(stack),
-    }
+    })
     return {
       item,
       qty,
@@ -441,7 +438,7 @@ export function CombatCasualtiesSubview({
         <>
           <div className="casualty-dock-chips">
             {chips.map(({ item, qty, canAdd, canRemove }) => (
-              <DockChip geometry={geometry}
+              <Chip geometry={geometry}
                 key={item.id}
                 item={item}
                 qty={qty}

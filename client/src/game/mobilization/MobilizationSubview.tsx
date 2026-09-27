@@ -9,7 +9,7 @@ import {
 } from '../board/catalog'
 import type { Geometry } from '../board/geometry'
 import { DockBreakout } from '../ui/DockBreakout'
-import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import { usePortraitLayout } from '../ui/useMediaQuery'
@@ -435,15 +435,12 @@ export function MobilizationSubview({
                   const canPlace =
                     dest !== null && rem > 0 && siteRem > 0 && compatible
                   const canUndeploy = dest !== null && here > 0 && compatible
-                  const name = unitName(stack.unit)
-                  const item: DockChipItem = {
+                  const item = chipFromUnit(stack.unit, {
                     id: String(stack.unit),
-                    name,
-                    unitId: stack.unit,
                     costLabel: unitAbbrev(stack.unit),
-                  }
+                  })
                   return (
-                    <DockChip geometry={geometry}
+                    <Chip geometry={geometry}
                       key={`p-${stack.unit}`}
                       item={item}
                       qty={rem}
@@ -493,15 +490,12 @@ export function MobilizationSubview({
                         const rem = remainingForUnit(stack, counts)
                         const compatible = unitAllowedAt(stack.unit, dest, state, counts)
                         const canPlace = rem > 0 && siteRem > 0 && compatible
-                        const name = unitName(stack.unit)
-                        const item: DockChipItem = {
+                        const item = chipFromUnit(stack.unit, {
                           id: `d-${stack.unit}`,
-                          name,
-                          unitId: stack.unit,
                           costLabel: unitAbbrev(stack.unit),
-                        }
+                        })
                         return (
-                          <DockChip geometry={geometry}
+                          <Chip geometry={geometry}
                             key={`d-${stack.unit}`}
                             item={item}
                             qty={here}
@@ -538,12 +532,10 @@ export function MobilizationSubview({
             <DockBreakout geometry={geometry}
               item={
                 focusStack
-                  ? {
+                  ? chipFromUnit(focusStack.unit, {
                       id: String(focusStack.unit),
-                      name: unitName(focusStack.unit),
-                      unitId: focusStack.unit,
                       costLabel: '',
-                    }
+                    })
                   : null
               }
               title={focusTitle}
