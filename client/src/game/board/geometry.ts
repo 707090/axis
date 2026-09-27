@@ -1,6 +1,7 @@
 import { GraphicsPath, Matrix } from 'pixi.js'
 import type { PowerId, StructureId, TerritoryId, UnitId } from '../api/types'
-import { catalogEntryIds, NEUTRAL_SEA, ruleset, UNOWNED_LAND } from './catalog'
+import { catalogEntryIds, NEUTRAL_SEA, UNOWNED_LAND } from './gameConfig'
+import type { GameConfig } from './gameConfig'
 import type { BoardGeometry, SymbolGeometry } from './types'
 
 export type TerritoryPath = {
@@ -48,11 +49,11 @@ export class Geometry {
   }
 
   /**
-   * Fetch presentation JSON from `ruleset.geometry_url` when set.
+   * Fetch presentation JSON from `gameConfig.geometryUrl` when set.
    * The file has no OpenAPI schema. An empty board is used when the URL is unset.
    */
-  static async load(): Promise<Geometry> {
-    const url = ruleset.ruleset.geometry_url
+  static async load(gameConfig: GameConfig): Promise<Geometry> {
+    const url = gameConfig.geometryUrl
     if (!url) return new Geometry(EMPTY_GEOMETRY)
 
     const base = import.meta.env?.BASE_URL ?? '/'

@@ -1,4 +1,4 @@
-import { describeTerritory, catalogEntryIds, ruleset } from '../game/board/catalog'
+import { catalogEntryIds, type GameConfig } from '../game/board/gameConfig'
 
 export type TerritoryOption = {
   id: number
@@ -7,9 +7,9 @@ export type TerritoryOption = {
   kind: 'Land' | 'Sea'
 }
 
-export const TERRITORY_OPTIONS: TerritoryOption[] =
-  catalogEntryIds(ruleset.catalogs.territories).map((id) => {
-    const info = describeTerritory(id)
+export function territoryOptions(gameConfig: GameConfig): TerritoryOption[] {
+  return catalogEntryIds(gameConfig.catalogs.territories).map((id) => {
+    const info = gameConfig.describeTerritory(id)
     return {
       id,
       name: info.name,
@@ -17,6 +17,7 @@ export const TERRITORY_OPTIONS: TerritoryOption[] =
       kind: info.kind,
     }
   })
+}
 
 export function sortOptionsByName(
   options: TerritoryOption[],
@@ -28,6 +29,7 @@ export function sortOptionsByName(
 
 /** Split options into in-progress (id order) and closed-ring (A–Z) groups. */
 export function partitionTerritoryOptions(
+  options: readonly TerritoryOption[],
   closedRingIds: ReadonlySet<number>,
 ): {
   inProgress: TerritoryOption[]
@@ -35,7 +37,7 @@ export function partitionTerritoryOptions(
 } {
   const inProgress: TerritoryOption[] = []
   const completeRings: TerritoryOption[] = []
-  for (const opt of TERRITORY_OPTIONS) {
+  for (const opt of options) {
     if (closedRingIds.has(opt.id)) completeRings.push(opt)
     else inProgress.push(opt)
   }

@@ -3,6 +3,7 @@
  *   npx --yes tsx src/game/movement/movePath.draft.test.ts
  */
 import type { UnitMove, UnitStack } from '../api/types'
+import { loadTestGameConfig } from '../board/testGameConfig'
 import {
   appendUnloadToMove,
   canSelectStackAfterDraft,
@@ -20,6 +21,8 @@ import {
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg)
 }
+
+const gameConfig = loadTestGameConfig()
 
 const transport: UnitStack = {
   power: 0,
@@ -93,7 +96,7 @@ assert(
   'truncate past end is a no-op',
 )
 
-const budget = moveTravelBudget(move)
+const budget = moveTravelBudget(gameConfig, move)
 assert(budget.used === 1 && budget.max >= budget.used, 'travel budget counts travel hops only')
 assert(budget.left === budget.max - budget.used, 'left = max - used')
 

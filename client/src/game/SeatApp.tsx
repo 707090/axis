@@ -14,6 +14,7 @@ import { isGameOverPhase } from './turnPhase'
 import { FeatureBoot } from '../boot'
 import { PlayerGameView } from './PlayerGameView'
 import { ApiError as LobbyApiError, listMyGames } from '../lobby/api/lobby'
+import { AA_1942_CONFIG_URL } from '../lobby/rulesetConfig'
 import { denseSeatKeys, appPath } from '../routes'
 import './SeatApp.css'
 
@@ -305,6 +306,7 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
       ) : null}
       {game ? (
         <PlayerGameView
+          configUrl={AA_1942_CONFIG_URL}
           game={game}
           perspectivePower={perspectivePower}
           ownedPowers={ownedPowers}

@@ -19,7 +19,7 @@ import {
   stackDraftKey,
   stacksAt,
 } from '../movement/moveQueue'
-import { NEUTRAL_SEA, stackCount } from './catalog'
+import { NEUTRAL_SEA, stackCount, type GameConfig } from './gameConfig'
 import type { Geometry } from './geometry'
 import { TerritoryInfoPopover } from './TerritoryInfoPopover'
 import {
@@ -156,6 +156,7 @@ function centeredTransform(
 }
 
 type BoardProps = {
+  gameConfig: GameConfig
   geometry: Geometry
   state: GameState | null
   selectedId: TerritoryId | null
@@ -204,6 +205,7 @@ type BoardRuntime = {
 }
 
 export function Board({
+  gameConfig,
   geometry,
   state,
   selectedId,
@@ -833,6 +835,7 @@ export function Board({
       }
       runtime.glowFilter = glowFilter
       const territoryLayer = buildTerritoryLayer(
+        gameConfig,
         geometry,
         glowFilter,
         (id, event) => {
@@ -865,9 +868,9 @@ export function Board({
         },
       )
       runtime.territoryLayer = territoryLayer
-      const labelLayer = buildTerritoryLabelLayer(geometry)
+      const labelLayer = buildTerritoryLabelLayer(gameConfig, geometry)
       runtime.labelLayer = labelLayer
-      const tokenLayer = buildTokenLayer(geometry)
+      const tokenLayer = buildTokenLayer(gameConfig, geometry)
       runtime.tokenLayer = tokenLayer
       const movePathLayer = buildMovePathLayer(geometry)
       runtime.movePathLayer = movePathLayer
@@ -1004,6 +1007,7 @@ export function Board({
         <div className="board-map-pixi" ref={hostRef} />
         {infoTerritoryId !== null ? (
           <TerritoryInfoPopover
+            gameConfig={gameConfig}
             geometry={geometry}
             state={state}
             selectedId={infoTerritoryId}

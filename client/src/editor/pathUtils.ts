@@ -1,4 +1,4 @@
-import { adjacentTerritories } from '../game/board/catalog'
+import type { GameConfig } from '../game/board/gameConfig'
 import type { TerritoryId } from '../game/api/types'
 import type {
   BorderSection,
@@ -15,12 +15,13 @@ function undirectedDotEdgeKey(a: string, b: string): string {
 
 /** Board-edge is adjacent to every real territory. */
 export function arePathNeighbors(
+  gameConfig: GameConfig,
   a: EditorTerritoryRef,
   b: EditorTerritoryRef,
 ): boolean {
   if (a === b) return false
   if (a === BOARD_EDGE_ID || b === BOARD_EDGE_ID) return true
-  return adjacentTerritories(a as TerritoryId).includes(b as TerritoryId)
+  return gameConfig.adjacentTerritories(a as TerritoryId).includes(b as TerritoryId)
 }
 
 /** Canonical pair order: numeric ascending; `edge` always second when present. */

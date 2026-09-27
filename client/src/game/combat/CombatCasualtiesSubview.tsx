@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AttackOrder, GameState, PhaseAction, TerritoryId } from '../api/types'
-import { describeTerritory, powerName, unitAbbrev } from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import { casualtySelection, legalRetreatDestinations } from '../engine'
 import { DockBreakout } from '../ui/DockBreakout'
@@ -29,6 +29,7 @@ import {
 import './CombatCasualtiesSubview.css'
 
 export type CombatCasualtiesSubviewProps = {
+  gameConfig: GameConfig
   geometry: Geometry
   state: GameState
   busy: boolean
@@ -49,8 +50,8 @@ function emptyCounts(keys: string[]): Record<string, number> {
   return Object.fromEntries(keys.map((key) => [key, 0]))
 }
 
-function chipCostLabel(stack: EligibleCasualtyStack): string {
-  const abbr = unitAbbrev(stack.unit)
+function chipCostLabel(gameConfig: GameConfig, stack: EligibleCasualtyStack): string {
+  const abbr = gameConfig.unitAbbrev(stack.unit)
   const parts = [abbr]
   if (stack.abilities.sustain_damage === true) parts.push('dmg')
   else if (stack.abilities.sustain_damage === false) parts.push('2hit')
@@ -72,6 +73,7 @@ function maxForStack(
 
 /** Combat-family dock subview for casualty assignment (AAA/bombard/first-strike/regular) and the press/retreat decision. */
 export function CombatCasualtiesSubview({
+  gameConfig,
   geometry,
   state,
   busy,
@@ -198,7 +200,7 @@ export function CombatCasualtiesSubview({
   const orderReady =
     !isDecision || decisionOrderReady(orderKind, retreatTerritory, retreatDestinations)
   const canSubmit = canAct && casualtiesReady && orderReady
-  const battleTerritory = describeTerritory(state.active_battle.territory).name
+  const battleTerritory = gameConfig.describeTerritory(state.active_battle.territory).name
   const sideLabel = required?.side === 'Attacker' || isDecision ? 'attacker' : 'defender'
   const title = isDecision ? 'Combat decision' : 'Casualties'
   const phaseLabel = casualtyPhaseLabel(state.phase)
@@ -209,16 +211,16 @@ export function CombatCasualtiesSubview({
   const chips = eligible.map((stack) => {
     const qty = counts[stack.key] ?? 0
     const maxAllowed = maxForStack(stack, qty, remaining, mustTakeAll)
-    const item = chipFromUnit(stack.unit, {
+    const item = chipFromUnit(gameConfig, stack.unit, {
       id: stack.key,
-      costLabel: chipCostLabel(stack),
+      costLabel: chipCostLabel(gameConfig, stack),
     })
     return {
       item,
       qty,
       canAdd: qty < maxAllowed,
       canRemove: qty > 0 && !mustTakeAll,
-      title: `${powerName(stack.power)} · ${stack.shipCount} available`,
+      title: `${gameConfig.powerName(stack.power)} · ${stack.shipCount} available`,
     }
   })
 
@@ -354,7 +356,7 @@ export function CombatCasualtiesSubview({
               >
                 {territory === RETREAT_IN_PLACE
                   ? 'In place (air)'
-                  : describeTerritory(territory).name}
+                  : gameConfig.describeTerritory(territory).name}
               </button>
             )
           })}
@@ -366,7 +368,7 @@ export function CombatCasualtiesSubview({
   if (collapsed) {
     const collapsedSummary = isDecision
       ? orderKind === 'Retreat' && typeof retreatTerritory === 'number'
-        ? `Retreat → ${describeTerritory(retreatTerritory).name}`
+        ? `Retreat → ${gameConfig.describeTerritory(retreatTerritory).name}`
         : orderKind === 'Retreat' && retreatTerritory === RETREAT_IN_PLACE
           ? 'Retreat in place (air)'
           : orderKind === 'Retreat'
@@ -402,7 +404,7 @@ export function CombatCasualtiesSubview({
 
       {decisionControls}
 
-      <BattleReadoutView geometry={geometry} state={state} />
+      <BattleReadoutView gameConfig={gameConfig} geometry={geometry} state={state} />
 
       {!canAct ? <p className="muted">It&apos;s not your turn — viewing only.</p> : null}
 

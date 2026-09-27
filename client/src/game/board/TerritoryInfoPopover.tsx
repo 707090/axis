@@ -10,16 +10,11 @@ import {
 import {
   contrastInk,
   darkenHex,
-  describeTerritory,
-  powerName,
   stackCount,
   stackPower,
   stackUnit,
-  structureAbbrev,
-  structureName,
-  unitAbbrev,
-  unitName,
-} from './catalog'
+  type GameConfig,
+} from './gameConfig'
 import type { Geometry } from './geometry'
 import mountainSvg from './icons/mountain.svg?raw'
 import wavesSvg from './icons/waves.svg?raw'
@@ -44,6 +39,7 @@ type ViewTransform = {
 }
 
 type TerritoryInfoPopoverProps = {
+  gameConfig: GameConfig
   geometry: Geometry
   state: GameState | null
   selectedId: TerritoryId
@@ -88,15 +84,23 @@ function KindIcon({ kind }: { kind: 'Land' | 'Sea' }) {
   )
 }
 
-function StackChipView({ geometry, stack }: { geometry: Geometry; stack: UnitStack }) {
+function StackChipView({
+  gameConfig,
+  geometry,
+  stack,
+}: {
+  gameConfig: GameConfig
+  geometry: Geometry
+  stack: UnitStack
+}) {
   const power = stackPower(stack)
   const unit = stackUnit(stack)
-  const name = unitName(unit)
-  const abbrev = unitAbbrev(unit)
+  const name = gameConfig.unitName(unit)
+  const abbrev = gameConfig.unitAbbrev(unit)
   const qty = stackCount(stack)
   const fuel = stack.abilities.fuel
   const cargo = stack.abilities.cargo
-  const title = `${powerName(power)} ${name} ×${qty}${fuel !== undefined ? ` (fuel ${fuel})` : ''}`
+  const title = `${gameConfig.powerName(power)} ${name} ×${qty}${fuel !== undefined ? ` (fuel ${fuel})` : ''}`
 
   return (
     <div className="territory-popover-chip-wrap">
@@ -115,7 +119,12 @@ function StackChipView({ geometry, stack }: { geometry: Geometry; stack: UnitSta
       {cargo && cargo.length > 0 ? (
         <div className="territory-popover-cargo">
           {cargo.map((child, i) => (
-            <StackChipView key={`${stackUnit(child)}:${i}`} geometry={geometry} stack={child} />
+            <StackChipView
+              key={`${stackUnit(child)}:${i}`}
+              gameConfig={gameConfig}
+              geometry={geometry}
+              stack={child}
+            />
           ))}
         </div>
       ) : null}
@@ -124,18 +133,20 @@ function StackChipView({ geometry, stack }: { geometry: Geometry; stack: UnitSta
 }
 
 function StructureChipView({
+  gameConfig,
   geometry,
   structureId,
   damage,
   power,
 }: {
+  gameConfig: GameConfig
   geometry: Geometry
   structureId: number
   damage: number
   power: number | null
 }) {
-  const abbrev = structureAbbrev(structureId)
-  const name = structureName(structureId)
+  const abbrev = gameConfig.structureAbbrev(structureId)
+  const name = gameConfig.structureName(structureId)
   const title = damage > 0 ? `${name} (${damage} damage)` : name
   const stripe = power === null ? '#b8c4d0' : chipStripe(geometry, power)
 
@@ -157,6 +168,7 @@ function StructureChipView({
 }
 
 export function TerritoryInfoPopover({
+  gameConfig,
   geometry,
   state,
   selectedId,
@@ -169,12 +181,12 @@ export function TerritoryInfoPopover({
   const uiScale = useSyncExternalStore(subscribeUiScale, readUiScale, () => 1)
   const [box, setBox] = useState({ width: POPOVER_WIDTH_FALLBACK, height: 0 })
 
-  const info = describeTerritory(selectedId)
+  const info = gameConfig.describeTerritory(selectedId)
   const owner = state?.control[selectedId] ?? null
   const structure = state?.structures[String(selectedId)] ?? null
   const headerFill = geometry.controlFill(owner, info.kind)
   const headerInk = contrastInkCss(headerFill)
-  const ownerLabel = powerName(owner)
+  const ownerLabel = gameConfig.powerName(owner)
 
   const stacks: Array<{ layer: string; stack: UnitStack; index: number }> = []
   if (state) {
@@ -272,6 +284,7 @@ export function TerritoryInfoPopover({
           <div className="territory-popover-section">
             <div className="territory-popover-section-label">Structure</div>
             <StructureChipView
+              gameConfig={gameConfig}
               geometry={geometry}
               structureId={structure.structure}
               damage={structure.damage}
@@ -295,7 +308,12 @@ export function TerritoryInfoPopover({
                     ) : null}
                     <div className="territory-popover-chips">
                       {group.items.map(({ stack, index }) => (
-                        <StackChipView key={`${group.layer}:${index}`} geometry={geometry} stack={stack} />
+                        <StackChipView
+                          key={`${group.layer}:${index}`}
+                          gameConfig={gameConfig}
+                          geometry={geometry}
+                          stack={stack}
+                        />
                       ))}
                     </div>
                   </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { GameState, PowerId } from '../api/types'
 import { actingSeatPower } from '../auth/seatKeys'
-import { allianceName } from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import { formatTurnPhase, isGameOverPhase } from '../turnPhase'
 import { GameSettingsModal } from './GameSettingsModal'
@@ -13,6 +13,7 @@ import './headerChrome.css'
 import './BoardGameHeader.css'
 
 export type BoardGameHeaderProps = {
+  gameConfig: GameConfig
   geometry: Geometry
   gameId: string
   state: GameState
@@ -26,6 +27,7 @@ export type BoardGameHeaderProps = {
  * bank + pending purchases, and settings (UI scale + debug dump).
  */
 export function BoardGameHeader({
+  gameConfig,
   geometry,
   gameId,
   state,
@@ -41,9 +43,9 @@ export function BoardGameHeader({
   const phase = state.phase
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
-  const winnerName = concluded ? allianceName(phase.victor) : null
+  const winnerName = concluded ? gameConfig.allianceName(phase.victor) : null
   const bank = state.ipc[perspectivePower] ?? 0
-  const online = seatOnlinePowers(gameId)
+  const online = seatOnlinePowers(gameConfig, gameId)
 
   const status = concluded ? 'Game over' : canAct ? 'Your turn' : 'Waiting'
   const statusClass =
@@ -63,6 +65,7 @@ export function BoardGameHeader({
         }
       >
         <PowerRoster
+          gameConfig={gameConfig}
           geometry={geometry}
           open={rosterOpen}
           onToggle={() => {
@@ -88,6 +91,7 @@ export function BoardGameHeader({
                 <span className="board-game-header-bank-unit">IPC</span>
               </div>
               <PendingPurchasesPopout
+                gameConfig={gameConfig}
                 geometry={geometry}
                 open={pendingOpen}
                 onToggle={() => {

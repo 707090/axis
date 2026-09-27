@@ -46,7 +46,10 @@ import {
   territoriesSharingDots,
 } from './pathUtils'
 import { TerritoryPanel } from './TerritoryPanel'
+import { territoryOptions } from './territoryOptions'
 import { FeatureBoot } from '../boot'
+import { GameConfig } from '../game/board/gameConfig'
+import { AA_1942_CONFIG_URL } from '../lobby/rulesetConfig'
 import { appPath } from '../routes'
 import './BoardEditor.css'
 
@@ -196,14 +199,42 @@ export function BoardEditor() {
   return (
     <FeatureBoot>
       <div className="app-fill">
-        <BoardEditorInner />
+        <BoardEditorBoot />
       </div>
     </FeatureBoot>
   )
 }
 
-function BoardEditorInner() {
+function BoardEditorBoot() {
+  const [gameConfig, setGameConfig] = useState<GameConfig | null>(null)
+  const [configError, setConfigError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void GameConfig.load(AA_1942_CONFIG_URL)
+      .then((loaded) => {
+        if (!cancelled) setGameConfig(loaded)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setConfigError(err instanceof Error ? err.message : String(err))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  if (configError) {
+    return <p className="boot-status boot-error">{configError}</p>
+  }
+  if (!gameConfig) {
+    return <p className="boot-status">Loading…</p>
+  }
+  return <BoardEditorInner gameConfig={gameConfig} />
+}
+
+function BoardEditorInner({ gameConfig }: { gameConfig: GameConfig }) {
   const stored = useMemo(() => loadStoredEditor(), [])
+  const options = useMemo(() => territoryOptions(gameConfig), [gameConfig])
 
   const viewportRef = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<EditorMode>('create')
@@ -333,7 +364,7 @@ function BoardEditorInner() {
   const territoriesAreNeighbors =
     pathDraft.territory1 !== null &&
     pathDraft.territory2 !== null &&
-    arePathNeighbors(pathDraft.territory1, pathDraft.territory2)
+    arePathNeighbors(gameConfig, pathDraft.territory1, pathDraft.territory2)
 
   const canFinishPath =
     pathDraft.startDotId !== null &&
@@ -399,7 +430,7 @@ function BoardEditorInner() {
       draft.territory1 === null ||
       draft.territory2 === null ||
       draft.territory1 === draft.territory2 ||
-      !arePathNeighbors(draft.territory1, draft.territory2)
+      !arePathNeighbors(gameConfig, draft.territory1, draft.territory2)
     ) {
       return
     }
@@ -464,7 +495,7 @@ function BoardEditorInner() {
       section.id,
       section,
     )
-  }, [])
+  }, [gameConfig])
 
   const cancelPathDraft = useCallback(() => {
     setPathDraft(EMPTY_PATH_DRAFT)
@@ -716,7 +747,7 @@ function BoardEditorInner() {
       const a = shared[i]!
       for (let j = i + 1; j < shared.length; j++) {
         const b = shared[j]!
-        if (arePathNeighbors(a, b)) {
+        if (arePathNeighbors(gameConfig, a, b)) {
           setPathDraft((prev) => ({
             ...prev,
             territory1: a,
@@ -739,7 +770,7 @@ function BoardEditorInner() {
   function setPathTerritory1(id: EditorTerritoryRef) {
     setPathDraft((prev) => {
       const territory2 =
-        prev.territory2 !== null && arePathNeighbors(id, prev.territory2)
+        prev.territory2 !== null && arePathNeighbors(gameConfig, id, prev.territory2)
           ? prev.territory2
           : null
       return { ...prev, territory1: id, territory2 }
@@ -749,7 +780,7 @@ function BoardEditorInner() {
   function setPathTerritory2(id: EditorTerritoryRef) {
     setPathDraft((prev) => {
       const territory1 =
-        prev.territory1 !== null && arePathNeighbors(id, prev.territory1)
+        prev.territory1 !== null && arePathNeighbors(gameConfig, id, prev.territory1)
           ? prev.territory1
           : null
       return { ...prev, territory2: id, territory1 }
@@ -1305,6 +1336,8 @@ function BoardEditorInner() {
       <aside className="board-editor-sidebar">
         {mode === 'path' ? (
           <PathPanel
+            gameConfig={gameConfig}
+            territoryOptions={options}
             draft={pathDraft}
             onSetTerritory1={setPathTerritory1}
             onSetTerritory2={setPathTerritory2}
@@ -1357,6 +1390,7 @@ function BoardEditorInner() {
         ) : (
           <>
             <TerritoryPanel
+              territoryOptions={options}
               selectedTerritoryId={selectedTerritoryId}
               onSelectTerritory={(id) => {
                 setSelectedTerritoryId(id)

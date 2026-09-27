@@ -1,8 +1,5 @@
 import type { Purchases } from '../api/types'
-import {
-  structureCost,
-  unitCost,
-} from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 import { pendingStructureCount } from '../mobilization/mobilizationHelpers'
 import { chipFromStructure, chipFromUnit, type ChipItem } from '../ui/Chip'
 
@@ -13,13 +10,16 @@ export type PendingPurchaseChip = {
 }
 
 /** Chip rows from committed `pending_purchases` (units + structures; no repairs). */
-export function pendingPurchaseChips(purchases: Purchases): PendingPurchaseChip[] {
+export function pendingPurchaseChips(
+  gameConfig: GameConfig,
+  purchases: Purchases,
+): PendingPurchaseChip[] {
   const chips: PendingPurchaseChip[] = []
   for (const stack of purchases.units) {
     if (stack.count <= 0) continue
-    const totalIpc = stack.count * unitCost(stack.unit)
+    const totalIpc = stack.count * gameConfig.unitCost(stack.unit)
     chips.push({
-      item: chipFromUnit(stack.unit, {
+      item: chipFromUnit(gameConfig, stack.unit, {
         id: `u-${stack.unit}`,
         costLabel: `${totalIpc} IPC`,
       }),
@@ -29,9 +29,9 @@ export function pendingPurchaseChips(purchases: Purchases): PendingPurchaseChip[
   }
   for (const order of purchases.structures) {
     if (order.count <= 0) continue
-    const totalIpc = order.count * structureCost(order.structure)
+    const totalIpc = order.count * gameConfig.structureCost(order.structure)
     chips.push({
-      item: chipFromStructure(order.structure, {
+      item: chipFromStructure(gameConfig, order.structure, {
         id: `s-${order.structure}`,
         costLabel: `${totalIpc} IPC`,
       }),
@@ -47,13 +47,13 @@ export function pendingPurchaseQty(purchases: Purchases): number {
   return units + pendingStructureCount(purchases.structures)
 }
 
-export function pendingPurchaseIpc(purchases: Purchases): number {
+export function pendingPurchaseIpc(gameConfig: GameConfig, purchases: Purchases): number {
   let total = 0
   for (const stack of purchases.units) {
-    total += stack.count * unitCost(stack.unit)
+    total += stack.count * gameConfig.unitCost(stack.unit)
   }
   for (const order of purchases.structures) {
-    total += order.count * structureCost(order.structure)
+    total += order.count * gameConfig.structureCost(order.structure)
   }
   return total
 }

@@ -1,16 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { GameState, Purchases } from '../api/types'
-import {
-  catalogEntryIds,
-  describeTerritory,
-  ruleset,
-  structureCost,
-  structureName,
-  unitCost,
-} from '../board/catalog'
+import { catalogEntryIds, type GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import { mobilizationSites } from '../engine'
-import { pendingPurchaseChips } from '../header/pendingPurchaseChips'
 import { DockBreakout } from '../ui/DockBreakout'
 import {
   Chip,
@@ -39,6 +31,7 @@ import {
 import './PurchaseSubview.css'
 
 export type PurchaseSubviewProps = {
+  gameConfig: GameConfig
   geometry: Geometry
   state: GameState
   busy: boolean
@@ -55,18 +48,10 @@ export type PurchaseSubviewProps = {
   syncedDraft?: { seq: number; orders: Purchases | null } | null
 }
 
-const UNIT_IDS = catalogEntryIds(ruleset.catalogs.units)
-const STRUCTURE_IDS = catalogEntryIds(ruleset.catalogs.structures)
-const UNIT_COUNT = UNIT_IDS.length === 0 ? 0 : Math.max(...UNIT_IDS) + 1
-const STRUCTURE_COUNT = STRUCTURE_IDS.length === 0 ? 0 : Math.max(...STRUCTURE_IDS) + 1
 const EMPTY_ORDERS: Purchases = { units: [], structures: [], repairs: {} }
 
-function emptyUnitCounts(): number[] {
-  return Array(UNIT_COUNT).fill(0)
-}
-
-function emptyStructureCounts(): number[] {
-  return Array(STRUCTURE_COUNT).fill(0)
+function slotCount(ids: readonly number[]): number {
+  return ids.length === 0 ? 0 : Math.max(...ids) + 1
 }
 
 /**
@@ -74,6 +59,7 @@ function emptyStructureCounts(): number[] {
  * mobile type-4 interactions, IPC + deploy (+ sea) hard limits.
  */
 export function PurchaseSubview({
+  gameConfig,
   geometry,
   state,
   busy,
@@ -86,31 +72,38 @@ export function PurchaseSubview({
   observerOrders = null,
   syncedDraft = null,
 }: PurchaseSubviewProps) {
+  const unitIds = useMemo(() => catalogEntryIds(gameConfig.catalogs.units), [gameConfig])
+  const structureIds = useMemo(() => catalogEntryIds(gameConfig.catalogs.structures), [gameConfig])
+  const unitSlotCount = slotCount(unitIds)
+  const structureSlotCount = slotCount(structureIds)
+
   const [category, setCategory] = useState<PurchaseCategory>('land')
   const [focusedId, setFocusedId] = useState<string | null>(null)
-  const [unitCounts, setUnitCounts] = useState(emptyUnitCounts)
-  const [structureCounts, setStructureCounts] = useState(emptyStructureCounts)
+  const [unitCounts, setUnitCounts] = useState(() => Array(unitSlotCount).fill(0) as number[])
+  const [structureCounts, setStructureCounts] = useState(
+    () => Array(structureSlotCount).fill(0) as number[],
+  )
   const [repairs, setRepairs] = useState<Record<string, number>>({})
 
   const inPurchase = state.phase === 'Purchase'
   const currentPower = state.current_power
   const bank = state.ipc[currentPower] ?? 0
-  const repairTargets = damagedOwnedStructures(state)
+  const repairTargets = damagedOwnedStructures(gameConfig, state)
   const deployCaps = deployCapsFromSites(mobilizationSites(state), repairs)
   const unitsOrdered = unitCountTotal(unitCounts)
-  const seaOrdered = seaUnitCount(unitCounts, (unitId) => ruleset.catalogs.units[unitId]?.domain)
+  const seaOrdered = seaUnitCount(unitCounts, (unitId) => gameConfig.unitDomain(unitId))
   const remainingTotalSlots = deployCaps.total - unitsOrdered
   const remainingSeaSlots = deployCaps.sea - seaOrdered
 
   useEffect(() => {
-    setUnitCounts(emptyUnitCounts())
-    setStructureCounts(emptyStructureCounts())
+    setUnitCounts(Array(unitSlotCount).fill(0))
+    setStructureCounts(Array(structureSlotCount).fill(0))
     setRepairs({})
     setFocusedId(null)
     setCategory('land')
-  }, [currentPower, inPurchase])
+  }, [currentPower, inPurchase, unitSlotCount, structureSlotCount])
 
-  const totalCost = purchaseOrdersCost(unitCounts, structureCounts, repairs)
+  const totalCost = purchaseOrdersCost(gameConfig, unitCounts, structureCounts, repairs)
   const remainingIpc = bank - totalCost
 
   const draft = useMemo(
@@ -122,16 +115,16 @@ export function PurchaseSubview({
   useEffect(() => {
     if (!canAct || !inPurchase || !syncedDraft) return
     if (syncedDraft.orders === null) {
-      setUnitCounts(emptyUnitCounts())
-      setStructureCounts(emptyStructureCounts())
+      setUnitCounts(Array(unitSlotCount).fill(0))
+      setStructureCounts(Array(structureSlotCount).fill(0))
       setRepairs({})
       return
     }
-    const next = countsFromPurchaseOrders(syncedDraft.orders, UNIT_COUNT, STRUCTURE_COUNT)
+    const next = countsFromPurchaseOrders(syncedDraft.orders, unitSlotCount, structureSlotCount)
     setUnitCounts(next.unitCounts)
     setStructureCounts(next.structureCounts)
     setRepairs(next.repairs)
-  }, [canAct, inPurchase, syncedDraft])
+  }, [canAct, inPurchase, syncedDraft, unitSlotCount, structureSlotCount])
 
   useEffect(() => {
     if (!onDraftChange) return
@@ -145,13 +138,13 @@ export function PurchaseSubview({
   function adjustUnit(unitId: number, delta: number) {
     setUnitCounts((prev) => {
       const current = prev[unitId] ?? 0
-      const cost = unitCost(unitId)
-      const isSea = unitPurchaseCategory(unitId) === 'sea'
-      const spent = purchaseOrdersCost(prev, structureCounts, repairs)
+      const cost = gameConfig.unitCost(unitId)
+      const isSea = unitPurchaseCategory(gameConfig, unitId) === 'sea'
+      const spent = purchaseOrdersCost(gameConfig, prev, structureCounts, repairs)
       const remIpc = bank - spent
       const caps = deployCapsFromSites(mobilizationSites(state), repairs)
       const totalSlots = caps.total - unitCountTotal(prev)
-      const seaSlots = caps.sea - seaUnitCount(prev, (id) => ruleset.catalogs.units[id]?.domain)
+      const seaSlots = caps.sea - seaUnitCount(prev, (id) => gameConfig.unitDomain(id))
       const max = maxPurchasableCount(current, remIpc, cost, totalSlots, seaSlots, isSea)
       const nextCount = Math.max(0, Math.min(max, current + delta))
       if (nextCount === current) return prev
@@ -164,8 +157,8 @@ export function PurchaseSubview({
   function adjustStructure(structureId: number, delta: number) {
     setStructureCounts((prev) => {
       const current = prev[structureId] ?? 0
-      const cost = structureCost(structureId)
-      const spent = purchaseOrdersCost(unitCounts, prev, repairs)
+      const cost = gameConfig.structureCost(structureId)
+      const spent = purchaseOrdersCost(gameConfig, unitCounts, prev, repairs)
       const remIpc = bank - spent
       const max = maxAffordableCount(current, remIpc, cost)
       const nextCount = Math.max(0, Math.min(max, current + delta))
@@ -179,7 +172,7 @@ export function PurchaseSubview({
   function adjustRepair(key: string, damage: number, delta: number) {
     setRepairs((prev) => {
       const current = prev[key] ?? 0
-      const spent = purchaseOrdersCost(unitCounts, structureCounts, prev)
+      const spent = purchaseOrdersCost(gameConfig, unitCounts, structureCounts, prev)
       const remIpc = bank - spent
       const max = maxRepairPoints(current, damage, remIpc)
       const nextCount = Math.max(0, Math.min(max, current + delta))
@@ -210,8 +203,8 @@ export function PurchaseSubview({
     if (unitsOrdered > deployCaps.total) return
     if (seaOrdered > deployCaps.sea) return
     onPurchase(draft)
-    setUnitCounts(emptyUnitCounts())
-    setStructureCounts(emptyStructureCounts())
+    setUnitCounts(Array(unitSlotCount).fill(0))
+    setStructureCounts(Array(structureSlotCount).fill(0))
     setRepairs({})
     setFocusedId(null)
   }
@@ -219,12 +212,12 @@ export function PurchaseSubview({
   const chips: { item: ChipItem; qty: number; canAdd: boolean }[] = []
 
   if (category === 'facilities') {
-    for (const structureId of STRUCTURE_IDS) {
+    for (const structureId of structureIds) {
       const qty = structureCounts[structureId] ?? 0
-      const cost = structureCost(structureId)
+      const cost = gameConfig.structureCost(structureId)
       const max = maxAffordableCount(qty, remainingIpc, cost)
       chips.push({
-        item: chipFromStructure(structureId, {
+        item: chipFromStructure(gameConfig, structureId, {
           id: `s:${structureId}`,
           costLabel: `${cost} IPC`,
         }),
@@ -237,9 +230,9 @@ export function PurchaseSubview({
       const qty = repairs[key] ?? 0
       const max = maxRepairPoints(qty, target.damage, remainingIpc)
       chips.push({
-        item: chipFromStructure(target.structure, {
+        item: chipFromStructure(gameConfig, target.structure, {
           id: `r:${key}`,
-          name: `${structureName(target.structure)} — ${describeTerritory(target.territory).name}`,
+          name: `${gameConfig.structureName(target.structure)} — ${gameConfig.describeTerritory(target.territory).name}`,
           costLabel: `1 IPC · max ${target.damage}`,
         }),
         qty,
@@ -247,10 +240,10 @@ export function PurchaseSubview({
       })
     }
   } else {
-    for (const unitId of UNIT_IDS) {
-      if (unitPurchaseCategory(unitId) !== category) continue
+    for (const unitId of unitIds) {
+      if (unitPurchaseCategory(gameConfig, unitId) !== category) continue
       const qty = unitCounts[unitId] ?? 0
-      const cost = unitCost(unitId)
+      const cost = gameConfig.unitCost(unitId)
       const isSea = category === 'sea'
       const max = maxPurchasableCount(
         qty,
@@ -261,7 +254,7 @@ export function PurchaseSubview({
         isSea,
       )
       chips.push({
-        item: chipFromUnit(unitId, {
+        item: chipFromUnit(gameConfig, unitId, {
           id: `u:${unitId}`,
           costLabel: `${cost} IPC`,
         }),
@@ -276,15 +269,40 @@ export function PurchaseSubview({
   // Observer: read-only dock fed by remote purchase draft.
   if (!canAct) {
     const orders = observerOrders ?? EMPTY_ORDERS
-    const observed = countsFromPurchaseOrders(orders, UNIT_COUNT, STRUCTURE_COUNT)
+    const observed = countsFromPurchaseOrders(orders, unitSlotCount, structureSlotCount)
     const observedCost = purchaseOrdersCost(
+      gameConfig,
       observed.unitCounts,
       observed.structureCounts,
       observed.repairs,
     )
     const observedUnits = unitCountTotal(observed.unitCounts)
     const observedCaps = deployCapsFromSites(mobilizationSites(state), observed.repairs)
-    const observedChips = pendingPurchaseChips(orders)
+    const observedChips: { item: ChipItem; qty: number; totalIpc: number }[] = []
+    for (const stack of orders.units) {
+      if (stack.count <= 0) continue
+      const totalIpc = stack.count * gameConfig.unitCost(stack.unit)
+      observedChips.push({
+        item: chipFromUnit(gameConfig, stack.unit, {
+          id: `u-${stack.unit}`,
+          costLabel: `${totalIpc} IPC`,
+        }),
+        qty: stack.count,
+        totalIpc,
+      })
+    }
+    for (const order of orders.structures) {
+      if (order.count <= 0) continue
+      const totalIpc = order.count * gameConfig.structureCost(order.structure)
+      observedChips.push({
+        item: chipFromStructure(gameConfig, order.structure, {
+          id: `s-${order.structure}`,
+          costLabel: `${totalIpc} IPC`,
+        }),
+        qty: order.count,
+        totalIpc,
+      })
+    }
     for (const [key, points] of Object.entries(observed.repairs)) {
       if (points <= 0) continue
       const [territoryRaw, structureRaw] = key.split(':')
@@ -292,9 +310,9 @@ export function PurchaseSubview({
       const structureId = Number(structureRaw)
       if (!Number.isFinite(territory) || !Number.isFinite(structureId)) continue
       observedChips.push({
-        item: chipFromStructure(structureId, {
+        item: chipFromStructure(gameConfig, structureId, {
           id: `r-${key}`,
-          name: `${structureName(structureId)} — ${describeTerritory(territory).name}`,
+          name: `${gameConfig.structureName(structureId)} — ${gameConfig.describeTerritory(territory).name}`,
           costLabel: `${points} IPC`,
         }),
         qty: points,

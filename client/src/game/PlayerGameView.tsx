@@ -8,6 +8,7 @@ import type {
   TerritoryId,
 } from './api/types'
 import { Board } from './board/Board'
+import { GameConfig } from './board/gameConfig'
 import { Geometry } from './board/geometry'
 import {
   MOVE_HIGHLIGHT,
@@ -44,6 +45,8 @@ import { actingSeatPower } from './auth/seatKeys'
 import './PlayerGameView.css'
 
 export type PlayerGameViewProps = {
+  /** Absolute or app-relative URL of the RulesetFile JSON for this table. */
+  configUrl: string
   game: GameResponse
   /** Whose board/IPC this chrome is showing (follows the acting owned seat). */
   perspectivePower: PowerId
@@ -66,6 +69,7 @@ export type PlayerGameViewProps = {
  * Auth signing stays in the parent; this only gates UI on owned seats vs the acting seat.
  */
 export function PlayerGameView({
+  configUrl,
   game,
   perspectivePower,
   ownedPowers,
@@ -75,13 +79,17 @@ export function PlayerGameView({
   onDraftChange,
   onAction,
 }: PlayerGameViewProps) {
+  const [gameConfig, setGameConfig] = useState<GameConfig | null>(null)
   const [geometry, setGeometry] = useState<Geometry | null>(null)
-  const [geometryError, setGeometryError] = useState<string | null>(null)
-  const geometryKey = useRef(0)
-  const geometryPrev = useRef<Geometry | null>(null)
-  if (geometry !== geometryPrev.current) {
-    geometryPrev.current = geometry
-    geometryKey.current += 1
+  const [configError, setConfigError] = useState<string | null>(null)
+  const bootKey = useRef(0)
+  const bootPrev = useRef<{ gameConfig: GameConfig | null; geometry: Geometry | null }>({
+    gameConfig: null,
+    geometry: null,
+  })
+  if (gameConfig !== bootPrev.current.gameConfig || geometry !== bootPrev.current.geometry) {
+    bootPrev.current = { gameConfig, geometry }
+    bootKey.current += 1
   }
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
   /** Mobile dock expanded — board taps dismiss it. */
@@ -97,7 +105,7 @@ export function PlayerGameView({
   const [boardClickTerritoryId, setBoardClickTerritoryId] = useState<TerritoryId | null>(null)
   /** Queued-move list filter (board-driven; cleared on empty-board click). */
   const [listFilter, setListFilter] = useState<ListFilter>(NO_LIST_FILTER)
-  const moveDraft = useMoveDraft(game.state)
+  const moveDraft = useMoveDraft(game.state, gameConfig)
 
   const acting = actingSeatPower(game.state)
   const phase = game.state.phase
@@ -108,17 +116,27 @@ export function PlayerGameView({
 
   useEffect(() => {
     let cancelled = false
-    void Geometry.load()
-      .then((loaded) => {
-        if (!cancelled) setGeometry(loaded)
+    setGameConfig(null)
+    setGeometry(null)
+    setConfigError(null)
+    void GameConfig.load(configUrl)
+      .then((loadedConfig) => Geometry.load(loadedConfig).then((loadedGeometry) => ({
+        config: loadedConfig,
+        geometry: loadedGeometry,
+      })))
+      .then(({ config, geometry: loadedGeometry }) => {
+        if (!cancelled) {
+          setGameConfig(config)
+          setGeometry(loadedGeometry)
+        }
       })
       .catch((err: unknown) => {
-        if (!cancelled) setGeometryError(err instanceof Error ? err.message : String(err))
+        if (!cancelled) setConfigError(err instanceof Error ? err.message : String(err))
       })
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [configUrl])
 
   useEffect(() => {
     setListFilter(NO_LIST_FILTER)
@@ -183,8 +201,9 @@ export function PlayerGameView({
   const combatMoveHighlights = useMemo(
     () =>
       paintsForIds(
-        canAct
+        canAct && gameConfig
           ? moveTargetIds(
+              gameConfig,
               game.state,
               moveDraft.selectedStack,
               moveDraft.selectedDraftMove,
@@ -195,6 +214,7 @@ export function PlayerGameView({
       ),
     [
       canAct,
+      gameConfig,
       game.state,
       moveDraft.selectedStack,
       moveDraft.selectedDraftMove,
@@ -275,17 +295,18 @@ export function PlayerGameView({
     onClearListFilter: () => setListFilter(NO_LIST_FILTER),
   }
 
-  if (geometryError) {
-    return <p className="boot-status boot-error">{geometryError}</p>
+  if (configError) {
+    return <p className="boot-status boot-error">{configError}</p>
   }
-  if (!geometry) {
+  if (!gameConfig || !geometry) {
     return <p className="boot-status">Loading…</p>
   }
 
   return (
-    <div className="player-game-view" key={geometryKey.current}>
+    <div className="player-game-view" key={bootKey.current}>
       <div className="player-game-main">
         <BoardGameHeader
+          gameConfig={gameConfig}
           geometry={geometry}
           gameId={game.id}
           state={game.state}
@@ -304,6 +325,7 @@ export function PlayerGameView({
               />
             ) : null}
             <Board
+              gameConfig={gameConfig}
               geometry={geometry}
               state={game.state}
               selectedId={boardSelectedId}
@@ -383,6 +405,7 @@ export function PlayerGameView({
             />
           </div>
           <Dock
+            gameConfig={gameConfig}
             geometry={geometry}
             state={game.state}
             selectedTerritoryId={selectedTerritoryId}

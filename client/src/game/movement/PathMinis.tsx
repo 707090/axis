@@ -1,10 +1,5 @@
 import type { GameState, MoveAction, TerritoryId, UnitMove, UnitStack } from '../api/types'
-import {
-  describeTerritory,
-  stackCount,
-  stackUnit,
-  unitName,
-} from '../board/catalog'
+import { stackCount, stackUnit, type GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import type { CombatOrderKind } from './types'
 import bombSvg from './icons/bomb.svg?raw'
@@ -37,10 +32,12 @@ function BombIcon() {
 }
 
 function UnitGlyph({
+  gameConfig,
   geometry,
   unitId,
   size = 14,
 }: {
+  gameConfig: GameConfig
   geometry: Geometry
   unitId: number
   size?: number
@@ -49,7 +46,7 @@ function UnitGlyph({
   if (!silhouette) {
     return (
       <span className="path-unit-glyph" style={{ fontSize: size * 0.7 }}>
-        {unitName(unitId).slice(0, 3)}
+        {gameConfig.unitName(unitId).slice(0, 3)}
       </span>
     )
   }
@@ -67,17 +64,23 @@ function UnitGlyph({
 
 type ChipKind = 'origin' | 'Travel' | 'Load' | 'Unload'
 
-function stepTitle(kind: ChipKind, territoryId: TerritoryId, cargo?: UnitStack): string {
-  const name = describeTerritory(territoryId).name
+function stepTitle(
+  gameConfig: GameConfig,
+  kind: ChipKind,
+  territoryId: TerritoryId,
+  cargo?: UnitStack,
+): string {
+  const name = gameConfig.describeTerritory(territoryId).name
   if (kind === 'origin') return name
   if (kind === 'Load' && cargo) {
-    return `Load ${unitName(stackUnit(cargo))} ×${stackCount(cargo)} @ ${name}`
+    return `Load ${gameConfig.unitName(stackUnit(cargo))} ×${stackCount(cargo)} @ ${name}`
   }
   if (kind === 'Unload') return `Unload @ ${name}`
   return name
 }
 
 function PathStepChip({
+  gameConfig,
   geometry,
   kind,
   territoryId,
@@ -86,6 +89,7 @@ function PathStepChip({
   bomb,
   onContextMenu,
 }: {
+  gameConfig: GameConfig
   geometry: Geometry
   kind: ChipKind
   territoryId: TerritoryId
@@ -95,7 +99,7 @@ function PathStepChip({
   onContextMenu?: () => void
 }) {
   const isCargo = kind === 'Load' || kind === 'Unload'
-  const titleBase = stepTitle(kind, territoryId, cargo)
+  const titleBase = stepTitle(gameConfig, kind, territoryId, cargo)
   const title = bomb ? `Strategic bombing · ${titleBase}` : titleBase
   const hint = onContextMenu ? `${title} · right-click to truncate path here` : title
   const className = [
@@ -121,14 +125,20 @@ function PathStepChip({
     >
       {isCargo ? <CargoArrow kind={kind} /> : null}
       {bomb && !isCargo ? <BombIcon /> : null}
-      <TerritoryMini geometry={geometry} territoryId={territoryId} state={state} height={22} />
-      <span className="path-step-name">{describeTerritory(territoryId).name}</span>
+      <TerritoryMini
+        gameConfig={gameConfig}
+        geometry={geometry}
+        territoryId={territoryId}
+        state={state}
+        height={22}
+      />
+      <span className="path-step-name">{gameConfig.describeTerritory(territoryId).name}</span>
       {kind === 'Load' && cargo ? (
         <span
           className="path-step-cargo"
-          aria-label={`${unitName(stackUnit(cargo))} ×${stackCount(cargo)}`}
+          aria-label={`${gameConfig.unitName(stackUnit(cargo))} ×${stackCount(cargo)}`}
         >
-          <UnitGlyph geometry={geometry} unitId={stackUnit(cargo)} size={14} />
+          <UnitGlyph gameConfig={gameConfig} geometry={geometry} unitId={stackUnit(cargo)} size={14} />
           <span className="path-step-cargo-count">{stackCount(cargo)}</span>
         </span>
       ) : null}
@@ -137,6 +147,7 @@ function PathStepChip({
 }
 
 export type PathMinisProps = {
+  gameConfig: GameConfig
   geometry: Geometry
   state: GameState
   move: UnitMove
@@ -152,7 +163,14 @@ export type PathMinisProps = {
  * Origin + path steps as chips (travel / load / unload).
  * SBR marks the final chip with a bomb icon.
  */
-export function PathMinis({ geometry, state, move, channel, onTruncateAt }: PathMinisProps) {
+export function PathMinis({
+  gameConfig,
+  geometry,
+  state,
+  move,
+  channel,
+  onTruncateAt,
+}: PathMinisProps) {
   const sbr = channel === 'sbr'
   const chips: {
     key: string
@@ -192,6 +210,7 @@ export function PathMinis({ geometry, state, move, channel, onTruncateAt }: Path
             </span>
           ) : null}
           <PathStepChip
+            gameConfig={gameConfig}
             geometry={geometry}
             kind={chip.kind}
             territoryId={chip.territoryId}
