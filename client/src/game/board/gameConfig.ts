@@ -53,27 +53,6 @@ export function darkenHex(hex: string, factor = 0.82): string {
   return `#${channel(0)}${channel(2)}${channel(4)}`
 }
 
-/** Short map labels for stack tokens (Inf, DD, …). */
-const UNIT_ABBREV: Record<number, string> = {
-  0: 'Inf',
-  1: 'Art',
-  2: 'Tnk',
-  3: 'AAA',
-  4: 'Ftr',
-  5: 'Bmb',
-  6: 'Sub',
-  7: 'DD',
-  8: 'CA',
-  9: 'CV',
-  10: 'BB',
-  11: 'Trn',
-}
-
-/** Short map labels for structure tokens (IC, …). */
-const STRUCTURE_ABBREV: Record<number, string> = {
-  0: 'IC',
-}
-
 /**
  * Immutable playtime ruleset: catalogs + board/rules + display strings. The player
  * view loads one instance from a config URL and passes that same reference down.
@@ -188,7 +167,7 @@ export class GameConfig {
   }
 
   unitAbbrev(id: UnitId): string {
-    return UNIT_ABBREV[id] ?? `U${id}`
+    return this.strings.catalogs.units[String(id)]?.abbrev ?? `U${id}`
   }
 
   unitCost(id: UnitId): number {
@@ -208,7 +187,7 @@ export class GameConfig {
   }
 
   structureAbbrev(id: StructureId): string {
-    return STRUCTURE_ABBREV[id] ?? `S${id}`
+    return this.strings.catalogs.structures[String(id)]?.abbrev ?? `S${id}`
   }
 
   structureCost(id: StructureId): number {

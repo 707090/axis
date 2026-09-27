@@ -5,10 +5,10 @@ properties:
   catalogs:
     $ref: './CatalogStringMaps.yaml'
 description: >
-  Locale pack of display names for catalog entries. Loaded beside a ruleset
+  Locale pack of display strings for catalog entries. Loaded beside a ruleset
   from `{dirname(ruleset)}/strings/{stem}.en.json` (e.g.
   `engine/config/strings/aa_1942.en.json`, served to the client as
   `/strings/aa_1942.en.json`). Mirrors [`Catalogs`](../catalogs/Catalogs.yaml)
   nesting and decimal-string ids; each entry is a [`NamedEntry`](./NamedEntry.yaml)
-  with a `name` only. Canal names and the scenario title (`ruleset.name`) stay
-  on the ruleset document, not in this file.
+  (`name`, optional `abbrev`). Canal names and the scenario title
+  (`ruleset.name`) stay on the ruleset document, not in this file.

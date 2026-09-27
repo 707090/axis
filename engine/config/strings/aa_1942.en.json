@@ -27,40 +27,52 @@
     },
     "units": {
       "0": {
-        "name": "Infantry"
+        "name": "Infantry",
+        "abbrev": "Inf"
       },
       "1": {
-        "name": "Artillery"
+        "name": "Artillery",
+        "abbrev": "Art"
       },
       "2": {
-        "name": "Tank"
+        "name": "Tank",
+        "abbrev": "Tnk"
       },
       "3": {
-        "name": "Antiaircraft Artillery"
+        "name": "Antiaircraft Artillery",
+        "abbrev": "AAA"
       },
       "4": {
-        "name": "Fighter"
+        "name": "Fighter",
+        "abbrev": "Ftr"
       },
       "5": {
-        "name": "Bomber"
+        "name": "Bomber",
+        "abbrev": "Bmb"
       },
       "6": {
-        "name": "Submarine"
+        "name": "Submarine",
+        "abbrev": "Sub"
       },
       "7": {
-        "name": "Destroyer"
+        "name": "Destroyer",
+        "abbrev": "DD"
       },
       "8": {
-        "name": "Cruiser"
+        "name": "Cruiser",
+        "abbrev": "CA"
       },
       "9": {
-        "name": "Aircraft Carrier"
+        "name": "Aircraft Carrier",
+        "abbrev": "CV"
       },
       "10": {
-        "name": "Battleship"
+        "name": "Battleship",
+        "abbrev": "BB"
       },
       "11": {
-        "name": "Transport"
+        "name": "Transport",
+        "abbrev": "Trn"
       }
     },
     "territories": {
@@ -550,7 +562,8 @@
     },
     "structures": {
       "0": {
-        "name": "Industrial Complex"
+        "name": "Industrial Complex",
+        "abbrev": "IC"
       }
     }
   }

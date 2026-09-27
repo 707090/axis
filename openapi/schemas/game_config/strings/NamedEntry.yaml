@@ -5,4 +5,12 @@ properties:
   name:
     type: string
     minLength: 1
-description: A single localized display name for a catalog entry.
+  abbrev:
+    type: string
+    minLength: 1
+    description: >
+      Optional short label for map tokens and dock chips (e.g. Inf, DD, IC).
+      Used for units and structures; omitted for other catalog kinds.
+description: >
+  Localized display strings for a catalog entry: required full name, optional
+  abbreviation.
