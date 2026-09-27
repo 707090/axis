@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { GameState, Purchases } from '../api/types'
 import {
   catalogEntryIds,
@@ -30,7 +30,6 @@ import {
   maxPurchasableCount,
   maxRepairPoints,
   purchaseOrdersCost,
-  purchaseOrdersEqual,
   repairKey,
   seaUnitCount,
   unitCountTotal,
@@ -118,29 +117,16 @@ export function PurchaseSubview({
     (): Purchases => buildPurchaseOrders(currentPower, unitCounts, structureCounts, repairs),
     [currentPower, unitCounts, structureCounts, repairs],
   )
-  const draftRef = useRef(draft)
-  draftRef.current = draft
-  const countsRef = useRef({ unitCounts, structureCounts, repairs })
-  countsRef.current = { unitCounts, structureCounts, repairs }
 
-  // Multi-client: apply inbound Draft for our acting seat (skip no-op echoes).
+  // Multi-client: apply inbound Draft for our acting seat (echoes dropped in SeatApp via slug).
   useEffect(() => {
     if (!canAct || !inPurchase || !syncedDraft) return
     if (syncedDraft.orders === null) {
-      const current = countsRef.current
-      if (
-        unitCountTotal(current.unitCounts) === 0 &&
-        unitCountTotal(current.structureCounts) === 0 &&
-        Object.keys(current.repairs).length === 0
-      ) {
-        return
-      }
       setUnitCounts(emptyUnitCounts())
       setStructureCounts(emptyStructureCounts())
       setRepairs({})
       return
     }
-    if (purchaseOrdersEqual(draftRef.current, syncedDraft.orders)) return
     const next = countsFromPurchaseOrders(syncedDraft.orders, UNIT_COUNT, STRUCTURE_COUNT)
     setUnitCounts(next.unitCounts)
     setStructureCounts(next.structureCounts)

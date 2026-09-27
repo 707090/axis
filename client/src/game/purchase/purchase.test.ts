@@ -12,7 +12,6 @@ import {
   maxPurchasableCount,
   maxRepairPoints,
   purchaseOrdersCost,
-  purchaseOrdersEqual,
   repairKey,
   seaUnitCount,
   unitCountTotal,
@@ -48,18 +47,15 @@ assert(hydrated.unitCounts[0] === 1, 'hydrate infantry count')
 assert(hydrated.structureCounts[0] === 1, 'hydrate IC count')
 assert(hydrated.repairs['81:0'] === 2, 'hydrate repairs')
 assert(hydrated.repairs['90:0'] === undefined, 'hydrate omits zero repairs')
-assert(
-  purchaseOrdersEqual(
-    orders,
-    buildPurchaseOrders(0, hydrated.unitCounts, hydrated.structureCounts, hydrated.repairs),
-  ),
-  'round-trip build ↔ counts',
+const roundTrip = buildPurchaseOrders(
+  0,
+  hydrated.unitCounts,
+  hydrated.structureCounts,
+  hydrated.repairs,
 )
-assert(purchaseOrdersEqual(orders, orders), 'orders equal self')
-assert(
-  !purchaseOrdersEqual(orders, buildPurchaseOrders(0, emptyUnits, [0, 0], {})),
-  'orders unequal when empty',
-)
+assert(roundTrip.units[0]?.count === 1, 'round-trip unit count')
+assert(roundTrip.structures[0]?.count === 1, 'round-trip structure count')
+assert(roundTrip.repairs['81:0'] === 2, 'round-trip repairs')
 
 assert(maxAffordableCount(0, 14, 15) === 0, 'cannot afford IC')
 assert(maxAffordableCount(0, 15, 15) === 1, 'exactly one IC')

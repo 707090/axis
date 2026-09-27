@@ -3,6 +3,7 @@ import {
   ApiError,
   gameWebSocketUrl,
   getGame,
+  newDraftSlug,
   parseGameWsMessage,
   playAction,
   serializeGameWsDraft,
@@ -106,6 +107,13 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
   const gameRef = useRef<GameResponse | null>(null)
   const socketRef = useRef<WebSocket | null>(null)
   const ownedPowersRef = useRef<PowerId[]>([])
+  /** Last draft slug this tab published; inbound frames with this slug are echoes. */
+  const lastPublishedSlugRef = useRef<string | null>(null)
+  /**
+   * Slug from an inbound own-seat draft. The next publish reuses it so a hydrate
+   * republish is a no-op at the server (duplicate slug) instead of ping-ponging.
+   */
+  const adoptedSlugRef = useRef<string | null>(null)
 
   const { keysValid, ownedPowers } = useMemo(() => {
     const owned: PowerId[] = []
@@ -156,7 +164,10 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
     const current = gameRef.current
     const ws = socketRef.current
     if (!current || !ws || ws.readyState !== WebSocket.OPEN) return
-    ws.send(serializeGameWsDraft(current.history.length, action))
+    const slug = adoptedSlugRef.current ?? newDraftSlug()
+    adoptedSlugRef.current = null
+    lastPublishedSlugRef.current = slug
+    ws.send(serializeGameWsDraft(current.history.length, slug, action))
   }, [])
 
   // Live board sync: Snapshot after commits, Draft as the acting seat edits.
@@ -188,6 +199,8 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
       await refresh().catch(() => {})
       if (cancelled) return
 
+      lastPublishedSlugRef.current = null
+      adoptedSlugRef.current = null
       const ws = new WebSocket(gameWebSocketUrl(gameId))
       socketRef.current = ws
 
@@ -203,10 +216,14 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
           applyGame(message.game)
           return
         }
+        // Echo / duplicate of what this tab published — drop at the WS layer.
+        if (message.slug === lastPublishedSlugRef.current) return
         const current = gameRef.current
         if (!current || message.history_len !== current.history.length) return
         const acting = actingSeatPower(current.state)
         if (ownedPowersRef.current.includes(acting)) {
+          // Reuse this slug on the hydrate-triggered republish so the server no-ops.
+          adoptedSlugRef.current = message.slug
           setOwnDraftSync((prev) => ({
             seq: (prev?.seq ?? 0) + 1,
             action: message.action,

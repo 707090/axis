@@ -176,37 +176,6 @@ export function countsFromPurchaseOrders(
   return { unitCounts, structureCounts, repairs }
 }
 
-/** True when both orders expand to the same unit/structure/repair counts. */
-export function purchaseOrdersEqual(a: Purchases, b: Purchases): boolean {
-  const unitSlots = Math.max(
-    0,
-    ...a.units.map((s) => s.unit + 1),
-    ...b.units.map((s) => s.unit + 1),
-  )
-  const structureSlots = Math.max(
-    0,
-    ...a.structures.map((s) => s.structure + 1),
-    ...b.structures.map((s) => s.structure + 1),
-  )
-  const left = countsFromPurchaseOrders(a, unitSlots, structureSlots)
-  const right = countsFromPurchaseOrders(b, unitSlots, structureSlots)
-  if (left.unitCounts.length !== right.unitCounts.length) return false
-  if (left.structureCounts.length !== right.structureCounts.length) return false
-  for (let i = 0; i < left.unitCounts.length; i++) {
-    if (left.unitCounts[i] !== right.unitCounts[i]) return false
-  }
-  for (let i = 0; i < left.structureCounts.length; i++) {
-    if (left.structureCounts[i] !== right.structureCounts[i]) return false
-  }
-  const leftRepairKeys = Object.keys(left.repairs)
-  const rightRepairKeys = Object.keys(right.repairs)
-  if (leftRepairKeys.length !== rightRepairKeys.length) return false
-  for (const key of leftRepairKeys) {
-    if (left.repairs[key] !== right.repairs[key]) return false
-  }
-  return true
-}
-
 function domainToCategory(domain: UnitDomain | undefined): Exclude<PurchaseCategory, 'facilities'> {
   if (domain === 'Air') return 'air'
   if (domain === 'Sea') return 'sea'
