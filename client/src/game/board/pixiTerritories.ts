@@ -12,7 +12,7 @@ import {
 } from 'pixi.js'
 import type { GameState, TerritoryId } from '../api/types'
 import { beginLongPress } from './touchGestures'
-import { describeTerritory } from './catalog'
+import type { GameConfig } from './gameConfig'
 import type { Geometry, TerritoryPath } from './geometry'
 import { EMPTY_HIGHLIGHTS, type Highlight } from './boardHighlights'
 
@@ -57,6 +57,7 @@ export type TerritoryLayer = {
   glowFilter: Filter | null
   shapes: TerritoryShape[]
   geometry: Geometry
+  gameConfig: GameConfig
   /** Identity of the last state whose control map was painted into `fills`; undefined before the first paint. */
   paintedState: GameState | null | undefined
   paintedSelected: TerritoryId | null
@@ -156,6 +157,7 @@ export function territoryAt(
  * pointer is resolved with per-shape `containsPoint` tests.
  */
 export function buildTerritoryLayer(
+  gameConfig: GameConfig,
   geometry: Geometry,
   glowFilter: Filter | null,
   onSelect: (id: TerritoryId | null, event: FederatedPointerEvent) => void,
@@ -188,6 +190,7 @@ export function buildTerritoryLayer(
     hover,
     glowFilter,
     geometry,
+    gameConfig,
     shapes,
     paintedState: undefined,
     paintedSelected: null,
@@ -250,7 +253,7 @@ export function syncTerritoryFills(
     layer.paintedState = state
     layer.fills.clear()
     for (const { id, path } of layer.shapes) {
-      const info = describeTerritory(id)
+      const info = layer.gameConfig.describeTerritory(id)
       const owner = state?.control[id] ?? null
       drawTerritory(layer.fills, path, layer.geometry.controlFill(owner, info.kind), STROKE_W, STROKE)
     }
@@ -299,7 +302,7 @@ export function syncTerritoryFills(
     layer.hover.visible = shape !== undefined
     if (shape) {
       layer.hover.filters = layer.glowFilter ? [layer.glowFilter] : null
-      const info = describeTerritory(shape.id)
+      const info = layer.gameConfig.describeTerritory(shape.id)
       const owner = state?.control[shape.id] ?? null
       const selected = hoveredId === selectedId
       drawTerritory(

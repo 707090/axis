@@ -4,12 +4,14 @@
  */
 import type { UnitStack } from '../api/types'
 import type { CombatRollGroup, CombatRollPreview } from '../engine/combatRollPreview'
-import { unitName } from '../board/catalog'
+import { loadTestGameConfig } from '../board/testGameConfig'
 import { buildBattleReadout, type BattleReadoutInput } from './battleReadout'
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg)
 }
+
+const gameConfig = loadTestGameConfig()
 
 const INF = 0
 const ART = 1
@@ -42,6 +44,7 @@ function preview(overrides: Partial<CombatRollPreview> = {}): CombatRollPreview 
 
 function input(overrides: Partial<BattleReadoutInput> = {}): BattleReadoutInput {
   return {
+    gameConfig,
     kind: 'Regular',
     currentPower: GERMANY,
     defenderActor: UK,
@@ -80,7 +83,7 @@ assert(
 assert(a2.defender.chips[0]?.unit === INF && a2.defender.chips[0]?.count === 2, 'defender inf stay on D2')
 assert(a1.attacker.chips[0]?.unit === INF && a1.attacker.chips[0]?.count === 2, 'unsupported inf remain on A1')
 assert(a1.defender.chips.length === 0, 'empty D1 cell when defender has no A1/D1 units')
-assert(a2.attacker.chips.find((chip) => chip.unit === INF)?.name === unitName(INF), 'supported inf chip is still Infantry')
+assert(a2.attacker.chips.find((chip) => chip.unit === INF)?.name === gameConfig.unitName(INF), 'supported inf chip is still Infantry')
 assert(land.abilityRows.length === 0, 'no ability strips in a plain land fight')
 assert(land.attackerPowers.join(',') === String(GERMANY), 'attacker power header')
 assert(land.defenderPowers.join(',') === String(UK), 'defender power header')

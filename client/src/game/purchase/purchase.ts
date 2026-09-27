@@ -1,5 +1,5 @@
 import type { GameState, MobilizationSite, PowerId, Purchases, TerritoryId, UnitDomain } from '../api/types'
-import { describeTerritory, ruleset, structureCost, unitCost } from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 
 export type RepairTarget = {
   readonly territory: TerritoryId
@@ -28,6 +28,7 @@ export function repairKey(territory: TerritoryId, structure: number): string {
 }
 
 export function damagedOwnedStructures(
+  gameConfig: GameConfig,
   state: Pick<GameState, 'control' | 'structures' | 'current_power'>,
 ): RepairTarget[] {
   const targets: RepairTarget[] = []
@@ -42,21 +43,24 @@ export function damagedOwnedStructures(
     })
   }
   return targets.sort((left, right) =>
-    describeTerritory(left.territory).name.localeCompare(describeTerritory(right.territory).name),
+    gameConfig
+      .describeTerritory(left.territory)
+      .name.localeCompare(gameConfig.describeTerritory(right.territory).name),
   )
 }
 
 export function purchaseOrdersCost(
+  gameConfig: GameConfig,
   unitCounts: readonly number[],
   structureCounts: readonly number[],
   repairs: Record<string, number>,
 ): number {
   let total = 0
   for (const [unitId, count] of unitCounts.entries()) {
-    total += count * unitCost(unitId)
+    total += count * gameConfig.unitCost(unitId)
   }
   for (const [structureId, count] of structureCounts.entries()) {
-    total += count * structureCost(structureId)
+    total += count * gameConfig.structureCost(structureId)
   }
   for (const points of Object.values(repairs)) {
     total += points
@@ -183,6 +187,9 @@ function domainToCategory(domain: UnitDomain | undefined): Exclude<PurchaseCateg
 }
 
 /** Map a catalog unit id to a dock category tab. */
-export function unitPurchaseCategory(unitId: number): Exclude<PurchaseCategory, 'facilities'> {
-  return domainToCategory(ruleset.catalogs.units[unitId]?.domain)
+export function unitPurchaseCategory(
+  gameConfig: GameConfig,
+  unitId: number,
+): Exclude<PurchaseCategory, 'facilities'> {
+  return domainToCategory(gameConfig.unitDomain(unitId))
 }

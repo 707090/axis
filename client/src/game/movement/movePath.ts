@@ -5,7 +5,7 @@ import type {
   UnitMove,
   UnitStack,
 } from '../api/types'
-import { describeTerritory, formatStack, ruleset } from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 import {
   carrierCanAcceptCargoes,
   legalLoadCargo,
@@ -46,10 +46,10 @@ export function stackDraftDisplayCount(
   return 0
 }
 
-function unitMovement(stack: UnitStack): number {
+function unitMovement(gameConfig: GameConfig, stack: UnitStack): number {
   const fuel = stack.abilities.fuel
   if (fuel !== undefined && fuel !== null) return Number(fuel)
-  return ruleset.catalogs.units[stack.unit]?.stats.movement ?? 0
+  return gameConfig.unitMovement(stack.unit)
 }
 
 /** Sea-zone tip after applying Travel steps (Load/Unload do not move the carrier). */
@@ -65,13 +65,20 @@ export function travelHopCount(move: UnitMove): number {
   return move.path.filter((step) => step.kind === 'Travel').length
 }
 
-export function remainingTravelHops(stack: UnitStack, move: UnitMove): number {
-  return Math.max(0, unitMovement(stack) - travelHopCount(move))
+export function remainingTravelHops(
+  gameConfig: GameConfig,
+  stack: UnitStack,
+  move: UnitMove,
+): number {
+  return Math.max(0, unitMovement(gameConfig, stack) - travelHopCount(move))
 }
 
 /** Remaining / max travel hops for the move-remaining badge. */
-export function moveTravelBudget(move: UnitMove): { left: number; max: number; used: number } {
-  const max = unitMovement(move.stack)
+export function moveTravelBudget(
+  gameConfig: GameConfig,
+  move: UnitMove,
+): { left: number; max: number; used: number } {
+  const max = unitMovement(gameConfig, move.stack)
   const used = travelHopCount(move)
   return { left: Math.max(0, max - used), max, used }
 }
@@ -118,21 +125,21 @@ export function pathHasTransportStep(move: UnitMove): boolean {
   return move.path.some((step) => step.kind === 'Load' || step.kind === 'Unload')
 }
 
-export function describeMoveStep(step: MoveAction): string {
+export function describeMoveStep(gameConfig: GameConfig, step: MoveAction): string {
   switch (step.kind) {
     case 'Travel':
-      return `Travel → ${describeTerritory(step.territory).name}`
+      return `Travel → ${gameConfig.describeTerritory(step.territory).name}`
     case 'Load':
-      return `Load ${formatStack(step.cargo)} from ${describeTerritory(step.territory).name}`
+      return `Load ${gameConfig.formatStack(step.cargo)} from ${gameConfig.describeTerritory(step.territory).name}`
     case 'Unload':
-      return `Unload at ${describeTerritory(step.territory).name}`
+      return `Unload at ${gameConfig.describeTerritory(step.territory).name}`
   }
 }
 
-export function describeUnitMovePath(move: UnitMove): string {
-  const origin = describeTerritory(move.origin).name
-  if (move.path.length === 0) return `${origin}: ${formatStack(move.stack)}`
-  return `${origin}: ${formatStack(move.stack)} · ${move.path.map(describeMoveStep).join(' · ')}`
+export function describeUnitMovePath(gameConfig: GameConfig, move: UnitMove): string {
+  const origin = gameConfig.describeTerritory(move.origin).name
+  if (move.path.length === 0) return `${origin}: ${gameConfig.formatStack(move.stack)}`
+  return `${origin}: ${gameConfig.formatStack(move.stack)} · ${move.path.map((step) => describeMoveStep(gameConfig, step)).join(' · ')}`
 }
 
 export type DestinationKind = 'travel' | 'load' | 'unload'
@@ -159,6 +166,7 @@ export function classifyCarrierDestination(
 
 /** Append Travel hops from current tip, respecting remaining movement hops. */
 export function appendTravelToMove(
+  gameConfig: GameConfig,
   state: GameState,
   move: UnitMove,
   destination: TerritoryId,
@@ -167,7 +175,7 @@ export function appendTravelToMove(
   const tip = pathSeaTip(move)
   if (destination === tip) return null
   const carrier = carrierAfterPath(move)
-  const remaining = remainingTravelHops(move.stack, move)
+  const remaining = remainingTravelHops(gameConfig, move.stack, move)
   if (remaining === 0) return null
   const searchStack =
     carrier.abilities.fuel !== undefined && carrier.abilities.fuel !== null
@@ -304,13 +312,14 @@ export function carrierUnloadLands(
 
 /** Travel destinations from tip that fit remaining hop budget. */
 export function carrierTravelLands(
+  gameConfig: GameConfig,
   state: GameState,
   move: UnitMove,
   phase: MovePhase,
 ): TerritoryId[] {
   const tip = pathSeaTip(move)
   const carrier = carrierAfterPath(move)
-  const remaining = remainingTravelHops(move.stack, move)
+  const remaining = remainingTravelHops(gameConfig, move.stack, move)
   if (remaining === 0) return []
   const searchStack =
     carrier.abilities.fuel !== undefined && carrier.abilities.fuel !== null

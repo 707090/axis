@@ -1,10 +1,11 @@
 import type { PowerId } from '../api/types'
-import { catalogEntryIds, powerName, ruleset } from '../board/catalog'
+import { catalogEntryIds, type GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import { HEADER_INK, OnlineDot, YouBadge, powerInk } from './headerChrome'
 import './PowerRoster.css'
 
 export type PowerRosterProps = {
+  gameConfig: GameConfig
   geometry: Geometry
   open: boolean
   onToggle: () => void
@@ -16,6 +17,7 @@ export type PowerRosterProps = {
 
 /** Acting power color block + read-only catalog roster popover. */
 export function PowerRoster({
+  gameConfig,
   geometry,
   open,
   onToggle,
@@ -27,7 +29,7 @@ export function PowerRoster({
   const accent = geometry.powerColor(acting)
   const ink = powerInk(acting)
   const actingOnline = online.has(acting)
-  const powerIds = catalogEntryIds(ruleset.catalogs.powers) as PowerId[]
+  const powerIds = catalogEntryIds(gameConfig.catalogs.powers) as PowerId[]
 
   return (
     <div className="board-game-header-acting-wrap">
@@ -37,12 +39,12 @@ export function PowerRoster({
         style={{ background: accent, color: ink }}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Acting: ${powerName(acting)}. Show all powers.`}
+        aria-label={`Acting: ${gameConfig.powerName(acting)}. Show all powers.`}
         onClick={onToggle}
       >
         <span className="board-game-header-acting-label">ACTING</span>
         <span className="board-game-header-acting-row">
-          <span className="board-game-header-acting-name">{powerName(acting)}</span>
+          <span className="board-game-header-acting-name">{gameConfig.powerName(acting)}</span>
           <OnlineDot online={actingOnline} onAccent lightAccent={ink === HEADER_INK} />
           <span className="board-game-header-caret" aria-hidden="true">
             {open ? '▴' : '▾'}
@@ -79,7 +81,7 @@ export function PowerRoster({
                     color: rowInk,
                   }}
                 >
-                  <span className="board-game-header-roster-name">{powerName(id)}</span>
+                  <span className="board-game-header-roster-name">{gameConfig.powerName(id)}</span>
                   {mine ? <YouBadge lightAccent={light} /> : null}
                   <OnlineDot online={online.has(id)} onAccent lightAccent={light} />
                 </div>

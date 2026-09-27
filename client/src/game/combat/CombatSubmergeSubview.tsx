@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { GameState, PhaseAction, UnitStack } from '../api/types'
-import { describeTerritory, powerName, ruleset, unitAbbrev, unitHasAbility, unitName } from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import { abilityIsActive, enemyHasAbility, submergeSelection } from '../engine'
 import { stacksAt } from '../movement/moveQueue'
@@ -23,6 +23,7 @@ import {
 import './CombatSubmergeSubview.css'
 
 export type CombatSubmergeSubviewProps = {
+  gameConfig: GameConfig
   geometry: Geometry
   state: GameState
   busy: boolean
@@ -34,8 +35,8 @@ export type CombatSubmergeSubviewProps = {
   onAction: (action: PhaseAction) => void | Promise<void>
 }
 
-function powerAlliance(power: number) {
-  return ruleset.catalogs.powers[power]?.alliance
+function powerAlliance(gameConfig: GameConfig, power: number) {
+  return gameConfig.catalogs.powers[power]?.alliance
 }
 
 function toWireStack(row: SubmergeChipRow): UnitStack {
@@ -49,6 +50,7 @@ function toWireStack(row: SubmergeChipRow): UnitStack {
 
 /** Combat-family dock subview for attacker/defender submerge selection. */
 export function CombatSubmergeSubview({
+  gameConfig,
   geometry,
   state,
   busy,
@@ -72,10 +74,10 @@ export function CombatSubmergeSubview({
       stacksAt(state, battleTerritoryId, 'default'),
       state.phase,
       state.current_power,
-      powerAlliance,
-      (unit) => unitHasAbility(unit, 'Submersible'),
+      (power) => powerAlliance(gameConfig, power),
+      (unit) => gameConfig.unitHasAbility(unit, 'Submersible'),
     )
-  }, [inSubmerge, battleTerritoryId, state])
+  }, [inSubmerge, battleTerritoryId, state, gameConfig])
 
   const chips = useMemo(() => classifySubmergeChips(candidates, eligible), [candidates, eligible])
   const chipKeys = chips.map((row) => `${row.key}:${row.selectable ? '1' : '0'}`).join('|')
@@ -97,7 +99,7 @@ export function CombatSubmergeSubview({
   const aswBlocks = enemyHasAbility(state, holderSide, 'AntiSubmarine')
   const selectedTotal = Object.values(counts).reduce((sum, count) => sum + count, 0)
   const availableTotal = selectable.reduce((sum, stack) => sum + stack.max, 0)
-  const battleTerritory = describeTerritory(state.active_battle.territory).name
+  const battleTerritory = gameConfig.describeTerritory(state.active_battle.territory).name
   const sideLabel = state.phase === 'CombatAttackerSubmerge' ? 'attacker' : 'defender'
   const title = 'Submerge'
   const phaseLabel = submergePhaseLabel(state.phase)
@@ -106,14 +108,14 @@ export function CombatSubmergeSubview({
 
   const chipViews = chips.map((row) => {
     const qty = counts[row.key] ?? 0
-    const name = unitName(row.unit)
+    const name = gameConfig.unitName(row.unit)
     const wire = toWireStack(row)
     const submersibleActive = row.selectable && abilityIsActive(state, wire, 'Submersible')
     const selectableNow = row.selectable && submersibleActive
     const blocked = !selectableNow
-    const item = chipFromUnit(row.unit, {
+    const item = chipFromUnit(gameConfig, row.unit, {
       id: row.key,
-      costLabel: unitAbbrev(row.unit),
+      costLabel: gameConfig.unitAbbrev(row.unit),
     })
     const tip = blocked
       ? aswBlocks || !row.selectable
@@ -128,7 +130,7 @@ export function CombatSubmergeSubview({
       enabled: canAct && selectableNow,
       title: tip,
       blocked,
-      detail: `${powerName(row.power)} · ${row.shipCount} available`,
+      detail: `${gameConfig.powerName(row.power)} · ${row.shipCount} available`,
     }
   })
 
@@ -194,7 +196,7 @@ export function CombatSubmergeSubview({
         </div>
       )}
 
-      <BattleReadoutView geometry={geometry} state={state} />
+      <BattleReadoutView gameConfig={gameConfig} geometry={geometry} state={state} />
 
       {!canAct ? <p className="muted">It&apos;s not your turn — viewing only.</p> : null}
 

@@ -1,13 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { BoardLayer, GameState, PhaseAction, TerritoryId, UnitMove } from '../api/types'
-import {
-  describeTerritory,
-  stackCount,
-  stackUnit,
-  unitAbbrev,
-  unitIsStrategicBomber,
-  unitName,
-} from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import { formatTurnPhase } from '../turnPhase'
 import { DockBreakout } from '../ui/DockBreakout'
@@ -36,6 +29,7 @@ import {
 import './MovementSubview.css'
 
 export type MovementSubviewProps = {
+  gameConfig: GameConfig
   geometry: Geometry
   state: GameState
   busy: boolean
@@ -93,6 +87,7 @@ function confirmLabel(phase: GameState['phase'], count: number): string {
  * peel chip, Assault/SBR, cargo pick, queued path chips, confirm.
  */
 export function MovementSubview({
+  gameConfig,
   geometry,
   state,
   busy,
@@ -156,13 +151,13 @@ export function MovementSubview({
   const selectedIsBomber =
     phase === 'CombatMove' &&
     selectedUnit !== null &&
-    unitIsStrategicBomber(stackUnit(selectedUnit.stack)) &&
+    gameConfig.unitIsStrategicBomber(selectedUnit.stack.unit) &&
     !isCarrierStack(selectedUnit.stack)
 
   const peelItem: ChipItem | null = selectedUnit
-    ? chipFromUnit(stackUnit(selectedUnit.stack), {
+    ? chipFromUnit(gameConfig, selectedUnit.stack.unit, {
         id: `peel:${selectedStack!.territoryId}:${selectedStack!.stackIndex}`,
-        costLabel: unitAbbrev(stackUnit(selectedUnit.stack)),
+        costLabel: gameConfig.unitAbbrev(selectedUnit.stack.unit),
       })
     : null
 
@@ -175,13 +170,13 @@ export function MovementSubview({
   const cargoChips = useMemo(() => {
     if (!cargoPick) return [] as { item: ChipItem; max: number }[]
     return cargoPick.candidates.map((stack, index) => ({
-      item: chipFromUnit(stack.unit, {
+      item: chipFromUnit(gameConfig, stack.unit, {
         id: cargoStepperId(stack, index),
-        costLabel: unitAbbrev(stack.unit),
+        costLabel: gameConfig.unitAbbrev(stack.unit),
       }),
       max: stack.count,
     }))
-  }, [cargoPick])
+  }, [cargoPick, gameConfig])
 
   if (!inMovePhase) return null
 
@@ -252,7 +247,7 @@ export function MovementSubview({
     ) : (
       <ul className="movement-dock-queue">
         {visibleEntries.map(({ key, move, channel }) => {
-          const budget = moveTravelBudget(move)
+          const budget = moveTravelBudget(gameConfig, move)
           const parsed = parseDraftSlotKey(key)
           const isRowSel =
             selectedStack !== null &&
@@ -278,21 +273,23 @@ export function MovementSubview({
                 }}
               >
                 <div className="movement-dock-row-path">
-                  <span className="movement-dock-row-unit" title={unitName(stackUnit(move.stack))}>
+                  <span className="movement-dock-row-unit" title={gameConfig.unitName(move.stack.unit)}>
                     <Chip geometry={geometry}
-                      item={chipFromUnit(stackUnit(move.stack), {
+                      item={chipFromUnit(gameConfig, move.stack.unit, {
                         id: `queued:${key}`,
-                        costLabel: unitAbbrev(stackUnit(move.stack)),
+                        costLabel: gameConfig.unitAbbrev(move.stack.unit),
                       })}
-                      qty={stackCount(move.stack)}
+                      qty={move.stack.count}
                       canAdd={false}
                       canRemove={false}
                       busy={busy}
                       mode="desktop"
-                      title={`${unitName(stackUnit(move.stack))} ×${stackCount(move.stack)}`}
+                      title={`${gameConfig.unitName(move.stack.unit)} ×${move.stack.count}`}
                     />
                   </span>
-                  <PathMinis geometry={geometry}
+                  <PathMinis
+                    gameConfig={gameConfig}
+                    geometry={geometry}
                     state={state}
                     move={move}
                     channel={channel}
@@ -357,7 +354,7 @@ export function MovementSubview({
           <strong className="dock-title">{title}</strong>
           <span className="dock-meta grow">
             {selectedTerritoryId !== null
-              ? describeTerritory(selectedTerritoryId).name
+              ? gameConfig.describeTerritory(selectedTerritoryId).name
               : count === 0
                 ? 'Select a stack on the board'
                 : `${count} queued`}
@@ -376,7 +373,7 @@ export function MovementSubview({
                   filterOn ? 'dock-meta grow movement-dock-filter-active' : 'dock-meta grow'
                 }
               >
-                {filterOn ? listFilterLabel(listFilter) : count === 0 ? 'None' : `${count}`}
+                {filterOn ? listFilterLabel(gameConfig, listFilter) : count === 0 ? 'None' : `${count}`}
               </span>
               {filterOn ? (
                 <button
@@ -428,7 +425,7 @@ export function MovementSubview({
             <div className="movement-dock-cargo">
               <div className="dock-toolbar">
                 <strong className="dock-title">
-                  Load from {describeTerritory(cargoPick.landId).name}
+                  Load from {gameConfig.describeTerritory(cargoPick.landId).name}
                 </strong>
                 <span className="dock-meta grow" />
                 <button
@@ -486,7 +483,7 @@ export function MovementSubview({
                   busy={busy}
                   title={
                     focusCargo
-                      ? `${focusCargo.item.name} → ${describeTerritory(cargoPick.landId).name}`
+                      ? `${focusCargo.item.name} → ${gameConfig.describeTerritory(cargoPick.landId).name}`
                       : undefined
                   }
                   onAdjust={(delta) => {
@@ -510,7 +507,7 @@ export function MovementSubview({
                 {peelItem && selectedStack ? (
                   <>
                     <span className="movement-dock-peel-label muted">
-                      Peel · {describeTerritory(selectedStack.territoryId).name}
+                      Peel · {gameConfig.describeTerritory(selectedStack.territoryId).name}
                     </span>
                     <div className="movement-dock-chips">
                       <Chip geometry={geometry}
@@ -556,7 +553,7 @@ export function MovementSubview({
                     }
                   >
                     {filterOn
-                      ? listFilterLabel(listFilter)
+                      ? listFilterLabel(gameConfig, listFilter)
                       : count === 0
                         ? 'None'
                         : `${count}`}

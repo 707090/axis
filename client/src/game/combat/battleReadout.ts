@@ -1,6 +1,6 @@
 import type { BattleKind, BattleSide, PowerId, UnitId, UnitStack } from '../api/types'
 import type { CombatDiceSlot, CombatRollGroup, CombatRollPreview } from '../engine/combatRollPreview'
-import { antiAircraftUnitId, unitName } from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 
 export type ReadoutChip = {
   key: string
@@ -44,6 +44,7 @@ export type BattleReadout = {
 }
 
 export type BattleReadoutInput = {
+  gameConfig: GameConfig
   kind: BattleKind
   currentPower: PowerId
   defenderActor: PowerId
@@ -97,11 +98,16 @@ function groupStrip(
   return { combat: true, ability: null }
 }
 
-function chipFromStack(stack: UnitStack, count: number): Omit<ReadoutChip, 'key'> {
-  return { power: stack.power, unit: stack.unit, name: unitName(stack.unit), count }
+function chipFromStack(
+  gameConfig: GameConfig,
+  stack: UnitStack,
+  count: number,
+): Omit<ReadoutChip, 'key'> {
+  return { power: stack.power, unit: stack.unit, name: gameConfig.unitName(stack.unit), count }
 }
 
 export function buildBattleReadout(input: BattleReadoutInput): BattleReadout {
+  const { gameConfig } = input
   const combat = new Map<number, CombatStripRow>()
   const ability = new Map<AbilityStripKey, AbilityStripRow>()
 
@@ -128,16 +134,16 @@ export function buildBattleReadout(input: BattleReadoutInput): BattleReadout {
     if (bombard) {
       const threshold = group.segments[0]?.threshold ?? 0
       const key: AbilityStripKey = `BB${threshold}`
-      mergeChip(abilityCell(key, side), chipFromStack(group.stack, group.stack.count))
+      mergeChip(abilityCell(key, side), chipFromStack(gameConfig, group.stack, group.stack.count))
       return
     }
     const strip = groupStrip(group, input.kind)
     if (strip.ability) {
-      mergeChip(abilityCell(strip.ability, side), chipFromStack(group.stack, group.stack.count))
+      mergeChip(abilityCell(strip.ability, side), chipFromStack(gameConfig, group.stack, group.stack.count))
       return
     }
     for (const segment of group.segments) {
-      mergeChip(combatCell(segment.threshold, side), chipFromStack(group.stack, segment.count))
+      mergeChip(combatCell(segment.threshold, side), chipFromStack(gameConfig, group.stack, segment.count))
     }
   }
 
@@ -148,7 +154,7 @@ export function buildBattleReadout(input: BattleReadoutInput): BattleReadout {
     mergeChip(abilityCell('AA', 'defender'), {
       power: input.defenderActor,
       // Use the catalog AAA unit so geometry loads the AA gun silhouette.
-      unit: antiAircraftUnitId(),
+      unit: gameConfig.antiAircraftUnitId(),
       name: 'Facility AA',
       count: 1,
     })

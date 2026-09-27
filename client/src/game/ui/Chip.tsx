@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { StructureId, UnitId } from '../api/types'
-import { structureName, unitName } from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import { ChipIcon } from './ChipIcon'
 import './Chip.css'
@@ -17,12 +17,13 @@ export type ChipItem = {
 
 /** Build a unit chip; defaults `name` from the catalog. */
 export function chipFromUnit(
+  gameConfig: GameConfig,
   unitId: UnitId,
   opts: { readonly id: string; readonly costLabel: string; readonly name?: string },
 ): ChipItem {
   return {
     id: opts.id,
-    name: opts.name ?? unitName(unitId),
+    name: opts.name ?? gameConfig.unitName(unitId),
     unitId,
     costLabel: opts.costLabel,
   }
@@ -30,12 +31,13 @@ export function chipFromUnit(
 
 /** Build a structure chip; defaults `name` from the catalog. */
 export function chipFromStructure(
+  gameConfig: GameConfig,
   structureId: StructureId,
   opts: { readonly id: string; readonly costLabel: string; readonly name?: string },
 ): ChipItem {
   return {
     id: opts.id,
-    name: opts.name ?? structureName(structureId),
+    name: opts.name ?? gameConfig.structureName(structureId),
     structureId,
     costLabel: opts.costLabel,
   }

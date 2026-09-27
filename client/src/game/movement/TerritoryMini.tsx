@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { GameState, TerritoryId } from '../api/types'
-import { describeTerritory } from '../board/catalog'
+import type { GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import './TerritoryMini.css'
 
@@ -32,6 +32,7 @@ function approxPathBBox(d: string): { x: number; y: number; w: number; h: number
 }
 
 export type TerritoryMiniProps = {
+  gameConfig: GameConfig
   geometry: Geometry
   territoryId: TerritoryId
   state: GameState
@@ -39,8 +40,14 @@ export type TerritoryMiniProps = {
 }
 
 /** Small territory outline SVG tinted by current controller. */
-export function TerritoryMini({ geometry, territoryId, state, height = 22 }: TerritoryMiniProps) {
-  const info = describeTerritory(territoryId)
+export function TerritoryMini({
+  gameConfig,
+  geometry,
+  territoryId,
+  state,
+  height = 22,
+}: TerritoryMiniProps) {
+  const info = gameConfig.describeTerritory(territoryId)
   const owner = state.control[territoryId] ?? state.control[String(territoryId)] ?? null
   const fill = geometry.controlFill(owner, info.kind)
   const path = useMemo(() => geometry.territoryPath(territoryId), [territoryId])

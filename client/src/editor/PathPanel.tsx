@@ -1,8 +1,7 @@
 import { useMemo } from 'react'
-import { describeTerritory } from '../game/board/catalog'
+import type { GameConfig } from '../game/board/gameConfig'
 import {
   sortOptionsByName,
-  TERRITORY_OPTIONS,
   type TerritoryOption,
 } from './territoryOptions'
 import {
@@ -17,6 +16,8 @@ import {
 } from './pathUtils'
 
 type PathPanelProps = {
+  gameConfig: GameConfig
+  territoryOptions: readonly TerritoryOption[]
   draft: PathDraft
   onSetTerritory1: (id: EditorTerritoryRef) => void
   onSetTerritory2: (id: EditorTerritoryRef) => void
@@ -43,24 +44,28 @@ const EDGE_OPTION: SelectOption = {
 }
 
 function territoryOptionsForSide(
+  gameConfig: GameConfig,
+  allOptions: readonly TerritoryOption[],
   otherTerritoryId: EditorTerritoryRef | null,
 ): TerritoryOption[] {
   if (otherTerritoryId === null || otherTerritoryId === BOARD_EDGE_ID) {
-    return TERRITORY_OPTIONS
+    return [...allOptions]
   }
   return sortOptionsByName(
-    TERRITORY_OPTIONS.filter(
+    allOptions.filter(
       (opt) =>
         opt.id !== otherTerritoryId &&
-        arePathNeighbors(otherTerritoryId, opt.id),
+        arePathNeighbors(gameConfig, otherTerritoryId, opt.id),
     ),
   )
 }
 
 function optionsForSide(
+  gameConfig: GameConfig,
+  allOptions: readonly TerritoryOption[],
   otherTerritoryId: EditorTerritoryRef | null,
 ): SelectOption[] {
-  const territories = territoryOptionsForSide(otherTerritoryId).map((opt) => ({
+  const territories = territoryOptionsForSide(gameConfig, allOptions, otherTerritoryId).map((opt) => ({
     value: String(opt.id),
     label: opt.label,
   }))
@@ -68,19 +73,23 @@ function optionsForSide(
   return [EDGE_OPTION, ...territories]
 }
 
-function labelForRef(ref: EditorTerritoryRef): string {
+function labelForRef(
+  allOptions: readonly TerritoryOption[],
+  ref: EditorTerritoryRef,
+): string {
   if (ref === BOARD_EDGE_ID) return EDGE_OPTION.label
   return (
-    TERRITORY_OPTIONS.find((o) => o.id === ref)?.label ?? `Territory ${ref}`
+    allOptions.find((o) => o.id === ref)?.label ?? `Territory ${ref}`
   )
 }
 
-function nameForRef(ref: EditorTerritoryRef): string {
+function nameForRef(gameConfig: GameConfig, ref: EditorTerritoryRef): string {
   if (ref === BOARD_EDGE_ID) return 'Board edge'
-  return describeTerritory(ref).name
+  return gameConfig.describeTerritory(ref).name
 }
 
 function renderOptions(
+  allOptions: readonly TerritoryOption[],
   options: SelectOption[],
   selectedId: EditorTerritoryRef | null,
 ) {
@@ -96,7 +105,7 @@ function renderOptions(
       </option>
       {selectedMissing && selectedId !== null ? (
         <option value={selectedValue}>
-          {labelForRef(selectedId)} (not a neighbor — pick another)
+          {labelForRef(allOptions, selectedId)} (not a neighbor — pick another)
         </option>
       ) : null}
       {options.map((opt) => (
@@ -109,6 +118,8 @@ function renderOptions(
 }
 
 export function PathPanel({
+  gameConfig,
+  territoryOptions,
   draft,
   onSetTerritory1,
   onSetTerritory2,
@@ -130,12 +141,12 @@ export function PathPanel({
       : '3. Click waypoints along the border, then Finish (Enter)'
 
   const optionsForA = useMemo(
-    () => optionsForSide(draft.territory2),
-    [draft.territory2],
+    () => optionsForSide(gameConfig, territoryOptions, draft.territory2),
+    [gameConfig, territoryOptions, draft.territory2],
   )
   const optionsForB = useMemo(
-    () => optionsForSide(draft.territory1),
-    [draft.territory1],
+    () => optionsForSide(gameConfig, territoryOptions, draft.territory1),
+    [gameConfig, territoryOptions, draft.territory1],
   )
 
   return (
@@ -180,7 +191,7 @@ export function PathPanel({
               if (parsed !== null) onSetTerritory1(parsed)
             }}
           >
-            {renderOptions(optionsForA, draft.territory1)}
+            {renderOptions(territoryOptions, optionsForA, draft.territory1)}
           </select>
         </label>
         <label>
@@ -199,7 +210,7 @@ export function PathPanel({
               if (parsed !== null) onSetTerritory2(parsed)
             }}
           >
-            {renderOptions(optionsForB, draft.territory2)}
+            {renderOptions(territoryOptions, optionsForB, draft.territory2)}
           </select>
         </label>
       </div>
@@ -259,8 +270,8 @@ export function PathPanel({
       ) : (
         <ul className="path-list">
           {borderSections.map((section) => {
-            const a = nameForRef(section.territory1)
-            const b = nameForRef(section.territory2)
+            const a = nameForRef(gameConfig, section.territory1)
+            const b = nameForRef(gameConfig, section.territory2)
             const selected = section.id === selectedPathId
             return (
               <li
