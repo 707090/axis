@@ -10,6 +10,7 @@ import {
 } from '../board/catalog'
 import type { Geometry } from '../board/geometry'
 import { mobilizationSites } from '../engine'
+import { pendingPurchaseChips } from '../header/pendingPurchaseChips'
 import { DockBreakout } from '../ui/DockBreakout'
 import {
   Chip,
@@ -22,6 +23,7 @@ import { DockProgressBar } from '../ui/DockProgressBar'
 import {
   PURCHASE_CATEGORIES,
   buildPurchaseOrders,
+  countsFromPurchaseOrders,
   damagedOwnedStructures,
   deployCapsFromSites,
   maxAffordableCount,
@@ -47,12 +49,17 @@ export type PurchaseSubviewProps = {
   onPurchase: (orders: Purchases) => void
   /** Live purchase draft for WebSocket publish (same channel as move drafts). */
   onDraftChange?: (orders: Purchases | null) => void
+  /** Opponent purchase draft while observing (read-only). */
+  observerOrders?: Purchases | null
+  /** Multi-client hydrate when this seat can act (`seq` bumps per inbound Draft). */
+  syncedDraft?: { seq: number; orders: Purchases | null } | null
 }
 
 const UNIT_IDS = catalogEntryIds(ruleset.catalogs.units)
 const STRUCTURE_IDS = catalogEntryIds(ruleset.catalogs.structures)
 const UNIT_COUNT = UNIT_IDS.length === 0 ? 0 : Math.max(...UNIT_IDS) + 1
 const STRUCTURE_COUNT = STRUCTURE_IDS.length === 0 ? 0 : Math.max(...STRUCTURE_IDS) + 1
+const EMPTY_ORDERS: Purchases = { units: [], structures: [], repairs: {} }
 
 function emptyUnitCounts(): number[] {
   return Array(UNIT_COUNT).fill(0)
@@ -76,6 +83,8 @@ export function PurchaseSubview({
   onExpandedChange,
   onPurchase,
   onDraftChange,
+  observerOrders = null,
+  syncedDraft = null,
 }: PurchaseSubviewProps) {
   const [category, setCategory] = useState<PurchaseCategory>('land')
   const [focusedId, setFocusedId] = useState<string | null>(null)
@@ -108,6 +117,21 @@ export function PurchaseSubview({
     (): Purchases => buildPurchaseOrders(currentPower, unitCounts, structureCounts, repairs),
     [currentPower, unitCounts, structureCounts, repairs],
   )
+
+  // Multi-client: apply inbound Draft for our acting seat (echoes dropped in SeatApp via slug).
+  useEffect(() => {
+    if (!canAct || !inPurchase || !syncedDraft) return
+    if (syncedDraft.orders === null) {
+      setUnitCounts(emptyUnitCounts())
+      setStructureCounts(emptyStructureCounts())
+      setRepairs({})
+      return
+    }
+    const next = countsFromPurchaseOrders(syncedDraft.orders, UNIT_COUNT, STRUCTURE_COUNT)
+    setUnitCounts(next.unitCounts)
+    setStructureCounts(next.structureCounts)
+    setRepairs(next.repairs)
+  }, [canAct, inPurchase, syncedDraft])
 
   useEffect(() => {
     if (!onDraftChange) return
@@ -247,7 +271,97 @@ export function PurchaseSubview({
     }
   }
 
-  if (!canAct || !inPurchase) return null
+  if (!inPurchase) return null
+
+  // Observer: read-only dock fed by remote purchase draft.
+  if (!canAct) {
+    const orders = observerOrders ?? EMPTY_ORDERS
+    const observed = countsFromPurchaseOrders(orders, UNIT_COUNT, STRUCTURE_COUNT)
+    const observedCost = purchaseOrdersCost(
+      observed.unitCounts,
+      observed.structureCounts,
+      observed.repairs,
+    )
+    const observedUnits = unitCountTotal(observed.unitCounts)
+    const observedCaps = deployCapsFromSites(mobilizationSites(state), observed.repairs)
+    const observedChips = pendingPurchaseChips(orders)
+    for (const [key, points] of Object.entries(observed.repairs)) {
+      if (points <= 0) continue
+      const [territoryRaw, structureRaw] = key.split(':')
+      const territory = Number(territoryRaw)
+      const structureId = Number(structureRaw)
+      if (!Number.isFinite(territory) || !Number.isFinite(structureId)) continue
+      observedChips.push({
+        item: chipFromStructure(structureId, {
+          id: `r-${key}`,
+          name: `${structureName(structureId)} — ${describeTerritory(territory).name}`,
+          costLabel: `${points} IPC`,
+        }),
+        qty: points,
+        totalIpc: points,
+      })
+    }
+
+    if (collapsed) {
+      return (
+        <>
+          <DockProgressBar
+            className="purchase-dock-budget"
+            leftLabel={`${observedCost} spent`}
+            rightLabel={`${bank - observedCost} / ${bank} IPC left`}
+            percent={bank > 0 ? Math.min(100, (100 * observedCost) / bank) : 0}
+          />
+          <div className="dock-toolbar">
+            <span className="dock-meta grow">
+              Observing · {observedUnits} / {observedCaps.total} units
+            </span>
+          </div>
+        </>
+      )
+    }
+
+    return (
+      <>
+        {compact ? (
+          <DockHeader
+            title="Production"
+            meta={`${bank - observedCost} IPC left`}
+            onDone={() => onExpandedChange(false)}
+          />
+        ) : null}
+        <p className="muted purchase-dock-hint">Observing purchase draft.</p>
+        <DockProgressBar
+          className="purchase-dock-budget"
+          leftLabel={`${observedCost} spent`}
+          rightLabel={`${bank - observedCost} / ${bank} IPC left`}
+          percent={bank > 0 ? Math.min(100, (100 * observedCost) / bank) : 0}
+        />
+        <div className="dock-toolbar">
+          <span className="dock-meta grow">
+            {observedUnits} / {observedCaps.total} units
+          </span>
+        </div>
+        <div className="purchase-dock-chips">
+          {observedChips.length > 0 ? (
+            observedChips.map((chip) => (
+              <Chip
+                geometry={geometry}
+                key={chip.item.id}
+                item={chip.item}
+                qty={chip.qty}
+                canAdd={false}
+                canRemove={false}
+                mode="desktop"
+                title={`${chip.item.name} · ${chip.totalIpc} IPC`}
+              />
+            ))
+          ) : (
+            <p className="muted purchase-dock-hint">No units on order yet.</p>
+          )}
+        </div>
+      </>
+    )
+  }
 
   const mode = compact ? 'mobile' : 'desktop'
   const focusChip = chips.find((c) => c.item.id === focusedId) ?? null

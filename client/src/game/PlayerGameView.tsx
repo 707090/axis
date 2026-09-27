@@ -52,6 +52,11 @@ export type PlayerGameViewProps = {
   busy: boolean
   /** Opponent in-progress action from the game WebSocket; ignored while this seat can act. */
   remoteDraft?: PhaseAction | null
+  /**
+   * Inbound draft when this client owns the acting seat (multi-client sync).
+   * `null` means none since the last snapshot; otherwise `seq` bumps on each WS Draft.
+   */
+  ownDraftSync?: { seq: number; action: PhaseAction | null } | null
   onDraftChange?: (action: PhaseAction | null) => void
   onAction: (action: PhaseAction) => void | Promise<void>
 }
@@ -66,6 +71,7 @@ export function PlayerGameView({
   ownedPowers,
   busy,
   remoteDraft = null,
+  ownDraftSync = null,
   onDraftChange,
   onAction,
 }: PlayerGameViewProps) {
@@ -161,6 +167,18 @@ export function PlayerGameView({
     [canAct, remoteTrailMoves],
   )
   const observerMoveDraft = !canAct && isMoveDraftAction(remoteDraft) ? remoteDraft : null
+  const observerPurchaseDraft =
+    !canAct && remoteDraft?.kind === 'Purchase' ? remoteDraft.orders : null
+  const syncedPurchaseDraft = useMemo(() => {
+    if (!canAct || !ownDraftSync) return null
+    if (ownDraftSync.action === null) {
+      return { seq: ownDraftSync.seq, orders: null as Purchases | null }
+    }
+    if (ownDraftSync.action.kind === 'Purchase') {
+      return { seq: ownDraftSync.seq, orders: ownDraftSync.action.orders }
+    }
+    return null
+  }, [canAct, ownDraftSync])
 
   const combatMoveHighlights = useMemo(
     () =>
@@ -372,6 +390,8 @@ export function PlayerGameView({
             canAct={canAct}
             onAction={onAction}
             onPurchaseDraftChange={setPurchaseDraft}
+            observerPurchaseDraft={observerPurchaseDraft}
+            syncedPurchaseDraft={syncedPurchaseDraft}
             onMobilizationDraftChange={setMobilizationDraft}
             onCombatDraftChange={setCombatDraft}
             onExpandedChange={setDockExpanded}

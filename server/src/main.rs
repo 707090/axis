@@ -81,8 +81,8 @@ struct GameEntry {
     seat_keys_wire: Vec<String>,
     /// Fan-out of serialized `GameWsMessage` JSON (`Snapshot` after commits, `Draft` as edited).
     updates: broadcast::Sender<String>,
-    /// Latest live draft for this history length; not persisted.
-    latest_draft: Option<(u64, Option<PhaseAction>)>,
+    /// Latest live draft for this history length; not persisted. `(history_len, slug, action)`.
+    latest_draft: Option<(u64, String, Option<PhaseAction>)>,
 }
 
 impl GameEntry {
@@ -199,8 +199,8 @@ fn ws_snapshot_message(game: GameResponse) -> GameWsMessage {
     GameWsMessage::GameWsSnapshot(GameWsSnapshot { game })
 }
 
-fn ws_draft_message(history_len: u64, action: Option<PhaseAction>) -> GameWsMessage {
-    GameWsMessage::GameWsDraft(GameWsDraft { history_len, action })
+fn ws_draft_message(history_len: u64, slug: String, action: Option<PhaseAction>) -> GameWsMessage {
+    GameWsMessage::GameWsDraft(GameWsDraft { history_len, slug, action })
 }
 
 fn publish_ws_message(entry: &GameEntry, message: &GameWsMessage) {
@@ -221,6 +221,9 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
     let GameWsMessage::GameWsDraft(draft) = message else {
         return;
     };
+    if draft.slug.is_empty() {
+        return;
+    }
     let mut games = state.inner.games.write().await;
     let Some(entry) = games.get_mut(&id) else {
         return;
@@ -228,6 +231,11 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
     let history_len = entry.session().history.len() as u64;
     if draft.history_len != history_len {
         return;
+    }
+    if let Some((stored_len, stored_slug, _)) = &entry.latest_draft {
+        if *stored_len == draft.history_len && stored_slug == &draft.slug {
+            return;
+        }
     }
     if let Some(action) = draft.action.as_ref() {
         let session = entry.session();
@@ -238,7 +246,7 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
             return;
         }
     }
-    entry.latest_draft = Some((draft.history_len, draft.action.clone()));
+    entry.latest_draft = Some((draft.history_len, draft.slug.clone(), draft.action.clone()));
     publish_ws_message(entry, &GameWsMessage::GameWsDraft(draft));
 }
 
@@ -683,9 +691,9 @@ async fn game_ws_handler(ws: WebSocketUpgrade, Path(id): Path<String>, State(sta
             }
         };
         let mut hello = vec![snapshot];
-        if let Some((history_len, action)) = &entry.latest_draft {
+        if let Some((history_len, slug, action)) = &entry.latest_draft {
             if *history_len == entry.session().history.len() as u64 {
-                match serialize_ws_message(&ws_draft_message(*history_len, action.clone())) {
+                match serialize_ws_message(&ws_draft_message(*history_len, slug.clone(), action.clone())) {
                     Ok(json) => hello.push(json),
                     Err(err) => {
                         tracing::error!(error = %err, %id, "failed to serialize draft for websocket hello");
@@ -1066,11 +1074,11 @@ mod tests {
         }
 
         let wrong_phase = convert::phase_action_combat_move(Vec::new(), Vec::new());
-        let wrong_json = serde_json::to_string(&ws_draft_message(0, Some(wrong_phase))).unwrap();
+        let wrong_json = serde_json::to_string(&ws_draft_message(0, "wrong-phase".into(), Some(wrong_phase))).unwrap();
         ws_a.send(WsMessage::Text(wrong_json.into())).await.expect("send mismatched-phase draft");
 
         let purchase = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
-        let draft_json = serde_json::to_string(&ws_draft_message(0, Some(purchase.clone()))).unwrap();
+        let draft_json = serde_json::to_string(&ws_draft_message(0, "purchase-1".into(), Some(purchase.clone()))).unwrap();
         ws_a.send(WsMessage::Text(draft_json.into())).await.expect("send purchase draft");
 
         let received = match ws_b.next().await {
@@ -1080,7 +1088,12 @@ mod tests {
         let received_json: serde_json::Value = serde_json::from_str(&received).unwrap();
         assert_eq!(received_json["kind"], "Draft");
         assert_eq!(received_json["history_len"], 0);
+        assert_eq!(received_json["slug"], "purchase-1");
         assert_eq!(received_json["action"]["kind"], "Purchase");
+
+        // Same slug is rejected at the server (no second fan-out).
+        let dup_json = serde_json::to_string(&ws_draft_message(0, "purchase-1".into(), Some(purchase.clone()))).unwrap();
+        ws_a.send(WsMessage::Text(dup_json.into())).await.expect("send duplicate-slug draft");
 
         // Actor A also receives the echo; drain it so the commit snapshot is next.
         let echoed = match ws_a.next().await {
@@ -1089,7 +1102,9 @@ mod tests {
         };
         let echoed_json: serde_json::Value = serde_json::from_str(&echoed).unwrap();
         assert_eq!(echoed_json["kind"], "Draft");
+        assert_eq!(echoed_json["slug"], "purchase-1");
 
+        // B must not see a second draft from the duplicate slug (next frame is the commit Snapshot).
         let message = action_signing_message(&game_id, 0, &purchase).unwrap();
         let signature = signing[0].sign(&message);
         let play = SignedPhaseAction {
