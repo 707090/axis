@@ -187,6 +187,12 @@ function loadStoredEditor(): Partial<EditorExportPayload> | null {
 }
 
 export function BoardEditor() {
+  // Match SeatApp: fixed .app-fill must not leave the document free to rubber-band.
+  useEffect(() => {
+    document.documentElement.classList.add('no-page-scroll')
+    return () => document.documentElement.classList.remove('no-page-scroll')
+  }, [])
+
   return (
     <FeatureBoot>
       <div className="app-fill">
