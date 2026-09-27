@@ -8,7 +8,6 @@ import type {
   TerritoryId,
 } from './api/types'
 import { Board } from './board/Board'
-import { BoardLegend } from './board/BoardLegend'
 import {
   MOVE_HIGHLIGHT,
   SBR_MOVE_HIGHLIGHT,
@@ -287,6 +286,10 @@ export function PlayerGameView({
               onSelectStack={(stack) => {
                 if (!canAct) return
                 if (dockExpanded) setDockExpanded(false)
+                if (stack === null) {
+                  moveDraft.selectStack(null)
+                  return
+                }
                 const same =
                   moveDraft.selectedStack !== null &&
                   moveDraft.selectedStack.territoryId === stack.territoryId &&
@@ -348,10 +351,6 @@ export function PlayerGameView({
           />
         </div>
       </div>
-
-      <aside className="player-game-sidebar">
-        <BoardLegend />
-      </aside>
     </div>
   )
 }

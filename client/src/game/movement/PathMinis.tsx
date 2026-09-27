@@ -7,69 +7,32 @@ import {
 } from '../board/catalog'
 import { unitSilhouette } from '../units/silhouettes'
 import type { CombatOrderKind } from './types'
+import bombSvg from './icons/bomb.svg?raw'
+import loadSvg from './icons/load.svg?raw'
+import unloadSvg from './icons/unload.svg?raw'
 import { TerritoryMini } from './TerritoryMini'
 import './PathMinis.css'
 
 function CargoArrow({ kind }: { kind: 'Load' | 'Unload' }) {
   const label = kind === 'Load' ? 'Load' : 'Unload'
   return (
-    <svg
+    <span
       className="path-cargo-arrow"
-      width={14}
-      height={14}
-      viewBox="0 0 16 16"
-      aria-label={label}
       role="img"
-    >
-      {kind === 'Load' ? (
-        <path
-          d="M8 2 v9 M4.5 8.5 L8 12 L11.5 8.5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      ) : (
-        <path
-          d="M8 14 v-9 M4.5 7.5 L8 4 L11.5 7.5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      )}
-    </svg>
+      aria-label={label}
+      dangerouslySetInnerHTML={{ __html: kind === 'Load' ? loadSvg : unloadSvg }}
+    />
   )
 }
 
 function BombIcon() {
   return (
-    <svg
+    <span
       className="path-bomb-icon"
-      width={14}
-      height={14}
-      viewBox="0 0 16 16"
-      aria-label="Strategic bombing"
       role="img"
-    >
-      <path
-        d="M8 1.5 L8.8 3 M6.8 2.2 L8.6 3.2"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.4}
-        strokeLinecap="round"
-      />
-      <ellipse cx="8" cy="9" rx="4.2" ry="5" fill="none" stroke="currentColor" strokeWidth={1.5} />
-      <path
-        d="M5.2 13.2 L3.8 15 M8 13.8 L8 15.4 M10.8 13.2 L12.2 15"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.4}
-        strokeLinecap="round"
-      />
-    </svg>
+      aria-label="Strategic bombing"
+      dangerouslySetInnerHTML={{ __html: bombSvg }}
+    />
   )
 }
 
