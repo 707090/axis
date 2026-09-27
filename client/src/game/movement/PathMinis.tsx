@@ -1,5 +1,5 @@
 import type { GameState, MoveAction, TerritoryId, UnitMove, UnitStack } from '../api/types'
-import { stackCount, stackUnit, type GameConfig } from '../board/gameConfig'
+import { type GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import type { CombatOrderKind } from './types'
 import bombSvg from './icons/bomb.svg?raw'
@@ -73,7 +73,7 @@ function stepTitle(
   const name = gameConfig.describeTerritory(territoryId).name
   if (kind === 'origin') return name
   if (kind === 'Load' && cargo) {
-    return `Load ${gameConfig.unitName(stackUnit(cargo))} ×${stackCount(cargo)} @ ${name}`
+    return `Load ${gameConfig.unitName(cargo.unit)} ×${cargo.count} @ ${name}`
   }
   if (kind === 'Unload') return `Unload @ ${name}`
   return name
@@ -136,10 +136,10 @@ function PathStepChip({
       {kind === 'Load' && cargo ? (
         <span
           className="path-step-cargo"
-          aria-label={`${gameConfig.unitName(stackUnit(cargo))} ×${stackCount(cargo)}`}
+          aria-label={`${gameConfig.unitName(cargo.unit)} ×${cargo.count}`}
         >
-          <UnitGlyph gameConfig={gameConfig} geometry={geometry} unitId={stackUnit(cargo)} size={14} />
-          <span className="path-step-cargo-count">{stackCount(cargo)}</span>
+          <UnitGlyph gameConfig={gameConfig} geometry={geometry} unitId={cargo.unit} size={14} />
+          <span className="path-step-cargo-count">{cargo.count}</span>
         </span>
       ) : null}
     </span>

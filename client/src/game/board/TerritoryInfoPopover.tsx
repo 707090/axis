@@ -10,9 +10,6 @@ import {
 import {
   contrastInk,
   darkenHex,
-  stackCount,
-  stackPower,
-  stackUnit,
   type GameConfig,
 } from './gameConfig'
 import type { Geometry } from './geometry'
@@ -93,11 +90,11 @@ function StackChipView({
   geometry: Geometry
   stack: UnitStack
 }) {
-  const power = stackPower(stack)
-  const unit = stackUnit(stack)
+  const power = stack.power
+  const unit = stack.unit
   const name = gameConfig.unitName(unit)
   const abbrev = gameConfig.unitAbbrev(unit)
-  const qty = stackCount(stack)
+  const qty = stack.count
   const fuel = stack.abilities.fuel
   const cargo = stack.abilities.cargo
   const title = `${gameConfig.powerName(power)} ${name} ×${qty}${fuel !== undefined ? ` (fuel ${fuel})` : ''}`
@@ -120,7 +117,7 @@ function StackChipView({
         <div className="territory-popover-cargo">
           {cargo.map((child, i) => (
             <StackChipView
-              key={`${stackUnit(child)}:${i}`}
+              key={`${child.unit}:${i}`}
               gameConfig={gameConfig}
               geometry={geometry}
               stack={child}

@@ -7,7 +7,7 @@ import type {
   UnitMove,
   UnitStack,
 } from '../api/types'
-import { stackCount, type GameConfig } from '../board/gameConfig'
+import { type GameConfig } from '../board/gameConfig'
 import {
   legalTravelDestinations,
   type MovePhase,
@@ -276,7 +276,7 @@ function remainingForStack(
 ): number {
   const stack = stacksAt(state, origin)[stackIndex]
   if (!stack) return 0
-  return Math.max(0, stackCount(stack) - draftedCountForStack(action, slots, origin, stackIndex))
+  return Math.max(0, stack.count - draftedCountForStack(action, slots, origin, stackIndex))
 }
 
 function upsertDraftMove(
@@ -399,7 +399,7 @@ function baseMoveForSelection(
   if (existing) {
     return { ...existing, stack: stackWithCount(stack, existing.stack.count) }
   }
-  const count = Math.max(1, Math.min(selected.selectedCount, remaining, stackCount(stack)))
+  const count = Math.max(1, Math.min(selected.selectedCount, remaining, stack.count))
   return emptyUnitMove(selected.territoryId, stackWithCount(stack, count))
 }
 
@@ -581,7 +581,7 @@ export function useMoveDraft(gameConfig: GameConfig, state: GameState | null) {
       setSlots(next.slots)
       setCargoPick(null)
       setSelectedStack((prev) =>
-        applyRemainingSelection(prev, origin, stackIndex, stackCount(stack)),
+        applyRemainingSelection(prev, origin, stackIndex, stack.count),
       )
       return
     }
@@ -724,7 +724,7 @@ export function useMoveDraft(gameConfig: GameConfig, state: GameState | null) {
 
     const nextRemaining = Math.max(
       0,
-      stackCount(stack) - draftedCountForStack(next.action, next.slots, origin, stackIndex),
+      stack.count - draftedCountForStack(next.action, next.slots, origin, stackIndex),
     )
     setSelectedStack((prev) => applyRemainingSelection(prev, origin, stackIndex, nextRemaining))
   }, [state, gameConfig, action, slots, selectedStack, combatOrderKind])
@@ -877,7 +877,7 @@ export function useMoveDraft(gameConfig: GameConfig, state: GameState | null) {
 
     const nextRemaining = Math.max(
       0,
-      stackCount(stack) -
+      stack.count -
         draftedCountForStack(
           next.action,
           next.slots,
@@ -1060,7 +1060,7 @@ export function useMoveDraft(gameConfig: GameConfig, state: GameState | null) {
     if (!stack) return
     const nextRemaining = Math.max(
       0,
-      stackCount(stack) - draftedCountForStack(next.action, next.slots, origin, stackIndex),
+      stack.count - draftedCountForStack(next.action, next.slots, origin, stackIndex),
     )
     setSelectedStack((prev) => {
       if (
@@ -1162,7 +1162,7 @@ export function useMoveDraft(gameConfig: GameConfig, state: GameState | null) {
   ): number => {
     if (!state || action === null) {
       const stack = state ? stacksAt(state, origin)[stackIndex] : undefined
-      return stack ? stackCount(stack) : 0
+      return stack ? stack.count : 0
     }
     return remainingForStack(state, action, slots, origin, stackIndex)
   }, [state, action, slots])

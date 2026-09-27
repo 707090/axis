@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { BoardLayer, GameState, PhaseAction, TerritoryId, UnitMove } from '../api/types'
-import {
-  stackCount,
-  stackUnit,
-  type GameConfig,
-} from '../board/gameConfig'
+import type { GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import { formatTurnPhase } from '../turnPhase'
 import { DockBreakout } from '../ui/DockBreakout'
@@ -155,13 +151,13 @@ export function MovementSubview({
   const selectedIsBomber =
     phase === 'CombatMove' &&
     selectedUnit !== null &&
-    gameConfig.unitIsStrategicBomber(stackUnit(selectedUnit.stack)) &&
+    gameConfig.unitIsStrategicBomber(selectedUnit.stack.unit) &&
     !isCarrierStack(selectedUnit.stack)
 
   const peelItem: ChipItem | null = selectedUnit
-    ? chipFromUnit(gameConfig, stackUnit(selectedUnit.stack), {
+    ? chipFromUnit(gameConfig, selectedUnit.stack.unit, {
         id: `peel:${selectedStack!.territoryId}:${selectedStack!.stackIndex}`,
-        costLabel: gameConfig.unitAbbrev(stackUnit(selectedUnit.stack)),
+        costLabel: gameConfig.unitAbbrev(selectedUnit.stack.unit),
       })
     : null
 
@@ -277,18 +273,18 @@ export function MovementSubview({
                 }}
               >
                 <div className="movement-dock-row-path">
-                  <span className="movement-dock-row-unit" title={gameConfig.unitName(stackUnit(move.stack))}>
+                  <span className="movement-dock-row-unit" title={gameConfig.unitName(move.stack.unit)}>
                     <Chip geometry={geometry}
-                      item={chipFromUnit(gameConfig, stackUnit(move.stack), {
+                      item={chipFromUnit(gameConfig, move.stack.unit, {
                         id: `queued:${key}`,
-                        costLabel: gameConfig.unitAbbrev(stackUnit(move.stack)),
+                        costLabel: gameConfig.unitAbbrev(move.stack.unit),
                       })}
-                      qty={stackCount(move.stack)}
+                      qty={move.stack.count}
                       canAdd={false}
                       canRemove={false}
                       busy={busy}
                       mode="desktop"
-                      title={`${gameConfig.unitName(stackUnit(move.stack))} ×${stackCount(move.stack)}`}
+                      title={`${gameConfig.unitName(move.stack.unit)} ×${move.stack.count}`}
                     />
                   </span>
                   <PathMinis

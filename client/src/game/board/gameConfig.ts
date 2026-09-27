@@ -52,18 +52,6 @@ export function darkenHex(hex: string, factor = 0.82): string {
   return `#${channel(0)}${channel(2)}${channel(4)}`
 }
 
-export function stackCount(stack: UnitStackIds): number {
-  return stack.count
-}
-
-export function stackPower(stack: UnitStackIds): PowerId {
-  return stack.power
-}
-
-export function stackUnit(stack: UnitStackIds): UnitId {
-  return stack.unit
-}
-
 /** Short map labels for stack tokens (Inf, DD, …). */
 const UNIT_ABBREV: Record<number, string> = {
   0: 'Inf',
@@ -241,9 +229,9 @@ export class GameConfig {
   }
 
   formatStack(stack: UnitStackIds): string {
-    const power = this.powerName(stackPower(stack))
-    const unit = this.unitName(stackUnit(stack))
-    const count = stackCount(stack)
+    const power = this.powerName(stack.power)
+    const unit = this.unitName(stack.unit)
+    const count = stack.count
     const cargo = stack.abilities.cargo
     if (cargo !== undefined) {
       const cargoText = cargo.map((entry) => this.formatStack(entry)).join('; ')

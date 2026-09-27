@@ -19,7 +19,7 @@ import {
   stackDraftKey,
   stacksAt,
 } from '../movement/moveQueue'
-import { NEUTRAL_SEA, stackCount, type GameConfig } from './gameConfig'
+import { NEUTRAL_SEA, type GameConfig } from './gameConfig'
 import type { Geometry } from './geometry'
 import { TerritoryInfoPopover } from './TerritoryInfoPopover'
 import {
@@ -728,7 +728,7 @@ export function Board({
                   ? stacksAt(stateRef.current, territoryId, layer)
                   : undefined
                 const stack = stacks?.[stackIndex]
-                const full = stack ? stackCount(stack) : 1
+                const full = stack ? stack.count : 1
                 const drafted =
                   layer === 'default'
                     ? (draftedByStackRef.current.get(

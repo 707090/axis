@@ -19,9 +19,6 @@ import {
 import {
   contrastInk,
   darkenHex,
-  stackCount,
-  stackPower,
-  stackUnit,
   type GameConfig,
 } from './gameConfig'
 import type { Geometry, UnitSilhouette } from './geometry'
@@ -110,7 +107,7 @@ function stackLabel(
     if (displayCount > 0) return damaged ? `${displayCount}*` : String(displayCount)
     return damaged ? '*' : ''
   }
-  const abbrev = gameConfig.unitAbbrev(stackUnit(stack))
+  const abbrev = gameConfig.unitAbbrev(stack.unit)
   // Bare abbrev means 0 remaining (emptied-by-draft origin chip). Count ≥ 1 always shows ×N.
   const base = displayCount > 0 ? `${abbrev}×${displayCount}` : abbrev
   return damaged ? `${base}*` : base
@@ -191,10 +188,10 @@ function measureStackChip(
   selectable: boolean,
   displayCount: number,
 ): ChipSpec {
-  const power = stackPower(stack)
+  const power = stack.power
   const fill = darkenHex(geometry.powerColor(power))
   const ink = contrastInk(fill)
-  const icon = geometry.unitSilhouette(stackUnit(stack))
+  const icon = geometry.unitSilhouette(stack.unit)
   return finishChipSpec(
     fill,
     ink,
@@ -403,9 +400,9 @@ export function syncTokenLayer(
       ...[...stacks].sort((a, b) => {
         const layerCmp = BOARD_LAYERS.indexOf(a.layer) - BOARD_LAYERS.indexOf(b.layer)
         if (layerCmp !== 0) return layerCmp
-        const unitCmp = stackUnit(a.stack) - stackUnit(b.stack)
+        const unitCmp = a.stack.unit - b.stack.unit
         if (unitCmp !== 0) return unitCmp
-        return stackPower(a.stack) - stackPower(b.stack)
+        return a.stack.power - b.stack.power
       }),
     ]
 
@@ -438,7 +435,7 @@ export function syncTokenLayer(
           boardLayer === 'default'
             ? (draftedByStack.get(stackDraftKey(id, stackIndex)) ?? 0)
             : 0
-        const remaining = Math.max(0, stackCount(stack) - drafted)
+        const remaining = Math.max(0, stack.count - drafted)
         const queued = drafted > 0
         const movable = isMovableStack(layer.gameConfig, state, {
           territoryId: id,
