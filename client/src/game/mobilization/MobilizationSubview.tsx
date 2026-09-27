@@ -62,10 +62,6 @@ export type MobilizationSubviewProps = {
   onBoardClickHandled?: () => void
 }
 
-function chipWide(geometry: Geometry, name: string): boolean {
-  return geometry.unitSilhouetteByName(name)?.aspect === 2
-}
-
 function destForSite(
   sites: ReturnType<typeof fetchMobilizationData>['territories'],
   siteId: TerritoryId,
@@ -443,8 +439,8 @@ export function MobilizationSubview({
                   const item: DockChipItem = {
                     id: String(stack.unit),
                     name,
+                    unitId: stack.unit,
                     costLabel: unitAbbrev(stack.unit),
-                    wide: chipWide(geometry, name),
                   }
                   return (
                     <DockChip geometry={geometry}
@@ -501,8 +497,8 @@ export function MobilizationSubview({
                         const item: DockChipItem = {
                           id: `d-${stack.unit}`,
                           name,
+                          unitId: stack.unit,
                           costLabel: unitAbbrev(stack.unit),
-                          wide: chipWide(geometry, name),
                         }
                         return (
                           <DockChip geometry={geometry}
@@ -545,8 +541,8 @@ export function MobilizationSubview({
                   ? {
                       id: String(focusStack.unit),
                       name: unitName(focusStack.unit),
+                      unitId: focusStack.unit,
                       costLabel: '',
-                      wide: chipWide(geometry, unitName(focusStack.unit)),
                     }
                   : null
               }

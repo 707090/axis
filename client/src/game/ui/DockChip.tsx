@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { StructureId } from '../api/types'
+import type { StructureId, UnitId } from '../api/types'
 import type { Geometry } from '../board/geometry'
 import './DockChip.css'
 
@@ -7,10 +7,11 @@ export type DockChipItem = {
   readonly id: string
   readonly name: string
   readonly costLabel: string
-  readonly wide?: boolean
   /** When set, render this instead of a unit/structure silhouette (e.g. AA). */
   readonly glyph?: string
-  /** Structure silhouette. Unit chips leave this unset and match `name` to the unit catalog. */
+  /** Unit silhouette. Structure chips set `structureId` instead. */
+  readonly unitId?: UnitId
+  /** Structure silhouette. */
   readonly structureId?: StructureId
 }
 
@@ -87,7 +88,9 @@ export function DockChip({
     ? null
     : item.structureId !== undefined
       ? geometry.structureSilhouette(item.structureId)
-      : geometry.unitSilhouetteByName(item.name)
+      : item.unitId !== undefined
+        ? geometry.unitSilhouette(item.unitId)
+        : null
   const defaultTitle = enabled
     ? mode === 'mobile'
       ? item.name

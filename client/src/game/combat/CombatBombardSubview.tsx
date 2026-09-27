@@ -44,10 +44,6 @@ export type CombatBombardSubviewProps = {
   onDraftChange?: (action: PhaseAction | null) => void
 }
 
-function chipWide(geometry: Geometry, name: string): boolean {
-  return geometry.unitSilhouetteByName(name)?.aspect === 2
-}
-
 /** Catalog `Bombard.attack` for default-fill ordering (0 when missing). */
 function unitBombardAttack(unitId: UnitId): number {
   const unit = ruleset.catalogs.units[unitId]
@@ -66,14 +62,14 @@ function unitBombardAttack(unitId: UnitId): number {
   return 0
 }
 
-function chipItem(geometry: Geometry, row: BombardChipRow): DockChipItem {
+function chipItem(row: BombardChipRow): DockChipItem {
   const name = unitName(row.unit)
   const abbrev = unitAbbrev(row.unit)
   return {
     id: row.key,
     name: row.moved ? `${name} (moved)` : name,
+    unitId: row.unit,
     costLabel: bombardChipLabel(abbrev, row.moved),
-    wide: chipWide(geometry, name),
   }
 }
 
@@ -262,7 +258,7 @@ function BombardSeaBlock({
   const seaName = describeTerritory(section.sea).name
   const showTicker = compact && focusedId !== null && section.stacks.some((row) => row.key === focusedId)
   const focusRow = section.stacks.find((row) => row.key === focusedId) ?? null
-  const focusItem = focusRow ? chipItem(geometry, focusRow) : null
+  const focusItem = focusRow ? chipItem(focusRow) : null
   const focusSelected = focusRow ? selectedOnRow(counts, focusRow.key) : 0
   const focusCanPlace = focusRow
     ? canPlaceBombard(section, focusRow, counts, 'sea')
@@ -291,7 +287,7 @@ function BombardSeaBlock({
               const rem = atSeaRemaining(row, counts)
               const enabled = canAct && bombardChipEnabled(row, counts, 'sea')
               const locked = row.moved && rem === 0
-              const item = chipItem(geometry, row)
+              const item = chipItem(row)
               return (
                 <DockChip geometry={geometry}
                   key={`sea-${row.key}`}
@@ -331,7 +327,7 @@ function BombardSeaBlock({
               .map((row) => {
                 const here = selectedOnRow(counts, row.key)
                 const enabled = canAct && bombardChipEnabled(row, counts, 'battlefield')
-                const item = chipItem(geometry, row)
+                const item = chipItem(row)
                 return (
                   <DockChip geometry={geometry}
                     key={`bf-${row.key}`}

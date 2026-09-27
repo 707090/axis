@@ -40,7 +40,9 @@ export function DockBreakout({
     ? null
     : item.structureId !== undefined
       ? geometry.structureSilhouette(item.structureId)
-      : geometry.unitSilhouetteByName(item.name)
+      : item.unitId !== undefined
+        ? geometry.unitSilhouette(item.unitId)
+        : null
   const heading = title ?? item.name
 
   return (

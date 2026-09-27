@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import type { UnitId } from '../api/types'
 import type { Geometry } from '../board/geometry'
 import './UnitCountStepperList.css'
 
 export type UnitCountItem = {
   readonly id: string
+  readonly unitId: UnitId
   readonly name: string
   readonly detail?: string
   max: number
@@ -56,7 +58,7 @@ export function UnitCountStepperList({
         const canDecrease = count > 0
         const canIncrease = count < item.max
 
-        const silhouette = geometry.unitSilhouetteByName(item.name)
+        const silhouette = geometry.unitSilhouette(item.unitId)
         return (
           <li key={item.id} className="unit-stepper-row">
             <span className="unit-stepper-label">

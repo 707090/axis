@@ -34,10 +34,6 @@ export type CombatSubmergeSubviewProps = {
   onAction: (action: PhaseAction) => void | Promise<void>
 }
 
-function chipWide(geometry: Geometry, name: string): boolean {
-  return geometry.unitSilhouetteByName(name)?.aspect === 2
-}
-
 function powerAlliance(power: number) {
   return ruleset.catalogs.powers[power]?.alliance
 }
@@ -118,8 +114,8 @@ export function CombatSubmergeSubview({
     const item: DockChipItem = {
       id: row.key,
       name,
+      unitId: row.unit,
       costLabel: unitAbbrev(row.unit),
-      wide: chipWide(geometry, name),
     }
     const tip = blocked
       ? aswBlocks || !row.selectable

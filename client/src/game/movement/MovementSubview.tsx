@@ -79,10 +79,6 @@ function queuedCount(draft: MoveDraftAction | null): number {
   return assault + sbr
 }
 
-function chipWide(geometry: Geometry, name: string): boolean {
-  return geometry.unitSilhouetteByName(name)?.aspect === 2
-}
-
 function confirmLabel(phase: GameState['phase'], count: number): string {
   if (phase === 'StrandedAircraftLanding') {
     if (count === 0) return 'Confirm landings'
@@ -167,8 +163,8 @@ export function MovementSubview({
     ? {
         id: `peel:${selectedStack!.territoryId}:${selectedStack!.stackIndex}`,
         name: unitName(stackUnit(selectedUnit.stack)),
+        unitId: stackUnit(selectedUnit.stack),
         costLabel: unitAbbrev(stackUnit(selectedUnit.stack)),
-        wide: chipWide(geometry, unitName(stackUnit(selectedUnit.stack))),
       }
     : null
 
@@ -186,8 +182,8 @@ export function MovementSubview({
         item: {
           id: cargoStepperId(stack, index),
           name,
+          unitId: stack.unit,
           costLabel: unitAbbrev(stack.unit),
-          wide: chipWide(geometry, name),
         },
         max: stack.count,
       }
@@ -294,8 +290,8 @@ export function MovementSubview({
                       item={{
                         id: `queued:${key}`,
                         name: unitName(stackUnit(move.stack)),
+                        unitId: stackUnit(move.stack),
                         costLabel: unitAbbrev(stackUnit(move.stack)),
-                        wide: chipWide(geometry, unitName(stackUnit(move.stack))),
                       }}
                       qty={stackCount(move.stack)}
                       canAdd={false}

@@ -1,6 +1,6 @@
 import { GraphicsPath, Matrix } from 'pixi.js'
 import type { PowerId, StructureId, TerritoryId, UnitId } from '../api/types'
-import { catalogEntryIds, NEUTRAL_SEA, ruleset, unitName, UNOWNED_LAND } from './catalog'
+import { catalogEntryIds, NEUTRAL_SEA, ruleset, UNOWNED_LAND } from './catalog'
 import type { BoardGeometry, SymbolGeometry } from './types'
 
 export type TerritoryPath = {
@@ -36,7 +36,6 @@ export class Geometry {
   private readonly catalogs: BoardGeometry['catalogs']
   private readonly unitSymbols: Readonly<Record<number, UnitSilhouette | undefined>>
   private readonly structureSymbols: Readonly<Record<number, UnitSilhouette | undefined>>
-  private readonly unitsByName: Readonly<Record<string, UnitSilhouette | undefined>>
 
   private constructor(data: BoardGeometry) {
     this.width = data.width
@@ -45,12 +44,6 @@ export class Geometry {
     this.catalogs = data.catalogs
     this.unitSymbols = symbolTable(data.catalogs.units)
     this.structureSymbols = symbolTable(data.catalogs.structures)
-    const byName: Record<string, UnitSilhouette | undefined> = {}
-    for (const id of catalogEntryIds(ruleset.catalogs.units)) {
-      const name = unitName(id)
-      if (!Object.hasOwn(byName, name)) byName[name] = this.unitSymbols[id]
-    }
-    this.unitsByName = Object.freeze(byName)
     Object.freeze(this)
   }
 
@@ -131,11 +124,6 @@ export class Geometry {
 
   unitSilhouette(id: UnitId): UnitSilhouette | undefined {
     return this.unitSymbols[id]
-  }
-
-  /** Resolve a display name through the rules catalog, then look up the baked symbol by id. */
-  unitSilhouetteByName(name: string): UnitSilhouette | undefined {
-    return this.unitsByName[name]
   }
 
   structureSilhouette(id: StructureId): UnitSilhouette | undefined {

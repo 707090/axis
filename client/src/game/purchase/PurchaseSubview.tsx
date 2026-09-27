@@ -58,10 +58,6 @@ function emptyStructureCounts(): number[] {
   return Array(STRUCTURE_COUNT).fill(0)
 }
 
-function chipWide(geometry: Geometry, name: string): boolean {
-  return geometry.unitSilhouetteByName(name)?.aspect === 2
-}
-
 /**
  * Dock subview for the Purchase phase: category chips, budget bar, desktop type-5 /
  * mobile type-4 interactions, IPC + deploy (+ sea) hard limits.
@@ -245,8 +241,8 @@ export function PurchaseSubview({
         item: {
           id: `u:${unitId}`,
           name,
+          unitId,
           costLabel: `${cost} IPC`,
-          wide: chipWide(geometry, name),
         },
         qty,
         canAdd: qty < max,

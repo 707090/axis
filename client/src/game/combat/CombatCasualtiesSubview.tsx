@@ -49,10 +49,6 @@ function emptyCounts(keys: string[]): Record<string, number> {
   return Object.fromEntries(keys.map((key) => [key, 0]))
 }
 
-function chipWide(geometry: Geometry, name: string): boolean {
-  return geometry.unitSilhouetteByName(name)?.aspect === 2
-}
-
 function chipCostLabel(stack: EligibleCasualtyStack): string {
   const abbr = unitAbbrev(stack.unit)
   const parts = [abbr]
@@ -217,8 +213,8 @@ export function CombatCasualtiesSubview({
     const item: DockChipItem = {
       id: stack.key,
       name,
+      unitId: stack.unit,
       costLabel: chipCostLabel(stack),
-      wide: chipWide(geometry, name),
     }
     return {
       item,
