@@ -71,7 +71,6 @@ export class Geometry {
       throw new Error(`Geometry at ${href} is missing catalogs.territories`)
     }
     return new Geometry({
-      generatedBy: data.generatedBy,
       width: typeof data.width === 'number' && data.width > 0 ? data.width : DEFAULT_BOARD_WIDTH,
       height: typeof data.height === 'number' && data.height > 0 ? data.height : DEFAULT_BOARD_HEIGHT,
       catalogs: {

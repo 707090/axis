@@ -411,7 +411,6 @@ function bake() {
   const ruleset = JSON.parse(readFileSync(rulesetPath, 'utf8'))
   const catalogs = ruleset.catalogs ?? {}
   const output = {
-    generatedBy: 'scripts/bake-territory-outlines.mjs',
     width: transform.width,
     height: transform.height,
     catalogs: {
