@@ -46,8 +46,8 @@ impl<'a> PlacedUnitStacks<'a> {
     pub fn merge(&mut self, territory: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), MovementError> {
         if !stack.unit.domain.allowed_on(territory.kind) {
             return Err(MovementError::DomainMismatch {
-                unit: stack.unit.wire().clone(),
-                territory: territory.wire().clone(),
+                unit: stack.unit.id,
+                territory: territory.id,
             });
         }
         self.inner.entry(territory).or_default().merge(stack);

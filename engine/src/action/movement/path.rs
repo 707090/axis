@@ -27,8 +27,8 @@ pub(super) fn check_domain_on_territory(unit: UnitDef<'_>, territory: TerritoryD
         Ok(())
     } else {
         Err(MovementError::DomainMismatch {
-            unit: unit.wire().clone(),
-            territory: territory.wire().clone(),
+            unit: unit.id,
+            territory: territory.id,
         })
     }
 }
@@ -270,8 +270,14 @@ pub(super) fn check_stack_ownership(current: PowerDef<'_>, unit_move: &UnitMove<
 }
 
 pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>, phase: TurnPhase) -> Result<(), MovementError> {
-    check_stack_ownership(state.current_power(), unit_move)?;
-    load::validate_combat_transport_path(&state.control, state.current_power(), unit_move.path(), phase)?;
+    // Stranded landing is submitted by the fighter's owner (`acting_power`), not the turn holder.
+    let mover = if phase == TurnPhase::StrandedAircraftLanding {
+        state.acting_power()
+    } else {
+        state.current_power()
+    };
+    check_stack_ownership(mover, unit_move)?;
+    load::validate_combat_transport_path(&state.control, mover, unit_move.path(), phase)?;
     check_unit_domain_on_path(unit_move)?;
     check_path_adjacency(board, unit_move)?;
     check_canal_passages(&state.turn_history, board, unit_move)?;
@@ -301,7 +307,7 @@ mod tests {
     };
 
     fn impassable_neutral() -> Territory {
-        Territory::land_neutral("Neutral", 0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral)
+        Territory::land_neutral(0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral)
     }
 
     fn three_land_with_neutral_middle() -> LoadedRuleset {
@@ -310,10 +316,10 @@ mod tests {
             alliances_axis(),
             powers_red(),
             vec![
-                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
-                UNIT_FIGHTER.clone(),
+                Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
+                UNIT_FIGHTER.unit.clone(),
             ],
-            vec![Territory::land("Home A", 2, RED), impassable_neutral(), Territory::land("Home B", 2, RED)],
+            vec![Territory::land(2, RED), impassable_neutral(), Territory::land(2, RED)],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16), (0u16, 2u16)],
             vec![(0u16, wire_stack_new(RED, INFANTRY, 1)), (0u16, wire_stack_aircraft(RED, FIGHTER, 1, 4))],
@@ -417,8 +423,8 @@ mod tests {
             "impassable-air-combat",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_FIGHTER.clone()],
-            vec![Territory::land("Home A", 2, RED), impassable_neutral(), Territory::land("Home B", 2, BLUE)],
+            vec![UNIT_FIGHTER.unit.clone()],
+            vec![Territory::land(2, RED), impassable_neutral(), Territory::land(2, BLUE)],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![
@@ -451,14 +457,10 @@ mod tests {
             alliances_axis_allies(),
             powers_red_blue(),
             vec![
-                UNIT_TANK.clone(),
-                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
+                UNIT_TANK.unit.clone(),
+                Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
             ],
-            vec![
-                Territory::land("Home A", 2, RED),
-                Territory::land("Enemy B", 2, BLUE),
-                Territory::land("Enemy C", 2, BLUE),
-            ],
+            vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![(0u16, wire_stack_new(RED, TANK, 1))],
@@ -474,14 +476,10 @@ mod tests {
             alliances_axis_allies(),
             powers_red_blue(),
             vec![
-                UNIT_TANK.clone(),
-                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
+                UNIT_TANK.unit.clone(),
+                Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
             ],
-            vec![
-                Territory::land("Home A", 2, RED),
-                Territory::land("Enemy B", 3, BLUE),
-                Territory::land("Home C", 2, RED),
-            ],
+            vec![Territory::land(2, RED), Territory::land(3, BLUE), Territory::land(2, RED)],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![(0u16, wire_stack_new(RED, TANK, 1))],
@@ -583,14 +581,10 @@ mod tests {
             alliances_axis_allies(),
             powers_red_blue(),
             vec![
-                UNIT_TANK.clone(),
-                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
+                UNIT_TANK.unit.clone(),
+                Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
             ],
-            vec![
-                Territory::land("Home A", 2, RED),
-                Territory::land("Enemy B", 2, BLUE),
-                Territory::land("Home C", 2, RED),
-            ],
+            vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, RED)],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
@@ -692,14 +686,10 @@ mod tests {
             alliances_axis_allies(),
             powers_red_blue(),
             vec![
-                UNIT_TANK.clone(),
-                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
+                UNIT_TANK.unit.clone(),
+                Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
             ],
-            vec![
-                Territory::land("Home A", 2, RED),
-                Territory::land("Enemy B", 2, BLUE),
-                Territory::land("Enemy C", 2, BLUE),
-            ],
+            vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![(0u16, wire_stack_new(RED, TANK, 1)), (1u16, wire_stack_new(BLUE, INFANTRY, 1))],
@@ -731,17 +721,16 @@ mod tests {
             alliances_axis_allies(),
             powers_red_blue(),
             vec![Unit::new(
-                "Tank",
                 UnitDomain::Land,
                 CombatStats::new(3, 3, 3, 6),
                 HitConstraint::Any,
                 [UnitAbility::named(UnitAbilityTag::Blitz)],
             )],
             vec![
-                Territory::land("Home A", 2, RED),
-                Territory::land("Enemy B", 2, BLUE),
-                Territory::land("Enemy C", 2, BLUE),
-                Territory::land("Enemy D", 2, BLUE),
+                Territory::land(2, RED),
+                Territory::land(2, BLUE),
+                Territory::land(2, BLUE),
+                Territory::land(2, BLUE),
             ],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)],
@@ -779,8 +768,8 @@ mod tests {
             "subnautical-sea",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_SUBMARINE.clone(), UNIT_CRUISER.clone(), UNIT_DESTROYER.clone()],
-            vec![Territory::sea("Sea A"), Territory::sea("Sea B"), Territory::sea("Sea C")],
+            vec![UNIT_SUBMARINE.unit.clone(), UNIT_CRUISER.unit.clone(), UNIT_DESTROYER.unit.clone()],
+            vec![Territory::sea(), Territory::sea(), Territory::sea()],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             stacks,
@@ -946,8 +935,8 @@ mod tests {
             "surface-no-subnautical",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_DESTROYER.clone(), UNIT_CRUISER.clone()],
-            vec![Territory::sea("Sea A"), Territory::sea("Sea B"), Territory::sea("Sea C")],
+            vec![UNIT_DESTROYER.unit.clone(), UNIT_CRUISER.unit.clone()],
+            vec![Territory::sea(), Territory::sea(), Territory::sea()],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_new(BLUE, CRUISER, 1))],

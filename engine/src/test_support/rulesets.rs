@@ -57,7 +57,10 @@ pub fn air_sea_landing_loaded() -> LoadedRuleset {
     const BLUE_INFANTRY: u16 = 3;
     red_blue_channel()
         .name("air-sea-landing")
-        .units([UNIT_FIGHTER.clone(), carrier_for_fighter(0), UNIT_TRANSPORT.clone(), UNIT_INFANTRY.clone()])
+        .unit(&UNIT_FIGHTER)
+        .unit(("Aircraft Carrier", carrier_for_fighter(0)))
+        .unit(&UNIT_TRANSPORT)
+        .unit(&UNIT_INFANTRY)
         .stacks([
             (HOME_A, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)),
             (1, wire_stack_carrier(RED, CARRIER, Vec::new())),
@@ -77,7 +80,8 @@ pub fn acc_range_landing_loaded() -> LoadedRuleset {
         .alliances(alliances_axis())
         .powers(powers_red())
         .seas(["Sea A", "Sea B", "Sea C"])
-        .units([UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)])
+        .unit(&UNIT_FIGHTER)
+        .unit(("Aircraft Carrier", carrier_for_fighter(AIR_FIGHTER)))
         .edges([(SEA_A, SEA_B), (SEA_B, SEA_C)])
         .stack(SEA_A, wire_stack_carrier(RED, CARRIER, Vec::new()))
         .expect_build("acc-range-landing ruleset")
@@ -98,7 +102,7 @@ fn red_blue_with_ic_ipc() -> RulesetBuilder {
         .land("Home B", 2, BLUE)
         .edge(HOME_A, HOME_B)
         .unit(&UNIT_INFANTRY)
-        .structure(industrial_complex())
+        .structure("Industrial Complex", industrial_complex())
 }
 
 pub fn sbr_ruleset() -> LoadedRuleset {

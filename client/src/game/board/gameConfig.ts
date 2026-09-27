@@ -12,7 +12,7 @@ import type {
   UnitId,
   UnitStackIds,
 } from '../api/types'
-import { territoryIpc, territoryKind, territoryName, territoryTraits } from './types'
+import { territoryIpc, territoryKind, territoryTraits } from './types'
 
 /** Ascending numeric catalog ids from a map-keyed collection (`"0"`, `"1"`, …). */
 export function catalogEntryIds(collection: Record<string, unknown> | readonly unknown[]): number[] {
@@ -73,38 +73,59 @@ const STRUCTURE_ABBREV: Record<number, string> = {
   0: 'IC',
 }
 
+/** Named catalog entry in a strings pack (display names only). */
+export type CatalogNamedEntry = {
+  name: string
+}
+
+/** Locale display strings for catalog entities — same shape as `engine/config/strings/*.en.json`. */
+export type CatalogStringsFile = {
+  catalogs: {
+    alliances: Record<string, CatalogNamedEntry>
+    powers: Record<string, CatalogNamedEntry>
+    units: Record<string, CatalogNamedEntry>
+    territories: Record<string, CatalogNamedEntry>
+    structures: Record<string, CatalogNamedEntry>
+  }
+}
+
 /**
- * Immutable playtime ruleset: catalogs + board/rules. The player view loads one
- * instance from a config URL and passes that same reference down. Effects close
- * over it. Replacing the instance would be the player view's responsibility.
+ * Immutable playtime ruleset: catalogs + board/rules + display strings. The player
+ * view loads one instance from a config URL and passes that same reference down.
+ * Effects close over it. Replacing the instance would be the player view's responsibility.
  */
 export class GameConfig {
   private readonly file: RulesetFile
+  private readonly stringsDoc: CatalogStringsFile
   private readonly adjacency: ReadonlyMap<number, readonly number[]>
 
-  private constructor(file: RulesetFile) {
+  private constructor(file: RulesetFile, strings: CatalogStringsFile) {
     freezeValue(file)
+    freezeValue(strings)
     this.file = file
+    this.stringsDoc = strings
     this.adjacency = buildAdjacency(file.ruleset.board.edges ?? [])
     Object.freeze(this)
   }
 
-  /** Build from an already-parsed RulesetFile (tests / offline). */
-  static fromJson(data: RulesetFile): GameConfig {
+  /** Build from already-parsed RulesetFile + strings document (tests / offline). */
+  static fromJson(data: RulesetFile, strings: CatalogStringsFile): GameConfig {
     if (!data.catalogs || !data.ruleset) {
       throw new Error('RulesetFile is missing catalogs or ruleset')
     }
-    return new GameConfig(data)
+    if (!strings?.catalogs) {
+      throw new Error('Catalog strings document is missing catalogs')
+    }
+    return new GameConfig(data, strings)
   }
 
   /**
-   * Fetch RulesetFile JSON from `url` (resolved against the app base URL when relative).
+   * Fetch RulesetFile JSON from `url`, then sibling strings by convention
+   * (`/rulesets/aa_1942.json` → `/strings/aa_1942.en.json`).
    */
   static async load(url: string): Promise<GameConfig> {
     const base = import.meta.env?.BASE_URL ?? '/'
-    const href = /^(https?:)?\/\//i.test(url)
-      ? url
-      : `${base.endsWith('/') ? base : `${base}/`}${url.replace(/^\//, '')}`
+    const href = resolveAgainstBase(base, url)
 
     const res = await fetch(href)
     if (!res.ok) {
@@ -117,7 +138,19 @@ export class GameConfig {
     if (!data.ruleset || typeof data.ruleset !== 'object') {
       throw new Error(`Game config at ${href} is missing ruleset`)
     }
-    return new GameConfig(data as RulesetFile)
+
+    const stringsHref = stringsUrlForRuleset(href)
+    const stringsRes = await fetch(stringsHref)
+    if (!stringsRes.ok) {
+      throw new Error(
+        `Failed to load catalog strings from ${stringsHref}: ${stringsRes.status} ${stringsRes.statusText}`,
+      )
+    }
+    const strings = (await stringsRes.json()) as Partial<CatalogStringsFile>
+    if (!strings.catalogs || typeof strings.catalogs !== 'object') {
+      throw new Error(`Catalog strings at ${stringsHref} is missing catalogs`)
+    }
+    return new GameConfig(data as RulesetFile, strings as CatalogStringsFile)
   }
 
   get catalogs(): Catalogs {
@@ -128,6 +161,11 @@ export class GameConfig {
     return this.file.ruleset
   }
 
+  /** Frozen catalog display-strings document. */
+  get strings(): CatalogStringsFile {
+    return this.stringsDoc
+  }
+
   /** Presentation asset URL from the ruleset, when set. */
   get geometryUrl(): string | undefined {
     return this.file.ruleset.geometry_url
@@ -135,16 +173,16 @@ export class GameConfig {
 
   powerName(id: PowerId | null | undefined): string {
     if (id === null || id === undefined) return '—'
-    return this.file.catalogs.powers[id]?.name ?? `Power ${id}`
+    return this.stringsDoc.catalogs.powers[String(id)]?.name ?? `Power ${id}`
   }
 
   allianceName(id: AllianceId | null | undefined): string {
     if (id === null || id === undefined) return '—'
-    return this.file.catalogs.alliances[id]?.name ?? `Alliance ${id}`
+    return this.stringsDoc.catalogs.alliances[String(id)]?.name ?? `Alliance ${id}`
   }
 
   unitName(id: UnitId): string {
-    return this.file.catalogs.units[id]?.name ?? `Unit ${id}`
+    return this.stringsDoc.catalogs.units[String(id)]?.name ?? `Unit ${id}`
   }
 
   /** True when the catalog unit declares the given marker ability tag (e.g. StrategicBomber). */
@@ -186,7 +224,7 @@ export class GameConfig {
   }
 
   structureName(id: StructureId): string {
-    return this.file.catalogs.structures[id]?.name ?? `Structure ${id}`
+    return this.stringsDoc.catalogs.structures[String(id)]?.name ?? `Structure ${id}`
   }
 
   structureAbbrev(id: StructureId): string {
@@ -216,7 +254,7 @@ export class GameConfig {
       return { name: `Territory ${id}`, kind: 'Land', ipc: 0, traits: [] }
     }
     return {
-      name: territoryName(territory),
+      name: this.stringsDoc.catalogs.territories[String(id)]?.name ?? `Territory ${id}`,
       kind: territoryKind(territory),
       ipc: territoryIpc(territory),
       traits: [...territoryTraits(territory)],
@@ -245,6 +283,33 @@ export class GameConfig {
     }
     return `${power} ${unit}×${count}`
   }
+}
+
+function resolveAgainstBase(base: string, url: string): string {
+  if (/^(https?:)?\/\//i.test(url)) return url
+  return `${base.endsWith('/') ? base : `${base}/`}${url.replace(/^\//, '')}`
+}
+
+/** `/rulesets/aa_1942.json` → `/strings/aa_1942.en.json` (path convention). */
+function stringsUrlForRuleset(rulesetHref: string): string {
+  const replaced = rulesetHref.replace(/\/rulesets\/([^/?#]+)\.json(\?[^#]*)?(#.*)?$/i, '/strings/$1.en.json$2$3')
+  if (replaced !== rulesetHref) return replaced
+  const qIndex = rulesetHref.indexOf('?')
+  const hIndex = rulesetHref.indexOf('#')
+  let path = rulesetHref
+  let suffix = ''
+  if (qIndex >= 0) {
+    path = rulesetHref.slice(0, qIndex)
+    suffix = rulesetHref.slice(qIndex)
+  } else if (hIndex >= 0) {
+    path = rulesetHref.slice(0, hIndex)
+    suffix = rulesetHref.slice(hIndex)
+  }
+  const slash = path.lastIndexOf('/')
+  const file = slash >= 0 ? path.slice(slash + 1) : path
+  const stem = file.replace(/\.json$/i, '') || 'ruleset'
+  const dir = slash >= 0 ? path.slice(0, slash) : ''
+  return `${dir}/../strings/${stem}.en.json${suffix}`
 }
 
 function freezeValue(value: unknown): void {

@@ -13,7 +13,7 @@ use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
 use axis_engine::test_support::ids::{AXIS, BLUE, RED};
 use axis_engine::test_support::{
-    UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies, combat_move, combat_move_disengaged,
+    RulesetBuilder, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies, combat_move, combat_move_disengaged,
     empty_combat_move, pending_battle, power_blue, power_red, powers_red_blue,
 };
 
@@ -23,37 +23,29 @@ const SUBMARINE: u16 = 2;
 const DESTROYER: u16 = 3;
 
 fn passive_sea_shared() -> LoadedRuleset {
-    LoadedRuleset::from_parts(
-        "disengage-passive-sea",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![
-            UNIT_INFANTRY.clone(),
-            UNIT_TRANSPORT.clone(),
-            UNIT_SUBMARINE.clone(),
-            UNIT_DESTROYER.clone(),
-            UNIT_BATTLESHIP.clone(),
-        ],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
-            Territory::sea("Home Sea"),
-            Territory::sea("Far Sea"),
-        ],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16), (0u16, 3u16), (3u16, 1u16), (1u16, 4u16)],
-        vec![
+    RulesetBuilder::new("disengage-passive-sea")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .unit(&UNIT_INFANTRY)
+        .unit(&UNIT_TRANSPORT)
+        .unit(&UNIT_SUBMARINE)
+        .unit(&UNIT_DESTROYER)
+        .unit(&UNIT_BATTLESHIP)
+        .land("Red Home", 1, RED)
+        .sea("Channel")
+        .land("Blue Home", 1, BLUE)
+        .sea("West Sea")
+        .sea("East Sea")
+        .edges([(0, 1), (1, 2), (0, 3), (3, 1), (1, 4)])
+        .stacks([
             (0u16, wire_stack_new(RED, INFANTRY, 1)),
             (1u16, wire_stack_new(RED, DESTROYER, 1)),
             (1u16, wire_stack_new(BLUE, SUBMARINE, 1)),
             (2u16, wire_stack_new(BLUE, INFANTRY, 1)),
             (3u16, wire_stack_new(RED, DESTROYER, 1)),
             (4u16, wire_stack_new(BLUE, TRANSPORT, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("disengage-passive-sea ruleset")
+        ])
+        .expect_build("disengage-passive-sea ruleset")
 }
 
 #[test]
@@ -133,8 +125,8 @@ fn rejects_disengage_of_hostile_sea() {
         "disengage-hostile-sea",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_DESTROYER.clone()],
-        vec![Territory::sea("Channel"), Territory::sea("Home")],
+        vec![UNIT_DESTROYER.unit.clone()],
+        vec![Territory::sea(), Territory::sea()],
         vec![],
         vec![(0u16, 1u16)],
         vec![(0u16, wire_stack_new(RED, DD, 1)), (0u16, wire_stack_new(BLUE, DD, 1))],
@@ -166,12 +158,13 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
         "amphib-disengage-bombard",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone(), UNIT_BATTLESHIP.clone()],
         vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
+            UNIT_INFANTRY.unit.clone(),
+            UNIT_TRANSPORT.unit.clone(),
+            UNIT_SUBMARINE.unit.clone(),
+            UNIT_BATTLESHIP.unit.clone(),
         ],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
         vec![
@@ -234,12 +227,13 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
         "amphib-engage-blocks-bombard",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone(), UNIT_BATTLESHIP.clone()],
         vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
+            UNIT_INFANTRY.unit.clone(),
+            UNIT_TRANSPORT.unit.clone(),
+            UNIT_SUBMARINE.unit.clone(),
+            UNIT_BATTLESHIP.unit.clone(),
         ],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
         vec![
@@ -298,8 +292,8 @@ fn rejects_disengage_with_no_attackers_present() {
         "disengage-no-attackers",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_SUBMARINE.clone(), UNIT_DESTROYER.clone()],
-        vec![Territory::sea("Channel"), Territory::sea("Home")],
+        vec![UNIT_SUBMARINE.unit.clone(), UNIT_DESTROYER.unit.clone()],
+        vec![Territory::sea(), Territory::sea()],
         vec![],
         vec![(0u16, 1u16)],
         vec![(0u16, wire_stack_new(BLUE, SUB, 1)), (1u16, wire_stack_new(RED, DD, 1))],
@@ -322,12 +316,12 @@ fn rejects_disengage_with_no_attackers_present() {
 
 #[test]
 fn format_disengage_errors_use_territory_names() {
-    let catalogs = &passive_sea_shared().catalogs;
+    let loaded = passive_sea_shared();
     let err = MovementError::DisengageNotEligible {
         territory: TerritoryId::new(1),
     };
     assert_eq!(
-        err.format_with_catalogs(catalogs),
+        err.format_with_strings(&loaded.strings),
         "cannot disengage `Channel`: enemy units include non-Passive forces"
     );
 }
@@ -342,12 +336,8 @@ fn amphibious_disengage_with_ignored_subs_rejects_transport_only() {
         "amphib-disengage-needs-warship",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone()],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
-        ],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone(), UNIT_SUBMARINE.unit.clone()],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
         vec![
@@ -395,12 +385,8 @@ fn amphibious_disengage_with_ignored_subs_allows_own_sub_as_warship() {
         "amphib-disengage-own-sub-warship",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone()],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
-        ],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone(), UNIT_SUBMARINE.unit.clone()],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
         vec![
@@ -450,12 +436,8 @@ fn amphibious_disengage_transports_only_allows_without_warship() {
         "amphib-disengage-transports-only",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
-        ],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
         vec![
@@ -506,13 +488,14 @@ fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
     let loaded = LoadedRuleset::from_parts(
         "amphib-disengage-ally-warship",
         alliances_axis_allies(),
-        vec![power_red(20), power_blue(20), Power::new("Green", AXIS, 20)],
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone(), UNIT_DESTROYER.clone()],
+        vec![power_red(20), power_blue(20), Power::new(AXIS, 20)],
         vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
+            UNIT_INFANTRY.unit.clone(),
+            UNIT_TRANSPORT.unit.clone(),
+            UNIT_SUBMARINE.unit.clone(),
+            UNIT_DESTROYER.unit.clone(),
         ],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
         vec![
@@ -553,10 +536,10 @@ fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
 
 #[test]
 fn format_amphibious_ignored_subs_need_warship_uses_territory_name() {
-    let catalogs = &passive_sea_shared().catalogs;
+    let loaded = passive_sea_shared();
     let err = MovementError::AmphibiousIgnoredSubsNeedWarship { sea: TerritoryId::new(1) };
     assert_eq!(
-        err.format_with_catalogs(catalogs),
+        err.format_with_strings(&loaded.strings),
         "cannot amphibious-assault from `Channel`: ignored enemy submarines require a warship of the attacking power"
     );
 }

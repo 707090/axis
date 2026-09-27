@@ -1,8 +1,6 @@
 type: object
-required: [name, domain, stats, hit_constraint, abilities]
+required: [domain, stats, hit_constraint, abilities]
 properties:
-  name:
-    type: string
   domain:
     $ref: './UnitDomain.yaml'
   stats:

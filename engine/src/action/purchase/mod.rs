@@ -281,7 +281,7 @@ mod tests {
             .sea("Ocean")
             .edge(0, 1)
             .edge(1, 2)
-            .structure(industrial_complex())
+            .structure("Industrial Complex", industrial_complex())
             .structure_at(0, 0)
             .structure_at(1, 0)
             .expect_build("purchase-sea-cap");

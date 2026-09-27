@@ -1,17 +1,17 @@
 use crate::domain::api::convert::{unit_stacks_single, wire_stack_aircraft};
 use crate::domain::api::loaded::LoadedRuleset;
-use crate::domain::api::openapi_gen::{Unit, UnitDomain};
+use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::{PowerId, TerritoryId};
 use crate::domain::state::GameState;
 
 use super::catalog::{UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, carrier_for_fighter};
 use super::ids::{DESTROYER, FIGHTER, INFANTRY, RED, TRANSPORT};
-use super::ruleset_builder::red_land_sea;
+use super::ruleset_builder::{NamedUnit, red_land_sea};
 
 /// Standard test catalog units keyed by id constants in [`super::ids`].
 ///
-/// Note: [`super::ids::BOMBER`] shares the same id as [`FIGHTER`]; pass a [`Unit`] for bombers.
-pub fn catalog_unit(id: u16) -> Unit {
+/// Note: [`super::ids::BOMBER`] shares the same id as [`FIGHTER`]; pass a [`NamedUnit`] for bombers.
+pub fn catalog_unit(id: u16) -> NamedUnit {
     match id {
         INFANTRY => UNIT_INFANTRY.clone(),
         FIGHTER => UNIT_FIGHTER.clone(),
@@ -27,7 +27,7 @@ pub fn carrier_sea_setup_with_fighter_in_cargo(fuel: u16) -> LoadedRuleset {
     red_land_sea()
         .name("carrier-fighter-cargo")
         .unit(&UNIT_FIGHTER)
-        .unit(carrier_for_fighter(AIR_FIGHTER))
+        .unit(("Aircraft Carrier", carrier_for_fighter(AIR_FIGHTER)))
         .stack(
             1,
             crate::domain::api::convert::wire_stack_carrier(RED, CARRIER, unit_stacks_single(wire_stack_aircraft(RED, AIR_FIGHTER, 1, fuel))),

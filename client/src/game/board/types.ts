@@ -56,10 +56,6 @@ export type BoardGeometry = {
   }
 }
 
-export function territoryName(territory: Territory): string {
-  return 'Land' in territory ? territory.Land.name : territory.Sea.name
-}
-
 export function territoryKind(territory: Territory): TerritoryKind {
   return 'Land' in territory ? 'Land' : 'Sea'
 }

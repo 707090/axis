@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::action::MovementError;
-use crate::domain::catalog::{CatalogResolved, Catalogs, PowerId, StructureId, TerritoryId, UnitDef, UnitId};
+use crate::domain::catalog::{CatalogStrings, PowerId, StructureId, TerritoryId, UnitId};
 use crate::domain::ruleset::ValidateError;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -65,21 +65,20 @@ impl ConvertError {
         }
     }
 
-    pub(crate) fn from_movement_wire(catalogs: &Catalogs, err: MovementError) -> Self {
+    pub(crate) fn from_movement_wire(err: MovementError) -> Self {
         match err {
             MovementError::NonCarrierUnit { unit } => Self::NonCarrierLoadUnload { unit },
             MovementError::InvalidPath => Self::InvalidWire("invalid movement path".to_string()),
-            other => Self::InvalidWire(format!("invalid unit move: {}", other.format_with_catalogs(catalogs))),
+            other => Self::InvalidWire(format!("invalid unit move: {other}")),
         }
     }
 }
 
 impl ConvertError {
-    pub fn format_with_catalogs(&self, catalogs: &Catalogs) -> String {
+    pub fn format_with_strings(&self, strings: &CatalogStrings) -> String {
         match self {
             Self::NonCarrierLoadUnload { unit } => {
-                let name = UnitDef::from_wire(&catalogs, &(*unit)).map(|unit| unit.name.to_string()).unwrap_or_else(|_| format!("unit {unit}"));
-                format!("unit `{name}` is not a cargo carrier")
+                format!("unit `{}` is not a cargo carrier", crate::domain::catalog::unit_name(strings, *unit))
             }
             other => other.to_string(),
         }

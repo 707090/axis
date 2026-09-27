@@ -7,7 +7,6 @@ use crate::domain::api::openapi_gen::{
 /// 1942 Second Edition industrial complex for test catalogs.
 pub fn industrial_complex() -> Structure {
     Structure::new(
-        "Industrial Complex",
         15,
         [
             StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {

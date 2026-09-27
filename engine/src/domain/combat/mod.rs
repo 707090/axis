@@ -238,7 +238,6 @@ mod tests {
 
     fn carrier_unit() -> Unit {
         Unit::new(
-            "Carrier",
             UnitDomain::Sea,
             CombatStats::new(1, 2, 2, 14),
             HitConstraint::Any,
@@ -257,8 +256,8 @@ mod tests {
             "sea",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_DESTROYER.clone(), UNIT_TRANSPORT.clone()],
-            vec![Territory::sea("Sea Zone")],
+            vec![UNIT_DESTROYER.unit.clone(), UNIT_TRANSPORT.unit.clone()],
+            vec![Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),
             Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
@@ -301,8 +300,8 @@ mod tests {
             "naval",
             alliances_axis(),
             powers_red(),
-            vec![UNIT_TRANSPORT.clone(), carrier_unit(), UNIT_FIGHTER.clone()],
-            vec![Territory::sea("Sea Zone")],
+            vec![UNIT_TRANSPORT.unit.clone(), carrier_unit(), UNIT_FIGHTER.unit.clone()],
+            vec![Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),
             Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
@@ -447,8 +446,8 @@ mod tests {
             "air",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_INFANTRY.clone(), UNIT_FIGHTER.clone()],
-            vec![Territory::land("Territory", 2, BLUE)],
+            vec![UNIT_INFANTRY.unit.clone(), UNIT_FIGHTER.unit.clone()],
+            vec![Territory::land(2, BLUE)],
             vec![],
             Vec::<(u16, u16)>::new(),
             Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
@@ -477,7 +476,6 @@ mod tests {
 
     fn submarine_unit() -> Unit {
         Unit::new(
-            "Submarine",
             UnitDomain::Sea,
             CombatStats::new(2, 1, 2, 6),
             HitConstraint::Any,
@@ -493,7 +491,6 @@ mod tests {
 
     fn strike_boat_unit() -> Unit {
         Unit::new(
-            "StrikeBoat",
             UnitDomain::Sea,
             CombatStats::new(2, 2, 2, 8),
             HitConstraint::Any,
@@ -506,8 +503,8 @@ mod tests {
             "asw",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_DESTROYER.clone(), submarine_unit(), UNIT_FIGHTER.clone(), strike_boat_unit()],
-            vec![Territory::sea("Sea Zone")],
+            vec![UNIT_DESTROYER.unit.clone(), submarine_unit(), UNIT_FIGHTER.unit.clone(), strike_boat_unit()],
+            vec![Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),
             Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
@@ -654,8 +651,8 @@ mod tests {
             "support",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_INFANTRY.clone(), UNIT_ARTILLERY.clone()],
-            vec![Territory::land("Territory", 2, BLUE)],
+            vec![UNIT_INFANTRY.unit.clone(), UNIT_ARTILLERY.unit.clone()],
+            vec![Territory::land(2, BLUE)],
             vec![],
             Vec::<(u16, u16)>::new(),
             Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
@@ -725,7 +722,11 @@ mod tests {
 
     #[test]
     fn aa_1942_artillery_declares_support() {
-        let loaded = crate::domain::api::loaded::LoadedRuleset::from_json(include_str!("../../../config/aa_1942.json")).expect("aa_1942");
+        let loaded = crate::domain::api::loaded::LoadedRuleset::from_json_with_strings(
+            include_str!("../../../config/aa_1942.json"),
+            include_str!("../../../config/strings/aa_1942.en.json"),
+        )
+        .expect("aa_1942");
         let artillery = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(1)));
         assert!(artillery.has_ability(UnitAbility::support(
             crate::domain::api::openapi_gen::UnitAbilitySupportStat::Attack,
@@ -740,8 +741,8 @@ mod tests {
             "sustain-sea",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_BATTLESHIP.clone(), UNIT_DESTROYER.clone()],
-            vec![Territory::sea("Sea Zone")],
+            vec![UNIT_BATTLESHIP.unit.clone(), UNIT_DESTROYER.unit.clone()],
+            vec![Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),
             Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),

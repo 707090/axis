@@ -534,8 +534,8 @@ mod combat_roll_query_tests {
             "query-support",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_INFANTRY.clone(), UNIT_ARTILLERY.clone()],
-            vec![Territory::land("Home A", 2, BLUE)],
+            vec![UNIT_INFANTRY.unit.clone(), UNIT_ARTILLERY.unit.clone()],
+            vec![Territory::land(2, BLUE)],
             vec![],
             Vec::<(u16, u16)>::new(),
             Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
@@ -549,8 +549,8 @@ mod combat_roll_query_tests {
             "query-asw",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_DESTROYER.clone(), UNIT_SUBMARINE.clone()],
-            vec![Territory::sea("Sea Zone")],
+            vec![UNIT_DESTROYER.unit.clone(), UNIT_SUBMARINE.unit.clone()],
+            vec![Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),
             Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
@@ -636,23 +636,11 @@ mod bombard_selection_query_tests {
             alliances_axis_allies(),
             powers_red_blue(),
             vec![
-                UNIT_INFANTRY.clone(),
-                Unit::new(
-                    "Battleship",
-                    UnitDomain::Sea,
-                    CombatStats::new(4, 4, 2, 20),
-                    HitConstraint::Any,
-                    [UnitAbility::bombard(4)],
-                ),
-                Unit::new(
-                    "Cruiser",
-                    UnitDomain::Sea,
-                    CombatStats::new(3, 3, 2, 12),
-                    HitConstraint::Any,
-                    [UnitAbility::bombard(3)],
-                ),
+                UNIT_INFANTRY.unit.clone(),
+                Unit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
+                Unit::new(UnitDomain::Sea, CombatStats::new(3, 3, 2, 12), HitConstraint::Any, [UnitAbility::bombard(3)]),
             ],
-            vec![Territory::sea("Channel"), Territory::land("Blue Beach", 1, BLUE)],
+            vec![Territory::sea(), Territory::land(1, BLUE)],
             vec![],
             vec![(CHANNEL, BEACH)],
             Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
@@ -728,23 +716,28 @@ mod aa_1942_mobilization_query_tests {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
         let loaded = LoadedRuleset::from_json_path(&path).expect("load aa_1942");
         let ruleset = loaded.ruleset();
-        let japan = loaded.catalogs.iter_territories().find(|t| t.name == "Japan").expect("Japan");
-        let seas: Vec<_> =
-            ruleset.board.neighbors(japan.id).iter().filter(|n| n.kind == crate::domain::api::openapi_gen::TerritoryKind::Sea).map(|n| n.name).collect();
+        let japan = loaded.catalogs.iter_territories().find(|t| loaded.strings.territory_name(t.id) == "Japan").expect("Japan");
+        let seas: Vec<_> = ruleset
+            .board
+            .neighbors(japan.id)
+            .iter()
+            .filter(|n| n.kind == crate::domain::api::openapi_gen::TerritoryKind::Sea)
+            .map(|n| loaded.strings.territory_name(n.id))
+            .collect();
         assert!(!seas.is_empty(), "Japan should border sea zones, neighbors={seas:?}");
         assert!(site_can_mobilize_sea(&ruleset.board, japan), "Japan IC must be coastal");
 
         let mut state = GameState::from_loaded(&loaded.catalogs, &ruleset);
         for (territory, _) in state.structures.iter() {
             let coastal = site_can_mobilize_sea(&ruleset.board, *territory);
-            if territory.name == "Russia" {
+            if loaded.strings.territory_name(territory.id) == "Russia" {
                 assert!(!coastal, "Russia IC is landlocked");
             } else {
-                assert!(coastal, "{} IC must be coastal", territory.name);
+                assert!(coastal, "{} IC must be coastal", loaded.strings.territory_name(territory.id));
             }
         }
 
-        state.current_power = loaded.catalogs.iter_powers().find(|p| p.name == "Japan").expect("Japan power");
+        state.current_power = loaded.catalogs.iter_powers().find(|p| loaded.strings.power_name(p.id) == "Japan").expect("Japan power");
         let (total, sea) = purchase_deploy_caps(&state, &ruleset.board, &StructureRepairs::new());
         assert!(total > 0, "Japan total deploy cap");
         assert!(sea > 0, "Japan sea deploy cap should be Japan's IPC ({sea} sea / {total} total)");

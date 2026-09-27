@@ -40,6 +40,16 @@ pub enum ValidateError {
         kind: CatalogKind,
         name: String,
     },
+    /// Catalog id has no entry (or an empty name) in the strings pack.
+    MissingStringName {
+        kind: CatalogKind,
+        id: u16,
+    },
+    /// Strings pack entry whose id is not present in the catalogs.
+    OrphanStringName {
+        kind: CatalogKind,
+        id_key: String,
+    },
     InvalidCatalogKey {
         kind: CatalogKind,
         key: String,
@@ -203,6 +213,12 @@ impl fmt::Display for ValidateError {
             }
             ValidateError::DuplicateName { kind, name } => {
                 write!(f, "duplicate {kind} name `{name}`")
+            }
+            ValidateError::MissingStringName { kind, id } => {
+                write!(f, "missing {kind} display name for id `{id}`")
+            }
+            ValidateError::OrphanStringName { kind, id_key } => {
+                write!(f, "orphan {kind} display name for key `{id_key}`")
             }
             ValidateError::InvalidCatalogKey { kind, key } => {
                 write!(f, "invalid {kind} catalog key `{key}` (expected decimal id)")
@@ -535,11 +551,13 @@ mod tests {
         assert!(json.contains("\"structures\""));
         assert!(json.contains("\"unit_setup\""));
         assert!(json.contains("\"structure_setup\""));
-        let roundtrip = LoadedRuleset::from_json(&json).expect("deserialize");
+        let strings_json = serde_json::to_string(&loaded.strings).expect("serialize strings");
+        let roundtrip = LoadedRuleset::from_json_with_strings(&json, &strings_json).expect("deserialize");
         assert_eq!(roundtrip.name, loaded.name);
         assert_eq!(roundtrip.catalogs.powers.len(), loaded.catalogs.powers.len());
         assert_eq!(roundtrip.unit_setup.len(), loaded.unit_setup.len());
         assert_eq!(roundtrip.victory_cities_to_win, loaded.victory_cities_to_win);
+        assert_eq!(roundtrip.strings, loaded.strings);
     }
 
     #[test]
@@ -552,14 +570,14 @@ mod tests {
         assert_eq!(loaded.catalogs.units.len(), 12);
         assert_eq!(loaded.catalogs.territories.len(), 161);
         assert_eq!(loaded.catalogs.structures.len(), 1);
-        assert_eq!(loaded.catalogs.structures.get(&StructureId::from_index(0)).unwrap().name, "Industrial Complex");
+        assert_eq!(loaded.strings.structure_name(StructureId::from_index(0)), "Industrial Complex");
         assert_eq!(loaded.structure_setup.len(), 10);
         assert!(loaded.structure_setup.values().all(|p| p.damage == 0));
-        let india = loaded.catalogs.iter_territories().find(|t| t.name == "India").expect("India");
+        let india = loaded.catalogs.iter_territories().find(|t| loaded.strings.territory_name(t.id) == "India").expect("India");
         assert!(loaded.structure_setup.contains_key(&india.id));
-        assert_eq!(loaded.catalogs.powers.get(&PowerId::from_index(0)).unwrap().name, "Soviet Union");
+        assert_eq!(loaded.strings.power_name(PowerId::from_index(0)), "Soviet Union");
         assert_eq!(loaded.catalogs.powers.get(&PowerId::from_index(0)).unwrap().starting_ipc, 24);
-        assert!(loaded.catalogs.iter_territories().any(|t| t.name == "Germany" && t.has_trait(TerritoryTrait::Capital)));
+        assert!(loaded.catalogs.iter_territories().any(|t| loaded.strings.territory_name(t.id) == "Germany" && t.has_trait(TerritoryTrait::Capital)));
         let ruleset = loaded.ruleset();
         let canals = ruleset.board.canals();
         assert_eq!(canals.len(), 2);
@@ -619,7 +637,7 @@ mod tests {
         assert_eq!(canals[2].endpoints().1.id, TerritoryId::new(15));
         assert_eq!(canals[2].controllers.iter().map(|c| c.id).collect::<Vec<_>>(), vec![TerritoryId::new(147)]);
         let turkey = canals[2].controllers[0];
-        assert_eq!(turkey.name, "Turkey");
+        assert_eq!(loaded.strings.territory_name(turkey.id), "Turkey");
         assert!(turkey.original_owner.is_none());
     }
 
@@ -656,9 +674,9 @@ mod tests {
         let errors = LoadedRuleset::from_parts(
             "bad",
             alliances_axis(),
-            vec![Power::new("Red", 9u16, 0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land("Home", 1, RED)],
+            vec![Power::new(9u16, 0)],
+            vec![UNIT_INFANTRY.unit.clone()],
+            vec![Territory::land(1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
             Vec::<(u16, openapi_gen::UnitStack)>::new(),
@@ -674,8 +692,8 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land("Home", 1, RED)],
+            vec![UNIT_INFANTRY.unit.clone()],
+            vec![Territory::land(1, RED)],
             vec![],
             vec![(HOME, HOME), (HOME, 9u16)],
             Vec::<(u16, openapi_gen::UnitStack)>::new(),
@@ -692,8 +710,8 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land("Home", 1, RED), Territory::sea("Sea Zone 1")],
+            vec![UNIT_INFANTRY.unit.clone()],
+            vec![Territory::land(1, RED), Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![(SEA, crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 1))],
@@ -709,8 +727,8 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_TRANSPORT.clone()],
-            vec![Territory::land("Home", 1, RED)],
+            vec![UNIT_TRANSPORT.unit.clone()],
+            vec![Territory::land(1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![(HOME, crate::domain::api::convert::wire_stack_new(RED, TRANSPORT, 1))],
@@ -726,8 +744,8 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::sea("Sea Zone 1")],
+            vec![UNIT_INFANTRY.unit.clone()],
+            vec![Territory::sea()],
             vec![crate::test_support::industrial_complex()],
             Vec::<(u16, u16)>::new(),
             Vec::<(u16, openapi_gen::UnitStack)>::new(),
@@ -749,38 +767,23 @@ mod tests {
 
     #[test]
     fn allows_air_on_land_and_sea() {
-        let loaded = LoadedRuleset::from_parts(
-            "ok",
-            alliances_axis(),
-            vec![power_red(0)],
-            vec![UNIT_FIGHTER.clone()],
-            vec![Territory::land("Home", 1, RED), Territory::sea("Sea Zone 1")],
-            vec![],
-            vec![(HOME, SEA)],
-            vec![
-                (HOME, crate::domain::api::convert::wire_stack_new(RED, FIGHTER, 1)),
-                (SEA, crate::domain::api::convert::wire_stack_new(RED, FIGHTER, 1)),
-            ],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("air units may start on land or sea");
+        let loaded = RulesetBuilder::new("ok")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .unit(&UNIT_FIGHTER)
+            .land("Home", 1, RED)
+            .sea("Channel")
+            .edge(HOME, SEA)
+            .stack(HOME, crate::domain::api::convert::wire_stack_new(RED, FIGHTER, 1))
+            .stack(SEA, crate::domain::api::convert::wire_stack_new(RED, FIGHTER, 1))
+            .expect_build("air units may start on land or sea");
         loaded.validate().unwrap();
     }
 
     #[test]
     fn rejects_duplicate_names() {
-        let errors = LoadedRuleset::from_parts(
-            "bad",
-            alliances_axis(),
-            vec![power_red(0), power_red(0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land("Home", 1, RED)],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .unwrap_err();
+        let errors =
+            RulesetBuilder::new("bad").alliance("Axis").power("Red", 0, 0).power("Red", 0, 0).unit(&UNIT_INFANTRY).land("Home", 1, RED).build().unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::DuplicateName { .. })));
     }
 
@@ -790,8 +793,8 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land("A", 1, RED), Territory::land("B", 1, RED)],
+            vec![UNIT_INFANTRY.unit.clone()],
+            vec![Territory::land(1, RED), Territory::land(1, RED)],
             vec![],
             vec![(0u16, 1u16), (1u16, 0u16)],
             Vec::<(u16, openapi_gen::UnitStack)>::new(),
@@ -872,8 +875,8 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land("Home", 1, RED)],
+            vec![UNIT_INFANTRY.unit.clone()],
+            vec![Territory::land(1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![
@@ -895,8 +898,8 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land("Home", 1, RED)],
+            vec![UNIT_INFANTRY.unit.clone()],
+            vec![Territory::land(1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![
@@ -915,8 +918,8 @@ mod tests {
             "ok",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_TRANSPORT.clone()],
-            vec![Territory::sea("Ocean")],
+            vec![UNIT_TRANSPORT.unit.clone()],
+            vec![Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![
@@ -938,15 +941,15 @@ mod tests {
         assert_eq!(state.structures.iter().count(), 1);
         let eastland = TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(0)));
         let placement = state.structure_at(eastland.id).expect("IC on Eastland");
-        assert_eq!(placement.structure.name, "Industrial Complex");
+        assert_eq!(loaded.strings.structure_name(placement.structure.id), "Industrial Complex");
 
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
         let loaded = LoadedRuleset::from_json_path(&path).expect("load aa_1942");
         let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset());
         assert_eq!(state.structures.iter().count(), 10);
-        let russia = loaded.catalogs.iter_territories().find(|t| t.name == "Russia").expect("Russia");
+        let russia = loaded.catalogs.iter_territories().find(|t| loaded.strings.territory_name(t.id) == "Russia").expect("Russia");
         let placement = state.structure_at(russia.id).expect("IC on Russia");
-        assert_eq!(placement.structure.name, "Industrial Complex");
+        assert_eq!(loaded.strings.structure_name(placement.structure.id), "Industrial Complex");
         assert_eq!(state.owner(russia.id).unwrap().id.get(), 0, "structure controller follows territory control");
         assert_eq!(placement.damage, 0);
     }
@@ -957,8 +960,8 @@ mod tests {
             "carriers",
             alliances_axis(),
             vec![power_red(10)],
-            vec![UNIT_TRANSPORT.clone()],
-            vec![Territory::sea("Ocean")],
+            vec![UNIT_TRANSPORT.unit.clone()],
+            vec![Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![

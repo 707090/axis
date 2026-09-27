@@ -69,7 +69,7 @@ fn validate_sea_air_landing<'a>(board: &BoardPlacements<'a>, territory: Territor
         if let Some(leftover) = air_carrier::stow_aircraft_stack(&mut scratch, aircraft, air_carrier::CarrierStowPolicy::OwnPower) {
             return Err(MobilizationError::NoSeaLanding {
                 territory: territory.id,
-                unit: leftover.unit.wire().clone(),
+                unit: leftover.unit.id,
             });
         }
     }
@@ -415,9 +415,10 @@ mod tests {
         const CARRIER: u16 = 1;
         red_land_sea()
             .name("sea-mobilize-carrier")
-            .structure(industrial_complex())
+            .structure("Industrial Complex", industrial_complex())
             .structure_at(HOME_A, 0)
-            .units([UNIT_FIGHTER.clone(), carrier_for_fighter(FIGHTER)])
+            .unit(&UNIT_FIGHTER)
+            .unit(("Aircraft Carrier", carrier_for_fighter(FIGHTER)))
             .stack(1, wire_stack_carrier(RED, CARRIER, Vec::new()))
             .expect_build("sea-mobilize-carrier ruleset")
     }
@@ -455,7 +456,7 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let loaded = red_land_sea()
             .name("sea-mobilize-no-carrier")
-            .structure(industrial_complex())
+            .structure("Industrial Complex", industrial_complex())
             .structure_at(HOME_A, 0)
             .unit(&UNIT_FIGHTER)
             .expect_build("sea-mobilize-no-carrier ruleset");
@@ -485,9 +486,10 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let loaded = red_land_sea()
             .name("sea-mobilize-new-carrier")
-            .structure(industrial_complex())
+            .structure("Industrial Complex", industrial_complex())
             .structure_at(HOME_A, 0)
-            .units([UNIT_FIGHTER.clone(), carrier_for_fighter(0)])
+            .unit(&UNIT_FIGHTER)
+            .unit(("Aircraft Carrier", carrier_for_fighter(0)))
             .expect_build("sea-mobilize-new-carrier ruleset");
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
@@ -532,9 +534,10 @@ mod tests {
         red_land_sea()
             .name(name)
             .power("Green", AXIS, 20)
-            .structure(industrial_complex())
+            .structure("Industrial Complex", industrial_complex())
             .structure_at(HOME_A, 0)
-            .units([UNIT_FIGHTER.clone(), carrier_for_fighter(FIGHTER)])
+            .unit(&UNIT_FIGHTER)
+            .unit(("Aircraft Carrier", carrier_for_fighter(FIGHTER)))
             .stacks(stacks)
             .expect_build(name)
     }
@@ -685,7 +688,7 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let loaded = red_land_sea()
             .name("far-sea-mobilize")
-            .structure(industrial_complex())
+            .structure("Industrial Complex", industrial_complex())
             .structure_at(HOME_A, 0)
             .sea("Far Sea")
             .unit(&UNIT_DESTROYER)

@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 use std::mem::{Discriminant, discriminant};
 
 use super::catalogs::Catalogs;
@@ -10,7 +10,6 @@ use crate::domain::ruleset::{CatalogKind, ValidateError};
 pub(super) fn validate(catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
     let mut errors = Vec::new();
     errors.extend(nonempty_catalog_errors(catalogs));
-    check_unique_catalog_names(catalogs, &mut errors);
     errors.extend(reference_errors(catalogs));
     errors.extend(cargo_profile_errors(catalogs));
     errors.extend(support_ability_errors(catalogs));
@@ -19,7 +18,7 @@ pub(super) fn validate(catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
 }
 
 // ---------------------------------------------------------------------------
-// Catalog shape: non-empty collections and unique names
+// Catalog shape: non-empty collections (display names live in CatalogStrings)
 // ---------------------------------------------------------------------------
 
 fn nonempty_catalog_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
@@ -35,34 +34,6 @@ fn nonempty_catalog_errors(catalogs: &Catalogs) -> Vec<ValidateError> {
         }
     }
     errors
-}
-
-fn check_unique_catalog_names(catalogs: &Catalogs, errors: &mut Vec<ValidateError>) {
-    check_unique_names(
-        CatalogKind::Alliance,
-        catalogs.alliances.values().map(|alliance| alliance.name.as_str()),
-        errors,
-    );
-    check_unique_names(CatalogKind::Power, catalogs.powers.values().map(|power| power.name.as_str()), errors);
-    check_unique_names(CatalogKind::Unit, catalogs.units.values().map(|unit| unit.name.as_str()), errors);
-    check_unique_names(CatalogKind::Territory, catalogs.territories.values().map(|territory| territory.name()), errors);
-    check_unique_names(
-        CatalogKind::Structure,
-        catalogs.structures.values().map(|structure| structure.name.as_str()),
-        errors,
-    );
-}
-
-fn check_unique_names<'a>(kind: CatalogKind, names: impl Iterator<Item = &'a str>, errors: &mut Vec<ValidateError>) {
-    let mut seen = BTreeSet::new();
-    for name in names {
-        if !seen.insert(name) {
-            errors.push(ValidateError::DuplicateName {
-                kind: kind.clone(),
-                name: name.to_string(),
-            });
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -262,7 +233,6 @@ mod tests {
                     (
                         UnitId::new(id),
                         crate::domain::api::openapi_gen::Unit::new(
-                            format!("U{id}"),
                             crate::domain::api::openapi_gen::UnitDomain::Land,
                             crate::domain::api::openapi_gen::CombatStats::new(1, 1, 1, 1),
                             crate::domain::api::openapi_gen::HitConstraint::Any,
@@ -286,7 +256,6 @@ mod tests {
             units: BTreeMap::from([(
                 UnitId::new(0),
                 crate::domain::api::openapi_gen::Unit::new(
-                    "U0",
                     crate::domain::api::openapi_gen::UnitDomain::Land,
                     crate::domain::api::openapi_gen::CombatStats::new(1, 1, 1, 1),
                     crate::domain::api::openapi_gen::HitConstraint::Any,
@@ -327,7 +296,6 @@ mod tests {
     #[test]
     fn structure_ability_errors_rejects_duplicate_kinds() {
         let structure = crate::domain::api::openapi_gen::Structure::new(
-            "Factory",
             15,
             [
                 StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {

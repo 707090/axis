@@ -1,0 +1,50 @@
+{
+  "catalogs": {
+    "alliances": {
+      "0": {
+        "name": "Axis"
+      },
+      "1": {
+        "name": "Allies"
+      }
+    },
+    "powers": {
+      "0": {
+        "name": "Red Empire"
+      },
+      "1": {
+        "name": "Blue Republic"
+      }
+    },
+    "units": {
+      "0": {
+        "name": "Infantry"
+      },
+      "1": {
+        "name": "Fighter"
+      },
+      "2": {
+        "name": "Transport"
+      },
+      "3": {
+        "name": "Destroyer"
+      }
+    },
+    "territories": {
+      "0": {
+        "name": "Eastland"
+      },
+      "1": {
+        "name": "Westland"
+      },
+      "2": {
+        "name": "Narrow Sea"
+      }
+    },
+    "structures": {
+      "0": {
+        "name": "Industrial Complex"
+      }
+    }
+  }
+}
