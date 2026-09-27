@@ -1,4 +1,4 @@
-//! Locale display strings for catalog entities (names only for now).
+//! Locale display strings for catalog entities (names, optional abbreviations).
 //!
 //! Wire shape is the OpenAPI [`CatalogStrings`](crate::domain::api::openapi_gen::CatalogStrings)
 //! document (`openapi/schemas/game_config/strings/`). Helpers for load/lookup/validate live here.
@@ -57,11 +57,20 @@ impl Eq for CatalogStringMaps {}
 
 impl PartialEq for NamedEntry {
     fn eq(&self, other: &Self) -> bool {
-        self.name == other.name
+        self.name == other.name && self.abbrev == other.abbrev
     }
 }
 
 impl Eq for NamedEntry {}
+
+impl NamedEntry {
+    pub fn named(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            abbrev: None,
+        }
+    }
+}
 
 impl CatalogStrings {
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
@@ -142,23 +151,23 @@ impl CatalogStrings {
     }
 
     pub fn insert_alliance(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.alliances.additional_properties.insert(id.to_string(), NamedEntry { name: name.into() });
+        self.catalogs.alliances.additional_properties.insert(id.to_string(), NamedEntry::named(name));
     }
 
     pub fn insert_power(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.powers.additional_properties.insert(id.to_string(), NamedEntry { name: name.into() });
+        self.catalogs.powers.additional_properties.insert(id.to_string(), NamedEntry::named(name));
     }
 
     pub fn insert_unit(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.units.additional_properties.insert(id.to_string(), NamedEntry { name: name.into() });
+        self.catalogs.units.additional_properties.insert(id.to_string(), NamedEntry::named(name));
     }
 
     pub fn insert_territory(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.territories.additional_properties.insert(id.to_string(), NamedEntry { name: name.into() });
+        self.catalogs.territories.additional_properties.insert(id.to_string(), NamedEntry::named(name));
     }
 
     pub fn insert_structure(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.structures.additional_properties.insert(id.to_string(), NamedEntry { name: name.into() });
+        self.catalogs.structures.additional_properties.insert(id.to_string(), NamedEntry::named(name));
     }
 }
 

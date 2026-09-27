@@ -18,16 +18,20 @@
     },
     "units": {
       "0": {
-        "name": "Infantry"
+        "name": "Infantry",
+        "abbrev": "Inf"
       },
       "1": {
-        "name": "Fighter"
+        "name": "Fighter",
+        "abbrev": "Ftr"
       },
       "2": {
-        "name": "Transport"
+        "name": "Transport",
+        "abbrev": "Trn"
       },
       "3": {
-        "name": "Destroyer"
+        "name": "Destroyer",
+        "abbrev": "DD"
       }
     },
     "territories": {
@@ -43,7 +47,8 @@
     },
     "structures": {
       "0": {
-        "name": "Industrial Complex"
+        "name": "Industrial Complex",
+        "abbrev": "IC"
       }
     }
   }

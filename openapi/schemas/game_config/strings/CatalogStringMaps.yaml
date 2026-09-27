@@ -42,5 +42,6 @@ properties:
       type: string
       pattern: '^[0-9]+$'
 description: >
-  Display-name maps for each catalog collection, keyed by the same decimal
-  string ids as [`Catalogs`](../catalogs/Catalogs.yaml).
+  Display-string maps for each catalog collection, keyed by the same decimal
+  string ids as [`Catalogs`](../catalogs/Catalogs.yaml). Each entry has a
+  required `name` and may include an `abbrev` (units and structures).
