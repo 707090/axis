@@ -4,7 +4,7 @@ import { describeTerritory, ruleset, unitAbbrev, unitName } from '../board/catal
 import type { Geometry } from '../board/geometry'
 import { bombardSelection } from '../engine'
 import { DockBreakout } from '../ui/DockBreakout'
-import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { DockChip, dockChipFromUnit, type DockChipItem } from '../ui/DockChip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import { BattleReadoutView } from './BattleReadoutView'
@@ -65,12 +65,11 @@ function unitBombardAttack(unitId: UnitId): number {
 function chipItem(row: BombardChipRow): DockChipItem {
   const name = unitName(row.unit)
   const abbrev = unitAbbrev(row.unit)
-  return {
+  return dockChipFromUnit(row.unit, {
     id: row.key,
     name: row.moved ? `${name} (moved)` : name,
-    unitId: row.unit,
     costLabel: bombardChipLabel(abbrev, row.moved),
-  }
+  })
 }
 
 /** Combat-family dock subview for shore-bombardment firer selection. */

@@ -11,7 +11,7 @@ import {
 import type { Geometry } from '../board/geometry'
 import { formatTurnPhase } from '../turnPhase'
 import { DockBreakout } from '../ui/DockBreakout'
-import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { DockChip, dockChipFromUnit, type DockChipItem } from '../ui/DockChip'
 import { DockHeader } from '../ui/DockHeader'
 import { MoveRemainingBadge } from './MoveRemainingBadge'
 import {
@@ -160,12 +160,10 @@ export function MovementSubview({
     !isCarrierStack(selectedUnit.stack)
 
   const peelItem: DockChipItem | null = selectedUnit
-    ? {
+    ? dockChipFromUnit(stackUnit(selectedUnit.stack), {
         id: `peel:${selectedStack!.territoryId}:${selectedStack!.stackIndex}`,
-        name: unitName(stackUnit(selectedUnit.stack)),
-        unitId: stackUnit(selectedUnit.stack),
         costLabel: unitAbbrev(stackUnit(selectedUnit.stack)),
-      }
+      })
     : null
 
   const peelQty = selectedStack?.selectedCount ?? 0
@@ -176,18 +174,13 @@ export function MovementSubview({
 
   const cargoChips = useMemo(() => {
     if (!cargoPick) return [] as { item: DockChipItem; max: number }[]
-    return cargoPick.candidates.map((stack, index) => {
-      const name = unitName(stack.unit)
-      return {
-        item: {
-          id: cargoStepperId(stack, index),
-          name,
-          unitId: stack.unit,
-          costLabel: unitAbbrev(stack.unit),
-        },
-        max: stack.count,
-      }
-    })
+    return cargoPick.candidates.map((stack, index) => ({
+      item: dockChipFromUnit(stack.unit, {
+        id: cargoStepperId(stack, index),
+        costLabel: unitAbbrev(stack.unit),
+      }),
+      max: stack.count,
+    }))
   }, [cargoPick])
 
   if (!inMovePhase) return null
@@ -287,12 +280,10 @@ export function MovementSubview({
                 <div className="movement-dock-row-path">
                   <span className="movement-dock-row-unit" title={unitName(stackUnit(move.stack))}>
                     <DockChip geometry={geometry}
-                      item={{
+                      item={dockChipFromUnit(stackUnit(move.stack), {
                         id: `queued:${key}`,
-                        name: unitName(stackUnit(move.stack)),
-                        unitId: stackUnit(move.stack),
                         costLabel: unitAbbrev(stackUnit(move.stack)),
-                      }}
+                      })}
                       qty={stackCount(move.stack)}
                       canAdd={false}
                       canRemove={false}

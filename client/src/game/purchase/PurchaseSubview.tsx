@@ -7,12 +7,16 @@ import {
   structureCost,
   structureName,
   unitCost,
-  unitName,
 } from '../board/catalog'
 import type { Geometry } from '../board/geometry'
 import { mobilizationSites } from '../engine'
 import { DockBreakout } from '../ui/DockBreakout'
-import { DockChip, type DockChipItem } from '../ui/DockChip'
+import {
+  DockChip,
+  dockChipFromStructure,
+  dockChipFromUnit,
+  type DockChipItem,
+} from '../ui/DockChip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import {
@@ -196,12 +200,10 @@ export function PurchaseSubview({
       const cost = structureCost(structureId)
       const max = maxAffordableCount(qty, remainingIpc, cost)
       chips.push({
-        item: {
+        item: dockChipFromStructure(structureId, {
           id: `s:${structureId}`,
-          name: structureName(structureId),
-          structureId,
           costLabel: `${cost} IPC`,
-        },
+        }),
         qty,
         canAdd: qty < max,
       })
@@ -210,14 +212,12 @@ export function PurchaseSubview({
       const key = repairKey(target.territory, target.structure)
       const qty = repairs[key] ?? 0
       const max = maxRepairPoints(qty, target.damage, remainingIpc)
-      const name = `${structureName(target.structure)} — ${describeTerritory(target.territory).name}`
       chips.push({
-        item: {
+        item: dockChipFromStructure(target.structure, {
           id: `r:${key}`,
-          name,
-          structureId: target.structure,
+          name: `${structureName(target.structure)} — ${describeTerritory(target.territory).name}`,
           costLabel: `1 IPC · max ${target.damage}`,
-        },
+        }),
         qty,
         canAdd: qty < max,
       })
@@ -227,7 +227,6 @@ export function PurchaseSubview({
       if (unitPurchaseCategory(unitId) !== category) continue
       const qty = unitCounts[unitId] ?? 0
       const cost = unitCost(unitId)
-      const name = unitName(unitId)
       const isSea = category === 'sea'
       const max = maxPurchasableCount(
         qty,
@@ -238,12 +237,10 @@ export function PurchaseSubview({
         isSea,
       )
       chips.push({
-        item: {
+        item: dockChipFromUnit(unitId, {
           id: `u:${unitId}`,
-          name,
-          unitId,
           costLabel: `${cost} IPC`,
-        },
+        }),
         qty,
         canAdd: qty < max,
       })

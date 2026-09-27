@@ -1,12 +1,10 @@
 import type { Purchases } from '../api/types'
 import {
   structureCost,
-  structureName,
   unitCost,
-  unitName,
 } from '../board/catalog'
 import { pendingStructureCount } from '../mobilization/mobilizationHelpers'
-import type { DockChipItem } from '../ui/DockChip'
+import { dockChipFromStructure, dockChipFromUnit, type DockChipItem } from '../ui/DockChip'
 
 export type PendingPurchaseChip = {
   readonly item: DockChipItem
@@ -19,15 +17,12 @@ export function pendingPurchaseChips(purchases: Purchases): PendingPurchaseChip[
   const chips: PendingPurchaseChip[] = []
   for (const stack of purchases.units) {
     if (stack.count <= 0) continue
-    const name = unitName(stack.unit)
     const totalIpc = stack.count * unitCost(stack.unit)
     chips.push({
-      item: {
+      item: dockChipFromUnit(stack.unit, {
         id: `u-${stack.unit}`,
-        name,
-        unitId: stack.unit,
         costLabel: `${totalIpc} IPC`,
-      },
+      }),
       qty: stack.count,
       totalIpc,
     })
@@ -36,12 +31,10 @@ export function pendingPurchaseChips(purchases: Purchases): PendingPurchaseChip[
     if (order.count <= 0) continue
     const totalIpc = order.count * structureCost(order.structure)
     chips.push({
-      item: {
+      item: dockChipFromStructure(order.structure, {
         id: `s-${order.structure}`,
-        name: structureName(order.structure),
-        structureId: order.structure,
         costLabel: `${totalIpc} IPC`,
-      },
+      }),
       qty: order.count,
       totalIpc,
     })

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { StructureId, UnitId } from '../api/types'
+import { structureName, unitName } from '../board/catalog'
 import type { Geometry } from '../board/geometry'
+import { DockChipIcon } from './DockChipIcon'
 import './DockChip.css'
 
 export type DockChipItem = {
@@ -13,6 +15,32 @@ export type DockChipItem = {
   readonly unitId?: UnitId
   /** Structure silhouette. */
   readonly structureId?: StructureId
+}
+
+/** Build a unit dock chip; defaults `name` from the catalog. */
+export function dockChipFromUnit(
+  unitId: UnitId,
+  opts: { readonly id: string; readonly costLabel: string; readonly name?: string },
+): DockChipItem {
+  return {
+    id: opts.id,
+    name: opts.name ?? unitName(unitId),
+    unitId,
+    costLabel: opts.costLabel,
+  }
+}
+
+/** Build a structure dock chip; defaults `name` from the catalog. */
+export function dockChipFromStructure(
+  structureId: StructureId,
+  opts: { readonly id: string; readonly costLabel: string; readonly name?: string },
+): DockChipItem {
+  return {
+    id: opts.id,
+    name: opts.name ?? structureName(structureId),
+    structureId,
+    costLabel: opts.costLabel,
+  }
 }
 
 type DockChipProps = {
@@ -84,13 +112,6 @@ export function DockChip({
     return () => el.removeEventListener('wheel', onWheel)
   }, [mode])
 
-  const silhouette = item.glyph
-    ? null
-    : item.structureId !== undefined
-      ? geometry.structureSilhouette(item.structureId)
-      : item.unitId !== undefined
-        ? geometry.unitSilhouette(item.unitId)
-        : null
   const defaultTitle = enabled
     ? mode === 'mobile'
       ? item.name
@@ -108,23 +129,13 @@ export function DockChip({
 
   const body = (
     <>
-      {item.glyph ? (
-        <span className="dock-chip-glyph" aria-hidden="true">
-          {item.glyph}
-        </span>
-      ) : silhouette ? (
-        <span
-          className={
-            silhouette.aspect === 2 ? 'dock-chip-icon dock-chip-icon-wide' : 'dock-chip-icon'
-          }
-          aria-hidden="true"
-          dangerouslySetInnerHTML={{ __html: silhouette.svg }}
-        />
-      ) : (
-        <span className="dock-chip-glyph" aria-hidden="true">
-          {item.name.slice(0, 3)}
-        </span>
-      )}
+      <DockChipIcon
+        geometry={geometry}
+        glyph={item.glyph}
+        unitId={item.unitId}
+        structureId={item.structureId}
+        fallback={item.name.slice(0, 3)}
+      />
       <span className="dock-chip-qty">{qty}</span>
     </>
   )

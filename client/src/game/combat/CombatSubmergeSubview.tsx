@@ -5,7 +5,7 @@ import type { Geometry } from '../board/geometry'
 import { abilityIsActive, enemyHasAbility, submergeSelection } from '../engine'
 import { stacksAt } from '../movement/moveQueue'
 import { DockBreakout } from '../ui/DockBreakout'
-import { DockChip, type DockChipItem } from '../ui/DockChip'
+import { DockChip, dockChipFromUnit } from '../ui/DockChip'
 import { DockHeader } from '../ui/DockHeader'
 import { BattleReadoutView } from './BattleReadoutView'
 import {
@@ -111,12 +111,10 @@ export function CombatSubmergeSubview({
     const submersibleActive = row.selectable && abilityIsActive(state, wire, 'Submersible')
     const selectableNow = row.selectable && submersibleActive
     const blocked = !selectableNow
-    const item: DockChipItem = {
+    const item = dockChipFromUnit(row.unit, {
       id: row.key,
-      name,
-      unitId: row.unit,
       costLabel: unitAbbrev(row.unit),
-    }
+    })
     const tip = blocked
       ? aswBlocks || !row.selectable
         ? `${name}: ${SUBMERGE_ASW_BLOCKED_TOOLTIP}`

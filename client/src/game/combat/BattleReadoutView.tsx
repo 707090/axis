@@ -3,6 +3,7 @@ import type { GameState } from '../api/types'
 import { powerName } from '../board/catalog'
 import type { Geometry } from '../board/geometry'
 import { combatDice, combatRollPreview } from '../engine'
+import { DockChipIcon } from '../ui/DockChipIcon'
 import '../ui/DockChip.css'
 import {
   buildBattleReadout,
@@ -58,24 +59,14 @@ function PowerHeader({
 }
 
 function ReadoutChipView({ geometry, chip }: { geometry: Geometry; chip: ReadoutChip }) {
-  const silhouette = chip.glyph || chip.unit === null ? null : geometry.unitSilhouette(chip.unit)
   return (
     <div className="dock-chip is-active combat-dock-readout-chip" title={`${chip.name} ×${chip.count}`}>
-      {chip.glyph ? (
-        <span className="dock-chip-glyph" aria-hidden="true">
-          {chip.glyph}
-        </span>
-      ) : silhouette ? (
-        <span
-          className={silhouette.aspect === 2 ? 'dock-chip-icon dock-chip-icon-wide' : 'dock-chip-icon'}
-          aria-hidden="true"
-          dangerouslySetInnerHTML={{ __html: silhouette.svg }}
-        />
-      ) : (
-        <span className="dock-chip-glyph" aria-hidden="true">
-          {chip.name.slice(0, 3)}
-        </span>
-      )}
+      <DockChipIcon
+        geometry={geometry}
+        glyph={chip.glyph}
+        unitId={chip.unit}
+        fallback={chip.name.slice(0, 3)}
+      />
       <span className="dock-chip-qty">{chip.count}</span>
     </div>
   )

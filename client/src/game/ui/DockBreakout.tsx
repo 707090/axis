@@ -1,5 +1,6 @@
 import type { Geometry } from '../board/geometry'
 import type { DockChipItem } from './DockChip'
+import { DockChipIcon } from './DockChipIcon'
 import './DockChip.css'
 import './DockBreakout.css'
 
@@ -36,31 +37,18 @@ export function DockBreakout({
   }
 
   const removable = canRemove ?? qty > 0
-  const silhouette = item.glyph
-    ? null
-    : item.structureId !== undefined
-      ? geometry.structureSilhouette(item.structureId)
-      : item.unitId !== undefined
-        ? geometry.unitSilhouette(item.unitId)
-        : null
   const heading = title ?? item.name
 
   return (
     <div className="dock-breakout">
       <div className="dock-breakout-meta">
-        {item.glyph ? (
-          <span className="dock-chip-glyph" aria-hidden="true">
-            {item.glyph}
-          </span>
-        ) : silhouette ? (
-          <span
-            className={
-              silhouette.aspect === 2 ? 'dock-chip-icon dock-chip-icon-wide' : 'dock-chip-icon'
-            }
-            aria-hidden="true"
-            dangerouslySetInnerHTML={{ __html: silhouette.svg }}
-          />
-        ) : null}
+        <DockChipIcon
+          geometry={geometry}
+          glyph={item.glyph}
+          unitId={item.unitId}
+          structureId={item.structureId}
+          showFallback={false}
+        />
         <div className="dock-breakout-text">
           <strong>{heading}</strong>
           {item.costLabel ? <span className="muted">{item.costLabel} each</span> : null}
