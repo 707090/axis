@@ -5,12 +5,14 @@
 import { structureCost, unitCost, unitName } from '../board/catalog'
 import {
   buildPurchaseOrders,
+  countsFromPurchaseOrders,
   damagedOwnedStructures,
   deployCapsFromSites,
   maxAffordableCount,
   maxPurchasableCount,
   maxRepairPoints,
   purchaseOrdersCost,
+  purchaseOrdersEqual,
   repairKey,
   seaUnitCount,
   unitCountTotal,
@@ -40,6 +42,24 @@ assert(orders.structures.length === 1, 'omit zero structure rows')
 assert(orders.structures[0]?.structure === 0 && orders.structures[0]?.count === 1, 'IC order')
 assert(orders.repairs['81:0'] === 2, 'keep positive repairs')
 assert(orders.repairs['90:0'] === undefined, 'omit zero repairs')
+
+const hydrated = countsFromPurchaseOrders(orders, emptyUnits.length, 2)
+assert(hydrated.unitCounts[0] === 1, 'hydrate infantry count')
+assert(hydrated.structureCounts[0] === 1, 'hydrate IC count')
+assert(hydrated.repairs['81:0'] === 2, 'hydrate repairs')
+assert(hydrated.repairs['90:0'] === undefined, 'hydrate omits zero repairs')
+assert(
+  purchaseOrdersEqual(
+    orders,
+    buildPurchaseOrders(0, hydrated.unitCounts, hydrated.structureCounts, hydrated.repairs),
+  ),
+  'round-trip build ↔ counts',
+)
+assert(purchaseOrdersEqual(orders, orders), 'orders equal self')
+assert(
+  !purchaseOrdersEqual(orders, buildPurchaseOrders(0, emptyUnits, [0, 0], {})),
+  'orders unequal when empty',
+)
 
 assert(maxAffordableCount(0, 14, 15) === 0, 'cannot afford IC')
 assert(maxAffordableCount(0, 15, 15) === 1, 'exactly one IC')

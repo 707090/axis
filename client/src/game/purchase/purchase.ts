@@ -147,6 +147,66 @@ export function buildPurchaseOrders(
   }
 }
 
+/** Inverse of `buildPurchaseOrders` for multi-client draft hydrate. */
+export function countsFromPurchaseOrders(
+  orders: Purchases,
+  unitSlotCount: number,
+  structureSlotCount: number,
+): {
+  unitCounts: number[]
+  structureCounts: number[]
+  repairs: Record<string, number>
+} {
+  const unitCounts = Array(unitSlotCount).fill(0) as number[]
+  const structureCounts = Array(structureSlotCount).fill(0) as number[]
+  for (const stack of orders.units) {
+    if (stack.count <= 0) continue
+    if (stack.unit < 0 || stack.unit >= unitSlotCount) continue
+    unitCounts[stack.unit] = (unitCounts[stack.unit] ?? 0) + stack.count
+  }
+  for (const order of orders.structures) {
+    if (order.count <= 0) continue
+    if (order.structure < 0 || order.structure >= structureSlotCount) continue
+    structureCounts[order.structure] = (structureCounts[order.structure] ?? 0) + order.count
+  }
+  const repairs: Record<string, number> = {}
+  for (const [key, points] of Object.entries(orders.repairs)) {
+    if (points > 0) repairs[key] = points
+  }
+  return { unitCounts, structureCounts, repairs }
+}
+
+/** True when both orders expand to the same unit/structure/repair counts. */
+export function purchaseOrdersEqual(a: Purchases, b: Purchases): boolean {
+  const unitSlots = Math.max(
+    0,
+    ...a.units.map((s) => s.unit + 1),
+    ...b.units.map((s) => s.unit + 1),
+  )
+  const structureSlots = Math.max(
+    0,
+    ...a.structures.map((s) => s.structure + 1),
+    ...b.structures.map((s) => s.structure + 1),
+  )
+  const left = countsFromPurchaseOrders(a, unitSlots, structureSlots)
+  const right = countsFromPurchaseOrders(b, unitSlots, structureSlots)
+  if (left.unitCounts.length !== right.unitCounts.length) return false
+  if (left.structureCounts.length !== right.structureCounts.length) return false
+  for (let i = 0; i < left.unitCounts.length; i++) {
+    if (left.unitCounts[i] !== right.unitCounts[i]) return false
+  }
+  for (let i = 0; i < left.structureCounts.length; i++) {
+    if (left.structureCounts[i] !== right.structureCounts[i]) return false
+  }
+  const leftRepairKeys = Object.keys(left.repairs)
+  const rightRepairKeys = Object.keys(right.repairs)
+  if (leftRepairKeys.length !== rightRepairKeys.length) return false
+  for (const key of leftRepairKeys) {
+    if (left.repairs[key] !== right.repairs[key]) return false
+  }
+  return true
+}
+
 function domainToCategory(domain: UnitDomain | undefined): Exclude<PurchaseCategory, 'facilities'> {
   if (domain === 'Air') return 'air'
   if (domain === 'Sea') return 'sea'

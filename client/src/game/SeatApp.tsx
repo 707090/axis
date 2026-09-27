@@ -96,6 +96,11 @@ function SeatKeyLoader({ gameId }: { gameId: string }) {
 function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) {
   const [game, setGame] = useState<GameResponse | null>(null)
   const [remoteDraft, setRemoteDraft] = useState<PhaseAction | null>(null)
+  /** Inbound draft when we own the acting seat (multi-client sync). Null = none since last snapshot. */
+  const [ownDraftSync, setOwnDraftSync] = useState<{
+    seq: number
+    action: PhaseAction | null
+  } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const gameRef = useRef<GameResponse | null>(null)
@@ -126,6 +131,7 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
     gameRef.current = next
     setGame(next)
     setRemoteDraft(null)
+    setOwnDraftSync(null)
     return true
   }, [])
 
@@ -200,7 +206,13 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
         const current = gameRef.current
         if (!current || message.history_len !== current.history.length) return
         const acting = actingSeatPower(current.state)
-        if (ownedPowersRef.current.includes(acting)) return
+        if (ownedPowersRef.current.includes(acting)) {
+          setOwnDraftSync((prev) => ({
+            seq: (prev?.seq ?? 0) + 1,
+            action: message.action,
+          }))
+          return
+        }
         setRemoteDraft(message.action)
       }
 
@@ -281,6 +293,7 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
           ownedPowers={ownedPowers}
           busy={busy}
           remoteDraft={remoteDraft}
+          ownDraftSync={ownDraftSync}
           onDraftChange={publishDraft}
           onAction={onAction}
         />

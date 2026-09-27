@@ -24,6 +24,10 @@ export type DockProps = {
   canAct: boolean
   onAction: (action: PhaseAction) => void | Promise<void>
   onPurchaseDraftChange?: (orders: Purchases | null) => void
+  /** Opponent purchase draft while observing (read-only dock). */
+  observerPurchaseDraft?: Purchases | null
+  /** Multi-client purchase hydrate when this seat can act. */
+  syncedPurchaseDraft?: { seq: number; orders: Purchases | null } | null
   onMobilizationDraftChange?: (action: MobilizationAction | null) => void
   /** Live casualty / press-retreat draft for WebSocket publish. */
   onCombatDraftChange?: (action: PhaseAction | null) => void
@@ -54,6 +58,8 @@ export function Dock({
   canAct,
   onAction,
   onPurchaseDraftChange,
+  observerPurchaseDraft = null,
+  syncedPurchaseDraft = null,
   onMobilizationDraftChange,
   onCombatDraftChange,
   onExpandedChange,
@@ -91,6 +97,8 @@ export function Dock({
           onExpandedChange={setExpanded}
           onPurchase={onPurchase}
           onDraftChange={onPurchaseDraftChange}
+          observerOrders={observerPurchaseDraft}
+          syncedDraft={syncedPurchaseDraft}
         />
       )
       break
@@ -194,10 +202,9 @@ export function Dock({
       break
   }
 
-  // A subview returns null (no `content`) when there's nothing to show for the acting
-  // seat (e.g. Purchase/Mobilization during an opponent's turn). `canAct` only changes
-  // in lockstep with `subview` — both derive from `state.phase` — so this can't flip
-  // independently of the switch above and doesn't risk remounting an active subview.
+  // A subview returns null (no `content`) when there's nothing to show (e.g. purchase
+  // phase only for observers when the remote draft channel is active — PurchaseSubview
+  // always renders during Purchase). `canAct` only changes in lockstep with `subview`.
   if (content === null) return null
 
   return (
