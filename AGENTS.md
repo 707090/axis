@@ -10,7 +10,9 @@ Cloud Agents use `.cursor/environment.json` + `.cursor/Dockerfile` (not the root
 - Cursor resets Dockerfile `ENV PATH`. `cargo` lives in `/usr/local/cargo/bin`; the image and `install.sh` also expose it via `/usr/local/bin` and `~/.bashrc`. If `cargo` is still missing, `/usr/local/cargo/bin` and `~/.cargo/bin` are the lookup paths — `install.sh` bootstraps 1.90 via rustup only when no toolchain is present.
 - Builds run `install`: `npm ci` in `openapi/` and `client/`, then warm `cargo` for `axis-engine` / `axis-server` (and compile engine tests with `--no-run`). Prefer those caches; use `npm ci` rather than fresh installs when refreshing deps.
 - `cargo build -p axis-engine` needs Redocly from `openapi/node_modules` (OpenAPI codegen in `build.rs`).
-- Server default port **3000**; Vite **5173**. Start them only when verifying HTTP or UI behavior.
+- Server default port **3000**; Vite **5173**.
+- **Dev servers (Cloud):** There is no user-owned `./scripts/dev-server` supervisor in Cloud VMs. When the user needs to browser-test, or when verifying HTTP/UI behavior, start the stack yourself: `cargo run -p axis-server` (port 3000) and `npm run dev` in `client/` (port 5173). Reuse ports that are already listening. Do **not** apply the local-agent rule of asking the user to run `./scripts/dev-server` — that applies only to local Desktop agents (see `.cursor/rules/no-browser-testing.mdc`).
+- Still do **not** drive or screenshot the browser unless the user explicitly asks for browser testing; bring the stack up and give them a clickable URL (or follow an explicit browser-test request).
 
 ### Plan execution stop gates
 
