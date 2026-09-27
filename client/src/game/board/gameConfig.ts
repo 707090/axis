@@ -81,14 +81,14 @@ const STRUCTURE_ABBREV: Record<number, string> = {
  */
 export class GameConfig {
   private readonly file: RulesetFile
-  private readonly stringsDoc: CatalogStrings
+  readonly strings: CatalogStrings
   private readonly adjacency: ReadonlyMap<number, readonly number[]>
 
   private constructor(file: RulesetFile, strings: CatalogStrings) {
     freezeValue(file)
     freezeValue(strings)
     this.file = file
-    this.stringsDoc = strings
+    this.strings = strings
     this.adjacency = buildAdjacency(file.ruleset.board.edges ?? [])
     Object.freeze(this)
   }
@@ -146,11 +146,6 @@ export class GameConfig {
     return this.file.ruleset
   }
 
-  /** Frozen catalog display-strings document. */
-  get strings(): CatalogStrings {
-    return this.stringsDoc
-  }
-
   /** Presentation asset URL from the ruleset, when set. */
   get geometryUrl(): string | undefined {
     return this.file.ruleset.geometry_url
@@ -158,16 +153,16 @@ export class GameConfig {
 
   powerName(id: PowerId | null | undefined): string {
     if (id === null || id === undefined) return '—'
-    return this.stringsDoc.catalogs.powers[String(id)]?.name ?? `Power ${id}`
+    return this.strings.catalogs.powers[String(id)]?.name ?? `Power ${id}`
   }
 
   allianceName(id: AllianceId | null | undefined): string {
     if (id === null || id === undefined) return '—'
-    return this.stringsDoc.catalogs.alliances[String(id)]?.name ?? `Alliance ${id}`
+    return this.strings.catalogs.alliances[String(id)]?.name ?? `Alliance ${id}`
   }
 
   unitName(id: UnitId): string {
-    return this.stringsDoc.catalogs.units[String(id)]?.name ?? `Unit ${id}`
+    return this.strings.catalogs.units[String(id)]?.name ?? `Unit ${id}`
   }
 
   /** True when the catalog unit declares the given marker ability tag (e.g. StrategicBomber). */
@@ -209,7 +204,7 @@ export class GameConfig {
   }
 
   structureName(id: StructureId): string {
-    return this.stringsDoc.catalogs.structures[String(id)]?.name ?? `Structure ${id}`
+    return this.strings.catalogs.structures[String(id)]?.name ?? `Structure ${id}`
   }
 
   structureAbbrev(id: StructureId): string {
@@ -239,7 +234,7 @@ export class GameConfig {
       return { name: `Territory ${id}`, kind: 'Land', ipc: 0, traits: [] }
     }
     return {
-      name: this.stringsDoc.catalogs.territories[String(id)]?.name ?? `Territory ${id}`,
+      name: this.strings.catalogs.territories[String(id)]?.name ?? `Territory ${id}`,
       kind: territoryKind(territory),
       ipc: territoryIpc(territory),
       traits: [...territoryTraits(territory)],

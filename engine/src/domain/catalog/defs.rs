@@ -31,7 +31,7 @@ impl<'a> CatalogResolved<'a> for AllianceDef<'a> {
     type Output = AllianceDef<'a>;
 
     fn from_wire(catalogs: &'a Catalogs, input: &AllianceId) -> Result<AllianceDef<'a>, ValidateError> {
-        let _alliance = catalogs.alliances.get(input).ok_or(ValidateError::UnknownAllianceId(*input))?;
+        catalogs.alliances.get(input).ok_or(ValidateError::UnknownAllianceId(*input))?;
         Ok(AllianceDef {
             id: *input,
             _marker: std::marker::PhantomData,
