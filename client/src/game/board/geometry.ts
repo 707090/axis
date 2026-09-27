@@ -151,11 +151,7 @@ function symbolTable(
 /** Normalize a baked symbol (`view_box` + `path` + `aspect`) into a Pixi path and a chip SVG. */
 function silhouetteFromSymbol(symbol: SymbolGeometry): UnitSilhouette | undefined {
   try {
-    const parts = symbol.view_box.split(/[\s,]+/).map(Number)
-    const x = parts[0]
-    const y = parts[1]
-    const w = parts[2]
-    const h = parts[3]
+    const [x, y, w, h] = symbol.view_box.split(/[\s,]+/).map(Number)
     if (x === undefined || y === undefined || w === undefined || h === undefined || !(h > 0)) {
       throw new Error('unit silhouette has an invalid view_box')
     }

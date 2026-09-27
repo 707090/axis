@@ -1,19 +1,15 @@
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 // https://vite.dev/config/
 export default defineConfig({
   base: '/',
   plugins: [react()],
+  resolve: {
+    // The ruleset file is a symlink into engine/config. Following it would leave the Vite root.
+    preserveSymlinks: true,
+  },
   server: {
-    fs: {
-      // Ruleset JSON is imported from engine/config, outside the client root.
-      allow: [repoRoot],
-    },
     host: 'localhost',
     port: 5173,
     proxy: {

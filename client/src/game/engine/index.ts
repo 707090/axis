@@ -15,7 +15,7 @@ import type {
 } from '../api/types'
 import type { CombatRollPreview } from './combatRollPreview'
 import type { BombardSelectionQuery } from './bombardSelection'
-import rulesetJson from '../../../../engine/config/aa_1942.json'
+import rulesetJson from '../../public/aa_1942.json'
 
 /** Asset URL without a static `.wasm` import — Node/tsx unit tests import this module without loading WASM. */
 const wasmUrl = new URL('./pkg/axis_engine_bg.wasm', import.meta.url).href

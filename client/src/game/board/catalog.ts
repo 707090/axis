@@ -1,7 +1,7 @@
 import type { AllianceId, PowerId, StructureId, TerritoryId, TerritoryTrait, UnitId, UnitStackIds } from '../api/types'
 import type { RulesetFile, Territory } from './types'
 import { territoryIpc, territoryKind, territoryName, territoryTraits } from './types'
-import rulesetJson from '../../../../engine/config/aa_1942.json'
+import rulesetJson from '../../public/aa_1942.json'
 
 export const ruleset = rulesetJson as unknown as RulesetFile
 
