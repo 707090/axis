@@ -50,7 +50,7 @@ fn transport_load_and_unload_noncombat() {
 
 fn power_green(starting_ipc: u16) -> Power {
     // Same alliance as Red (Axis) so Green land is friendly for noncombat offload.
-    Power::new("Green", AXIS, starting_ipc)
+    Power::new(AXIS, starting_ipc)
 }
 
 fn set_control<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, territory: u16, power: u16) {
@@ -66,13 +66,13 @@ fn noncombat_unload_control_ruleset() -> LoadedRuleset {
         "noncombat-unload-control",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20), power_green(20)],
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
         vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Green Beach", 1, GREEN),
-            Territory::land("Blue Beach", 1, BLUE),
-            Territory::land_neutral("Neutral Coast", 1),
+            Territory::land(1, RED),
+            Territory::sea(),
+            Territory::land(1, GREEN),
+            Territory::land(1, BLUE),
+            Territory::land_neutral(1),
         ],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16), (1u16, 3u16), (1u16, 4u16)],
@@ -244,12 +244,8 @@ fn combat_unload_onto_neutral_land_fails() {
         "combat-unload-neutral",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land_neutral("Neutral Coast", 1),
-        ],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land_neutral(1)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
         vec![(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_carrier(RED, 1u16, Vec::new()))],
@@ -303,12 +299,8 @@ fn combat_unload_places_cargo_on_beaches() {
         "amphibious-beaches",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
-        ],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
         vec![
@@ -350,13 +342,8 @@ fn combat_amphibious_unload_classifies_contested_sea_battle() {
         "amphibious",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone()],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
-            Territory::sea("Pickup"),
-        ],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone(), UNIT_DESTROYER.unit.clone()],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::sea()],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16), (0u16, 3u16), (3u16, 1u16)],
         vec![
@@ -414,11 +401,7 @@ fn rejects_combat_transport_without_hostile_unload() {
 }
 
 fn beach_assault_ruleset(with_overland_neighbor: bool) -> LoadedRuleset {
-    let mut territories = vec![
-        Territory::land("Red Shore", 1, RED),
-        Territory::sea("Channel"),
-        Territory::land("Blue Beach", 1, BLUE),
-    ];
+    let mut territories = vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)];
     let mut edges = vec![(0u16, 1u16), (1u16, 2u16)];
     let mut stacks = vec![
         (0u16, wire_stack_new(RED, 0u16, 2)),
@@ -426,7 +409,7 @@ fn beach_assault_ruleset(with_overland_neighbor: bool) -> LoadedRuleset {
         (2u16, wire_stack_new(BLUE, 0u16, 2)),
     ];
     if with_overland_neighbor {
-        territories.push(Territory::land("Red Inland", 1, RED));
+        territories.push(Territory::land(1, RED));
         edges.push((3u16, 2u16));
         stacks.push((3u16, wire_stack_new(RED, 0u16, 2)));
     }
@@ -434,7 +417,7 @@ fn beach_assault_ruleset(with_overland_neighbor: bool) -> LoadedRuleset {
         "beach-assault",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
         territories,
         vec![],
         edges,

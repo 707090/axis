@@ -690,7 +690,7 @@ pub fn unit_move_from_openapi<'a>(catalogs: &'a Catalogs, mv: &openapi_gen::Unit
     for step in &mv.path {
         path.push(move_action_from_openapi(catalogs, step)?);
     }
-    UnitMove::new(origin, path, stack).map_err(|err| ConvertError::from_movement_wire(catalogs, err))
+    UnitMove::new(origin, path, stack).map_err(ConvertError::from_movement_wire)
 }
 
 fn bombard_selection_from_openapi<'a>(catalogs: &'a Catalogs, selection: &openapi_gen::BombardSelection) -> Result<BombardSelection<'a>, ConvertError> {
@@ -849,8 +849,8 @@ pub fn phase_action_from_openapi<'a>(
     })
 }
 
-pub fn ruleset_from_openapi(file: openapi_gen::RulesetFile) -> Result<LoadedRuleset, Vec<ValidateError>> {
-    LoadedRuleset::from_openapi(file)
+pub fn ruleset_from_openapi(file: openapi_gen::RulesetFile, strings: crate::domain::catalog::CatalogStrings) -> Result<LoadedRuleset, Vec<ValidateError>> {
+    LoadedRuleset::from_openapi(file, strings)
 }
 
 pub fn ruleset_to_openapi(loaded: &LoadedRuleset) -> openapi_gen::RulesetFile {

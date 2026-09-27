@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::domain::api::loaded::LoadedRuleset;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, TerritoryTrait, Unit, UnitStack};
 use crate::domain::board::CanalSpec;
-use crate::domain::catalog::AllianceId;
+use crate::domain::catalog::{AllianceId, CatalogStrings};
 use crate::domain::ruleset::ValidateError;
 
 use super::catalog::{UNIT_INFANTRY, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue};
@@ -15,10 +15,15 @@ use super::units::catalog_unit;
 pub struct RulesetBuilder {
     name: String,
     alliances: Vec<Alliance>,
+    alliance_names: Vec<String>,
     powers: Vec<Power>,
+    power_names: Vec<String>,
     units: Vec<Unit>,
+    unit_names: Vec<String>,
     territories: Vec<Territory>,
+    territory_names: Vec<String>,
     structures: Vec<Structure>,
+    structure_names: Vec<String>,
     edges: Vec<(u16, u16)>,
     stacks: Vec<(u16, UnitStack)>,
     structure_setup: Vec<(u16, u16)>,
@@ -46,7 +51,24 @@ impl RulesetBuilder {
             self.stacks,
             self.structure_setup,
         )?;
-        let mut revalidate = false;
+        let mut strings = CatalogStrings::default();
+        for (id, name) in self.alliance_names.into_iter().enumerate() {
+            strings.insert_alliance(id as u16, name);
+        }
+        for (id, name) in self.power_names.into_iter().enumerate() {
+            strings.insert_power(id as u16, name);
+        }
+        for (id, name) in self.unit_names.into_iter().enumerate() {
+            strings.insert_unit(id as u16, name);
+        }
+        for (id, name) in self.territory_names.into_iter().enumerate() {
+            strings.insert_territory(id as u16, name);
+        }
+        for (id, name) in self.structure_names.into_iter().enumerate() {
+            strings.insert_structure(id as u16, name);
+        }
+        loaded.set_strings(strings);
+        let mut revalidate = true;
         if let Some(thresholds) = self.victory_cities_to_win {
             loaded.set_victory_cities_to_win(thresholds);
             revalidate = true;
@@ -71,27 +93,49 @@ impl RulesetBuilder {
     }
 
     pub fn alliance(mut self, name: impl Into<String>) -> Self {
-        self.alliances.push(Alliance::new(name));
+        self.alliances.push(Alliance::new());
+        self.alliance_names.push(name.into());
         self
     }
 
     pub fn alliances(mut self, alliances: impl IntoIterator<Item = Alliance>) -> Self {
-        self.alliances.extend(alliances);
+        for alliance in alliances {
+            let id = self.alliances.len() as u16;
+            let name = match id {
+                0 => "Axis".to_string(),
+                1 => "Allies".to_string(),
+                other => format!("alliance {other}"),
+            };
+            self.alliance_names.push(name);
+            self.alliances.push(alliance);
+        }
         self
     }
 
     pub fn power(mut self, name: impl Into<String>, alliance: u16, ipc: u16) -> Self {
-        self.powers.push(Power::new(name, alliance, ipc));
+        self.powers.push(Power::new(alliance, ipc));
+        self.power_names.push(name.into());
         self
     }
 
     pub fn powers(mut self, powers: impl IntoIterator<Item = Power>) -> Self {
-        self.powers.extend(powers);
+        for power in powers {
+            let id = self.powers.len() as u16;
+            let name = match id {
+                0 => "Red".to_string(),
+                1 => "Blue".to_string(),
+                other => format!("power {other}"),
+            };
+            self.power_names.push(name);
+            self.powers.push(power);
+        }
         self
     }
 
     pub fn unit(mut self, unit: impl IntoRulesetUnit) -> Self {
-        self.units.push(unit.into_unit());
+        let (name, unit) = unit.into_named_unit();
+        self.unit_names.push(name);
+        self.units.push(unit);
         self
     }
 
@@ -100,46 +144,60 @@ impl RulesetBuilder {
     }
 
     pub fn units(mut self, units: impl IntoIterator<Item = impl IntoRulesetUnit>) -> Self {
-        self.units.extend(units.into_iter().map(IntoRulesetUnit::into_unit));
+        for unit in units {
+            let (name, unit) = unit.into_named_unit();
+            self.unit_names.push(name);
+            self.units.push(unit);
+        }
         self
     }
 
     pub fn clear_units(mut self) -> Self {
         self.units.clear();
+        self.unit_names.clear();
         self
     }
 
     pub fn land(mut self, name: impl Into<String>, ipc: u16, owner: u16) -> Self {
-        self.territories.push(Territory::land(name, ipc, owner));
+        self.territories.push(Territory::land(ipc, owner));
+        self.territory_names.push(name.into());
         self
     }
 
     pub fn land_neutral(mut self, name: impl Into<String>, ipc: u16) -> Self {
-        self.territories.push(Territory::land_neutral(name, ipc));
+        self.territories.push(Territory::land_neutral(ipc));
+        self.territory_names.push(name.into());
         self
     }
 
     pub fn sea(mut self, name: impl Into<String>) -> Self {
-        self.territories.push(Territory::sea(name));
+        self.territories.push(Territory::sea());
+        self.territory_names.push(name.into());
         self
     }
 
     /// Two adjacent land territories at [`HOME_A`] and [`HOME_B`].
     pub fn two_land_home_ab(mut self, home_a_owner: u16, home_b_owner: u16) -> Self {
-        self.territories.push(Territory::land("Home A", 2, home_a_owner));
-        self.territories.push(Territory::land("Home B", 2, home_b_owner));
+        self.territories.push(Territory::land(2, home_a_owner));
+        self.territory_names.push("Home A".into());
+        self.territories.push(Territory::land(2, home_b_owner));
+        self.territory_names.push("Home B".into());
         self
     }
 
     /// Red home, channel sea, blue home with ids 0/1/2.
     pub fn linear_land_sea_land(mut self) -> Self {
-        self.territories.push(Territory::land("Red Home", 2, RED));
-        self.territories.push(Territory::sea("Channel"));
-        self.territories.push(Territory::land("Blue Home", 2, BLUE));
+        self.territories.push(Territory::land(2, RED));
+        self.territory_names.push("Red Home".into());
+        self.territories.push(Territory::sea());
+        self.territory_names.push("Channel".into());
+        self.territories.push(Territory::land(2, BLUE));
+        self.territory_names.push("Blue Home".into());
         self
     }
 
-    pub fn structure(mut self, structure: Structure) -> Self {
+    pub fn structure(mut self, name: impl Into<String>, structure: Structure) -> Self {
+        self.structure_names.push(name.into());
         self.structures.push(structure);
         self
     }
@@ -171,13 +229,15 @@ impl RulesetBuilder {
 
     pub fn clear_territories(mut self) -> Self {
         self.territories.clear();
+        self.territory_names.clear();
         self.edges.clear();
         self
     }
 
     pub fn seas(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Self {
         for name in names {
-            self.territories.push(Territory::sea(name));
+            self.territories.push(Territory::sea());
+            self.territory_names.push(name.into());
         }
         self
     }
@@ -193,7 +253,8 @@ impl RulesetBuilder {
     }
 
     pub fn land_with_trait(mut self, name: impl Into<String>, ipc: u16, owner: u16, trait_: TerritoryTrait) -> Self {
-        self.territories.push(Territory::land(name, ipc, owner).with_trait(trait_));
+        self.territories.push(Territory::land(ipc, owner).with_trait(trait_));
+        self.territory_names.push(name.into());
         self
     }
 }
@@ -229,29 +290,55 @@ pub fn red_blue_channel() -> RulesetBuilder {
 
 /// Accepts a catalog [`Unit`] or a catalog unit id (e.g. [`super::ids::DESTROYER`]).
 pub trait IntoRulesetUnit {
-    fn into_unit(self) -> Unit;
+    fn into_named_unit(self) -> (String, Unit);
 }
 
 impl IntoRulesetUnit for Unit {
-    fn into_unit(self) -> Unit {
+    fn into_named_unit(self) -> (String, Unit) {
+        ("unit".into(), self)
+    }
+}
+
+impl IntoRulesetUnit for (String, Unit) {
+    fn into_named_unit(self) -> (String, Unit) {
         self
     }
 }
 
-impl IntoRulesetUnit for &Unit {
-    fn into_unit(self) -> Unit {
-        self.clone()
+impl IntoRulesetUnit for (&str, Unit) {
+    fn into_named_unit(self) -> (String, Unit) {
+        (self.0.to_string(), self.1)
     }
 }
 
-impl IntoRulesetUnit for &std::sync::LazyLock<Unit> {
-    fn into_unit(self) -> Unit {
-        (**self).clone()
+impl IntoRulesetUnit for (&str, &Unit) {
+    fn into_named_unit(self) -> (String, Unit) {
+        (self.0.to_string(), self.1.clone())
+    }
+}
+
+impl IntoRulesetUnit for &std::sync::LazyLock<NamedUnit> {
+    fn into_named_unit(self) -> (String, Unit) {
+        ((**self).name.to_string(), (**self).unit.clone())
+    }
+}
+
+impl IntoRulesetUnit for &NamedUnit {
+    fn into_named_unit(self) -> (String, Unit) {
+        (self.name.to_string(), self.unit.clone())
     }
 }
 
 impl IntoRulesetUnit for u16 {
-    fn into_unit(self) -> Unit {
-        catalog_unit(self)
+    fn into_named_unit(self) -> (String, Unit) {
+        let named = catalog_unit(self);
+        (named.name.to_string(), named.unit.clone())
     }
+}
+
+/// Wire unit plus display name for test catalogs.
+#[derive(Clone, Debug)]
+pub struct NamedUnit {
+    pub name: &'static str,
+    pub unit: Unit,
 }

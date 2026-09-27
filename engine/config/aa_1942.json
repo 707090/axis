@@ -1,43 +1,33 @@
 {
   "catalogs": {
     "alliances": {
-      "0": {
-        "name": "Axis"
-      },
-      "1": {
-        "name": "Allies"
-      }
+      "0": {},
+      "1": {}
     },
     "powers": {
       "0": {
-        "name": "Soviet Union",
         "alliance": 1,
         "starting_ipc": 24
       },
       "1": {
-        "name": "Germany",
         "alliance": 0,
         "starting_ipc": 41
       },
       "2": {
-        "name": "United Kingdom",
         "alliance": 1,
         "starting_ipc": 31
       },
       "3": {
-        "name": "Japan",
         "alliance": 0,
         "starting_ipc": 30
       },
       "4": {
-        "name": "United States",
         "alliance": 1,
         "starting_ipc": 42
       }
     },
     "units": {
       "0": {
-        "name": "Infantry",
         "domain": "Land",
         "stats": {
           "attack": 1,
@@ -49,7 +39,6 @@
         "abilities": []
       },
       "1": {
-        "name": "Artillery",
         "domain": "Land",
         "stats": {
           "attack": 2,
@@ -75,7 +64,6 @@
         ]
       },
       "2": {
-        "name": "Tank",
         "domain": "Land",
         "stats": {
           "attack": 3,
@@ -93,7 +81,6 @@
         ]
       },
       "3": {
-        "name": "Antiaircraft Artillery",
         "domain": "Land",
         "stats": {
           "attack": 0,
@@ -111,7 +98,6 @@
         ]
       },
       "4": {
-        "name": "Fighter",
         "domain": "Air",
         "stats": {
           "attack": 3,
@@ -123,7 +109,6 @@
         "abilities": []
       },
       "5": {
-        "name": "Bomber",
         "domain": "Air",
         "stats": {
           "attack": 4,
@@ -141,7 +126,6 @@
         ]
       },
       "6": {
-        "name": "Submarine",
         "domain": "Sea",
         "stats": {
           "attack": 2,
@@ -189,7 +173,6 @@
         ]
       },
       "7": {
-        "name": "Destroyer",
         "domain": "Sea",
         "stats": {
           "attack": 2,
@@ -207,7 +190,6 @@
         ]
       },
       "8": {
-        "name": "Cruiser",
         "domain": "Sea",
         "stats": {
           "attack": 3,
@@ -226,7 +208,6 @@
         ]
       },
       "9": {
-        "name": "Aircraft Carrier",
         "domain": "Sea",
         "stats": {
           "attack": 1,
@@ -259,7 +240,6 @@
         ]
       },
       "10": {
-        "name": "Battleship",
         "domain": "Sea",
         "stats": {
           "attack": 4,
@@ -283,7 +263,6 @@
         ]
       },
       "11": {
-        "name": "Transport",
         "domain": "Sea",
         "stats": {
           "attack": 0,
@@ -345,333 +324,202 @@
     },
     "territories": {
       "0": {
-        "Sea": {
-          "name": "Sea Zone 1"
-        }
+        "Sea": {}
       },
       "1": {
-        "Sea": {
-          "name": "Sea Zone 2"
-        }
+        "Sea": {}
       },
       "2": {
-        "Sea": {
-          "name": "Sea Zone 3"
-        }
+        "Sea": {}
       },
       "3": {
-        "Sea": {
-          "name": "Sea Zone 4"
-        }
+        "Sea": {}
       },
       "4": {
-        "Sea": {
-          "name": "Sea Zone 5"
-        }
+        "Sea": {}
       },
       "5": {
-        "Sea": {
-          "name": "Sea Zone 6"
-        }
+        "Sea": {}
       },
       "6": {
-        "Sea": {
-          "name": "Sea Zone 7"
-        }
+        "Sea": {}
       },
       "7": {
-        "Sea": {
-          "name": "Sea Zone 8"
-        }
+        "Sea": {}
       },
       "8": {
-        "Sea": {
-          "name": "Sea Zone 9"
-        }
+        "Sea": {}
       },
       "9": {
-        "Sea": {
-          "name": "Sea Zone 10"
-        }
+        "Sea": {}
       },
       "10": {
-        "Sea": {
-          "name": "Sea Zone 11"
-        }
+        "Sea": {}
       },
       "11": {
-        "Sea": {
-          "name": "Sea Zone 12"
-        }
+        "Sea": {}
       },
       "12": {
-        "Sea": {
-          "name": "Sea Zone 13"
-        }
+        "Sea": {}
       },
       "13": {
-        "Sea": {
-          "name": "Sea Zone 14"
-        }
+        "Sea": {}
       },
       "14": {
-        "Sea": {
-          "name": "Sea Zone 15"
-        }
+        "Sea": {}
       },
       "15": {
-        "Sea": {
-          "name": "Sea Zone 16"
-        }
+        "Sea": {}
       },
       "16": {
-        "Sea": {
-          "name": "Sea Zone 17"
-        }
+        "Sea": {}
       },
       "17": {
-        "Sea": {
-          "name": "Sea Zone 18"
-        }
+        "Sea": {}
       },
       "18": {
-        "Sea": {
-          "name": "Sea Zone 19"
-        }
+        "Sea": {}
       },
       "19": {
-        "Sea": {
-          "name": "Sea Zone 20"
-        }
+        "Sea": {}
       },
       "20": {
-        "Sea": {
-          "name": "Sea Zone 21"
-        }
+        "Sea": {}
       },
       "21": {
-        "Sea": {
-          "name": "Sea Zone 22"
-        }
+        "Sea": {}
       },
       "22": {
-        "Sea": {
-          "name": "Sea Zone 23"
-        }
+        "Sea": {}
       },
       "23": {
-        "Sea": {
-          "name": "Sea Zone 24"
-        }
+        "Sea": {}
       },
       "24": {
-        "Sea": {
-          "name": "Sea Zone 25"
-        }
+        "Sea": {}
       },
       "25": {
-        "Sea": {
-          "name": "Sea Zone 26"
-        }
+        "Sea": {}
       },
       "26": {
-        "Sea": {
-          "name": "Sea Zone 27"
-        }
+        "Sea": {}
       },
       "27": {
-        "Sea": {
-          "name": "Sea Zone 28"
-        }
+        "Sea": {}
       },
       "28": {
-        "Sea": {
-          "name": "Sea Zone 29"
-        }
+        "Sea": {}
       },
       "29": {
-        "Sea": {
-          "name": "Sea Zone 30"
-        }
+        "Sea": {}
       },
       "30": {
-        "Sea": {
-          "name": "Sea Zone 31"
-        }
+        "Sea": {}
       },
       "31": {
-        "Sea": {
-          "name": "Sea Zone 32"
-        }
+        "Sea": {}
       },
       "32": {
-        "Sea": {
-          "name": "Sea Zone 33"
-        }
+        "Sea": {}
       },
       "33": {
-        "Sea": {
-          "name": "Sea Zone 34"
-        }
+        "Sea": {}
       },
       "34": {
-        "Sea": {
-          "name": "Sea Zone 35"
-        }
+        "Sea": {}
       },
       "35": {
-        "Sea": {
-          "name": "Sea Zone 36"
-        }
+        "Sea": {}
       },
       "36": {
-        "Sea": {
-          "name": "Sea Zone 37"
-        }
+        "Sea": {}
       },
       "37": {
-        "Sea": {
-          "name": "Sea Zone 38"
-        }
+        "Sea": {}
       },
       "38": {
-        "Sea": {
-          "name": "Sea Zone 39"
-        }
+        "Sea": {}
       },
       "39": {
-        "Sea": {
-          "name": "Sea Zone 40"
-        }
+        "Sea": {}
       },
       "40": {
-        "Sea": {
-          "name": "Sea Zone 41"
-        }
+        "Sea": {}
       },
       "41": {
-        "Sea": {
-          "name": "Sea Zone 42"
-        }
+        "Sea": {}
       },
       "42": {
-        "Sea": {
-          "name": "Sea Zone 43"
-        }
+        "Sea": {}
       },
       "43": {
-        "Sea": {
-          "name": "Sea Zone 44"
-        }
+        "Sea": {}
       },
       "44": {
-        "Sea": {
-          "name": "Sea Zone 45"
-        }
+        "Sea": {}
       },
       "45": {
-        "Sea": {
-          "name": "Sea Zone 46"
-        }
+        "Sea": {}
       },
       "46": {
-        "Sea": {
-          "name": "Sea Zone 47"
-        }
+        "Sea": {}
       },
       "47": {
-        "Sea": {
-          "name": "Sea Zone 48"
-        }
+        "Sea": {}
       },
       "48": {
-        "Sea": {
-          "name": "Sea Zone 49"
-        }
+        "Sea": {}
       },
       "49": {
-        "Sea": {
-          "name": "Sea Zone 50"
-        }
+        "Sea": {}
       },
       "50": {
-        "Sea": {
-          "name": "Sea Zone 51"
-        }
+        "Sea": {}
       },
       "51": {
-        "Sea": {
-          "name": "Sea Zone 52"
-        }
+        "Sea": {}
       },
       "52": {
-        "Sea": {
-          "name": "Sea Zone 53"
-        }
+        "Sea": {}
       },
       "53": {
-        "Sea": {
-          "name": "Sea Zone 54"
-        }
+        "Sea": {}
       },
       "54": {
-        "Sea": {
-          "name": "Sea Zone 55"
-        }
+        "Sea": {}
       },
       "55": {
-        "Sea": {
-          "name": "Sea Zone 56"
-        }
+        "Sea": {}
       },
       "56": {
-        "Sea": {
-          "name": "Sea Zone 57"
-        }
+        "Sea": {}
       },
       "57": {
-        "Sea": {
-          "name": "Sea Zone 58"
-        }
+        "Sea": {}
       },
       "58": {
-        "Sea": {
-          "name": "Sea Zone 59"
-        }
+        "Sea": {}
       },
       "59": {
-        "Sea": {
-          "name": "Sea Zone 60"
-        }
+        "Sea": {}
       },
       "60": {
-        "Sea": {
-          "name": "Sea Zone 61"
-        }
+        "Sea": {}
       },
       "61": {
-        "Sea": {
-          "name": "Sea Zone 62"
-        }
+        "Sea": {}
       },
       "62": {
-        "Sea": {
-          "name": "Sea Zone 63"
-        }
+        "Sea": {}
       },
       "63": {
-        "Sea": {
-          "name": "Sea Zone 64"
-        }
+        "Sea": {}
       },
       "64": {
-        "Sea": {
-          "name": "Sea Zone 65"
-        }
+        "Sea": {}
       },
       "65": {
         "Land": {
-          "name": "Afghanistan",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -682,7 +530,6 @@
       },
       "66": {
         "Land": {
-          "name": "Alaska",
           "ipc_value": 2,
           "original_owner": 4,
           "traits": []
@@ -690,7 +537,6 @@
       },
       "67": {
         "Land": {
-          "name": "Algeria",
           "ipc_value": 1,
           "original_owner": 1,
           "traits": []
@@ -698,7 +544,6 @@
       },
       "68": {
         "Land": {
-          "name": "Anglo-Egyptian Sudan",
           "ipc_value": 0,
           "original_owner": 2,
           "traits": []
@@ -706,7 +551,6 @@
       },
       "69": {
         "Land": {
-          "name": "Angola",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -717,7 +561,6 @@
       },
       "70": {
         "Land": {
-          "name": "Anhwei",
           "ipc_value": 1,
           "original_owner": 4,
           "traits": []
@@ -725,7 +568,6 @@
       },
       "71": {
         "Land": {
-          "name": "Archangel",
           "ipc_value": 1,
           "original_owner": 0,
           "traits": []
@@ -733,7 +575,6 @@
       },
       "72": {
         "Land": {
-          "name": "Baltic States",
           "ipc_value": 2,
           "original_owner": 1,
           "traits": []
@@ -741,7 +582,6 @@
       },
       "73": {
         "Land": {
-          "name": "Belgian Congo",
           "ipc_value": 1,
           "original_owner": 2,
           "traits": []
@@ -749,7 +589,6 @@
       },
       "74": {
         "Land": {
-          "name": "Belorussia",
           "ipc_value": 2,
           "original_owner": 1,
           "traits": []
@@ -757,7 +596,6 @@
       },
       "75": {
         "Land": {
-          "name": "Borneo",
           "ipc_value": 4,
           "original_owner": 3,
           "traits": []
@@ -765,7 +603,6 @@
       },
       "76": {
         "Land": {
-          "name": "Brazil",
           "ipc_value": 3,
           "original_owner": 4,
           "traits": []
@@ -773,7 +610,6 @@
       },
       "77": {
         "Land": {
-          "name": "Bulgaria Romania",
           "ipc_value": 2,
           "original_owner": 1,
           "traits": []
@@ -781,7 +617,6 @@
       },
       "78": {
         "Land": {
-          "name": "Burma",
           "ipc_value": 1,
           "original_owner": 2,
           "traits": []
@@ -789,7 +624,6 @@
       },
       "79": {
         "Land": {
-          "name": "Buryatia S.S.R.",
           "ipc_value": 1,
           "original_owner": 0,
           "traits": []
@@ -797,7 +631,6 @@
       },
       "80": {
         "Land": {
-          "name": "Caroline Islands",
           "ipc_value": 0,
           "original_owner": 3,
           "traits": []
@@ -805,7 +638,6 @@
       },
       "81": {
         "Land": {
-          "name": "Caucasus",
           "ipc_value": 4,
           "original_owner": 0,
           "traits": []
@@ -813,7 +645,6 @@
       },
       "82": {
         "Land": {
-          "name": "Central America",
           "ipc_value": 1,
           "original_owner": 4,
           "traits": []
@@ -821,7 +652,6 @@
       },
       "83": {
         "Land": {
-          "name": "Central United States",
           "ipc_value": 6,
           "original_owner": 4,
           "traits": []
@@ -829,7 +659,6 @@
       },
       "84": {
         "Land": {
-          "name": "Chile",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -840,7 +669,6 @@
       },
       "85": {
         "Land": {
-          "name": "Colombia Equador",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -851,7 +679,6 @@
       },
       "86": {
         "Land": {
-          "name": "East Indies",
           "ipc_value": 4,
           "original_owner": 3,
           "traits": []
@@ -859,7 +686,6 @@
       },
       "87": {
         "Land": {
-          "name": "East Mexico",
           "ipc_value": 0,
           "original_owner": 4,
           "traits": []
@@ -867,7 +693,6 @@
       },
       "88": {
         "Land": {
-          "name": "Eastern Australia",
           "ipc_value": 1,
           "original_owner": 2,
           "traits": []
@@ -875,7 +700,6 @@
       },
       "89": {
         "Land": {
-          "name": "Eastern Canada",
           "ipc_value": 3,
           "original_owner": 2,
           "traits": []
@@ -883,7 +707,6 @@
       },
       "90": {
         "Land": {
-          "name": "Eastern United States",
           "ipc_value": 12,
           "original_owner": 4,
           "traits": [
@@ -894,7 +717,6 @@
       },
       "91": {
         "Land": {
-          "name": "Egypt",
           "ipc_value": 2,
           "original_owner": 2,
           "traits": []
@@ -902,7 +724,6 @@
       },
       "92": {
         "Land": {
-          "name": "Eire",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -913,7 +734,6 @@
       },
       "93": {
         "Land": {
-          "name": "Evenki National Okrug",
           "ipc_value": 1,
           "original_owner": 0,
           "traits": []
@@ -921,7 +741,6 @@
       },
       "94": {
         "Land": {
-          "name": "Finland",
           "ipc_value": 1,
           "original_owner": 1,
           "traits": []
@@ -929,7 +748,6 @@
       },
       "95": {
         "Land": {
-          "name": "Formosa",
           "ipc_value": 0,
           "original_owner": 3,
           "traits": []
@@ -937,7 +755,6 @@
       },
       "96": {
         "Land": {
-          "name": "France",
           "ipc_value": 6,
           "original_owner": 1,
           "traits": [
@@ -947,7 +764,6 @@
       },
       "97": {
         "Land": {
-          "name": "French Equatorial Africa",
           "ipc_value": 1,
           "original_owner": 2,
           "traits": []
@@ -955,7 +771,6 @@
       },
       "98": {
         "Land": {
-          "name": "French Indo-China Thailand",
           "ipc_value": 2,
           "original_owner": 3,
           "traits": []
@@ -963,7 +778,6 @@
       },
       "99": {
         "Land": {
-          "name": "French Madagascar",
           "ipc_value": 1,
           "original_owner": 2,
           "traits": []
@@ -971,7 +785,6 @@
       },
       "100": {
         "Land": {
-          "name": "French West Africa",
           "ipc_value": 1,
           "original_owner": 2,
           "traits": []
@@ -979,7 +792,6 @@
       },
       "101": {
         "Land": {
-          "name": "Germany",
           "ipc_value": 10,
           "original_owner": 1,
           "traits": [
@@ -990,7 +802,6 @@
       },
       "102": {
         "Land": {
-          "name": "Gibraltar",
           "ipc_value": 0,
           "original_owner": 2,
           "traits": []
@@ -998,7 +809,6 @@
       },
       "103": {
         "Land": {
-          "name": "Greenland",
           "ipc_value": 0,
           "original_owner": 4,
           "traits": []
@@ -1006,7 +816,6 @@
       },
       "104": {
         "Land": {
-          "name": "Hawaiian Islands",
           "ipc_value": 1,
           "original_owner": 4,
           "traits": [
@@ -1016,7 +825,6 @@
       },
       "105": {
         "Land": {
-          "name": "Himalaya",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -1027,7 +835,6 @@
       },
       "106": {
         "Land": {
-          "name": "Iceland",
           "ipc_value": 0,
           "original_owner": 2,
           "traits": []
@@ -1035,7 +842,6 @@
       },
       "107": {
         "Land": {
-          "name": "India",
           "ipc_value": 3,
           "original_owner": 2,
           "traits": [
@@ -1045,7 +851,6 @@
       },
       "108": {
         "Land": {
-          "name": "Italian East Africa",
           "ipc_value": 1,
           "original_owner": 2,
           "traits": []
@@ -1053,7 +858,6 @@
       },
       "109": {
         "Land": {
-          "name": "Italy",
           "ipc_value": 3,
           "original_owner": 1,
           "traits": [
@@ -1063,7 +867,6 @@
       },
       "110": {
         "Land": {
-          "name": "Iwo Jima",
           "ipc_value": 0,
           "original_owner": 3,
           "traits": []
@@ -1071,7 +874,6 @@
       },
       "111": {
         "Land": {
-          "name": "Japan",
           "ipc_value": 8,
           "original_owner": 3,
           "traits": [
@@ -1082,7 +884,6 @@
       },
       "112": {
         "Land": {
-          "name": "Karelia S.S.R.",
           "ipc_value": 2,
           "original_owner": 0,
           "traits": [
@@ -1092,7 +893,6 @@
       },
       "113": {
         "Land": {
-          "name": "Kazakh S.S.R.",
           "ipc_value": 2,
           "original_owner": 0,
           "traits": []
@@ -1100,7 +900,6 @@
       },
       "114": {
         "Land": {
-          "name": "Kiangsu",
           "ipc_value": 2,
           "original_owner": 3,
           "traits": [
@@ -1110,7 +909,6 @@
       },
       "115": {
         "Land": {
-          "name": "Kwangtung",
           "ipc_value": 2,
           "original_owner": 3,
           "traits": []
@@ -1118,7 +916,6 @@
       },
       "116": {
         "Land": {
-          "name": "Libya",
           "ipc_value": 1,
           "original_owner": 1,
           "traits": []
@@ -1126,7 +923,6 @@
       },
       "117": {
         "Land": {
-          "name": "Malaya",
           "ipc_value": 1,
           "original_owner": 3,
           "traits": []
@@ -1134,7 +930,6 @@
       },
       "118": {
         "Land": {
-          "name": "Manchuria",
           "ipc_value": 3,
           "original_owner": 3,
           "traits": []
@@ -1142,7 +937,6 @@
       },
       "119": {
         "Land": {
-          "name": "Mexico",
           "ipc_value": 2,
           "original_owner": 4,
           "traits": []
@@ -1150,7 +944,6 @@
       },
       "120": {
         "Land": {
-          "name": "Midway",
           "ipc_value": 0,
           "original_owner": 4,
           "traits": []
@@ -1158,7 +951,6 @@
       },
       "121": {
         "Land": {
-          "name": "Mongolia",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -1169,7 +961,6 @@
       },
       "122": {
         "Land": {
-          "name": "Morocco",
           "ipc_value": 1,
           "original_owner": 1,
           "traits": []
@@ -1177,7 +968,6 @@
       },
       "123": {
         "Land": {
-          "name": "Mozambique",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -1188,7 +978,6 @@
       },
       "124": {
         "Land": {
-          "name": "New Guinea",
           "ipc_value": 1,
           "original_owner": 3,
           "traits": []
@@ -1196,7 +985,6 @@
       },
       "125": {
         "Land": {
-          "name": "New Zealand",
           "ipc_value": 1,
           "original_owner": 2,
           "traits": []
@@ -1204,7 +992,6 @@
       },
       "126": {
         "Land": {
-          "name": "Northwestern Europe",
           "ipc_value": 2,
           "original_owner": 1,
           "traits": []
@@ -1212,7 +999,6 @@
       },
       "127": {
         "Land": {
-          "name": "Norway",
           "ipc_value": 2,
           "original_owner": 1,
           "traits": []
@@ -1220,7 +1006,6 @@
       },
       "128": {
         "Land": {
-          "name": "Novosibirsk",
           "ipc_value": 1,
           "original_owner": 0,
           "traits": []
@@ -1228,7 +1013,6 @@
       },
       "129": {
         "Land": {
-          "name": "Okinawa",
           "ipc_value": 0,
           "original_owner": 3,
           "traits": []
@@ -1236,7 +1020,6 @@
       },
       "130": {
         "Land": {
-          "name": "Persia",
           "ipc_value": 1,
           "original_owner": 2,
           "traits": []
@@ -1244,7 +1027,6 @@
       },
       "131": {
         "Land": {
-          "name": "Peru Argentina",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -1255,7 +1037,6 @@
       },
       "132": {
         "Land": {
-          "name": "Philippine Islands",
           "ipc_value": 3,
           "original_owner": 3,
           "traits": [
@@ -1265,7 +1046,6 @@
       },
       "133": {
         "Land": {
-          "name": "Poland",
           "ipc_value": 2,
           "original_owner": 1,
           "traits": []
@@ -1273,7 +1053,6 @@
       },
       "134": {
         "Land": {
-          "name": "Rhodesia",
           "ipc_value": 1,
           "original_owner": 2,
           "traits": []
@@ -1281,7 +1060,6 @@
       },
       "135": {
         "Land": {
-          "name": "Russia",
           "ipc_value": 8,
           "original_owner": 0,
           "traits": [
@@ -1292,7 +1070,6 @@
       },
       "136": {
         "Land": {
-          "name": "Sahara",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -1303,7 +1080,6 @@
       },
       "137": {
         "Land": {
-          "name": "Saudi Arabia",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -1314,7 +1090,6 @@
       },
       "138": {
         "Land": {
-          "name": "Sinkiang",
           "ipc_value": 1,
           "original_owner": 4,
           "traits": []
@@ -1322,7 +1097,6 @@
       },
       "139": {
         "Land": {
-          "name": "Solomon Islands",
           "ipc_value": 0,
           "original_owner": 3,
           "traits": []
@@ -1330,7 +1104,6 @@
       },
       "140": {
         "Land": {
-          "name": "Southern Europe",
           "ipc_value": 2,
           "original_owner": 1,
           "traits": []
@@ -1338,7 +1111,6 @@
       },
       "141": {
         "Land": {
-          "name": "Soviet Far East",
           "ipc_value": 1,
           "original_owner": 0,
           "traits": []
@@ -1346,7 +1118,6 @@
       },
       "142": {
         "Land": {
-          "name": "Spain Portugal",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -1357,7 +1128,6 @@
       },
       "143": {
         "Land": {
-          "name": "Sweden",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -1368,7 +1138,6 @@
       },
       "144": {
         "Land": {
-          "name": "Switzerland",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -1379,7 +1148,6 @@
       },
       "145": {
         "Land": {
-          "name": "Szechwan",
           "ipc_value": 1,
           "original_owner": 4,
           "traits": []
@@ -1387,7 +1155,6 @@
       },
       "146": {
         "Land": {
-          "name": "Trans-Jordan",
           "ipc_value": 1,
           "original_owner": 2,
           "traits": []
@@ -1395,7 +1162,6 @@
       },
       "147": {
         "Land": {
-          "name": "Turkey",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -1406,7 +1172,6 @@
       },
       "148": {
         "Land": {
-          "name": "Ukraine S.S.R.",
           "ipc_value": 2,
           "original_owner": 1,
           "traits": []
@@ -1414,7 +1179,6 @@
       },
       "149": {
         "Land": {
-          "name": "Union of South Africa",
           "ipc_value": 2,
           "original_owner": 2,
           "traits": []
@@ -1422,7 +1186,6 @@
       },
       "150": {
         "Land": {
-          "name": "United Kingdom",
           "ipc_value": 8,
           "original_owner": 2,
           "traits": [
@@ -1433,7 +1196,6 @@
       },
       "151": {
         "Land": {
-          "name": "Venezuela",
           "ipc_value": 0,
           "original_owner": null,
           "traits": [
@@ -1444,7 +1206,6 @@
       },
       "152": {
         "Land": {
-          "name": "Vologda",
           "ipc_value": 2,
           "original_owner": 0,
           "traits": []
@@ -1452,7 +1213,6 @@
       },
       "153": {
         "Land": {
-          "name": "Wake Island",
           "ipc_value": 0,
           "original_owner": 3,
           "traits": []
@@ -1460,7 +1220,6 @@
       },
       "154": {
         "Land": {
-          "name": "West Indies",
           "ipc_value": 1,
           "original_owner": 4,
           "traits": []
@@ -1468,7 +1227,6 @@
       },
       "155": {
         "Land": {
-          "name": "West Russia",
           "ipc_value": 2,
           "original_owner": 1,
           "traits": []
@@ -1476,7 +1234,6 @@
       },
       "156": {
         "Land": {
-          "name": "Western Australia",
           "ipc_value": 1,
           "original_owner": 2,
           "traits": []
@@ -1484,7 +1241,6 @@
       },
       "157": {
         "Land": {
-          "name": "Western Canada",
           "ipc_value": 1,
           "original_owner": 2,
           "traits": []
@@ -1492,7 +1248,6 @@
       },
       "158": {
         "Land": {
-          "name": "Western United States",
           "ipc_value": 10,
           "original_owner": 4,
           "traits": [
@@ -1502,7 +1257,6 @@
       },
       "159": {
         "Land": {
-          "name": "Yakut S.S.R.",
           "ipc_value": 1,
           "original_owner": 0,
           "traits": []
@@ -1510,7 +1264,6 @@
       },
       "160": {
         "Land": {
-          "name": "Yunnan",
           "ipc_value": 1,
           "original_owner": 4,
           "traits": []
@@ -1519,7 +1272,6 @@
     },
     "structures": {
       "0": {
-        "name": "Industrial Complex",
         "cost": 15,
         "abilities": [
           {

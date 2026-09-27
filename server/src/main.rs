@@ -314,7 +314,7 @@ fn derive_loaded(
     if options.optional_rule_choices.is_empty() {
         return Ok(Arc::clone(base));
     }
-    match LoadedRuleset::from_json_with_choices(ruleset_json, &options.optional_rule_choices) {
+    match LoadedRuleset::from_json_slice_with_strings_and_choices(ruleset_json.as_bytes(), base.strings.clone(), &options.optional_rule_choices) {
         Ok(effective) => Ok(Arc::new(effective)),
         Err(RulesetLoadError::Invalid(errors)) => Err(errors),
         Err(other) => Err(vec![ValidateError::InvalidOptionalRulesJson(other.to_string())]),
@@ -613,7 +613,7 @@ impl GamesApi for ApiState {
 
             if let TurnPhase::GameOver { victor } = entry.session().state.phase {
                 return PlayActionResponse::BadRequest(ErrorBody {
-                    error: NextPhaseError::GameOver { victor }.format_with_catalogs(entry.session().catalogs),
+                    error: NextPhaseError::GameOver { victor }.format_with_strings(entry.session().strings),
                 });
             }
 
@@ -625,7 +625,7 @@ impl GamesApi for ApiState {
             let play_result = entry.with_session_mut(|session| session.play_wire(action));
             if let Err(err) = play_result {
                 return PlayActionResponse::BadRequest(ErrorBody {
-                    error: err.format_with_catalogs(entry.session().catalogs),
+                    error: err.format_with_strings(entry.session().strings),
                 });
             }
             entry.latest_draft = None;
@@ -649,7 +649,7 @@ impl GamesApi for ApiState {
                 PlayActionResponse::Ok(body)
             }
             Err(err) => PlayActionResponse::BadRequest(ErrorBody {
-                error: err.format_with_catalogs(entry.session().catalogs),
+                error: err.format_with_strings(entry.session().strings),
             }),
         }
     }
@@ -764,7 +764,7 @@ fn load_ruleset_source() -> (&'static str, Arc<LoadedRuleset>) {
         panic!("failed to read ruleset {}: {err}", path.display());
     });
     let json: &'static str = Box::leak(json.into_boxed_str());
-    let loaded = LoadedRuleset::from_json(json).unwrap_or_else(|err| {
+    let loaded = LoadedRuleset::from_json_path(&path).unwrap_or_else(|err| {
         panic!("failed to load ruleset {}: {err}", path.display());
     });
     (json, Arc::new(loaded))
@@ -1192,7 +1192,8 @@ mod tests {
 
     fn aa_1942_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<LoadedRuleset>) {
         let json: &'static str = include_str!("../../engine/config/aa_1942.json");
-        let base = Arc::new(LoadedRuleset::from_json(json).expect("aa_1942"));
+        let strings: &'static str = include_str!("../../engine/config/strings/aa_1942.en.json");
+        let base = Arc::new(LoadedRuleset::from_json_with_strings(json, strings).expect("aa_1942"));
         (ApiState::new_for_tests_with_source(json, Arc::clone(&base), store), base)
     }
 

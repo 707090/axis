@@ -17,7 +17,7 @@ const GREEN: u16 = 2;
 
 fn power_green(starting_ipc: u16) -> Power {
     // Same alliance as Red (Axis) — ally transport owner.
-    Power::new("Green", AXIS, starting_ipc)
+    Power::new(AXIS, starting_ipc)
 }
 
 /// Red shore + shared sea + Green beach + second sea + Blue (enemy) beach.
@@ -26,13 +26,13 @@ fn allied_transport_ruleset() -> LoadedRuleset {
         "allied-transport",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20), power_green(20)],
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
         vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Shared Sea"),
-            Territory::land("Green Beach", 1, GREEN),
-            Territory::sea("Far Sea"),
-            Territory::land("Blue Beach", 1, BLUE),
+            Territory::land(1, RED),
+            Territory::sea(),
+            Territory::land(1, GREEN),
+            Territory::sea(),
+            Territory::land(1, BLUE),
         ],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16), (1u16, 3u16), (3u16, 2u16), (3u16, 4u16), (1u16, 4u16)],
@@ -191,12 +191,8 @@ fn transport_owner_amphibious_unloads_only_own_units() {
         "allied-amphibious-partial",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20), power_green(20)],
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
-        vec![
-            Territory::land("Green Shore", 1, GREEN),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
-        ],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
+        vec![Territory::land(1, GREEN), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
         vec![
@@ -254,12 +250,8 @@ fn transport_owner_cannot_noncombat_unload_guest_cargo() {
         "owner-cannot-unload-guest",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20), power_green(20)],
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Shared Sea"),
-            Territory::land("Green Beach", 1, GREEN),
-        ],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, GREEN)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
         vec![(1u16, wire_stack_carrier(GREEN, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1))))],
@@ -294,12 +286,8 @@ fn cannot_load_enemy_infantry_onto_own_or_ally_transport() {
         "enemy-cargo-load",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20), power_green(20)],
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
-        vec![
-            Territory::land("Blue Shore", 1, BLUE),
-            Territory::sea("Sea"),
-            Territory::land("Red Beach", 1, RED),
-        ],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
+        vec![Territory::land(1, BLUE), Territory::sea(), Territory::land(1, RED)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
         vec![

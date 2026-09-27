@@ -24,7 +24,7 @@ const SEA_B: u16 = 2;
 const GREEN_LAND: u16 = 3;
 
 fn power_green(starting_ipc: u16) -> Power {
-    Power::new("Green", ALLIES, starting_ipc)
+    Power::new(ALLIES, starting_ipc)
 }
 
 /// Contested sea with a defending carrier (fighter in cargo) next to friendly land.
@@ -33,8 +33,8 @@ fn carrier_fighter_sea_loaded() -> LoadedRuleset {
         "stranded-carrier-fighter",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20)],
-        vec![UNIT_DESTROYER.clone(), UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)],
-        vec![Territory::sea("Sea"), Territory::land("Blue Land", 1, BLUE)],
+        vec![UNIT_DESTROYER.unit.clone(), UNIT_FIGHTER.unit.clone(), carrier_for_fighter(AIR_FIGHTER)],
+        vec![Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(SEA, BLUE_LAND)],
         vec![
@@ -150,8 +150,8 @@ fn same_sea_friendly_carrier_restows_without_stranded_phase() {
         "stranded-second-carrier",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20)],
-        vec![UNIT_DESTROYER.clone(), UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)],
-        vec![Territory::sea("Sea"), Territory::land("Blue Land", 1, BLUE)],
+        vec![UNIT_DESTROYER.unit.clone(), UNIT_FIGHTER.unit.clone(), carrier_for_fighter(AIR_FIGHTER)],
+        vec![Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(SEA, BLUE_LAND)],
         vec![
@@ -189,7 +189,6 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
 
     // Capacity-1 carrier: presence of an ACC is not enough when slots cannot cover all free fighters.
     let carrier_cap1 = Unit::new(
-        "Small Carrier",
         UnitDomain::Sea,
         CombatStats::new(1, 2, 2, 14),
         HitConstraint::Any,
@@ -205,8 +204,13 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
         "stranded-capacity-short",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20)],
-        vec![UNIT_DESTROYER.clone(), UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER), carrier_cap1],
-        vec![Territory::sea("Sea"), Territory::land("Blue Land", 1, BLUE)],
+        vec![
+            UNIT_DESTROYER.unit.clone(),
+            UNIT_FIGHTER.unit.clone(),
+            carrier_for_fighter(AIR_FIGHTER),
+            carrier_cap1,
+        ],
+        vec![Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(SEA, BLUE_LAND)],
         vec![
@@ -264,8 +268,8 @@ fn stranded_fighter_destroyed_when_no_legal_landing() {
         "stranded-no-landing",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20)],
-        vec![UNIT_DESTROYER.clone(), UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)],
-        vec![Territory::sea("Sea"), Territory::land("Enemy Land", 1, RED)],
+        vec![UNIT_DESTROYER.unit.clone(), UNIT_FIGHTER.unit.clone(), carrier_for_fighter(AIR_FIGHTER)],
+        vec![Territory::sea(), Territory::land(1, RED)],
         vec![],
         vec![(SEA, BLUE_LAND)],
         vec![
@@ -312,13 +316,8 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
         "stranded-two-powers",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20), power_green(20)],
-        vec![UNIT_DESTROYER.clone(), UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)],
-        vec![
-            Territory::sea("Sea A"),
-            Territory::land("Blue Land", 1, BLUE),
-            Territory::sea("Sea B"),
-            Territory::land("Green Land", 1, GREEN),
-        ],
+        vec![UNIT_DESTROYER.unit.clone(), UNIT_FIGHTER.unit.clone(), carrier_for_fighter(AIR_FIGHTER)],
+        vec![Territory::sea(), Territory::land(1, BLUE), Territory::sea(), Territory::land(1, GREEN)],
         vec![],
         vec![(SEA, BLUE_LAND), (SEA_B, GREEN_LAND)],
         vec![

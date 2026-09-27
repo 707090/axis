@@ -1,5 +1,4 @@
 type: object
-required: [name]
-properties:
-  name:
-    type: string
+description: Alliance catalog entry (display name lives in the strings pack).
+properties: {}
+additionalProperties: false

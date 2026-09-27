@@ -316,8 +316,8 @@ mod tests {
     }
 
     fn catalogs_with_n_lands(n: usize) -> Catalogs {
-        let territories: Vec<_> = (0..n).map(|i| Territory::land(format!("T{i}"), 1, RED)).collect();
-        Catalogs::from_parts(alliances_axis(), powers_red(), vec![UNIT_INFANTRY.clone()], territories, vec![]).expect("catalogs")
+        let territories: Vec<_> = (0..n).map(|_i| Territory::land(1, RED)).collect();
+        Catalogs::from_parts(alliances_axis(), powers_red(), vec![UNIT_INFANTRY.unit.clone()], territories, vec![]).expect("catalogs")
     }
 
     #[test]

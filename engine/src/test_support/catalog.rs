@@ -4,9 +4,8 @@
 //! point at other unit ids assume the usual test ordering (infantry is id 0 unless a helper
 //! takes an explicit id).
 //!
-//! [`Unit`], [`Alliance`], and [`Power`] are not `const`-constructible (they own `String`s), so
-//! these are [`LazyLock`] values — clone them into a ruleset (or pass `&UNIT_INFANTRY` into
-//! [`super::IntoRulesetUnit`]).
+//! Catalog wire types are [`LazyLock`] [`NamedUnit`] / alliance / power values — pass
+//! `&UNIT_INFANTRY` into [`super::IntoRulesetUnit`].
 
 use std::sync::LazyLock;
 
@@ -16,24 +15,25 @@ use crate::domain::api::openapi_gen::{
 };
 
 use super::ids::{ALLIES, AXIS, FIGHTER, INFANTRY};
+use super::ruleset_builder::NamedUnit;
 
 /// Forced d6 that hits any unit with attack or defense ≥ 1.
 pub const HIT: u8 = 1;
 /// Forced d6 that misses every unit (above any catalog threshold).
 pub const MISS: u8 = 6;
 
-pub static ALLIANCE_AXIS: LazyLock<Alliance> = LazyLock::new(|| Alliance::new("Axis"));
-pub static ALLIANCE_ALLIES: LazyLock<Alliance> = LazyLock::new(|| Alliance::new("Allies"));
+pub static ALLIANCE_AXIS: LazyLock<Alliance> = LazyLock::new(|| Alliance::new());
+pub static ALLIANCE_ALLIES: LazyLock<Alliance> = LazyLock::new(|| Alliance::new());
 
 pub static POWER_RED: LazyLock<Power> = LazyLock::new(|| power_red(20));
 pub static POWER_BLUE: LazyLock<Power> = LazyLock::new(|| power_blue(20));
 
 pub fn power_red(starting_ipc: u16) -> Power {
-    Power::new("Red", AXIS, starting_ipc)
+    Power::new(AXIS, starting_ipc)
 }
 
 pub fn power_blue(starting_ipc: u16) -> Power {
-    Power::new("Blue", ALLIES, starting_ipc)
+    Power::new(ALLIES, starting_ipc)
 }
 
 pub fn alliances_axis() -> Vec<Alliance> {
@@ -52,11 +52,30 @@ pub fn powers_red_blue() -> Vec<Power> {
     vec![POWER_RED.clone(), POWER_BLUE.clone()]
 }
 
-pub static UNIT_INFANTRY: LazyLock<Unit> = LazyLock::new(|| Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []));
+pub fn named_alliances_axis() -> Vec<(&'static str, Alliance)> {
+    vec![("Axis", ALLIANCE_AXIS.clone())]
+}
 
-pub static UNIT_ARTILLERY: LazyLock<Unit> = LazyLock::new(|| {
-    Unit::new(
-        "Artillery",
+pub fn named_alliances_axis_allies() -> Vec<(&'static str, Alliance)> {
+    vec![("Axis", ALLIANCE_AXIS.clone()), ("Allies", ALLIANCE_ALLIES.clone())]
+}
+
+pub fn named_powers_red() -> Vec<(&'static str, Power)> {
+    vec![("Red", POWER_RED.clone())]
+}
+
+pub fn named_powers_red_blue() -> Vec<(&'static str, Power)> {
+    vec![("Red", POWER_RED.clone()), ("Blue", POWER_BLUE.clone())]
+}
+
+pub static UNIT_INFANTRY: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
+    name: "Infantry",
+    unit: Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
+});
+
+pub static UNIT_ARTILLERY: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
+    name: "Artillery",
+    unit: Unit::new(
         UnitDomain::Land,
         CombatStats::new(2, 2, 1, 4),
         HitConstraint::Any,
@@ -66,46 +85,52 @@ pub static UNIT_ARTILLERY: LazyLock<Unit> = LazyLock::new(|| {
             1,
             UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
         )],
-    )
+    ),
 });
 
-pub static UNIT_TANK: LazyLock<Unit> = LazyLock::new(|| {
-    Unit::new(
-        "Tank",
+pub static UNIT_TANK: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
+    name: "Tank",
+    unit: Unit::new(
         UnitDomain::Land,
         CombatStats::new(3, 3, 2, 6),
         HitConstraint::Any,
         [UnitAbility::named(UnitAbilityTag::Blitz)],
-    )
+    ),
 });
 
-pub static UNIT_AAA: LazyLock<Unit> = LazyLock::new(|| {
-    Unit::new(
-        "Antiaircraft Artillery",
+pub static UNIT_AAA: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
+    name: "Antiaircraft Artillery",
+    unit: Unit::new(
         UnitDomain::Land,
         CombatStats::new(0, 0, 1, 5),
         HitConstraint::Any,
         [UnitAbility::named(UnitAbilityTag::AntiAircraft)],
-    )
+    ),
 });
 
-pub static UNIT_FIGHTER: LazyLock<Unit> = LazyLock::new(|| Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []));
+pub static UNIT_FIGHTER: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
+    name: "Fighter",
+    unit: Unit::new(UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
+});
 
-pub static UNIT_BOMBER: LazyLock<Unit> = LazyLock::new(|| {
-    Unit::new(
-        "Bomber",
+pub static UNIT_BOMBER: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
+    name: "Bomber",
+    unit: Unit::new(
         UnitDomain::Air,
         CombatStats::new(4, 1, 6, 12),
         HitConstraint::Any,
         [UnitAbilityTag::StrategicBomber.into()],
-    )
+    ),
 });
 
-pub static UNIT_TRANSPORT: LazyLock<Unit> = LazyLock::new(transport_unit);
+pub static UNIT_TRANSPORT: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
+    name: "Transport",
+    unit: transport_unit(),
+});
 
-pub static UNIT_SUBMARINE: LazyLock<Unit> = LazyLock::new(|| {
-    Unit::new(
-        "Submarine",
+pub static UNIT_SUBMARINE: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
+    name: "Submarine",
+    unit: Unit::new(
         UnitDomain::Sea,
         CombatStats::new(2, 1, 2, 6),
         HitConstraint::Sea,
@@ -115,32 +140,33 @@ pub static UNIT_SUBMARINE: LazyLock<Unit> = LazyLock::new(|| {
             UnitAbility::named(UnitAbilityTag::Passive),
             UnitAbility::named(UnitAbilityTag::SubnauticalMovement).suppressed(UnitAbilityTag::AntiSubmarine),
         ],
-    )
+    ),
 });
 
-pub static UNIT_DESTROYER: LazyLock<Unit> = LazyLock::new(|| {
-    Unit::new(
-        "Destroyer",
+pub static UNIT_DESTROYER: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
+    name: "Destroyer",
+    unit: Unit::new(
         UnitDomain::Sea,
         CombatStats::new(2, 2, 2, 8),
         HitConstraint::Any,
         [UnitAbility::named(UnitAbilityTag::AntiSubmarine)],
-    )
+    ),
 });
 
-pub static UNIT_CRUISER: LazyLock<Unit> = LazyLock::new(|| {
-    Unit::new(
-        "Cruiser",
-        UnitDomain::Sea,
-        CombatStats::new(3, 3, 2, 12),
-        HitConstraint::Any,
-        [UnitAbility::bombard(3)],
-    )
+pub static UNIT_CRUISER: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
+    name: "Cruiser",
+    unit: Unit::new(UnitDomain::Sea, CombatStats::new(3, 3, 2, 12), HitConstraint::Any, [UnitAbility::bombard(3)]),
 });
 
-pub static UNIT_CARRIER: LazyLock<Unit> = LazyLock::new(|| carrier_for_fighter(FIGHTER));
+pub static UNIT_CARRIER: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
+    name: "Aircraft Carrier",
+    unit: carrier_for_fighter(FIGHTER),
+});
 
-pub static UNIT_BATTLESHIP: LazyLock<Unit> = LazyLock::new(|| battleship_with_bombard(4));
+pub static UNIT_BATTLESHIP: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
+    name: "Battleship",
+    unit: battleship_with_bombard(4),
+});
 
 fn transport_cargo_for_infantry() -> CargoLayout {
     CargoLayout {
@@ -161,7 +187,6 @@ fn transport_cargo_for_infantry() -> CargoLayout {
 
 fn transport_unit() -> Unit {
     Unit::new(
-        "Transport",
         UnitDomain::Sea,
         CombatStats::new(0, 0, 2, 7),
         HitConstraint::Any,
@@ -176,7 +201,6 @@ fn transport_unit() -> Unit {
 
 pub fn carrier_for_fighter(fighter_id: u16) -> Unit {
     Unit::new(
-        "Aircraft Carrier",
         UnitDomain::Sea,
         CombatStats::new(1, 2, 2, 14),
         HitConstraint::Any,
@@ -192,7 +216,6 @@ pub fn carrier_for_fighter(fighter_id: u16) -> Unit {
 
 pub(super) fn battleship_with_bombard(bombard_attack: u16) -> Unit {
     Unit::new(
-        "Battleship",
         UnitDomain::Sea,
         CombatStats::new(4, 4, 2, 20),
         HitConstraint::Any,

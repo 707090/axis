@@ -1,28 +1,21 @@
 {
   "catalogs": {
     "alliances": {
-      "0": {
-        "name": "Axis"
-      },
-      "1": {
-        "name": "Allies"
-      }
+      "0": {},
+      "1": {}
     },
     "powers": {
       "0": {
-        "name": "Red Empire",
         "alliance": 0,
         "starting_ipc": 20
       },
       "1": {
-        "name": "Blue Republic",
         "alliance": 1,
         "starting_ipc": 18
       }
     },
     "units": {
       "0": {
-        "name": "Infantry",
         "domain": "Land",
         "stats": {
           "attack": 1,
@@ -34,7 +27,6 @@
         "abilities": []
       },
       "1": {
-        "name": "Fighter",
         "domain": "Air",
         "stats": {
           "attack": 3,
@@ -46,7 +38,6 @@
         "abilities": []
       },
       "2": {
-        "name": "Transport",
         "domain": "Sea",
         "stats": {
           "attack": 0,
@@ -103,7 +94,6 @@
         ]
       },
       "3": {
-        "name": "Destroyer",
         "domain": "Sea",
         "stats": {
           "attack": 2,
@@ -118,7 +108,6 @@
     "territories": {
       "0": {
         "Land": {
-          "name": "Eastland",
           "ipc_value": 3,
           "original_owner": 0,
           "traits": [
@@ -129,7 +118,6 @@
       },
       "1": {
         "Land": {
-          "name": "Westland",
           "ipc_value": 2,
           "original_owner": 1,
           "traits": [
@@ -138,14 +126,11 @@
         }
       },
       "2": {
-        "Sea": {
-          "name": "Narrow Sea"
-        }
+        "Sea": {}
       }
     },
     "structures": {
       "0": {
-        "name": "Industrial Complex",
         "cost": 15,
         "abilities": [
           {

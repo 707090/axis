@@ -31,7 +31,12 @@ const DESTROYER: u16 = 2;
 const BATTLESHIP: u16 = 3;
 
 fn catalog_units() -> Vec<Unit> {
-    vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone(), UNIT_BATTLESHIP.clone()]
+    vec![
+        UNIT_INFANTRY.unit.clone(),
+        UNIT_TRANSPORT.unit.clone(),
+        UNIT_DESTROYER.unit.clone(),
+        UNIT_BATTLESHIP.unit.clone(),
+    ]
 }
 
 fn build(
@@ -85,12 +90,7 @@ fn answer_defender_casualties<'a>(state: &mut GameState<'a>, catalogs: &'a Catal
 fn single_channel_ruleset() -> LoadedRuleset {
     build(
         "amphibious-auto-chain-basic",
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
-            Territory::sea("Pickup"),
-        ],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::sea()],
         vec![(0, 1), (1, 2), (0, 3), (3, 1)],
         vec![
             (0, wire_stack_new(RED, INFANTRY, 2)),
@@ -105,9 +105,9 @@ fn single_channel_ruleset() -> LoadedRuleset {
 #[test]
 fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
     let mut rng = TestCombatRng::new();
-    // Channel: transport (atk 0) + destroyer (atk 2) vs destroyer (def 2). Ones miss on the
-    // transport and hit the destroyer; the trailing 6 misses the defender.
-    rng.force_rolls_cycling([HIT, HIT, MISS]);
+    // Channel: transport (atk 0, no dice) + destroyer (atk 2) vs destroyer (def 2).
+    // Zero-attack units do not consume forced rolls (`roll_hits` short-circuits on threshold 0).
+    rng.force_rolls_cycling([HIT, MISS]);
     let loaded = single_channel_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -173,16 +173,17 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
 #[test]
 fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
     let mut rng = TestCombatRng::new();
-    rng.force_rolls_cycling([HIT, HIT, MISS]);
+    // Each contested sea: transport (atk 0) + destroyer vs destroyer — one attack die + one defense.
+    rng.force_rolls_cycling([HIT, MISS]);
     let loaded = build(
         "amphibious-auto-chain-two-seas",
         vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel A"),
-            Territory::sea("Channel B"),
-            Territory::land("Blue Beach", 1, BLUE),
-            Territory::sea("Pickup A"),
-            Territory::sea("Pickup B"),
+            Territory::land(1, RED),
+            Territory::sea(),
+            Territory::sea(),
+            Territory::land(1, BLUE),
+            Territory::sea(),
+            Territory::sea(),
         ],
         vec![(0, 1), (0, 2), (1, 3), (2, 3), (0, 4), (4, 1), (0, 5), (5, 2)],
         vec![
@@ -255,18 +256,18 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
 #[test]
 fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
     let mut rng = TestCombatRng::new();
-    // Two transports (atk 0) + destroyer vs destroyer.
-    rng.force_rolls_cycling([HIT, HIT, HIT, MISS]);
+    // Two transports (atk 0) + destroyer vs destroyer — only the destroyer rolls.
+    rng.force_rolls_cycling([HIT, MISS]);
     let mut two_transports = wire_stack_carrier(RED, TRANSPORT, Vec::new());
     two_transports.count = 2;
     let loaded = build(
         "amphibious-auto-chain-shared-sea",
         vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach A", 1, BLUE),
-            Territory::land("Blue Beach B", 1, BLUE),
-            Territory::sea("Pickup"),
+            Territory::land(1, RED),
+            Territory::sea(),
+            Territory::land(1, BLUE),
+            Territory::land(1, BLUE),
+            Territory::sea(),
         ],
         vec![(0, 1), (1, 2), (1, 3), (0, 4), (4, 1)],
         vec![
@@ -341,11 +342,11 @@ fn bombard_via_chain_ruleset() -> LoadedRuleset {
     build(
         "amphibious-auto-chain-bombard",
         vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::sea("Home Sea"),
-            Territory::land("Blue Beach", 1, BLUE),
-            Territory::sea("Pickup"),
+            Territory::land(1, RED),
+            Territory::sea(),
+            Territory::sea(),
+            Territory::land(1, BLUE),
+            Territory::sea(),
         ],
         vec![(0, 1), (1, 3), (0, 2), (2, 3), (0, 4), (4, 1)],
         vec![
@@ -363,7 +364,8 @@ fn bombard_via_chain_ruleset() -> LoadedRuleset {
 #[test]
 fn bombard_fires_after_the_auto_chained_sea_battle() {
     let mut rng = TestCombatRng::new();
-    rng.force_rolls_cycling([HIT, HIT, MISS]);
+    // Channel: transport (atk 0) + destroyer vs destroyer.
+    rng.force_rolls_cycling([HIT, MISS]);
     let loaded = bombard_via_chain_ruleset();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
@@ -435,11 +437,7 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
     rng.constant(HIT);
     let loaded = build(
         "amphibious-auto-chain-bombard-no-sea-combat",
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Home Sea"),
-            Territory::land("Blue Beach", 1, BLUE),
-        ],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![(0, 1), (1, 2)],
         vec![
             (0, wire_stack_new(RED, INFANTRY, 2)),

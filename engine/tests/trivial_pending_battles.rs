@@ -29,8 +29,8 @@ fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
         "trivial-empty-land",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone()],
-        vec![Territory::land("Home A", 1, RED), Territory::land("Home B", 1, BLUE)],
+        vec![UNIT_INFANTRY.unit.clone()],
+        vec![Territory::land(1, RED), Territory::land(1, BLUE)],
         vec![],
         vec![(HOME_A, HOME_B)],
         vec![(HOME_A, wire_stack_new(RED, INFANTRY, 1))],
@@ -63,8 +63,8 @@ fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
         "trivial-aaa-land",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_AAA.clone()],
-        vec![Territory::land("Home A", 1, RED), Territory::land("Home B", 1, BLUE)],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_AAA.unit.clone()],
+        vec![Territory::land(1, RED), Territory::land(1, BLUE)],
         vec![],
         vec![(HOME_A, HOME_B)],
         vec![(HOME_A, wire_stack_new(RED, INFANTRY, 1)), (HOME_B, wire_stack_new(BLUE, AAA, 1))],
@@ -100,8 +100,8 @@ fn transport_only_sea_auto_sinks_transports_and_cargo() {
         "trivial-transport-sea",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone()],
-        vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone(), UNIT_DESTROYER.unit.clone()],
+        vec![Territory::sea(), Territory::sea()],
         vec![],
         vec![(0u16, 1u16)],
         vec![
@@ -140,8 +140,8 @@ fn staying_warships_that_sink_transports_are_marked_moved() {
         "trivial-stay-sink",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone()],
-        vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone(), UNIT_DESTROYER.unit.clone()],
+        vec![Territory::sea(), Territory::sea()],
         vec![],
         vec![(0u16, 1u16)],
         vec![
@@ -172,12 +172,8 @@ fn amphibious_empty_beach_with_clear_seas_auto_captures() {
         "trivial-amphib-empty",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
-        ],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
         vec![(0u16, wire_stack_new(RED, INFANTRY, 1)), (1u16, wire_stack_carrier(RED, TRANSPORT, Vec::new()))],
@@ -209,19 +205,14 @@ fn amphibious_empty_beach_with_clear_seas_auto_captures() {
 #[test]
 fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
     let mut rng = TestCombatRng::new();
-    // Transport (atk 0) + destroyer (atk 2) vs destroyer (def 2).
-    rng.force_rolls_cycling([HIT, HIT, MISS]);
+    // Transport (atk 0, no dice) + destroyer (atk 2) vs destroyer (def 2).
+    rng.force_rolls_cycling([HIT, MISS]);
     let loaded = LoadedRuleset::from_parts(
         "trivial-amphib-sea-first",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone()],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
-            Territory::sea("Pickup"),
-        ],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone(), UNIT_DESTROYER.unit.clone()],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::sea()],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16), (0u16, 3u16), (3u16, 1u16)],
         vec![
@@ -283,13 +274,8 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
         "trivial-behind-amphib",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
-            Territory::land("Empty Blue", 1, BLUE),
-        ],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16), (0u16, 3u16)],
         vec![
@@ -357,13 +343,8 @@ fn trivial_flag_survives_wire_round_trip_when_blocked_by_amphibious() {
         "trivial-parity",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
-        vec![
-            Territory::land("Red Shore", 1, RED),
-            Territory::sea("Channel"),
-            Territory::land("Blue Beach", 1, BLUE),
-            Territory::land("Empty Blue", 1, BLUE),
-        ],
+        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
+        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16), (0u16, 3u16)],
         vec![

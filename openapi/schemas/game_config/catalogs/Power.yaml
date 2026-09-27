@@ -1,8 +1,6 @@
 type: object
-required: [name, alliance, starting_ipc]
+required: [alliance, starting_ipc]
 properties:
-  name:
-    type: string
   alliance:
     $ref: './AllianceId.yaml'
   starting_ipc:

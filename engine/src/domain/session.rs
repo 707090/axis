@@ -1,5 +1,5 @@
 use super::api::LoadedRuleset;
-use super::catalog::Catalogs;
+use super::catalog::{CatalogStrings, Catalogs};
 use super::game_options::GameOptions;
 use super::ruleset::Ruleset;
 use super::state::GameState;
@@ -19,6 +19,7 @@ use crate::random::{CombatRngBox, RecordingRng, ReplayRng, RollSeed, SecureMaste
 #[derive(Clone, Debug)]
 pub struct Session<'a> {
     pub catalogs: &'a Catalogs,
+    pub strings: &'a CatalogStrings,
     pub ruleset: Ruleset<'a>,
     pub state: GameState<'a>,
     pub history: Vec<openapi_gen::PhaseAction>,
@@ -63,6 +64,7 @@ impl<'a> Session<'a> {
         state.sbr_escorts_interceptors = options.sbr_escorts_interceptors;
         Self {
             catalogs: &loaded.catalogs,
+            strings: &loaded.strings,
             ruleset,
             state,
             history: Vec::new(),

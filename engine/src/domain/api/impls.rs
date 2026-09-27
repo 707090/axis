@@ -13,15 +13,14 @@ use crate::domain::catalog::{PowerId, UnitDef};
 // ---------------------------------------------------------------------------
 
 impl Alliance {
-    pub fn new(name: impl Into<String>) -> Self {
-        Self { name: name.into() }
+    pub fn new() -> Self {
+        Self {}
     }
 }
 
 impl Power {
-    pub fn new(name: impl Into<String>, alliance: impl Into<crate::domain::api::openapi_gen::AllianceId>, starting_ipc: u16) -> Self {
+    pub fn new(alliance: impl Into<crate::domain::api::openapi_gen::AllianceId>, starting_ipc: u16) -> Self {
         Self {
-            name: name.into(),
             alliance: alliance.into(),
             starting_ipc,
         }
@@ -33,10 +32,9 @@ impl Power {
 // ---------------------------------------------------------------------------
 
 impl Territory {
-    pub fn land(name: impl Into<String>, ipc_value: u16, original_owner: impl Into<crate::domain::api::openapi_gen::PowerId>) -> Self {
+    pub fn land(ipc_value: u16, original_owner: impl Into<crate::domain::api::openapi_gen::PowerId>) -> Self {
         Self::TerritoryLand(TerritoryLand {
             land: LandTerritory {
-                name: name.into(),
                 ipc_value,
                 original_owner: Some(original_owner.into()),
                 traits: Vec::new(),
@@ -44,10 +42,9 @@ impl Territory {
         })
     }
 
-    pub fn land_neutral(name: impl Into<String>, ipc_value: u16) -> Self {
+    pub fn land_neutral(ipc_value: u16) -> Self {
         Self::TerritoryLand(TerritoryLand {
             land: LandTerritory {
-                name: name.into(),
                 ipc_value,
                 original_owner: None,
                 traits: Vec::new(),
@@ -55,17 +52,8 @@ impl Territory {
         })
     }
 
-    pub fn sea(name: impl Into<String>) -> Self {
-        Self::TerritorySea(TerritorySea {
-            sea: SeaTerritory { name: name.into() },
-        })
-    }
-
-    pub fn name(&self) -> &str {
-        match self {
-            Self::TerritoryLand(land) => &land.land.name,
-            Self::TerritorySea(sea) => &sea.sea.name,
-        }
+    pub fn sea() -> Self {
+        Self::TerritorySea(TerritorySea { sea: SeaTerritory {} })
     }
 
     pub fn original_owner(&self) -> Option<PowerId> {
@@ -97,9 +85,8 @@ impl Territory {
 // ---------------------------------------------------------------------------
 
 impl Structure {
-    pub fn new(name: impl Into<String>, cost: u16, abilities: impl IntoIterator<Item = StructureAbility>) -> Self {
+    pub fn new(cost: u16, abilities: impl IntoIterator<Item = StructureAbility>) -> Self {
         Self {
-            name: name.into(),
             cost,
             abilities: abilities.into_iter().collect(),
         }
@@ -144,14 +131,12 @@ impl HitConstraint {
 
 impl Unit {
     pub fn new(
-        name: impl Into<String>,
         domain: UnitDomain,
         stats: CombatStats,
         hit_constraint: HitConstraint,
         abilities: impl IntoIterator<Item = crate::domain::api::openapi_gen::UnitAbility>,
     ) -> Self {
         Self {
-            name: name.into(),
             domain,
             stats,
             hit_constraint,

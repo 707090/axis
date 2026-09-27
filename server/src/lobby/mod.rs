@@ -190,9 +190,9 @@ async fn create_room(State(state): State<ApiState>, player: auth::KnownPlayer, J
         .catalogs
         .powers
         .iter()
-        .map(|(power_id, power)| RoomSeat {
+        .map(|(power_id, _power)| RoomSeat {
             power_id: power_id.get(),
-            power_name: power.name.clone(),
+            power_name: state.inner.base.strings.power_name(*power_id),
             player_name: None,
         })
         .collect();
