@@ -55,7 +55,7 @@ npm install
 npm run dev
 ```
 
-`npm run build:wasm` (also hooked as part of `predev` / `prebuild`) builds `axis-engine` with the `wasm` feature into `client/src/game/engine/pkg/` (gitignored). `npm run generate:api` bundles `../openapi/openapi.yaml` and `../openapi/lobby.yaml` then regenerates `src/game/api/generated/` and `src/lobby/api/generated/` (gitignored). `npm run bake:territory-paths` stitches authored `src/data/unbaked_aa_1942.json` and icon SVGs in `src/data/` (`client/src/data` links to `engine/config`) into baked playtime geometry at `public/geometry/aa_1942.json` (gitignored; served via ruleset `geometry_url`).
+`npm run build:wasm` (also hooked as part of `predev` / `prebuild`) builds `axis-engine` with the `wasm` feature into `client/src/game/engine/pkg/` (gitignored). `npm run generate:api` bundles `../openapi/openapi.yaml` and `../openapi/lobby.yaml` then regenerates `src/game/api/generated/` and `src/lobby/api/generated/` (gitignored). `npm run bake:territory-paths` stitches authored `src/data/unbaked_aa_1942.json` and icon SVGs in `src/data/` into baked playtime geometry at `public/geometry/aa_1942.json` (gitignored; served via ruleset `geometry_url`).
 
 Open the Vite URL (usually `http://localhost:5173`). Dev requests to `/games`, `/lobby`, and `/debug` are proxied to `http://127.0.0.1:3000`. `/` is the lobby (passkeys, rooms, seats). Play via `/game/{id}` table links after signing in. The board editor is a typed-URL-only route at `/editor`. Admin (list/delete all games) is typed-URL-only at `/admin`.
 

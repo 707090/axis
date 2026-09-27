@@ -11,10 +11,10 @@
  *
  *   src/data/unbaked_aa_1942.json         → editor / authoring source
  *   public/geometry/aa_1942.json          → baked presentation catalog
- *   src/data/*.svg                        → unit and structure symbol sources
+ *   src/data/*.svg                        → map, unit, and structure symbol sources
  *
- * `src/data` is a symlink to `engine/config`, so these authoring files are
- * stored next to the ruleset. Only the baked JSON is written under `public/`.
+ * Authoring files live in `client/src/data`. The ruleset stays in `engine/config`.
+ * Only the baked JSON is written under `public/`.
  *
  * Bake space (territories):
  *   1. offset so (minX, minY) → (0, 0)
