@@ -1,7 +1,8 @@
 /**
- * Stitch authored (unbaked) board geometry + SVG hex stubs into closed Pixi
- * path `d` strings, normalize from the dots' bounding box, then write the
- * baked playtime geometry file served at `geometry_url`.
+ * Stitch authored (unbaked) board geometry into closed Pixi path `d` strings,
+ * fill missing territory loops with on-the-fly hex stubs at label centroids,
+ * normalize from the dots' bounding box, then write the baked playtime
+ * geometry file served at `geometry_url`.
  *
  * The baked document mirrors ruleset catalogs: territory label/path in board
  * space, unit and structure symbols in their own view boxes, and power colors.
@@ -11,7 +12,7 @@
  *
  *   src/data/unbaked_aa_1942.json         → editor / authoring source
  *   public/geometry/aa_1942.json          → baked presentation catalog
- *   src/data/*.svg                        → map, unit, and structure symbol sources
+ *   src/data/*.svg                        → unit and structure symbol sources
  *
  * Authoring files live in `client/src/data`. The ruleset stays in `engine/config`.
  * Only the baked JSON is written under `public/`.
@@ -25,7 +26,6 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const svgPath = join(root, 'src/data/aa_1942.svg')
 const dataDir = join(root, 'src/data')
 const unbakedPath = join(dataDir, 'unbaked_aa_1942.json')
 const bakedPath = join(root, 'public/geometry/aa_1942.json')
@@ -63,6 +63,12 @@ const POWER_COLORS = {
 
 /** Destination vertical extent after normalize (SVG user units). */
 const NORMALIZED_HEIGHT = 100
+
+/**
+ * Pointy-top hex radius (center → vertex) for territories that lack an authored
+ * ring. Matches the former `aa_1942.svg` placeholders.
+ */
+const STUB_HEX_RADIUS = 8.94
 
 const TOKEN_RE = /[MLC]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?/g
 
@@ -139,22 +145,6 @@ function findSection(sections, a, b) {
   return null
 }
 
-function parseTerritoryPathsFromSvg(svgRaw) {
-  const out = []
-  const re = /<path\b([^>]*)\/?>/gi
-  let match
-  while ((match = re.exec(svgRaw))) {
-    const attrs = match[1]
-    const idMatch = /\bdata-territory-id="(\d+)"/.exec(attrs)
-    const dMatch = /\bd="([^"]+)"/.exec(attrs)
-    if (!idMatch || !dMatch) continue
-    const id = Number(idMatch[1])
-    if (!Number.isFinite(id)) continue
-    out.push({ id, d: dMatch[1] })
-  }
-  return out
-}
-
 function buildTerritoryOutlineD(territoryId, payload) {
   const order = payload.territoryDots[String(territoryId)]
   if (!order || order.length < 3) return null
@@ -193,18 +183,55 @@ function buildTerritoryOutlines(payload) {
   return out
 }
 
-function mergeTerritoryPaths(base, overlays) {
-  if (overlays.length === 0) return base
-  const byId = new Map(overlays.map((p) => [p.id, p.d]))
-  return base.map((p) => {
-    const d = byId.get(p.id)
-    return d === undefined ? p : { ...p, d }
-  })
+/** Pointy-top hex centered on a label, used when no authored ring exists. */
+function stubHexPath(cx, cy) {
+  const halfW = (Math.sqrt(3) / 2) * STUB_HEX_RADIUS
+  const halfH = STUB_HEX_RADIUS / 2
+  const verts = [
+    [cx + halfW, cy + halfH],
+    [cx, cy + STUB_HEX_RADIUS],
+    [cx - halfW, cy + halfH],
+    [cx - halfW, cy - halfH],
+    [cx, cy - STUB_HEX_RADIUS],
+    [cx + halfW, cy - halfH],
+  ]
+  return (
+    `M ${fmt(verts[0][0])} ${fmt(verts[0][1])} ` +
+    verts
+      .slice(1)
+      .map(([x, y]) => `L ${fmt(x)} ${fmt(y)}`)
+      .join(' ') +
+    ' Z'
+  )
 }
 
 /**
- * Axis-aligned bounds of editor dots. Source space for normalize — not the SVG
- * viewBox (which includes empty margins around the authored topology).
+ * One path per labeled territory: authored rings when present, otherwise a hex
+ * stub at the label centroid.
+ */
+function territoryPathsWithStubs(overlays, labels) {
+  const byId = new Map(overlays.map((p) => [p.id, p.d]))
+  const paths = []
+  for (let id = 0; id < labels.length; id++) {
+    const label = labels[id]
+    if (!Array.isArray(label) || label.length < 2) continue
+    const authored = byId.get(id)
+    if (authored !== undefined) {
+      paths.push({ id, d: authored })
+      continue
+    }
+    const cx = Number(label[0])
+    const cy = Number(label[1])
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) {
+      throw new Error(`label ${id} has non-finite coordinates`)
+    }
+    paths.push({ id, d: stubHexPath(cx, cy) })
+  }
+  return paths.sort((a, b) => a.id - b.id)
+}
+
+/**
+ * Axis-aligned bounds of editor dots. Source space for normalize.
  */
 function dotsBounds(dots) {
   if (!Array.isArray(dots) || dots.length === 0) {
@@ -356,13 +383,11 @@ function normalizeLabels(labels, transform) {
 }
 
 function bake() {
-  const svgRaw = readFileSync(svgPath, 'utf8')
   const payload = JSON.parse(readFileSync(unbakedPath, 'utf8'))
   const bounds = dotsBounds(payload.dots)
   const transform = normalizeTransform(bounds)
-  const base = parseTerritoryPathsFromSvg(svgRaw)
   const overlays = buildTerritoryOutlines(payload)
-  const merged = mergeTerritoryPaths(base, overlays).sort((a, b) => a.id - b.id)
+  const merged = territoryPathsWithStubs(overlays, payload.labels ?? [])
   const paths = normalizeTerritoryPaths(merged, transform)
   const labels = normalizeLabels(payload.labels, transform)
   const placedLabels = labels.filter((pos) => pos != null).length
@@ -382,6 +407,7 @@ function bake() {
 
   const overlayIds = new Set(overlays.map((p) => p.id))
   const authored = paths.filter((p) => overlayIds.has(p.id)).length
+  const stubs = paths.length - authored
 
   const ruleset = JSON.parse(readFileSync(rulesetPath, 'utf8'))
   const catalogs = ruleset.catalogs ?? {}
@@ -399,7 +425,7 @@ function bake() {
   writeFileSync(bakedPath, `${JSON.stringify(output, null, 2)}\n`)
 
   console.log(
-    `baked ${paths.length} territory paths (${authored} from geometry rings, ${paths.length - authored} svg stubs), ` +
+    `baked ${paths.length} territory paths (${authored} from geometry rings, ${stubs} hex stubs), ` +
       `${Object.keys(output.catalogs.units).length} units, ${Object.keys(output.catalogs.structures).length} structures, ` +
       `${Object.keys(output.catalogs.powers).length} powers → ${bakedPath} [${transform.width}×${transform.height}]` +
       ` (dots offset ${fmt(transform.offsetX)},${fmt(transform.offsetY)}; scale ${fmt(transform.scale)}; ${placedLabels} labels)`,
