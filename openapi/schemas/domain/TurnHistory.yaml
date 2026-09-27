@@ -10,7 +10,7 @@ properties:
   control_at_turn_start:
     type: object
     additionalProperties:
-      $ref: './PowerId.yaml'
+      $ref: '../game_config/catalogs/PowerId.yaml'
     propertyNames:
       type: string
       pattern: '^[0-9]+$'
@@ -19,7 +19,7 @@ properties:
     type: array
     uniqueItems: true
     items:
-      $ref: './TerritoryId.yaml'
+      $ref: '../game_config/catalogs/TerritoryId.yaml'
     description: >
       Sea zones that were friendly to the active power at the start of this turn
       (no enemy surface warships — Passive enemy units such as submarines and
@@ -37,7 +37,7 @@ properties:
         # id — reusing TerritoryId.yaml here is only for its uint16 representation (see
         # `engine/build/openapi_uint16_patch.rs`, which maps this alias to `u16` but does not
         # yet handle a bare `type: integer, format: uint16` in an inline array schema).
-        $ref: './TerritoryId.yaml'
+        $ref: '../game_config/catalogs/TerritoryId.yaml'
     description: >
       Sea zone → hostile land unload events during combat move, with unit
       count. Each item is `[sea, land, count]`. Used for amphibious assault
@@ -48,7 +48,7 @@ properties:
     additionalProperties:
       type: array
       items:
-        $ref: './TerritoryId.yaml'
+        $ref: '../game_config/catalogs/TerritoryId.yaml'
       uniqueItems: true
     propertyNames:
       type: string
@@ -60,7 +60,7 @@ properties:
     type: array
     uniqueItems: true
     items:
-      $ref: './TerritoryId.yaml'
+      $ref: '../game_config/catalogs/TerritoryId.yaml'
     description: >
       Territories where Conduct Combat has been fought this turn (including
       amphibious sea battles and trivial transport sinks). Shore bombardment
@@ -69,7 +69,7 @@ properties:
     type: array
     uniqueItems: true
     items:
-      $ref: './TerritoryId.yaml'
+      $ref: '../game_config/catalogs/TerritoryId.yaml'
     description: >
       Territories the attacker opted out of Passive-only combat during this
       turn's Combat Move. Pending battles skip Passive-only contests in these

@@ -1,0 +1,8 @@
+type: object
+required:
+  - name
+properties:
+  name:
+    type: string
+    minLength: 1
+description: A single localized display name for a catalog entry.

@@ -2,7 +2,7 @@ type: object
 required: [units, structures, repairs]
 properties:
   units:
-    $ref: './UnitStacks.yaml'
+    $ref: '../game_config/catalogs/UnitStacks.yaml'
   structures:
     $ref: './StructureOrders.yaml'
   repairs:

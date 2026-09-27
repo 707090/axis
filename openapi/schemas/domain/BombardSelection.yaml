@@ -6,8 +6,8 @@ description: >
 required: [sea, land, stack]
 properties:
   sea:
-    $ref: './TerritoryId.yaml'
+    $ref: '../game_config/catalogs/TerritoryId.yaml'
   land:
-    $ref: './TerritoryId.yaml'
+    $ref: '../game_config/catalogs/TerritoryId.yaml'
   stack:
-    $ref: './UnitStack.yaml'
+    $ref: '../game_config/catalogs/UnitStack.yaml'

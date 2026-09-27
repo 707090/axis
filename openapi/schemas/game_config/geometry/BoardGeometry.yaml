@@ -1,0 +1,29 @@
+type: object
+required:
+  - width
+  - height
+  - catalogs
+properties:
+  generatedBy:
+    type: string
+    description: >
+      Optional bake-tool identifier (e.g. `scripts/bake-territory-outlines.mjs`).
+      Informational only; clients ignore unknown values.
+  width:
+    type: number
+    exclusiveMinimum: 0
+    description: Board width in presentation world units.
+  height:
+    type: number
+    exclusiveMinimum: 0
+    description: >
+      Board height in presentation world units. The bake step normalizes so
+      height is 100.
+  catalogs:
+    $ref: './BoardGeometryCatalogs.yaml'
+description: >
+  Baked playtime board presentation served at ruleset `geometry_url`
+  (e.g. `/geometry/aa_1942.json`). Produced by the client bake step from the
+  authored unbaked geometry file and icon SVGs. Frontend-only; the engine
+  ignores this document. Catalog maps are keyed by the same decimal-string
+  ids as [`Catalogs`](../catalogs/Catalogs.yaml).

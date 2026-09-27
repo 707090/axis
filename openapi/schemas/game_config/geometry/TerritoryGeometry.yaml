@@ -1,0 +1,16 @@
+type: object
+properties:
+  label:
+    type: array
+    items:
+      type: number
+    minItems: 2
+    maxItems: 2
+    description: Label centroid `[x, y]` in board presentation space.
+  path:
+    type: string
+    description: Closed SVG path `d` in board presentation space.
+description: >
+  Territory outline and label in board space. `width` / `height` on
+  [`BoardGeometry`](./BoardGeometry.yaml) are the board, not this entry.
+  Either field may be omitted when the bake step has no data for that id.

@@ -8,7 +8,7 @@ required:
   - staged_casualties
 properties:
   territory:
-    $ref: './TerritoryId.yaml'
+    $ref: '../game_config/catalogs/TerritoryId.yaml'
   kind:
     $ref: './BattleKind.yaml'
   attacker_hits:
@@ -28,7 +28,7 @@ properties:
       Sole defending seat entitled to act in defender-controlled combat phases
       for this battle. Strategic bombing: territory owner. Other battles (v1):
       lowest PowerId among defending powers present.
-    $ref: './PowerId.yaml'
+    $ref: '../game_config/catalogs/PowerId.yaml'
   staged_casualties:
     description: >
       Casualties chosen but not yet removed from the board (e.g. shore
@@ -43,4 +43,4 @@ properties:
       assault.
     oneOf:
       - type: 'null'
-      - $ref: './TerritoryId.yaml'
+      - $ref: '../game_config/catalogs/TerritoryId.yaml'

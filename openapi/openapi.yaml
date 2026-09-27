@@ -137,44 +137,61 @@ paths:
 
 components:
   schemas:
-    # Catalog / ruleset file types are not on HTTP paths yet; listed here so
-    # codegen includes them (prune_models = false) for a future ruleset API.
+    # Game-config file types (catalogs/ruleset, geometry, strings) are not on
+    # HTTP paths yet; listed here so codegen includes them (prune_models =
+    # false) for a future ruleset / config API.
     Catalogs:
-      $ref: './schemas/domain/Catalogs.yaml'
+      $ref: './schemas/game_config/catalogs/Catalogs.yaml'
     Ruleset:
-      $ref: './schemas/domain/Ruleset.yaml'
+      $ref: './schemas/game_config/catalogs/Ruleset.yaml'
     RulesetFile:
-      $ref: './schemas/domain/RulesetFile.yaml'
+      $ref: './schemas/game_config/catalogs/RulesetFile.yaml'
     RulesetOverlay:
-      $ref: './schemas/domain/RulesetOverlay.yaml'
+      $ref: './schemas/game_config/catalogs/RulesetOverlay.yaml'
     BoardTopology:
-      $ref: './schemas/domain/BoardTopology.yaml'
+      $ref: './schemas/game_config/catalogs/BoardTopology.yaml'
     BoardTopologyOverlay:
-      $ref: './schemas/domain/BoardTopologyOverlay.yaml'
+      $ref: './schemas/game_config/catalogs/BoardTopologyOverlay.yaml'
     OptionalRuleCategory:
-      $ref: './schemas/domain/OptionalRuleCategory.yaml'
+      $ref: './schemas/game_config/catalogs/OptionalRuleCategory.yaml'
+    BoardGeometry:
+      $ref: './schemas/game_config/geometry/BoardGeometry.yaml'
+    BoardGeometryCatalogs:
+      $ref: './schemas/game_config/geometry/BoardGeometryCatalogs.yaml'
+    TerritoryGeometry:
+      $ref: './schemas/game_config/geometry/TerritoryGeometry.yaml'
+    SymbolGeometry:
+      $ref: './schemas/game_config/geometry/SymbolGeometry.yaml'
+    PowerGeometry:
+      $ref: './schemas/game_config/geometry/PowerGeometry.yaml'
+    CatalogStrings:
+      $ref: './schemas/game_config/strings/CatalogStrings.yaml'
+    CatalogStringMaps:
+      $ref: './schemas/game_config/strings/CatalogStringMaps.yaml'
+    NamedEntry:
+      $ref: './schemas/game_config/strings/NamedEntry.yaml'
     GameOptions:
       $ref: './schemas/domain/GameOptions.yaml'
     DiceMode:
       $ref: './schemas/domain/DiceMode.yaml'
     Canal:
-      $ref: './schemas/domain/Canal.yaml'
+      $ref: './schemas/game_config/catalogs/Canal.yaml'
     TerritoryKind:
       $ref: './schemas/domain/TerritoryKind.yaml'
     Structure:
-      $ref: './schemas/domain/Structure.yaml'
+      $ref: './schemas/game_config/catalogs/Structure.yaml'
     StructureAbility:
-      $ref: './schemas/domain/StructureAbility.yaml'
+      $ref: './schemas/game_config/catalogs/StructureAbility.yaml'
     StructureAbilityMobilize:
-      $ref: './schemas/domain/StructureAbilityMobilize.yaml'
+      $ref: './schemas/game_config/catalogs/StructureAbilityMobilize.yaml'
     StructureAbilityBombingTarget:
-      $ref: './schemas/domain/StructureAbilityBombingTarget.yaml'
+      $ref: './schemas/game_config/catalogs/StructureAbilityBombingTarget.yaml'
     StructureCap:
-      $ref: './schemas/domain/StructureCap.yaml'
+      $ref: './schemas/game_config/catalogs/StructureCap.yaml'
     StructureId:
-      $ref: './schemas/domain/StructureId.yaml'
+      $ref: './schemas/game_config/catalogs/StructureId.yaml'
     StructurePlacement:
-      $ref: './schemas/domain/StructurePlacement.yaml'
+      $ref: './schemas/game_config/catalogs/StructurePlacement.yaml'
     PlacedUnitStacks:
       $ref: './schemas/domain/PlacedUnitStacks.yaml'
     BoardLayer:

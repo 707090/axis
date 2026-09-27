@@ -3,6 +3,6 @@ required: [territory, kind]
 additionalProperties: false
 properties:
   territory:
-    $ref: './TerritoryId.yaml'
+    $ref: '../game_config/catalogs/TerritoryId.yaml'
   kind:
     $ref: './BattleKind.yaml'
