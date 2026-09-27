@@ -19,7 +19,7 @@ pub use catalog::{
 };
 pub use combat::*;
 pub use ids::*;
-pub use ruleset_builder::{IntoRulesetUnit, RulesetBuilder, red_blue, red_blue_channel, red_land_sea, red_solo};
+pub use ruleset_builder::{IntoRulesetUnit, NamedUnit, RulesetBuilder, red_blue, red_blue_channel, red_land_sea, red_solo};
 pub use rulesets::*;
 pub use structures::industrial_complex;
 pub use units::{air_fuel_in_carrier_cargo, air_fuel_on_map, carrier_sea_setup_with_fighter_in_cargo, catalog_unit, red_fighter_fuel};
@@ -49,6 +49,6 @@ pub fn begin_as_power<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, pow
 
 /// Static land territory stub for unit tests that have no catalogs (battle-order tables, etc.).
 pub fn stub_land_territory(id: u16) -> TerritoryDef<'static> {
-    let wire = Box::leak(Box::new(Territory::land(format!("T{id}"), 0, 0u16)));
-    TerritoryDef::from_parts(TerritoryId::new(id), wire.name(), TerritoryKind::Land, None, 0, &[], wire)
+    let wire = Box::leak(Box::new(Territory::land(0, 0u16)));
+    TerritoryDef::from_parts(TerritoryId::new(id), TerritoryKind::Land, None, 0, &[], wire)
 }

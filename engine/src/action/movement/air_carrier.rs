@@ -261,16 +261,15 @@ mod tests {
             powers_red_blue(),
             vec![
                 Unit::new(
-                    "Submarine",
                     UnitDomain::Sea,
                     CombatStats::new(2, 1, 2, 6),
                     HitConstraint::Any,
                     [UnitAbility::named(UnitAbilityTag::Submersible), UnitAbility::named(UnitAbilityTag::Passive)],
                 ),
-                UNIT_FIGHTER.clone(),
+                UNIT_FIGHTER.unit.clone(),
                 carrier_for_fighter(AIR_FIGHTER),
             ],
-            vec![Territory::sea("Channel")],
+            vec![Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![

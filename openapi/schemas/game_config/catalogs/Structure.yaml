@@ -1,8 +1,6 @@
 type: object
-required: [name, cost, abilities]
+required: [cost, abilities]
 properties:
-  name:
-    type: string
   cost:
     type: integer
     format: uint16

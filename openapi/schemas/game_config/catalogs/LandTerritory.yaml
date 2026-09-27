@@ -1,8 +1,6 @@
 type: object
-required: [name, ipc_value, original_owner, traits]
+required: [ipc_value, original_owner, traits]
 properties:
-  name:
-    type: string
   ipc_value:
     type: integer
     format: uint16

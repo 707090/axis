@@ -188,7 +188,7 @@ fn play_after_conclusion_is_game_over() {
 
     let err = session.play_wire(empty_purchase()).unwrap_err();
     assert_eq!(err, NextPhaseError::GameOver { victor: AllianceId::new(AXIS) });
-    assert_eq!(err.format_with_catalogs(session.catalogs), "game is over: Axis won");
+    assert_eq!(err.format_with_strings(session.strings), "game is over: Axis won");
     assert_eq!(session.history.len(), 8, "rejected play must not append");
 }
 

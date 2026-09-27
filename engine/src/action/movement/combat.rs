@@ -256,18 +256,15 @@ mod tests {
     fn rejects_aaa_combat_move() {
         let mut rng = TestCombatRng::new();
         const AAA: u16 = 0;
-        let loaded = LoadedRuleset::from_parts(
-            "aaa-combat-move",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_AAA.clone()],
-            vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, BLUE)],
-            vec![],
-            vec![(HOME_A, HOME_B)],
-            vec![(HOME_A, wire_stack_new(RED, AAA, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("aaa-combat-move ruleset");
+        let loaded = crate::test_support::RulesetBuilder::new("aaa-combat-move")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .unit(&UNIT_AAA)
+            .land("Home A", 2, RED)
+            .land("Home B", 2, BLUE)
+            .edge(HOME_A, HOME_B)
+            .stack(HOME_A, wire_stack_new(RED, AAA, 1))
+            .expect_build("aaa-combat-move ruleset");
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -286,7 +283,7 @@ mod tests {
             NextPhaseError::MovementError(MovementError::AntiAircraftCombatMove { unit: UnitId::new(AAA) })
         );
         assert_eq!(
-            err.format_with_catalogs(catalogs),
+            err.format_with_strings(&loaded.strings),
             "unit `Antiaircraft Artillery` cannot move during combat move"
         );
     }
@@ -299,8 +296,8 @@ mod tests {
             "aaa-noncombat-move",
             alliances_axis(),
             powers_red(),
-            vec![UNIT_AAA.clone()],
-            vec![Territory::land("Home A", 2, RED), Territory::land("Home B", 2, RED)],
+            vec![UNIT_AAA.unit.clone()],
+            vec![Territory::land(2, RED), Territory::land(2, RED)],
             vec![],
             vec![(HOME_A, HOME_B)],
             vec![(HOME_A, wire_stack_new(RED, AAA, 1))],
@@ -516,8 +513,8 @@ mod tests {
             "long",
             alliances_axis(),
             powers_red(),
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land("A", 1, RED), Territory::land("B", 1, RED), Territory::land("C", 1, RED)],
+            vec![UNIT_INFANTRY.unit.clone()],
+            vec![Territory::land(1, RED), Territory::land(1, RED), Territory::land(1, RED)],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
             vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
@@ -554,8 +551,8 @@ mod tests {
             "combat-into-contested-sea",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone()],
-            vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![UNIT_TRANSPORT.unit.clone(), UNIT_DESTROYER.unit.clone()],
+            vec![Territory::sea(), Territory::sea()],
             vec![],
             vec![(0u16, 1u16)],
             vec![(0u16, wire_stack_new(RED, TRANSPORT_UNIT, 1)), (1u16, wire_stack_new(BLUE, DESTROYER_UNIT, 1))],
@@ -591,8 +588,8 @@ mod tests {
             "escape-to-contested-is-battle",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_DESTROYER.clone()],
-            vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![UNIT_DESTROYER.unit.clone()],
+            vec![Territory::sea(), Territory::sea()],
             vec![],
             vec![(0u16, 1u16)],
             vec![
@@ -633,8 +630,8 @@ mod tests {
             "escape-to-hostile-is-battle",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_DESTROYER.clone()],
-            vec![Territory::sea("Sea A"), Territory::sea("Sea B")],
+            vec![UNIT_DESTROYER.unit.clone()],
+            vec![Territory::sea(), Territory::sea()],
             vec![],
             vec![(0u16, 1u16)],
             vec![
@@ -682,18 +679,13 @@ mod tests {
             alliances_axis_allies(),
             powers_red_blue(),
             vec![
-                UNIT_INFANTRY.clone(),
-                UNIT_TRANSPORT.clone(),
-                UNIT_BATTLESHIP.clone(),
-                UNIT_DESTROYER.clone(),
-                UNIT_CARRIER.clone(),
+                UNIT_INFANTRY.unit.clone(),
+                UNIT_TRANSPORT.unit.clone(),
+                UNIT_BATTLESHIP.unit.clone(),
+                UNIT_DESTROYER.unit.clone(),
+                UNIT_CARRIER.unit.clone(),
             ],
-            vec![
-                Territory::land("Red Shore", 1, RED),
-                Territory::sea("Channel"),
-                Territory::land("Blue Beach", 1, BLUE),
-                Territory::sea("Red Sea"),
-            ],
+            vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::sea()],
             vec![],
             vec![(SHORE, CHANNEL), (CHANNEL, BEACH), (CHANNEL, RED_SEA)],
             setup,

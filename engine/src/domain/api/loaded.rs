@@ -5,7 +5,7 @@ use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, Unit};
 use crate::domain::api::overlay::apply_optional_rules_json;
 use crate::domain::board::{BoardTopology, Canal, CanalSpec};
-use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, StructureId, TerritoryId};
+use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, StructureId, TerritoryId};
 use crate::domain::ruleset::{Ruleset, ValidateError, validate_wire_setup};
 use crate::domain::stack::PlacedUnitStacks;
 use crate::domain::structure::PlacedStructures;
@@ -14,6 +14,7 @@ use crate::domain::structure::PlacedStructures;
 pub enum RulesetLoadError {
     Io(std::io::Error),
     Json(serde_json::Error),
+    Strings(crate::domain::catalog::RulesetStringsLoadError),
     Invalid(Vec<ValidateError>),
 }
 
@@ -22,6 +23,7 @@ impl fmt::Display for RulesetLoadError {
         match self {
             RulesetLoadError::Io(err) => write!(f, "failed to read ruleset file: {err}"),
             RulesetLoadError::Json(err) => write!(f, "failed to parse ruleset JSON: {err}"),
+            RulesetLoadError::Strings(err) => write!(f, "{err}"),
             RulesetLoadError::Invalid(errors) => {
                 write!(f, "ruleset failed validation ({} errors)", errors.len())?;
                 for err in errors {
@@ -38,6 +40,7 @@ impl std::error::Error for RulesetLoadError {
         match self {
             RulesetLoadError::Io(err) => Some(err),
             RulesetLoadError::Json(err) => Some(err),
+            RulesetLoadError::Strings(err) => Some(err),
             RulesetLoadError::Invalid(_) => None,
         }
     }
@@ -61,6 +64,7 @@ impl From<serde_json::Error> for RulesetLoadError {
 #[derive(Clone, Debug)]
 pub struct LoadedRuleset {
     pub catalogs: Catalogs,
+    pub strings: CatalogStrings,
     pub name: String,
     pub unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
     pub structure_setup: BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
@@ -70,40 +74,62 @@ pub struct LoadedRuleset {
 }
 
 impl LoadedRuleset {
-    pub fn from_openapi(file: openapi_gen::RulesetFile) -> Result<Self, Vec<ValidateError>> {
-        Self::from_file(file)
+    pub fn from_openapi(file: openapi_gen::RulesetFile, strings: CatalogStrings) -> Result<Self, Vec<ValidateError>> {
+        Self::from_file(file, strings)
+    }
+
+    /// Load ruleset JSON plus a companion strings JSON document.
+    pub fn from_json_with_strings(ruleset_json: &str, strings_json: &str) -> Result<Self, RulesetLoadError> {
+        Self::from_json_with_strings_and_choices(ruleset_json, strings_json, &BTreeMap::new())
+    }
+
+    pub fn from_json_with_strings_and_choices(ruleset_json: &str, strings_json: &str, choices: &BTreeMap<String, String>) -> Result<Self, RulesetLoadError> {
+        let strings = CatalogStrings::from_json(strings_json).map_err(RulesetLoadError::Json)?;
+        Self::from_json_slice_with_strings_and_choices(ruleset_json.as_bytes(), strings, choices)
     }
 
     /// Load with default optional-rule choices (`standard` / `off` when present).
+    /// Prefer [`Self::from_json_with_strings`] or [`Self::from_json_path`] so display names load too.
     pub fn from_json(json: &str) -> Result<Self, RulesetLoadError> {
         Self::from_json_with_choices(json, &BTreeMap::new())
     }
 
     /// Apply `optional_rule_choices` to the document as JSON, then parse and validate.
+    /// Uses empty strings — callers that need names should use [`Self::from_json_with_strings_and_choices`].
     pub fn from_json_with_choices(json: &str, choices: &BTreeMap<String, String>) -> Result<Self, RulesetLoadError> {
-        Self::from_json_slice_with_choices(json.as_bytes(), choices)
+        Self::from_json_slice_with_strings_and_choices(json.as_bytes(), CatalogStrings::default(), choices)
     }
 
     pub fn from_json_slice(json: &[u8]) -> Result<Self, RulesetLoadError> {
-        Self::from_json_slice_with_choices(json, &BTreeMap::new())
+        Self::from_json_slice_with_strings_and_choices(json, CatalogStrings::default(), &BTreeMap::new())
     }
 
-    pub fn from_json_slice_with_choices(json: &[u8], choices: &BTreeMap<String, String>) -> Result<Self, RulesetLoadError> {
+    pub fn from_json_slice_with_strings_and_choices(
+        json: &[u8],
+        strings: CatalogStrings,
+        choices: &BTreeMap<String, String>,
+    ) -> Result<Self, RulesetLoadError> {
         let mut doc: serde_json::Value = serde_json::from_slice(json)?;
         apply_optional_rules_json(&mut doc, choices).map_err(RulesetLoadError::Invalid)?;
         let file: openapi_gen::RulesetFile = serde_json::from_value(doc)?;
-        Self::from_file(file).map_err(RulesetLoadError::Invalid)
+        Self::from_file(file, strings).map_err(RulesetLoadError::Invalid)
     }
 
     pub fn from_json_path(path: impl AsRef<std::path::Path>) -> Result<Self, RulesetLoadError> {
+        let path = path.as_ref();
         let json = std::fs::read_to_string(path)?;
-        Self::from_json(&json)
+        let strings_path = CatalogStrings::path_for_ruleset(path);
+        let strings = CatalogStrings::from_json_path(&strings_path).map_err(RulesetLoadError::Strings)?;
+        Self::from_json_slice_with_strings_and_choices(json.as_bytes(), strings, &BTreeMap::new())
     }
 
-    /// Load from a path with explicit optional-rule choices.
+    /// Load from a path with explicit optional-rule choices (strings loaded by convention).
     pub fn from_json_path_with_choices(path: impl AsRef<std::path::Path>, choices: &BTreeMap<String, String>) -> Result<Self, RulesetLoadError> {
+        let path = path.as_ref();
         let json = std::fs::read_to_string(path)?;
-        Self::from_json_with_choices(&json, choices)
+        let strings_path = CatalogStrings::path_for_ruleset(path);
+        let strings = CatalogStrings::from_json_path(&strings_path).map_err(RulesetLoadError::Strings)?;
+        Self::from_json_slice_with_strings_and_choices(json.as_bytes(), strings, choices)
     }
 
     /// Catalog-resolved ruleset view (board, unit setup, and structure setup use defs).
@@ -206,10 +232,17 @@ impl LoadedRuleset {
         if let Err(mut catalog_errors) = self.catalogs.validate() {
             errors.append(&mut catalog_errors);
         }
+        if let Err(mut string_errors) = self.strings.validate_against(&self.catalogs) {
+            errors.append(&mut string_errors);
+        }
         if let Err(mut ruleset_errors) = self.try_ruleset() {
             errors.append(&mut ruleset_errors);
         }
         if errors.is_empty() { Ok(()) } else { Err(errors) }
+    }
+
+    pub fn set_strings(&mut self, strings: CatalogStrings) {
+        self.strings = strings;
     }
 
     pub fn from_parts<E, A, B, P, T, S, U>(
@@ -268,6 +301,7 @@ impl LoadedRuleset {
 
         let loaded = Self {
             catalogs,
+            strings: CatalogStrings::default(),
             name: name.into(),
             unit_setup,
             structure_setup,
@@ -301,15 +335,14 @@ impl LoadedRuleset {
         const WESTLAND: u16 = 1;
         const NARROW_SEA: u16 = 2;
 
-        Self::from_parts(
+        let mut loaded = Self::from_parts(
             "tiny",
-            vec![Alliance::new("Axis"), Alliance::new("Allies")],
-            vec![Power::new("Red Empire", AXIS, 20), Power::new("Blue Republic", ALLIES, 18)],
+            vec![Alliance::new(), Alliance::new()],
+            vec![Power::new(AXIS, 20), Power::new(ALLIES, 18)],
             vec![
-                Unit::new("Infantry", UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-                Unit::new("Fighter", UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
+                Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
+                Unit::new(UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
                 Unit::new(
-                    "Transport",
                     UnitDomain::Sea,
                     CombatStats::new(0, 0, 2, 7),
                     HitConstraint::Any,
@@ -333,15 +366,14 @@ impl LoadedRuleset {
                         }]),
                     ],
                 ),
-                Unit::new("Destroyer", UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, []),
+                Unit::new(UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, []),
             ],
             vec![
-                Territory::land("Eastland", 3, RED).with_trait(TerritoryTrait::VictoryCity).with_trait(TerritoryTrait::Capital),
-                Territory::land("Westland", 2, BLUE).with_trait(TerritoryTrait::Capital),
-                Territory::sea("Narrow Sea"),
+                Territory::land(3, RED).with_trait(TerritoryTrait::VictoryCity).with_trait(TerritoryTrait::Capital),
+                Territory::land(2, BLUE).with_trait(TerritoryTrait::Capital),
+                Territory::sea(),
             ],
             vec![Structure::new(
-                "Industrial Complex",
                 15,
                 [
                     StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
@@ -363,10 +395,26 @@ impl LoadedRuleset {
             ],
             vec![(EASTLAND, 0u16)],
         )
-        .expect("example ruleset must be valid")
+        .expect("example ruleset must be valid");
+        let mut strings = CatalogStrings::default();
+        strings.insert_alliance(0, "Axis");
+        strings.insert_alliance(1, "Allies");
+        strings.insert_power(0, "Red Empire");
+        strings.insert_power(1, "Blue Republic");
+        strings.insert_unit(0, "Infantry");
+        strings.insert_unit(1, "Fighter");
+        strings.insert_unit(2, "Transport");
+        strings.insert_unit(3, "Destroyer");
+        strings.insert_territory(0, "Eastland");
+        strings.insert_territory(1, "Westland");
+        strings.insert_territory(2, "Narrow Sea");
+        strings.insert_structure(0, "Industrial Complex");
+        loaded.set_strings(strings);
+        loaded.validate().expect("example ruleset strings must be valid");
+        loaded
     }
 
-    fn from_file(file: openapi_gen::RulesetFile) -> Result<Self, Vec<ValidateError>> {
+    fn from_file(file: openapi_gen::RulesetFile, strings: CatalogStrings) -> Result<Self, Vec<ValidateError>> {
         let mut errors = Vec::new();
         if file.ruleset.overlays.as_ref().is_some_and(|o| !o.additional_properties.is_empty())
             || file.ruleset.optional_rules.as_ref().is_some_and(|o| !o.additional_properties.is_empty())
@@ -417,6 +465,7 @@ impl LoadedRuleset {
 
         let loaded = Self {
             catalogs,
+            strings,
             name: file.ruleset.name,
             unit_setup,
             structure_setup,
@@ -425,6 +474,9 @@ impl LoadedRuleset {
             canals,
         };
 
+        if let Err(mut string_errors) = loaded.strings.validate_against(&loaded.catalogs) {
+            errors.append(&mut string_errors);
+        }
         if let Err(mut ruleset_errors) = loaded.try_ruleset() {
             errors.append(&mut ruleset_errors);
         }

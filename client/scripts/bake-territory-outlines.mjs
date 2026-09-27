@@ -31,34 +31,34 @@ const unbakedPath = join(dataDir, 'unbaked_aa_1942.json')
 const bakedPath = join(root, 'public/geometry/aa_1942.json')
 const rulesetPath = join(root, '../engine/config/aa_1942.json')
 
-/** Catalog unit name → source SVG and chip slot aspect (2 = naval). */
+/** Catalog unit id → source SVG and chip slot aspect (2 = naval). */
 const UNIT_SYMBOLS = {
-  Infantry: { file: 'infantry.svg', aspect: 1 },
-  Artillery: { file: 'artillery.svg', aspect: 1 },
-  Tank: { file: 'tank.svg', aspect: 1 },
-  'Antiaircraft Artillery': { file: 'antiaircraft-artillery.svg', aspect: 1 },
-  Fighter: { file: 'fighter.svg', aspect: 1 },
-  Bomber: { file: 'heavy-bomber.svg', aspect: 1 },
-  Submarine: { file: 'submarine.svg', aspect: 2 },
-  Destroyer: { file: 'destroyer.svg', aspect: 2 },
-  Cruiser: { file: 'cruiser.svg', aspect: 2 },
-  'Aircraft Carrier': { file: 'aircraft-carrier.svg', aspect: 2 },
-  Battleship: { file: 'battleship.svg', aspect: 2 },
-  Transport: { file: 'transport.svg', aspect: 2 },
+  0: { file: 'infantry.svg', aspect: 1 },
+  1: { file: 'artillery.svg', aspect: 1 },
+  2: { file: 'tank.svg', aspect: 1 },
+  3: { file: 'antiaircraft-artillery.svg', aspect: 1 },
+  4: { file: 'fighter.svg', aspect: 1 },
+  5: { file: 'heavy-bomber.svg', aspect: 1 },
+  6: { file: 'submarine.svg', aspect: 2 },
+  7: { file: 'destroyer.svg', aspect: 2 },
+  8: { file: 'cruiser.svg', aspect: 2 },
+  9: { file: 'aircraft-carrier.svg', aspect: 2 },
+  10: { file: 'battleship.svg', aspect: 2 },
+  11: { file: 'transport.svg', aspect: 2 },
 }
 
-/** Catalog structure name → source SVG. Mechanized/tactical icons stay unwired. */
+/** Catalog structure id → source SVG. Mechanized/tactical icons stay unwired. */
 const STRUCTURE_SYMBOLS = {
-  'Industrial Complex': { file: 'factory.svg', aspect: 1 },
+  0: { file: 'factory.svg', aspect: 1 },
 }
 
-/** Catalog power name → map fill. Neutrals are not powers. */
+/** Catalog power id → map fill. Neutrals are not powers. */
 const POWER_COLORS = {
-  'Soviet Union': '#c45c4a',
-  Germany: '#4a4a4a',
-  'United Kingdom': '#f0ed90',
-  Japan: '#ca9c03',
-  'United States': '#2d9941',
+  0: '#c45c4a',
+  1: '#4a4a4a',
+  2: '#f0ed90',
+  3: '#ca9c03',
+  4: '#2d9941',
 }
 
 /** Destination vertical extent after normalize (SVG user units). */
@@ -345,11 +345,10 @@ function sortIdKeys(record) {
 
 function symbolsFor(collection, specs, iconsDir, label) {
   const out = {}
-  for (const [id, entry] of Object.entries(collection ?? {})) {
-    const name = entry?.name
-    const spec = specs[name]
+  for (const id of Object.keys(collection ?? {})) {
+    const spec = specs[Number(id)] ?? specs[id]
     if (!spec) {
-      throw new Error(`bake refused: no ${label} presentation for "${name}" (id ${id})`)
+      throw new Error(`bake refused: no ${label} presentation for catalog id ${id}`)
     }
     const file = join(iconsDir, spec.file)
     const parsed = parseSymbolSvg(readFileSync(file, 'utf8'), spec.file)
@@ -360,10 +359,10 @@ function symbolsFor(collection, specs, iconsDir, label) {
 
 function powerColors(powers) {
   const out = {}
-  for (const [id, entry] of Object.entries(powers ?? {})) {
-    const color = POWER_COLORS[entry?.name]
+  for (const id of Object.keys(powers ?? {})) {
+    const color = POWER_COLORS[Number(id)] ?? POWER_COLORS[id]
     if (!color) {
-      throw new Error(`bake refused: no color for power "${entry?.name}" (id ${id})`)
+      throw new Error(`bake refused: no color for power catalog id ${id}`)
     }
     out[id] = { color }
   }

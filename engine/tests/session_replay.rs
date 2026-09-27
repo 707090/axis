@@ -92,7 +92,7 @@ fn a_press_prompt_publishes_no_seed_for_the_round_it_is_deciding() {
     let loaded = pitched_battle_loaded();
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let mut session = Session::with_rng(&loaded, rng.into());
+    let mut session = Session::with_rng(&loaded, rng.into(), Default::default());
     for action in [purchase_stack(RED, INFANTRY, 0), empty_combat_move(), resolve_combat(TerritoryId::new(HOME_A))] {
         session.play_wire(action).unwrap();
     }
