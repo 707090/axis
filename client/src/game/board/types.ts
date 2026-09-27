@@ -45,7 +45,6 @@ export type PowerGeometry = {
  * Root `width`/`height` are the board; height is always 100.
  */
 export type BoardGeometry = {
-  generatedBy?: string
   width: number
   height: number
   catalogs: {

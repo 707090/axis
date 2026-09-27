@@ -4,11 +4,6 @@ required:
   - height
   - catalogs
 properties:
-  generatedBy:
-    type: string
-    description: >
-      Optional bake-tool identifier (e.g. `scripts/bake-territory-outlines.mjs`).
-      Informational only; clients ignore unknown values.
   width:
     type: number
     exclusiveMinimum: 0
