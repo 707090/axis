@@ -1,0 +1,9 @@
+type: object
+required:
+  - color
+properties:
+  color:
+    type: string
+    minLength: 1
+    description: CSS color used for map fill / ownership tint (e.g. `#c43c3c`).
+description: Power presentation (map color).

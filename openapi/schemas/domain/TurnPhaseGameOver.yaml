@@ -6,6 +6,6 @@ properties:
     type: string
     enum: [GameOver]
   victor:
-    $ref: './AllianceId.yaml'
+    $ref: '../game_config/catalogs/AllianceId.yaml'
 description: >
   Terminal turn phase. `victor` is the catalog alliance that won.

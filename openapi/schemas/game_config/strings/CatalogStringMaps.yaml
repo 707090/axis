@@ -1,0 +1,46 @@
+type: object
+required:
+  - alliances
+  - powers
+  - units
+  - territories
+  - structures
+properties:
+  alliances:
+    type: object
+    additionalProperties:
+      $ref: './NamedEntry.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  powers:
+    type: object
+    additionalProperties:
+      $ref: './NamedEntry.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  units:
+    type: object
+    additionalProperties:
+      $ref: './NamedEntry.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  territories:
+    type: object
+    additionalProperties:
+      $ref: './NamedEntry.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  structures:
+    type: object
+    additionalProperties:
+      $ref: './NamedEntry.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+description: >
+  Display-name maps for each catalog collection, keyed by the same decimal
+  string ids as [`Catalogs`](../catalogs/Catalogs.yaml).

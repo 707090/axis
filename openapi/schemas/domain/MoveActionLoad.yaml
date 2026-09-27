@@ -6,6 +6,6 @@ properties:
     type: string
     enum: [Load]
   territory:
-    $ref: './TerritoryId.yaml'
+    $ref: '../game_config/catalogs/TerritoryId.yaml'
   cargo:
-    $ref: './UnitStack.yaml'
+    $ref: '../game_config/catalogs/UnitStack.yaml'

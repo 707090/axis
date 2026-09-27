@@ -15,7 +15,7 @@ properties:
   structure_placements:
     type: object
     additionalProperties:
-      $ref: './StructurePlacement.yaml'
+      $ref: '../game_config/catalogs/StructurePlacement.yaml'
     propertyNames:
       type: string
       pattern: '^[0-9]+$'

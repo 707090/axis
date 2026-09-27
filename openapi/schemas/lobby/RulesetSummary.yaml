@@ -8,7 +8,7 @@ properties:
   optional_rules:
     type: object
     additionalProperties:
-      $ref: '../domain/OptionalRuleCategory.yaml'
+      $ref: '../game_config/catalogs/OptionalRuleCategory.yaml'
     propertyNames:
       type: string
       minLength: 1

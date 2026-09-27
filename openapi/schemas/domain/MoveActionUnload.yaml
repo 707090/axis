@@ -6,4 +6,4 @@ properties:
     type: string
     enum: [Unload]
   territory:
-    $ref: './TerritoryId.yaml'
+    $ref: '../game_config/catalogs/TerritoryId.yaml'

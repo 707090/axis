@@ -14,7 +14,7 @@ properties:
     type: array
     uniqueItems: true
     items:
-      $ref: './TerritoryId.yaml'
+      $ref: '../game_config/catalogs/TerritoryId.yaml'
     default: []
     description: >
       Territories where the attacker opts out of fighting Passive-only enemy
