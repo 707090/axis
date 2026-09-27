@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId } from '../api/types'
 import { describeTerritory } from '../board/catalog'
+import type { Geometry } from '../board/geometry'
 import { pendingBattles, resolvableBattles } from '../engine'
 import { formatTurnPhase } from '../turnPhase'
 import { DockHeader } from '../ui/DockHeader'
@@ -9,6 +10,7 @@ import { isCombatFamilyPhase } from './combatHighlights'
 import './CombatSelectBattleSubview.css'
 
 export type CombatSelectBattleSubviewProps = {
+  geometry: Geometry
   state: GameState
   selectedTerritoryId: TerritoryId | null
   busy: boolean
@@ -50,6 +52,7 @@ function battleKey(battle: PendingBattle): string {
  * pending chips, and Begin.
  */
 export function CombatSelectBattleSubview({
+  geometry,
   state,
   selectedTerritoryId,
   busy,
@@ -200,7 +203,7 @@ export function CombatSelectBattleSubview({
       )}
       {pendingChips}
       {selectHint ? <p className="combat-dock-hint">{selectHint}</p> : null}
-      <BattleReadoutView state={state} />
+      <BattleReadoutView geometry={geometry} state={state} />
       {beginButton}
     </>
   )

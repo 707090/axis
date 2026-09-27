@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AttackOrder, GameState, PhaseAction, TerritoryId } from '../api/types'
 import { describeTerritory, powerName, unitAbbrev, unitName } from '../board/catalog'
+import type { Geometry } from '../board/geometry'
 import { casualtySelection, legalRetreatDestinations } from '../engine'
-import { unitSilhouetteByName } from '../units/silhouettes'
 import { DockBreakout } from '../ui/DockBreakout'
 import { DockChip, type DockChipItem } from '../ui/DockChip'
 import { DockHeader } from '../ui/DockHeader'
@@ -29,6 +29,7 @@ import {
 import './CombatCasualtiesSubview.css'
 
 export type CombatCasualtiesSubviewProps = {
+  geometry: Geometry
   state: GameState
   busy: boolean
   /** False when the UI perspective is not the seat entitled to act. */
@@ -46,10 +47,6 @@ export type CombatCasualtiesSubviewProps = {
 
 function emptyCounts(keys: string[]): Record<string, number> {
   return Object.fromEntries(keys.map((key) => [key, 0]))
-}
-
-function chipWide(name: string): boolean {
-  return unitSilhouetteByName(name)?.aspect === 2
 }
 
 function chipCostLabel(stack: EligibleCasualtyStack): string {
@@ -75,6 +72,7 @@ function maxForStack(
 
 /** Combat-family dock subview for casualty assignment (AAA/bombard/first-strike/regular) and the press/retreat decision. */
 export function CombatCasualtiesSubview({
+  geometry,
   state,
   busy,
   canAct,
@@ -215,8 +213,8 @@ export function CombatCasualtiesSubview({
     const item: DockChipItem = {
       id: stack.key,
       name,
+      unitId: stack.unit,
       costLabel: chipCostLabel(stack),
-      wide: chipWide(name),
     }
     return {
       item,
@@ -407,7 +405,7 @@ export function CombatCasualtiesSubview({
 
       {decisionControls}
 
-      <BattleReadoutView state={state} />
+      <BattleReadoutView geometry={geometry} state={state} />
 
       {!canAct ? <p className="muted">It&apos;s not your turn — viewing only.</p> : null}
 
@@ -443,7 +441,7 @@ export function CombatCasualtiesSubview({
         <>
           <div className="casualty-dock-chips">
             {chips.map(({ item, qty, canAdd, canRemove }) => (
-              <DockChip
+              <DockChip geometry={geometry}
                 key={item.id}
                 item={item}
                 qty={qty}
@@ -463,7 +461,7 @@ export function CombatCasualtiesSubview({
             ))}
           </div>
           {compact ? (
-            <DockBreakout
+            <DockBreakout geometry={geometry}
               item={focusChip?.item ?? null}
               title={
                 focusChip

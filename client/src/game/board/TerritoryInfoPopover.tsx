@@ -1,8 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { GameState, TerritoryId, TerritoryTrait, UnitStack } from '../api/types'
 import { readUiScale, subscribeUiScale } from '../../uiScale'
-import { structureSilhouette } from '../structures/silhouettes'
-import { unitSilhouetteByName } from '../units/silhouettes'
 import '../ui/DockChip.css'
 import {
   BOARD_LAYERS,
@@ -10,11 +8,8 @@ import {
 } from '../movement/moveQueue'
 import {
   contrastInk,
-  controlFill,
   darkenHex,
   describeTerritory,
-  labelPosition,
-  POWER_COLORS,
   powerName,
   stackCount,
   stackPower,
@@ -24,6 +19,7 @@ import {
   unitAbbrev,
   unitName,
 } from './catalog'
+import type { Geometry } from './geometry'
 import mountainSvg from './icons/mountain.svg?raw'
 import wavesSvg from './icons/waves.svg?raw'
 import './TerritoryInfoPopover.css'
@@ -47,6 +43,7 @@ type ViewTransform = {
 }
 
 type TerritoryInfoPopoverProps = {
+  geometry: Geometry
   state: GameState | null
   selectedId: TerritoryId
   transform: ViewTransform
@@ -60,8 +57,8 @@ function contrastInkCss(hex: string): string {
 }
 
 /** Left stripe on cream chips — darken light power fills so the bar reads. */
-function chipStripe(power: number): string {
-  const base = POWER_COLORS[power] ?? '#888888'
+function chipStripe(geometry: Geometry, power: number): string {
+  const base = geometry.powerColor(power)
   // United Kingdom (2) is near-yellow; darken for contrast on chip fill.
   return power === 2 ? darkenHex(base, 0.72) : base
 }
@@ -90,13 +87,13 @@ function KindIcon({ kind }: { kind: 'Land' | 'Sea' }) {
   )
 }
 
-function StackChipView({ stack }: { stack: UnitStack }) {
+function StackChipView({ geometry, stack }: { geometry: Geometry; stack: UnitStack }) {
   const power = stackPower(stack)
   const unit = stackUnit(stack)
   const name = unitName(unit)
   const abbrev = unitAbbrev(unit)
   const qty = stackCount(stack)
-  const silhouette = unitSilhouetteByName(name)
+  const silhouette = geometry.unitSilhouette(unit)
   const fuel = stack.abilities.fuel
   const cargo = stack.abilities.cargo
   const title = `${powerName(power)} ${name} ×${qty}${fuel !== undefined ? ` (fuel ${fuel})` : ''}`
@@ -105,7 +102,7 @@ function StackChipView({ stack }: { stack: UnitStack }) {
     <div className="territory-popover-chip-wrap">
       <div
         className="dock-chip is-active territory-popover-chip"
-        style={{ borderLeftColor: chipStripe(power) }}
+        style={{ borderLeftColor: chipStripe(geometry, power) }}
         title={title}
       >
         {silhouette ? (
@@ -130,7 +127,7 @@ function StackChipView({ stack }: { stack: UnitStack }) {
       {cargo && cargo.length > 0 ? (
         <div className="territory-popover-cargo">
           {cargo.map((child, i) => (
-            <StackChipView key={`${stackUnit(child)}:${i}`} stack={child} />
+            <StackChipView key={`${stackUnit(child)}:${i}`} geometry={geometry} stack={child} />
           ))}
         </div>
       ) : null}
@@ -139,10 +136,12 @@ function StackChipView({ stack }: { stack: UnitStack }) {
 }
 
 function StructureChipView({
+  geometry,
   structureId,
   damage,
   power,
 }: {
+  geometry: Geometry
   structureId: number
   damage: number
   power: number | null
@@ -150,8 +149,8 @@ function StructureChipView({
   const abbrev = structureAbbrev(structureId)
   const name = structureName(structureId)
   const title = damage > 0 ? `${name} (${damage} damage)` : name
-  const stripe = power === null ? '#b8c4d0' : chipStripe(power)
-  const silhouette = structureSilhouette(structureId)
+  const stripe = power === null ? '#b8c4d0' : chipStripe(geometry, power)
+  const silhouette = geometry.structureSilhouette(structureId)
 
   return (
     <div className="territory-popover-chip-wrap territory-popover-structure-chip">
@@ -181,6 +180,7 @@ function StructureChipView({
 }
 
 export function TerritoryInfoPopover({
+  geometry,
   state,
   selectedId,
   transform,
@@ -195,7 +195,7 @@ export function TerritoryInfoPopover({
   const info = describeTerritory(selectedId)
   const owner = state?.control[selectedId] ?? null
   const structure = state?.structures[String(selectedId)] ?? null
-  const headerFill = controlFill(owner, info.kind)
+  const headerFill = geometry.controlFill(owner, info.kind)
   const headerInk = contrastInkCss(headerFill)
   const ownerLabel = powerName(owner)
 
@@ -215,7 +215,7 @@ export function TerritoryInfoPopover({
     else groups.push({ layer: row.layer, items: [row] })
   }
 
-  const label = labelPosition(selectedId)
+  const label = geometry.labelPosition(selectedId)
   const anchorX = label ? transform.pan.x + label[0]! * transform.zoom : 16
   const anchorY = label ? transform.pan.y + label[1]! * transform.zoom : 16
 
@@ -295,6 +295,7 @@ export function TerritoryInfoPopover({
           <div className="territory-popover-section">
             <div className="territory-popover-section-label">Structure</div>
             <StructureChipView
+              geometry={geometry}
               structureId={structure.structure}
               damage={structure.damage}
               power={owner}
@@ -317,7 +318,7 @@ export function TerritoryInfoPopover({
                     ) : null}
                     <div className="territory-popover-chips">
                       {group.items.map(({ stack, index }) => (
-                        <StackChipView key={`${group.layer}:${index}`} stack={stack} />
+                        <StackChipView key={`${group.layer}:${index}`} geometry={geometry} stack={stack} />
                       ))}
                     </div>
                   </div>

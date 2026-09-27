@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { GameState, PhaseAction, UnitStack } from '../api/types'
 import { describeTerritory, powerName, ruleset, unitAbbrev, unitHasAbility, unitName } from '../board/catalog'
+import type { Geometry } from '../board/geometry'
 import { abilityIsActive, enemyHasAbility, submergeSelection } from '../engine'
 import { stacksAt } from '../movement/moveQueue'
-import { unitSilhouetteByName } from '../units/silhouettes'
 import { DockBreakout } from '../ui/DockBreakout'
 import { DockChip, type DockChipItem } from '../ui/DockChip'
 import { DockHeader } from '../ui/DockHeader'
@@ -23,6 +23,7 @@ import {
 import './CombatSubmergeSubview.css'
 
 export type CombatSubmergeSubviewProps = {
+  geometry: Geometry
   state: GameState
   busy: boolean
   /** False when the UI perspective is not the seat entitled to act. */
@@ -31,10 +32,6 @@ export type CombatSubmergeSubviewProps = {
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
   onAction: (action: PhaseAction) => void | Promise<void>
-}
-
-function chipWide(name: string): boolean {
-  return unitSilhouetteByName(name)?.aspect === 2
 }
 
 function powerAlliance(power: number) {
@@ -52,6 +49,7 @@ function toWireStack(row: SubmergeChipRow): UnitStack {
 
 /** Combat-family dock subview for attacker/defender submerge selection. */
 export function CombatSubmergeSubview({
+  geometry,
   state,
   busy,
   canAct,
@@ -116,8 +114,8 @@ export function CombatSubmergeSubview({
     const item: DockChipItem = {
       id: row.key,
       name,
+      unitId: row.unit,
       costLabel: unitAbbrev(row.unit),
-      wide: chipWide(name),
     }
     const tip = blocked
       ? aswBlocks || !row.selectable
@@ -198,7 +196,7 @@ export function CombatSubmergeSubview({
         </div>
       )}
 
-      <BattleReadoutView state={state} />
+      <BattleReadoutView geometry={geometry} state={state} />
 
       {!canAct ? <p className="muted">It&apos;s not your turn — viewing only.</p> : null}
 
@@ -213,7 +211,7 @@ export function CombatSubmergeSubview({
         <>
           <div className="submerge-dock-chips">
             {chipViews.map(({ item, qty, canAdd, canRemove, enabled, title: tip }) => (
-              <DockChip
+              <DockChip geometry={geometry}
                 key={item.id}
                 item={item}
                 qty={qty}
@@ -234,7 +232,7 @@ export function CombatSubmergeSubview({
             ))}
           </div>
           {compact ? (
-            <DockBreakout
+            <DockBreakout geometry={geometry}
               item={focusChip && !focusChip.blocked ? focusChip.item : null}
               title={
                 focusChip && !focusChip.blocked

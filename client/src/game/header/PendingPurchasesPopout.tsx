@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import type { Purchases } from '../api/types'
+import type { Geometry } from '../board/geometry'
 import { DockChip } from '../ui/DockChip'
 import { HeaderIcon } from './headerChrome'
 import {
@@ -11,6 +12,7 @@ import './headerChrome.css'
 import './PendingPurchasesPopout.css'
 
 export type PendingPurchasesPopoutProps = {
+  geometry: Geometry
   open: boolean
   onToggle: () => void
   onClose: () => void
@@ -19,6 +21,7 @@ export type PendingPurchasesPopoutProps = {
 
 /** Bank-adjacent bag control + pending unit/structure chip dropout. */
 export function PendingPurchasesPopout({
+  geometry,
   open,
   onToggle,
   onClose,
@@ -75,6 +78,7 @@ export function PendingPurchasesPopout({
               <div className="board-game-header-pending-chips">
                 {chips.map((chip) => (
                   <DockChip
+                    geometry={geometry}
                     key={chip.item.id}
                     item={chip.item}
                     qty={chip.qty}

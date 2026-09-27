@@ -1,7 +1,7 @@
 import type { AllianceId, PowerId, StructureId, TerritoryId, TerritoryTrait, UnitId, UnitStackIds } from '../api/types'
-import type { BoardGeometry, RulesetFile, Territory } from './types'
+import type { RulesetFile, Territory } from './types'
 import { territoryIpc, territoryKind, territoryName, territoryTraits } from './types'
-import rulesetJson from '../../data/aa_1942.json'
+import rulesetJson from '../../public/aa_1942.json'
 
 export const ruleset = rulesetJson as unknown as RulesetFile
 
@@ -16,78 +16,9 @@ export function catalogEntryIds(collection: Record<string, unknown> | readonly u
     .sort((a, b) => a - b)
 }
 
-export const POWER_COLORS: Record<number, string> = {
-  0: '#c45c4a', // Soviet Union
-  1: '#4a4a4a', // Germany (~10% lighter than #363636)
-  2: '#f0ed90', // United Kingdom
-  3: '#ca9c03', // Japan
-  4: '#2d9941', // United States
-}
-
-export const NEUTRAL_LAND = '#e9e9e9'
 export const NEUTRAL_SEA = '#66acdb'
 /** Uncontrolled land (true neutrals / unowned) — light gray, not a warning red. */
 export const UNOWNED_LAND = '#d4d4d4'
-
-export type TerritoryPath = {
-  id: number
-  d: string
-}
-
-/** Board world size — set by `ensureGeometry` before the board mounts. Height is 100. */
-export let BOARD_WIDTH: number = 100
-export let BOARD_HEIGHT: number = 100
-
-let geometryLabels: ReadonlyArray<readonly [number, number]> | null = null
-let geometryPaths: ReadonlyArray<TerritoryPath> | null = null
-let geometryPromise: Promise<void> | null = null
-
-/**
- * Fetch board geometry from `ruleset.geometry_url` when set.
- * The JSON has no OpenAPI schema; play uses 0–100-height `labels` + `paths`.
- * Idempotent. Must resolve before board modules read `BOARD_*` / paths.
- */
-export function ensureGeometry(): Promise<void> {
-  if (geometryLabels && geometryPaths) return Promise.resolve()
-  if (geometryPromise) return geometryPromise
-
-  const url = ruleset.ruleset.geometry_url
-  if (!url) {
-    geometryLabels = []
-    geometryPaths = []
-    return Promise.resolve()
-  }
-
-  const base = import.meta.env?.BASE_URL ?? '/'
-  const href = /^(https?:)?\/\//i.test(url)
-    ? url
-    : `${base.endsWith('/') ? base : `${base}/`}${url.replace(/^\//, '')}`
-
-  geometryPromise = fetch(href)
-    .then(async (res) => {
-      if (!res.ok) {
-        throw new Error(`Failed to load geometry from ${href}: ${res.status} ${res.statusText}`)
-      }
-      const data = (await res.json()) as Partial<BoardGeometry>
-      geometryLabels = Array.isArray(data.labels) ? data.labels : []
-      geometryPaths = Array.isArray(data.paths)
-        ? data.paths.map((p) => ({ id: p.id, d: p.d }))
-        : []
-      if (typeof data.width === 'number' && data.width > 0) BOARD_WIDTH = data.width
-      if (typeof data.height === 'number' && data.height > 0) BOARD_HEIGHT = data.height
-    })
-    .catch((err) => {
-      geometryPromise = null
-      throw err
-    })
-
-  return geometryPromise
-}
-
-/** Baked territory outlines loaded by `ensureGeometry`, or empty if not ready. */
-export function territoryPaths(): ReadonlyArray<TerritoryPath> {
-  return geometryPaths ?? []
-}
 
 export function powerName(id: PowerId | null | undefined): string {
   if (id === null || id === undefined) return '—'
@@ -156,13 +87,6 @@ export function structureAbbrev(id: StructureId): string {
 
 export function structureCost(id: StructureId): number {
   return ruleset.catalogs.structures[id]?.cost ?? 0
-}
-
-/** Territory label centroid in baked board world space, or null if missing. */
-export function labelPosition(id: TerritoryId): readonly [number, number] | null {
-  const labels = geometryLabels
-  if (!labels || id < 0 || id >= labels.length) return null
-  return labels[id]
 }
 
 /** Readable text fill for a power (or other) hex background. */
@@ -262,14 +186,4 @@ export function formatStack(stack: UnitStackIds): string {
     return `${power} ${unit}×${count} (fuel ${fuel})`
   }
   return `${power} ${unit}×${count}`
-}
-
-export function controlFill(
-  owner: PowerId | null | undefined,
-  kind: 'Land' | 'Sea',
-): string {
-  if (owner === null || owner === undefined) {
-    return kind === 'Sea' ? NEUTRAL_SEA : UNOWNED_LAND
-  }
-  return POWER_COLORS[owner] ?? NEUTRAL_LAND
 }

@@ -8,11 +8,11 @@ import {
   unitIsStrategicBomber,
   unitName,
 } from '../board/catalog'
+import type { Geometry } from '../board/geometry'
 import { formatTurnPhase } from '../turnPhase'
 import { DockBreakout } from '../ui/DockBreakout'
 import { DockChip, type DockChipItem } from '../ui/DockChip'
 import { DockHeader } from '../ui/DockHeader'
-import { unitSilhouetteByName } from '../units/silhouettes'
 import { MoveRemainingBadge } from './MoveRemainingBadge'
 import {
   filterDraftEntries,
@@ -36,6 +36,7 @@ import {
 import './MovementSubview.css'
 
 export type MovementSubviewProps = {
+  geometry: Geometry
   state: GameState
   busy: boolean
   canAct: boolean
@@ -78,10 +79,6 @@ function queuedCount(draft: MoveDraftAction | null): number {
   return assault + sbr
 }
 
-function chipWide(name: string): boolean {
-  return unitSilhouetteByName(name)?.aspect === 2
-}
-
 function confirmLabel(phase: GameState['phase'], count: number): string {
   if (phase === 'StrandedAircraftLanding') {
     if (count === 0) return 'Confirm landings'
@@ -96,6 +93,7 @@ function confirmLabel(phase: GameState['phase'], count: number): string {
  * peel chip, Assault/SBR, cargo pick, queued path chips, confirm.
  */
 export function MovementSubview({
+  geometry,
   state,
   busy,
   canAct,
@@ -165,8 +163,8 @@ export function MovementSubview({
     ? {
         id: `peel:${selectedStack!.territoryId}:${selectedStack!.stackIndex}`,
         name: unitName(stackUnit(selectedUnit.stack)),
+        unitId: stackUnit(selectedUnit.stack),
         costLabel: unitAbbrev(stackUnit(selectedUnit.stack)),
-        wide: chipWide(unitName(stackUnit(selectedUnit.stack))),
       }
     : null
 
@@ -184,8 +182,8 @@ export function MovementSubview({
         item: {
           id: cargoStepperId(stack, index),
           name,
+          unitId: stack.unit,
           costLabel: unitAbbrev(stack.unit),
-          wide: chipWide(name),
         },
         max: stack.count,
       }
@@ -288,12 +286,12 @@ export function MovementSubview({
               >
                 <div className="movement-dock-row-path">
                   <span className="movement-dock-row-unit" title={unitName(stackUnit(move.stack))}>
-                    <DockChip
+                    <DockChip geometry={geometry}
                       item={{
                         id: `queued:${key}`,
                         name: unitName(stackUnit(move.stack)),
+                        unitId: stackUnit(move.stack),
                         costLabel: unitAbbrev(stackUnit(move.stack)),
-                        wide: chipWide(unitName(stackUnit(move.stack))),
                       }}
                       qty={stackCount(move.stack)}
                       canAdd={false}
@@ -303,7 +301,7 @@ export function MovementSubview({
                       title={`${unitName(stackUnit(move.stack))} ×${stackCount(move.stack)}`}
                     />
                   </span>
-                  <PathMinis
+                  <PathMinis geometry={geometry}
                     state={state}
                     move={move}
                     channel={channel}
@@ -462,7 +460,7 @@ export function MovementSubview({
                   {cargoChips.map(({ item, max }) => {
                     const qty = cargoCounts[item.id] ?? 0
                     return (
-                      <DockChip
+                      <DockChip geometry={geometry}
                         key={item.id}
                         item={item}
                         qty={qty}
@@ -486,7 +484,7 @@ export function MovementSubview({
                 </div>
               )}
               {compact ? (
-                <DockBreakout
+                <DockBreakout geometry={geometry}
                   item={focusCargo?.item ?? null}
                   qty={focusCargo ? (cargoCounts[focusCargo.item.id] ?? 0) : 0}
                   canAdd={
@@ -524,7 +522,7 @@ export function MovementSubview({
                       Peel · {describeTerritory(selectedStack.territoryId).name}
                     </span>
                     <div className="movement-dock-chips">
-                      <DockChip
+                      <DockChip geometry={geometry}
                         item={peelItem}
                         qty={peelQty}
                         canAdd={peelCanAdd}
@@ -540,7 +538,7 @@ export function MovementSubview({
                       />
                     </div>
                     {compact ? (
-                      <DockBreakout
+                      <DockBreakout geometry={geometry}
                         item={peelItem}
                         qty={peelQty}
                         canAdd={peelCanAdd}

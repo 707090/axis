@@ -1,15 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ensureEngine } from './game/engine'
-import { ensureGeometry } from './game/board/catalog'
 
-/** Load WASM + map geometry before game/editor UI mounts. Import only from those lazy routes. */
+/** Load WASM before game/editor UI mounts. Import only from those lazy routes. */
 export function FeatureBoot({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    void Promise.all([ensureEngine(), ensureGeometry()])
+    void ensureEngine()
       .then(() => {
         if (!cancelled) setReady(true)
       })

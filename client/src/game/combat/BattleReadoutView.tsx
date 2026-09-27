@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import type { GameState } from '../api/types'
-import { POWER_COLORS, powerName } from '../board/catalog'
+import { powerName } from '../board/catalog'
+import type { Geometry } from '../board/geometry'
 import { combatDice, combatRollPreview } from '../engine'
-import { unitSilhouetteByName } from '../units/silhouettes'
 import '../ui/DockChip.css'
 import {
   buildBattleReadout,
@@ -38,12 +38,18 @@ function useBattleReadout(state: GameState): BattleReadout | null {
   }, [preview, state.active_battle, state.current_power])
 }
 
-function PowerHeader({ powers }: { powers: BattleReadout['attackerPowers'] }) {
+function PowerHeader({
+  geometry,
+  powers,
+}: {
+  geometry: Geometry
+  powers: BattleReadout['attackerPowers']
+}) {
   return (
     <div className="combat-dock-readout-powers">
       {powers.map((power) => (
         <span key={power} className="combat-dock-readout-power">
-          <span className="combat-dock-readout-swatch" style={{ background: POWER_COLORS[power] ?? '#888888' }} />
+          <span className="combat-dock-readout-swatch" style={{ background: geometry.powerColor(power) }} />
           {powerName(power)}
         </span>
       ))}
@@ -51,8 +57,8 @@ function PowerHeader({ powers }: { powers: BattleReadout['attackerPowers'] }) {
   )
 }
 
-function ReadoutChipView({ chip }: { chip: ReadoutChip }) {
-  const silhouette = chip.glyph || chip.unit === null ? null : unitSilhouetteByName(chip.name)
+function ReadoutChipView({ geometry, chip }: { geometry: Geometry; chip: ReadoutChip }) {
+  const silhouette = chip.glyph || chip.unit === null ? null : geometry.unitSilhouette(chip.unit)
   return (
     <div className="dock-chip is-active combat-dock-readout-chip" title={`${chip.name} ×${chip.count}`}>
       {chip.glyph ? (
@@ -117,13 +123,21 @@ function DiePips({ face }: { face: number }) {
   )
 }
 
-function ReadoutCellView({ keyLabel, cell }: { keyLabel: string; cell: ReadoutCell }) {
+function ReadoutCellView({
+  geometry,
+  keyLabel,
+  cell,
+}: {
+  geometry: Geometry
+  keyLabel: string
+  cell: ReadoutCell
+}) {
   return (
     <div className="combat-dock-readout-cell">
       <span className="combat-dock-readout-key">{keyLabel}</span>
       <div className="combat-dock-readout-units">
         {cell.chips.map((chip) => (
-          <ReadoutChipView key={chip.key} chip={chip} />
+          <ReadoutChipView key={chip.key} geometry={geometry} chip={chip} />
         ))}
       </div>
       {cell.dice.length > 0 ? (
@@ -148,25 +162,25 @@ function ReadoutCellView({ keyLabel, cell }: { keyLabel: string; cell: ReadoutCe
 }
 
 /** Canvas-style attacker|defender strips for the active battle. Renders nothing when there is none. */
-export function BattleReadoutView({ state }: { state: GameState }) {
+export function BattleReadoutView({ geometry, state }: { geometry: Geometry; state: GameState }) {
   const readout = useBattleReadout(state)
   if (!readout) return null
   return (
     <div className="combat-dock-readout" aria-label="Battle readout">
       <div className="combat-dock-readout-row combat-dock-readout-heads">
-        <PowerHeader powers={readout.attackerPowers} />
-        <PowerHeader powers={readout.defenderPowers} />
+        <PowerHeader geometry={geometry} powers={readout.attackerPowers} />
+        <PowerHeader geometry={geometry} powers={readout.defenderPowers} />
       </div>
       {readout.combatRows.map((row) => (
         <div key={`combat-${row.value}`} className="combat-dock-readout-row">
-          <ReadoutCellView keyLabel={`A${row.value}`} cell={row.attacker} />
-          <ReadoutCellView keyLabel={`D${row.value}`} cell={row.defender} />
+          <ReadoutCellView geometry={geometry} keyLabel={`A${row.value}`} cell={row.attacker} />
+          <ReadoutCellView geometry={geometry} keyLabel={`D${row.value}`} cell={row.defender} />
         </div>
       ))}
       {readout.abilityRows.map((row) => (
         <div key={`ability-${row.key}`} className="combat-dock-readout-row">
-          <ReadoutCellView keyLabel={row.label} cell={row.attacker} />
-          <ReadoutCellView keyLabel={row.label} cell={row.defender} />
+          <ReadoutCellView geometry={geometry} keyLabel={row.label} cell={row.attacker} />
+          <ReadoutCellView geometry={geometry} keyLabel={row.label} cell={row.defender} />
         </div>
       ))}
     </div>

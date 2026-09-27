@@ -1,20 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { structureSilhouetteByName } from '../structures/silhouettes'
-import { unitSilhouetteByName } from '../units/silhouettes'
+import type { StructureId, UnitId } from '../api/types'
+import type { Geometry } from '../board/geometry'
 import './DockChip.css'
 
 export type DockChipItem = {
   readonly id: string
   readonly name: string
   readonly costLabel: string
-  readonly wide?: boolean
   /** When set, render this instead of a unit/structure silhouette (e.g. AA). */
   readonly glyph?: string
-  /** Silhouette lookup key when `name` is composite (e.g. repair chips). */
-  readonly iconName?: string
+  /** Unit silhouette. Structure chips set `structureId` instead. */
+  readonly unitId?: UnitId
+  /** Structure silhouette. */
+  readonly structureId?: StructureId
 }
 
 type DockChipProps = {
+  geometry: Geometry
   item: DockChipItem
   qty: number
   canAdd: boolean
@@ -38,6 +40,7 @@ type DockChipProps = {
  * Mobile: tap to focus only (quantity via breakout).
  */
 export function DockChip({
+  geometry,
   item,
   qty,
   canAdd,
@@ -81,10 +84,13 @@ export function DockChip({
     return () => el.removeEventListener('wheel', onWheel)
   }, [mode])
 
-  const silhouetteKey = item.iconName ?? item.name
   const silhouette = item.glyph
     ? null
-    : (unitSilhouetteByName(silhouetteKey) ?? structureSilhouetteByName(silhouetteKey))
+    : item.structureId !== undefined
+      ? geometry.structureSilhouette(item.structureId)
+      : item.unitId !== undefined
+        ? geometry.unitSilhouette(item.unitId)
+        : null
   const defaultTitle = enabled
     ? mode === 'mobile'
       ? item.name

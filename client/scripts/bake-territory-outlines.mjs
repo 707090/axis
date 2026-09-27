@@ -1,14 +1,23 @@
 /**
- * Stitch authored (unbaked) board geometry + SVG hex stubs into closed Pixi
- * path `d` strings, normalize from the dots' bounding box, then write the
- * baked playtime geometry file served at `geometry_url`.
+ * Stitch authored (unbaked) board geometry into closed Pixi path `d` strings,
+ * fill missing territory loops with on-the-fly hex stubs at label centroids,
+ * normalize from the dots' bounding box, then write the baked playtime
+ * geometry file served at `geometry_url`.
+ *
+ * The baked document mirrors ruleset catalogs: territory label/path in board
+ * space, unit and structure symbols in their own view boxes, and power colors.
+ * Root width/height describe the board only.
  *
  * Run via `npm run bake:territory-paths` (also hooked from predev / prebuild).
  *
- *   public/geometry/unbaked_aa_1942.json  → editor / authoring source
- *   public/geometry/aa_1942.json          → baked (0–100 height paths + labels)
+ *   src/data/unbaked_aa_1942.json         → editor / authoring source
+ *   public/geometry/aa_1942.json          → baked presentation catalog
+ *   src/data/*.svg                        → unit and structure symbol sources
  *
- * Bake space:
+ * Authoring files live in `client/src/data`. The ruleset stays in `engine/config`.
+ * Only the baked JSON is written under `public/`.
+ *
+ * Bake space (territories):
  *   1. offset so (minX, minY) → (0, 0)
  *   2. uniform scale so maxY → NORMALIZED_HEIGHT (width → 0–N)
  */
@@ -17,12 +26,49 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const svgPath = join(root, 'src/data/aa_1942.svg')
-const unbakedPath = join(root, 'public/geometry/unbaked_aa_1942.json')
+const dataDir = join(root, 'src/data')
+const unbakedPath = join(dataDir, 'unbaked_aa_1942.json')
 const bakedPath = join(root, 'public/geometry/aa_1942.json')
+const rulesetPath = join(root, '../engine/config/aa_1942.json')
+
+/** Catalog unit name → source SVG and chip slot aspect (2 = naval). */
+const UNIT_SYMBOLS = {
+  Infantry: { file: 'infantry.svg', aspect: 1 },
+  Artillery: { file: 'artillery.svg', aspect: 1 },
+  Tank: { file: 'tank.svg', aspect: 1 },
+  'Antiaircraft Artillery': { file: 'antiaircraft-artillery.svg', aspect: 1 },
+  Fighter: { file: 'fighter.svg', aspect: 1 },
+  Bomber: { file: 'heavy-bomber.svg', aspect: 1 },
+  Submarine: { file: 'submarine.svg', aspect: 2 },
+  Destroyer: { file: 'destroyer.svg', aspect: 2 },
+  Cruiser: { file: 'cruiser.svg', aspect: 2 },
+  'Aircraft Carrier': { file: 'aircraft-carrier.svg', aspect: 2 },
+  Battleship: { file: 'battleship.svg', aspect: 2 },
+  Transport: { file: 'transport.svg', aspect: 2 },
+}
+
+/** Catalog structure name → source SVG. Mechanized/tactical icons stay unwired. */
+const STRUCTURE_SYMBOLS = {
+  'Industrial Complex': { file: 'factory.svg', aspect: 1 },
+}
+
+/** Catalog power name → map fill. Neutrals are not powers. */
+const POWER_COLORS = {
+  'Soviet Union': '#c45c4a',
+  Germany: '#4a4a4a',
+  'United Kingdom': '#f0ed90',
+  Japan: '#ca9c03',
+  'United States': '#2d9941',
+}
 
 /** Destination vertical extent after normalize (SVG user units). */
 const NORMALIZED_HEIGHT = 100
+
+/**
+ * Pointy-top hex radius (center → vertex) for territories that lack an authored
+ * ring. Matches the former `aa_1942.svg` placeholders.
+ */
+const STUB_HEX_RADIUS = 8.94
 
 const TOKEN_RE = /[MLC]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?/g
 
@@ -99,22 +145,6 @@ function findSection(sections, a, b) {
   return null
 }
 
-function parseTerritoryPathsFromSvg(svgRaw) {
-  const out = []
-  const re = /<path\b([^>]*)\/?>/gi
-  let match
-  while ((match = re.exec(svgRaw))) {
-    const attrs = match[1]
-    const idMatch = /\bdata-territory-id="(\d+)"/.exec(attrs)
-    const dMatch = /\bd="([^"]+)"/.exec(attrs)
-    if (!idMatch || !dMatch) continue
-    const id = Number(idMatch[1])
-    if (!Number.isFinite(id)) continue
-    out.push({ id, d: dMatch[1] })
-  }
-  return out
-}
-
 function buildTerritoryOutlineD(territoryId, payload) {
   const order = payload.territoryDots[String(territoryId)]
   if (!order || order.length < 3) return null
@@ -153,18 +183,55 @@ function buildTerritoryOutlines(payload) {
   return out
 }
 
-function mergeTerritoryPaths(base, overlays) {
-  if (overlays.length === 0) return base
-  const byId = new Map(overlays.map((p) => [p.id, p.d]))
-  return base.map((p) => {
-    const d = byId.get(p.id)
-    return d === undefined ? p : { ...p, d }
-  })
+/** Pointy-top hex centered on a label, used when no authored ring exists. */
+function stubHexPath(cx, cy) {
+  const halfW = (Math.sqrt(3) / 2) * STUB_HEX_RADIUS
+  const halfH = STUB_HEX_RADIUS / 2
+  const verts = [
+    [cx + halfW, cy + halfH],
+    [cx, cy + STUB_HEX_RADIUS],
+    [cx - halfW, cy + halfH],
+    [cx - halfW, cy - halfH],
+    [cx, cy - STUB_HEX_RADIUS],
+    [cx + halfW, cy - halfH],
+  ]
+  return (
+    `M ${fmt(verts[0][0])} ${fmt(verts[0][1])} ` +
+    verts
+      .slice(1)
+      .map(([x, y]) => `L ${fmt(x)} ${fmt(y)}`)
+      .join(' ') +
+    ' Z'
+  )
 }
 
 /**
- * Axis-aligned bounds of editor dots. Source space for normalize — not the SVG
- * viewBox (which includes empty margins around the authored topology).
+ * One path per labeled territory: authored rings when present, otherwise a hex
+ * stub at the label centroid.
+ */
+function territoryPathsWithStubs(overlays, labels) {
+  const byId = new Map(overlays.map((p) => [p.id, p.d]))
+  const paths = []
+  for (let id = 0; id < labels.length; id++) {
+    const label = labels[id]
+    if (!Array.isArray(label) || label.length < 2) continue
+    const authored = byId.get(id)
+    if (authored !== undefined) {
+      paths.push({ id, d: authored })
+      continue
+    }
+    const cx = Number(label[0])
+    const cy = Number(label[1])
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) {
+      throw new Error(`label ${id} has non-finite coordinates`)
+    }
+    paths.push({ id, d: stubHexPath(cx, cy) })
+  }
+  return paths.sort((a, b) => a.id - b.id)
+}
+
+/**
+ * Axis-aligned bounds of editor dots. Source space for normalize.
  */
 function dotsBounds(dots) {
   if (!Array.isArray(dots) || dots.length === 0) {
@@ -240,6 +307,69 @@ function normalizeTerritoryPaths(paths, transform) {
   }))
 }
 
+function territoryCatalog(paths, labels) {
+  const ids = new Set()
+  for (const p of paths) ids.add(p.id)
+  for (let i = 0; i < labels.length; i++) {
+    if (labels[i] != null) ids.add(i)
+  }
+  const pathById = new Map(paths.map((p) => [p.id, p.d]))
+  const territories = {}
+  for (const id of [...ids].sort((a, b) => a - b)) {
+    const entry = {}
+    const label = labels[id]
+    if (Array.isArray(label)) entry.label = label
+    const path = pathById.get(id)
+    if (typeof path === 'string') entry.path = path
+    if (entry.label || entry.path) territories[String(id)] = entry
+  }
+  return territories
+}
+
+function parseSymbolSvg(svg, file) {
+  const viewBoxMatch = /viewBox="([^"]+)"/.exec(svg)
+  const pathMatch = /\sd="([^"]+)"/.exec(svg)
+  if (!viewBoxMatch || !pathMatch) {
+    throw new Error(`${file} is missing viewBox or path data`)
+  }
+  return { view_box: viewBoxMatch[1], path: pathMatch[1] }
+}
+
+function sortIdKeys(record) {
+  const out = {}
+  for (const id of Object.keys(record).sort((a, b) => Number(a) - Number(b))) {
+    out[id] = record[id]
+  }
+  return out
+}
+
+function symbolsFor(collection, specs, iconsDir, label) {
+  const out = {}
+  for (const [id, entry] of Object.entries(collection ?? {})) {
+    const name = entry?.name
+    const spec = specs[name]
+    if (!spec) {
+      throw new Error(`bake refused: no ${label} presentation for "${name}" (id ${id})`)
+    }
+    const file = join(iconsDir, spec.file)
+    const parsed = parseSymbolSvg(readFileSync(file, 'utf8'), spec.file)
+    out[id] = { aspect: spec.aspect, view_box: parsed.view_box, path: parsed.path }
+  }
+  return sortIdKeys(out)
+}
+
+function powerColors(powers) {
+  const out = {}
+  for (const [id, entry] of Object.entries(powers ?? {})) {
+    const color = POWER_COLORS[entry?.name]
+    if (!color) {
+      throw new Error(`bake refused: no color for power "${entry?.name}" (id ${id})`)
+    }
+    out[id] = { color }
+  }
+  return sortIdKeys(out)
+}
+
 function normalizeLabels(labels, transform) {
   const { offsetX, offsetY, scale } = transform
   if (!Array.isArray(labels)) return []
@@ -253,13 +383,11 @@ function normalizeLabels(labels, transform) {
 }
 
 function bake() {
-  const svgRaw = readFileSync(svgPath, 'utf8')
   const payload = JSON.parse(readFileSync(unbakedPath, 'utf8'))
   const bounds = dotsBounds(payload.dots)
   const transform = normalizeTransform(bounds)
-  const base = parseTerritoryPathsFromSvg(svgRaw)
   const overlays = buildTerritoryOutlines(payload)
-  const merged = mergeTerritoryPaths(base, overlays).sort((a, b) => a.id - b.id)
+  const merged = territoryPathsWithStubs(overlays, payload.labels ?? [])
   const paths = normalizeTerritoryPaths(merged, transform)
   const labels = normalizeLabels(payload.labels, transform)
   const placedLabels = labels.filter((pos) => pos != null).length
@@ -279,19 +407,27 @@ function bake() {
 
   const overlayIds = new Set(overlays.map((p) => p.id))
   const authored = paths.filter((p) => overlayIds.has(p.id)).length
+  const stubs = paths.length - authored
 
+  const ruleset = JSON.parse(readFileSync(rulesetPath, 'utf8'))
+  const catalogs = ruleset.catalogs ?? {}
   const output = {
-    version: 1,
     generatedBy: 'scripts/bake-territory-outlines.mjs',
     width: transform.width,
     height: transform.height,
-    labels,
-    paths,
+    catalogs: {
+      powers: powerColors(catalogs.powers),
+      units: symbolsFor(catalogs.units, UNIT_SYMBOLS, dataDir, 'unit'),
+      territories: territoryCatalog(paths, labels),
+      structures: symbolsFor(catalogs.structures, STRUCTURE_SYMBOLS, dataDir, 'structure'),
+    },
   }
   writeFileSync(bakedPath, `${JSON.stringify(output, null, 2)}\n`)
 
   console.log(
-    `baked ${paths.length} territory paths (${authored} from geometry rings, ${paths.length - authored} svg stubs) → ${bakedPath} [${transform.width}×${transform.height}]` +
+    `baked ${paths.length} territory paths (${authored} from geometry rings, ${stubs} hex stubs), ` +
+      `${Object.keys(output.catalogs.units).length} units, ${Object.keys(output.catalogs.structures).length} structures, ` +
+      `${Object.keys(output.catalogs.powers).length} powers → ${bakedPath} [${transform.width}×${transform.height}]` +
       ` (dots offset ${fmt(transform.offsetX)},${fmt(transform.offsetY)}; scale ${fmt(transform.scale)}; ${placedLabels} labels)`,
   )
 }

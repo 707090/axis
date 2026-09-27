@@ -1,12 +1,7 @@
 import { useMemo } from 'react'
 import type { GameState, TerritoryId } from '../api/types'
-import {
-  BOARD_HEIGHT,
-  BOARD_WIDTH,
-  controlFill,
-  describeTerritory,
-  territoryPaths,
-} from '../board/catalog'
+import { describeTerritory } from '../board/catalog'
+import type { Geometry } from '../board/geometry'
 import './TerritoryMini.css'
 
 /** Approx bbox from path numbers (good enough for outline chips). */
@@ -37,24 +32,22 @@ function approxPathBBox(d: string): { x: number; y: number; w: number; h: number
 }
 
 export type TerritoryMiniProps = {
+  geometry: Geometry
   territoryId: TerritoryId
   state: GameState
   height?: number
 }
 
 /** Small territory outline SVG tinted by current controller. */
-export function TerritoryMini({ territoryId, state, height = 22 }: TerritoryMiniProps) {
+export function TerritoryMini({ geometry, territoryId, state, height = 22 }: TerritoryMiniProps) {
   const info = describeTerritory(territoryId)
   const owner = state.control[territoryId] ?? state.control[String(territoryId)] ?? null
-  const fill = controlFill(owner, info.kind)
-  const path = useMemo(
-    () => territoryPaths().find((entry) => entry.id === territoryId),
-    [territoryId],
-  )
+  const fill = geometry.controlFill(owner, info.kind)
+  const path = useMemo(() => geometry.territoryPath(territoryId), [territoryId])
   const box = path ? approxPathBBox(path.d) : null
   const viewBox = box
     ? `${box.x} ${box.y} ${box.w} ${box.h}`
-    : `0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`
+    : `0 0 ${geometry.width} ${geometry.height}`
   const width = box ? Math.max(12, Math.round((height * box.w) / box.h)) : height
 
   if (!path) {

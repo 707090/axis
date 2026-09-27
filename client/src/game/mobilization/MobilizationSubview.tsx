@@ -7,12 +7,12 @@ import {
   unitAbbrev,
   unitName,
 } from '../board/catalog'
+import type { Geometry } from '../board/geometry'
 import { DockBreakout } from '../ui/DockBreakout'
 import { DockChip, type DockChipItem } from '../ui/DockChip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import { usePortraitLayout } from '../ui/useMediaQuery'
-import { unitSilhouetteByName } from '../units/silhouettes'
 import {
   allDeployableZones,
   assignedAtSite,
@@ -46,6 +46,7 @@ export type MobilizationBoardChrome = {
 }
 
 export type MobilizationSubviewProps = {
+  geometry: Geometry
   state: GameState
   busy: boolean
   canAct: boolean
@@ -59,10 +60,6 @@ export type MobilizationSubviewProps = {
   /** Parent-driven territory click (units: pick dest; facilities: toggle IC land). */
   boardClickTerritoryId?: TerritoryId | null
   onBoardClickHandled?: () => void
-}
-
-function chipWide(name: string): boolean {
-  return unitSilhouetteByName(name)?.aspect === 2
 }
 
 function destForSite(
@@ -80,6 +77,7 @@ function destForSite(
  * desktop type-5 / mobile type-4 chips, New ICs mode.
  */
 export function MobilizationSubview({
+  geometry,
   state,
   busy,
   canAct,
@@ -441,11 +439,11 @@ export function MobilizationSubview({
                   const item: DockChipItem = {
                     id: String(stack.unit),
                     name,
+                    unitId: stack.unit,
                     costLabel: unitAbbrev(stack.unit),
-                    wide: chipWide(name),
                   }
                   return (
-                    <DockChip
+                    <DockChip geometry={geometry}
                       key={`p-${stack.unit}`}
                       item={item}
                       qty={rem}
@@ -499,11 +497,11 @@ export function MobilizationSubview({
                         const item: DockChipItem = {
                           id: `d-${stack.unit}`,
                           name,
+                          unitId: stack.unit,
                           costLabel: unitAbbrev(stack.unit),
-                          wide: chipWide(name),
                         }
                         return (
-                          <DockChip
+                          <DockChip geometry={geometry}
                             key={`d-${stack.unit}`}
                             item={item}
                             qty={here}
@@ -537,14 +535,14 @@ export function MobilizationSubview({
           </div>
 
           {compact ? (
-            <DockBreakout
+            <DockBreakout geometry={geometry}
               item={
                 focusStack
                   ? {
                       id: String(focusStack.unit),
                       name: unitName(focusStack.unit),
+                      unitId: focusStack.unit,
                       costLabel: '',
-                      wide: chipWide(unitName(focusStack.unit)),
                     }
                   : null
               }

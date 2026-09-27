@@ -9,8 +9,8 @@ import {
   unitCost,
   unitName,
 } from '../board/catalog'
+import type { Geometry } from '../board/geometry'
 import { mobilizationSites } from '../engine'
-import { unitSilhouetteByName } from '../units/silhouettes'
 import { DockBreakout } from '../ui/DockBreakout'
 import { DockChip, type DockChipItem } from '../ui/DockChip'
 import { DockHeader } from '../ui/DockHeader'
@@ -33,6 +33,7 @@ import {
 import './PurchaseSubview.css'
 
 export type PurchaseSubviewProps = {
+  geometry: Geometry
   state: GameState
   busy: boolean
   canAct: boolean
@@ -57,15 +58,12 @@ function emptyStructureCounts(): number[] {
   return Array(STRUCTURE_COUNT).fill(0)
 }
 
-function chipWide(name: string): boolean {
-  return unitSilhouetteByName(name)?.aspect === 2
-}
-
 /**
  * Dock subview for the Purchase phase: category chips, budget bar, desktop type-5 /
  * mobile type-4 interactions, IPC + deploy (+ sea) hard limits.
  */
 export function PurchaseSubview({
+  geometry,
   state,
   busy,
   canAct,
@@ -201,6 +199,7 @@ export function PurchaseSubview({
         item: {
           id: `s:${structureId}`,
           name: structureName(structureId),
+          structureId,
           costLabel: `${cost} IPC`,
         },
         qty,
@@ -216,7 +215,7 @@ export function PurchaseSubview({
         item: {
           id: `r:${key}`,
           name,
-          iconName: structureName(target.structure),
+          structureId: target.structure,
           costLabel: `1 IPC · max ${target.damage}`,
         },
         qty,
@@ -242,8 +241,8 @@ export function PurchaseSubview({
         item: {
           id: `u:${unitId}`,
           name,
+          unitId,
           costLabel: `${cost} IPC`,
-          wide: chipWide(name),
         },
         qty,
         canAdd: qty < max,
@@ -329,7 +328,7 @@ export function PurchaseSubview({
       </div>
       <div className="purchase-dock-chips">
         {chips.map(({ item, qty, canAdd }) => (
-          <DockChip
+          <DockChip geometry={geometry}
             key={item.id}
             item={item}
             qty={qty}
@@ -347,7 +346,7 @@ export function PurchaseSubview({
         ))}
       </div>
       {compact ? (
-        <DockBreakout
+        <DockBreakout geometry={geometry}
           item={focusChip?.item ?? null}
           qty={focusChip?.qty ?? 0}
           canAdd={focusChip?.canAdd ?? false}

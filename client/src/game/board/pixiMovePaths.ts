@@ -1,7 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js'
 import type { TerritoryId, UnitMove } from '../api/types'
 import type { CombatOrderKind, DraftTrailMove } from '../movement/types'
-import { labelPosition } from './catalog'
+import type { Geometry } from './geometry'
 
 /** Sizes are in 0–100 board space (height is always 100). */
 
@@ -44,6 +44,7 @@ export type MovePathLayer = {
   /** Transparent travel-edge hit strips (above shapes, below tokens when reordered). */
   hits: Container
   texts: Text[]
+  geometry: Geometry
 }
 
 /**
@@ -120,7 +121,7 @@ export function groupMoveTrails(draftMoves: readonly DraftTrailMove[]): MoveTrai
   return [...byPath.values()]
 }
 
-export function buildMovePathLayer(): MovePathLayer {
+export function buildMovePathLayer(geometry: Geometry): MovePathLayer {
   const container = new Container()
   container.eventMode = 'passive'
   const shapes = new Graphics()
@@ -128,7 +129,7 @@ export function buildMovePathLayer(): MovePathLayer {
   const hits = new Container()
   hits.eventMode = 'static'
   container.addChild(shapes, hits)
-  return { container, shapes, hits, texts: [] }
+  return { container, shapes, hits, texts: [], geometry }
 }
 
 function insetPoint(
@@ -281,7 +282,7 @@ export function syncMovePathLayer(
   for (const trail of trails) {
     const worldPoints: [number, number][] = []
     for (const id of trail.territories) {
-      const pos = labelPosition(id)
+      const pos = layer.geometry.labelPosition(id)
       if (!pos) {
         worldPoints.length = 0
         break
@@ -368,8 +369,8 @@ export function syncMovePathLayer(
         const key = `${from}>${to}`
         if (seen.has(key)) continue
         seen.add(key)
-        const a = labelPosition(from)
-        const b = labelPosition(to)
+        const a = layer.geometry.labelPosition(from)
+        const b = layer.geometry.labelPosition(to)
         if (!a || !b) continue
         const [x0, y0] = insetPoint(a[0], a[1], b[0], b[1], END_INSET)
         const [x1, y1] = insetPoint(b[0], b[1], a[0], a[1], END_INSET)
