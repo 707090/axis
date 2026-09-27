@@ -4,7 +4,7 @@ import { describeTerritory, ruleset, unitAbbrev, unitName } from '../board/catal
 import type { Geometry } from '../board/geometry'
 import { bombardSelection } from '../engine'
 import { DockBreakout } from '../ui/DockBreakout'
-import { DockChip, dockChipFromUnit, type DockChipItem } from '../ui/DockChip'
+import { Chip, chipFromUnit, type ChipItem } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import { BattleReadoutView } from './BattleReadoutView'
@@ -62,10 +62,10 @@ function unitBombardAttack(unitId: UnitId): number {
   return 0
 }
 
-function chipItem(row: BombardChipRow): DockChipItem {
+function chipItem(row: BombardChipRow): ChipItem {
   const name = unitName(row.unit)
   const abbrev = unitAbbrev(row.unit)
-  return dockChipFromUnit(row.unit, {
+  return chipFromUnit(row.unit, {
     id: row.key,
     name: row.moved ? `${name} (moved)` : name,
     costLabel: bombardChipLabel(abbrev, row.moved),
@@ -288,7 +288,7 @@ function BombardSeaBlock({
               const locked = row.moved && rem === 0
               const item = chipItem(row)
               return (
-                <DockChip geometry={geometry}
+                <Chip geometry={geometry}
                   key={`sea-${row.key}`}
                   item={item}
                   qty={rem}
@@ -328,7 +328,7 @@ function BombardSeaBlock({
                 const enabled = canAct && bombardChipEnabled(row, counts, 'battlefield')
                 const item = chipItem(row)
                 return (
-                  <DockChip geometry={geometry}
+                  <Chip geometry={geometry}
                     key={`bf-${row.key}`}
                     item={item}
                     qty={here}

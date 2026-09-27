@@ -1,12 +1,12 @@
 import type { Geometry } from '../board/geometry'
-import type { DockChipItem } from './DockChip'
-import { DockChipIcon } from './DockChipIcon'
-import './DockChip.css'
+import type { ChipItem } from './Chip'
+import { ChipIcon } from './ChipIcon'
+import './Chip.css'
 import './DockBreakout.css'
 
 type DockBreakoutProps = {
   geometry: Geometry
-  item: DockChipItem | null
+  item: ChipItem | null
   qty: number
   canAdd: boolean
   /** When false, − is disabled. Defaults to `qty > 0`. */
@@ -42,7 +42,7 @@ export function DockBreakout({
   return (
     <div className="dock-breakout">
       <div className="dock-breakout-meta">
-        <DockChipIcon
+        <ChipIcon
           geometry={geometry}
           unitId={item.unitId}
           structureId={item.structureId}

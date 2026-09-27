@@ -1,7 +1,7 @@
 import type { StructureId, UnitId } from '../api/types'
 import type { Geometry } from '../board/geometry'
 
-export type DockChipIconProps = {
+export type ChipIconProps = {
   geometry: Geometry
   unitId?: UnitId | null
   structureId?: StructureId
@@ -16,15 +16,15 @@ export type DockChipIconProps = {
 
 /**
  * Shared chip icon body: unit/structure silhouette, or short fallback text.
- * Used by DockChip, DockBreakout, battle readout, and territory popover chips.
+ * Used by Chip, DockBreakout, battle readout, and territory popover chips.
  */
-export function DockChipIcon({
+export function ChipIcon({
   geometry,
   unitId,
   structureId,
   fallback,
   showFallback = true,
-}: DockChipIconProps) {
+}: ChipIconProps) {
   const silhouette =
     structureId !== undefined
       ? geometry.structureSilhouette(structureId)
@@ -35,9 +35,7 @@ export function DockChipIcon({
   if (silhouette) {
     return (
       <span
-        className={
-          silhouette.aspect === 2 ? 'dock-chip-icon dock-chip-icon-wide' : 'dock-chip-icon'
-        }
+        className={silhouette.aspect === 2 ? 'chip-icon chip-icon-wide' : 'chip-icon'}
         aria-hidden="true"
         dangerouslySetInnerHTML={{ __html: silhouette.svg }}
       />
@@ -47,7 +45,7 @@ export function DockChipIcon({
   if (!showFallback || !fallback) return null
 
   return (
-    <span className="dock-chip-fallback" aria-hidden="true">
+    <span className="chip-fallback" aria-hidden="true">
       {fallback}
     </span>
   )

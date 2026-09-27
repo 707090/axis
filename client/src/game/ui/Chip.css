@@ -1,4 +1,4 @@
-.dock-chip-wrap {
+.chip-wrap {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -6,7 +6,7 @@
   flex-shrink: 0;
 }
 
-.dock-chip {
+.chip {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -24,24 +24,24 @@
   font: inherit;
 }
 
-.dock-chip.is-active {
+.chip.is-active {
   border-color: #6a7a8a;
   background: #d5dde6;
 }
 
 /* Ineligible / locked (mobilization site, ASW-blocked submerge, bombard moved-lock). */
-.dock-chip.is-disabled,
-.dock-chip:disabled {
+.chip.is-disabled,
+.chip:disabled {
   border-style: dashed;
   cursor: not-allowed;
 }
 
-.dock-chip.is-focusable[data-focused='true'] {
+.chip.is-focusable[data-focused='true'] {
   outline: 0.125rem solid #3a6ea5;
   outline-offset: 0.125rem;
 }
 
-.dock-chip-icon {
+.chip-icon {
   flex-shrink: 0;
   width: 1rem;
   height: 1rem;
@@ -51,27 +51,27 @@
   color: inherit;
 }
 
-.dock-chip-icon-wide {
+.chip-icon-wide {
   width: 2rem;
 }
 
-.dock-chip-icon svg {
+.chip-icon svg {
   width: 100%;
   height: 100%;
   display: block;
 }
 
-.dock-chip-icon path {
+.chip-icon path {
   fill: currentColor;
 }
 
-.dock-chip-fallback {
+.chip-fallback {
   font-size: 0.65rem;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
 
-.dock-chip-qty {
+.chip-qty {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   min-width: 0.65rem;
@@ -80,11 +80,11 @@
   color: #6a7a8a;
 }
 
-.dock-chip.is-active .dock-chip-qty {
+.chip.is-active .chip-qty {
   color: #243447;
 }
 
-.dock-chip-cost {
+.chip-cost {
   font-size: 0.65rem;
   color: #6a7a8a;
 }

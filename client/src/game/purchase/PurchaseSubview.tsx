@@ -12,11 +12,11 @@ import type { Geometry } from '../board/geometry'
 import { mobilizationSites } from '../engine'
 import { DockBreakout } from '../ui/DockBreakout'
 import {
-  DockChip,
-  dockChipFromStructure,
-  dockChipFromUnit,
-  type DockChipItem,
-} from '../ui/DockChip'
+  Chip,
+  chipFromStructure,
+  chipFromUnit,
+  type ChipItem,
+} from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import {
@@ -192,7 +192,7 @@ export function PurchaseSubview({
     setFocusedId(null)
   }
 
-  const chips: { item: DockChipItem; qty: number; canAdd: boolean }[] = []
+  const chips: { item: ChipItem; qty: number; canAdd: boolean }[] = []
 
   if (category === 'facilities') {
     for (const structureId of STRUCTURE_IDS) {
@@ -200,7 +200,7 @@ export function PurchaseSubview({
       const cost = structureCost(structureId)
       const max = maxAffordableCount(qty, remainingIpc, cost)
       chips.push({
-        item: dockChipFromStructure(structureId, {
+        item: chipFromStructure(structureId, {
           id: `s:${structureId}`,
           costLabel: `${cost} IPC`,
         }),
@@ -213,7 +213,7 @@ export function PurchaseSubview({
       const qty = repairs[key] ?? 0
       const max = maxRepairPoints(qty, target.damage, remainingIpc)
       chips.push({
-        item: dockChipFromStructure(target.structure, {
+        item: chipFromStructure(target.structure, {
           id: `r:${key}`,
           name: `${structureName(target.structure)} — ${describeTerritory(target.territory).name}`,
           costLabel: `1 IPC · max ${target.damage}`,
@@ -237,7 +237,7 @@ export function PurchaseSubview({
         isSea,
       )
       chips.push({
-        item: dockChipFromUnit(unitId, {
+        item: chipFromUnit(unitId, {
           id: `u:${unitId}`,
           costLabel: `${cost} IPC`,
         }),
@@ -325,7 +325,7 @@ export function PurchaseSubview({
       </div>
       <div className="purchase-dock-chips">
         {chips.map(({ item, qty, canAdd }) => (
-          <DockChip geometry={geometry}
+          <Chip geometry={geometry}
             key={item.id}
             item={item}
             qty={qty}

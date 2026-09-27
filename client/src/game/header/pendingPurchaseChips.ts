@@ -4,22 +4,22 @@ import {
   unitCost,
 } from '../board/catalog'
 import { pendingStructureCount } from '../mobilization/mobilizationHelpers'
-import { dockChipFromStructure, dockChipFromUnit, type DockChipItem } from '../ui/DockChip'
+import { chipFromStructure, chipFromUnit, type ChipItem } from '../ui/Chip'
 
 export type PendingPurchaseChip = {
-  readonly item: DockChipItem
+  readonly item: ChipItem
   readonly qty: number
   readonly totalIpc: number
 }
 
-/** DockChip rows from committed `pending_purchases` (units + structures; no repairs). */
+/** Chip rows from committed `pending_purchases` (units + structures; no repairs). */
 export function pendingPurchaseChips(purchases: Purchases): PendingPurchaseChip[] {
   const chips: PendingPurchaseChip[] = []
   for (const stack of purchases.units) {
     if (stack.count <= 0) continue
     const totalIpc = stack.count * unitCost(stack.unit)
     chips.push({
-      item: dockChipFromUnit(stack.unit, {
+      item: chipFromUnit(stack.unit, {
         id: `u-${stack.unit}`,
         costLabel: `${totalIpc} IPC`,
       }),
@@ -31,7 +31,7 @@ export function pendingPurchaseChips(purchases: Purchases): PendingPurchaseChip[
     if (order.count <= 0) continue
     const totalIpc = order.count * structureCost(order.structure)
     chips.push({
-      item: dockChipFromStructure(order.structure, {
+      item: chipFromStructure(order.structure, {
         id: `s-${order.structure}`,
         costLabel: `${totalIpc} IPC`,
       }),

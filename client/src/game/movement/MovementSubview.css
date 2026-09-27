@@ -135,7 +135,7 @@
   flex-shrink: 0;
 }
 
-.movement-dock-row-unit .dock-chip-wrap {
+.movement-dock-row-unit .chip-wrap {
   pointer-events: none;
 }
 

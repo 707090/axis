@@ -5,7 +5,7 @@ import type { Geometry } from '../board/geometry'
 import { abilityIsActive, enemyHasAbility, submergeSelection } from '../engine'
 import { stacksAt } from '../movement/moveQueue'
 import { DockBreakout } from '../ui/DockBreakout'
-import { DockChip, dockChipFromUnit } from '../ui/DockChip'
+import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { BattleReadoutView } from './BattleReadoutView'
 import {
@@ -111,7 +111,7 @@ export function CombatSubmergeSubview({
     const submersibleActive = row.selectable && abilityIsActive(state, wire, 'Submersible')
     const selectableNow = row.selectable && submersibleActive
     const blocked = !selectableNow
-    const item = dockChipFromUnit(row.unit, {
+    const item = chipFromUnit(row.unit, {
       id: row.key,
       costLabel: unitAbbrev(row.unit),
     })
@@ -209,7 +209,7 @@ export function CombatSubmergeSubview({
         <>
           <div className="submerge-dock-chips">
             {chipViews.map(({ item, qty, canAdd, canRemove, enabled, title: tip }) => (
-              <DockChip geometry={geometry}
+              <Chip geometry={geometry}
                 key={item.id}
                 item={item}
                 qty={qty}

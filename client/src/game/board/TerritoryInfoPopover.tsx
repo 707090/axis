@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { GameState, TerritoryId, TerritoryTrait, UnitStack } from '../api/types'
 import { readUiScale, subscribeUiScale } from '../../uiScale'
-import { DockChipIcon } from '../ui/DockChipIcon'
-import '../ui/DockChip.css'
+import { ChipIcon } from '../ui/ChipIcon'
+import '../ui/Chip.css'
 import {
   BOARD_LAYERS,
   stacksAt,
@@ -101,12 +101,12 @@ function StackChipView({ geometry, stack }: { geometry: Geometry; stack: UnitSta
   return (
     <div className="territory-popover-chip-wrap">
       <div
-        className="dock-chip is-active territory-popover-chip"
+        className="chip is-active territory-popover-chip"
         style={{ borderLeftColor: chipStripe(geometry, power) }}
         title={title}
       >
-        <DockChipIcon geometry={geometry} unitId={unit} fallback={abbrev} />
-        <span className="dock-chip-qty">{qty}</span>
+        <ChipIcon geometry={geometry} unitId={unit} fallback={abbrev} />
+        <span className="chip-qty">{qty}</span>
       </div>
       <span className="territory-popover-chip-abbrev">{abbrev}</span>
       {fuel !== undefined ? (
@@ -142,12 +142,12 @@ function StructureChipView({
   return (
     <div className="territory-popover-chip-wrap territory-popover-structure-chip">
       <div
-        className="dock-chip is-active territory-popover-chip"
+        className="chip is-active territory-popover-chip"
         style={{ borderLeftColor: stripe }}
         title={title}
       >
-        <DockChipIcon geometry={geometry} structureId={structureId} fallback={abbrev} />
-        {damage > 0 ? <span className="dock-chip-qty">{damage}</span> : null}
+        <ChipIcon geometry={geometry} structureId={structureId} fallback={abbrev} />
+        {damage > 0 ? <span className="chip-qty">{damage}</span> : null}
       </div>
       {damage > 0 ? (
         <span className="territory-popover-chip-note">{damage} dmg</span>

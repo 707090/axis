@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { Purchases } from '../api/types'
 import type { Geometry } from '../board/geometry'
-import { DockChip } from '../ui/DockChip'
+import { Chip } from '../ui/Chip'
 import { HeaderIcon } from './headerChrome'
 import {
   pendingPurchaseChips,
@@ -77,7 +77,7 @@ export function PendingPurchasesPopout({
             {chips.length > 0 ? (
               <div className="board-game-header-pending-chips">
                 {chips.map((chip) => (
-                  <DockChip
+                  <Chip
                     geometry={geometry}
                     key={chip.item.id}
                     item={chip.item}
