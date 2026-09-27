@@ -1,6 +1,7 @@
 import type {
   AllianceId,
   Catalogs,
+  CatalogStrings,
   PowerId,
   Ruleset,
   RulesetFile,
@@ -73,22 +74,6 @@ const STRUCTURE_ABBREV: Record<number, string> = {
   0: 'IC',
 }
 
-/** Named catalog entry in a strings pack (display names only). */
-export type CatalogNamedEntry = {
-  name: string
-}
-
-/** Locale display strings for catalog entities — same shape as `engine/config/strings/*.en.json`. */
-export type CatalogStringsFile = {
-  catalogs: {
-    alliances: Record<string, CatalogNamedEntry>
-    powers: Record<string, CatalogNamedEntry>
-    units: Record<string, CatalogNamedEntry>
-    territories: Record<string, CatalogNamedEntry>
-    structures: Record<string, CatalogNamedEntry>
-  }
-}
-
 /**
  * Immutable playtime ruleset: catalogs + board/rules + display strings. The player
  * view loads one instance from a config URL and passes that same reference down.
@@ -96,10 +81,10 @@ export type CatalogStringsFile = {
  */
 export class GameConfig {
   private readonly file: RulesetFile
-  private readonly stringsDoc: CatalogStringsFile
+  private readonly stringsDoc: CatalogStrings
   private readonly adjacency: ReadonlyMap<number, readonly number[]>
 
-  private constructor(file: RulesetFile, strings: CatalogStringsFile) {
+  private constructor(file: RulesetFile, strings: CatalogStrings) {
     freezeValue(file)
     freezeValue(strings)
     this.file = file
@@ -109,7 +94,7 @@ export class GameConfig {
   }
 
   /** Build from already-parsed RulesetFile + strings document (tests / offline). */
-  static fromJson(data: RulesetFile, strings: CatalogStringsFile): GameConfig {
+  static fromJson(data: RulesetFile, strings: CatalogStrings): GameConfig {
     if (!data.catalogs || !data.ruleset) {
       throw new Error('RulesetFile is missing catalogs or ruleset')
     }
@@ -146,11 +131,11 @@ export class GameConfig {
         `Failed to load catalog strings from ${stringsHref}: ${stringsRes.status} ${stringsRes.statusText}`,
       )
     }
-    const strings = (await stringsRes.json()) as Partial<CatalogStringsFile>
+    const strings = (await stringsRes.json()) as Partial<CatalogStrings>
     if (!strings.catalogs || typeof strings.catalogs !== 'object') {
       throw new Error(`Catalog strings at ${stringsHref} is missing catalogs`)
     }
-    return new GameConfig(data as RulesetFile, strings as CatalogStringsFile)
+    return new GameConfig(data as RulesetFile, strings as CatalogStrings)
   }
 
   get catalogs(): Catalogs {
@@ -162,7 +147,7 @@ export class GameConfig {
   }
 
   /** Frozen catalog display-strings document. */
-  get strings(): CatalogStringsFile {
+  get strings(): CatalogStrings {
     return this.stringsDoc
   }
 

@@ -49,8 +49,8 @@ export class Geometry {
   }
 
   /**
-   * Fetch presentation JSON from `gameConfig.geometryUrl` when set.
-   * The file has no OpenAPI schema. An empty board is used when the URL is unset.
+   * Fetch presentation JSON from `gameConfig.geometryUrl` when set
+   * ([`BoardGeometry`](../api/types) OpenAPI wire shape). An empty board is used when the URL is unset.
    */
   static async load(gameConfig: GameConfig): Promise<Geometry> {
     const url = gameConfig.geometryUrl

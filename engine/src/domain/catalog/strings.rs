@@ -1,39 +1,67 @@
 //! Locale display strings for catalog entities (names only for now).
+//!
+//! Wire shape is the OpenAPI [`CatalogStrings`](crate::domain::api::openapi_gen::CatalogStrings)
+//! document (`openapi/schemas/game_config/strings/`). Helpers for load/lookup/validate live here.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-
 use super::Catalogs;
 use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
+use crate::domain::api::openapi_gen::{
+    CatalogStringMapsAlliances, CatalogStringMapsPowers, CatalogStringMapsStructures, CatalogStringMapsTerritories, CatalogStringMapsUnits,
+};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
-/// One named catalog entry in a strings pack.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-pub struct NamedEntry {
-    pub name: String,
+pub use crate::domain::api::openapi_gen::{CatalogStringMaps, CatalogStrings, NamedEntry};
+
+impl Default for CatalogStrings {
+    fn default() -> Self {
+        Self {
+            catalogs: CatalogStringMaps::default(),
+        }
+    }
 }
 
-/// Display strings for catalog entities, keyed like ruleset catalogs (decimal id strings on the wire).
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
-pub struct CatalogStrings {
-    pub catalogs: CatalogStringMaps,
+impl Default for CatalogStringMaps {
+    fn default() -> Self {
+        Self {
+            alliances: CatalogStringMapsAlliances::default(),
+            powers: CatalogStringMapsPowers::default(),
+            structures: CatalogStringMapsStructures::default(),
+            territories: CatalogStringMapsTerritories::default(),
+            units: CatalogStringMapsUnits::default(),
+        }
+    }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
-pub struct CatalogStringMaps {
-    #[serde(default)]
-    pub alliances: BTreeMap<String, NamedEntry>,
-    #[serde(default)]
-    pub powers: BTreeMap<String, NamedEntry>,
-    #[serde(default)]
-    pub units: BTreeMap<String, NamedEntry>,
-    #[serde(default)]
-    pub territories: BTreeMap<String, NamedEntry>,
-    #[serde(default)]
-    pub structures: BTreeMap<String, NamedEntry>,
+impl PartialEq for CatalogStrings {
+    fn eq(&self, other: &Self) -> bool {
+        self.catalogs == other.catalogs
+    }
 }
+
+impl Eq for CatalogStrings {}
+
+impl PartialEq for CatalogStringMaps {
+    fn eq(&self, other: &Self) -> bool {
+        self.alliances.additional_properties == other.alliances.additional_properties
+            && self.powers.additional_properties == other.powers.additional_properties
+            && self.units.additional_properties == other.units.additional_properties
+            && self.territories.additional_properties == other.territories.additional_properties
+            && self.structures.additional_properties == other.structures.additional_properties
+    }
+}
+
+impl Eq for CatalogStringMaps {}
+
+impl PartialEq for NamedEntry {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for NamedEntry {}
 
 impl CatalogStrings {
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
@@ -54,23 +82,23 @@ impl CatalogStrings {
     }
 
     pub fn alliance_name(&self, id: AllianceId) -> String {
-        self.lookup(&self.catalogs.alliances, id.get(), "alliance")
+        self.lookup(&self.catalogs.alliances.additional_properties, id.get(), "alliance")
     }
 
     pub fn power_name(&self, id: PowerId) -> String {
-        self.lookup(&self.catalogs.powers, id.get(), "power")
+        self.lookup(&self.catalogs.powers.additional_properties, id.get(), "power")
     }
 
     pub fn unit_name(&self, id: UnitId) -> String {
-        self.lookup(&self.catalogs.units, id.get(), "unit")
+        self.lookup(&self.catalogs.units.additional_properties, id.get(), "unit")
     }
 
     pub fn territory_name(&self, id: TerritoryId) -> String {
-        self.lookup(&self.catalogs.territories, id.get(), "territory")
+        self.lookup(&self.catalogs.territories.additional_properties, id.get(), "territory")
     }
 
     pub fn structure_name(&self, id: StructureId) -> String {
-        self.lookup(&self.catalogs.structures, id.get(), "structure")
+        self.lookup(&self.catalogs.structures.additional_properties, id.get(), "structure")
     }
 
     fn lookup(&self, map: &BTreeMap<String, NamedEntry>, id: u16, kind: &str) -> String {
@@ -83,49 +111,54 @@ impl CatalogStrings {
         check_kind(
             CatalogKind::Alliance,
             catalogs.alliances.keys().map(|id| id.get()),
-            &self.catalogs.alliances,
+            &self.catalogs.alliances.additional_properties,
             &mut errors,
         );
         check_kind(
             CatalogKind::Power,
             catalogs.powers.keys().map(|id| id.get()),
-            &self.catalogs.powers,
+            &self.catalogs.powers.additional_properties,
             &mut errors,
         );
-        check_kind(CatalogKind::Unit, catalogs.units.keys().map(|id| id.get()), &self.catalogs.units, &mut errors);
+        check_kind(
+            CatalogKind::Unit,
+            catalogs.units.keys().map(|id| id.get()),
+            &self.catalogs.units.additional_properties,
+            &mut errors,
+        );
         check_kind(
             CatalogKind::Territory,
             catalogs.territories.keys().map(|id| id.get()),
-            &self.catalogs.territories,
+            &self.catalogs.territories.additional_properties,
             &mut errors,
         );
         check_kind(
             CatalogKind::Structure,
             catalogs.structures.keys().map(|id| id.get()),
-            &self.catalogs.structures,
+            &self.catalogs.structures.additional_properties,
             &mut errors,
         );
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
     pub fn insert_alliance(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.alliances.insert(id.to_string(), NamedEntry { name: name.into() });
+        self.catalogs.alliances.additional_properties.insert(id.to_string(), NamedEntry { name: name.into() });
     }
 
     pub fn insert_power(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.powers.insert(id.to_string(), NamedEntry { name: name.into() });
+        self.catalogs.powers.additional_properties.insert(id.to_string(), NamedEntry { name: name.into() });
     }
 
     pub fn insert_unit(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.units.insert(id.to_string(), NamedEntry { name: name.into() });
+        self.catalogs.units.additional_properties.insert(id.to_string(), NamedEntry { name: name.into() });
     }
 
     pub fn insert_territory(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.territories.insert(id.to_string(), NamedEntry { name: name.into() });
+        self.catalogs.territories.additional_properties.insert(id.to_string(), NamedEntry { name: name.into() });
     }
 
     pub fn insert_structure(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.structures.insert(id.to_string(), NamedEntry { name: name.into() });
+        self.catalogs.structures.additional_properties.insert(id.to_string(), NamedEntry { name: name.into() });
     }
 }
 
