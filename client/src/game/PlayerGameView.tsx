@@ -67,6 +67,9 @@ export type PlayerGameViewProps = {
 /**
  * Full player-facing game chrome: perspective header, board, and action panels.
  * Auth signing stays in the parent; this only gates UI on owned seats vs the acting seat.
+ *
+ * Loads `GameConfig` + `Geometry` first, then mounts the ready view so hooks that need a
+ * required config (e.g. `useMoveDraft`) never run against a null bootstrap.
  */
 export function PlayerGameView({
   configUrl,
@@ -91,28 +94,6 @@ export function PlayerGameView({
     bootPrev.current = { gameConfig, geometry }
     bootKey.current += 1
   }
-  const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
-  /** Mobile dock expanded — board taps dismiss it. */
-  const [dockExpanded, setDockExpanded] = useState(false)
-  /** Purchase-phase draft published over the game WebSocket (move drafts use `moveDraft`). */
-  const [purchaseDraft, setPurchaseDraft] = useState<Purchases | null>(null)
-  const [mobilizationDraft, setMobilizationDraft] = useState<MobilizationAction | null>(null)
-  /** Casualty / decision draft (already a full PhaseAction). */
-  const [combatDraft, setCombatDraft] = useState<PhaseAction | null>(null)
-  const [mobilizationChrome, setMobilizationChrome] = useState<MobilizationBoardChrome | null>(
-    null,
-  )
-  const [boardClickTerritoryId, setBoardClickTerritoryId] = useState<TerritoryId | null>(null)
-  /** Queued-move list filter (board-driven; cleared on empty-board click). */
-  const [listFilter, setListFilter] = useState<ListFilter>(NO_LIST_FILTER)
-  const moveDraft = useMoveDraft(game.state, gameConfig)
-
-  const acting = actingSeatPower(game.state)
-  const phase = game.state.phase
-  const concluded = isGameOverPhase(phase)
-  const canAct = !concluded && ownedPowers.includes(acting)
-  const inMobilization = phase === 'Mobilization'
-  const inAttackerDecision = phase === 'CombatAttackerDecision'
 
   useEffect(() => {
     let cancelled = false
@@ -137,6 +118,78 @@ export function PlayerGameView({
       cancelled = true
     }
   }, [configUrl])
+
+  if (configError) {
+    return <p className="boot-status boot-error">{configError}</p>
+  }
+  if (!gameConfig || !geometry) {
+    return <p className="boot-status">Loading…</p>
+  }
+
+  return (
+    <PlayerGameViewReady
+      key={bootKey.current}
+      gameConfig={gameConfig}
+      geometry={geometry}
+      game={game}
+      perspectivePower={perspectivePower}
+      ownedPowers={ownedPowers}
+      busy={busy}
+      remoteDraft={remoteDraft}
+      ownDraftSync={ownDraftSync}
+      onDraftChange={onDraftChange}
+      onAction={onAction}
+    />
+  )
+}
+
+type PlayerGameViewReadyProps = {
+  gameConfig: GameConfig
+  geometry: Geometry
+  game: GameResponse
+  perspectivePower: PowerId
+  ownedPowers: PowerId[]
+  busy: boolean
+  remoteDraft?: PhaseAction | null
+  ownDraftSync?: { seq: number; action: PhaseAction | null } | null
+  onDraftChange?: (action: PhaseAction | null) => void
+  onAction: (action: PhaseAction) => void | Promise<void>
+}
+
+function PlayerGameViewReady({
+  gameConfig,
+  geometry,
+  game,
+  perspectivePower,
+  ownedPowers,
+  busy,
+  remoteDraft = null,
+  ownDraftSync = null,
+  onDraftChange,
+  onAction,
+}: PlayerGameViewReadyProps) {
+  const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
+  /** Mobile dock expanded — board taps dismiss it. */
+  const [dockExpanded, setDockExpanded] = useState(false)
+  /** Purchase-phase draft published over the game WebSocket (move drafts use `moveDraft`). */
+  const [purchaseDraft, setPurchaseDraft] = useState<Purchases | null>(null)
+  const [mobilizationDraft, setMobilizationDraft] = useState<MobilizationAction | null>(null)
+  /** Casualty / decision draft (already a full PhaseAction). */
+  const [combatDraft, setCombatDraft] = useState<PhaseAction | null>(null)
+  const [mobilizationChrome, setMobilizationChrome] = useState<MobilizationBoardChrome | null>(
+    null,
+  )
+  const [boardClickTerritoryId, setBoardClickTerritoryId] = useState<TerritoryId | null>(null)
+  /** Queued-move list filter (board-driven; cleared on empty-board click). */
+  const [listFilter, setListFilter] = useState<ListFilter>(NO_LIST_FILTER)
+  const moveDraft = useMoveDraft(gameConfig, game.state)
+
+  const acting = actingSeatPower(game.state)
+  const phase = game.state.phase
+  const concluded = isGameOverPhase(phase)
+  const canAct = !concluded && ownedPowers.includes(acting)
+  const inMobilization = phase === 'Mobilization'
+  const inAttackerDecision = phase === 'CombatAttackerDecision'
 
   useEffect(() => {
     setListFilter(NO_LIST_FILTER)
@@ -201,7 +254,7 @@ export function PlayerGameView({
   const combatMoveHighlights = useMemo(
     () =>
       paintsForIds(
-        canAct && gameConfig
+        canAct
           ? moveTargetIds(
               gameConfig,
               game.state,
@@ -295,15 +348,8 @@ export function PlayerGameView({
     onClearListFilter: () => setListFilter(NO_LIST_FILTER),
   }
 
-  if (configError) {
-    return <p className="boot-status boot-error">{configError}</p>
-  }
-  if (!gameConfig || !geometry) {
-    return <p className="boot-status">Loading…</p>
-  }
-
   return (
-    <div className="player-game-view" key={bootKey.current}>
+    <div className="player-game-view">
       <div className="player-game-main">
         <BoardGameHeader
           gameConfig={gameConfig}
