@@ -1,9 +1,21 @@
 type: object
 required:
-  - color
+  - base
+  - chip_fill
+  - territory_popover_stripe
 properties:
-  color:
+  base:
     type: string
     minLength: 1
-    description: CSS color used for map fill / ownership tint (e.g. `#c43c3c`).
-description: Power presentation (map color).
+    description: CSS color for map fill / ownership tint (e.g. `#c43c3c`).
+  chip_fill:
+    type: string
+    minLength: 1
+    description: CSS color for unit and structure token chip fills (typically darker than `base`).
+  territory_popover_stripe:
+    type: string
+    minLength: 1
+    description: >
+      CSS color for the left stripe on territory-popover chips. May match `base`
+      when that color already contrasts; otherwise a darker explicit value.
+description: Power presentation colors (map fill and UI accents).

@@ -52,13 +52,36 @@ const STRUCTURE_SYMBOLS = {
   0: { file: 'factory.svg', aspect: 1 },
 }
 
-/** Catalog power id → map fill. Neutrals are not powers. */
+/**
+ * Catalog power id → presentation colors ([`PowerGeometry`] OpenAPI).
+ * Explicit values only — no bake-time darken. Neutrals are not powers.
+ */
 const POWER_COLORS = {
-  0: '#c45c4a',
-  1: '#4a4a4a',
-  2: '#f0ed90',
-  3: '#ca9c03',
-  4: '#2d9941',
+  0: {
+    base: '#c45c4a',
+    chip_fill: '#a14b3d',
+    territory_popover_stripe: '#c45c4a',
+  },
+  1: {
+    base: '#4a4a4a',
+    chip_fill: '#3d3d3d',
+    territory_popover_stripe: '#4a4a4a',
+  },
+  2: {
+    base: '#f0ed90',
+    chip_fill: '#c5c276',
+    territory_popover_stripe: '#adab68',
+  },
+  3: {
+    base: '#ca9c03',
+    chip_fill: '#a68002',
+    territory_popover_stripe: '#ca9c03',
+  },
+  4: {
+    base: '#2d9941',
+    chip_fill: '#257d35',
+    territory_popover_stripe: '#2d9941',
+  },
 }
 
 /** Destination vertical extent after normalize (SVG user units). */
@@ -360,11 +383,15 @@ function symbolsFor(collection, specs, iconsDir, label) {
 function powerColors(powers) {
   const out = {}
   for (const id of Object.keys(powers ?? {})) {
-    const color = POWER_COLORS[Number(id)] ?? POWER_COLORS[id]
-    if (!color) {
+    const colors = POWER_COLORS[Number(id)] ?? POWER_COLORS[id]
+    if (!colors) {
       throw new Error(`bake refused: no color for power catalog id ${id}`)
     }
-    out[id] = { color }
+    out[id] = {
+      base: colors.base,
+      chip_fill: colors.chip_fill,
+      territory_popover_stripe: colors.territory_popover_stripe,
+    }
   }
   return sortIdKeys(out)
 }

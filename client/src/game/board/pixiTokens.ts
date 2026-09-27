@@ -18,7 +18,6 @@ import {
 } from '../movement/moveQueue'
 import {
   contrastInk,
-  darkenHex,
   type GameConfig,
 } from './gameConfig'
 import type { Geometry, UnitSilhouette } from './geometry'
@@ -189,7 +188,7 @@ function measureStackChip(
   displayCount: number,
 ): ChipSpec {
   const power = stack.power
-  const fill = darkenHex(geometry.powerColor(power))
+  const fill = geometry.powerColor(power, 'chip_fill')
   const ink = contrastInk(fill)
   const icon = geometry.unitSilhouette(stack.unit)
   return finishChipSpec(
@@ -212,7 +211,7 @@ function measureStructureChip(
   structureId: StructureId,
   damage: number,
 ): ChipSpec {
-  const fill = darkenHex(geometry.powerColor(power))
+  const fill = geometry.powerColor(power, 'chip_fill')
   const ink = contrastInk(fill)
   const icon = geometry.structureSilhouette(structureId)
   const abbrev = gameConfig.structureAbbrev(structureId)

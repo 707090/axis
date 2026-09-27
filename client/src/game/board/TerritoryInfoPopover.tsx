@@ -9,7 +9,6 @@ import {
 } from '../movement/moveQueue'
 import {
   contrastInk,
-  darkenHex,
   type GameConfig,
 } from './gameConfig'
 import type { Geometry } from './geometry'
@@ -48,13 +47,6 @@ type TerritoryInfoPopoverProps = {
 
 function contrastInkCss(hex: string): string {
   return `#${contrastInk(hex).toString(16).padStart(6, '0')}`
-}
-
-/** Left stripe on cream chips — darken light power fills so the bar reads. */
-function chipStripe(geometry: Geometry, power: number): string {
-  const base = geometry.powerColor(power)
-  // United Kingdom (2) is near-yellow; darken for contrast on chip fill.
-  return power === 2 ? darkenHex(base, 0.72) : base
 }
 
 function layerLabel(layer: string): string {
@@ -103,7 +95,7 @@ function StackChipView({
     <div className="territory-popover-chip-wrap">
       <div
         className="chip is-active territory-popover-chip"
-        style={{ borderLeftColor: chipStripe(geometry, power) }}
+        style={{ borderLeftColor: geometry.powerColor(power, 'territory_popover_stripe') }}
         title={title}
       >
         <ChipIcon geometry={geometry} unitId={unit} fallback={abbrev} />
@@ -145,7 +137,7 @@ function StructureChipView({
   const abbrev = gameConfig.structureAbbrev(structureId)
   const name = gameConfig.structureName(structureId)
   const title = damage > 0 ? `${name} (${damage} damage)` : name
-  const stripe = power === null ? '#b8c4d0' : chipStripe(geometry, power)
+  const stripe = power === null ? '#b8c4d0' : geometry.powerColor(power, 'territory_popover_stripe')
 
   return (
     <div className="territory-popover-chip-wrap territory-popover-structure-chip">

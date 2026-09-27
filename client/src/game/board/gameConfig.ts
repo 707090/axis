@@ -42,17 +42,6 @@ export function contrastInk(hex: string): number {
   return luminance > 0.55 ? 0x111111 : 0xffffff
 }
 
-/** Slightly darken a `#rrggbb` power color for stack / structure chips. */
-export function darkenHex(hex: string, factor = 0.82): string {
-  const raw = hex.startsWith('#') ? hex.slice(1) : hex
-  if (raw.length !== 6) return hex
-  const channel = (start: number) =>
-    Math.max(0, Math.min(255, Math.round(Number.parseInt(raw.slice(start, start + 2), 16) * factor)))
-      .toString(16)
-      .padStart(2, '0')
-  return `#${channel(0)}${channel(2)}${channel(4)}`
-}
-
 /**
  * Immutable playtime ruleset: catalogs + board/rules + display strings. The player
  * view loads one instance from a config URL and passes that same reference down.

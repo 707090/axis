@@ -2,7 +2,7 @@ import { GraphicsPath, Matrix } from 'pixi.js'
 import type { PowerId, StructureId, TerritoryId, UnitId } from '../api/types'
 import { catalogEntryIds, NEUTRAL_SEA, UNOWNED_LAND } from './gameConfig'
 import type { GameConfig } from './gameConfig'
-import type { BoardGeometry, SymbolGeometry } from './types'
+import type { BoardGeometry, PowerGeometry, SymbolGeometry } from './types'
 
 export type TerritoryPath = {
   id: number
@@ -107,11 +107,14 @@ export class Geometry {
     return label
   }
 
-  /** Power map fill. Missing colors log and return a gray fallback. */
-  powerColor(id: PowerId): string {
-    const color = this.catalogs.powers[String(id)]?.color
+  /**
+   * Power presentation color. Defaults to map-fill `base`; pass `chip_fill` or
+   * `territory_popover_stripe` for those accents. Missing values log and return gray.
+   */
+  powerColor(id: PowerId, role: keyof PowerGeometry = 'base'): string {
+    const color = this.catalogs.powers[String(id)]?.[role]
     if (typeof color === 'string' && color.length > 0) return color
-    console.error(`power color not found for power ${id}`)
+    console.error(`power ${role} not found for power ${id}`)
     return MISSING_POWER_COLOR
   }
 
