@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { GameState } from '../api/types'
-import { powerName } from '../board/catalog'
+import { powerName, unitAbbrev } from '../board/catalog'
 import type { Geometry } from '../board/geometry'
 import { combatDice, combatRollPreview } from '../engine'
 import { DockChipIcon } from '../ui/DockChipIcon'
@@ -63,9 +63,8 @@ function ReadoutChipView({ geometry, chip }: { geometry: Geometry; chip: Readout
     <div className="dock-chip is-active combat-dock-readout-chip" title={`${chip.name} ×${chip.count}`}>
       <DockChipIcon
         geometry={geometry}
-        glyph={chip.glyph}
         unitId={chip.unit}
-        fallback={chip.name.slice(0, 3)}
+        fallback={chip.unit != null ? unitAbbrev(chip.unit) : chip.name.slice(0, 3)}
       />
       <span className="dock-chip-qty">{chip.count}</span>
     </div>

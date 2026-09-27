@@ -65,7 +65,7 @@
   fill: currentColor;
 }
 
-.dock-chip-glyph {
+.dock-chip-fallback {
   font-size: 0.65rem;
   font-weight: 700;
   letter-spacing: 0.02em;

@@ -48,6 +48,14 @@ export function unitIsStrategicBomber(id: UnitId): boolean {
   return unitHasAbility(id, 'StrategicBomber')
 }
 
+/** Catalog unit that provides AntiAircraft (ground AAA and facility-AA silhouette). */
+export function antiAircraftUnitId(): UnitId | null {
+  for (const id of catalogEntryIds(ruleset.catalogs.units)) {
+    if (unitHasAbility(id, 'AntiAircraft')) return id
+  }
+  return null
+}
+
 /** Short map labels for stack tokens (Inf, DD, …). */
 const UNIT_ABBREV: Record<number, string> = {
   0: 'Inf',

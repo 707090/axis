@@ -3,39 +3,28 @@ import type { Geometry } from '../board/geometry'
 
 export type DockChipIconProps = {
   geometry: Geometry
-  /** When set, render this instead of a unit/structure silhouette (e.g. AA). */
-  glyph?: string
   unitId?: UnitId | null
   structureId?: StructureId
   /**
-   * Fallback text when there is no glyph/silhouette.
+   * Fallback text when there is no silhouette.
    * Ignored when `showFallback` is false (e.g. DockBreakout meta).
    */
   fallback?: string
-  /** When false, render nothing if there is no glyph/silhouette. Defaults to true. */
+  /** When false, render nothing if there is no silhouette. Defaults to true. */
   showFallback?: boolean
 }
 
 /**
- * Shared chip icon body: glyph, unit/structure silhouette, or short fallback text.
+ * Shared chip icon body: unit/structure silhouette, or short fallback text.
  * Used by DockChip, DockBreakout, battle readout, and territory popover chips.
  */
 export function DockChipIcon({
   geometry,
-  glyph,
   unitId,
   structureId,
   fallback,
   showFallback = true,
 }: DockChipIconProps) {
-  if (glyph) {
-    return (
-      <span className="dock-chip-glyph" aria-hidden="true">
-        {glyph}
-      </span>
-    )
-  }
-
   const silhouette =
     structureId !== undefined
       ? geometry.structureSilhouette(structureId)
@@ -58,7 +47,7 @@ export function DockChipIcon({
   if (!showFallback || !fallback) return null
 
   return (
-    <span className="dock-chip-glyph" aria-hidden="true">
+    <span className="dock-chip-fallback" aria-hidden="true">
       {fallback}
     </span>
   )

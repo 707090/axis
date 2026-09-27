@@ -1,13 +1,12 @@
 import type { BattleKind, BattleSide, PowerId, UnitId, UnitStack } from '../api/types'
 import type { CombatDiceSlot, CombatRollGroup, CombatRollPreview } from '../engine/combatRollPreview'
-import { unitName } from '../board/catalog'
+import { antiAircraftUnitId, unitName } from '../board/catalog'
 
 export type ReadoutChip = {
   key: string
   power: PowerId
   unit: UnitId | null
   name: string
-  glyph?: string
   count: number
 }
 
@@ -64,7 +63,7 @@ function sideFromWire(side: BattleSide): Side {
 
 function mergeChip(cell: ReadoutCell, chip: Omit<ReadoutChip, 'key'>): void {
   const existing = cell.chips.find(
-    (row) => row.power === chip.power && row.unit === chip.unit && row.glyph === chip.glyph,
+    (row) => row.power === chip.power && row.unit === chip.unit,
   )
   if (existing) {
     existing.count += chip.count
@@ -72,7 +71,7 @@ function mergeChip(cell: ReadoutCell, chip: Omit<ReadoutChip, 'key'>): void {
   }
   cell.chips.push({
     ...chip,
-    key: `${chip.power}:${chip.unit ?? chip.glyph ?? 'x'}`,
+    key: `${chip.power}:${chip.unit ?? 'x'}`,
   })
 }
 
@@ -148,9 +147,9 @@ export function buildBattleReadout(input: BattleReadoutInput): BattleReadout {
   if (input.kind === 'StrategicBombing' && input.preview.facility_aa) {
     mergeChip(abilityCell('AA', 'defender'), {
       power: input.defenderActor,
-      unit: null,
+      // Use the catalog AAA unit so geometry loads the AA gun silhouette.
+      unit: antiAircraftUnitId(),
       name: 'Facility AA',
-      glyph: 'AA',
       count: 1,
     })
   }

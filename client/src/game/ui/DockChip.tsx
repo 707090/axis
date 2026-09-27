@@ -9,8 +9,6 @@ export type DockChipItem = {
   readonly id: string
   readonly name: string
   readonly costLabel: string
-  /** When set, render this instead of a unit/structure silhouette (e.g. AA). */
-  readonly glyph?: string
   /** Unit silhouette. Structure chips set `structureId` instead. */
   readonly unitId?: UnitId
   /** Structure silhouette. */
@@ -131,7 +129,6 @@ export function DockChip({
     <>
       <DockChipIcon
         geometry={geometry}
-        glyph={item.glyph}
         unitId={item.unitId}
         structureId={item.structureId}
         fallback={item.name.slice(0, 3)}

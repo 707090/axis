@@ -44,7 +44,6 @@ export function DockBreakout({
       <div className="dock-breakout-meta">
         <DockChipIcon
           geometry={geometry}
-          glyph={item.glyph}
           unitId={item.unitId}
           structureId={item.structureId}
           showFallback={false}
