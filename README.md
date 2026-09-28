@@ -6,6 +6,7 @@ Rust game engine and HTTP server plus a React web client.
 
 - `openapi/` — OpenAPI 3.1 source of truth (`openapi.yaml` Game API, `lobby.yaml` Lobby API) and Rust codegen config
 - `config/` — game-config library (`components/`, `profiles/`, `strings/`) loaded via `AXIS_CONFIG_DIR`
+- `test_config/` — tiny test map library (same layout); engine/server tests only
 - `engine/` — `axis-engine` lib (rules engine, OpenAPI types/router generated in `build.rs`)
 - `server/` — `axis-server` HTTP binary (depends on `axis-engine`)
 - `client/` — React + Vite + TypeScript SPA (`lobby/`, `game/`, `editor/`); OpenAPI types/client generated on `predev`/`prebuild`

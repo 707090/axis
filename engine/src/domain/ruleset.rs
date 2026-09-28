@@ -651,7 +651,7 @@ mod tests {
 
     #[test]
     fn loads_tiny_config() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../config/tiny.json");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../test_config/tiny.json");
         let loaded = EngineGameConfig::from_json_path(&path).expect("load tiny");
         let example = EngineGameConfig::example_tiny();
         assert_eq!(loaded.name, example.name);

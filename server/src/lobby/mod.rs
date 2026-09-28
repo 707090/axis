@@ -552,8 +552,8 @@ mod tests {
     use crate::store;
 
     fn test_app() -> (ApiState, Router) {
-        let config = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
-        let library = load_library(&config).expect("load config library");
+        let config = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../test_config");
+        let library = load_library(&config).expect("load test config library");
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
         let state = ApiState::new_for_tests_with_library(
@@ -562,6 +562,23 @@ mod tests {
             Some("tiny".into()),
             "tiny/base".into(),
             "tiny.en".into(),
+            Arc::new(store::MemoryGameStore::new()),
+        );
+        let app = crate::api_router(state.clone());
+        (state, app)
+    }
+
+    fn aa_1942_app() -> (ApiState, Router) {
+        let config = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
+        let library = load_library(&config).expect("load config library");
+        let derivation = expand_profile(&library, "1942", &std::collections::BTreeMap::new()).expect("expand 1942");
+        let composed = compose_derivation(&library, &derivation).expect("compose 1942");
+        let state = ApiState::new_for_tests_with_library(
+            library,
+            Arc::new(composed.loaded),
+            Some("1942".into()),
+            "1942/base".into(),
+            "aa_1942.en".into(),
             Arc::new(store::MemoryGameStore::new()),
         );
         let app = crate::api_router(state.clone());
@@ -689,7 +706,7 @@ mod tests {
 
     #[tokio::test]
     async fn profiles_list_puts_1942_first_and_exposes_choice_ids_only() {
-        let (state, app) = test_app();
+        let (state, app) = aa_1942_app();
         let host = login(&state, "Host").await;
 
         let (status, profiles) = call(&app, json_req(Method::GET, "/lobby/profiles", Some(&host), None)).await;
@@ -852,7 +869,7 @@ mod tests {
 
     #[tokio::test]
     async fn start_expands_larry_harris_into_derivation_layers() {
-        let (state, app) = test_app();
+        let (state, app) = aa_1942_app();
         let host = login(&state, "Host").await;
 
         // Claim all 1942 seats with one host for this expansion check.
@@ -900,7 +917,7 @@ mod tests {
 
     #[tokio::test]
     async fn start_omits_larry_harris_when_standard() {
-        let (state, app) = test_app();
+        let (state, app) = aa_1942_app();
         let host = login(&state, "Host").await;
         let (status, room) = call(
             &app,
@@ -1121,8 +1138,8 @@ mod tests {
     async fn lobby_persists_across_cache_clear() {
         let dir = std::env::temp_dir().join(format!("axis-lobby-store-{}", Uuid::new_v4()));
         let store = Arc::new(store::FsGameStore::new(&dir));
-        let config = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
-        let library = load_library(&config).expect("load config library");
+        let config = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../test_config");
+        let library = load_library(&config).expect("load test config library");
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
         let state = ApiState::new_for_tests_with_library(

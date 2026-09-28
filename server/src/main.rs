@@ -209,9 +209,9 @@ fn options_from_composed(composed: &ComposedConfig) -> axis_engine::domain::Game
 #[cfg(test)]
 fn tiny_test_library() -> (ComponentLibrary, Arc<EngineGameConfig>) {
     let mut library = ComponentLibrary::default();
-    let document: serde_json::Value = serde_json::from_str(include_str!("../../config/tiny.json")).expect("tiny.json");
+    let document: serde_json::Value = serde_json::from_str(include_str!("../../test_config/components/tiny/base.json")).expect("tiny/base");
     library.insert_component("tiny/base", document).expect("insert tiny/base");
-    let strings = CatalogStrings::from_json(include_str!("../../config/strings/tiny.en.json")).expect("tiny.en");
+    let strings = CatalogStrings::from_json(include_str!("../../test_config/strings/tiny.en.json")).expect("tiny.en");
     library.insert_strings("tiny.en", strings);
     let composed = compose_derivation(&library, &tiny_derivation()).expect("compose tiny");
     (library, Arc::new(composed.loaded))
