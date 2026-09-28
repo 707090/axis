@@ -29,8 +29,12 @@ export type DockProps = {
   /** Multi-client purchase hydrate when this seat can act. */
   syncedPurchaseDraft?: { seq: number; orders: Purchases | null } | null
   onMobilizationDraftChange?: (action: MobilizationAction | null) => void
+  /** Multi-client mobilization hydrate when this seat can act. */
+  syncedMobilizationDraft?: { seq: number; action: MobilizationAction | null } | null
   /** Live casualty / press-retreat draft for WebSocket publish. */
   onCombatDraftChange?: (action: PhaseAction | null) => void
+  /** Multi-client combat hydrate when this seat can act. */
+  syncedCombatDraft?: { seq: number; action: PhaseAction | null } | null
   onExpandedChange?: (expanded: boolean) => void
   /** Select-battle default focus / board selection updates. */
   onSelectTerritory: (id: TerritoryId) => void
@@ -61,7 +65,9 @@ export function Dock({
   observerPurchaseDraft = null,
   syncedPurchaseDraft = null,
   onMobilizationDraftChange,
+  syncedMobilizationDraft = null,
   onCombatDraftChange,
+  syncedCombatDraft = null,
   onExpandedChange,
   onSelectTerritory,
   mobilizeInstanceKey,
@@ -115,6 +121,7 @@ export function Dock({
           onExpandedChange={setExpanded}
           onMobilize={onMobilize}
           onDraftChange={onMobilizationDraftChange}
+          syncedDraft={syncedMobilizationDraft}
           onBoardChromeChange={onBoardChromeChange}
           boardClickTerritoryId={boardClickTerritoryId}
           onBoardClickHandled={onBoardClickHandled}
@@ -164,6 +171,7 @@ export function Dock({
           onExpandedChange={setExpanded}
           onAction={onAction}
           onDraftChange={onCombatDraftChange}
+          syncedDraft={syncedCombatDraft}
         />
       )
       break
@@ -179,6 +187,7 @@ export function Dock({
           onExpandedChange={setExpanded}
           onAction={onAction}
           onDraftChange={onCombatDraftChange}
+          syncedDraft={syncedCombatDraft}
           boardClickTerritoryId={boardClickTerritoryId}
           onBoardClickHandled={onBoardClickHandled}
         />

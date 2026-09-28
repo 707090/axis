@@ -10,6 +10,8 @@ import {
   assignedForUnit,
   buildMobilizationPlacements,
   buildStructurePlacements,
+  countsFromMobilizationPlacements,
+  structureSelectionsFromPlacements,
   compareMobilizationSites,
   destinationsForSite,
   displayedPlacementRows,
@@ -221,6 +223,16 @@ const built = buildMobilizationPlacements([siteA], [stack, seaStack], counts)
 assert(built[String(coast)]?.[String(coast)]?.[0]?.count === 2, 'build land dest stacks')
 assert(built[String(coast)]?.[String(adjSea)]?.[0]?.unit === 7, 'build sea dest stacks')
 assert(mobilizationIsComplete([stack, seaStack], { ...counts, [keyLand]: 3 }), 'complete when all assigned')
+const hydratedCounts = countsFromMobilizationPlacements(built)
+assert(hydratedCounts[keyLand] === 2, 'hydrate land placement count')
+assert(hydratedCounts[keySea] === 1, 'hydrate sea placement count')
+const structPlacements = buildStructurePlacements([0, 0], [coast, adjSea])
+const structSelections = structureSelectionsFromPlacements([0, 0], structPlacements)
+assert(structSelections.length === 2, 'hydrate structure selections length')
+assert(
+  new Set(structSelections).has(coast) && new Set(structSelections).has(adjSea),
+  'hydrate structure selection territories',
+)
 
 assert(isAircraftCarrierUnit(9), 'Aircraft Carrier unit id 9')
 assert(!isAircraftCarrierUnit(11), 'Transport is not aircraft carrier')

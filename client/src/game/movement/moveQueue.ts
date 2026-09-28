@@ -114,6 +114,69 @@ export function emptyMoveDraft(phase: MovePhase): MoveDraftAction {
   return { kind: 'NoncombatMove', moves: [] }
 }
 
+function stackMatchesMoveIdentity(stack: UnitStack, moveStack: UnitStack): boolean {
+  return (
+    stack.power === moveStack.power &&
+    stack.unit === moveStack.unit &&
+    Boolean(stack.moved) === Boolean(moveStack.moved) &&
+    JSON.stringify(stack.abilities) === JSON.stringify(moveStack.abilities)
+  )
+}
+
+/**
+ * Rebuild UI slot indices from a wire move draft so multi-client hydrate can
+ * edit the same queued moves.
+ */
+export function slotsFromMoveDraft(
+  state: GameState,
+  action: MoveDraftAction,
+): Record<DraftSlotKey, number> {
+  const slots: Record<DraftSlotKey, number> = {}
+  const claimed = new Map<string, number>()
+
+  const claimStackIndex = (move: UnitMove): number | null => {
+    const stacks = stacksAt(state, move.origin)
+    for (let stackIndex = 0; stackIndex < stacks.length; stackIndex++) {
+      const stack = stacks[stackIndex]
+      if (!stack || !stackMatchesMoveIdentity(stack, move.stack)) continue
+      const claimKey = `${move.origin}:${stackIndex}`
+      const already = claimed.get(claimKey) ?? 0
+      const capacity = Math.max(0, stackCount(stack) - already)
+      if (capacity < move.stack.count) continue
+      claimed.set(claimKey, already + move.stack.count)
+      return stackIndex
+    }
+    return null
+  }
+
+  const addChannel = (moves: readonly UnitMove[], channel: CombatOrderKind) => {
+    for (let index = 0; index < moves.length; index++) {
+      const move = moves[index]
+      if (!move) continue
+      const destination = unitMoveDestination(move)
+      if (destination === null) continue
+      const stackIndex = claimStackIndex(move)
+      if (stackIndex === null) continue
+      slots[draftSlotKey(move.origin, stackIndex, destination, channel)] = index
+    }
+  }
+
+  if (action.kind === 'CombatMove') {
+    addChannel(action.moves, 'assault')
+    addChannel(action.strategic_bombing_moves, 'sbr')
+  } else {
+    addChannel(action.moves, 'assault')
+  }
+  return slots
+}
+
+export function moveDraftMatchesPhase(phase: GameState['phase'], action: MoveDraftAction): boolean {
+  if (phase === 'CombatMove') return action.kind === 'CombatMove'
+  if (phase === 'NoncombatMove') return action.kind === 'NoncombatMove'
+  if (phase === 'StrandedAircraftLanding') return action.kind === 'StrandedAircraftLanding'
+  return false
+}
+
 export const BOARD_LAYERS: readonly BoardLayer[] = [
   'default',
   'beaches',
@@ -1070,6 +1133,26 @@ export function useMoveDraft(state: GameState | null) {
     setCombatOrderKind('assault')
   }, [phase])
 
+  /** Multi-client hydrate from an inbound move Draft (or clear when null). */
+  const replaceDraft = useCallback(
+    (next: MoveDraftAction | null) => {
+      if (!state || !phase || !isMovePhase(phase)) return
+      if (next === null) {
+        setAction(emptyMoveDraft(phase))
+        setSlots({})
+        setCargoPick(null)
+        setSelectedStack(null)
+        return
+      }
+      if (!moveDraftMatchesPhase(phase, next)) return
+      setAction(next)
+      setSlots(slotsFromMoveDraft(state, next))
+      setCargoPick(null)
+      setSelectedStack(null)
+    },
+    [state, phase],
+  )
+
   const draftedByStack = useMemo(() => {
     const map = new Map<StackDraftKey, number>()
     if (action === null) return map
@@ -1192,6 +1275,7 @@ export function useMoveDraft(state: GameState | null) {
     truncateDraftMoveAt,
     removeDraftMove,
     clearDraft,
+    replaceDraft,
   }
 }
 

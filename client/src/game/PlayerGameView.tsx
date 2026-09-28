@@ -37,9 +37,10 @@ import {
   trailMovesFromPhaseAction,
 } from './movement/draftOverlay'
 import { listFilterActive, NO_LIST_FILTER, type ListFilter } from './movement/listFilter'
-import { isMovePhase, moveTargetIds, useMoveDraft } from './movement/moveQueue'
+import { isMovePhase, moveTargetIds, useMoveDraft, type MoveDraftAction } from './movement/moveQueue'
 import type { DockMovementProps } from './movement/MovementSubview'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
+import { isCombatDraftAction } from './combat/casualties'
 import { actingSeatPower } from './auth/seatKeys'
 import './PlayerGameView.css'
 
@@ -179,6 +180,47 @@ export function PlayerGameView({
     }
     return null
   }, [canAct, ownDraftSync])
+  const syncedMoveDraft = useMemo(() => {
+    if (!canAct || !ownDraftSync) return null
+    if (ownDraftSync.action === null) {
+      return { seq: ownDraftSync.seq, action: null as MoveDraftAction | null }
+    }
+    if (isMoveDraftAction(ownDraftSync.action)) {
+      return { seq: ownDraftSync.seq, action: ownDraftSync.action }
+    }
+    return null
+  }, [canAct, ownDraftSync])
+  const syncedMobilizationDraft = useMemo(() => {
+    if (!canAct || !ownDraftSync) return null
+    if (ownDraftSync.action === null) {
+      return { seq: ownDraftSync.seq, action: null as MobilizationAction | null }
+    }
+    if (ownDraftSync.action.kind === 'Mobilization') {
+      return {
+        seq: ownDraftSync.seq,
+        action: {
+          placements: ownDraftSync.action.placements,
+          structure_placements: ownDraftSync.action.structure_placements,
+        },
+      }
+    }
+    return null
+  }, [canAct, ownDraftSync])
+  const syncedCombatDraft = useMemo(() => {
+    if (!canAct || !ownDraftSync) return null
+    if (ownDraftSync.action === null) {
+      return { seq: ownDraftSync.seq, action: null as PhaseAction | null }
+    }
+    if (isCombatDraftAction(ownDraftSync.action)) {
+      return { seq: ownDraftSync.seq, action: ownDraftSync.action }
+    }
+    return null
+  }, [canAct, ownDraftSync])
+
+  useEffect(() => {
+    if (!syncedMoveDraft) return
+    moveDraft.replaceDraft(syncedMoveDraft.action)
+  }, [syncedMoveDraft, moveDraft.replaceDraft])
 
   const combatMoveHighlights = useMemo(
     () =>
@@ -393,7 +435,9 @@ export function PlayerGameView({
             observerPurchaseDraft={observerPurchaseDraft}
             syncedPurchaseDraft={syncedPurchaseDraft}
             onMobilizationDraftChange={setMobilizationDraft}
+            syncedMobilizationDraft={syncedMobilizationDraft}
             onCombatDraftChange={setCombatDraft}
+            syncedCombatDraft={syncedCombatDraft}
             onExpandedChange={setDockExpanded}
             onSelectTerritory={setSelectedTerritoryId}
             mobilizeInstanceKey={`${game.id}:${game.history.length}:mobilize`}

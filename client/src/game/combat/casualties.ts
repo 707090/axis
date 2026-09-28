@@ -389,3 +389,84 @@ export function buildCasualtyAction(
       return null
   }
 }
+
+/** Wire casualty stack payload from a live combat draft action. */
+export function casualtyStacksFromAction(action: PhaseAction): LayeredUnitStacks | null {
+  switch (action.kind) {
+    case 'SelectBombardCasualties':
+      return action.SelectBombardCasualties
+    case 'SelectAaaCasualties':
+      return action.SelectAaaCasualties
+    case 'SelectDefenderFirstStrikeCasualties':
+      return action.SelectDefenderFirstStrikeCasualties
+    case 'SelectAttackerFirstStrikeCasualties':
+      return action.SelectAttackerFirstStrikeCasualties
+    case 'SelectDefenderCasualties':
+      return action.SelectDefenderCasualties
+    case 'SelectAttackerCasualties':
+      return action.SelectAttackerCasualties
+    default:
+      return null
+  }
+}
+
+/** Inverse of `buildCasualtyStacks` for multi-client draft hydrate. */
+export function countsFromCasualtyStacks(
+  eligible: EligibleCasualtyStack[],
+  stacks: LayeredUnitStacks,
+): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const [layer, layerStacks] of Object.entries(stacks) as Array<
+    [BoardLayer, UnitStacks | undefined]
+  >) {
+    if (!layerStacks) continue
+    for (const stack of layerStacks) {
+      const undamaged = eligible.find(
+        (entry) =>
+          entry.layer === layer &&
+          entry.power === stack.power &&
+          entry.unit === stack.unit &&
+          entry.abilities.sustain_damage === false,
+      )
+      if (undamaged) {
+        const hits = stack.abilities?.sustain_damage === true ? stack.count * 2 : stack.count
+        counts[undamaged.key] = (counts[undamaged.key] ?? 0) + hits
+        continue
+      }
+      const key = combatStackIdentityKey(layer, stack.power, stack.unit, cloneAbilities(stack.abilities))
+      const match = eligible.find((entry) => entry.key === key)
+      if (match) counts[match.key] = (counts[match.key] ?? 0) + stack.count
+    }
+  }
+  return counts
+}
+
+export function decisionFromAction(action: PhaseAction): {
+  orderKind: DecisionOrderKind
+  retreatTerritory: RetreatDestination | null
+} | null {
+  if (action.kind !== 'AttackerCombatDecision') return null
+  if (action.order.kind === 'Retreat') {
+    return {
+      orderKind: 'Retreat',
+      retreatTerritory:
+        action.order.territory === null || action.order.territory === undefined
+          ? RETREAT_IN_PLACE
+          : action.order.territory,
+    }
+  }
+  return { orderKind: 'Press', retreatTerritory: null }
+}
+
+export function isCombatDraftAction(action: PhaseAction): boolean {
+  return (
+    action.kind === 'SelectBombardment' ||
+    action.kind === 'SelectBombardCasualties' ||
+    action.kind === 'SelectAaaCasualties' ||
+    action.kind === 'SelectDefenderFirstStrikeCasualties' ||
+    action.kind === 'SelectAttackerFirstStrikeCasualties' ||
+    action.kind === 'SelectDefenderCasualties' ||
+    action.kind === 'SelectAttackerCasualties' ||
+    action.kind === 'AttackerCombatDecision'
+  )
+}
