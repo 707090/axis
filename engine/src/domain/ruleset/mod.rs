@@ -561,7 +561,6 @@ mod tests {
         assert_eq!(roundtrip.strings, game_config.strings);
     }
 
-
     #[test]
     fn loads_tiny_config() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../test_config/tiny.json");

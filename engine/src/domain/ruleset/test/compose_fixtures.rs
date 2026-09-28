@@ -1,7 +1,7 @@
 //! In-memory [`ComponentLibrary`] fixtures for compose / lobby / server tests.
 //!
-//! Never scans `engine/config/` — builds tiny-scale documents programmatically
-//! (tiny component bodies may embed the dedicated tiny test map JSON).
+//! Never scans live `config/` — builds tiny-scale documents programmatically
+//! (tiny/solo may embed the dedicated test_config map JSON).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -31,7 +31,7 @@ pub fn tiny_profile_library() -> ComponentLibrary {
     library
         .insert_component(
             "tiny/solo",
-            serde_json::from_str(include_str!("../../../../config/components/tiny/solo.json")).expect("tiny/solo.json"),
+            serde_json::from_str(include_str!("../../../../../test_config/components/tiny/solo.json")).expect("tiny/solo.json"),
         )
         .expect("insert tiny/solo");
     library.insert_strings("tiny.en", EngineGameConfig::example_tiny().strings);

@@ -728,7 +728,7 @@ mod tests {
 
     #[test]
     fn artillery_declares_support_ability() {
-        let game_config = support_battle_loaded();
+        let game_config = support_battle_config();
         let artillery = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(ARTILLERY)));
         assert!(artillery.has_ability(UnitAbility::support(
             crate::domain::api::openapi_gen::UnitAbilitySupportStat::Attack,
