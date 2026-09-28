@@ -241,7 +241,7 @@ pub fn shortest_strategic_bombing_path<'a>(
 mod tests {
     use super::*;
     use crate::domain::api::convert::{wire_stack_aircraft, wire_stack_new};
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
     use crate::domain::phase::TurnPhase;
@@ -260,8 +260,8 @@ mod tests {
         UnitStack::from_wire(&catalogs, &wire_stack_aircraft(power, unit, count, fuel)).expect("aircraft")
     }
 
-    fn three_friendly_land() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
+    fn three_friendly_land() -> EngineGameConfig {
+        EngineGameConfig::from_parts(
             "three-friendly",
             alliances_axis(),
             powers_red(),
@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn movement_limit_blocks_third_hop() {
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "movement-1",
             alliances_axis(),
             powers_red(),
@@ -370,7 +370,7 @@ mod tests {
     #[test]
     fn combat_blitz_allows_path_through_empty_enemy() {
         const TANK: u16 = 0;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "blitz-search",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -399,7 +399,7 @@ mod tests {
     #[test]
     fn noncombat_rejects_blitz_intermediate() {
         const TANK: u16 = 0;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "no-blitz-ncm",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -423,7 +423,7 @@ mod tests {
 
     #[test]
     fn fuel_limits_air_reach() {
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "fuel-search",
             alliances_axis(),
             powers_red(),
@@ -453,7 +453,7 @@ mod tests {
 
     #[test]
     fn combat_vs_noncombat_destination_filtering() {
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "phase-dest",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -481,7 +481,7 @@ mod tests {
     #[test]
     fn combat_friendly_destination_only_when_escaping_hostile_origin() {
         const DESTROYER: u16 = 0;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "escape-search",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -505,7 +505,7 @@ mod tests {
 
     #[test]
     fn impassable_blocks_path_and_destination() {
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "impassable-search",
             alliances_axis(),
             powers_red(),
@@ -539,7 +539,7 @@ mod tests {
     #[test]
     fn aaa_has_no_combat_destinations() {
         const AAA: u16 = 0;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "aaa-search",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -639,7 +639,7 @@ mod tests {
         use crate::test_support::{UNIT_BOMBER, industrial_complex};
 
         const BOMBER_UNIT: u16 = 0;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "sbr-fuel",
             alliances_axis_allies(),
             powers_red_blue(),

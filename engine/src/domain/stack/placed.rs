@@ -115,12 +115,12 @@ impl<'a> From<BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>> for PlacedUnitStacks<'
 mod tests {
     use super::*;
     use crate::action::MovementError;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
 
     #[test]
     fn merge_rejects_land_unit_on_sea() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let mut placed = PlacedUnitStacks::new();
         let sea = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(2))).unwrap();
         let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn merges_onto_owned_land() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let mut placed = PlacedUnitStacks::new();
         let eastland = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(0))).unwrap();
         let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));

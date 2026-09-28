@@ -269,7 +269,7 @@ mod tests {
     use super::*;
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitId};
     use crate::domain::phase::TurnPhase;
@@ -285,7 +285,7 @@ mod tests {
     #[test]
     fn combat_aircraft_move_spends_fuel() {
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -309,7 +309,7 @@ mod tests {
     #[test]
     fn rejects_aircraft_move_when_fuel_less_than_hops() {
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -420,7 +420,7 @@ mod tests {
         const SEA_A: u16 = 0;
         const SEA_B: u16 = 1;
         const SEA_C: u16 = 2;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "acc-partial-carrier-move",
             alliances_axis(),
             powers_red(),

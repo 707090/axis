@@ -4,7 +4,7 @@
 use axis_engine::action::MovementError;
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::api::convert::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::TerritoryId;
 use axis_engine::domain::combat::BattleKind;
@@ -22,7 +22,7 @@ const TRANSPORT: u16 = 1;
 const SUBMARINE: u16 = 2;
 const DESTROYER: u16 = 3;
 
-fn passive_sea_shared() -> LoadedRuleset {
+fn passive_sea_shared() -> EngineGameConfig {
     RulesetBuilder::new("disengage-passive-sea")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -121,7 +121,7 @@ fn mixed_stop_and_pass_engages_destination_and_stop_sea() {
 fn rejects_disengage_of_hostile_sea() {
     let mut rng = TestCombatRng::new();
     const DD: u16 = 0;
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "disengage-hostile-sea",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -154,7 +154,7 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
     const TRANS: u16 = 1;
     const SUB: u16 = 2;
     const BB: u16 = 3;
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "amphib-disengage-bombard",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -223,7 +223,7 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
     const TRANS: u16 = 1;
     const SUB: u16 = 2;
     const BB: u16 = 3;
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "amphib-engage-blocks-bombard",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -288,7 +288,7 @@ fn rejects_disengage_with_no_attackers_present() {
     let mut rng = TestCombatRng::new();
     const SUB: u16 = 0;
     const DD: u16 = 1;
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "disengage-no-attackers",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -332,7 +332,7 @@ fn amphibious_disengage_with_ignored_subs_rejects_transport_only() {
     const INF: u16 = 0;
     const TRANS: u16 = 1;
     const SUB: u16 = 2;
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "amphib-disengage-needs-warship",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -381,7 +381,7 @@ fn amphibious_disengage_with_ignored_subs_allows_own_sub_as_warship() {
     const INF: u16 = 0;
     const TRANS: u16 = 1;
     const SUB: u16 = 2;
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "amphib-disengage-own-sub-warship",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -432,7 +432,7 @@ fn amphibious_disengage_transports_only_allows_without_warship() {
     let mut rng = TestCombatRng::new();
     const INF: u16 = 0;
     const TRANS: u16 = 1;
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "amphib-disengage-transports-only",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -485,7 +485,7 @@ fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
     const SUB: u16 = 2;
     const DD: u16 = 3;
     const GREEN: u16 = 2;
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "amphib-disengage-ally-warship",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20), Power::new(AXIS, 20)],

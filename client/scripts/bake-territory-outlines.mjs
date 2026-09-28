@@ -1,35 +1,35 @@
 /**
  * Stitch authored (unbaked) board geometry into closed Pixi path `d` strings,
  * fill missing territory loops with on-the-fly hex stubs at label centroids,
- * normalize from the dots' bounding box, then write the baked playtime
- * geometry file served at `geometry_url`.
+ * normalize from the dots' bounding box, then write the baked geometry
+ * component embedded on GameConfig as `geometry`.
  *
- * The baked document mirrors ruleset catalogs: territory label/path in board
- * space, unit and structure symbols in their own view boxes, and power colors.
- * Root width/height describe the board only.
+ * The baked document is flattened (powers/units/territories/structures at the
+ * geometry root) and wrapped as a component: `{ "geometry": { ... } }`.
  *
  * Run via `npm run bake:territory-paths` (also hooked from predev / prebuild).
  *
- *   src/data/unbaked_aa_1942.json         → editor / authoring source
- *   public/geometry/aa_1942.json          → baked presentation catalog
- *   src/data/*.svg                        → unit and structure symbol sources
+ *   src/data/unbaked_aa_1942.json              → editor / authoring source
+ *   engine/config/components/1942/geometry.json → baked geometry component
+ *   src/data/*.svg                             → unit and structure symbol sources
  *
- * Authoring files live in `client/src/data`. The ruleset stays in `engine/config`.
- * Only the baked JSON is written under `public/`.
+ * Authoring files live in `client/src/data`. Catalog ids come from the
+ * `1942/base` component. Bake writes only the geometry component under
+ * `engine/config`.
  *
  * Bake space (territories):
  *   1. offset so (minX, minY) → (0, 0)
  *   2. uniform scale so maxY → NORMALIZED_HEIGHT (width → 0–N)
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dataDir = join(root, 'src/data')
 const unbakedPath = join(dataDir, 'unbaked_aa_1942.json')
-const bakedPath = join(root, 'public/geometry/aa_1942.json')
-const rulesetPath = join(root, '../engine/config/aa_1942.json')
+const baseComponentPath = join(root, '../engine/config/components/1942/base.json')
+const geometryComponentPath = join(root, '../engine/config/components/1942/geometry.json')
 
 /** Catalog unit id → source SVG and chip slot aspect (2 = naval). */
 const UNIT_SYMBOLS = {
@@ -435,24 +435,24 @@ function bake() {
   const authored = paths.filter((p) => overlayIds.has(p.id)).length
   const stubs = paths.length - authored
 
-  const ruleset = JSON.parse(readFileSync(rulesetPath, 'utf8'))
-  const catalogs = ruleset.catalogs ?? {}
-  const output = {
+  const base = JSON.parse(readFileSync(baseComponentPath, 'utf8'))
+  const catalogs = base.catalogs ?? {}
+  const geometry = {
     width: transform.width,
     height: transform.height,
-    catalogs: {
-      powers: powerColors(catalogs.powers),
-      units: symbolsFor(catalogs.units, UNIT_SYMBOLS, dataDir, 'unit'),
-      territories: territoryCatalog(paths, labels),
-      structures: symbolsFor(catalogs.structures, STRUCTURE_SYMBOLS, dataDir, 'structure'),
-    },
+    powers: powerColors(catalogs.powers),
+    units: symbolsFor(catalogs.units, UNIT_SYMBOLS, dataDir, 'unit'),
+    territories: territoryCatalog(paths, labels),
+    structures: symbolsFor(catalogs.structures, STRUCTURE_SYMBOLS, dataDir, 'structure'),
   }
-  writeFileSync(bakedPath, `${JSON.stringify(output, null, 2)}\n`)
+  const output = { geometry }
+  mkdirSync(dirname(geometryComponentPath), { recursive: true })
+  writeFileSync(geometryComponentPath, `${JSON.stringify(output, null, 2)}\n`)
 
   console.log(
     `baked ${paths.length} territory paths (${authored} from geometry rings, ${stubs} hex stubs), ` +
-      `${Object.keys(output.catalogs.units).length} units, ${Object.keys(output.catalogs.structures).length} structures, ` +
-      `${Object.keys(output.catalogs.powers).length} powers → ${bakedPath} [${transform.width}×${transform.height}]` +
+      `${Object.keys(geometry.units).length} units, ${Object.keys(geometry.structures).length} structures, ` +
+      `${Object.keys(geometry.powers).length} powers → ${geometryComponentPath} [${transform.width}×${transform.height}]` +
       ` (dots offset ${fmt(transform.offsetX)},${fmt(transform.offsetY)}; scale ${fmt(transform.scale)}; ${placedLabels} labels)`,
   )
 }

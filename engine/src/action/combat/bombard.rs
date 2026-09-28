@@ -183,7 +183,7 @@ mod tests {
     use super::*;
     use crate::action::NextPhaseError;
     use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
@@ -205,8 +205,8 @@ mod tests {
     const DESTROYER: u16 = 2;
     const SECOND: u16 = 3;
 
-    fn bombard_select_ruleset() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
+    fn bombard_select_ruleset() -> EngineGameConfig {
+        EngineGameConfig::from_parts(
             "bombard-select",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -224,15 +224,15 @@ mod tests {
         .expect("bombard-select ruleset")
     }
 
-    fn power<'a>(loaded: &'a LoadedRuleset, id: u16) -> PowerDef<'a> {
+    fn power<'a>(loaded: &'a EngineGameConfig, id: u16) -> PowerDef<'a> {
         PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(id)))
     }
 
-    fn unit<'a>(loaded: &'a LoadedRuleset, id: u16) -> UnitDef<'a> {
+    fn unit<'a>(loaded: &'a EngineGameConfig, id: u16) -> UnitDef<'a> {
         UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(id)))
     }
 
-    fn territory<'a>(loaded: &'a LoadedRuleset, id: u16) -> TerritoryDef<'a> {
+    fn territory<'a>(loaded: &'a EngineGameConfig, id: u16) -> TerritoryDef<'a> {
         TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(id)))
     }
 
@@ -251,7 +251,7 @@ mod tests {
         );
     }
 
-    fn beach_assault<'a>(loaded: &'a LoadedRuleset, state: &mut GameState<'a>, unload: u16) {
+    fn beach_assault<'a>(loaded: &'a EngineGameConfig, state: &mut GameState<'a>, unload: u16) {
         let beach = territory(loaded, BEACH);
         let red = power(loaded, RED);
         let blue = power(loaded, BLUE);
@@ -261,7 +261,7 @@ mod tests {
         state.phase = TurnPhase::CombatSelectBattle;
     }
 
-    fn wire_from_sea(loaded: &LoadedRuleset, state: &GameState<'_>, sea: TerritoryDef<'_>) -> crate::domain::api::openapi_gen::UnitStack {
+    fn wire_from_sea(loaded: &EngineGameConfig, state: &GameState<'_>, sea: TerritoryDef<'_>) -> crate::domain::api::openapi_gen::UnitStack {
         let stack = state.board.stacks_in(sea.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP)).expect("battleship in sea");
         UnitStack::to_wire(&loaded.catalogs, stack)
     }

@@ -46,7 +46,7 @@ import { actingSeatPower } from './auth/seatKeys'
 import './PlayerGameView.css'
 
 export type PlayerGameViewProps = {
-  /** Per-game composed ruleset + strings (from `GET /games/{id}/config`). */
+  /** Per-game composed GameConfig + strings (from `GET /games/{id}/config`). */
   gameConfig: GameConfig
   /** Per-game WASM queries bound to the same composed document. */
   queries: EngineQueries
@@ -71,8 +71,9 @@ export type PlayerGameViewProps = {
  * Full player-facing game chrome: perspective header, board, and action panels.
  * Auth signing stays in the parent; this only gates UI on owned seats vs the acting seat.
  *
- * Loads `Geometry` for the provided `GameConfig`, then mounts the ready view so hooks that
- * need a required config (e.g. `useMoveDraft`) never run against a null bootstrap.
+ * Loads `Geometry` from the provided `GameConfig`'s embedded geometry, then mounts
+ * the ready view so hooks that need a required config (e.g. `useMoveDraft`) never
+ * run against a null bootstrap.
  */
 export function PlayerGameView({
   gameConfig,
@@ -99,18 +100,12 @@ export function PlayerGameView({
   }
 
   useEffect(() => {
-    let cancelled = false
-    setGeometry(null)
     setGeometryError(null)
-    void Geometry.load(gameConfig)
-      .then((loadedGeometry) => {
-        if (!cancelled) setGeometry(loadedGeometry)
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setGeometryError(err instanceof Error ? err.message : String(err))
-      })
-    return () => {
-      cancelled = true
+    try {
+      setGeometry(Geometry.fromGameConfig(gameConfig))
+    } catch (err: unknown) {
+      setGeometry(null)
+      setGeometryError(err instanceof Error ? err.message : String(err))
     }
   }, [gameConfig])
 

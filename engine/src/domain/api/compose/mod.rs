@@ -1,9 +1,4 @@
-//! Compose a [`GameConfigDerivation`] into a [`LoadedRuleset`] plus behavioral flags.
-//!
-//! Library layout under a config dir:
-//! - `components/**/*.json` — partial game-config documents (optional `catalogs` / `ruleset`)
-//! - `profiles/*.json` — named menus that expand into derivations
-//! - `strings/*.json` — catalog string packs selected by derivation `strings` id
+//! Compose a [`GameConfigDerivation`] into a full [`GameConfig`] document plus engine view.
 
 mod component_library;
 mod profile;
@@ -16,7 +11,7 @@ use std::fmt;
 
 use serde_json::Value;
 
-use crate::domain::api::loaded::{LoadedRuleset, RulesetLoadError};
+use crate::domain::api::loaded::{EngineGameConfig, GameConfigLoadError};
 use crate::domain::api::openapi_gen::{DiceMode, GameConfigDerivation, GameConfigLayer};
 use crate::domain::api::overlay::merge_component_json;
 use crate::domain::ruleset::ValidateError;
@@ -26,8 +21,8 @@ use self::component_library::validate_component_id;
 /// Result of composing a [`GameConfigDerivation`].
 #[derive(Clone, Debug)]
 pub struct ComposedConfig {
-    pub loaded: LoadedRuleset,
-    /// Composed catalogs + ruleset document (no layers, flags, overlays, or optional_rules).
+    pub loaded: EngineGameConfig,
+    /// Full composed GameConfig document (catalogs, ruleset, geometry, optional_rules).
     pub document: Value,
     pub dice_mode: DiceMode,
     pub sbr_escorts_interceptors: bool,
@@ -38,7 +33,7 @@ pub enum ComposeError {
     Io(std::io::Error),
     Json(serde_json::Error),
     Invalid(String),
-    Load(RulesetLoadError),
+    Load(GameConfigLoadError),
     Validate(Vec<ValidateError>),
 }
 
@@ -83,13 +78,13 @@ impl From<serde_json::Error> for ComposeError {
     }
 }
 
-impl From<RulesetLoadError> for ComposeError {
-    fn from(err: RulesetLoadError) -> Self {
+impl From<GameConfigLoadError> for ComposeError {
+    fn from(err: GameConfigLoadError) -> Self {
         Self::Load(err)
     }
 }
 
-/// Walk derivation layers left to right, then parse/validate via [`LoadedRuleset`].
+/// Walk derivation layers left to right, then project an [`EngineGameConfig`].
 pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<ComposedConfig, ComposeError> {
     let (doc, dice_mode, sbr_escorts_interceptors) = compose_derivation_layers(&library.components, &derivation.layers)?;
     let mut strings =
@@ -98,8 +93,7 @@ pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDer
     if let Some(catalogs) = doc.get("catalogs") {
         retain_strings_for_catalogs_json(&mut strings, catalogs);
     }
-    let json = serde_json::to_vec(&doc)?;
-    let loaded = LoadedRuleset::from_json_slice_with_strings(&json, strings)?;
+    let loaded = EngineGameConfig::from_composed_document(&doc, strings)?;
     Ok(ComposedConfig {
         loaded,
         document: doc,
@@ -126,30 +120,35 @@ fn retain_strings_for_catalogs_json(strings: &mut crate::domain::catalog::Catalo
     retain(&mut strings.catalogs.structures.additional_properties, "structures");
 }
 
-/// Merge ordered derivation layers into a ruleset document plus behavioral flags.
-pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, layers: &[GameConfigLayer]) -> Result<(Value, DiceMode, bool), ComposeError> {
-    let mut doc = Value::Object(serde_json::Map::new());
+fn flags_from_optional_rules(doc: &Value) -> (DiceMode, bool) {
     let mut dice_mode = DiceMode::Normal;
     let mut sbr_escorts_interceptors = false;
-
-    for layer in layers {
-        match layer {
-            GameConfigLayer::GameConfigLayerComponent(step) => {
-                validate_component_id(&step.component)?;
-                let component = components.get(&step.component).ok_or_else(|| ComposeError::Invalid(format!("unknown component `{}`", step.component)))?;
-                merge_component_json(&mut doc, component).map_err(ComposeError::Validate)?;
-            }
-            GameConfigLayer::GameConfigLayerOptionalRules(step) => {
-                if let Some(mode) = step.optional_rules.dice_mode.clone() {
-                    dice_mode = mode;
-                }
-                if let Some(flag) = step.optional_rules.sbr_escorts_interceptors {
-                    sbr_escorts_interceptors = flag;
-                }
+    if let Some(rules) = doc.get("optional_rules") {
+        if let Some(mode) = rules.get("dice_mode").and_then(Value::as_str) {
+            match mode {
+                "LowLuck" => dice_mode = DiceMode::LowLuck,
+                "Normal" => dice_mode = DiceMode::Normal,
+                _ => {}
             }
         }
+        if let Some(flag) = rules.get("sbr_escorts_interceptors").and_then(Value::as_bool) {
+            sbr_escorts_interceptors = flag;
+        }
+    }
+    (dice_mode, sbr_escorts_interceptors)
+}
+
+/// Merge ordered derivation layers into a full GameConfig document plus behavioral flags.
+pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, layers: &[GameConfigLayer]) -> Result<(Value, DiceMode, bool), ComposeError> {
+    let mut doc = Value::Object(serde_json::Map::new());
+
+    for layer in layers {
+        validate_component_id(&layer.component)?;
+        let component = components.get(&layer.component).ok_or_else(|| ComposeError::Invalid(format!("unknown component `{}`", layer.component)))?;
+        merge_component_json(&mut doc, component).map_err(ComposeError::Validate)?;
     }
 
+    let (dice_mode, sbr_escorts_interceptors) = flags_from_optional_rules(&doc);
     Ok((doc, dice_mode, sbr_escorts_interceptors))
 }
 
@@ -158,7 +157,7 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    use crate::domain::api::openapi_gen::{GameConfigLayerComponent, GameConfigLayerOptionalRules, GameConfigOptionalRules};
+    use crate::domain::api::openapi_gen::GameConfigLayer;
 
     #[test]
     fn compose_merges_component_layers_and_flags() {
@@ -166,19 +165,21 @@ mod tests {
         let derivation = GameConfigDerivation {
             strings: "aa_1942.en".into(),
             layers: vec![
-                GameConfigLayer::GameConfigLayerComponent(GameConfigLayerComponent { component: "1942/base".into() }),
-                GameConfigLayer::GameConfigLayerOptionalRules(GameConfigLayerOptionalRules {
-                    optional_rules: GameConfigOptionalRules {
-                        dice_mode: Some(DiceMode::LowLuck),
-                        sbr_escorts_interceptors: Some(true),
-                    },
-                }),
+                GameConfigLayer { component: "1942/base".into() },
+                GameConfigLayer {
+                    component: "1942/low_luck".into(),
+                },
+                GameConfigLayer {
+                    component: "1942/sbr_escorts_on".into(),
+                },
             ],
         };
         let (doc, dice_mode, sbr) = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
         assert_eq!(dice_mode, DiceMode::LowLuck);
         assert!(sbr);
         assert_eq!(doc["ruleset"]["name"], "Axis & Allies 1942 Second Edition");
+        assert_eq!(doc["optional_rules"]["dice_mode"], "LowLuck");
+        assert_eq!(doc["optional_rules"]["sbr_escorts_interceptors"], true);
 
         let composed = compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(composed.dice_mode, DiceMode::LowLuck);

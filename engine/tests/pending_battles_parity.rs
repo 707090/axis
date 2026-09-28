@@ -8,7 +8,7 @@ use axis_engine::domain::api::convert::{
     game_state_from_openapi, game_state_to_openapi, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel,
     wire_unload,
 };
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::{Catalogs, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
@@ -55,7 +55,7 @@ fn regular_contested_pending_survives_wire_round_trip() {
 #[test]
 fn amphibious_pending_survives_wire_round_trip() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "amphibious-parity",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -175,7 +175,7 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
     const TRANSPORT: u16 = 1;
     const DESTROYER: u16 = 2;
 
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "cross-contamination-parity",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -257,7 +257,7 @@ fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip
     const INFANTRY: u16 = 0;
     const TRANSPORT: u16 = 1;
 
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "land-not-amphibious-parity",
         alliances_axis_allies(),
         powers_red_blue(),

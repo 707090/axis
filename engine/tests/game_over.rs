@@ -3,7 +3,7 @@
 
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::TerritoryTrait;
 use axis_engine::domain::catalog::{AllianceId, PowerId};
 use axis_engine::domain::phase::TurnPhase;
@@ -25,7 +25,7 @@ fn uniform_thresholds(threshold: u16) -> [(u16, u16); 2] {
 }
 
 /// Axis owns one VictoryCity (HOME_A); Allies own a non-city (HOME_B).
-fn one_vc(threshold: u16) -> LoadedRuleset {
+fn one_vc(threshold: u16) -> EngineGameConfig {
     RulesetBuilder::new("one-vc")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -38,7 +38,7 @@ fn one_vc(threshold: u16) -> LoadedRuleset {
 }
 
 /// Each alliance owns one VictoryCity.
-fn tied_vc(threshold: u16) -> LoadedRuleset {
+fn tied_vc(threshold: u16) -> EngineGameConfig {
     RulesetBuilder::new("tied-vc")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -51,7 +51,7 @@ fn tied_vc(threshold: u16) -> LoadedRuleset {
 }
 
 /// Allies hold two VictoryCities, Axis holds one.
-fn allies_lead_vc(threshold: u16) -> LoadedRuleset {
+fn allies_lead_vc(threshold: u16) -> EngineGameConfig {
     RulesetBuilder::new("allies-lead-vc")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -65,7 +65,7 @@ fn allies_lead_vc(threshold: u16) -> LoadedRuleset {
 }
 
 /// 1942 Standard thresholds (Axis 9 / Allies 10) with the given VictoryCity counts.
-fn asymmetric_1942(axis_vcs: u16, allies_vcs: u16) -> LoadedRuleset {
+fn asymmetric_1942(axis_vcs: u16, allies_vcs: u16) -> EngineGameConfig {
     let mut builder = RulesetBuilder::new("asymmetric-1942")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())

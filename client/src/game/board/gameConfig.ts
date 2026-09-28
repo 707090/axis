@@ -1,10 +1,12 @@
 import type {
   AllianceId,
+  BoardGeometry,
   Catalogs,
   CatalogStrings,
+  GameConfig as GameConfigDocument,
+  GameConfigOptionalRules,
   PowerId,
   Ruleset,
-  RulesetFile,
   StructureId,
   Territory,
   TerritoryId,
@@ -43,16 +45,16 @@ export function contrastInk(hex: string): number {
 }
 
 /**
- * Immutable playtime ruleset: catalogs + board/rules + display strings. The player
- * view loads one instance from a config URL and passes that same reference down.
- * Effects close over it. Replacing the instance would be the player view's responsibility.
+ * Immutable playtime config: composed GameConfig document + display strings.
+ * The player view loads one instance from a config URL and passes that same
+ * reference down. Effects close over it.
  */
 export class GameConfig {
-  private readonly file: RulesetFile
+  private readonly file: GameConfigDocument
   readonly strings: CatalogStrings
   private readonly adjacency: ReadonlyMap<number, readonly number[]>
 
-  private constructor(file: RulesetFile, strings: CatalogStrings) {
+  private constructor(file: GameConfigDocument, strings: CatalogStrings) {
     freezeValue(file)
     freezeValue(strings)
     this.file = file
@@ -61,10 +63,10 @@ export class GameConfig {
     Object.freeze(this)
   }
 
-  /** Build from already-parsed RulesetFile + strings document (tests / offline). */
-  static fromJson(data: RulesetFile, strings: CatalogStrings): GameConfig {
+  /** Build from an already-parsed GameConfig document + strings (tests / offline). */
+  static fromJson(data: GameConfigDocument, strings: CatalogStrings): GameConfig {
     if (!data.catalogs || !data.ruleset) {
-      throw new Error('RulesetFile is missing catalogs or ruleset')
+      throw new Error('GameConfig is missing catalogs or ruleset')
     }
     if (!strings?.catalogs) {
       throw new Error('Catalog strings document is missing catalogs')
@@ -73,10 +75,11 @@ export class GameConfig {
   }
 
   /**
-   * Fetch RulesetFile JSON from `url`, then sibling strings by convention
-   * (`/rulesets/aa_1942.json` → `/strings/aa_1942.en.json`).
+   * Fetch a GameConfig document from `url`, then catalog strings from
+   * `stringsUrl` when given, otherwise the `/rulesets/…` → `/strings/….en.json`
+   * path convention.
    */
-  static async load(url: string): Promise<GameConfig> {
+  static async load(url: string, stringsUrl?: string): Promise<GameConfig> {
     const base = import.meta.env?.BASE_URL ?? '/'
     const href = resolveAgainstBase(base, url)
 
@@ -84,7 +87,7 @@ export class GameConfig {
     if (!res.ok) {
       throw new Error(`Failed to load game config from ${href}: ${res.status} ${res.statusText}`)
     }
-    const data = (await res.json()) as Partial<RulesetFile>
+    const data = (await res.json()) as Partial<GameConfigDocument>
     if (!data.catalogs || typeof data.catalogs !== 'object') {
       throw new Error(`Game config at ${href} is missing catalogs`)
     }
@@ -92,7 +95,9 @@ export class GameConfig {
       throw new Error(`Game config at ${href} is missing ruleset`)
     }
 
-    const stringsHref = stringsUrlForRuleset(href)
+    const stringsHref = stringsUrl
+      ? resolveAgainstBase(base, stringsUrl)
+      : stringsUrlForRuleset(href)
     const stringsRes = await fetch(stringsHref)
     if (!stringsRes.ok) {
       throw new Error(
@@ -103,7 +108,7 @@ export class GameConfig {
     if (!strings.catalogs || typeof strings.catalogs !== 'object') {
       throw new Error(`Catalog strings at ${stringsHref} is missing catalogs`)
     }
-    return new GameConfig(data as RulesetFile, strings as CatalogStrings)
+    return new GameConfig(data as GameConfigDocument, strings as CatalogStrings)
   }
 
   get catalogs(): Catalogs {
@@ -114,14 +119,19 @@ export class GameConfig {
     return this.file.ruleset
   }
 
-  /** Wire RulesetFile document (for per-game WASM construction). */
-  get document(): RulesetFile {
-    return this.file
+  /** Embedded board geometry when present on the composed document. */
+  get geometry(): BoardGeometry | undefined {
+    return this.file.geometry
   }
 
-  /** Presentation asset URL from the ruleset, when set. */
-  get geometryUrl(): string | undefined {
-    return this.file.ruleset.geometry_url
+  /** Behavioral flags from the composed document (defaults apply when omitted). */
+  get optionalRules(): GameConfigOptionalRules | undefined {
+    return this.file.optional_rules
+  }
+
+  /** Wire GameConfig document (for per-game WASM construction). */
+  get document(): GameConfigDocument {
+    return this.file
   }
 
   powerName(id: PowerId | null | undefined): string {

@@ -3,13 +3,13 @@
 import type {
   BattleSide,
   CasualtySelection,
+  GameConfig,
   GameState,
   LayeredUnitStacks,
   MobilizationSite,
   PendingBattle,
   PhaseAction,
   PowerId,
-  RulesetFile,
   TerritoryId,
   UnitAbilityTag,
   UnitStack,
@@ -125,11 +125,11 @@ export function ensureEngine(): Promise<void> {
 }
 
 /**
- * Construct a per-game query handle from a composed RulesetFile document
+ * Construct a per-game query handle from a composed GameConfig document
  * (`GET /games/{id}/config` or the static 1942 base for the editor).
  * Requires a prior successful [`ensureEngine`].
  */
-export function createEngineQueries(document: RulesetFile): EngineQueries {
+export function createEngineQueries(document: GameConfig): EngineQueries {
   if (!WasmQueries) {
     throw new Error('WASM engine not initialized; await ensureEngine() first')
   }

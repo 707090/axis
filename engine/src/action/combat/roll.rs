@@ -79,7 +79,7 @@ pub(crate) fn roll_bombing_damage(stacks: &[UnitStack<'_>], rng: &mut dyn Combat
 mod tests {
     use super::*;
     use crate::domain::api::convert::wire_stack_new;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
@@ -94,7 +94,7 @@ mod tests {
     const HOME_A: u16 = 0;
     const HOME_B: u16 = 1;
 
-    fn bomber_stack(loaded: &LoadedRuleset, count: u16) -> UnitStack<'_> {
+    fn bomber_stack(loaded: &EngineGameConfig, count: u16) -> UnitStack<'_> {
         UnitStack {
             power: PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(RED))),
             unit: UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(BOMBER))),
@@ -104,8 +104,8 @@ mod tests {
         }
     }
 
-    fn sbr_ruleset() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
+    fn sbr_ruleset() -> EngineGameConfig {
+        EngineGameConfig::from_parts(
             "sbr-rolls",
             alliances_axis_allies(),
             powers_red_blue(),

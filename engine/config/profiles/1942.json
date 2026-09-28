@@ -7,6 +7,9 @@
       "component": "1942/base"
     },
     {
+      "component": "1942/geometry"
+    },
+    {
       "slot": "initial_setup"
     },
     {
@@ -55,9 +58,7 @@
       "choices": {
         "Normal": null,
         "LowLuck": {
-          "optional_rules": {
-            "dice_mode": "LowLuck"
-          }
+          "component": "1942/low_luck"
         }
       }
     },
@@ -66,9 +67,7 @@
       "choices": {
         "off": null,
         "on": {
-          "optional_rules": {
-            "sbr_escorts_interceptors": true
-          }
+          "component": "1942/sbr_escorts_on"
         }
       }
     }

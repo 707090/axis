@@ -238,7 +238,7 @@ mod tests {
     use crate::domain::api::convert::{
         unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
     };
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::{TerritoryId, UnitId};
     use crate::domain::combat::BattleKind;
@@ -292,7 +292,7 @@ mod tests {
     fn allows_aaa_noncombat_move() {
         let mut rng = TestCombatRng::new();
         const AAA: u16 = 0;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "aaa-noncombat-move",
             alliances_axis(),
             powers_red(),
@@ -373,7 +373,7 @@ mod tests {
     #[test]
     fn rejects_aircraft_move_when_fuel_less_than_hops() {
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -400,7 +400,7 @@ mod tests {
     #[test]
     fn rejects_overcommitted_aircraft_combat_moves() {
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -509,7 +509,7 @@ mod tests {
     #[test]
     fn rejects_path_exceeding_movement() {
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "long",
             alliances_axis(),
             powers_red(),
@@ -547,7 +547,7 @@ mod tests {
         let mut rng = TestCombatRng::new();
         const TRANSPORT_UNIT: u16 = 0;
         const DESTROYER_UNIT: u16 = 1;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "combat-into-contested-sea",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -584,7 +584,7 @@ mod tests {
     fn combat_move_into_contested_destination_is_battle_not_escape() {
         let mut rng = TestCombatRng::new();
         const DESTROYER_UNIT: u16 = 0;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "escape-to-contested-is-battle",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -626,7 +626,7 @@ mod tests {
     fn combat_move_into_hostile_only_sea_is_battle_not_escape() {
         let mut rng = TestCombatRng::new();
         const DESTROYER_UNIT: u16 = 0;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "escape-to-hostile-is-battle",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -673,8 +673,8 @@ mod tests {
     const ARRIVAL_DESTROYER: u16 = 3;
     const ARRIVAL_CARRIER: u16 = 4;
 
-    fn bombard_arrival_loaded(setup: Vec<(u16, crate::domain::api::openapi_gen::UnitStack)>) -> LoadedRuleset {
-        LoadedRuleset::from_parts(
+    fn bombard_arrival_loaded(setup: Vec<(u16, crate::domain::api::openapi_gen::UnitStack)>) -> EngineGameConfig {
+        EngineGameConfig::from_parts(
             "bombard-arrival",
             alliances_axis_allies(),
             powers_red_blue(),

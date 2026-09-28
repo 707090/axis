@@ -1,9 +1,0 @@
-type: object
-required: [optional_rules]
-additionalProperties: false
-properties:
-  optional_rules:
-    $ref: './GameConfigOptionalRules.yaml'
-description: >
-  Derivation layer that replaces only the behavioral flags it contains.
-  Does not merge into the ruleset document.

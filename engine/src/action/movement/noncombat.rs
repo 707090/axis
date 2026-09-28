@@ -37,7 +37,7 @@ pub(super) fn plan_noncombat_moves(state: &GameState<'_>, board: &BoardTopology<
 mod tests {
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::phase::TurnPhase;
@@ -84,7 +84,7 @@ mod tests {
     #[test]
     fn rejects_noncombat_air_move_to_enemy_land() {
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -111,7 +111,7 @@ mod tests {
         const ENEMY: u16 = 1;
         const RED_INLAND: u16 = 2;
         const AIR_FIGHTER: u16 = 0;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "air-through-enemy",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -172,7 +172,7 @@ mod tests {
         const SEA_A: u16 = 1;
         const SEA_B: u16 = 2;
         const SEA_C: u16 = 3;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "noncombat-no-actual-acc",
             alliances_axis(),
             powers_red(),
@@ -211,7 +211,7 @@ mod tests {
         const HOME: u16 = 0;
         const SEA_A: u16 = 1;
         const SEA_B: u16 = 2;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "noncombat-incoming-acc",
             alliances_axis(),
             powers_red(),
@@ -249,7 +249,7 @@ mod tests {
         const SEA: u16 = 0;
         const HOME: u16 = 1;
         const AIR_FIGHTER: u16 = 0;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "sea-fighter",
             alliances_axis(),
             powers_red(),
@@ -316,7 +316,7 @@ mod tests {
         rng.force_rolls_cycling([HIT, HIT, MISS]);
         const AIR_FIGHTER: u16 = 0;
         const INFANTRY: u16 = 1;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "ncm-air-on-captured-land",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -432,7 +432,7 @@ mod tests {
     fn fighting_without_combat_move_blocks_noncombat() {
         let mut rng = TestCombatRng::new();
         rng.constant(HIT);
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "fight-no-cm-blocks-ncm",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -520,7 +520,7 @@ mod tests {
     #[test]
     fn rejects_non_adjacent_path() {
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "non-adjacent",
             alliances_axis(),
             powers_red(),
@@ -551,7 +551,7 @@ mod tests {
     #[test]
     fn rejects_move_through_enemy_territory() {
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "enemy-on-path",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -582,7 +582,7 @@ mod tests {
     #[test]
     fn allows_move_through_co_allied_territory() {
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "co-allied-path",
             alliances_axis(),
             vec![Power::new(AXIS, 20), Power::new(AXIS, 20)],
@@ -615,7 +615,7 @@ mod tests {
     #[test]
     fn rejects_noncombat_into_enemy_territory() {
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "enemy-destination",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -651,7 +651,7 @@ mod tests {
         let mut rng = TestCombatRng::new();
         const TRANSPORT_UNIT: u16 = 0;
         const DESTROYER_UNIT: u16 = 1;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "blocked-sea-path",
             alliances_axis_allies(),
             powers_red_blue(),

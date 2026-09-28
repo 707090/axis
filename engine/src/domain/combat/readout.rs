@@ -215,7 +215,7 @@ pub fn combat_roll_preview<'a>(state: &'a GameState<'a>, board: &BoardTopology<'
 mod tests {
     use super::*;
     use crate::domain::active_battle::ActiveBattle;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
@@ -223,8 +223,8 @@ mod tests {
     use crate::test_support::ids::{BLUE, HOME_A, RED};
     use crate::test_support::{UNIT_ARTILLERY, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};
 
-    fn support_loaded() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
+    fn support_loaded() -> EngineGameConfig {
+        EngineGameConfig::from_parts(
             "readout-support",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -238,8 +238,8 @@ mod tests {
         .expect("readout-support")
     }
 
-    fn sea_asw_loaded() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
+    fn sea_asw_loaded() -> EngineGameConfig {
+        EngineGameConfig::from_parts(
             "readout-asw",
             alliances_axis_allies(),
             powers_red_blue(),

@@ -852,8 +852,6 @@ mod tests {
 
     #[tokio::test]
     async fn start_expands_larry_harris_into_derivation_layers() {
-        use axis_engine::domain::api::openapi_gen::GameConfigLayer;
-
         let (state, app) = test_app();
         let host = login(&state, "Host").await;
 
@@ -895,23 +893,13 @@ mod tests {
         let game_id = crate::parse_game_id(started["game_id"].as_str().unwrap()).expect("game id");
         let games = state.inner.games.read().await;
         let entry = games.get(&game_id).expect("started game cached");
-        let components: Vec<&str> = entry
-            .derivation
-            .layers
-            .iter()
-            .filter_map(|layer| match layer {
-                GameConfigLayer::GameConfigLayerComponent(step) => Some(step.component.as_str()),
-                _ => None,
-            })
-            .collect();
+        let components: Vec<&str> = entry.derivation.layers.iter().map(|layer| layer.component.as_str()).collect();
         assert!(components.contains(&"1942/base"));
         assert!(components.contains(&"1942/larry_harris"));
     }
 
     #[tokio::test]
     async fn start_omits_larry_harris_when_standard() {
-        use axis_engine::domain::api::openapi_gen::GameConfigLayer;
-
         let (state, app) = test_app();
         let host = login(&state, "Host").await;
         let (status, room) = call(
@@ -950,15 +938,7 @@ mod tests {
         let game_id = crate::parse_game_id(started["game_id"].as_str().unwrap()).expect("game id");
         let games = state.inner.games.read().await;
         let entry = games.get(&game_id).expect("started game cached");
-        let components: Vec<&str> = entry
-            .derivation
-            .layers
-            .iter()
-            .filter_map(|layer| match layer {
-                GameConfigLayer::GameConfigLayerComponent(step) => Some(step.component.as_str()),
-                _ => None,
-            })
-            .collect();
+        let components: Vec<&str> = entry.derivation.layers.iter().map(|layer| layer.component.as_str()).collect();
         assert!(components.contains(&"1942/base"));
         assert!(!components.contains(&"1942/larry_harris"));
     }

@@ -1,5 +1,5 @@
 use crate::domain::api::convert::{unit_stacks_single, wire_stack_aircraft};
-use crate::domain::api::loaded::LoadedRuleset;
+use crate::domain::api::loaded::EngineGameConfig;
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::{PowerId, TerritoryId};
 use crate::domain::state::GameState;
@@ -21,7 +21,7 @@ pub fn catalog_unit(id: u16) -> NamedUnit {
     }
 }
 
-pub fn carrier_sea_setup_with_fighter_in_cargo(fuel: u16) -> LoadedRuleset {
+pub fn carrier_sea_setup_with_fighter_in_cargo(fuel: u16) -> EngineGameConfig {
     const AIR_FIGHTER: u16 = 0;
     const CARRIER: u16 = 1;
     red_land_sea()

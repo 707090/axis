@@ -1,8 +1,7 @@
 import { GraphicsPath, Matrix } from 'pixi.js'
-import type { PowerId, StructureId, TerritoryId, UnitId } from '../api/types'
+import type { BoardGeometry, PowerGeometry, PowerId, StructureId, SymbolGeometry, TerritoryId, UnitId } from '../api/types'
 import { catalogEntryIds, NEUTRAL_SEA, UNOWNED_LAND } from './gameConfig'
 import type { GameConfig } from './gameConfig'
-import type { BoardGeometry, PowerGeometry, SymbolGeometry } from './types'
 
 export type TerritoryPath = {
   id: number
@@ -22,68 +21,61 @@ const MISSING_POWER_COLOR = '#888888'
 const EMPTY_GEOMETRY: BoardGeometry = {
   width: DEFAULT_BOARD_WIDTH,
   height: DEFAULT_BOARD_HEIGHT,
-  catalogs: { powers: {}, units: {}, territories: {}, structures: {} },
+  powers: {},
+  units: {},
+  territories: {},
+  structures: {},
 }
 
 /**
  * Immutable playtime presentation: board size, territory outlines and labels,
- * unit and structure symbols, and power colors. The player view loads one
- * instance and passes that same reference down. Effects close over it.
- * Replacing the instance would be the player view's responsibility.
+ * unit and structure symbols, and power colors. Built from the GameConfig
+ * document's embedded flattened `geometry` (no separate fetch).
  */
 export class Geometry {
   readonly width: number
   readonly height: number
-  private readonly catalogs: BoardGeometry['catalogs']
+  private readonly powers: BoardGeometry['powers']
+  private readonly territories: BoardGeometry['territories']
   private readonly unitSymbols: Readonly<Record<number, UnitSilhouette | undefined>>
   private readonly structureSymbols: Readonly<Record<number, UnitSilhouette | undefined>>
 
   private constructor(data: BoardGeometry) {
     this.width = data.width
     this.height = data.height
-    freezeValue(data.catalogs)
-    this.catalogs = data.catalogs
-    this.unitSymbols = symbolTable(data.catalogs.units)
-    this.structureSymbols = symbolTable(data.catalogs.structures)
+    freezeValue(data.powers)
+    freezeValue(data.units)
+    freezeValue(data.territories)
+    freezeValue(data.structures)
+    this.powers = data.powers
+    this.territories = data.territories
+    this.unitSymbols = symbolTable(data.units)
+    this.structureSymbols = symbolTable(data.structures)
     Object.freeze(this)
   }
 
   /**
-   * Fetch presentation JSON from `gameConfig.geometryUrl` when set
-   * ([`BoardGeometry`](../api/types) OpenAPI wire shape). An empty board is used when the URL is unset.
+   * Build presentation from `gameConfig.geometry` when present. An empty board
+   * is used when geometry is omitted (tiny / tests).
    */
-  static async load(gameConfig: GameConfig): Promise<Geometry> {
-    const url = gameConfig.geometryUrl
-    if (!url) return new Geometry(EMPTY_GEOMETRY)
-
-    const base = import.meta.env?.BASE_URL ?? '/'
-    const href = /^(https?:)?\/\//i.test(url)
-      ? url
-      : `${base.endsWith('/') ? base : `${base}/`}${url.replace(/^\//, '')}`
-
-    const res = await fetch(href)
-    if (!res.ok) {
-      throw new Error(`Failed to load geometry from ${href}: ${res.status} ${res.statusText}`)
-    }
-    const data = (await res.json()) as Partial<BoardGeometry>
-    const catalogs = data.catalogs
-    if (!catalogs || typeof catalogs.territories !== 'object' || catalogs.territories === null) {
-      throw new Error(`Geometry at ${href} is missing catalogs.territories`)
+  static fromGameConfig(gameConfig: GameConfig): Geometry {
+    const data = gameConfig.geometry
+    if (!data) return new Geometry(EMPTY_GEOMETRY)
+    if (typeof data.territories !== 'object' || data.territories === null) {
+      throw new Error('GameConfig geometry is missing territories')
     }
     return new Geometry({
       width: typeof data.width === 'number' && data.width > 0 ? data.width : DEFAULT_BOARD_WIDTH,
       height: typeof data.height === 'number' && data.height > 0 ? data.height : DEFAULT_BOARD_HEIGHT,
-      catalogs: {
-        powers: catalogs.powers ?? {},
-        units: catalogs.units ?? {},
-        territories: catalogs.territories,
-        structures: catalogs.structures ?? {},
-      },
+      powers: data.powers ?? {},
+      units: data.units ?? {},
+      territories: data.territories,
+      structures: data.structures ?? {},
     })
   }
 
   territoryPaths(): ReadonlyArray<TerritoryPath> {
-    const territories = this.catalogs.territories
+    const territories = this.territories
     return catalogEntryIds(territories).flatMap((id) => {
       const path = territories[String(id)]?.path
       return path ? [{ id, d: path }] : []
@@ -92,7 +84,7 @@ export class Geometry {
 
   /** One baked territory outline, or undefined when that id has no path. */
   territoryPath(id: TerritoryId): TerritoryPath | undefined {
-    const path = this.catalogs.territories[String(id)]?.path
+    const path = this.territories[String(id)]?.path
     if (!path) {
       console.error(`territory path not found for territory ${id}`)
       return undefined
@@ -102,7 +94,7 @@ export class Geometry {
 
   /** Territory label centroid in baked board world space, or null if missing. */
   labelPosition(id: TerritoryId): readonly [number, number] | null {
-    const label = this.catalogs.territories[String(id)]?.label
+    const label = this.territories[String(id)]?.label
     if (!label || label.length < 2) return null
     return label
   }
@@ -112,7 +104,7 @@ export class Geometry {
    * `territory_popover_stripe` for those accents. Missing values log and return gray.
    */
   powerColor(id: PowerId, role: keyof PowerGeometry = 'base'): string {
-    const color = this.catalogs.powers[String(id)]?.[role]
+    const color = this.powers[String(id)]?.[role]
     if (typeof color === 'string' && color.length > 0) return color
     console.error(`power ${role} not found for power ${id}`)
     return MISSING_POWER_COLOR

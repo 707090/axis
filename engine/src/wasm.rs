@@ -2,7 +2,7 @@
 
 use wasm_bindgen::prelude::*;
 
-use crate::domain::api::loaded::LoadedRuleset;
+use crate::domain::api::loaded::EngineGameConfig;
 use crate::queries::{
     ability_is_active_json, acting_power_json, action_signing_message_json, bombard_selection_json, carrier_can_accept_cargoes_json, casualty_selection_json,
     combat_roll_preview_json, enemy_has_ability_json, is_territory_attackable_json, is_territory_friendly_json, is_territory_hostile_json,
@@ -19,12 +19,12 @@ fn to_js_err(err: impl std::fmt::Display) -> JsValue {
 /// Holds an owned ruleset (catalogs + board) for client-side queries.
 #[wasm_bindgen]
 pub struct WasmQueries {
-    loaded: LoadedRuleset,
+    loaded: EngineGameConfig,
 }
 
 #[wasm_bindgen]
 impl WasmQueries {
-    /// Parse and validate a `RulesetFile` JSON string.
+    /// Parse and validate a `GameConfig` JSON string (engine fields; geometry ignored).
     #[wasm_bindgen(constructor)]
     pub fn new(ruleset_json: &str) -> Result<WasmQueries, JsValue> {
         let loaded = load_ruleset_json(ruleset_json).map_err(to_js_err)?;

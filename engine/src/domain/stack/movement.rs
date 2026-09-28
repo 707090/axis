@@ -148,13 +148,13 @@ impl<'a> UnitMoves<'a> {
 mod tests {
     use super::*;
     use crate::domain::api::convert::{self, ConvertError, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::catalog::{TerritoryId, UnitId};
     use crate::test_support::ids::{BLUE, EASTLAND, NARROW_SEA, RED, TRANSPORT, WESTLAND};
 
     #[test]
     fn resolve_rejects_load_unload_on_non_carrier() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let mv = wire_move_with_actions(2u16, [wire_unload(0u16)], wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
         assert_eq!(err, ConvertError::NonCarrierLoadUnload { unit: UnitId::new(0) });
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn resolve_rejects_empty_path() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let mv = wire_move_with_actions(0u16, [], wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
         assert_eq!(err, ConvertError::InvalidWire("invalid movement path".to_string()));
@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn resolve_rejects_overlong_path() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let path = (0..=MAX_UNIT_MOVE_PATH_LEN).map(|_| wire_travel(TerritoryId::new(0))).collect::<Vec<_>>();
         let mv = wire_move_with_actions(0u16, path, wire_stack_new(0u16, 0u16, 1));
         let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn unloads_with_location_skips_travel_and_yields_carrier_location() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let mv = convert::unit_move_from_openapi(
             catalogs,
@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn unloads_with_location_uses_origin_when_there_is_no_travel() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let mv = convert::unit_move_from_openapi(
             catalogs,
@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn unloads_with_location_is_empty_when_there_is_no_unload() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let mv = convert::unit_move_from_openapi(
             catalogs,
@@ -229,7 +229,7 @@ mod tests {
 
     #[test]
     fn unit_moves_unloads_with_location_walks_every_move() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let first = convert::unit_move_from_openapi(
             catalogs,

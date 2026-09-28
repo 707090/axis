@@ -327,13 +327,13 @@ impl<'a> Sub<u16> for &UnitStack<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::UnitAbilityTag;
     use crate::domain::catalog::{PowerId, UnitId};
 
     #[test]
     fn spends_fuel_for_air_stacks_only() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
         let fighter = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(1)));
         let infantry = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0)));
@@ -343,7 +343,7 @@ mod tests {
 
     #[test]
     fn with_moved_is_noop_for_fuel_stacks() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
         let fighter = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(1)));
         let stack = UnitStack::with_fuel(red, fighter, 1, 4);
@@ -352,7 +352,7 @@ mod tests {
 
     #[test]
     fn sustain_damage_seeds_undamaged_for_battleship_only() {
-        let loaded = LoadedRuleset::from_json_with_strings(
+        let loaded = EngineGameConfig::from_json_with_strings(
             include_str!("../../../config/components/1942/base.json"),
             include_str!("../../../config/strings/aa_1942.en.json"),
         )
@@ -368,7 +368,7 @@ mod tests {
 
     #[test]
     fn bombarded_seeds_unfired_for_bombard_ships() {
-        let loaded = LoadedRuleset::from_json_with_strings(
+        let loaded = EngineGameConfig::from_json_with_strings(
             include_str!("../../../config/components/1942/base.json"),
             include_str!("../../../config/strings/aa_1942.en.json"),
         )

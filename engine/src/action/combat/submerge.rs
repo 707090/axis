@@ -34,7 +34,7 @@ pub fn apply<'a>(
 mod tests {
     use super::apply;
     use crate::domain::api::convert::wire_stack_new;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::combat::BattleSide;
@@ -54,7 +54,7 @@ mod tests {
         const SEA: u16 = 0;
         const SHORE: u16 = 1;
 
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "submerge-layer",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -96,7 +96,7 @@ mod tests {
         const SEA: u16 = 0;
         const SHORE: u16 = 1;
 
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "submerge",
             alliances_axis_allies(),
             powers_red_blue(),

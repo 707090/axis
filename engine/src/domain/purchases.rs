@@ -204,13 +204,13 @@ fn parse_structure_repair_key(key: &str) -> Result<(TerritoryId, StructureId), V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureId, TerritoryId, UnitDef, UnitId};
     use crate::domain::stack::UnitStack;
 
     #[test]
     fn total_cost_none_on_unit_cost_overflow() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
         let infantry = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0)));
         let purchases = Purchases {
@@ -223,7 +223,7 @@ mod tests {
 
     #[test]
     fn total_cost_none_on_repair_sum_overflow() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let a = TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(0)));
         let b = TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(1)));
         let ic = StructureDef::expect_from_wire(&loaded.catalogs, &(StructureId::new(0)));

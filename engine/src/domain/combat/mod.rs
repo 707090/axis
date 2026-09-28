@@ -219,7 +219,7 @@ pub(crate) fn support_roll_segments<'a>(
 mod tests {
     use super::*;
     use crate::action::combat::casualties::{validate, validate_aaa};
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag};
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
@@ -251,8 +251,8 @@ mod tests {
         )
     }
 
-    fn sea_battle_loaded() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
+    fn sea_battle_loaded() -> EngineGameConfig {
+        EngineGameConfig::from_parts(
             "sea",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -266,7 +266,7 @@ mod tests {
         .expect("sea battle ruleset")
     }
 
-    fn mixed_sea_stacks(loaded: &LoadedRuleset, red_destroyers: u16, red_transports: u16, blue_destroyers: u16, blue_transports: u16) -> Vec<UnitStack<'_>> {
+    fn mixed_sea_stacks(loaded: &EngineGameConfig, red_destroyers: u16, red_transports: u16, blue_destroyers: u16, blue_transports: u16) -> Vec<UnitStack<'_>> {
         let catalogs = &loaded.catalogs;
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
@@ -296,7 +296,7 @@ mod tests {
 
     #[test]
     fn last_casualty_excludes_carriers() {
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "naval",
             alliances_axis(),
             powers_red(),
@@ -442,7 +442,7 @@ mod tests {
 
     #[test]
     fn air_hits_do_not_force_land_casualties() {
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "air",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -498,8 +498,8 @@ mod tests {
         )
     }
 
-    fn asw_battle_loaded() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
+    fn asw_battle_loaded() -> EngineGameConfig {
+        EngineGameConfig::from_parts(
             "asw",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -646,8 +646,8 @@ mod tests {
     const INFANTRY: u16 = 0;
     const ARTILLERY: u16 = 1;
 
-    fn support_battle_loaded() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
+    fn support_battle_loaded() -> EngineGameConfig {
+        EngineGameConfig::from_parts(
             "support",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -722,7 +722,7 @@ mod tests {
 
     #[test]
     fn aa_1942_artillery_declares_support() {
-        let loaded = crate::domain::api::loaded::LoadedRuleset::from_json_with_strings(
+        let loaded = crate::domain::api::loaded::EngineGameConfig::from_json_with_strings(
             include_str!("../../../config/components/1942/base.json"),
             include_str!("../../../config/strings/aa_1942.en.json"),
         )
@@ -736,8 +736,8 @@ mod tests {
         )));
     }
 
-    fn sustain_sea_loaded() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
+    fn sustain_sea_loaded() -> EngineGameConfig {
+        EngineGameConfig::from_parts(
             "sustain-sea",
             alliances_axis_allies(),
             powers_red_blue(),

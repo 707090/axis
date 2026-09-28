@@ -2,7 +2,7 @@
 
 use axis_engine::action::{MovementError, NextPhaseError};
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, UnitDomain};
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
@@ -28,8 +28,8 @@ fn power_green(starting_ipc: u16) -> Power {
 }
 
 /// Contested sea with a defending carrier (fighter in cargo) next to friendly land.
-fn carrier_fighter_sea_loaded() -> LoadedRuleset {
-    LoadedRuleset::from_parts(
+fn carrier_fighter_sea_loaded() -> EngineGameConfig {
+    EngineGameConfig::from_parts(
         "stranded-carrier-fighter",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20)],
@@ -146,7 +146,7 @@ fn sunk_carrier_leaves_launched_fighter_for_stranded_landing_then_noncombat() {
 
 #[test]
 fn same_sea_friendly_carrier_restows_without_stranded_phase() {
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "stranded-second-carrier",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20)],
@@ -200,7 +200,7 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
             }],
         }])],
     );
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "stranded-capacity-short",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20)],
@@ -253,7 +253,7 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
 #[test]
 fn stranded_action_errors_when_no_stranded_aircraft() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::example_tiny();
+    let loaded = EngineGameConfig::example_tiny();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
     let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -264,7 +264,7 @@ fn stranded_action_errors_when_no_stranded_aircraft() {
 
 #[test]
 fn stranded_fighter_destroyed_when_no_legal_landing() {
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "stranded-no-landing",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20)],
@@ -300,7 +300,7 @@ fn stranded_fighter_destroyed_when_no_legal_landing() {
 #[test]
 fn no_stranded_fighters_skips_directly_to_noncombat() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::example_tiny();
+    let loaded = EngineGameConfig::example_tiny();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
     let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -312,7 +312,7 @@ fn no_stranded_fighters_skips_directly_to_noncombat() {
 
 #[test]
 fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "stranded-two-powers",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20), power_green(20)],

@@ -293,7 +293,7 @@ pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology<'
 mod tests {
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::{wire_move_new, wire_stack_aircraft, wire_stack_new};
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
@@ -310,8 +310,8 @@ mod tests {
         Territory::land_neutral(0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral)
     }
 
-    fn three_land_with_neutral_middle() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
+    fn three_land_with_neutral_middle() -> EngineGameConfig {
+        EngineGameConfig::from_parts(
             "impassable-neutral-middle",
             alliances_axis(),
             powers_red(),
@@ -419,7 +419,7 @@ mod tests {
     fn rejects_combat_air_over_impassable_intermediate() {
         let mut rng = TestCombatRng::new();
         const AIR_FIGHTER: u16 = 0;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "impassable-air-combat",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -450,9 +450,9 @@ mod tests {
         assert_eq!(err, NextPhaseError::MovementError(MovementError::ImpassableTerritory(TerritoryId::new(1))));
     }
 
-    fn three_land_enemy_middle() -> LoadedRuleset {
+    fn three_land_enemy_middle() -> EngineGameConfig {
         const TANK: u16 = 0;
-        LoadedRuleset::from_parts(
+        EngineGameConfig::from_parts(
             "blitz-enemy-middle",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -469,9 +469,9 @@ mod tests {
         .expect("blitz-enemy-middle ruleset")
     }
 
-    fn three_land_friendly_end() -> LoadedRuleset {
+    fn three_land_friendly_end() -> EngineGameConfig {
         const TANK: u16 = 0;
-        LoadedRuleset::from_parts(
+        EngineGameConfig::from_parts(
             "blitz-friendly-end",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -576,7 +576,7 @@ mod tests {
     fn rejects_infantry_blitz_path_to_friendly_in_combat_move() {
         let mut rng = TestCombatRng::new();
         const INFANTRY: u16 = 1;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "infantry-no-blitz-friendly",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -681,7 +681,7 @@ mod tests {
         let mut rng = TestCombatRng::new();
         const TANK: u16 = 0;
         const INFANTRY: u16 = 1;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "blitz-enemy-occupied",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -716,7 +716,7 @@ mod tests {
     fn allows_tank_blitz_through_two_empty_enemy_intermediates() {
         let mut rng = TestCombatRng::new();
         const TANK: u16 = 0;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "double-blitz",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -759,12 +759,12 @@ mod tests {
     }
 
     /// Three seas in a line. Unit 0 = submarine, unit 1 = cruiser (no ASW), unit 2 = destroyer.
-    fn three_sea_subnautical(middle_blue_unit: u16, dest_blue_unit: Option<u16>) -> LoadedRuleset {
+    fn three_sea_subnautical(middle_blue_unit: u16, dest_blue_unit: Option<u16>) -> EngineGameConfig {
         let mut stacks = vec![(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_new(BLUE, middle_blue_unit, 1))];
         if let Some(dest_unit) = dest_blue_unit {
             stacks.push((2u16, wire_stack_new(BLUE, dest_unit, 1)));
         }
-        LoadedRuleset::from_parts(
+        EngineGameConfig::from_parts(
             "subnautical-sea",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -931,7 +931,7 @@ mod tests {
     fn rejects_destroyer_noncombat_through_hostile_cruiser() {
         let mut rng = TestCombatRng::new();
         const CRUISER: u16 = 1;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "surface-no-subnautical",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -961,7 +961,7 @@ mod tests {
         assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
     }
 
-    fn two_sea_canal(controller_owner: Option<u16>) -> LoadedRuleset {
+    fn two_sea_canal(controller_owner: Option<u16>) -> EngineGameConfig {
         let builder =
             crate::test_support::RulesetBuilder::new("canal").alliances(alliances_axis_allies()).powers(powers_red_blue()).sea("West Sea").sea("East Sea");
         let builder = match controller_owner {

@@ -21,16 +21,16 @@ use axis_engine::domain::Session;
 use axis_engine::domain::api::action_signing::action_signing_message;
 use axis_engine::domain::api::compose::{ComponentLibrary, ComposedConfig, compose_derivation, expand_profile, load_library};
 use axis_engine::domain::api::convert::{self, ConvertError};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::server::{
     CreateGameResponse, DebugApi, DeleteGameResponse, DumpGameStateResponse, GamesApi, GetGameConfigResponse, GetGameResponse, ListGamesServerResponse,
     PlayActionResponse, build_router,
 };
 use axis_engine::domain::api::openapi_gen::{
-    CreateGameRequest, DiceMode, ErrorBody, GameConfigDerivation, GameConfigLayer, GameConfigLayerComponent, GameConfigLayerOptionalRules,
-    GameConfigOptionalRules, GameConfigResponse, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage,
-    GameWsSnapshot, PhaseAction, RulesetFile, SignedPhaseAction,
+    CreateGameRequest, ErrorBody, GameConfig, GameConfigDerivation, GameConfigLayer, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary,
+    GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction, SignedPhaseAction,
 };
+#[cfg(test)]
 use axis_engine::domain::catalog::CatalogStrings;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::random::RollSeed;
@@ -65,9 +65,9 @@ const GAME_BROADCAST_CAPACITY: usize = 128;
 const WS_PING_INTERVAL: Duration = Duration::from_secs(30);
 
 self_cell!(
-    /// Owns an [`Arc<LoadedRuleset>`] and a [`Session`] that borrows its catalogs.
+    /// Owns an [`Arc<EngineGameConfig>`] and a [`Session`] that borrows its catalogs.
     struct OwnedSession {
-        owner: Arc<LoadedRuleset>,
+        owner: Arc<EngineGameConfig>,
 
         #[covariant]
         dependent: Session,
@@ -100,7 +100,7 @@ impl GameEntry {
     }
 
     #[cfg(test)]
-    fn loaded_arc(&self) -> &Arc<LoadedRuleset> {
+    fn loaded_arc(&self) -> &Arc<EngineGameConfig> {
         self.owned_session.borrow_owner()
     }
 }
@@ -109,7 +109,7 @@ pub(crate) struct AppState {
     /// Component / profile / strings library loaded from `AXIS_CONFIG_DIR`.
     library: ComponentLibrary,
     /// Standard composition for lobby seat lists until PR3 (profile `1942` or test `tiny/base`).
-    base: Arc<LoadedRuleset>,
+    base: Arc<EngineGameConfig>,
     /// Profile id for lobby `start_room` expansion (`1942`), or `None` for bare-component tests.
     default_profile_id: Option<String>,
     /// Component id used when no profile is configured (tests: `tiny/base`).
@@ -146,7 +146,7 @@ fn env_flag_enabled(name: &str) -> bool {
 impl ApiState {
     fn from_parts(
         library: ComponentLibrary,
-        base: Arc<LoadedRuleset>,
+        base: Arc<EngineGameConfig>,
         default_profile_id: Option<String>,
         default_component_id: String,
         default_strings_id: String,
@@ -188,7 +188,7 @@ impl ApiState {
     #[cfg(test)]
     pub(crate) fn new_for_tests_with_library(
         library: ComponentLibrary,
-        base: Arc<LoadedRuleset>,
+        base: Arc<EngineGameConfig>,
         default_profile_id: Option<String>,
         default_component_id: String,
         default_strings_id: String,
@@ -207,7 +207,7 @@ fn options_from_composed(composed: &ComposedConfig) -> axis_engine::domain::Game
 }
 
 #[cfg(test)]
-fn tiny_test_library() -> (ComponentLibrary, Arc<LoadedRuleset>) {
+fn tiny_test_library() -> (ComponentLibrary, Arc<EngineGameConfig>) {
     let mut library = ComponentLibrary::default();
     let document: serde_json::Value = serde_json::from_str(include_str!("../../engine/config/tiny.json")).expect("tiny.json");
     library.insert_component("tiny/base", document).expect("insert tiny/base");
@@ -221,18 +221,16 @@ fn tiny_test_library() -> (ComponentLibrary, Arc<LoadedRuleset>) {
 fn tiny_derivation() -> GameConfigDerivation {
     GameConfigDerivation {
         strings: "tiny.en".into(),
-        layers: vec![GameConfigLayer::GameConfigLayerComponent(GameConfigLayerComponent {
-            component: "tiny/base".into(),
-        })],
+        layers: vec![GameConfigLayer { component: "tiny/base".into() }],
     }
 }
 
 fn component_derivation(strings: &str, component: &str) -> GameConfigDerivation {
     GameConfigDerivation {
         strings: strings.to_string(),
-        layers: vec![GameConfigLayer::GameConfigLayerComponent(GameConfigLayerComponent {
+        layers: vec![GameConfigLayer {
             component: component.to_string(),
-        })],
+        }],
     }
 }
 
@@ -261,20 +259,14 @@ pub(crate) fn lobby_derivation_for_room(
     let mut derivation = component_derivation(&state.inner.default_strings_id, &state.inner.default_component_id);
     if let Some(options) = options {
         if matches!(options.dice_mode, Some(axis_engine::domain::api::openapi_gen::DiceMode::LowLuck)) {
-            derivation.layers.push(GameConfigLayer::GameConfigLayerOptionalRules(GameConfigLayerOptionalRules {
-                optional_rules: GameConfigOptionalRules {
-                    dice_mode: Some(axis_engine::domain::api::openapi_gen::DiceMode::LowLuck),
-                    sbr_escorts_interceptors: None,
-                },
-            }));
+            derivation.layers.push(GameConfigLayer {
+                component: "1942/low_luck".into(),
+            });
         }
         if options.sbr_escorts_interceptors == Some(true) {
-            derivation.layers.push(GameConfigLayer::GameConfigLayerOptionalRules(GameConfigLayerOptionalRules {
-                optional_rules: GameConfigOptionalRules {
-                    dice_mode: None,
-                    sbr_escorts_interceptors: Some(true),
-                },
-            }));
+            derivation.layers.push(GameConfigLayer {
+                component: "1942/sbr_escorts_on".into(),
+            });
         }
     }
     Ok(derivation)
@@ -452,7 +444,7 @@ fn decode_verifying_key(wire: &str) -> Result<VerifyingKey, String> {
     VerifyingKey::from_bytes(&bytes).map_err(|err| format!("invalid Ed25519 public key: {err}"))
 }
 
-fn parse_seat_keys(loaded: &LoadedRuleset, request: &CreateGameRequest) -> Result<(Vec<VerifyingKey>, Vec<String>), ErrorBody> {
+fn parse_seat_keys(loaded: &EngineGameConfig, request: &CreateGameRequest) -> Result<(Vec<VerifyingKey>, Vec<String>), ErrorBody> {
     let expected = loaded.catalogs.powers.len();
     if request.seat_keys.len() != expected {
         return Err(ErrorBody {
@@ -652,13 +644,8 @@ impl GamesApi for ApiState {
             return GetGameConfigResponse::NotFound(not_found());
         };
         match compose_or_err(&self.inner.library, &entry.derivation) {
-            Ok(composed) => match serde_json::from_value::<RulesetFile>(composed.document) {
-                Ok(file) => GetGameConfigResponse::Ok(GameConfigResponse {
-                    catalogs: file.catalogs,
-                    ruleset: file.ruleset,
-                    dice_mode: composed.dice_mode,
-                    sbr_escorts_interceptors: composed.sbr_escorts_interceptors,
-                }),
+            Ok(composed) => match serde_json::from_value::<GameConfig>(composed.document) {
+                Ok(file) => GetGameConfigResponse::Ok(file),
                 Err(err) => GetGameConfigResponse::NotFound(ErrorBody {
                     error: format!("failed to encode composed config: {err}"),
                 }),
@@ -889,7 +876,7 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
     }
 }
 
-fn load_config_library() -> (ComponentLibrary, Arc<LoadedRuleset>, Option<String>, String, String) {
+fn load_config_library() -> (ComponentLibrary, Arc<EngineGameConfig>, Option<String>, String, String) {
     let config_dir = env::var_os("AXIS_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/config"));
     let library = load_library(&config_dir).unwrap_or_else(|err| panic!("failed to load config library from {}: {err}", config_dir.display()));
     let profile_id = "1942".to_string();
@@ -996,6 +983,7 @@ async fn skip_fly_compression_for_static(request: Request, next: Next) -> Respon
 mod tests {
     use super::*;
     use axis_engine::domain::api::convert::{self, phase_action_purchase, purchases_from_units, unit_stacks_from_wire};
+    use axis_engine::domain::api::openapi_gen::DiceMode;
     use ed25519_dalek::{Signer, SigningKey};
 
     fn sample_keys(n: usize) -> (Vec<SigningKey>, CreateGameRequest) {
@@ -1340,7 +1328,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    fn aa_1942_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<LoadedRuleset>) {
+    fn aa_1942_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<EngineGameConfig>) {
         let config_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/config");
         let library = load_library(&config_dir).expect("load 1942 library");
         let derivation = expand_profile(&library, "1942", &std::collections::BTreeMap::new()).expect("expand");
@@ -1373,13 +1361,7 @@ mod tests {
         {
             let games = app_state.inner.games.read().await;
             let entry = games.get(&game_id).expect("cached");
-            assert!(
-                entry
-                    .derivation
-                    .layers
-                    .iter()
-                    .any(|layer| { matches!(layer, GameConfigLayer::GameConfigLayerComponent(c) if c.component == "1942/larry_harris") })
-            );
+            assert!(entry.derivation.layers.iter().any(|layer| layer.component == "1942/larry_harris"));
             assert_ne!(entry.loaded_arc().unit_setup, base.unit_setup);
             assert!(!Arc::ptr_eq(entry.loaded_arc(), &base));
         }
@@ -1391,13 +1373,7 @@ mod tests {
         {
             let games = app_state.inner.games.read().await;
             let entry = games.get(&game_id).expect("rehydrated");
-            assert!(
-                entry
-                    .derivation
-                    .layers
-                    .iter()
-                    .any(|layer| { matches!(layer, GameConfigLayer::GameConfigLayerComponent(c) if c.component == "1942/larry_harris") })
-            );
+            assert!(entry.derivation.layers.iter().any(|layer| layer.component == "1942/larry_harris"));
             assert_ne!(entry.loaded_arc().unit_setup, base.unit_setup);
         }
 
@@ -1405,8 +1381,12 @@ mod tests {
             panic!("get_game_config failed");
         };
         assert!(!config.ruleset.unit_setup.additional_properties.contains_key("13"));
-        assert_eq!(config.dice_mode, DiceMode::Normal);
-        assert!(!config.sbr_escorts_interceptors);
+        assert_eq!(
+            config.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()).unwrap_or(DiceMode::Normal),
+            DiceMode::Normal
+        );
+        assert!(!config.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors).unwrap_or(false));
+        assert!(config.geometry.is_some());
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1422,10 +1402,11 @@ mod tests {
         let GetGameConfigResponse::Ok(config) = app_state.get_game_config(created.id).await else {
             panic!("get_game_config failed");
         };
-        assert_eq!(config.dice_mode, DiceMode::LowLuck);
-        assert!(config.sbr_escorts_interceptors);
+        assert_eq!(config.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
+        assert_eq!(config.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors), Some(true));
         assert!(!config.catalogs.powers.additional_properties.is_empty());
         assert!(!config.ruleset.name.is_empty());
+        assert!(config.geometry.is_some());
     }
 
     #[tokio::test]

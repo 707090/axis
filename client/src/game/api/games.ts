@@ -9,12 +9,12 @@ import {
 import type {
   ApiErrorBody,
   CatalogStrings,
+  GameConfig,
   GameResponse,
   GameState,
   GameStateDumpBody,
   GameStateDumpResponse,
   GameSummary,
-  RulesetFile,
   SignedPhaseAction,
 } from './types'
 import { normalizeGame } from './gameWs'
@@ -93,9 +93,10 @@ export async function getGame(id: string): Promise<GameResponse> {
 
 /**
  * Composed game-config document for a live game (`GET /games/{id}/config`).
- * Same shape as `GameConfig.fromJson` / RulesetFile — catalogs + ruleset only.
+ * Same shape as `GameConfig.fromJson` — catalogs, ruleset, optional geometry
+ * and optional_rules.
  */
-export async function getGameConfig(id: string): Promise<RulesetFile> {
+export async function getGameConfig(id: string): Promise<GameConfig> {
   const path = `/games/${encodeURIComponent(id)}/config`
   const res = await fetch(`${API_BASE}${path}`)
   if (!res.ok) {
@@ -108,14 +109,14 @@ export async function getGameConfig(id: string): Promise<RulesetFile> {
     }
     throw new ApiError(res.status, message)
   }
-  const data = (await res.json()) as Partial<RulesetFile>
+  const data = (await res.json()) as Partial<GameConfig>
   if (!data.catalogs || typeof data.catalogs !== 'object') {
     throw new ApiError(500, `Game config for ${id} is missing catalogs`)
   }
   if (!data.ruleset || typeof data.ruleset !== 'object') {
     throw new ApiError(500, `Game config for ${id} is missing ruleset`)
   }
-  return data as RulesetFile
+  return data as GameConfig
 }
 
 /** Fetch a catalog strings pack from an explicit URL (not derived from the config URL). */

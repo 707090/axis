@@ -1,6 +1,6 @@
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryTrait, UnitDomain};
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
@@ -19,7 +19,7 @@ use axis_engine::test_support::{
 #[test]
 fn empty_combat_move_skips_to_noncombat_when_uncontested() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::example_tiny();
+    let loaded = EngineGameConfig::example_tiny();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
     let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -87,7 +87,7 @@ fn resolve_combat_marks_attacking_stacks_moved() {
 fn resolve_combat_does_not_mark_aircraft_moved() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "resolve-combat-air-unmoved",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -126,7 +126,7 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
     const INFANTRY: u16 = 2;
     const LAND: u16 = 0;
 
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "aaa",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -180,7 +180,7 @@ fn aaa_skipped_on_later_rounds() {
     const INFANTRY: u16 = 2;
     const LAND: u16 = 0;
 
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "aaa-round2",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -262,7 +262,7 @@ fn aaa_skipped_on_later_rounds() {
 fn attacker_win_captures_territory_and_capital_wallet() {
     let mut rng = TestCombatRng::new();
     rng.force_rolls_cycling([HIT, MISS]);
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "cap",
         alliances_axis_allies(),
         vec![POWER_RED.clone(), power_blue(15)],
@@ -342,7 +342,7 @@ fn air_only_win_does_not_capture_territory() {
     const INFANTRY: u16 = 1;
     const FIELD: u16 = 0;
 
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "air-only-no-capture",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -378,7 +378,7 @@ fn air_only_win_does_not_capture_territory() {
 fn retreat_moves_attackers_to_adjacent_territory() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "retreat-combat-flow",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -418,7 +418,7 @@ fn retreat_leaves_air_in_battle_territory() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
     const FIGHTER: u16 = 1;
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "retreat-leaves-air",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -494,7 +494,7 @@ fn air_only_retreat_in_place_without_destination() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
     const FIGHTER: u16 = 1;
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "air-only-retreat",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -543,7 +543,7 @@ fn air_only_retreat_in_place_without_destination() {
 fn land_retreat_rejects_omitted_destination() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "land-retreat-needs-dest",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -578,7 +578,7 @@ fn land_retreat_rejects_omitted_destination() {
 fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "no-retreat-when-won",
         alliances_axis_allies(),
         powers_red_blue(),

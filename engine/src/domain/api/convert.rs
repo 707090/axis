@@ -9,7 +9,7 @@ use super::openapi_gen;
 use crate::action::movement::{BombardSelection, CombatMoveOrders};
 use crate::action::{AttackOrder, MobilizationAction, PhaseAction, PurchaseAction};
 use crate::domain::active_battle::ActiveBattle;
-use crate::domain::api::loaded::LoadedRuleset;
+use crate::domain::api::loaded::EngineGameConfig;
 use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatHits;
@@ -860,11 +860,11 @@ pub fn phase_action_from_openapi<'a>(
     })
 }
 
-pub fn ruleset_from_openapi(file: openapi_gen::RulesetFile, strings: crate::domain::catalog::CatalogStrings) -> Result<LoadedRuleset, Vec<ValidateError>> {
-    LoadedRuleset::from_openapi(file, strings)
+pub fn ruleset_from_openapi(file: openapi_gen::GameConfig, strings: crate::domain::catalog::CatalogStrings) -> Result<EngineGameConfig, Vec<ValidateError>> {
+    EngineGameConfig::from_openapi(file, strings)
 }
 
-pub fn ruleset_to_openapi(loaded: &LoadedRuleset) -> openapi_gen::RulesetFile {
+pub fn ruleset_to_openapi(loaded: &EngineGameConfig) -> openapi_gen::GameConfig {
     loaded.to_file()
 }
 
@@ -1092,13 +1092,13 @@ pub fn phase_action_mobilization(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::purchases::Purchases;
     use crate::domain::stack::StackError;
 
     #[test]
     fn game_state_converts_control_and_stacks_explicitly() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         state.control = BTreeMap::new();
@@ -1127,7 +1127,7 @@ mod tests {
 
     #[test]
     fn pending_purchases_encode() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         state.pending_purchases = Purchases {

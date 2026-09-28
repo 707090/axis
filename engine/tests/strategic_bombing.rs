@@ -1,5 +1,5 @@
 use axis_engine::domain::api::convert::{wire_move_new, wire_stack_new};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::{TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
@@ -152,7 +152,7 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
     const SBR_BOMBER: u16 = 0;
     const SBR_AAA: u16 = 1;
 
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "sbr-ground-aaa",
         alliances_axis_allies(),
         powers_red_blue(),
