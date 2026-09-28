@@ -7,7 +7,7 @@ properties:
 description: >
   Locale pack of display strings for catalog entries. Loaded beside a ruleset
   from `{dirname(ruleset)}/strings/{stem}.en.json` (e.g.
-  `engine/config/strings/aa_1942.en.json`, served to the client as
+  `config/strings/aa_1942.en.json`, served to the client as
   `/strings/aa_1942.en.json`). Mirrors [`Catalogs`](../catalogs/Catalogs.yaml)
   nesting and decimal-string ids; each entry is a [`NamedEntry`](./NamedEntry.yaml)
   (`name`, optional `abbrev`). Canal names and the scenario title

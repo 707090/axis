@@ -524,7 +524,7 @@ mod tests {
     use super::*;
 
     fn load_1942_library() -> crate::domain::api::compose::ComponentLibrary {
-        let config_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config");
+        let config_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../config");
         crate::domain::api::compose::load_library(&config_dir).expect("load library")
     }
 
@@ -651,7 +651,7 @@ mod tests {
 
     #[test]
     fn loads_tiny_config() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/tiny.json");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../config/tiny.json");
         let loaded = EngineGameConfig::from_json_path(&path).expect("load tiny");
         let example = EngineGameConfig::example_tiny();
         assert_eq!(loaded.name, example.name);

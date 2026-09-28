@@ -9,7 +9,7 @@ client/dist
 client/src/game/api/generated/
 client/src/lobby/api/generated/
 client/src/game/engine/pkg/
-# Baked playtime geometry now lives in engine/config/components/1942/geometry.json
+# Baked playtime geometry now lives in config/components/1942/geometry.json
 openapi/node_modules
 docs/
 tmp_processing/

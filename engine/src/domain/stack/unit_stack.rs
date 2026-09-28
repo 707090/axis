@@ -353,8 +353,8 @@ mod tests {
     #[test]
     fn sustain_damage_seeds_undamaged_for_battleship_only() {
         let loaded = EngineGameConfig::from_json_with_strings(
-            include_str!("../../../config/components/1942/base.json"),
-            include_str!("../../../config/strings/aa_1942.en.json"),
+            include_str!("../../../../config/components/1942/base.json"),
+            include_str!("../../../../config/strings/aa_1942.en.json"),
         )
         .expect("aa_1942");
         let power = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
@@ -369,8 +369,8 @@ mod tests {
     #[test]
     fn bombarded_seeds_unfired_for_bombard_ships() {
         let loaded = EngineGameConfig::from_json_with_strings(
-            include_str!("../../../config/components/1942/base.json"),
-            include_str!("../../../config/strings/aa_1942.en.json"),
+            include_str!("../../../../config/components/1942/base.json"),
+            include_str!("../../../../config/strings/aa_1942.en.json"),
         )
         .expect("aa_1942");
         let power = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));

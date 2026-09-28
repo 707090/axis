@@ -84,7 +84,7 @@ mod tests {
     use crate::domain::catalog::{AllianceId, TerritoryId};
 
     fn config_dir() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config")
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config")
     }
 
     #[test]

@@ -34,7 +34,7 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=builder /app/target/release/axis-server /app/bin/axis-server
-COPY --from=builder /app/engine/config /app/config
+COPY --from=builder /app/config /app/config
 COPY --from=builder /app/client/dist /app/static
 
 ENV AXIS_CONFIG_DIR=/app/config \

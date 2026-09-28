@@ -552,7 +552,7 @@ mod tests {
     use crate::store;
 
     fn test_app() -> (ApiState, Router) {
-        let config = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/config");
+        let config = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
         let library = load_library(&config).expect("load config library");
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
@@ -1121,7 +1121,7 @@ mod tests {
     async fn lobby_persists_across_cache_clear() {
         let dir = std::env::temp_dir().join(format!("axis-lobby-store-{}", Uuid::new_v4()));
         let store = Arc::new(store::FsGameStore::new(&dir));
-        let config = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/config");
+        let config = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
         let library = load_library(&config).expect("load config library");
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");

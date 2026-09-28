@@ -723,8 +723,8 @@ mod tests {
     #[test]
     fn aa_1942_artillery_declares_support() {
         let loaded = crate::domain::api::loaded::EngineGameConfig::from_json_with_strings(
-            include_str!("../../../config/components/1942/base.json"),
-            include_str!("../../../config/strings/aa_1942.en.json"),
+            include_str!("../../../../config/components/1942/base.json"),
+            include_str!("../../../../config/strings/aa_1942.en.json"),
         )
         .expect("aa_1942");
         let artillery = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(1)));

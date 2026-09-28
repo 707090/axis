@@ -239,8 +239,8 @@ mod tests {
     #[test]
     fn aa_1942_ruleset_setup_cargo_is_valid() {
         let loaded = EngineGameConfig::from_json_with_strings(
-            include_str!("../../../config/components/1942/base.json"),
-            include_str!("../../../config/strings/aa_1942.en.json"),
+            include_str!("../../../../config/components/1942/base.json"),
+            include_str!("../../../../config/strings/aa_1942.en.json"),
         )
         .expect("1942 ruleset loads");
         loaded.validate().expect("1942 validates");

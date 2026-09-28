@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import type { CatalogStrings, GameConfig as GameConfigDocument } from '../api/types'
 import { GameConfig } from './gameConfig'
 
-const configDir = join(dirname(fileURLToPath(import.meta.url)), '../../../../engine/config')
+const configDir = join(dirname(fileURLToPath(import.meta.url)), '../../../../config')
 const basePath = join(configDir, 'components/1942/base.json')
 const geometryPath = join(configDir, 'components/1942/geometry.json')
 const aa1942StringsPath = join(configDir, 'strings/aa_1942.en.json')

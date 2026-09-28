@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn compose_merges_component_layers_and_flags() {
-        let library = load_library(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config")).expect("load library");
+        let library = load_library(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config")).expect("load library");
         let derivation = GameConfigDerivation {
             strings: "aa_1942.en".into(),
             layers: vec![

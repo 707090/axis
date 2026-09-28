@@ -720,8 +720,8 @@ mod aa_1942_mobilization_query_tests {
     #[test]
     fn japan_factory_has_sea_deploy_capacity() {
         let loaded = EngineGameConfig::from_json_with_strings(
-            include_str!("../config/components/1942/base.json"),
-            include_str!("../config/strings/aa_1942.en.json"),
+            include_str!("../../config/components/1942/base.json"),
+            include_str!("../../config/strings/aa_1942.en.json"),
         )
         .expect("load aa_1942");
         let ruleset = loaded.ruleset();
