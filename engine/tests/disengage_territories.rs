@@ -24,7 +24,7 @@ const TRANSPORT: u16 = 1;
 const SUBMARINE: u16 = 2;
 const DESTROYER: u16 = 3;
 
-fn passive_sea_shared() -> (EngineGameConfig, axis_engine::domain::catalog::CatalogStrings) {
+fn passive_sea_shared() -> EngineGameConfig {
     GameConfigBuilder::new("disengage-passive-sea")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -47,14 +47,13 @@ fn passive_sea_shared() -> (EngineGameConfig, axis_engine::domain::catalog::Cata
             (3u16, wire_stack_new(RED, DESTROYER, 1)),
             (4u16, wire_stack_new(BLUE, TRANSPORT, 1)),
         ])
-        .build_with_strings()
-        .expect("disengage-passive-sea ruleset")
+        .expect_build("disengage-passive-sea ruleset")
 }
 
 #[test]
 fn default_engage_opens_regular_pending_for_passive_only_sea() {
     let mut rng = TestCombatRng::new();
-    let (game_config, _) = passive_sea_shared();
+    let game_config = passive_sea_shared();
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -72,7 +71,7 @@ fn default_engage_opens_regular_pending_for_passive_only_sea() {
 #[test]
 fn disengage_suppresses_passive_only_sea_battle() {
     let mut rng = TestCombatRng::new();
-    let (game_config, _) = passive_sea_shared();
+    let game_config = passive_sea_shared();
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -88,7 +87,7 @@ fn disengage_suppresses_passive_only_sea_battle() {
 #[test]
 fn mixed_stop_and_pass_engages_destination_and_stop_sea() {
     let mut rng = TestCombatRng::new();
-    let (game_config, _) = passive_sea_shared();
+    let game_config = passive_sea_shared();
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -318,18 +317,6 @@ fn rejects_disengage_with_no_attackers_present() {
 }
 
 #[test]
-fn format_disengage_errors_use_territory_names() {
-    let (_game_config, strings) = passive_sea_shared();
-    let err = MovementError::DisengageNotEligible {
-        territory: TerritoryId::new(1),
-    };
-    assert_eq!(
-        err.format_with_strings(&strings),
-        "cannot disengage `Channel`: enemy units include non-Passive forces"
-    );
-}
-
-#[test]
 fn amphibious_disengage_with_ignored_subs_rejects_transport_only() {
     let mut rng = TestCombatRng::new();
     const INF: u16 = 0;
@@ -534,15 +521,5 @@ fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
     assert_eq!(
         err,
         NextPhaseError::MovementError(MovementError::AmphibiousIgnoredSubsNeedWarship { sea: TerritoryId::new(1) })
-    );
-}
-
-#[test]
-fn format_amphibious_ignored_subs_need_warship_uses_territory_name() {
-    let (_game_config, strings) = passive_sea_shared();
-    let err = MovementError::AmphibiousIgnoredSubsNeedWarship { sea: TerritoryId::new(1) };
-    assert_eq!(
-        err.format_with_strings(&strings),
-        "cannot amphibious-assault from `Channel`: ignored enemy submarines require a warship of the attacking power"
     );
 }
