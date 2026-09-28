@@ -9,8 +9,7 @@ client/dist
 client/src/game/api/generated/
 client/src/lobby/api/generated/
 client/src/game/engine/pkg/
-# Baked playtime geometry (from unbaked_*.json via npm run bake:territory-paths)
-client/public/geometry/aa_1942.json
+# Baked playtime geometry now lives in engine/config/components/1942/geometry.json
 openapi/node_modules
 docs/
 tmp_processing/
