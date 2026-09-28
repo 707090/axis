@@ -202,10 +202,6 @@ fn compose_or_err(library: &ComponentLibrary, derivation: &GameConfigDerivation)
     compose_derivation(library, derivation).map_err(|err| err.to_string())
 }
 
-fn options_from_composed(composed: &ComposedConfig) -> axis_engine::domain::GameOptions {
-    axis_engine::domain::GameOptions::from_composed(composed.dice_mode.clone(), composed.sbr_escorts_interceptors)
-}
-
 #[cfg(test)]
 fn tiny_test_library() -> (ComponentLibrary, Arc<EngineGameConfig>) {
     let mut library = ComponentLibrary::default();
@@ -378,7 +374,7 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
     let master = record.parse_master_seed()?;
     let roll_log = record.parse_roll_log()?;
     let composed = compose_or_err(library, &record.derivation)?;
-    let options = options_from_composed(&composed);
+    let options = composed.options.clone();
     let effective = Arc::new(composed.game_config);
     let mut seat_keys = Vec::with_capacity(record.seat_keys.len());
     for wire in &record.seat_keys {
@@ -589,7 +585,7 @@ impl GamesApi for ApiState {
             Ok(composed) => composed,
             Err(error) => return CreateGameResponse::BadRequest(ErrorBody { error }),
         };
-        let options = options_from_composed(&composed);
+        let options = composed.options.clone();
         let game_config = Arc::new(composed.game_config);
         let (seat_keys, seat_keys_wire) = match parse_seat_keys(game_config.as_ref(), &body) {
             Ok(keys) => keys,
@@ -1010,7 +1006,7 @@ mod tests {
 
     fn entry_with_keys(library: &ComponentLibrary, request: &CreateGameRequest) -> GameEntry {
         let composed = compose_or_err(library, &request.derivation).expect("compose");
-        let options = options_from_composed(&composed);
+        let options = composed.options.clone();
         let effective = Arc::new(composed.game_config);
         let (seat_keys, seat_keys_wire) = parse_seat_keys(effective.as_ref(), request).unwrap();
         let master = [7u8; 32];

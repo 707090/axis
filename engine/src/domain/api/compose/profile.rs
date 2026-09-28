@@ -90,16 +90,16 @@ mod tests {
         assert_eq!(derivation.layers[0].component, "edition/base");
         assert_eq!(derivation.layers[1].component, "edition/geometry");
 
-        let (doc, dice_mode, sbr) = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
-        assert_eq!(dice_mode, DiceMode::Normal);
-        assert!(!sbr);
+        let (doc, options) = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
+        assert_eq!(options.dice_mode, DiceMode::Normal);
+        assert!(!options.sbr_escorts_interceptors);
         assert!(doc.get("geometry").is_some());
 
         let composed = compose_derivation(&library, &derivation).expect("compose");
         composed.game_config.validate().expect("default edition validates");
         assert_eq!(composed.game_config.name, "Edition Fixture");
-        assert_eq!(composed.dice_mode, DiceMode::Normal);
-        assert!(!composed.sbr_escorts_interceptors);
+        assert_eq!(composed.options.dice_mode, DiceMode::Normal);
+        assert!(!composed.options.sbr_escorts_interceptors);
         assert!(composed.document.get("geometry").is_some());
         assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
         assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(10));
@@ -159,8 +159,8 @@ mod tests {
         let selections = BTreeMap::from([("dice_mode".to_string(), "LowLuck".to_string()), ("sbr_escorts".to_string(), "on".to_string())]);
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
         let composed = compose_derivation(&library, &derivation).expect("compose");
-        assert_eq!(composed.dice_mode, DiceMode::LowLuck);
-        assert!(composed.sbr_escorts_interceptors);
+        assert_eq!(composed.options.dice_mode, DiceMode::LowLuck);
+        assert!(composed.options.sbr_escorts_interceptors);
         assert_eq!(composed.document["optional_rules"]["dice_mode"], "LowLuck");
         assert_eq!(composed.document["optional_rules"]["sbr_escorts_interceptors"], true);
         assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));

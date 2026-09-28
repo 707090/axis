@@ -21,13 +21,6 @@ impl GameOptions {
         }
     }
 
-    pub fn from_composed(dice_mode: DiceMode, sbr_escorts_interceptors: bool) -> Self {
-        Self {
-            dice_mode,
-            sbr_escorts_interceptors,
-        }
-    }
-
     pub fn to_openapi(&self) -> openapi_gen::GameOptions {
         openapi_gen::GameOptions {
             optional_rule_choices: None,

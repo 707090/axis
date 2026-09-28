@@ -14,6 +14,7 @@ use serde_json::Value;
 use crate::domain::api::game_config::{EngineGameConfig, GameConfigLoadError};
 use crate::domain::api::openapi_gen::{DiceMode, GameConfigDerivation, GameConfigLayer};
 use crate::domain::api::overlay::merge_component_json;
+use crate::domain::game_options::GameOptions;
 use crate::domain::ruleset::ValidateError;
 
 use self::component_library::validate_component_id;
@@ -24,8 +25,8 @@ pub struct ComposedConfig {
     pub game_config: EngineGameConfig,
     /// Full composed GameConfig document (catalogs, ruleset, geometry, optional_rules).
     pub document: Value,
-    pub dice_mode: DiceMode,
-    pub sbr_escorts_interceptors: bool,
+    /// Behavioral Session flags projected from the composed document's `optional_rules`.
+    pub options: GameOptions,
 }
 
 #[derive(Debug)]
@@ -86,7 +87,7 @@ impl From<GameConfigLoadError> for ComposeError {
 
 /// Walk derivation layers left to right, then project an [`EngineGameConfig`].
 pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<ComposedConfig, ComposeError> {
-    let (doc, dice_mode, sbr_escorts_interceptors) = compose_derivation_layers(&library.components, &derivation.layers)?;
+    let (doc, options) = compose_derivation_layers(&library.components, &derivation.layers)?;
     let mut strings =
         library.strings.get(&derivation.strings).cloned().ok_or_else(|| ComposeError::Invalid(format!("unknown strings pack `{}`", derivation.strings)))?;
     // Components may shrink catalogs relative to a shared strings pack; drop orphan names.
@@ -97,8 +98,7 @@ pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDer
     Ok(ComposedConfig {
         game_config,
         document: doc,
-        dice_mode,
-        sbr_escorts_interceptors,
+        options,
     })
 }
 
@@ -120,26 +120,25 @@ fn retain_strings_for_catalogs_json(strings: &mut crate::domain::catalog::Catalo
     retain(&mut strings.catalogs.structures.additional_properties, "structures");
 }
 
-fn flags_from_optional_rules(doc: &Value) -> (DiceMode, bool) {
-    let mut dice_mode = DiceMode::Normal;
-    let mut sbr_escorts_interceptors = false;
+fn options_from_optional_rules(doc: &Value) -> GameOptions {
+    let mut options = GameOptions::default();
     if let Some(rules) = doc.get("optional_rules") {
         if let Some(mode) = rules.get("dice_mode").and_then(Value::as_str) {
             match mode {
-                "LowLuck" => dice_mode = DiceMode::LowLuck,
-                "Normal" => dice_mode = DiceMode::Normal,
+                "LowLuck" => options.dice_mode = DiceMode::LowLuck,
+                "Normal" => options.dice_mode = DiceMode::Normal,
                 _ => {}
             }
         }
         if let Some(flag) = rules.get("sbr_escorts_interceptors").and_then(Value::as_bool) {
-            sbr_escorts_interceptors = flag;
+            options.sbr_escorts_interceptors = flag;
         }
     }
-    (dice_mode, sbr_escorts_interceptors)
+    options
 }
 
 /// Merge ordered derivation layers into a full GameConfig document plus behavioral flags.
-pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, layers: &[GameConfigLayer]) -> Result<(Value, DiceMode, bool), ComposeError> {
+pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, layers: &[GameConfigLayer]) -> Result<(Value, GameOptions), ComposeError> {
     let mut doc = Value::Object(serde_json::Map::new());
 
     for layer in layers {
@@ -148,8 +147,8 @@ pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, la
         merge_component_json(&mut doc, component).map_err(ComposeError::Validate)?;
     }
 
-    let (dice_mode, sbr_escorts_interceptors) = flags_from_optional_rules(&doc);
-    Ok((doc, dice_mode, sbr_escorts_interceptors))
+    let options = options_from_optional_rules(&doc);
+    Ok((doc, options))
 }
 
 #[cfg(test)]
@@ -176,15 +175,15 @@ mod tests {
                 },
             ],
         };
-        let (doc, dice_mode, sbr) = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
-        assert_eq!(dice_mode, DiceMode::LowLuck);
-        assert!(sbr);
+        let (doc, options) = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
+        assert_eq!(options.dice_mode, DiceMode::LowLuck);
+        assert!(options.sbr_escorts_interceptors);
         assert_eq!(doc["ruleset"]["name"], "Edition Fixture");
         assert_eq!(doc["optional_rules"]["dice_mode"], "LowLuck");
         assert_eq!(doc["optional_rules"]["sbr_escorts_interceptors"], true);
 
         let composed = compose_derivation(&library, &derivation).expect("compose");
-        assert_eq!(composed.dice_mode, DiceMode::LowLuck);
-        assert!(composed.sbr_escorts_interceptors);
+        assert_eq!(composed.options.dice_mode, DiceMode::LowLuck);
+        assert!(composed.options.sbr_escorts_interceptors);
     }
 }
