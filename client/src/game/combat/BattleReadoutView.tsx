@@ -3,6 +3,7 @@ import type { GameState } from '../api/types'
 import type { GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import { combatDice, combatRollPreview } from '../engine'
+import { useEngineQueries } from '../engine/EngineQueriesContext'
 import { ChipIcon } from '../ui/ChipIcon'
 import '../ui/Chip.css'
 import {
@@ -15,9 +16,10 @@ import {
 import './BattleReadoutView.css'
 
 function useBattleReadout(gameConfig: GameConfig, state: GameState): BattleReadout | null {
+  const queries = useEngineQueries()
   const preview = useMemo(
-    () => (state.active_battle ? combatRollPreview(state) : null),
-    [state],
+    () => (state.active_battle ? combatRollPreview(queries, state) : null),
+    [queries, state],
   )
   return useMemo(() => {
     const battle = state.active_battle
@@ -33,11 +35,11 @@ function useBattleReadout(gameConfig: GameConfig, state: GameState): BattleReado
     const seed = battle.roll_seed
     if (!seed || built.dieSlotCount === 0) return built
     try {
-      return buildBattleReadout({ ...input, faces: combatDice(seed, built.dieSlotCount) })
+      return buildBattleReadout({ ...input, faces: combatDice(queries, seed, built.dieSlotCount) })
     } catch {
       return built
     }
-  }, [gameConfig, preview, state.active_battle, state.current_power])
+  }, [gameConfig, preview, queries, state.active_battle, state.current_power])
 }
 
 function PowerHeader({

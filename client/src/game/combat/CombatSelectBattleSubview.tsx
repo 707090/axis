@@ -3,6 +3,7 @@ import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId } f
 import type { GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import { pendingBattles, resolvableBattles } from '../engine'
+import { useEngineQueries } from '../engine/EngineQueriesContext'
 import { formatTurnPhase } from '../turnPhase'
 import { DockHeader } from '../ui/DockHeader'
 import { BattleReadoutView } from './BattleReadoutView'
@@ -72,8 +73,9 @@ export function CombatSelectBattleSubview({
 }: CombatSelectBattleSubviewProps) {
   const inCombat = isCombatFamilyPhase(state.phase)
   const inSelect = state.phase === 'CombatSelectBattle'
-  const pending = useMemo(() => (inSelect ? pendingBattles(state) : []), [inSelect, state])
-  const resolvable = useMemo(() => (inSelect ? resolvableBattles(state) : []), [inSelect, state])
+  const queries = useEngineQueries()
+  const pending = useMemo(() => (inSelect ? pendingBattles(queries, state) : []), [inSelect, queries, state])
+  const resolvable = useMemo(() => (inSelect ? resolvableBattles(queries, state) : []), [inSelect, queries, state])
   // One default focus per Dock mount of this subview (enter select-battle, or
   // return after resolving a fight). Later board clicks are left alone.
   const didDefaultSelectRef = useRef(false)

@@ -28,6 +28,7 @@ import {
   legalRetreatDestinations,
   pendingBattles,
   resolvableBattles,
+  type EngineQueries,
 } from './engine'
 import { BoardGameHeader } from './header/BoardGameHeader'
 import {
@@ -45,8 +46,10 @@ import { actingSeatPower } from './auth/seatKeys'
 import './PlayerGameView.css'
 
 export type PlayerGameViewProps = {
-  /** Absolute or app-relative URL of the RulesetFile JSON for this table. */
-  configUrl: string
+  /** Per-game composed ruleset + strings (from `GET /games/{id}/config`). */
+  gameConfig: GameConfig
+  /** Per-game WASM queries bound to the same composed document. */
+  queries: EngineQueries
   game: GameResponse
   /** Whose board/IPC this chrome is showing (follows the acting owned seat). */
   perspectivePower: PowerId
@@ -68,11 +71,12 @@ export type PlayerGameViewProps = {
  * Full player-facing game chrome: perspective header, board, and action panels.
  * Auth signing stays in the parent; this only gates UI on owned seats vs the acting seat.
  *
- * Loads `GameConfig` + `Geometry` first, then mounts the ready view so hooks that need a
- * required config (e.g. `useMoveDraft`) never run against a null bootstrap.
+ * Loads `Geometry` for the provided `GameConfig`, then mounts the ready view so hooks that
+ * need a required config (e.g. `useMoveDraft`) never run against a null bootstrap.
  */
 export function PlayerGameView({
-  configUrl,
+  gameConfig,
+  queries,
   game,
   perspectivePower,
   ownedPowers,
@@ -82,9 +86,8 @@ export function PlayerGameView({
   onDraftChange,
   onAction,
 }: PlayerGameViewProps) {
-  const [gameConfig, setGameConfig] = useState<GameConfig | null>(null)
   const [geometry, setGeometry] = useState<Geometry | null>(null)
-  const [configError, setConfigError] = useState<string | null>(null)
+  const [geometryError, setGeometryError] = useState<string | null>(null)
   const bootKey = useRef(0)
   const bootPrev = useRef<{ gameConfig: GameConfig | null; geometry: Geometry | null }>({
     gameConfig: null,
@@ -97,32 +100,24 @@ export function PlayerGameView({
 
   useEffect(() => {
     let cancelled = false
-    setGameConfig(null)
     setGeometry(null)
-    setConfigError(null)
-    void GameConfig.load(configUrl)
-      .then((loadedConfig) => Geometry.load(loadedConfig).then((loadedGeometry) => ({
-        config: loadedConfig,
-        geometry: loadedGeometry,
-      })))
-      .then(({ config, geometry: loadedGeometry }) => {
-        if (!cancelled) {
-          setGameConfig(config)
-          setGeometry(loadedGeometry)
-        }
+    setGeometryError(null)
+    void Geometry.load(gameConfig)
+      .then((loadedGeometry) => {
+        if (!cancelled) setGeometry(loadedGeometry)
       })
       .catch((err: unknown) => {
-        if (!cancelled) setConfigError(err instanceof Error ? err.message : String(err))
+        if (!cancelled) setGeometryError(err instanceof Error ? err.message : String(err))
       })
     return () => {
       cancelled = true
     }
-  }, [configUrl])
+  }, [gameConfig])
 
-  if (configError) {
-    return <p className="boot-status boot-error">{configError}</p>
+  if (geometryError) {
+    return <p className="boot-status boot-error">{geometryError}</p>
   }
-  if (!gameConfig || !geometry) {
+  if (!geometry) {
     return <p className="boot-status">Loading…</p>
   }
 
@@ -130,6 +125,7 @@ export function PlayerGameView({
     <PlayerGameViewReady
       key={bootKey.current}
       gameConfig={gameConfig}
+      queries={queries}
       geometry={geometry}
       game={game}
       perspectivePower={perspectivePower}
@@ -145,6 +141,7 @@ export function PlayerGameView({
 
 type PlayerGameViewReadyProps = {
   gameConfig: GameConfig
+  queries: EngineQueries
   geometry: Geometry
   game: GameResponse
   perspectivePower: PowerId
@@ -158,6 +155,7 @@ type PlayerGameViewReadyProps = {
 
 function PlayerGameViewReady({
   gameConfig,
+  queries,
   geometry,
   game,
   perspectivePower,
@@ -182,9 +180,9 @@ function PlayerGameViewReady({
   const [boardClickTerritoryId, setBoardClickTerritoryId] = useState<TerritoryId | null>(null)
   /** Queued-move list filter (board-driven; cleared on empty-board click). */
   const [listFilter, setListFilter] = useState<ListFilter>(NO_LIST_FILTER)
-  const moveDraft = useMoveDraft(gameConfig, game.state)
+  const moveDraft = useMoveDraft(queries, gameConfig, game.state)
 
-  const acting = actingSeatPower(game.state)
+  const acting = actingSeatPower(queries, game.state)
   const phase = game.state.phase
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
@@ -256,6 +254,7 @@ function PlayerGameViewReady({
       paintsForIds(
         canAct
           ? moveTargetIds(
+              queries,
               gameConfig,
               game.state,
               moveDraft.selectedStack,
@@ -267,6 +266,7 @@ function PlayerGameViewReady({
       ),
     [
       canAct,
+      queries,
       gameConfig,
       game.state,
       moveDraft.selectedStack,
@@ -289,13 +289,13 @@ function PlayerGameViewReady({
     return {
       highlights: combatHighlights({
         phase,
-        pending: inSelect ? pendingBattles(game.state) : [],
-        resolvable: inSelect ? resolvableBattles(game.state) : [],
+        pending: inSelect ? pendingBattles(queries, game.state) : [],
+        resolvable: inSelect ? resolvableBattles(queries, game.state) : [],
         selectedTerritoryId,
         activeTerritoryId,
         retreatDestinationIds:
           phase === 'CombatAttackerDecision'
-            ? legalRetreatDestinations(game.state).filter(
+            ? legalRetreatDestinations(queries, game.state).filter(
                 (id): id is TerritoryId => typeof id === 'number',
               )
             : [],
@@ -305,7 +305,7 @@ function PlayerGameViewReady({
             : relatedSeaIdsForLand(game.state.turn_history.combat_unloads, landForSeas),
       }),
     }
-  }, [phase, game.state, selectedTerritoryId])
+  }, [phase, queries, game.state, selectedTerritoryId])
   const territoryHighlights = useBoardHighlights(game.state, {
     canAct,
     mobilizationChrome: canAct ? mobilizationChrome : null,
@@ -372,6 +372,7 @@ function PlayerGameViewReady({
             ) : null}
             <Board
               gameConfig={gameConfig}
+              queries={queries}
               geometry={geometry}
               state={game.state}
               selectedId={boardSelectedId}

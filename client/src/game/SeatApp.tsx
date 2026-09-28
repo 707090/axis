@@ -3,6 +3,8 @@ import {
   ApiError,
   gameWebSocketUrl,
   getGame,
+  getGameConfig,
+  loadCatalogStrings,
   newDraftSlug,
   parseGameWsMessage,
   playAction,
@@ -12,9 +14,15 @@ import type { GameResponse, PhaseAction, PowerId } from './api/types'
 import { actingSeatPower, isSeatKeyValid, signPhaseAction } from './auth/seatKeys'
 import { isGameOverPhase } from './turnPhase'
 import { FeatureBoot } from '../boot'
+import { GameConfig } from './board/gameConfig'
+import {
+  createEngineQueries,
+  type EngineQueries,
+} from './engine'
+import { EngineQueriesProvider } from './engine/EngineQueriesContext'
 import { PlayerGameView } from './PlayerGameView'
 import { ApiError as LobbyApiError, listMyGames } from '../lobby/api/lobby'
-import { AA_1942_CONFIG_URL } from '../lobby/rulesetConfig'
+import { AA_1942_STRINGS_URL } from '../lobby/rulesetConfig'
 import { denseSeatKeys, appPath } from '../routes'
 import './SeatApp.css'
 
@@ -97,6 +105,11 @@ function SeatKeyLoader({ gameId }: { gameId: string }) {
 
 function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) {
   const [game, setGame] = useState<GameResponse | null>(null)
+  const [playConfig, setPlayConfig] = useState<{
+    gameConfig: GameConfig
+    queries: EngineQueries
+  } | null>(null)
+  const [configError, setConfigError] = useState<string | null>(null)
   const [remoteDraft, setRemoteDraft] = useState<PhaseAction | null>(null)
   /** Inbound draft when we own the acting seat (multi-client sync). Null = none since last snapshot. */
   const [ownDraftSync, setOwnDraftSync] = useState<{
@@ -106,6 +119,7 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const gameRef = useRef<GameResponse | null>(null)
+  const queriesRef = useRef<EngineQueries | null>(null)
   const socketRef = useRef<WebSocket | null>(null)
   const ownedPowersRef = useRef<PowerId[]>([])
   /** Last draft slug this tab published; inbound frames with this slug are echoes. */
@@ -129,8 +143,34 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
     return { keysValid: owned.length > 0, ownedPowers: owned }
   }, [seatKeys])
   ownedPowersRef.current = ownedPowers
+  queriesRef.current = playConfig?.queries ?? null
 
   const [perspectivePower, setPerspectivePower] = useState<PowerId>(ownedPowers[0] ?? (0 as PowerId))
+
+  useEffect(() => {
+    let cancelled = false
+    setPlayConfig(null)
+    setConfigError(null)
+    void (async () => {
+      try {
+        const [rulesetFile, strings] = await Promise.all([
+          getGameConfig(gameId),
+          loadCatalogStrings(AA_1942_STRINGS_URL),
+        ])
+        if (cancelled) return
+        const gameConfig = GameConfig.fromJson(rulesetFile, strings)
+        const queries = createEngineQueries(rulesetFile)
+        setPlayConfig({ gameConfig, queries })
+      } catch (err) {
+        if (!cancelled) {
+          setConfigError(err instanceof Error ? err.message : String(err))
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [gameId])
 
   const applyGame = useCallback((next: GameResponse): boolean => {
     const current = gameRef.current
@@ -173,7 +213,7 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
 
   // Live board sync: Snapshot after commits, Draft as the acting seat edits.
   useEffect(() => {
-    if (!keysValid) return
+    if (!keysValid || !playConfig) return
 
     let cancelled = false
     let reconnectTimer: number | undefined
@@ -220,8 +260,9 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
         // Echo / duplicate of what this tab published — drop at the WS layer.
         if (message.slug === lastPublishedSlugRef.current) return
         const current = gameRef.current
-        if (!current || message.history_len !== current.history.length) return
-        const acting = actingSeatPower(current.state)
+        const queries = queriesRef.current
+        if (!current || !queries || message.history_len !== current.history.length) return
+        const acting = actingSeatPower(queries, current.state)
         if (ownedPowersRef.current.includes(acting)) {
           // Reuse this slug on the hydrate-triggered republish so the server no-ops.
           adoptedSlugRef.current = message.slug
@@ -252,27 +293,33 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
       socketRef.current?.close()
       socketRef.current = null
     }
-  }, [applyGame, gameId, keysValid, refresh])
+  }, [applyGame, gameId, keysValid, playConfig, refresh])
 
   useEffect(() => {
-    if (!game) return
-    const acting = actingSeatPower(game.state)
+    if (!game || !playConfig) return
+    const acting = actingSeatPower(playConfig.queries, game.state)
     if (ownedPowers.includes(acting)) {
       setPerspectivePower(acting)
     }
-  }, [game, ownedPowers])
+  }, [game, ownedPowers, playConfig])
 
   async function onAction(action: PhaseAction) {
-    if (!game) return
+    if (!game || !playConfig) return
     if (isGameOverPhase(game.state.phase)) return
-    const acting = actingSeatPower(game.state)
+    const acting = actingSeatPower(playConfig.queries, game.state)
     const privateKey = seatKeys[acting]
     if (!privateKey) return
     setBusy(true)
     setError(null)
     try {
       const historyLen = game.history.length
-      const signature = await signPhaseAction(gameId, historyLen, action, privateKey)
+      const signature = await signPhaseAction(
+        playConfig.queries,
+        gameId,
+        historyLen,
+        action,
+        privateKey,
+      )
       const next = await playAction(gameId, {
         action,
         history_len: historyLen,
@@ -297,6 +344,14 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
     )
   }
 
+  if (configError) {
+    return (
+      <p className="error seat-app-status" role="alert">
+        {configError}
+      </p>
+    )
+  }
+
   return (
     <div className="seat-app">
       {error ? (
@@ -304,18 +359,21 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
           {error}
         </div>
       ) : null}
-      {game ? (
-        <PlayerGameView
-          configUrl={AA_1942_CONFIG_URL}
-          game={game}
-          perspectivePower={perspectivePower}
-          ownedPowers={ownedPowers}
-          busy={busy}
-          remoteDraft={remoteDraft}
-          ownDraftSync={ownDraftSync}
-          onDraftChange={publishDraft}
-          onAction={onAction}
-        />
+      {game && playConfig ? (
+        <EngineQueriesProvider queries={playConfig.queries}>
+          <PlayerGameView
+            gameConfig={playConfig.gameConfig}
+            queries={playConfig.queries}
+            game={game}
+            perspectivePower={perspectivePower}
+            ownedPowers={ownedPowers}
+            busy={busy}
+            remoteDraft={remoteDraft}
+            ownDraftSync={ownDraftSync}
+            onDraftChange={publishDraft}
+            onAction={onAction}
+          />
+        </EngineQueriesProvider>
       ) : error ? null : (
         <p className="muted seat-app-status">Loading game…</p>
       )}

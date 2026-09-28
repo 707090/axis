@@ -8,11 +8,13 @@ import {
 } from './generated/sdk.gen'
 import type {
   ApiErrorBody,
+  CatalogStrings,
   GameResponse,
   GameState,
   GameStateDumpBody,
   GameStateDumpResponse,
   GameSummary,
+  RulesetFile,
   SignedPhaseAction,
 } from './types'
 import { normalizeGame } from './gameWs'
@@ -87,6 +89,50 @@ export async function listGames(): Promise<GameSummary[]> {
 
 export async function getGame(id: string): Promise<GameResponse> {
   return unwrapGame(await getGameSdk({ path: { id } }))
+}
+
+/**
+ * Composed game-config document for a live game (`GET /games/{id}/config`).
+ * Same shape as `GameConfig.fromJson` / RulesetFile — catalogs + ruleset only.
+ */
+export async function getGameConfig(id: string): Promise<RulesetFile> {
+  const path = `/games/${encodeURIComponent(id)}/config`
+  const res = await fetch(`${API_BASE}${path}`)
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`
+    try {
+      const body = (await res.json()) as ApiErrorBody
+      if (body?.error) message = String(body.error)
+    } catch {
+      /* keep status message */
+    }
+    throw new ApiError(res.status, message)
+  }
+  const data = (await res.json()) as Partial<RulesetFile>
+  if (!data.catalogs || typeof data.catalogs !== 'object') {
+    throw new ApiError(500, `Game config for ${id} is missing catalogs`)
+  }
+  if (!data.ruleset || typeof data.ruleset !== 'object') {
+    throw new ApiError(500, `Game config for ${id} is missing ruleset`)
+  }
+  return data as RulesetFile
+}
+
+/** Fetch a catalog strings pack from an explicit URL (not derived from the config URL). */
+export async function loadCatalogStrings(url: string): Promise<CatalogStrings> {
+  const base = import.meta.env?.BASE_URL ?? '/'
+  const href = /^(https?:)?\/\//i.test(url)
+    ? url
+    : `${base.endsWith('/') ? base : `${base}/`}${url.replace(/^\//, '')}`
+  const res = await fetch(href)
+  if (!res.ok) {
+    throw new ApiError(res.status, `Failed to load catalog strings from ${href}: ${res.statusText}`)
+  }
+  const strings = (await res.json()) as Partial<CatalogStrings>
+  if (!strings.catalogs || typeof strings.catalogs !== 'object') {
+    throw new ApiError(500, `Catalog strings at ${href} is missing catalogs`)
+  }
+  return strings as CatalogStrings
 }
 
 export async function deleteGame(id: string): Promise<void> {

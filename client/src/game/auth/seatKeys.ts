@@ -1,7 +1,7 @@
 /** Seat signing: validate URL keys and sign playAction payloads. */
 
 import type { GameState, PhaseAction, PowerId } from '../api/types'
-import { actionSigningMessage, actingPower } from '../engine'
+import { actionSigningMessage, actingPower, type EngineQueries } from '../engine'
 
 function bytesToB64(bytes: Uint8Array): string {
   let binary = ''
@@ -37,18 +37,19 @@ async function loadEd() {
 }
 
 /** Derive acting seat the same way the engine does (via WASM). */
-export function actingSeatPower(state: GameState): PowerId {
-  return actingPower(state)
+export function actingSeatPower(queries: EngineQueries, state: GameState): PowerId {
+  return actingPower(queries, state)
 }
 
 export async function signPhaseAction(
+  queries: EngineQueries,
   gameId: string,
   historyLen: number,
   action: PhaseAction,
   privateKeyB64: string,
 ): Promise<string> {
   const ed = await loadEd()
-  const message = actionSigningMessage(gameId, historyLen, action)
+  const message = actionSigningMessage(queries, gameId, historyLen, action)
   const signature = await ed.signAsync(message, b64ToBytes(privateKeyB64))
   return bytesToB64(signature)
 }

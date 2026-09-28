@@ -20,6 +20,7 @@ import {
   contrastInk,
   type GameConfig,
 } from './gameConfig'
+import type { EngineQueries } from '../engine'
 import type { Geometry, UnitSilhouette } from './geometry'
 import { beginLongPress } from './touchGestures'
 
@@ -78,6 +79,7 @@ export type TokenLayer = {
   hits: Container
   geometry: Geometry
   gameConfig: GameConfig
+  queries: EngineQueries
 }
 
 /**
@@ -300,7 +302,11 @@ export type TokenLayerHandlers = {
  * others use a muted border and pass hits through to territory inspect /
  * destination queue.
  */
-export function buildTokenLayer(gameConfig: GameConfig, geometry: Geometry): TokenLayer {
+export function buildTokenLayer(
+  gameConfig: GameConfig,
+  queries: EngineQueries,
+  geometry: Geometry,
+): TokenLayer {
   const container = new Container()
   container.eventMode = 'passive'
   const shapes = new Graphics()
@@ -308,7 +314,7 @@ export function buildTokenLayer(gameConfig: GameConfig, geometry: Geometry): Tok
   const hits = new Container()
   hits.eventMode = 'passive'
   container.addChild(shapes, hits)
-  return { container, shapes, texts: [], hits, geometry, gameConfig }
+  return { container, shapes, texts: [], hits, geometry, gameConfig, queries }
 }
 
 type LaidOutStack = {
@@ -436,7 +442,7 @@ export function syncTokenLayer(
             : 0
         const remaining = Math.max(0, stack.count - drafted)
         const queued = drafted > 0
-        const movable = isMovableStack(layer.gameConfig, state, {
+        const movable = isMovableStack(layer.queries, layer.gameConfig, state, {
           territoryId: id,
           layer: boardLayer,
           stackIndex,

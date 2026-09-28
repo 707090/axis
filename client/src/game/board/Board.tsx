@@ -20,6 +20,7 @@ import {
   stacksAt,
 } from '../movement/moveQueue'
 import { NEUTRAL_SEA, type GameConfig } from './gameConfig'
+import type { EngineQueries } from '../engine'
 import type { Geometry } from './geometry'
 import { TerritoryInfoPopover } from './TerritoryInfoPopover'
 import {
@@ -157,6 +158,7 @@ function centeredTransform(
 
 type BoardProps = {
   gameConfig: GameConfig
+  queries: EngineQueries
   geometry: Geometry
   state: GameState | null
   selectedId: TerritoryId | null
@@ -206,6 +208,7 @@ type BoardRuntime = {
 
 export function Board({
   gameConfig,
+  queries,
   geometry,
   state,
   selectedId,
@@ -870,7 +873,7 @@ export function Board({
       runtime.territoryLayer = territoryLayer
       const labelLayer = buildTerritoryLabelLayer(gameConfig, geometry)
       runtime.labelLayer = labelLayer
-      const tokenLayer = buildTokenLayer(gameConfig, geometry)
+      const tokenLayer = buildTokenLayer(gameConfig, queries, geometry)
       runtime.tokenLayer = tokenLayer
       const movePathLayer = buildMovePathLayer(geometry)
       runtime.movePathLayer = movePathLayer

@@ -3,6 +3,7 @@ import type { GameState, PhaseAction, UnitStack } from '../api/types'
 import type { GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import { abilityIsActive, enemyHasAbility, submergeSelection } from '../engine'
+import { useEngineQueries } from '../engine/EngineQueriesContext'
 import { stacksAt } from '../movement/moveQueue'
 import { DockBreakout } from '../ui/DockBreakout'
 import { Chip, chipFromUnit } from '../ui/Chip'
@@ -60,13 +61,14 @@ export function CombatSubmergeSubview({
   onExpandedChange,
   onAction,
 }: CombatSubmergeSubviewProps) {
+  const queries = useEngineQueries()
   const inSubmerge = isSubmergePhase(state.phase)
   const battleTerritoryId = state.active_battle?.territory
 
   const eligible = useMemo(() => {
     if (!inSubmerge) return []
-    return eligibleSubmergeStacks(submergeSelection(state))
-  }, [inSubmerge, state])
+    return eligibleSubmergeStacks(submergeSelection(queries, state))
+  }, [inSubmerge, queries, state])
 
   const candidates = useMemo(() => {
     if (!inSubmerge || battleTerritoryId === undefined) return []
@@ -96,7 +98,7 @@ export function CombatSubmergeSubview({
   }
 
   const holderSide = state.phase === 'CombatAttackerSubmerge' ? 'Attacker' : 'Defender'
-  const aswBlocks = enemyHasAbility(state, holderSide, 'AntiSubmarine')
+  const aswBlocks = enemyHasAbility(queries, state, holderSide, 'AntiSubmarine')
   const selectedTotal = Object.values(counts).reduce((sum, count) => sum + count, 0)
   const availableTotal = selectable.reduce((sum, stack) => sum + stack.max, 0)
   const battleTerritory = gameConfig.describeTerritory(state.active_battle.territory).name
@@ -110,7 +112,7 @@ export function CombatSubmergeSubview({
     const qty = counts[row.key] ?? 0
     const name = gameConfig.unitName(row.unit)
     const wire = toWireStack(row)
-    const submersibleActive = row.selectable && abilityIsActive(state, wire, 'Submersible')
+    const submersibleActive = row.selectable && abilityIsActive(queries, state, wire, 'Submersible')
     const selectableNow = row.selectable && submersibleActive
     const blocked = !selectableNow
     const item = chipFromUnit(gameConfig, row.unit, {

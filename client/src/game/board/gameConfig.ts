@@ -114,6 +114,11 @@ export class GameConfig {
     return this.file.ruleset
   }
 
+  /** Wire RulesetFile document (for per-game WASM construction). */
+  get document(): RulesetFile {
+    return this.file
+  }
+
   /** Presentation asset URL from the ruleset, when set. */
   get geometryUrl(): string | undefined {
     return this.file.ruleset.geometry_url

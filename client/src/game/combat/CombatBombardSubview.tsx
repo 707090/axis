@@ -3,6 +3,7 @@ import type { GameState, PhaseAction, UnitId } from '../api/types'
 import type { GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import { bombardSelection } from '../engine'
+import { useEngineQueries } from '../engine/EngineQueriesContext'
 import { DockBreakout } from '../ui/DockBreakout'
 import { Chip, chipFromUnit, type ChipItem } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
@@ -86,13 +87,14 @@ export function CombatBombardSubview({
   onAction,
   onDraftChange,
 }: CombatBombardSubviewProps) {
+  const queries = useEngineQueries()
   const inBombard = isBombardSelectPhase(state.phase)
   const landId = state.active_battle?.territory
 
   const query = useMemo(() => {
     if (!inBombard) return { land: 0, seas: [] }
-    return bombardSelection(state)
-  }, [inBombard, state])
+    return bombardSelection(queries, state)
+  }, [inBombard, queries, state])
 
   const sections = useMemo(
     () => sectionsFromQuery(query, (unitId) => unitBombardAttack(gameConfig, unitId)),
