@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { BattleKind, GameState, PendingBattle, PhaseAction, TerritoryId } from '../api/types'
 import type { GameConfig } from '../board/gameConfig'
-import type { Geometry } from '../board/geometry'
 import { pendingBattles, resolvableBattles } from '../engine'
-import { useEngineQueries } from '../engine/EngineQueriesContext'
+import { useGame } from '../GameContext'
 import { formatTurnPhase } from '../turnPhase'
 import { DockHeader } from '../ui/DockHeader'
 import { BattleReadoutView } from './BattleReadoutView'
@@ -11,8 +10,6 @@ import { isCombatFamilyPhase } from './combatHighlights'
 import './CombatSelectBattleSubview.css'
 
 export type CombatSelectBattleSubviewProps = {
-  gameConfig: GameConfig
-  geometry: Geometry
   state: GameState
   selectedTerritoryId: TerritoryId | null
   busy: boolean
@@ -59,8 +56,6 @@ function battleKey(battle: PendingBattle): string {
  * pending chips, and Begin.
  */
 export function CombatSelectBattleSubview({
-  gameConfig,
-  geometry,
   state,
   selectedTerritoryId,
   busy,
@@ -71,9 +66,9 @@ export function CombatSelectBattleSubview({
   onSelectTerritory,
   onResolveCombat,
 }: CombatSelectBattleSubviewProps) {
+  const { config: gameConfig, queries } = useGame()
   const inCombat = isCombatFamilyPhase(state.phase)
   const inSelect = state.phase === 'CombatSelectBattle'
-  const queries = useEngineQueries()
   const pending = useMemo(() => (inSelect ? pendingBattles(queries, state) : []), [inSelect, queries, state])
   const resolvable = useMemo(() => (inSelect ? resolvableBattles(queries, state) : []), [inSelect, queries, state])
   // One default focus per Dock mount of this subview (enter select-battle, or
@@ -212,7 +207,7 @@ export function CombatSelectBattleSubview({
       )}
       {pendingChips}
       {selectHint ? <p className="combat-dock-hint">{selectHint}</p> : null}
-      <BattleReadoutView gameConfig={gameConfig} geometry={geometry} state={state} />
+      <BattleReadoutView state={state} />
       {beginButton}
     </>
   )

@@ -1,9 +1,7 @@
 import { useMemo } from 'react'
 import type { GameState } from '../api/types'
-import type { GameConfig } from '../board/gameConfig'
-import type { Geometry } from '../board/geometry'
 import { combatDice, combatRollPreview } from '../engine'
-import { useEngineQueries } from '../engine/EngineQueriesContext'
+import { useGame } from '../GameContext'
 import { ChipIcon } from '../ui/ChipIcon'
 import '../ui/Chip.css'
 import {
@@ -15,8 +13,8 @@ import {
 } from './battleReadout'
 import './BattleReadoutView.css'
 
-function useBattleReadout(gameConfig: GameConfig, state: GameState): BattleReadout | null {
-  const queries = useEngineQueries()
+function useBattleReadout(state: GameState): BattleReadout | null {
+  const { config: gameConfig, queries } = useGame()
   const preview = useMemo(
     () => (state.active_battle ? combatRollPreview(queries, state) : null),
     [queries, state],
@@ -42,15 +40,9 @@ function useBattleReadout(gameConfig: GameConfig, state: GameState): BattleReado
   }, [gameConfig, preview, queries, state.active_battle, state.current_power])
 }
 
-function PowerHeader({
-  gameConfig,
-  geometry,
-  powers,
-}: {
-  gameConfig: GameConfig
-  geometry: Geometry
-  powers: BattleReadout['attackerPowers']
-}) {
+function PowerHeader({ powers }: { powers: BattleReadout['attackerPowers'] }) {
+  const { config: gameConfig } = useGame()
+  const { geometry } = gameConfig
   return (
     <div className="combat-dock-readout-powers">
       {powers.map((power) => (
@@ -63,19 +55,11 @@ function PowerHeader({
   )
 }
 
-function ReadoutChipView({
-  gameConfig,
-  geometry,
-  chip,
-}: {
-  gameConfig: GameConfig
-  geometry: Geometry
-  chip: ReadoutChip
-}) {
+function ReadoutChipView({ chip }: { chip: ReadoutChip }) {
+  const { config: gameConfig } = useGame()
   return (
     <div className="chip is-active combat-dock-readout-chip" title={`${chip.name} ×${chip.count}`}>
       <ChipIcon
-        geometry={geometry}
         unitId={chip.unit}
         fallback={chip.unit != null ? gameConfig.unitAbbrev(chip.unit) : chip.name.slice(0, 3)}
       />
@@ -126,23 +110,13 @@ function DiePips({ face }: { face: number }) {
   )
 }
 
-function ReadoutCellView({
-  gameConfig,
-  geometry,
-  keyLabel,
-  cell,
-}: {
-  gameConfig: GameConfig
-  geometry: Geometry
-  keyLabel: string
-  cell: ReadoutCell
-}) {
+function ReadoutCellView({ keyLabel, cell }: { keyLabel: string; cell: ReadoutCell }) {
   return (
     <div className="combat-dock-readout-cell">
       <span className="combat-dock-readout-key">{keyLabel}</span>
       <div className="combat-dock-readout-units">
         {cell.chips.map((chip) => (
-          <ReadoutChipView key={chip.key} gameConfig={gameConfig} geometry={geometry} chip={chip} />
+          <ReadoutChipView key={chip.key} chip={chip} />
         ))}
       </div>
       {cell.dice.length > 0 ? (
@@ -167,53 +141,25 @@ function ReadoutCellView({
 }
 
 /** Canvas-style attacker|defender strips for the active battle. Renders nothing when there is none. */
-export function BattleReadoutView({
-  gameConfig,
-  geometry,
-  state,
-}: {
-  gameConfig: GameConfig
-  geometry: Geometry
-  state: GameState
-}) {
-  const readout = useBattleReadout(gameConfig, state)
+export function BattleReadoutView({ state }: { state: GameState }) {
+  const readout = useBattleReadout(state)
   if (!readout) return null
   return (
     <div className="combat-dock-readout" aria-label="Battle readout">
       <div className="combat-dock-readout-row combat-dock-readout-heads">
-        <PowerHeader gameConfig={gameConfig} geometry={geometry} powers={readout.attackerPowers} />
-        <PowerHeader gameConfig={gameConfig} geometry={geometry} powers={readout.defenderPowers} />
+        <PowerHeader powers={readout.attackerPowers} />
+        <PowerHeader powers={readout.defenderPowers} />
       </div>
       {readout.combatRows.map((row) => (
         <div key={`combat-${row.value}`} className="combat-dock-readout-row">
-          <ReadoutCellView
-            gameConfig={gameConfig}
-            geometry={geometry}
-            keyLabel={`A${row.value}`}
-            cell={row.attacker}
-          />
-          <ReadoutCellView
-            gameConfig={gameConfig}
-            geometry={geometry}
-            keyLabel={`D${row.value}`}
-            cell={row.defender}
-          />
+          <ReadoutCellView keyLabel={`A${row.value}`} cell={row.attacker} />
+          <ReadoutCellView keyLabel={`D${row.value}`} cell={row.defender} />
         </div>
       ))}
       {readout.abilityRows.map((row) => (
         <div key={`ability-${row.key}`} className="combat-dock-readout-row">
-          <ReadoutCellView
-            gameConfig={gameConfig}
-            geometry={geometry}
-            keyLabel={row.label}
-            cell={row.attacker}
-          />
-          <ReadoutCellView
-            gameConfig={gameConfig}
-            geometry={geometry}
-            keyLabel={row.label}
-            cell={row.defender}
-          />
+          <ReadoutCellView keyLabel={row.label} cell={row.attacker} />
+          <ReadoutCellView keyLabel={row.label} cell={row.defender} />
         </div>
       ))}
     </div>

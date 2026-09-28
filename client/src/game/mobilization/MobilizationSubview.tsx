@@ -2,13 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import type { GameState, MobilizationAction, TerritoryId, UnitStack } from '../api/types'
 import { MOVE_HIGHLIGHT, paintsForIds, type Highlight } from '../board/boardHighlights'
 import type { GameConfig } from '../board/gameConfig'
-import type { Geometry } from '../board/geometry'
 import { DockBreakout } from '../ui/DockBreakout'
 import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import { usePortraitLayout } from '../ui/useMediaQuery'
-import { useEngineQueries } from '../engine/EngineQueriesContext'
+import { useGame } from '../GameContext'
 import type { EngineQueries } from '../engine'
 import {
   allDeployableZones,
@@ -43,8 +42,6 @@ export type MobilizationBoardChrome = {
 }
 
 export type MobilizationSubviewProps = {
-  gameConfig: GameConfig
-  geometry: Geometry
   state: GameState
   busy: boolean
   canAct: boolean
@@ -76,8 +73,6 @@ function destForSite(
  * desktop type-5 / mobile type-4 chips, New ICs mode.
  */
 export function MobilizationSubview({
-  gameConfig,
-  geometry,
   state,
   busy,
   canAct,
@@ -90,7 +85,7 @@ export function MobilizationSubview({
   boardClickTerritoryId,
   onBoardClickHandled,
 }: MobilizationSubviewProps) {
-  const queries = useEngineQueries()
+  const { config: gameConfig, queries } = useGame()
   const portrait = usePortraitLayout()
   const stackTrays = compact && portrait
   const [uiMode, setUiMode] = useState<MobilizationUiMode>('units')
@@ -444,7 +439,7 @@ export function MobilizationSubview({
                     costLabel: gameConfig.unitAbbrev(stack.unit),
                   })
                   return (
-                    <Chip geometry={geometry}
+                    <Chip
                       key={`p-${stack.unit}`}
                       item={item}
                       qty={rem}
@@ -499,7 +494,7 @@ export function MobilizationSubview({
                           costLabel: gameConfig.unitAbbrev(stack.unit),
                         })
                         return (
-                          <Chip geometry={geometry}
+                          <Chip
                             key={`d-${stack.unit}`}
                             item={item}
                             qty={here}
@@ -533,7 +528,7 @@ export function MobilizationSubview({
           </div>
 
           {compact ? (
-            <DockBreakout geometry={geometry}
+            <DockBreakout
               item={
                 focusStack
                   ? chipFromUnit(gameConfig, focusStack.unit, {

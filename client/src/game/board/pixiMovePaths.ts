@@ -1,6 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js'
 import type { TerritoryId, UnitMove } from '../api/types'
 import type { CombatOrderKind, DraftTrailMove } from '../movement/types'
+import type { GameConfig } from './gameConfig'
 import type { Geometry } from './geometry'
 
 /** Sizes are in 0–100 board space (height is always 100). */
@@ -121,7 +122,8 @@ export function groupMoveTrails(draftMoves: readonly DraftTrailMove[]): MoveTrai
   return [...byPath.values()]
 }
 
-export function buildMovePathLayer(geometry: Geometry): MovePathLayer {
+export function buildMovePathLayer(gameConfig: GameConfig): MovePathLayer {
+  const geometry = gameConfig.geometry
   const container = new Container()
   container.eventMode = 'passive'
   const shapes = new Graphics()

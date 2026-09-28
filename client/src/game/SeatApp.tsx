@@ -19,7 +19,7 @@ import {
   createEngineQueries,
   type EngineQueries,
 } from './engine'
-import { EngineQueriesProvider } from './engine/EngineQueriesContext'
+import { GameProvider } from './GameContext'
 import { PlayerGameView } from './PlayerGameView'
 import { ApiError as LobbyApiError, listMyGames } from '../lobby/api/lobby'
 import { AA_1942_STRINGS_URL } from '../lobby/rulesetConfig'
@@ -360,10 +360,10 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
         </div>
       ) : null}
       {game && playConfig ? (
-        <EngineQueriesProvider queries={playConfig.queries}>
+        <GameProvider
+          value={{ config: playConfig.gameConfig, queries: playConfig.queries }}
+        >
           <PlayerGameView
-            gameConfig={playConfig.gameConfig}
-            queries={playConfig.queries}
             game={game}
             perspectivePower={perspectivePower}
             ownedPowers={ownedPowers}
@@ -373,7 +373,7 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
             onDraftChange={publishDraft}
             onAction={onAction}
           />
-        </EngineQueriesProvider>
+        </GameProvider>
       ) : error ? null : (
         <p className="muted seat-app-status">Loading game…</p>
       )}

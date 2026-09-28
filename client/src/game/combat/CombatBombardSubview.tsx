@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { GameState, PhaseAction, UnitId } from '../api/types'
 import type { GameConfig } from '../board/gameConfig'
-import type { Geometry } from '../board/geometry'
 import { bombardSelection } from '../engine'
-import { useEngineQueries } from '../engine/EngineQueriesContext'
+import { useGame } from '../GameContext'
 import { DockBreakout } from '../ui/DockBreakout'
 import { Chip, chipFromUnit, type ChipItem } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
@@ -32,8 +31,6 @@ import {
 import './CombatBombardSubview.css'
 
 export type CombatBombardSubviewProps = {
-  gameConfig: GameConfig
-  geometry: Geometry
   state: GameState
   busy: boolean
   /** False when the UI perspective is not the seat entitled to act. */
@@ -76,8 +73,6 @@ function chipItem(gameConfig: GameConfig, row: BombardChipRow): ChipItem {
 
 /** Combat-family dock subview for shore-bombardment firer selection. */
 export function CombatBombardSubview({
-  gameConfig,
-  geometry,
   state,
   busy,
   canAct,
@@ -87,7 +82,7 @@ export function CombatBombardSubview({
   onAction,
   onDraftChange,
 }: CombatBombardSubviewProps) {
-  const queries = useEngineQueries()
+  const { config: gameConfig, queries } = useGame()
   const inBombard = isBombardSelectPhase(state.phase)
   const landId = state.active_battle?.territory
 
@@ -196,7 +191,7 @@ export function CombatBombardSubview({
         </div>
       )}
 
-      <BattleReadoutView gameConfig={gameConfig} geometry={geometry} state={state} />
+      <BattleReadoutView state={state} />
 
       {!canAct ? <p className="muted">It&apos;s not your turn — viewing only.</p> : null}
 
@@ -211,8 +206,6 @@ export function CombatBombardSubview({
           sections.map((section) => (
             <BombardSeaBlock
               key={section.sea}
-              gameConfig={gameConfig}
-              geometry={geometry}
               section={section}
               counts={counts}
               canAct={canAct}
@@ -233,8 +226,6 @@ export function CombatBombardSubview({
 }
 
 type BombardSeaBlockProps = {
-  gameConfig: GameConfig
-  geometry: Geometry
   section: BombardSeaSection
   counts: Record<string, number>
   canAct: boolean
@@ -247,8 +238,6 @@ type BombardSeaBlockProps = {
 }
 
 function BombardSeaBlock({
-  gameConfig,
-  geometry,
   section,
   counts,
   canAct,
@@ -259,6 +248,7 @@ function BombardSeaBlock({
   setFocusedId,
   onAdjust,
 }: BombardSeaBlockProps) {
+  const { config: gameConfig } = useGame()
   const assigned = seaSelectedTotal(section, counts)
   const cap = section.unloadCap
   const seaName = gameConfig.describeTerritory(section.sea).name
@@ -295,7 +285,7 @@ function BombardSeaBlock({
               const locked = row.moved && rem === 0
               const item = chipItem(gameConfig, row)
               return (
-                <Chip geometry={geometry}
+                <Chip
                   key={`sea-${row.key}`}
                   item={item}
                   qty={rem}
@@ -335,7 +325,7 @@ function BombardSeaBlock({
                 const enabled = canAct && bombardChipEnabled(row, counts, 'battlefield')
                 const item = chipItem(gameConfig, row)
                 return (
-                  <Chip geometry={geometry}
+                  <Chip
                     key={`bf-${row.key}`}
                     item={item}
                     qty={here}
@@ -362,7 +352,7 @@ function BombardSeaBlock({
       </div>
 
       {showTicker ? (
-        <DockBreakout geometry={geometry}
+        <DockBreakout
           item={focusItem}
           title={
             focusRow

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { StructureId, UnitId } from '../api/types'
 import type { GameConfig } from '../board/gameConfig'
-import type { Geometry } from '../board/geometry'
 import { ChipIcon } from './ChipIcon'
 import './Chip.css'
 
@@ -44,7 +43,6 @@ export function chipFromStructure(
 }
 
 type ChipProps = {
-  geometry: Geometry
   item: ChipItem
   qty: number
   canAdd: boolean
@@ -68,7 +66,6 @@ type ChipProps = {
  * Mobile: tap to focus only (quantity via breakout).
  */
 export function Chip({
-  geometry,
   item,
   qty,
   canAdd,
@@ -130,7 +127,6 @@ export function Chip({
   const body = (
     <>
       <ChipIcon
-        geometry={geometry}
         unitId={item.unitId}
         structureId={item.structureId}
         fallback={item.name.slice(0, 3)}

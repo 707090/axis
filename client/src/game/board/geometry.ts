@@ -1,7 +1,7 @@
+import './nodePixiShim'
 import { GraphicsPath, Matrix } from 'pixi.js'
 import type { BoardGeometry, PowerGeometry, PowerId, StructureId, SymbolGeometry, TerritoryId, UnitId } from '../api/types'
-import { catalogEntryIds, NEUTRAL_SEA, UNOWNED_LAND } from './gameConfig'
-import type { GameConfig } from './gameConfig'
+import { catalogEntryIds, NEUTRAL_SEA, UNOWNED_LAND } from './catalogUtil'
 
 export type TerritoryPath = {
   id: number
@@ -55,11 +55,10 @@ export class Geometry {
   }
 
   /**
-   * Build presentation from `gameConfig.geometry` when present. An empty board
+   * Build presentation from wire `BoardGeometry` when present. An empty board
    * is used when geometry is omitted (tiny / tests).
    */
-  static fromGameConfig(gameConfig: GameConfig): Geometry {
-    const data = gameConfig.geometry
+  static fromBoardGeometry(data: BoardGeometry | undefined): Geometry {
     if (!data) return new Geometry(EMPTY_GEOMETRY)
     if (typeof data.territories !== 'object' || data.territories === null) {
       throw new Error('GameConfig geometry is missing territories')
