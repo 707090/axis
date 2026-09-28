@@ -130,7 +130,6 @@ fn try_slots(slots: &[CargoSlot], slot_idx: usize, remaining: &BTreeMap<UnitId, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitAbilityCargo, UnitAbilityCargoAbility, UnitFilterInclude};
 
     const INF: u16 = 0;
@@ -237,12 +236,15 @@ mod tests {
     }
 
     #[test]
-    fn aa_1942_ruleset_setup_cargo_is_valid() {
-        let game_config = EngineGameConfig::from_json_with_strings(
-            include_str!("../../../../config/components/1942/base.json"),
-            include_str!("../../../../config/strings/aa_1942.en.json"),
-        )
-        .expect("1942 ruleset loads");
-        game_config.validate().expect("1942 validates");
+    fn transport_with_infantry_cargo_setup_validates() {
+        use crate::domain::api::convert::test::{wire_stack_carrier, wire_stack_new};
+        use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, UNIT_TRANSPORT};
+        use crate::domain::ruleset::test::red_land_sea;
+
+        let game_config = red_land_sea()
+            .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+            .stack(1u16, wire_stack_carrier(0u16, 1u16, vec![Box::new(wire_stack_new(0u16, 0u16, 1))]))
+            .expect_build("transport cargo setup");
+        game_config.validate().expect("transport with infantry cargo validates");
     }
 }

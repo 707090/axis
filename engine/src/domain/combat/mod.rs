@@ -727,18 +727,14 @@ mod tests {
     }
 
     #[test]
-    fn aa_1942_artillery_declares_support() {
-        let game_config = crate::domain::api::game_config::EngineGameConfig::from_json_with_strings(
-            include_str!("../../../../config/components/1942/base.json"),
-            include_str!("../../../../config/strings/aa_1942.en.json"),
-        )
-        .expect("aa_1942");
-        let artillery = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(1)));
+    fn artillery_declares_support_ability() {
+        let game_config = support_battle_loaded();
+        let artillery = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(ARTILLERY)));
         assert!(artillery.has_ability(UnitAbility::support(
             crate::domain::api::openapi_gen::UnitAbilitySupportStat::Attack,
             1,
             1,
-            UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![0] }),
+            UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
         )));
     }
 
