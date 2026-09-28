@@ -155,29 +155,31 @@ pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, la
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     use crate::domain::api::openapi_gen::GameConfigLayer;
+    use crate::domain::ruleset::test::edition_fixture_library;
 
     #[test]
     fn compose_merges_component_layers_and_flags() {
-        let library = load_library(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config")).expect("load library");
+        let library = edition_fixture_library();
         let derivation = GameConfigDerivation {
-            strings: "aa_1942.en".into(),
+            strings: "edition.en".into(),
             layers: vec![
-                GameConfigLayer { component: "1942/base".into() },
                 GameConfigLayer {
-                    component: "1942/low_luck".into(),
+                    component: "edition/base".into(),
                 },
                 GameConfigLayer {
-                    component: "1942/sbr_escorts_on".into(),
+                    component: "edition/low_luck".into(),
+                },
+                GameConfigLayer {
+                    component: "edition/sbr_escorts_on".into(),
                 },
             ],
         };
         let (doc, dice_mode, sbr) = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
         assert_eq!(dice_mode, DiceMode::LowLuck);
         assert!(sbr);
-        assert_eq!(doc["ruleset"]["name"], "Axis & Allies 1942 Second Edition");
+        assert_eq!(doc["ruleset"]["name"], "Edition Fixture");
         assert_eq!(doc["optional_rules"]["dice_mode"], "LowLuck");
         assert_eq!(doc["optional_rules"]["sbr_escorts_interceptors"], true);
 

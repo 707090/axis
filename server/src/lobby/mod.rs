@@ -194,11 +194,7 @@ fn profile_summaries(state: &ApiState) -> Vec<ProfileSummary> {
             }
         })
         .collect();
-    profiles.sort_by(|a, b| match (a.id.as_str(), b.id.as_str()) {
-        ("1942", _) => std::cmp::Ordering::Less,
-        (_, "1942") => std::cmp::Ordering::Greater,
-        _ => a.id.cmp(&b.id),
-    });
+    profiles.sort_by(|a, b| a.id.cmp(&b.id));
     profiles
 }
 
@@ -543,7 +539,8 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    use axis_engine::domain::api::compose::{compose_derivation, expand_profile, load_library};
+    use axis_engine::domain::api::compose::{compose_derivation, expand_profile};
+    use axis_engine::domain::ruleset::test::lobby_test_library;
     use axum::body::Body;
     use axum::http::{HeaderMap, Method, Request, header};
     use serde_json::{Value, json};
@@ -552,8 +549,7 @@ mod tests {
     use crate::store;
 
     fn test_app() -> (ApiState, Router) {
-        let config = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../test_config");
-        let library = load_library(&config).expect("load test config library");
+        let library = lobby_test_library().expect("lobby test library");
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
         let state = ApiState::new_for_tests_with_library(
@@ -562,23 +558,6 @@ mod tests {
             Some("tiny".into()),
             "tiny/base".into(),
             "tiny.en".into(),
-            Arc::new(store::MemoryGameStore::new()),
-        );
-        let app = crate::api_router(state.clone());
-        (state, app)
-    }
-
-    fn aa_1942_app() -> (ApiState, Router) {
-        let config = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
-        let library = load_library(&config).expect("load config library");
-        let derivation = expand_profile(&library, "1942", &std::collections::BTreeMap::new()).expect("expand 1942");
-        let composed = compose_derivation(&library, &derivation).expect("compose 1942");
-        let state = ApiState::new_for_tests_with_library(
-            library,
-            Arc::new(composed.game_config),
-            Some("1942".into()),
-            "1942/base".into(),
-            "aa_1942.en".into(),
             Arc::new(store::MemoryGameStore::new()),
         );
         let app = crate::api_router(state.clone());
@@ -705,22 +684,21 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn profiles_list_puts_1942_first_and_exposes_choice_ids_only() {
-        let (state, app) = aa_1942_app();
+    async fn profiles_list_exposes_choice_ids_only() {
+        let (state, app) = test_app();
         let host = login(&state, "Host").await;
 
         let (status, profiles) = call(&app, json_req(Method::GET, "/lobby/profiles", Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(profiles[0]["id"], "1942");
-        assert!(profiles[0]["name"].as_str().unwrap().contains("1942"));
-        let option_ids: Vec<&str> = profiles[0]["options"].as_array().unwrap().iter().map(|o| o["id"].as_str().unwrap()).collect();
+        let edition = profiles.as_array().unwrap().iter().find(|p| p["id"] == "edition").expect("edition profile");
+        assert_eq!(edition["name"], "Edition Fixture");
+        let option_ids: Vec<&str> = edition["options"].as_array().unwrap().iter().map(|o| o["id"].as_str().unwrap()).collect();
         assert!(option_ids.contains(&"initial_setup"));
         assert!(option_ids.contains(&"dice_mode"));
-        let initial = profiles[0]["options"].as_array().unwrap().iter().find(|o| o["id"] == "initial_setup").unwrap();
+        let initial = edition["options"].as_array().unwrap().iter().find(|o| o["id"] == "initial_setup").unwrap();
         assert_eq!(initial["choices"], json!(["larry_harris", "standard"]));
-        // No component ids in the lobby payload.
         let blob = profiles.to_string();
-        assert!(!blob.contains("1942/larry_harris"));
+        assert!(!blob.contains("edition/larry_harris"));
     }
 
     #[tokio::test]
@@ -869,10 +847,10 @@ mod tests {
 
     #[tokio::test]
     async fn start_expands_larry_harris_into_derivation_layers() {
-        let (state, app) = aa_1942_app();
+        let (state, app) = test_app();
         let host = login(&state, "Host").await;
 
-        // Claim all 1942 seats with one host for this expansion check.
+        // Claim all edition seats with one host for this expansion check.
         let (status, room) = call(
             &app,
             json_req(
@@ -881,7 +859,7 @@ mod tests {
                 Some(&host),
                 Some(json!({
                     "settings": {
-                        "profile_id": "1942",
+                        "profile_id": "edition",
                         "selections": { "initial_setup": "larry_harris" }
                     }
                 })),
@@ -911,13 +889,13 @@ mod tests {
         let games = state.inner.games.read().await;
         let entry = games.get(&game_id).expect("started game cached");
         let components: Vec<&str> = entry.derivation.layers.iter().map(|layer| layer.component.as_str()).collect();
-        assert!(components.contains(&"1942/base"));
-        assert!(components.contains(&"1942/larry_harris"));
+        assert!(components.contains(&"edition/base"));
+        assert!(components.contains(&"edition/larry_harris"));
     }
 
     #[tokio::test]
     async fn start_omits_larry_harris_when_standard() {
-        let (state, app) = aa_1942_app();
+        let (state, app) = test_app();
         let host = login(&state, "Host").await;
         let (status, room) = call(
             &app,
@@ -927,7 +905,7 @@ mod tests {
                 Some(&host),
                 Some(json!({
                     "settings": {
-                        "profile_id": "1942",
+                        "profile_id": "edition",
                         "selections": { "initial_setup": "standard" }
                     }
                 })),
@@ -956,8 +934,8 @@ mod tests {
         let games = state.inner.games.read().await;
         let entry = games.get(&game_id).expect("started game cached");
         let components: Vec<&str> = entry.derivation.layers.iter().map(|layer| layer.component.as_str()).collect();
-        assert!(components.contains(&"1942/base"));
-        assert!(!components.contains(&"1942/larry_harris"));
+        assert!(components.contains(&"edition/base"));
+        assert!(!components.contains(&"edition/larry_harris"));
     }
 
     #[tokio::test]
@@ -1138,8 +1116,7 @@ mod tests {
     async fn lobby_persists_across_cache_clear() {
         let dir = std::env::temp_dir().join(format!("axis-lobby-store-{}", Uuid::new_v4()));
         let store = Arc::new(store::FsGameStore::new(&dir));
-        let config = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../test_config");
-        let library = load_library(&config).expect("load test config library");
+        let library = lobby_test_library().expect("lobby test library");
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
         let state = ApiState::new_for_tests_with_library(

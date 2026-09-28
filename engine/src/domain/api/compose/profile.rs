@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::ComposeError;
 use super::component_library::{ComponentLibrary, validate_component_id};
-use crate::domain::api::openapi_gen::{GameConfigDerivation, GameConfigLayer, GameConfigProfile, GameConfigProfileLayer};
+use crate::domain::api::openapi_gen::{GameConfigDerivation, GameConfigProfile, GameConfigProfileLayer};
 
 pub(crate) fn load_profiles(profiles_dir: &Path) -> Result<BTreeMap<String, GameConfigProfile>, ComposeError> {
     let mut profiles = BTreeMap::new();
@@ -74,79 +74,90 @@ pub fn expand_profile(library: &ComponentLibrary, profile_id: &str, selections: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
+    use std::collections::BTreeMap;
 
-    use serde_json::Value;
-
-    use super::super::{compose_derivation, compose_derivation_layers, load_library};
-    use crate::domain::api::game_config::EngineGameConfig;
+    use super::super::{compose_derivation, compose_derivation_layers};
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::catalog::{AllianceId, TerritoryId};
-
-    fn config_dir() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config")
-    }
+    use crate::domain::ruleset::test::edition_fixture_library;
 
     #[test]
-    fn default_1942_profile_includes_base_and_geometry() {
-        let library = load_library(&config_dir()).expect("load library");
-        let derivation = expand_profile(&library, "1942", &BTreeMap::new()).expect("expand");
-        assert_eq!(derivation.strings, "aa_1942.en");
+    fn default_edition_profile_includes_base_and_geometry() {
+        let library = edition_fixture_library();
+        let derivation = expand_profile(&library, "edition", &BTreeMap::new()).expect("expand");
+        assert_eq!(derivation.strings, "edition.en");
         assert_eq!(derivation.layers.len(), 2);
-        assert_eq!(derivation.layers[0].component, "1942/base");
-        assert_eq!(derivation.layers[1].component, "1942/geometry");
+        assert_eq!(derivation.layers[0].component, "edition/base");
+        assert_eq!(derivation.layers[1].component, "edition/geometry");
 
         let (doc, dice_mode, sbr) = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
         assert_eq!(dice_mode, DiceMode::Normal);
         assert!(!sbr);
         assert!(doc.get("geometry").is_some());
 
-        let base_text = fs::read_to_string(config_dir().join("components/1942/base.json")).expect("read base");
-        let base: Value = serde_json::from_str(&base_text).expect("parse base");
-        assert_eq!(doc["catalogs"], base["catalogs"]);
-        assert_eq!(doc["ruleset"], base["ruleset"]);
-
         let composed = compose_derivation(&library, &derivation).expect("compose");
-        let base_game_config = EngineGameConfig::from_json_with_strings(
-            &base_text,
-            &fs::read_to_string(config_dir().join("strings/aa_1942.en.json")).expect("read strings"),
-        )
-        .expect("load base");
-        let composed_json = serde_json::to_value(composed.game_config.to_file()).expect("serialize composed");
-        let base_json = serde_json::to_value(base_game_config.to_file()).expect("serialize base");
-        assert_eq!(composed_json, base_json);
+        composed.game_config.validate().expect("default edition validates");
+        assert_eq!(composed.game_config.name, "Edition Fixture");
         assert_eq!(composed.dice_mode, DiceMode::Normal);
         assert!(!composed.sbr_escorts_interceptors);
         assert!(composed.document.get("geometry").is_some());
+        assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
+        assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(10));
+        assert!(composed.game_config.canals.is_empty());
+        assert!(composed.game_config.unit_setup.contains_key(&TerritoryId::new(0)));
     }
 
     #[test]
-    fn compose_larry_harris_and_turkish_straits() {
-        let library = load_library(&config_dir()).expect("load library");
+    fn victory_layer_raises_thresholds() {
+        let library = edition_fixture_library();
+        let selections = BTreeMap::from([("victory".to_string(), "total".to_string())]);
+        let derivation = expand_profile(&library, "edition", &selections).expect("expand");
+        let composed = compose_derivation(&library, &derivation).expect("compose");
+        composed.game_config.validate().expect("total victory validates");
+        assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(13));
+        assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(13));
+    }
+
+    #[test]
+    fn canal_layer_adds_straits() {
+        let library = edition_fixture_library();
+        let selections = BTreeMap::from([("straits".to_string(), "on".to_string())]);
+        let derivation = expand_profile(&library, "edition", &selections).expect("expand");
+        let composed = compose_derivation(&library, &derivation).expect("compose");
+        composed.game_config.validate().expect("straits validates");
+        assert_eq!(composed.game_config.name, "Edition Fixture (Straits)");
+        let canals = &composed.game_config.canals;
+        assert_eq!(canals.len(), 1);
+        assert_eq!(canals[0].id, "fixture_straits");
+        assert_eq!(canals[0].name, "Fixture Straits");
+        assert_eq!(canals[0].a, TerritoryId::new(2));
+        assert_eq!(canals[0].b, TerritoryId::new(3));
+        assert_eq!(canals[0].controllers, vec![TerritoryId::new(0)]);
+    }
+
+    #[test]
+    fn compose_larry_harris_and_straits() {
+        let library = edition_fixture_library();
         let selections = BTreeMap::from([
             ("initial_setup".to_string(), "larry_harris".to_string()),
-            ("turkish_straits".to_string(), "on".to_string()),
+            ("straits".to_string(), "on".to_string()),
         ]);
-        let derivation = expand_profile(&library, "1942", &selections).expect("expand");
+        let derivation = expand_profile(&library, "edition", &selections).expect("expand");
         assert_eq!(derivation.layers.len(), 4);
 
         let composed = compose_derivation(&library, &derivation).expect("compose");
-        assert_eq!(composed.game_config.name, "Axis & Allies 1942 Second Edition (Turkish Straits)");
-        assert!(composed.game_config.canals.iter().any(|c| c.id == "turkish_straits"));
-
-        // Larry Harris clears territory 13 in the overlay.
-        assert!(!composed.game_config.unit_setup.contains_key(&TerritoryId::new(13)));
-
-        // Spot-check a replaced sea-zone stack from larry_harris (territory 4).
-        let stacks = composed.game_config.unit_setup.get(&TerritoryId::new(4)).expect("territory 4 setup");
+        assert_eq!(composed.game_config.name, "Edition Fixture (Straits)");
+        assert!(composed.game_config.canals.iter().any(|c| c.id == "fixture_straits"));
+        assert!(!composed.game_config.unit_setup.contains_key(&TerritoryId::new(0)));
+        let stacks = composed.game_config.unit_setup.get(&TerritoryId::new(2)).expect("narrow sea setup");
         assert!(!stacks.is_empty());
     }
 
     #[test]
     fn expand_low_luck_and_sbr_flags() {
-        let library = load_library(&config_dir()).expect("load library");
+        let library = edition_fixture_library();
         let selections = BTreeMap::from([("dice_mode".to_string(), "LowLuck".to_string()), ("sbr_escorts".to_string(), "on".to_string())]);
-        let derivation = expand_profile(&library, "1942", &selections).expect("expand");
+        let derivation = expand_profile(&library, "edition", &selections).expect("expand");
         let composed = compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(composed.dice_mode, DiceMode::LowLuck);
         assert!(composed.sbr_escorts_interceptors);
@@ -157,11 +168,11 @@ mod tests {
 
     #[test]
     fn rejects_unknown_profile_slot_and_choice() {
-        let library = load_library(&config_dir()).expect("load library");
+        let library = edition_fixture_library();
         let err = expand_profile(&library, "missing", &BTreeMap::new()).expect_err("unknown profile");
         assert!(err.to_string().contains("unknown profile"));
 
-        let err = expand_profile(&library, "1942", &BTreeMap::from([("initial_setup".to_string(), "nope".to_string())])).expect_err("unknown choice");
+        let err = expand_profile(&library, "edition", &BTreeMap::from([("initial_setup".to_string(), "nope".to_string())])).expect_err("unknown choice");
         assert!(err.to_string().contains("unknown choice"));
     }
 }

@@ -219,16 +219,3 @@ fn tiny_ruleset_json_deserializes_as_openapi_file() {
     let stack_count: usize = file.ruleset.unit_setup.additional_properties.values().map(|stacks| stacks.len()).sum();
     assert_eq!(stack_count, 4);
 }
-
-#[test]
-fn aa_1942_ruleset_json_deserializes_as_openapi_file() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../config/components/1942/base.json");
-    let json = std::fs::read_to_string(&path).unwrap();
-    let file: openapi_gen::GameConfig = serde_json::from_str(&json).unwrap();
-    assert_eq!(file.ruleset.name, "Axis & Allies 1942 Second Edition");
-    assert_eq!(file.catalogs.powers.additional_properties.len(), 5);
-    assert_eq!(file.catalogs.units.additional_properties.len(), 12);
-    assert_eq!(file.catalogs.territories.additional_properties.len(), 161);
-    assert!(file.geometry.is_none());
-    assert!(file.optional_rules.is_none());
-}

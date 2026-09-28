@@ -282,7 +282,9 @@ mod tests {
     use super::*;
     use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::UnitAbilityTag;
+    use crate::domain::catalog::catalogs::test::{UNIT_BATTLESHIP, UNIT_CRUISER, UNIT_INFANTRY};
     use crate::domain::catalog::{PowerId, UnitId};
+    use crate::domain::ruleset::test::red_land_sea;
 
     #[test]
     fn spends_fuel_for_air_stacks_only() {
@@ -305,14 +307,10 @@ mod tests {
 
     #[test]
     fn sustain_damage_seeds_undamaged_for_battleship_only() {
-        let game_config = EngineGameConfig::from_json_with_strings(
-            include_str!("../../../../config/components/1942/base.json"),
-            include_str!("../../../../config/strings/aa_1942.en.json"),
-        )
-        .expect("aa_1942");
+        let game_config = red_land_sea().units([&UNIT_BATTLESHIP, &UNIT_CRUISER]).expect_build("battleship sustain");
         let power = PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(0)));
-        let battleship = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(10)));
-        let cruiser = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(8)));
+        let battleship = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(0)));
+        let cruiser = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(1)));
         assert_eq!(UnitStack::new(power, battleship, 1).abilities.sustain_damage, Some(false));
         assert!(battleship.has_ability(UnitAbilityTag::SustainDamage));
         assert_eq!(UnitStack::new(power, cruiser, 1).abilities.sustain_damage, None);
@@ -321,15 +319,11 @@ mod tests {
 
     #[test]
     fn bombarded_seeds_unfired_for_bombard_ships() {
-        let game_config = EngineGameConfig::from_json_with_strings(
-            include_str!("../../../../config/components/1942/base.json"),
-            include_str!("../../../../config/strings/aa_1942.en.json"),
-        )
-        .expect("aa_1942");
+        let game_config = red_land_sea().units([&UNIT_BATTLESHIP, &UNIT_CRUISER, &UNIT_INFANTRY]).expect_build("bombard seed");
         let power = PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(0)));
-        let battleship = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(10)));
-        let cruiser = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(8)));
-        let infantry = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(0)));
+        let battleship = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(0)));
+        let cruiser = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(1)));
+        let infantry = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(2)));
         assert_eq!(UnitStack::new(power, battleship, 1).abilities.bombarded, Some(false));
         assert_eq!(UnitStack::new(power, cruiser, 1).abilities.bombarded, Some(false));
         assert_eq!(UnitStack::new(power, infantry, 1).abilities.bombarded, None);
