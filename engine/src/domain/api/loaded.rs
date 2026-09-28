@@ -2,12 +2,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::domain::api::openapi_gen;
-use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, Unit};
 use crate::domain::board::{BoardTopology, Canal, CanalSpec};
-use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, StructureId, TerritoryId};
+use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, TerritoryId};
 use crate::domain::ruleset::{Ruleset, ValidateError, validate_wire_setup};
 use crate::domain::stack::PlacedUnitStacks;
 use crate::domain::structure::PlacedStructures;
+
+#[cfg(any(test, feature = "test-support"))]
+use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, Unit};
+#[cfg(any(test, feature = "test-support"))]
+use crate::domain::catalog::StructureId;
 
 #[derive(Debug)]
 pub enum RulesetLoadError {
@@ -135,20 +139,8 @@ impl LoadedRuleset {
         self.try_ruleset().expect("LoadedRuleset must be validated before calling ruleset()")
     }
 
-    pub fn set_canals(&mut self, canals: Vec<CanalSpec>) {
-        self.canals = canals;
-    }
-
     pub fn canals(&self) -> &[CanalSpec] {
         &self.canals
-    }
-
-    pub fn set_edges(&mut self, edges: Vec<(TerritoryId, TerritoryId)>) {
-        self.edges = edges;
-    }
-
-    pub fn set_victory_cities_to_win(&mut self, victory_cities_to_win: BTreeMap<AllianceId, u16>) {
-        self.victory_cities_to_win = victory_cities_to_win;
     }
 
     pub fn to_file(&self) -> openapi_gen::RulesetFile {
@@ -209,6 +201,86 @@ impl LoadedRuleset {
             errors.append(&mut ruleset_errors);
         }
         if errors.is_empty() { Ok(()) } else { Err(errors) }
+    }
+
+    fn from_file(file: openapi_gen::RulesetFile, strings: CatalogStrings) -> Result<Self, Vec<ValidateError>> {
+        let mut errors = Vec::new();
+
+        let edges = pairs_from_openapi_edges(&file.ruleset.board.edges, &mut errors);
+        let canals = canals_from_openapi(file.ruleset.board.canals.as_ref(), &mut errors);
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+
+        let unit_setup = match crate::domain::api::convert::parse_ruleset_unit_setup(&file.ruleset.unit_setup) {
+            Ok(setup) => setup,
+            Err(_) => {
+                errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
+                return Err(errors);
+            }
+        };
+        let structure_setup = match crate::domain::api::convert::parse_ruleset_structure_setup(&file.ruleset.structure_setup) {
+            Ok(setup) => setup,
+            Err(_) => {
+                errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
+                return Err(errors);
+            }
+        };
+
+        let catalogs = match Catalogs::from_openapi_maps(
+            file.catalogs.alliances,
+            file.catalogs.powers,
+            file.catalogs.units,
+            file.catalogs.territories,
+            file.catalogs.structures,
+        ) {
+            Ok(catalogs) => catalogs,
+            Err(mut catalog_errors) => {
+                errors.append(&mut catalog_errors);
+                return Err(errors);
+            }
+        };
+
+        let (victory_cities_to_win, parse_errors) = parse_victory_cities_to_win(&file.ruleset.victory_cities_to_win);
+        errors.extend(parse_errors);
+
+        let loaded = Self {
+            catalogs,
+            strings,
+            name: file.ruleset.name,
+            unit_setup,
+            structure_setup,
+            victory_cities_to_win,
+            edges,
+            canals,
+        };
+
+        if let Err(mut string_errors) = loaded.strings.validate_against(&loaded.catalogs) {
+            errors.append(&mut string_errors);
+        }
+        if let Err(mut ruleset_errors) = loaded.try_ruleset() {
+            errors.append(&mut ruleset_errors);
+        }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+
+        Ok(loaded)
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl LoadedRuleset {
+    pub fn set_canals(&mut self, canals: Vec<CanalSpec>) {
+        self.canals = canals;
+    }
+
+    pub fn set_edges(&mut self, edges: Vec<(TerritoryId, TerritoryId)>) {
+        self.edges = edges;
+    }
+
+    pub fn set_victory_cities_to_win(&mut self, victory_cities_to_win: BTreeMap<AllianceId, u16>) {
+        self.victory_cities_to_win = victory_cities_to_win;
     }
 
     pub fn set_strings(&mut self, strings: CatalogStrings) {
@@ -382,71 +454,6 @@ impl LoadedRuleset {
         loaded.set_strings(strings);
         loaded.validate().expect("example ruleset strings must be valid");
         loaded
-    }
-
-    fn from_file(file: openapi_gen::RulesetFile, strings: CatalogStrings) -> Result<Self, Vec<ValidateError>> {
-        let mut errors = Vec::new();
-
-        let edges = pairs_from_openapi_edges(&file.ruleset.board.edges, &mut errors);
-        let canals = canals_from_openapi(file.ruleset.board.canals.as_ref(), &mut errors);
-        if !errors.is_empty() {
-            return Err(errors);
-        }
-
-        let unit_setup = match crate::domain::api::convert::parse_ruleset_unit_setup(&file.ruleset.unit_setup) {
-            Ok(setup) => setup,
-            Err(_) => {
-                errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
-                return Err(errors);
-            }
-        };
-        let structure_setup = match crate::domain::api::convert::parse_ruleset_structure_setup(&file.ruleset.structure_setup) {
-            Ok(setup) => setup,
-            Err(_) => {
-                errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
-                return Err(errors);
-            }
-        };
-
-        let catalogs = match Catalogs::from_openapi_maps(
-            file.catalogs.alliances,
-            file.catalogs.powers,
-            file.catalogs.units,
-            file.catalogs.territories,
-            file.catalogs.structures,
-        ) {
-            Ok(catalogs) => catalogs,
-            Err(mut catalog_errors) => {
-                errors.append(&mut catalog_errors);
-                return Err(errors);
-            }
-        };
-
-        let (victory_cities_to_win, parse_errors) = parse_victory_cities_to_win(&file.ruleset.victory_cities_to_win);
-        errors.extend(parse_errors);
-
-        let loaded = Self {
-            catalogs,
-            strings,
-            name: file.ruleset.name,
-            unit_setup,
-            structure_setup,
-            victory_cities_to_win,
-            edges,
-            canals,
-        };
-
-        if let Err(mut string_errors) = loaded.strings.validate_against(&loaded.catalogs) {
-            errors.append(&mut string_errors);
-        }
-        if let Err(mut ruleset_errors) = loaded.try_ruleset() {
-            errors.append(&mut ruleset_errors);
-        }
-        if !errors.is_empty() {
-            return Err(errors);
-        }
-
-        Ok(loaded)
     }
 }
 
