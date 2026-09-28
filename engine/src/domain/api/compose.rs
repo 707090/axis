@@ -10,12 +10,11 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
 use serde_json::Value;
 
 use crate::domain::api::loaded::{LoadedRuleset, RulesetLoadError};
 use crate::domain::api::openapi_gen::{
-    DiceMode, GameConfigDerivation, GameConfigLayer, GameConfigLayerComponent, GameConfigLayerOptionalRules, GameConfigOptionalRules,
+    DiceMode, GameConfigDerivation, GameConfigLayer, GameConfigProfile, GameConfigProfileLayer, GameConfigProfileOptionChoice,
 };
 use crate::domain::api::overlay::merge_component_json;
 use crate::domain::catalog::CatalogStrings;
@@ -34,39 +33,8 @@ pub struct ComposedConfig {
 pub struct ComponentLibrary {
     config_dir: PathBuf,
     components: BTreeMap<String, Value>,
-    profiles: BTreeMap<String, ProfileFile>,
+    profiles: BTreeMap<String, GameConfigProfile>,
     strings: BTreeMap<String, CatalogStrings>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-struct ProfileFile {
-    id: String,
-    #[allow(dead_code)]
-    name: String,
-    strings: String,
-    layers: Vec<ProfileLayer>,
-    options: BTreeMap<String, ProfileOption>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(untagged)]
-enum ProfileLayer {
-    Component { component: String },
-    Slot { slot: String },
-    OptionalRules { optional_rules: GameConfigOptionalRules },
-}
-
-#[derive(Clone, Debug, Deserialize)]
-struct ProfileOption {
-    default: String,
-    choices: BTreeMap<String, Option<ChoiceStep>>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(untagged)]
-enum ChoiceStep {
-    Component { component: String },
-    OptionalRules { optional_rules: GameConfigOptionalRules },
 }
 
 #[derive(Debug)]
@@ -145,7 +113,7 @@ pub fn load_library(config_dir: &Path) -> Result<ComponentLibrary, ComposeError>
                 continue;
             }
             let text = fs::read_to_string(&path)?;
-            let profile: ProfileFile = serde_json::from_str(&text)?;
+            let profile: GameConfigProfile = serde_json::from_str(&text)?;
             if profiles.insert(profile.id.clone(), profile).is_some() {
                 return Err(ComposeError::Invalid(format!("duplicate profile id in {}", path.display())));
             }
@@ -229,28 +197,28 @@ pub fn expand_profile(library: &ComponentLibrary, profile_id: &str, selections: 
     let mut layers = Vec::new();
     for layer in &profile.layers {
         match layer {
-            ProfileLayer::Component { component } => {
-                validate_component_id(component)?;
-                layers.push(GameConfigLayer::GameConfigLayerComponent(GameConfigLayerComponent {
-                    component: component.clone(),
-                }));
+            GameConfigProfileLayer::GameConfigLayerComponent(step) => {
+                validate_component_id(&step.component)?;
+                layers.push(GameConfigLayer::GameConfigLayerComponent(step.clone()));
             }
-            ProfileLayer::OptionalRules { optional_rules } => {
-                layers.push(GameConfigLayer::GameConfigLayerOptionalRules(GameConfigLayerOptionalRules {
-                    optional_rules: optional_rules.clone(),
-                }));
+            GameConfigProfileLayer::GameConfigLayerOptionalRules(step) => {
+                layers.push(GameConfigLayer::GameConfigLayerOptionalRules(step.clone()));
             }
-            ProfileLayer::Slot { slot } => {
-                let option =
-                    profile.options.get(slot).ok_or_else(|| ComposeError::Invalid(format!("unknown profile slot `{slot}` in profile `{profile_id}`")))?;
-                let choice_id = selections.get(slot).cloned().unwrap_or_else(|| option.default.clone());
-                let Some(choice) = option.choices.get(&choice_id) else {
+            GameConfigProfileLayer::GameConfigProfileLayerSlot(step) => {
+                let option = profile
+                    .options
+                    .additional_properties
+                    .get(&step.slot)
+                    .ok_or_else(|| ComposeError::Invalid(format!("unknown profile slot `{}` in profile `{profile_id}`", step.slot)))?;
+                let choice_id = selections.get(&step.slot).cloned().unwrap_or_else(|| option.default.clone());
+                let Some(choice) = option.choices.additional_properties.get(&choice_id) else {
                     return Err(ComposeError::Invalid(format!(
-                        "unknown choice `{choice_id}` for slot `{slot}` in profile `{profile_id}`"
+                        "unknown choice `{choice_id}` for slot `{}` in profile `{profile_id}`",
+                        step.slot
                     )));
                 };
                 if let Some(step) = choice {
-                    layers.push(choice_step_to_layer(step)?);
+                    layers.push(profile_choice_to_layer(step)?);
                 }
             }
         }
@@ -262,17 +230,13 @@ pub fn expand_profile(library: &ComponentLibrary, profile_id: &str, selections: 
     })
 }
 
-fn choice_step_to_layer(step: &ChoiceStep) -> Result<GameConfigLayer, ComposeError> {
+fn profile_choice_to_layer(step: &GameConfigProfileOptionChoice) -> Result<GameConfigLayer, ComposeError> {
     match step {
-        ChoiceStep::Component { component } => {
-            validate_component_id(component)?;
-            Ok(GameConfigLayer::GameConfigLayerComponent(GameConfigLayerComponent {
-                component: component.clone(),
-            }))
+        GameConfigProfileOptionChoice::GameConfigLayerComponent(step) => {
+            validate_component_id(&step.component)?;
+            Ok(GameConfigLayer::GameConfigLayerComponent(step.clone()))
         }
-        ChoiceStep::OptionalRules { optional_rules } => Ok(GameConfigLayer::GameConfigLayerOptionalRules(GameConfigLayerOptionalRules {
-            optional_rules: optional_rules.clone(),
-        })),
+        GameConfigProfileOptionChoice::GameConfigLayerOptionalRules(step) => Ok(GameConfigLayer::GameConfigLayerOptionalRules(step.clone())),
     }
 }
 

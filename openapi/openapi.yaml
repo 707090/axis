@@ -180,6 +180,16 @@ components:
       $ref: './schemas/game_config/GameConfigLayerOptionalRules.yaml'
     GameConfigOptionalRules:
       $ref: './schemas/game_config/GameConfigOptionalRules.yaml'
+    GameConfigProfile:
+      $ref: './schemas/game_config/GameConfigProfile.yaml'
+    GameConfigProfileLayer:
+      $ref: './schemas/game_config/GameConfigProfileLayer.yaml'
+    GameConfigProfileLayerSlot:
+      $ref: './schemas/game_config/GameConfigProfileLayerSlot.yaml'
+    GameConfigProfileOption:
+      $ref: './schemas/game_config/GameConfigProfileOption.yaml'
+    GameConfigProfileOptionChoice:
+      $ref: './schemas/game_config/GameConfigProfileOptionChoice.yaml'
     GameOptions:
       $ref: './schemas/domain/GameOptions.yaml'
     DiceMode:
