@@ -38,7 +38,7 @@ mod tests {
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, empty_noncombat_move, noncombat_move, purchase_orders};
     use crate::domain::api::convert::test::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
     use crate::domain::catalog::catalogs::test::{
         HIT, MISS, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, carrier_for_fighter, powers_red,
@@ -48,7 +48,7 @@ mod tests {
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
     use crate::domain::combat::test::resolve_regular_battle_to_noncombat;
     use crate::domain::phase::TurnPhase;
-    use crate::domain::ruleset::test::{air_fuel_red_vs_blue_loaded, air_sea_landing_loaded, two_land_loaded, two_land_red_vs_blue_loaded};
+    use crate::domain::ruleset::test::{air_fuel_red_vs_blue_config, air_sea_landing_config, two_land_config, two_land_red_vs_blue_config};
     use crate::domain::stack::test::{air_fuel_in_carrier_cargo, air_fuel_on_map, red_fighter_fuel};
     use crate::domain::state::GameState;
     use crate::random::test::TestCombatRng;
@@ -56,10 +56,10 @@ mod tests {
     #[test]
     fn noncombat_move_along_path_relocates_units() {
         let mut rng = TestCombatRng::new();
-        let loaded = two_land_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = two_land_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
@@ -86,10 +86,10 @@ mod tests {
     #[test]
     fn rejects_noncombat_air_move_to_enemy_land() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
@@ -113,7 +113,7 @@ mod tests {
         const ENEMY: u16 = 1;
         const RED_INLAND: u16 = 2;
         const AIR_FIGHTER: u16 = 0;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "air-through-enemy",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -125,9 +125,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("air-through-enemy ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         state
@@ -146,10 +146,10 @@ mod tests {
     fn allows_noncombat_air_landing_at_sea_with_friendly_carrier_despite_hostile_warships() {
         let mut rng = TestCombatRng::new();
         const AIR_FIGHTER: u16 = 0;
-        let loaded = air_sea_landing_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = air_sea_landing_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         state
@@ -174,7 +174,7 @@ mod tests {
         const SEA_A: u16 = 1;
         const SEA_B: u16 = 2;
         const SEA_C: u16 = 3;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "noncombat-no-actual-acc",
             alliances_axis(),
             powers_red(),
@@ -186,9 +186,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("noncombat-no-actual-acc ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
@@ -213,7 +213,7 @@ mod tests {
         const HOME: u16 = 0;
         const SEA_A: u16 = 1;
         const SEA_B: u16 = 2;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "noncombat-incoming-acc",
             alliances_axis(),
             powers_red(),
@@ -225,9 +225,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("noncombat-incoming-acc ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         state
@@ -251,7 +251,7 @@ mod tests {
         const SEA: u16 = 0;
         const HOME: u16 = 1;
         const AIR_FIGHTER: u16 = 0;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "sea-fighter",
             alliances_axis(),
             powers_red(),
@@ -263,9 +263,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("sea-fighter ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
 
         state.play_wire(catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
         state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
@@ -284,10 +284,10 @@ mod tests {
     fn rejects_unmoved_aircraft_on_enemy_land_after_noncombat() {
         let mut rng = TestCombatRng::new();
         rng.force_rolls_cycling([HIT, MISS]);
-        let loaded = air_fuel_red_vs_blue_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = air_fuel_red_vs_blue_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         const AIR_FIGHTER: u16 = 0;
         const BLUE_INFANTRY: u16 = 1;
 
@@ -318,7 +318,7 @@ mod tests {
         rng.force_rolls_cycling([HIT, HIT, MISS]);
         const AIR_FIGHTER: u16 = 0;
         const INFANTRY: u16 = 1;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "ncm-air-on-captured-land",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -334,9 +334,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("ncm-air-on-captured-land ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
 
         state.play_wire(catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
         state
@@ -366,10 +366,10 @@ mod tests {
     fn allows_aircraft_on_ally_land_after_noncombat_move() {
         let mut rng = TestCombatRng::new();
         rng.force_rolls_cycling([HIT, MISS]);
-        let loaded = air_fuel_red_vs_blue_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = air_fuel_red_vs_blue_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         const AIR_FIGHTER: u16 = 0;
         const BLUE_INFANTRY: u16 = 1;
 
@@ -399,10 +399,10 @@ mod tests {
     #[test]
     fn noncombat_rejects_already_moved_stacks() {
         let mut rng = TestCombatRng::new();
-        let loaded = two_land_red_vs_blue_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = two_land_red_vs_blue_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
         state
             .play_wire(
@@ -434,7 +434,7 @@ mod tests {
     fn fighting_without_combat_move_blocks_noncombat() {
         let mut rng = TestCombatRng::new();
         rng.constant(HIT);
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "fight-no-cm-blocks-ncm",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -450,9 +450,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("fight-no-cm-blocks-ncm ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
         state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         assert!(
@@ -493,10 +493,10 @@ mod tests {
     #[test]
     fn noncombat_rejects_already_moved_when_order_echoes_moved_flag() {
         let mut rng = TestCombatRng::new();
-        let loaded = two_land_red_vs_blue_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = two_land_red_vs_blue_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
         state
             .play_wire(
@@ -522,7 +522,7 @@ mod tests {
     #[test]
     fn rejects_non_adjacent_path() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "non-adjacent",
             alliances_axis(),
             powers_red(),
@@ -534,9 +534,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("non-adjacent ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
@@ -553,7 +553,7 @@ mod tests {
     #[test]
     fn rejects_move_through_enemy_territory() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "enemy-on-path",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -565,9 +565,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("enemy-on-path ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
@@ -584,7 +584,7 @@ mod tests {
     #[test]
     fn allows_move_through_co_allied_territory() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "co-allied-path",
             alliances_axis(),
             vec![Power::new(AXIS, 20), Power::new(AXIS, 20)],
@@ -596,9 +596,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("co-allied-path ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         state
@@ -617,7 +617,7 @@ mod tests {
     #[test]
     fn rejects_noncombat_into_enemy_territory() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "enemy-destination",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -629,9 +629,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("enemy-destination ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
@@ -653,7 +653,7 @@ mod tests {
         let mut rng = TestCombatRng::new();
         const TRANSPORT_UNIT: u16 = 0;
         const DESTROYER_UNIT: u16 = 1;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "blocked-sea-path",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -665,9 +665,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("blocked-sea-path ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state

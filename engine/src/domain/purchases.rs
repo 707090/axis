@@ -204,15 +204,15 @@ fn parse_structure_repair_key(key: &str) -> Result<(TerritoryId, StructureId), V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureId, TerritoryId, UnitDef, UnitId};
     use crate::domain::stack::UnitStack;
 
     #[test]
     fn total_cost_none_on_unit_cost_overflow() {
-        let loaded = EngineGameConfig::example_tiny();
-        let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
-        let infantry = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0)));
+        let game_config = EngineGameConfig::example_tiny();
+        let red = PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(0)));
+        let infantry = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(0)));
         let purchases = Purchases {
             units: UnitStacks::single(UnitStack::new(red, infantry, u16::MAX)),
             structures: StructureOrders::new(),
@@ -223,10 +223,10 @@ mod tests {
 
     #[test]
     fn total_cost_none_on_repair_sum_overflow() {
-        let loaded = EngineGameConfig::example_tiny();
-        let a = TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(0)));
-        let b = TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(1)));
-        let ic = StructureDef::expect_from_wire(&loaded.catalogs, &(StructureId::new(0)));
+        let game_config = EngineGameConfig::example_tiny();
+        let a = TerritoryDef::expect_from_wire(&game_config.catalogs, &(TerritoryId::new(0)));
+        let b = TerritoryDef::expect_from_wire(&game_config.catalogs, &(TerritoryId::new(1)));
+        let ic = StructureDef::expect_from_wire(&game_config.catalogs, &(StructureId::new(0)));
         let repairs = StructureRepairs::from_map(BTreeMap::from([((a, ic), u16::MAX), ((b, ic), 1)]));
         assert_eq!(repairs.total_cost(), None);
     }

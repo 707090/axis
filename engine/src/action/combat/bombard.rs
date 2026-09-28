@@ -186,7 +186,7 @@ mod tests {
         bombard_selection, press, resolve_combat_kind, select_attacker_casualties, select_bombard_casualty, select_bombardment, select_defender_casualties,
     };
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
     use crate::domain::catalog::catalogs::test::{HIT, MISS, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::{BLUE, RED};
@@ -205,7 +205,7 @@ mod tests {
     const DESTROYER: u16 = 2;
     const SECOND: u16 = 3;
 
-    fn bombard_select_ruleset() -> EngineGameConfig {
+    fn bombard_select_config() -> EngineGameConfig {
         EngineGameConfig::from_parts(
             "bombard-select",
             alliances_axis_allies(),
@@ -224,16 +224,16 @@ mod tests {
         .expect("bombard-select ruleset")
     }
 
-    fn power<'a>(loaded: &'a EngineGameConfig, id: u16) -> PowerDef<'a> {
-        PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(id)))
+    fn power<'a>(game_config: &'a EngineGameConfig, id: u16) -> PowerDef<'a> {
+        PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(id)))
     }
 
-    fn unit<'a>(loaded: &'a EngineGameConfig, id: u16) -> UnitDef<'a> {
-        UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(id)))
+    fn unit<'a>(game_config: &'a EngineGameConfig, id: u16) -> UnitDef<'a> {
+        UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(id)))
     }
 
-    fn territory<'a>(loaded: &'a EngineGameConfig, id: u16) -> TerritoryDef<'a> {
-        TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(id)))
+    fn territory<'a>(game_config: &'a EngineGameConfig, id: u16) -> TerritoryDef<'a> {
+        TerritoryDef::expect_from_wire(&game_config.catalogs, &(TerritoryId::new(id)))
     }
 
     fn place<'a>(state: &mut GameState<'a>, at: TerritoryDef<'a>, power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, moved: bool) {
@@ -251,31 +251,31 @@ mod tests {
         );
     }
 
-    fn beach_assault<'a>(loaded: &'a EngineGameConfig, state: &mut GameState<'a>, unload: u16) {
-        let beach = territory(loaded, BEACH);
-        let red = power(loaded, RED);
-        let blue = power(loaded, BLUE);
-        place(state, beach, red, unit(loaded, INFANTRY), unload, false);
-        place(state, beach, blue, unit(loaded, INFANTRY), 1, false);
+    fn beach_assault<'a>(game_config: &'a EngineGameConfig, state: &mut GameState<'a>, unload: u16) {
+        let beach = territory(game_config, BEACH);
+        let red = power(game_config, RED);
+        let blue = power(game_config, BLUE);
+        place(state, beach, red, unit(game_config, INFANTRY), unload, false);
+        place(state, beach, blue, unit(game_config, INFANTRY), 1, false);
         set_unload(state, unload);
         state.phase = TurnPhase::CombatSelectBattle;
     }
 
-    fn wire_from_sea(loaded: &EngineGameConfig, state: &GameState<'_>, sea: TerritoryDef<'_>) -> crate::domain::api::openapi_gen::UnitStack {
+    fn wire_from_sea(game_config: &EngineGameConfig, state: &GameState<'_>, sea: TerritoryDef<'_>) -> crate::domain::api::openapi_gen::UnitStack {
         let stack = state.board.stacks_in(sea.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP)).expect("battleship in sea");
-        UnitStack::to_wire(&loaded.catalogs, stack)
+        UnitStack::to_wire(&game_config.catalogs, stack)
     }
 
     #[test]
     fn land_battle_pauses_for_select_when_unfought_sea_has_ships() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_select_ruleset();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let channel = territory(&loaded, CHANNEL);
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
-        beach_assault(&loaded, &mut state, 1);
-        place(&mut state, channel, power(&loaded, RED), unit(&loaded, BATTLESHIP), 1, false);
+        let game_config = bombard_select_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let channel = territory(&game_config, CHANNEL);
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        beach_assault(&game_config, &mut state, 1);
+        place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 1, false);
 
         state
             .play_wire(
@@ -286,19 +286,19 @@ mod tests {
             )
             .unwrap();
         assert_eq!(state.phase, TurnPhase::CombatSelectBombardment);
-        assert_eq!(state.acting_power().id, power(&loaded, RED).id);
+        assert_eq!(state.acting_power().id, power(&game_config, RED).id);
     }
 
     #[test]
     fn empty_select_is_legal_for_staying_only_ships() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_select_ruleset();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let channel = territory(&loaded, CHANNEL);
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
-        beach_assault(&loaded, &mut state, 1);
-        place(&mut state, channel, power(&loaded, RED), unit(&loaded, BATTLESHIP), 1, false);
+        let game_config = bombard_select_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let channel = territory(&game_config, CHANNEL);
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        beach_assault(&game_config, &mut state, 1);
+        place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 1, false);
         state
             .play_wire(
                 catalogs,
@@ -320,14 +320,14 @@ mod tests {
     fn selecting_a_stayer_sets_moved_and_bombarded() {
         let mut rng = TestCombatRng::new();
         rng.constant(HIT);
-        let loaded = bombard_select_ruleset();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let channel = territory(&loaded, CHANNEL);
-        let beach = territory(&loaded, BEACH);
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
-        beach_assault(&loaded, &mut state, 1);
-        place(&mut state, channel, power(&loaded, RED), unit(&loaded, BATTLESHIP), 1, false);
+        let game_config = bombard_select_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let channel = territory(&game_config, CHANNEL);
+        let beach = territory(&game_config, BEACH);
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        beach_assault(&game_config, &mut state, 1);
+        place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 1, false);
         state
             .play_wire(
                 catalogs,
@@ -337,7 +337,7 @@ mod tests {
             )
             .unwrap();
 
-        let stack = wire_from_sea(&loaded, &state, channel);
+        let stack = wire_from_sea(&game_config, &state, channel);
         state
             .play_wire(
                 catalogs,
@@ -355,13 +355,13 @@ mod tests {
     #[test]
     fn omitting_an_arrived_ship_is_rejected() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_select_ruleset();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let channel = territory(&loaded, CHANNEL);
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
-        beach_assault(&loaded, &mut state, 1);
-        place(&mut state, channel, power(&loaded, RED), unit(&loaded, BATTLESHIP), 1, true);
+        let game_config = bombard_select_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let channel = territory(&game_config, CHANNEL);
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        beach_assault(&game_config, &mut state, 1);
+        place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 1, true);
         state
             .play_wire(
                 catalogs,
@@ -386,14 +386,14 @@ mod tests {
     #[test]
     fn over_cap_selection_is_rejected() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_select_ruleset();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let channel = territory(&loaded, CHANNEL);
-        let beach = territory(&loaded, BEACH);
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
-        beach_assault(&loaded, &mut state, 1);
-        place(&mut state, channel, power(&loaded, RED), unit(&loaded, BATTLESHIP), 2, false);
+        let game_config = bombard_select_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let channel = territory(&game_config, CHANNEL);
+        let beach = territory(&game_config, BEACH);
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        beach_assault(&game_config, &mut state, 1);
+        place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 2, false);
         state
             .play_wire(
                 catalogs,
@@ -403,7 +403,7 @@ mod tests {
             )
             .unwrap();
 
-        let stack = wire_from_sea(&loaded, &state, channel);
+        let stack = wire_from_sea(&game_config, &state, channel);
         let err = state
             .play_wire(
                 catalogs,
@@ -426,13 +426,13 @@ mod tests {
     #[test]
     fn fought_sea_skips_select_even_with_ships_present() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_select_ruleset();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let channel = territory(&loaded, CHANNEL);
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
-        beach_assault(&loaded, &mut state, 1);
-        place(&mut state, channel, power(&loaded, RED), unit(&loaded, BATTLESHIP), 1, true);
+        let game_config = bombard_select_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let channel = territory(&game_config, CHANNEL);
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        beach_assault(&game_config, &mut state, 1);
+        place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 1, true);
         state.turn_history = TurnHistory::from_parts(
             state.control.clone(),
             state.turn_history.sea_friendly_at_turn_start().clone(),
@@ -458,14 +458,14 @@ mod tests {
     fn ending_an_amphibious_sea_battle_records_the_concluded_sea() {
         let mut rng = TestCombatRng::new();
         rng.constant(HIT);
-        let loaded = bombard_select_ruleset();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let channel = territory(&loaded, CHANNEL);
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
-        beach_assault(&loaded, &mut state, 1);
-        place(&mut state, channel, power(&loaded, RED), unit(&loaded, BATTLESHIP), 1, false);
-        place(&mut state, channel, power(&loaded, BLUE), unit(&loaded, DESTROYER), 1, false);
+        let game_config = bombard_select_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let channel = territory(&game_config, CHANNEL);
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        beach_assault(&game_config, &mut state, 1);
+        place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 1, false);
+        place(&mut state, channel, power(&game_config, BLUE), unit(&game_config, DESTROYER), 1, false);
 
         state
             .play_wire(
@@ -528,10 +528,10 @@ mod tests {
     #[test]
     fn select_bombardment_rejects_wrong_phase() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_select_ruleset();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = bombard_select_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
         let err = state.play_wire(catalogs, &ruleset, &select_bombardment(Vec::new()), &mut rng).unwrap_err();
         assert_eq!(
@@ -547,14 +547,14 @@ mod tests {
     fn partial_staying_selection_under_cap_is_legal() {
         let mut rng = TestCombatRng::new();
         rng.constant(HIT);
-        let loaded = bombard_select_ruleset();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let channel = territory(&loaded, CHANNEL);
-        let beach = territory(&loaded, BEACH);
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
-        beach_assault(&loaded, &mut state, 1);
-        place(&mut state, channel, power(&loaded, RED), unit(&loaded, BATTLESHIP), 2, false);
+        let game_config = bombard_select_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let channel = territory(&game_config, CHANNEL);
+        let beach = territory(&game_config, BEACH);
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        beach_assault(&game_config, &mut state, 1);
+        place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 2, false);
         state
             .play_wire(
                 catalogs,
@@ -564,7 +564,7 @@ mod tests {
             )
             .unwrap();
 
-        let mut stack = wire_from_sea(&loaded, &state, channel);
+        let mut stack = wire_from_sea(&game_config, &state, channel);
         stack.count = 1;
         state
             .play_wire(
@@ -587,20 +587,20 @@ mod tests {
     fn two_lands_share_arrived_ships_and_fired_ships_are_ineligible() {
         let mut rng = TestCombatRng::new();
         rng.constant(HIT);
-        let loaded = bombard_select_ruleset();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let channel = territory(&loaded, CHANNEL);
-        let beach = territory(&loaded, BEACH);
-        let second = territory(&loaded, SECOND);
-        let red = power(&loaded, RED);
-        let blue = power(&loaded, BLUE);
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
-        place(&mut state, beach, red, unit(&loaded, INFANTRY), 1, false);
-        place(&mut state, beach, blue, unit(&loaded, INFANTRY), 1, false);
-        place(&mut state, second, red, unit(&loaded, INFANTRY), 1, false);
-        place(&mut state, second, blue, unit(&loaded, INFANTRY), 1, false);
-        place(&mut state, channel, red, unit(&loaded, BATTLESHIP), 2, true);
+        let game_config = bombard_select_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let channel = territory(&game_config, CHANNEL);
+        let beach = territory(&game_config, BEACH);
+        let second = territory(&game_config, SECOND);
+        let red = power(&game_config, RED);
+        let blue = power(&game_config, BLUE);
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        place(&mut state, beach, red, unit(&game_config, INFANTRY), 1, false);
+        place(&mut state, beach, blue, unit(&game_config, INFANTRY), 1, false);
+        place(&mut state, second, red, unit(&game_config, INFANTRY), 1, false);
+        place(&mut state, second, blue, unit(&game_config, INFANTRY), 1, false);
+        place(&mut state, channel, red, unit(&game_config, BATTLESHIP), 2, true);
         state.turn_history = TurnHistory::from_parts(
             state.control.clone(),
             state.turn_history.sea_friendly_at_turn_start().clone(),
@@ -633,7 +633,7 @@ mod tests {
             })
         );
 
-        let mut stack = wire_from_sea(&loaded, &state, channel);
+        let mut stack = wire_from_sea(&game_config, &state, channel);
         stack.count = 1;
         state
             .play_wire(

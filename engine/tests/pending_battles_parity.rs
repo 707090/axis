@@ -7,7 +7,7 @@ use axis_engine::domain::PendingBattle;
 use axis_engine::domain::api::convert::test::{combat_move, combat_move_with_sbr, empty_combat_move};
 use axis_engine::domain::api::convert::test::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
-use axis_engine::domain::api::loaded::EngineGameConfig;
+use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::catalogs::test::{UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue};
 use axis_engine::domain::catalog::ids::test::*;
@@ -16,7 +16,7 @@ use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
-use axis_engine::domain::ruleset::test::{contested_land_loaded, sbr_ruleset, split_bomber_ruleset};
+use axis_engine::domain::ruleset::test::{contested_land_config, sbr_config, split_bomber_config};
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
 
@@ -39,10 +39,10 @@ fn assert_pending_battles_parity(catalogs: &Catalogs, ruleset: &Ruleset<'_>, sta
 #[test]
 fn regular_contested_pending_survives_wire_round_trip() {
     let mut rng = TestCombatRng::new();
-    let loaded = contested_land_loaded();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = contested_land_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
 
@@ -53,7 +53,7 @@ fn regular_contested_pending_survives_wire_round_trip() {
 #[test]
 fn amphibious_pending_survives_wire_round_trip() {
     let mut rng = TestCombatRng::new();
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "amphibious-parity",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -70,9 +70,9 @@ fn amphibious_pending_survives_wire_round_trip() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("amphibious ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -102,10 +102,10 @@ fn amphibious_pending_survives_wire_round_trip() {
 #[test]
 fn sbr_pending_survives_wire_round_trip() {
     let mut rng = TestCombatRng::new();
-    let loaded = sbr_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = sbr_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -126,10 +126,10 @@ fn sbr_pending_survives_wire_round_trip() {
 #[test]
 fn split_sbr_and_regular_pending_survives_wire_round_trip() {
     let mut rng = TestCombatRng::new();
-    let loaded = split_bomber_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = split_bomber_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     let path = [HOME_A, HOME_B];
     let stack = wire_stack_new(RED, BOMBER, 1);
@@ -173,7 +173,7 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
     const TRANSPORT: u16 = 1;
     const DESTROYER: u16 = 2;
 
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "cross-contamination-parity",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -204,9 +204,9 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("cross-contamination ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -255,7 +255,7 @@ fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip
     const INFANTRY: u16 = 0;
     const TRANSPORT: u16 = 1;
 
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "land-not-amphibious-parity",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -271,9 +271,9 @@ fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip
         Vec::<(u16, u16)>::new(),
     )
     .expect("ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(

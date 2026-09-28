@@ -4,13 +4,13 @@
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::api::convert::test::{empty_combat_move, empty_mobilization, empty_noncombat_move, empty_purchase};
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
-use axis_engine::domain::api::loaded::EngineGameConfig;
+use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::TerritoryTrait;
 use axis_engine::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
 use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{AllianceId, PowerId};
 use axis_engine::domain::phase::TurnPhase;
-use axis_engine::domain::ruleset::test::RulesetBuilder;
+use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::session::Session;
 
 fn skip_turn(session: &mut Session<'_>) {
@@ -26,7 +26,7 @@ fn uniform_thresholds(threshold: u16) -> [(u16, u16); 2] {
 
 /// Axis owns one VictoryCity (HOME_A); Allies own a non-city (HOME_B).
 fn one_vc(threshold: u16) -> EngineGameConfig {
-    RulesetBuilder::new("one-vc")
+    GameConfigBuilder::new("one-vc")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .land_with_trait("Home A", 2, RED, TerritoryTrait::VictoryCity)
@@ -39,7 +39,7 @@ fn one_vc(threshold: u16) -> EngineGameConfig {
 
 /// Each alliance owns one VictoryCity.
 fn tied_vc(threshold: u16) -> EngineGameConfig {
-    RulesetBuilder::new("tied-vc")
+    GameConfigBuilder::new("tied-vc")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .land_with_trait("Home A", 2, RED, TerritoryTrait::VictoryCity)
@@ -52,7 +52,7 @@ fn tied_vc(threshold: u16) -> EngineGameConfig {
 
 /// Allies hold two VictoryCities, Axis holds one.
 fn allies_lead_vc(threshold: u16) -> EngineGameConfig {
-    RulesetBuilder::new("allies-lead-vc")
+    GameConfigBuilder::new("allies-lead-vc")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .land_with_trait("Home A", 2, RED, TerritoryTrait::VictoryCity)
@@ -66,7 +66,7 @@ fn allies_lead_vc(threshold: u16) -> EngineGameConfig {
 
 /// 1942 Standard thresholds (Axis 9 / Allies 10) with the given VictoryCity counts.
 fn asymmetric_1942(axis_vcs: u16, allies_vcs: u16) -> EngineGameConfig {
-    let mut builder = RulesetBuilder::new("asymmetric-1942")
+    let mut builder = GameConfigBuilder::new("asymmetric-1942")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .unit(&UNIT_INFANTRY)
@@ -87,8 +87,8 @@ fn play_full_round(session: &mut Session<'_>) {
 
 #[test]
 fn wrap_concludes_for_the_alliance_holding_the_city() {
-    let loaded = one_vc(1);
-    let mut session = Session::from_loaded(&loaded);
+    let game_config = one_vc(1);
+    let mut session = Session::from_game_config(&game_config);
 
     skip_turn(&mut session);
     assert_eq!(session.state.phase, TurnPhase::Purchase);
@@ -105,8 +105,8 @@ fn wrap_concludes_for_the_alliance_holding_the_city() {
 
 #[test]
 fn impossible_threshold_keeps_wrapping_to_purchase() {
-    let loaded = one_vc(u16::MAX);
-    let mut session = Session::from_loaded(&loaded);
+    let game_config = one_vc(u16::MAX);
+    let mut session = Session::from_game_config(&game_config);
 
     play_full_round(&mut session);
     assert_eq!(session.state.phase, TurnPhase::Purchase);
@@ -115,8 +115,8 @@ fn impossible_threshold_keeps_wrapping_to_purchase() {
 
 #[test]
 fn enough_cities_after_first_power_does_not_conclude_until_wrap() {
-    let loaded = one_vc(1);
-    let mut session = Session::from_loaded(&loaded);
+    let game_config = one_vc(1);
+    let mut session = Session::from_game_config(&game_config);
 
     skip_turn(&mut session);
     assert_eq!(session.state.phase, TurnPhase::Purchase);
@@ -126,8 +126,8 @@ fn enough_cities_after_first_power_does_not_conclude_until_wrap() {
 
 #[test]
 fn tied_max_that_meets_threshold_awards_first_catalog_alliance() {
-    let loaded = tied_vc(1);
-    let mut session = Session::from_loaded(&loaded);
+    let game_config = tied_vc(1);
+    let mut session = Session::from_game_config(&game_config);
 
     play_full_round(&mut session);
     assert_eq!(session.state.phase, TurnPhase::GameOver { victor: AllianceId::new(AXIS) });
@@ -135,8 +135,8 @@ fn tied_max_that_meets_threshold_awards_first_catalog_alliance() {
 
 #[test]
 fn unique_higher_count_wins_when_both_meet_threshold() {
-    let loaded = allies_lead_vc(1);
-    let mut session = Session::from_loaded(&loaded);
+    let game_config = allies_lead_vc(1);
+    let mut session = Session::from_game_config(&game_config);
 
     play_full_round(&mut session);
     assert_eq!(
@@ -149,8 +149,8 @@ fn unique_higher_count_wins_when_both_meet_threshold() {
 
 #[test]
 fn axis_with_nine_wins_under_1942_standard_thresholds() {
-    let loaded = asymmetric_1942(9, 0);
-    let mut session = Session::from_loaded(&loaded);
+    let game_config = asymmetric_1942(9, 0);
+    let mut session = Session::from_game_config(&game_config);
 
     play_full_round(&mut session);
     assert_eq!(session.state.phase, TurnPhase::GameOver { victor: AllianceId::new(AXIS) });
@@ -158,8 +158,8 @@ fn axis_with_nine_wins_under_1942_standard_thresholds() {
 
 #[test]
 fn allies_with_nine_does_not_win_under_1942_standard_thresholds() {
-    let loaded = asymmetric_1942(0, 9);
-    let mut session = Session::from_loaded(&loaded);
+    let game_config = asymmetric_1942(0, 9);
+    let mut session = Session::from_game_config(&game_config);
 
     play_full_round(&mut session);
     assert_eq!(session.state.phase, TurnPhase::Purchase);
@@ -168,8 +168,8 @@ fn allies_with_nine_does_not_win_under_1942_standard_thresholds() {
 
 #[test]
 fn allies_with_ten_wins_under_1942_standard_thresholds() {
-    let loaded = asymmetric_1942(0, 10);
-    let mut session = Session::from_loaded(&loaded);
+    let game_config = asymmetric_1942(0, 10);
+    let mut session = Session::from_game_config(&game_config);
 
     play_full_round(&mut session);
     assert_eq!(
@@ -182,8 +182,8 @@ fn allies_with_ten_wins_under_1942_standard_thresholds() {
 
 #[test]
 fn play_after_conclusion_is_game_over() {
-    let loaded = one_vc(1);
-    let mut session = Session::from_loaded(&loaded);
+    let game_config = one_vc(1);
+    let mut session = Session::from_game_config(&game_config);
     play_full_round(&mut session);
 
     let err = session.play_wire(empty_purchase()).unwrap_err();
@@ -194,8 +194,8 @@ fn play_after_conclusion_is_game_over() {
 
 #[test]
 fn concluded_game_state_round_trips_without_sibling_victor() {
-    let loaded = one_vc(1);
-    let mut session = Session::from_loaded(&loaded);
+    let game_config = one_vc(1);
+    let mut session = Session::from_game_config(&game_config);
     play_full_round(&mut session);
 
     let wire = game_state_to_openapi(session.catalogs, &session.state).unwrap();
@@ -216,12 +216,12 @@ fn concluded_game_state_round_trips_without_sibling_victor() {
 
 #[test]
 fn replay_of_history_that_ends_in_game_over() {
-    let loaded = one_vc(1);
-    let mut live = Session::from_loaded(&loaded);
+    let game_config = one_vc(1);
+    let mut live = Session::from_game_config(&game_config);
     play_full_round(&mut live);
     assert!(matches!(live.state.phase, TurnPhase::GameOver { .. }));
 
-    let replayed = Session::replay(&loaded, live.history.clone()).unwrap();
+    let replayed = Session::replay(&game_config, live.history.clone()).unwrap();
     assert_eq!(replayed.state.phase, live.state.phase);
     assert_eq!(replayed.state, live.state);
 }

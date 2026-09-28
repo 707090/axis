@@ -132,17 +132,17 @@ mod tests {
     use super::*;
     use crate::action::NextPhaseError;
     use crate::domain::api::convert::test::resolve_combat;
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{UNIT_DESTROYER, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
-    use crate::domain::ruleset::test::contested_land_loaded;
+    use crate::domain::ruleset::test::contested_land_config;
     use crate::domain::stack::UnitStack;
     use crate::random::test::TestCombatRng;
 
-    fn sea_battle_loaded() -> EngineGameConfig {
+    fn sea_battle_config() -> EngineGameConfig {
         EngineGameConfig::from_parts(
             "sea",
             alliances_axis_allies(),
@@ -160,10 +160,10 @@ mod tests {
     #[test]
     fn resolve_combat_rejects_non_pending_territory() {
         let mut rng = TestCombatRng::new();
-        let loaded = contested_land_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = contested_land_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
 
         let err = state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap_err();
@@ -173,10 +173,10 @@ mod tests {
     #[test]
     fn resolve_combat_rejects_wrong_phase_while_in_battle() {
         let mut rng = TestCombatRng::new();
-        let loaded = contested_land_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = contested_land_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatAttackerDecision;
         let defender = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         state.active_battle = Some(ActiveBattle::new(
@@ -198,8 +198,8 @@ mod tests {
 
     #[test]
     fn choose_defender_actor_picks_lowest_power_id_among_defenders() {
-        let loaded = sea_battle_loaded();
-        let catalogs = &loaded.catalogs;
+        let game_config = sea_battle_config();
+        let catalogs = &game_config.catalogs;
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
@@ -210,8 +210,8 @@ mod tests {
 
     #[test]
     fn choose_defender_actor_errors_when_no_defenders() {
-        let loaded = sea_battle_loaded();
-        let catalogs = &loaded.catalogs;
+        let game_config = sea_battle_config();
+        let catalogs = &game_config.catalogs;
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let stacks = vec![UnitStack::new(red, destroyer, 1)];

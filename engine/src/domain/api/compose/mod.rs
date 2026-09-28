@@ -11,7 +11,7 @@ use std::fmt;
 
 use serde_json::Value;
 
-use crate::domain::api::loaded::{EngineGameConfig, GameConfigLoadError};
+use crate::domain::api::game_config::{EngineGameConfig, GameConfigLoadError};
 use crate::domain::api::openapi_gen::{DiceMode, GameConfigDerivation, GameConfigLayer};
 use crate::domain::api::overlay::merge_component_json;
 use crate::domain::ruleset::ValidateError;
@@ -21,7 +21,7 @@ use self::component_library::validate_component_id;
 /// Result of composing a [`GameConfigDerivation`].
 #[derive(Clone, Debug)]
 pub struct ComposedConfig {
-    pub loaded: EngineGameConfig,
+    pub game_config: EngineGameConfig,
     /// Full composed GameConfig document (catalogs, ruleset, geometry, optional_rules).
     pub document: Value,
     pub dice_mode: DiceMode,
@@ -93,9 +93,9 @@ pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDer
     if let Some(catalogs) = doc.get("catalogs") {
         retain_strings_for_catalogs_json(&mut strings, catalogs);
     }
-    let loaded = EngineGameConfig::from_composed_document(&doc, strings)?;
+    let game_config = EngineGameConfig::from_composed_document(&doc, strings)?;
     Ok(ComposedConfig {
-        loaded,
+        game_config,
         document: doc,
         dice_mode,
         sbr_escorts_interceptors,

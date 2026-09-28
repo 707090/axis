@@ -79,7 +79,7 @@ mod tests {
     use serde_json::Value;
 
     use super::super::{compose_derivation, compose_derivation_layers, load_library};
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::catalog::{AllianceId, TerritoryId};
 
@@ -107,13 +107,13 @@ mod tests {
         assert_eq!(doc["ruleset"], base["ruleset"]);
 
         let composed = compose_derivation(&library, &derivation).expect("compose");
-        let base_loaded = EngineGameConfig::from_json_with_strings(
+        let base_game_config = EngineGameConfig::from_json_with_strings(
             &base_text,
             &fs::read_to_string(config_dir().join("strings/aa_1942.en.json")).expect("read strings"),
         )
         .expect("load base");
-        let composed_json = serde_json::to_value(composed.loaded.to_file()).expect("serialize composed");
-        let base_json = serde_json::to_value(base_loaded.to_file()).expect("serialize base");
+        let composed_json = serde_json::to_value(composed.game_config.to_file()).expect("serialize composed");
+        let base_json = serde_json::to_value(base_game_config.to_file()).expect("serialize base");
         assert_eq!(composed_json, base_json);
         assert_eq!(composed.dice_mode, DiceMode::Normal);
         assert!(!composed.sbr_escorts_interceptors);
@@ -131,14 +131,14 @@ mod tests {
         assert_eq!(derivation.layers.len(), 4);
 
         let composed = compose_derivation(&library, &derivation).expect("compose");
-        assert_eq!(composed.loaded.name, "Axis & Allies 1942 Second Edition (Turkish Straits)");
-        assert!(composed.loaded.canals().iter().any(|c| c.id == "turkish_straits"));
+        assert_eq!(composed.game_config.name, "Axis & Allies 1942 Second Edition (Turkish Straits)");
+        assert!(composed.game_config.canals().iter().any(|c| c.id == "turkish_straits"));
 
         // Larry Harris clears territory 13 in the overlay.
-        assert!(!composed.loaded.unit_setup.contains_key(&TerritoryId::new(13)));
+        assert!(!composed.game_config.unit_setup.contains_key(&TerritoryId::new(13)));
 
         // Spot-check a replaced sea-zone stack from larry_harris (territory 4).
-        let stacks = composed.loaded.unit_setup.get(&TerritoryId::new(4)).expect("territory 4 setup");
+        let stacks = composed.game_config.unit_setup.get(&TerritoryId::new(4)).expect("territory 4 setup");
         assert!(!stacks.is_empty());
     }
 
@@ -152,7 +152,7 @@ mod tests {
         assert!(composed.sbr_escorts_interceptors);
         assert_eq!(composed.document["optional_rules"]["dice_mode"], "LowLuck");
         assert_eq!(composed.document["optional_rules"]["sbr_escorts_interceptors"], true);
-        assert_eq!(composed.loaded.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
+        assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
     }
 
     #[test]

@@ -12,7 +12,7 @@ use crate::domain::structure::PlacedStructures;
 pub enum GameConfigLoadError {
     Io(std::io::Error),
     Json(serde_json::Error),
-    Strings(crate::domain::catalog::RulesetStringsLoadError),
+    Strings(crate::domain::catalog::GameConfigStringsLoadError),
     Invalid(Vec<ValidateError>),
 }
 
@@ -107,7 +107,7 @@ impl EngineGameConfig {
     pub fn from_json_path(path: impl AsRef<std::path::Path>) -> Result<Self, GameConfigLoadError> {
         let path = path.as_ref();
         let json = std::fs::read_to_string(path)?;
-        let strings_path = CatalogStrings::path_for_ruleset(path);
+        let strings_path = CatalogStrings::path_for_game_config(path);
         let strings = CatalogStrings::from_json_path(&strings_path).map_err(GameConfigLoadError::Strings)?;
         Self::from_json_slice_with_strings(json.as_bytes(), strings)
     }
@@ -248,7 +248,7 @@ impl EngineGameConfig {
         let (victory_cities_to_win, parse_errors) = parse_victory_cities_to_win(&file.ruleset.victory_cities_to_win);
         errors.extend(parse_errors);
 
-        let loaded = Self {
+        let game_config = Self {
             catalogs,
             strings,
             name: file.ruleset.name,
@@ -259,17 +259,17 @@ impl EngineGameConfig {
             canals,
         };
 
-        if let Err(mut string_errors) = loaded.strings.validate_against(&loaded.catalogs) {
+        if let Err(mut string_errors) = game_config.strings.validate_against(&game_config.catalogs) {
             errors.append(&mut string_errors);
         }
-        if let Err(mut ruleset_errors) = loaded.try_ruleset() {
+        if let Err(mut ruleset_errors) = game_config.try_ruleset() {
             errors.append(&mut ruleset_errors);
         }
         if !errors.is_empty() {
             return Err(errors);
         }
 
-        Ok(loaded)
+        Ok(game_config)
     }
 }
 

@@ -34,7 +34,7 @@ pub struct GameState<'a> {
 }
 
 impl<'a> GameState<'a> {
-    pub fn from_loaded(catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> Self {
+    pub fn from_game_config(catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> Self {
         let mut control = BTreeMap::new();
         for territory in catalogs.iter_territories() {
             if let Some(owner) = territory.original_owner {
@@ -347,7 +347,7 @@ mod tests {
     use crate::domain::UnitDef;
     use crate::domain::api::convert::test::empty_combat_move;
     use crate::domain::api::convert::test::{wire_stack_carrier, wire_stack_new};
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
     use crate::domain::catalog::catalogs::test::{
@@ -359,10 +359,10 @@ mod tests {
 
     #[test]
     fn from_example_tiny() {
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(catalogs, &ruleset);
 
         assert_eq!(state.owner(TerritoryId::new(EASTLAND)).unwrap().id, PowerId::new(RED));
         assert_eq!(state.owner(TerritoryId::new(WESTLAND)).unwrap().id, PowerId::new(BLUE));
@@ -395,9 +395,9 @@ mod tests {
 
     #[test]
     fn is_territory_hostile_land_by_control_and_sea_by_enemy_units() {
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
@@ -422,9 +422,9 @@ mod tests {
 
     #[test]
     fn is_territory_friendly_land_by_alliance_and_sea_without_enemy_surface_warships() {
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
@@ -452,9 +452,9 @@ mod tests {
 
     #[test]
     fn is_territory_owned_by_requires_exact_power() {
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset());
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let state = GameState::from_game_config(catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
 
@@ -468,7 +468,7 @@ mod tests {
     #[test]
     fn is_territory_attackable_counts_passive_enemy_units() {
         const SUBMARINE_UNIT: u16 = 0;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "passive-enemy-attackable",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -485,8 +485,8 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("passive-enemy-attackable ruleset");
-        let catalogs = &loaded.catalogs;
-        let state = GameState::from_loaded(catalogs, &loaded.ruleset());
+        let catalogs = &game_config.catalogs;
+        let state = GameState::from_game_config(catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
 
@@ -498,10 +498,10 @@ mod tests {
     #[test]
     fn wrong_phase_action_is_rejected() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         let err = state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap_err();
         assert_eq!(
             err,
@@ -514,7 +514,7 @@ mod tests {
 
     #[test]
     fn keeps_generic_and_carrier_stacks_distinct() {
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "special",
             alliances_axis(),
             vec![power_red(10)],
@@ -529,10 +529,10 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("carrier cargo stacks are distinct from generic stacks");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
 
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         assert_eq!(state.board.stacks_in(TerritoryId::new(0)).len(), 1);
         assert_eq!(state.board.stacks_in(TerritoryId::new(1)).len(), 1);
         assert!(state.board.stacks_in(TerritoryId::new(0))[0].abilities.fuel.is_none());
@@ -541,7 +541,7 @@ mod tests {
 
     #[test]
     fn repair_sustained_damage_clears_damaged_battleships_and_merges() {
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "repair-bb",
             alliances_axis(),
             powers_red(),
@@ -553,8 +553,8 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("repair-bb ruleset");
-        let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
+        let catalogs = &game_config.catalogs;
+        let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));

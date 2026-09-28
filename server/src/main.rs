@@ -21,7 +21,7 @@ use axis_engine::domain::Session;
 use axis_engine::domain::api::action_signing::action_signing_message;
 use axis_engine::domain::api::compose::{ComponentLibrary, ComposedConfig, compose_derivation, expand_profile, load_library};
 use axis_engine::domain::api::convert::{self, ConvertError};
-use axis_engine::domain::api::loaded::EngineGameConfig;
+use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::server::{
     CreateGameResponse, DebugApi, DeleteGameResponse, DumpGameStateResponse, GamesApi, GetGameConfigResponse, GetGameResponse, ListGamesServerResponse,
     PlayActionResponse, build_router,
@@ -100,7 +100,7 @@ impl GameEntry {
     }
 
     #[cfg(test)]
-    fn loaded_arc(&self) -> &Arc<EngineGameConfig> {
+    fn game_config_arc(&self) -> &Arc<EngineGameConfig> {
         self.owned_session.borrow_owner()
     }
 }
@@ -214,7 +214,7 @@ fn tiny_test_library() -> (ComponentLibrary, Arc<EngineGameConfig>) {
     let strings = CatalogStrings::from_json(include_str!("../../test_config/strings/tiny.en.json")).expect("tiny.en");
     library.insert_strings("tiny.en", strings);
     let composed = compose_derivation(&library, &tiny_derivation()).expect("compose tiny");
-    (library, Arc::new(composed.loaded))
+    (library, Arc::new(composed.game_config))
 }
 
 #[cfg(test)]
@@ -379,7 +379,7 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
     let roll_log = record.parse_roll_log()?;
     let composed = compose_or_err(library, &record.derivation)?;
     let options = options_from_composed(&composed);
-    let effective = Arc::new(composed.loaded);
+    let effective = Arc::new(composed.game_config);
     let mut seat_keys = Vec::with_capacity(record.seat_keys.len());
     for wire in &record.seat_keys {
         seat_keys.push(decode_verifying_key(wire)?);
@@ -394,8 +394,8 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
     let seat_keys_wire = record.seat_keys;
     let history = record.history;
     let derivation = record.derivation;
-    let owned_session = OwnedSession::try_new(effective, |loaded| {
-        Session::resume_secure_with_options(loaded.as_ref(), master, history, roll_log, options)
+    let owned_session = OwnedSession::try_new(effective, |game_config| {
+        Session::resume_secure_with_options(game_config.as_ref(), master, history, roll_log, options)
     })
     .map_err(|err| format!("resume failed: {err:?}"))?;
     Ok((
@@ -444,8 +444,8 @@ fn decode_verifying_key(wire: &str) -> Result<VerifyingKey, String> {
     VerifyingKey::from_bytes(&bytes).map_err(|err| format!("invalid Ed25519 public key: {err}"))
 }
 
-fn parse_seat_keys(loaded: &EngineGameConfig, request: &CreateGameRequest) -> Result<(Vec<VerifyingKey>, Vec<String>), ErrorBody> {
-    let expected = loaded.catalogs.powers.len();
+fn parse_seat_keys(game_config: &EngineGameConfig, request: &CreateGameRequest) -> Result<(Vec<VerifyingKey>, Vec<String>), ErrorBody> {
+    let expected = game_config.catalogs.powers.len();
     if request.seat_keys.len() != expected {
         return Err(ErrorBody {
             error: format!("expected {expected} seat_keys (one per power), got {}", request.seat_keys.len()),
@@ -590,8 +590,8 @@ impl GamesApi for ApiState {
             Err(error) => return CreateGameResponse::BadRequest(ErrorBody { error }),
         };
         let options = options_from_composed(&composed);
-        let loaded = Arc::new(composed.loaded);
-        let (seat_keys, seat_keys_wire) = match parse_seat_keys(loaded.as_ref(), &body) {
+        let game_config = Arc::new(composed.game_config);
+        let (seat_keys, seat_keys_wire) = match parse_seat_keys(game_config.as_ref(), &body) {
             Ok(keys) => keys,
             Err(err) => return CreateGameResponse::BadRequest(err),
         };
@@ -600,7 +600,7 @@ impl GamesApi for ApiState {
         // Secret master seed: the source of every sub-seed this game will publish.
         let mut master = [0u8; 32];
         OsRng.fill_bytes(&mut master);
-        let owned_session = OwnedSession::new(loaded, |loaded| Session::secure_with_options(loaded.as_ref(), master, options));
+        let owned_session = OwnedSession::new(game_config, |game_config| Session::secure_with_options(game_config.as_ref(), master, options));
         let entry = GameEntry {
             owned_session,
             derivation: body.derivation,
@@ -885,7 +885,7 @@ fn load_config_library() -> (ComponentLibrary, Arc<EngineGameConfig>, Option<Str
     let composed = compose_derivation(&library, &derivation).unwrap_or_else(|err| panic!("failed to compose default profile `{profile_id}`: {err}"));
     (
         library,
-        Arc::new(composed.loaded),
+        Arc::new(composed.game_config),
         Some(profile_id),
         "1942/base".to_string(),
         "aa_1942.en".to_string(),
@@ -941,7 +941,7 @@ async fn main() {
         name = %base.name,
         territories = base.catalogs.territories.len(),
         powers = base.catalogs.powers.len(),
-        "loaded default composed ruleset"
+        "game_config default composed ruleset"
     );
 
     let store = store::open_from_env().await.unwrap_or_else(|err| panic!("failed to open game store: {err}"));
@@ -1011,10 +1011,10 @@ mod tests {
     fn entry_with_keys(library: &ComponentLibrary, request: &CreateGameRequest) -> GameEntry {
         let composed = compose_or_err(library, &request.derivation).expect("compose");
         let options = options_from_composed(&composed);
-        let effective = Arc::new(composed.loaded);
+        let effective = Arc::new(composed.game_config);
         let (seat_keys, seat_keys_wire) = parse_seat_keys(effective.as_ref(), request).unwrap();
         let master = [7u8; 32];
-        let owned_session = OwnedSession::new(effective, |loaded| Session::secure_with_options(loaded.as_ref(), master, options));
+        let owned_session = OwnedSession::new(effective, |game_config| Session::secure_with_options(game_config.as_ref(), master, options));
         GameEntry {
             owned_session,
             derivation: request.derivation.clone(),
@@ -1028,18 +1028,18 @@ mod tests {
 
     #[test]
     fn parse_seat_keys_accepts_valid_ed25519() {
-        let (_library, loaded) = tiny_test_library();
-        let (_signing, request) = sample_keys(loaded.catalogs.powers.len());
-        let (keys, wire) = parse_seat_keys(&loaded, &request).unwrap();
-        assert_eq!(keys.len(), loaded.catalogs.powers.len());
+        let (_library, game_config) = tiny_test_library();
+        let (_signing, request) = sample_keys(game_config.catalogs.powers.len());
+        let (keys, wire) = parse_seat_keys(&game_config, &request).unwrap();
+        assert_eq!(keys.len(), game_config.catalogs.powers.len());
         assert_eq!(wire.len(), keys.len());
     }
 
     #[test]
     fn parse_seat_keys_rejects_wrong_count() {
-        let (_library, loaded) = tiny_test_library();
+        let (_library, game_config) = tiny_test_library();
         let err = parse_seat_keys(
-            &loaded,
+            &game_config,
             &CreateGameRequest {
                 seat_keys: vec![],
                 derivation: tiny_derivation(),
@@ -1051,8 +1051,8 @@ mod tests {
 
     #[test]
     fn verify_accepts_acting_seat_and_rejects_stale_history_len() {
-        let (library, loaded) = tiny_test_library();
-        let (signing, request) = sample_keys(loaded.catalogs.powers.len());
+        let (library, game_config) = tiny_test_library();
+        let (signing, request) = sample_keys(game_config.catalogs.powers.len());
         let entry = entry_with_keys(&library, &request);
         let id = Uuid::new_v4();
         let history_len = 0u64;
@@ -1105,8 +1105,8 @@ mod tests {
 
     #[test]
     fn verify_rejects_wrong_seat_key() {
-        let (library, loaded) = tiny_test_library();
-        let (signing, request) = sample_keys(loaded.catalogs.powers.len());
+        let (library, game_config) = tiny_test_library();
+        let (signing, request) = sample_keys(game_config.catalogs.powers.len());
         let entry = entry_with_keys(&library, &request);
         let id = Uuid::new_v4();
         let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
@@ -1334,7 +1334,7 @@ mod tests {
         let library = load_library(&config_dir).expect("load 1942 library");
         let derivation = expand_profile(&library, "1942", &std::collections::BTreeMap::new()).expect("expand");
         let composed = compose_derivation(&library, &derivation).expect("compose");
-        let base = Arc::new(composed.loaded);
+        let base = Arc::new(composed.game_config);
         let state = ApiState::new_for_tests_with_library(library, Arc::clone(&base), Some("1942".into()), "1942/base".into(), "aa_1942.en".into(), store);
         (state, base)
     }
@@ -1363,8 +1363,8 @@ mod tests {
             let games = app_state.inner.games.read().await;
             let entry = games.get(&game_id).expect("cached");
             assert!(entry.derivation.layers.iter().any(|layer| layer.component == "1942/larry_harris"));
-            assert_ne!(entry.loaded_arc().unit_setup, base.unit_setup);
-            assert!(!Arc::ptr_eq(entry.loaded_arc(), &base));
+            assert_ne!(entry.game_config_arc().unit_setup, base.unit_setup);
+            assert!(!Arc::ptr_eq(entry.game_config_arc(), &base));
         }
 
         app_state.inner.games.write().await.clear();
@@ -1375,7 +1375,7 @@ mod tests {
             let games = app_state.inner.games.read().await;
             let entry = games.get(&game_id).expect("rehydrated");
             assert!(entry.derivation.layers.iter().any(|layer| layer.component == "1942/larry_harris"));
-            assert_ne!(entry.loaded_arc().unit_setup, base.unit_setup);
+            assert_ne!(entry.game_config_arc().unit_setup, base.unit_setup);
         }
 
         let GetGameConfigResponse::Ok(config) = app_state.get_game_config(created.id.clone()).await else {
@@ -1437,9 +1437,9 @@ mod tests {
         };
 
         let games = app_state.inner.games.read().await;
-        let larry_arc = games.get(&parse_game_id(&larry.id).unwrap()).unwrap().loaded_arc().clone();
-        let straits_arc = games.get(&parse_game_id(&straits.id).unwrap()).unwrap().loaded_arc().clone();
-        let plain_arc = games.get(&parse_game_id(&plain.id).unwrap()).unwrap().loaded_arc().clone();
+        let larry_arc = games.get(&parse_game_id(&larry.id).unwrap()).unwrap().game_config_arc().clone();
+        let straits_arc = games.get(&parse_game_id(&straits.id).unwrap()).unwrap().game_config_arc().clone();
+        let plain_arc = games.get(&parse_game_id(&plain.id).unwrap()).unwrap().game_config_arc().clone();
         assert!(!Arc::ptr_eq(&larry_arc, &straits_arc));
         assert!(!Arc::ptr_eq(&larry_arc, &base));
         assert!(!Arc::ptr_eq(&straits_arc, &base));

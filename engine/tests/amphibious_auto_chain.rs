@@ -14,7 +14,7 @@ use axis_engine::domain::api::convert::test::{bombard_selection, combat_move, re
 use axis_engine::domain::api::convert::test::{
     unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
-use axis_engine::domain::api::loaded::EngineGameConfig;
+use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryKind, Unit};
 use axis_engine::domain::catalog::catalogs::test::{
     HIT, MISS, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue,
@@ -90,7 +90,7 @@ fn answer_defender_casualties<'a>(state: &mut GameState<'a>, catalogs: &'a Catal
 /// Red Shore -> Pickup (friendly sea) -> Channel (sea, Blue destroyer defends) -> Blue Beach
 /// (land, Blue infantry defends): the minimal single sea zone, single land amphibious assault.
 /// The transport loads in Pickup; Channel is already hostile.
-fn single_channel_ruleset() -> EngineGameConfig {
+fn single_channel_config() -> EngineGameConfig {
     build(
         "amphibious-auto-chain-basic",
         vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::sea()],
@@ -111,10 +111,10 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
     // Channel: transport (atk 0, no dice) + destroyer (atk 2) vs destroyer (def 2).
     // Zero-attack units do not consume forced rolls (`roll_hits` short-circuits on threshold 0).
     rng.force_rolls_cycling([HIT, MISS]);
-    let loaded = single_channel_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = single_channel_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -178,7 +178,7 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
     let mut rng = TestCombatRng::new();
     // Each contested sea: transport (atk 0) + destroyer vs destroyer — one attack die + one defense.
     rng.force_rolls_cycling([HIT, MISS]);
-    let loaded = build(
+    let game_config = build(
         "amphibious-auto-chain-two-seas",
         vec![
             Territory::land(1, RED),
@@ -200,9 +200,9 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
             (3, wire_stack_new(BLUE, INFANTRY, 1)),
         ],
     );
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -263,7 +263,7 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
     rng.force_rolls_cycling([HIT, MISS]);
     let mut two_transports = wire_stack_carrier(RED, TRANSPORT, Vec::new());
     two_transports.count = 2;
-    let loaded = build(
+    let game_config = build(
         "amphibious-auto-chain-shared-sea",
         vec![
             Territory::land(1, RED),
@@ -282,9 +282,9 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
             (3, wire_stack_new(BLUE, INFANTRY, 1)),
         ],
     );
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -341,7 +341,7 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
 /// Blue Beach invaded from two sea zones: Channel (contested — must be fought) and Home Sea
 /// (uncontested, but also unloaded troops so a battleship there may bombard). The Battleship
 /// sits in Home Sea, which never hosts a battle, so it stays bombard-eligible.
-fn bombard_via_chain_ruleset() -> EngineGameConfig {
+fn bombard_via_chain_config() -> EngineGameConfig {
     build(
         "amphibious-auto-chain-bombard",
         vec![
@@ -369,10 +369,10 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
     let mut rng = TestCombatRng::new();
     // Channel: transport (atk 0) + destroyer vs destroyer.
     rng.force_rolls_cycling([HIT, MISS]);
-    let loaded = bombard_via_chain_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = bombard_via_chain_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -438,7 +438,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
 fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
-    let loaded = build(
+    let game_config = build(
         "amphibious-auto-chain-bombard-no-sea-combat",
         vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![(0, 1), (1, 2)],
@@ -449,9 +449,9 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
             (2, wire_stack_new(BLUE, INFANTRY, 1)),
         ],
     );
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(

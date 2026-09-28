@@ -35,7 +35,7 @@ mod tests {
     use super::apply;
     use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::convert::test::{resolve_combat, select_attacker_submerge_stack, select_defender_submerge_stack};
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::catalogs::test::{alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::*;
@@ -55,7 +55,7 @@ mod tests {
         const SEA: u16 = 0;
         const SHORE: u16 = 1;
 
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "submerge-layer",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -72,9 +72,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("sea battle with subs");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
         state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
 
@@ -97,7 +97,7 @@ mod tests {
         const SEA: u16 = 0;
         const SHORE: u16 = 1;
 
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "submerge",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -114,10 +114,10 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("sea battle with subs");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
 
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
         state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::CombatAttackerSubmerge);

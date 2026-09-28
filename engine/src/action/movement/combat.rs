@@ -239,7 +239,7 @@ mod tests {
     use crate::domain::api::convert::test::{
         unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
     };
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{
         UNIT_AAA, UNIT_BATTLESHIP, UNIT_CARRIER, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, powers_red,
@@ -249,7 +249,7 @@ mod tests {
     use crate::domain::catalog::{TerritoryId, UnitId};
     use crate::domain::combat::BattleKind;
     use crate::domain::phase::TurnPhase;
-    use crate::domain::ruleset::test::{air_assault_linear_loaded, air_fuel_empty_enemy_b_loaded, air_sea_landing_loaded, two_land_loaded};
+    use crate::domain::ruleset::test::{air_assault_linear_config, air_fuel_empty_enemy_b_config, air_sea_landing_config, two_land_config};
     use crate::domain::stack::test::red_fighter_fuel;
     use crate::domain::state::GameState;
     use crate::random::test::TestCombatRng;
@@ -258,7 +258,7 @@ mod tests {
     fn rejects_aaa_combat_move() {
         let mut rng = TestCombatRng::new();
         const AAA: u16 = 0;
-        let loaded = crate::domain::ruleset::test::RulesetBuilder::new("aaa-combat-move")
+        let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("aaa-combat-move")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .unit(&UNIT_AAA)
@@ -267,9 +267,9 @@ mod tests {
             .edge(HOME_A, HOME_B)
             .stack(HOME_A, wire_stack_new(RED, AAA, 1))
             .expect_build("aaa-combat-move ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
@@ -285,7 +285,7 @@ mod tests {
             NextPhaseError::MovementError(MovementError::AntiAircraftCombatMove { unit: UnitId::new(AAA) })
         );
         assert_eq!(
-            err.format_with_strings(&loaded.strings),
+            err.format_with_strings(&game_config.strings),
             "unit `Antiaircraft Artillery` cannot move during combat move"
         );
     }
@@ -294,7 +294,7 @@ mod tests {
     fn allows_aaa_noncombat_move() {
         let mut rng = TestCombatRng::new();
         const AAA: u16 = 0;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "aaa-noncombat-move",
             alliances_axis(),
             powers_red(),
@@ -306,9 +306,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("aaa-noncombat-move ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
         state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
@@ -328,10 +328,10 @@ mod tests {
     #[test]
     fn rejects_combat_move_between_friendly_territories() {
         let mut rng = TestCombatRng::new();
-        let loaded = two_land_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = two_land_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
@@ -351,10 +351,10 @@ mod tests {
     #[test]
     fn rejects_combat_air_move_to_empty_enemy_land() {
         let mut rng = TestCombatRng::new();
-        let loaded = air_fuel_empty_enemy_b_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = air_fuel_empty_enemy_b_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
         const FIGHTER: u16 = 0;
 
@@ -375,10 +375,10 @@ mod tests {
     #[test]
     fn rejects_aircraft_move_when_fuel_less_than_hops() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
@@ -402,10 +402,10 @@ mod tests {
     #[test]
     fn rejects_overcommitted_aircraft_combat_moves() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
@@ -434,10 +434,10 @@ mod tests {
     fn rejects_combat_air_move_with_no_landing_reserve() {
         let mut rng = TestCombatRng::new();
         const AIR_FIGHTER: u16 = 0;
-        let loaded = air_assault_linear_loaded(2);
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = air_assault_linear_config(2);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
@@ -462,10 +462,10 @@ mod tests {
     fn rejects_combat_air_move_when_landing_beyond_remaining_fuel() {
         let mut rng = TestCombatRng::new();
         const AIR_FIGHTER: u16 = 0;
-        let loaded = air_assault_linear_loaded(3);
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = air_assault_linear_config(3);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
@@ -490,10 +490,10 @@ mod tests {
     fn allows_combat_air_move_with_potential_acc_in_hostile_sea() {
         let mut rng = TestCombatRng::new();
         const AIR_FIGHTER: u16 = 0;
-        let loaded = air_sea_landing_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = air_sea_landing_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
@@ -511,7 +511,7 @@ mod tests {
     #[test]
     fn rejects_path_exceeding_movement() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "long",
             alliances_axis(),
             powers_red(),
@@ -523,9 +523,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("long path");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
@@ -549,7 +549,7 @@ mod tests {
         let mut rng = TestCombatRng::new();
         const TRANSPORT_UNIT: u16 = 0;
         const DESTROYER_UNIT: u16 = 1;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "combat-into-contested-sea",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -561,9 +561,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("combat-into-contested-sea ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
@@ -586,7 +586,7 @@ mod tests {
     fn combat_move_into_contested_destination_is_battle_not_escape() {
         let mut rng = TestCombatRng::new();
         const DESTROYER_UNIT: u16 = 0;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "escape-to-contested-is-battle",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -603,9 +603,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("escape-to-contested-is-battle ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
@@ -628,7 +628,7 @@ mod tests {
     fn combat_move_into_hostile_only_sea_is_battle_not_escape() {
         let mut rng = TestCombatRng::new();
         const DESTROYER_UNIT: u16 = 0;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "escape-to-hostile-is-battle",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -644,9 +644,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("escape-to-hostile-is-battle ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
@@ -675,7 +675,7 @@ mod tests {
     const ARRIVAL_DESTROYER: u16 = 3;
     const ARRIVAL_CARRIER: u16 = 4;
 
-    fn bombard_arrival_loaded(setup: Vec<(u16, crate::domain::api::openapi_gen::UnitStack)>) -> EngineGameConfig {
+    fn bombard_arrival_config(setup: Vec<(u16, crate::domain::api::openapi_gen::UnitStack)>) -> EngineGameConfig {
         EngineGameConfig::from_parts(
             "bombard-arrival",
             alliances_axis_allies(),
@@ -709,14 +709,14 @@ mod tests {
     #[test]
     fn allows_transport_combat_move_into_uncontested_assault_sea() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_arrival_loaded(vec![
+        let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (RED_SEA, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
             (BEACH, wire_stack_new(BLUE, ARRIVAL_INFANTRY, 1)),
         ]);
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
@@ -755,16 +755,16 @@ mod tests {
     #[test]
     fn allows_preloaded_transport_combat_move_into_uncontested_assault_sea() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_arrival_loaded(vec![
+        let game_config = bombard_arrival_config(vec![
             (
                 RED_SEA,
                 wire_stack_carrier(RED, ARRIVAL_TRANSPORT, unit_stacks_single(wire_stack_new(RED, ARRIVAL_INFANTRY, 1))),
             ),
             (BEACH, wire_stack_new(BLUE, ARRIVAL_INFANTRY, 1)),
         ]);
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
@@ -788,13 +788,13 @@ mod tests {
     #[test]
     fn rejects_transport_combat_move_into_uncontested_sea_without_unload() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_arrival_loaded(vec![(
+        let game_config = bombard_arrival_config(vec![(
             RED_SEA,
             wire_stack_carrier(RED, ARRIVAL_TRANSPORT, unit_stacks_single(wire_stack_new(RED, ARRIVAL_INFANTRY, 1))),
         )]);
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
@@ -817,14 +817,14 @@ mod tests {
     #[test]
     fn allows_bombard_ship_combat_move_into_uncontested_assault_sea() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_arrival_loaded(vec![
+        let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
             (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
         ]);
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
@@ -848,7 +848,7 @@ mod tests {
     #[test]
     fn allows_arriving_up_to_full_unload_cap_despite_staying_ships() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_arrival_loaded(vec![
+        let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 2)),
             (CHANNEL, {
                 let mut transport = wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new());
@@ -858,9 +858,9 @@ mod tests {
             (CHANNEL, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 3)),
             (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2)),
         ]);
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
@@ -895,15 +895,15 @@ mod tests {
     #[test]
     fn rejects_arriving_over_unload_cap() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_arrival_loaded(vec![
+        let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
             (CHANNEL, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 3)),
             (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 2)),
         ]);
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
@@ -930,14 +930,14 @@ mod tests {
     #[test]
     fn rejects_destroyer_combat_move_into_uncontested_assault_sea() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_arrival_loaded(vec![
+        let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
             (RED_SEA, wire_stack_new(RED, ARRIVAL_DESTROYER, 1)),
         ]);
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
@@ -960,14 +960,14 @@ mod tests {
     #[test]
     fn rejects_carrier_combat_move_into_uncontested_assault_sea() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_arrival_loaded(vec![
+        let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
             (RED_SEA, wire_stack_carrier(RED, ARRIVAL_CARRIER, Vec::new())),
         ]);
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
@@ -990,14 +990,14 @@ mod tests {
     #[test]
     fn arrived_bombard_ships_cannot_noncombat_move() {
         let mut rng = TestCombatRng::new();
-        let loaded = bombard_arrival_loaded(vec![
+        let game_config = bombard_arrival_config(vec![
             (SHORE, wire_stack_new(RED, ARRIVAL_INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, ARRIVAL_TRANSPORT, Vec::new())),
             (RED_SEA, wire_stack_new(RED, ARRIVAL_BATTLESHIP, 1)),
         ]);
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state

@@ -4,7 +4,7 @@ use axis_engine::domain::api::convert::test::{
     select_defender_casualties,
 };
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new};
-use axis_engine::domain::api::loaded::EngineGameConfig;
+use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryTrait, UnitDomain};
 use axis_engine::domain::catalog::catalogs::test::{
     HIT, MISS, POWER_RED, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, power_blue, powers_red_blue,
@@ -17,7 +17,7 @@ use axis_engine::domain::combat::test::resolve_regular_battle_to_noncombat;
 use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
-use axis_engine::domain::ruleset::test::contested_land_loaded;
+use axis_engine::domain::ruleset::test::contested_land_config;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
 use axis_engine::random::{RecordingRng, RollSeed};
@@ -25,10 +25,10 @@ use axis_engine::random::{RecordingRng, RollSeed};
 #[test]
 fn empty_combat_move_skips_to_noncombat_when_uncontested() {
     let mut rng = TestCombatRng::new();
-    let loaded = EngineGameConfig::example_tiny();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = EngineGameConfig::example_tiny();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -38,10 +38,10 @@ fn empty_combat_move_skips_to_noncombat_when_uncontested() {
 #[test]
 fn combat_move_enters_select_battle_when_contested() {
     let mut rng = TestCombatRng::new();
-    let loaded = contested_land_loaded();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = contested_land_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
@@ -54,10 +54,10 @@ fn combat_move_enters_select_battle_when_contested() {
 fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let loaded = contested_land_loaded();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = contested_land_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
 
     state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
@@ -72,10 +72,10 @@ fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
 fn resolve_combat_marks_attacking_stacks_moved() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let loaded = contested_land_loaded();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = contested_land_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
 
     state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
@@ -93,7 +93,7 @@ fn resolve_combat_marks_attacking_stacks_moved() {
 fn resolve_combat_does_not_mark_aircraft_moved() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "resolve-combat-air-unmoved",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -109,9 +109,9 @@ fn resolve_combat_does_not_mark_aircraft_moved() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("resolve-combat-air-unmoved ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
 
     state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
@@ -132,7 +132,7 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
     const INFANTRY: u16 = 2;
     const LAND: u16 = 0;
 
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "aaa",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -151,11 +151,11 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("aaa ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
 
     // AAA opening fire: 1 gun × up to 3, capped by the 2 air units. Forced 1s hit both aircraft.
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
     state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(LAND)), &mut rng).unwrap();
 
@@ -186,7 +186,7 @@ fn aaa_skipped_on_later_rounds() {
     const INFANTRY: u16 = 2;
     const LAND: u16 = 0;
 
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "aaa-round2",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -202,10 +202,10 @@ fn aaa_skipped_on_later_rounds() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("aaa round2 ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
 
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
     state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(LAND)), &mut rng).unwrap();
 
@@ -268,7 +268,7 @@ fn aaa_skipped_on_later_rounds() {
 fn attacker_win_captures_territory_and_capital_wallet() {
     let mut rng = TestCombatRng::new();
     rng.force_rolls_cycling([HIT, MISS]);
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "cap",
         alliances_axis_allies(),
         vec![POWER_RED.clone(), power_blue(15)],
@@ -280,10 +280,10 @@ fn attacker_win_captures_territory_and_capital_wallet() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("cap ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
 
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
     state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
 
@@ -348,7 +348,7 @@ fn air_only_win_does_not_capture_territory() {
     const INFANTRY: u16 = 1;
     const FIELD: u16 = 0;
 
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "air-only-no-capture",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -360,10 +360,10 @@ fn air_only_win_does_not_capture_territory() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("air-only-no-capture ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
 
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatSelectBattle;
     resolve_regular_battle_to_noncombat(&mut state, catalogs, &ruleset, TerritoryId::new(FIELD), FIGHTER, INFANTRY, &mut rng);
 
@@ -384,7 +384,7 @@ fn air_only_win_does_not_capture_territory() {
 fn retreat_moves_attackers_to_adjacent_territory() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "retreat-combat-flow",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -396,9 +396,9 @@ fn retreat_moves_attackers_to_adjacent_territory() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("retreat-combat-flow ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -424,7 +424,7 @@ fn retreat_leaves_air_in_battle_territory() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
     const FIGHTER: u16 = 1;
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "retreat-leaves-air",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -440,9 +440,9 @@ fn retreat_leaves_air_in_battle_territory() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("retreat-leaves-air ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -500,7 +500,7 @@ fn air_only_retreat_in_place_without_destination() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
     const FIGHTER: u16 = 1;
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "air-only-retreat",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -512,9 +512,9 @@ fn air_only_retreat_in_place_without_destination() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("air-only-retreat ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -549,7 +549,7 @@ fn air_only_retreat_in_place_without_destination() {
 fn land_retreat_rejects_omitted_destination() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "land-retreat-needs-dest",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -561,9 +561,9 @@ fn land_retreat_rejects_omitted_destination() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("land-retreat-needs-dest ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -584,7 +584,7 @@ fn land_retreat_rejects_omitted_destination() {
 fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "no-retreat-when-won",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -596,9 +596,9 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -657,7 +657,7 @@ fn same_master_seed_replays_the_same_combat() {
             inner: &mut source,
             log: &mut roll_log,
         };
-        let mut state = GameState::from_loaded(catalogs, ruleset);
+        let mut state = GameState::from_game_config(catalogs, ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
         state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
         // Real dice, so hits vary run to run; each side gives up as many infantry as it has left.
@@ -712,9 +712,9 @@ fn same_master_seed_replays_the_same_combat() {
         (state, roll_log)
     }
 
-    let loaded = contested_land_loaded();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
+    let game_config = contested_land_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
     let (a, a_log) = run_combat(catalogs, &ruleset, [42u8; 32]);
     let (b, b_log) = run_combat(catalogs, &ruleset, [42u8; 32]);
     assert_eq!(a.board, b.board);

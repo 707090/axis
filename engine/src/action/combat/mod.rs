@@ -37,7 +37,7 @@ pub(crate) fn mark_participating_stacks_moved(board: &mut BoardPlacements<'_>, p
 mod tests {
     use super::mark_participating_stacks_moved;
     use crate::domain::api::convert::test::wire_stack_new;
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::*;
@@ -47,7 +47,7 @@ mod tests {
 
     #[test]
     fn marks_submerged_stacks() {
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "mark-submerged",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -59,9 +59,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("mark-submerged ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         let sea = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(0u16));
         let red = PowerDef::expect_from_wire(catalogs, &PowerId::new(RED));
         let sub = UnitDef::expect_from_wire(catalogs, &UnitId::new(0u16));

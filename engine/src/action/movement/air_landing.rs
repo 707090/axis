@@ -270,13 +270,13 @@ mod tests {
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, empty_mobilization, noncombat_move, purchase_orders};
     use crate::domain::api::convert::test::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{UNIT_FIGHTER, alliances_axis, carrier_for_fighter, powers_red};
     use crate::domain::catalog::ids::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitId};
     use crate::domain::phase::TurnPhase;
-    use crate::domain::ruleset::test::{acc_range_landing_loaded, air_fuel_loaded, air_sea_landing_loaded};
+    use crate::domain::ruleset::test::{acc_range_landing_config, air_fuel_config, air_sea_landing_config};
     use crate::domain::stack::test::red_fighter_fuel;
     use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
     use crate::domain::state::GameState;
@@ -285,10 +285,10 @@ mod tests {
     #[test]
     fn combat_aircraft_move_spends_fuel() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
@@ -309,10 +309,10 @@ mod tests {
     #[test]
     fn rejects_aircraft_move_when_fuel_less_than_hops() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
@@ -336,10 +336,10 @@ mod tests {
     #[test]
     fn aircraft_fuel_refreshed_on_turn_start() {
         let mut rng = TestCombatRng::new();
-        let loaded = air_fuel_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = air_fuel_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         const FIGHTER: u16 = 0;
 
         state.play_wire(catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
@@ -363,10 +363,10 @@ mod tests {
     #[test]
     fn acc_landing_allowed_with_hostile_surface_warship_present() {
         const AIR_FIGHTER: u16 = 0;
-        let loaded = air_sea_landing_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = air_sea_landing_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
         let channel = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(1)));
@@ -378,10 +378,10 @@ mod tests {
     fn potential_acc_landing_capacity_includes_unmoved_carrier_sea_range() {
         const AIR_FIGHTER: u16 = 0;
         const SEA_C: u16 = 2;
-        let loaded = acc_range_landing_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = acc_range_landing_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
 
@@ -396,10 +396,10 @@ mod tests {
         const SEA_A: u16 = 0;
         const SEA_B: u16 = 1;
         const SEA_C: u16 = 2;
-        let loaded = acc_range_landing_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = acc_range_landing_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
         let carrier_stack = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
@@ -420,7 +420,7 @@ mod tests {
         const SEA_A: u16 = 0;
         const SEA_B: u16 = 1;
         const SEA_C: u16 = 2;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "acc-partial-carrier-move",
             alliances_axis(),
             powers_red(),
@@ -432,9 +432,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("acc-partial-carrier-move ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
         let mut moving = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
@@ -454,10 +454,10 @@ mod tests {
         const AIR_FIGHTER: u16 = 0;
         const SEA_A: u16 = 0;
         const SEA_B: u16 = 1;
-        let loaded = acc_range_landing_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = acc_range_landing_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
         let carrier_stack = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
@@ -474,10 +474,10 @@ mod tests {
     fn actual_acc_landing_from_present_carrier() {
         const AIR_FIGHTER: u16 = 0;
         const SEA_A: u16 = 0;
-        let loaded = acc_range_landing_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = acc_range_landing_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let power = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(AIR_FIGHTER)));
         let sea_a = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_A)));

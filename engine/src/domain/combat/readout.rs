@@ -215,7 +215,7 @@ pub fn combat_roll_preview<'a>(state: &'a GameState<'a>, board: &BoardTopology<'
 mod tests {
     use super::*;
     use crate::domain::active_battle::ActiveBattle;
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{UNIT_ARTILLERY, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::{BLUE, HOME_A, RED};
@@ -223,7 +223,7 @@ mod tests {
     use crate::domain::combat::BattleKind;
     use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitPred, UnitStack, enemy_has_suppressor};
 
-    fn support_loaded() -> EngineGameConfig {
+    fn support_config() -> EngineGameConfig {
         EngineGameConfig::from_parts(
             "readout-support",
             alliances_axis_allies(),
@@ -238,7 +238,7 @@ mod tests {
         .expect("readout-support")
     }
 
-    fn sea_asw_loaded() -> EngineGameConfig {
+    fn sea_asw_config() -> EngineGameConfig {
         EngineGameConfig::from_parts(
             "readout-asw",
             alliances_axis_allies(),
@@ -255,10 +255,10 @@ mod tests {
 
     #[test]
     fn preview_assigns_artillery_support_segments() {
-        let loaded = support_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = support_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         let land = TerritoryDef::expect_from_wire(catalogs, &(crate::domain::catalog::TerritoryId::new(HOME_A)));
         let red = PowerDef::expect_from_wire(catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(catalogs, &(PowerId::new(BLUE)));
@@ -301,10 +301,10 @@ mod tests {
 
     #[test]
     fn first_strike_suppressed_by_enemy_asw() {
-        let loaded = sea_asw_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = sea_asw_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         let sea = TerritoryDef::expect_from_wire(catalogs, &(crate::domain::catalog::TerritoryId::new(0)));
         let red = PowerDef::expect_from_wire(catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(catalogs, &(PowerId::new(BLUE)));
@@ -327,10 +327,10 @@ mod tests {
 
     #[test]
     fn empty_preview_without_active_battle() {
-        let loaded = support_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = support_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let preview = combat_roll_preview(&state, &ruleset.board);
         assert!(preview.groups.is_empty());
         assert!(preview.dice_slots.is_empty());

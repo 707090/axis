@@ -178,7 +178,7 @@ impl<'a> TurnHistory<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::*;
@@ -188,10 +188,10 @@ mod tests {
 
     #[test]
     fn begin_turn_snapshots_control_and_clears_combat_log() {
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.turn_history.record_attack_source(TerritoryId::new(WESTLAND), TerritoryId::new(EASTLAND));
 
         state.turn_history = TurnHistory::begin_turn(&state.control, &state.board, state.current_power(), catalogs.iter_territories());
@@ -205,7 +205,7 @@ mod tests {
 
     #[test]
     fn controlled_at_turn_start_reads_snapshot_only() {
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "turn-history-control",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -217,9 +217,9 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("ruleset");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
@@ -234,10 +234,10 @@ mod tests {
 
     #[test]
     fn record_combat_unit_move_tracks_multihop_attack_source() {
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
         let stack = state.board.stacks_in(east.id)[0].clone();

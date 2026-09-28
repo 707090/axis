@@ -3,7 +3,7 @@ use axis_engine::domain::api::convert::test::{combat_move, noncombat_move, resol
 use axis_engine::domain::api::convert::test::{
     unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
-use axis_engine::domain::api::loaded::EngineGameConfig;
+use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::catalogs::test::{
     MISS, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, power_blue, power_red, powers_red_blue,
@@ -15,7 +15,7 @@ use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
-use axis_engine::domain::ruleset::test::transport_ruleset;
+use axis_engine::domain::ruleset::test::transport_config;
 use axis_engine::domain::stack::{BoardLayer, UnitStack};
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
@@ -23,10 +23,10 @@ use axis_engine::random::test::TestCombatRng;
 #[test]
 fn transport_load_and_unload_noncombat() {
     let mut rng = TestCombatRng::new();
-    let loaded = transport_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = transport_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::NoncombatMove;
 
     state
@@ -62,7 +62,7 @@ fn set_control<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, territory:
 }
 
 /// Red shore + sea + Green (ally) beach + Blue (enemy) beach + unowned coast, all adjacent to the sea.
-fn noncombat_unload_control_ruleset() -> EngineGameConfig {
+fn noncombat_unload_control_config() -> EngineGameConfig {
     const GREEN: u16 = 2;
     EngineGameConfig::from_parts(
         "noncombat-unload-control",
@@ -87,10 +87,10 @@ fn noncombat_unload_control_ruleset() -> EngineGameConfig {
 #[test]
 fn noncombat_unload_onto_ally_land_succeeds() {
     let mut rng = TestCombatRng::new();
-    let loaded = noncombat_unload_control_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = noncombat_unload_control_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::NoncombatMove;
 
     state
@@ -115,10 +115,10 @@ fn noncombat_unload_onto_ally_land_succeeds() {
 #[test]
 fn noncombat_unload_onto_land_captured_this_turn_succeeds() {
     let mut rng = TestCombatRng::new();
-    let loaded = noncombat_unload_control_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = noncombat_unload_control_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     // Simulate capture earlier this turn: Blue Beach is now Red-controlled.
     set_control(&mut state, catalogs, 3, RED);
     state.phase = TurnPhase::NoncombatMove;
@@ -142,10 +142,10 @@ fn noncombat_unload_onto_land_captured_this_turn_succeeds() {
 #[test]
 fn noncombat_unload_onto_neutral_land_fails() {
     let mut rng = TestCombatRng::new();
-    let loaded = noncombat_unload_control_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = noncombat_unload_control_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::NoncombatMove;
 
     let err = state
@@ -169,10 +169,10 @@ fn noncombat_unload_onto_neutral_land_fails() {
 #[test]
 fn noncombat_unload_onto_enemy_land_fails() {
     let mut rng = TestCombatRng::new();
-    let loaded = noncombat_unload_control_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = noncombat_unload_control_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::NoncombatMove;
 
     let err = state
@@ -196,10 +196,10 @@ fn noncombat_unload_onto_enemy_land_fails() {
 #[test]
 fn combat_unload_onto_friendly_land_fails() {
     let mut rng = TestCombatRng::new();
-    let loaded = transport_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = transport_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     // Path-level combat transport gate rejects before step validation when no hostile unload.
@@ -242,7 +242,7 @@ fn combat_unload_onto_friendly_land_fails() {
 #[test]
 fn combat_unload_onto_neutral_land_fails() {
     let mut rng = TestCombatRng::new();
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "combat-unload-neutral",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -254,9 +254,9 @@ fn combat_unload_onto_neutral_land_fails() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("combat unload neutral ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     let err = state
@@ -297,7 +297,7 @@ fn combat_unload_onto_neutral_land_fails() {
 #[test]
 fn combat_unload_places_cargo_on_beaches() {
     let mut rng = TestCombatRng::new();
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "amphibious-beaches",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -313,9 +313,9 @@ fn combat_unload_places_cargo_on_beaches() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("amphibious beaches ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
@@ -340,7 +340,7 @@ fn combat_unload_places_cargo_on_beaches() {
 #[test]
 fn combat_amphibious_unload_classifies_contested_sea_battle() {
     let mut rng = TestCombatRng::new();
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "amphibious",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -357,9 +357,9 @@ fn combat_amphibious_unload_classifies_contested_sea_battle() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("amphibious ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
@@ -381,10 +381,10 @@ fn combat_amphibious_unload_classifies_contested_sea_battle() {
 #[test]
 fn rejects_combat_transport_without_hostile_unload() {
     let mut rng = TestCombatRng::new();
-    let loaded = transport_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = transport_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     let err = state
@@ -402,7 +402,7 @@ fn rejects_combat_transport_without_hostile_unload() {
     assert!(matches!(err, NextPhaseError::MovementError(MovementError::HostileUnloadRequired)));
 }
 
-fn beach_assault_ruleset(with_overland_neighbor: bool) -> EngineGameConfig {
+fn beach_assault_config(with_overland_neighbor: bool) -> EngineGameConfig {
     let mut territories = vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)];
     let mut edges = vec![(0u16, 1u16), (1u16, 2u16)];
     let mut stacks = vec![
@@ -507,10 +507,10 @@ fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'
 #[test]
 fn pure_beach_retreat_is_rejected() {
     let mut rng = TestCombatRng::new();
-    let loaded = beach_assault_ruleset(false);
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = beach_assault_config(false);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -536,10 +536,10 @@ fn pure_beach_retreat_is_rejected() {
 #[test]
 fn mixed_retreat_leaves_beaches_and_continues_battle() {
     let mut rng = TestCombatRng::new();
-    let loaded = beach_assault_ruleset(true);
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = beach_assault_config(true);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
