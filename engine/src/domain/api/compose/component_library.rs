@@ -20,6 +20,7 @@ pub struct ComponentLibrary {
     pub(crate) strings: BTreeMap<String, CatalogStrings>,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl ComponentLibrary {
     /// Register a component document for tests (id without `.json`, e.g. `tiny/base`).
     pub fn insert_component(&mut self, id: impl Into<String>, document: Value) -> Result<(), ComposeError> {

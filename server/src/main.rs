@@ -27,9 +27,9 @@ use axis_engine::domain::api::openapi_gen::server::{
     PlayActionResponse, build_router,
 };
 use axis_engine::domain::api::openapi_gen::{
-    CreateGameRequest, ErrorBody, GameConfigDerivation, GameConfigLayer, GameConfigLayerComponent, GameConfigLayerOptionalRules, GameConfigOptionalRules,
-    GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction, RulesetFile,
-    SignedPhaseAction,
+    CreateGameRequest, DiceMode, ErrorBody, GameConfigDerivation, GameConfigLayer, GameConfigLayerComponent, GameConfigLayerOptionalRules,
+    GameConfigOptionalRules, GameConfigResponse, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage,
+    GameWsSnapshot, PhaseAction, RulesetFile, SignedPhaseAction,
 };
 use axis_engine::domain::catalog::CatalogStrings;
 use axis_engine::domain::phase::TurnPhase;
@@ -653,7 +653,12 @@ impl GamesApi for ApiState {
         };
         match compose_or_err(&self.inner.library, &entry.derivation) {
             Ok(composed) => match serde_json::from_value::<RulesetFile>(composed.document) {
-                Ok(file) => GetGameConfigResponse::Ok(file),
+                Ok(file) => GetGameConfigResponse::Ok(GameConfigResponse {
+                    catalogs: file.catalogs,
+                    ruleset: file.ruleset,
+                    dice_mode: composed.dice_mode,
+                    sbr_escorts_interceptors: composed.sbr_escorts_interceptors,
+                }),
                 Err(err) => GetGameConfigResponse::NotFound(ErrorBody {
                     error: format!("failed to encode composed config: {err}"),
                 }),
@@ -1400,8 +1405,27 @@ mod tests {
             panic!("get_game_config failed");
         };
         assert!(!config.ruleset.unit_setup.additional_properties.contains_key("13"));
+        assert_eq!(config.dice_mode, DiceMode::Normal);
+        assert!(!config.sbr_escorts_interceptors);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn get_game_config_returns_behavioral_flags() {
+        let (app_state, base) = aa_1942_test_state(Arc::new(store::MemoryGameStore::new()));
+        let request = request_with_profile_selections(base.catalogs.powers.len(), &[("dice_mode", "LowLuck"), ("sbr_escorts", "on")]);
+        let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
+            panic!("create_game with behavioral flags failed");
+        };
+
+        let GetGameConfigResponse::Ok(config) = app_state.get_game_config(created.id).await else {
+            panic!("get_game_config failed");
+        };
+        assert_eq!(config.dice_mode, DiceMode::LowLuck);
+        assert!(config.sbr_escorts_interceptors);
+        assert!(!config.catalogs.powers.additional_properties.is_empty());
+        assert!(!config.ruleset.name.is_empty());
     }
 
     #[tokio::test]

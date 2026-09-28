@@ -77,18 +77,19 @@ paths:
     get:
       tags: [Games]
       operationId: getGameConfig
-      summary: Get the composed game-config document for a game
+      summary: Get the composed game-config for a game
       description: >
         Returns the catalogs + ruleset document produced by composing the game's
-        stored derivation. Behavioral flags, layers, overlays, and optional_rules
-        are not included.
+        stored derivation, plus behavioral flags (`dice_mode`,
+        `sbr_escorts_interceptors`) so client WASM queries match the server.
+        Layers, overlays, and optional_rules tables are not included.
       responses:
         '200':
-          description: Composed game-config document
+          description: Composed game-config document and behavioral flags
           content:
             application/json:
               schema:
-                $ref: './schemas/game_config/catalogs/RulesetFile.yaml'
+                $ref: './schemas/api/GameConfigResponse.yaml'
         '404':
           $ref: '#/components/responses/NotFound'
   /games/{id}/actions:
@@ -166,6 +167,8 @@ components:
       $ref: './schemas/game_config/catalogs/Ruleset.yaml'
     RulesetFile:
       $ref: './schemas/game_config/catalogs/RulesetFile.yaml'
+    GameConfigResponse:
+      $ref: './schemas/api/GameConfigResponse.yaml'
     RulesetOverlay:
       $ref: './schemas/game_config/catalogs/RulesetOverlay.yaml'
     BoardTopology:
