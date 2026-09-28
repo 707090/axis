@@ -61,6 +61,7 @@ pub struct UnitStack<'a> {
     pub abilities: AbilityState<'a>,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl<'a> UnitStack<'a> {
     pub fn new(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16) -> Self {
         Self {
@@ -105,7 +106,9 @@ impl<'a> UnitStack<'a> {
             abilities,
         }
     }
+}
 
+impl<'a> UnitStack<'a> {
     /// IPC cost for this stack (`cost * count`). `None` on `u16` overflow.
     pub fn total_cost(&self) -> Option<u16> {
         self.unit.stats.cost.checked_mul(self.count)

@@ -63,6 +63,7 @@ impl PartialEq for NamedEntry {
 
 impl Eq for NamedEntry {}
 
+#[cfg(any(test, feature = "test-support"))]
 impl NamedEntry {
     pub fn named(name: impl Into<String>) -> Self {
         Self {
@@ -149,7 +150,10 @@ impl CatalogStrings {
         );
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
+}
 
+#[cfg(any(test, feature = "test-support"))]
+impl CatalogStrings {
     pub fn insert_alliance(&mut self, id: u16, name: impl Into<String>) {
         self.catalogs.alliances.additional_properties.insert(id.to_string(), NamedEntry::named(name));
     }
