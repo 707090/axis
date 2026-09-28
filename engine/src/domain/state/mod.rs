@@ -513,7 +513,7 @@ mod tests {
     fn keeps_generic_and_carrier_stacks_distinct() {
         let game_config = GameConfigBuilder::new("special")
             .alliances(alliances_axis())
-            .powers(vec![power_red(10)])
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(10))]))
             .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
             .catalog_territories(vec![Territory::land(1, RED), Territory::sea()])
             .edges([(0u16, 1u16)])

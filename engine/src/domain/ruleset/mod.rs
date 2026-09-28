@@ -662,7 +662,7 @@ mod tests {
 
     #[test]
     fn rejects_no_values() {
-        let errors = GameConfigBuilder::new("bad").alliances(vec![]).powers(vec![]).build().unwrap_err();
+        let errors = GameConfigBuilder::new("bad").alliances(BTreeMap::new()).powers(BTreeMap::new()).build().unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::NoValues { .. })));
     }
 
@@ -670,7 +670,7 @@ mod tests {
     fn rejects_unknown_alliance() {
         let errors = GameConfigBuilder::new("bad")
             .alliances(alliances_axis())
-            .powers(vec![Power::new(9u16, 0)])
+            .powers(BTreeMap::from([(PowerId::new(0), Power::new(9u16, 0))]))
             .units([&UNIT_INFANTRY])
             .catalog_territories(vec![Territory::land(1, RED)])
             .build()
@@ -682,7 +682,7 @@ mod tests {
     fn rejects_self_adjacency_and_missing_territory() {
         let errors = GameConfigBuilder::new("bad")
             .alliances(alliances_axis())
-            .powers(vec![power_red(0)])
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
             .units([&UNIT_INFANTRY])
             .catalog_territories(vec![Territory::land(1, RED)])
             .edges([(HOME, HOME), (HOME, 9u16)])
@@ -696,7 +696,7 @@ mod tests {
     fn rejects_land_unit_on_sea() {
         let errors = GameConfigBuilder::new("bad")
             .alliances(alliances_axis())
-            .powers(vec![power_red(0)])
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
             .units([&UNIT_INFANTRY])
             .catalog_territories(vec![Territory::land(1, RED), Territory::sea()])
             .stacks([(SEA, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 1))])
@@ -709,7 +709,7 @@ mod tests {
     fn rejects_sea_unit_on_land() {
         let errors = GameConfigBuilder::new("bad")
             .alliances(alliances_axis())
-            .powers(vec![power_red(0)])
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
             .units([&UNIT_TRANSPORT])
             .catalog_territories(vec![Territory::land(1, RED)])
             .stacks([(HOME, crate::domain::api::convert::test::wire_stack_new(RED, TRANSPORT, 1))])
@@ -722,7 +722,7 @@ mod tests {
     fn rejects_structure_on_sea() {
         let errors = GameConfigBuilder::new("bad")
             .alliances(alliances_axis())
-            .powers(vec![power_red(0)])
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
             .units([&UNIT_INFANTRY])
             .catalog_territories(vec![Territory::sea()])
             .catalog_structures(vec![crate::domain::structure::test::industrial_complex()])
@@ -768,7 +768,7 @@ mod tests {
     fn rejects_duplicate_connection() {
         let errors = GameConfigBuilder::new("bad")
             .alliances(alliances_axis())
-            .powers(vec![power_red(0)])
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
             .units([&UNIT_INFANTRY])
             .catalog_territories(vec![Territory::land(1, RED), Territory::land(1, RED)])
             .edges([(0u16, 1u16), (1u16, 0u16)])
@@ -846,7 +846,7 @@ mod tests {
     fn rejects_unknown_placement_refs() {
         let errors = GameConfigBuilder::new("bad")
             .alliances(alliances_axis())
-            .powers(vec![power_red(0)])
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
             .units([&UNIT_INFANTRY])
             .catalog_territories(vec![Territory::land(1, RED)])
             .stacks([
@@ -865,7 +865,7 @@ mod tests {
     fn rejects_mergible_setup_stacks() {
         let errors = GameConfigBuilder::new("bad")
             .alliances(alliances_axis())
-            .powers(vec![power_red(0)])
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
             .units([&UNIT_INFANTRY])
             .catalog_territories(vec![Territory::land(1, RED)])
             .stacks([
@@ -881,7 +881,7 @@ mod tests {
     fn rejects_mergible_carrier_duplicates() {
         let errors = GameConfigBuilder::new("ok")
             .alliances(alliances_axis())
-            .powers(vec![power_red(0)])
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
             .units([&UNIT_TRANSPORT])
             .catalog_territories(vec![Territory::sea()])
             .stacks([
@@ -918,7 +918,7 @@ mod tests {
     fn rejects_duplicate_carrier_stacks_in_setup() {
         let errors = GameConfigBuilder::new("carriers")
             .alliances(alliances_axis())
-            .powers(vec![power_red(10)])
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(10))]))
             .units([&UNIT_TRANSPORT])
             .catalog_territories(vec![Territory::sea()])
             .stacks([

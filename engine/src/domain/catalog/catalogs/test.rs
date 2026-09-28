@@ -11,14 +11,11 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use crate::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Structure, Territory, TerritoryKind, Unit, UnitAbility, UnitAbilitySupportStat,
-    UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
+    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, TerritoryKind, Unit, UnitAbility, UnitAbilitySupportStat, UnitAbilityTag,
+    UnitDomain, UnitFilter, UnitFilterInclude,
 };
-use crate::domain::catalog::ids::test::{ALLIES, AXIS, DESTROYER, FIGHTER, INFANTRY, TRANSPORT};
-use crate::domain::catalog::{TerritoryDef, TerritoryId};
-use crate::domain::ruleset::ValidateError;
-
-use super::Catalogs;
+use crate::domain::catalog::ids::test::{ALLIES, AXIS, BLUE, DESTROYER, FIGHTER, INFANTRY, RED, TRANSPORT};
+use crate::domain::catalog::{AllianceId, PowerId, TerritoryDef, TerritoryId};
 
 /// Forced d6 that hits any unit with attack or defense ≥ 1.
 pub const HIT: u8 = 1;
@@ -39,36 +36,23 @@ pub fn power_blue(starting_ipc: u16) -> Power {
     Power::new(ALLIES, starting_ipc)
 }
 
-pub fn alliances_axis() -> Vec<Alliance> {
-    vec![ALLIANCE_AXIS.clone()]
+pub fn alliances_axis() -> BTreeMap<AllianceId, Alliance> {
+    BTreeMap::from([(AllianceId::new(AXIS), ALLIANCE_AXIS.clone())])
 }
 
-pub fn alliances_axis_allies() -> Vec<Alliance> {
-    vec![ALLIANCE_AXIS.clone(), ALLIANCE_ALLIES.clone()]
+pub fn alliances_axis_allies() -> BTreeMap<AllianceId, Alliance> {
+    BTreeMap::from([
+        (AllianceId::new(AXIS), ALLIANCE_AXIS.clone()),
+        (AllianceId::new(ALLIES), ALLIANCE_ALLIES.clone()),
+    ])
 }
 
-pub fn powers_red() -> Vec<Power> {
-    vec![POWER_RED.clone()]
+pub fn powers_red() -> BTreeMap<PowerId, Power> {
+    BTreeMap::from([(PowerId::new(RED), POWER_RED.clone())])
 }
 
-pub fn powers_red_blue() -> Vec<Power> {
-    vec![POWER_RED.clone(), POWER_BLUE.clone()]
-}
-
-pub fn named_alliances_axis() -> Vec<(&'static str, Alliance)> {
-    vec![("Axis", ALLIANCE_AXIS.clone())]
-}
-
-pub fn named_alliances_axis_allies() -> Vec<(&'static str, Alliance)> {
-    vec![("Axis", ALLIANCE_AXIS.clone()), ("Allies", ALLIANCE_ALLIES.clone())]
-}
-
-pub fn named_powers_red() -> Vec<(&'static str, Power)> {
-    vec![("Red", POWER_RED.clone())]
-}
-
-pub fn named_powers_red_blue() -> Vec<(&'static str, Power)> {
-    vec![("Red", POWER_RED.clone()), ("Blue", POWER_BLUE.clone())]
+pub fn powers_red_blue() -> BTreeMap<PowerId, Power> {
+    BTreeMap::from([(PowerId::new(RED), POWER_RED.clone()), (PowerId::new(BLUE), POWER_BLUE.clone())])
 }
 
 pub static UNIT_INFANTRY: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
@@ -250,37 +234,4 @@ pub fn catalog_unit(id: u16) -> NamedUnit {
 pub fn stub_land_territory(id: u16) -> TerritoryDef<'static> {
     let wire = Box::leak(Box::new(Territory::land(0, 0u16)));
     TerritoryDef::from_parts(TerritoryId::new(id), TerritoryKind::Land, None, 0, &[], wire)
-}
-
-impl Catalogs {
-    /// Build catalogs from dense insertion-order vectors (ids `0..n-1`).
-    pub fn from_parts(
-        alliances: Vec<Alliance>,
-        powers: Vec<Power>,
-        units: Vec<Unit>,
-        territories: Vec<Territory>,
-        structures: Vec<Structure>,
-    ) -> Result<Self, Vec<ValidateError>> {
-        Self::from_maps(
-            indexed_map(alliances),
-            indexed_map(powers),
-            indexed_map(units),
-            indexed_map(territories),
-            indexed_map(structures),
-        )
-    }
-}
-
-fn indexed_map<Id, T>(items: Vec<T>) -> BTreeMap<Id, T>
-where
-    Id: From<u16> + Ord,
-{
-    items
-        .into_iter()
-        .enumerate()
-        .map(|(index, item)| {
-            let id = u16::try_from(index).expect("catalog exceeds u16::MAX");
-            (Id::from(id), item)
-        })
-        .collect()
 }

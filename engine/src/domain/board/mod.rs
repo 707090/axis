@@ -286,8 +286,18 @@ mod tests {
     }
 
     fn catalogs_with_n_lands(n: usize) -> Catalogs {
-        let territories: Vec<_> = (0..n).map(|_i| Territory::land(1, RED)).collect();
-        Catalogs::from_parts(alliances_axis(), powers_red(), vec![UNIT_INFANTRY.unit.clone()], territories, vec![]).expect("catalogs")
+        use crate::domain::catalog::{StructureId, UnitId};
+        use std::collections::BTreeMap;
+        let territories: BTreeMap<_, _> =
+            (0..n).map(|i| (TerritoryId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), Territory::land(1, RED))).collect();
+        Catalogs::from_maps(
+            alliances_axis(),
+            powers_red(),
+            BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.unit.clone())]),
+            territories,
+            BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new(),
+        )
+        .expect("catalogs")
     }
 
     #[test]

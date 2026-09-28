@@ -35,6 +35,8 @@ pub(super) fn plan_noncombat_moves(state: &GameState<'_>, board: &BoardTopology<
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use crate::action::{MovementError, NextPhaseError};
@@ -556,7 +558,10 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let game_config = GameConfigBuilder::new("co-allied-path")
             .alliances(alliances_axis())
-            .powers(vec![Power::new(AXIS, 20), Power::new(AXIS, 20)])
+            .powers(BTreeMap::from([
+                (PowerId::new(0), Power::new(AXIS, 20)),
+                (PowerId::new(1), Power::new(AXIS, 20)),
+            ]))
             .units(vec![Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, [])])
             .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, 1u16), Territory::land(2, RED)])
             .edges([(0u16, 1u16), (1u16, 2u16)])

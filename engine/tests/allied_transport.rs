@@ -15,6 +15,7 @@ use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::state::test::begin_as_power;
 use axis_engine::random::test::TestCombatRng;
+use std::collections::BTreeMap;
 
 const GREEN: u16 = 2;
 
@@ -27,7 +28,11 @@ fn power_green(starting_ipc: u16) -> Power {
 fn allied_transport_config() -> EngineGameConfig {
     GameConfigBuilder::new("allied-transport")
         .alliances(alliances_axis_allies())
-        .powers(vec![power_red(20), power_blue(20), power_green(20)])
+        .powers(BTreeMap::from([
+            (PowerId::new(0), power_red(20)),
+            (PowerId::new(1), power_blue(20)),
+            (PowerId::new(2), power_green(20)),
+        ]))
         .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
         .catalog_territories(vec![
             Territory::land(1, RED),
@@ -188,7 +193,11 @@ fn transport_owner_amphibious_unloads_only_own_units() {
     let mut rng = TestCombatRng::new();
     let game_config = GameConfigBuilder::new("allied-amphibious-partial")
         .alliances(alliances_axis_allies())
-        .powers(vec![power_red(20), power_blue(20), power_green(20)])
+        .powers(BTreeMap::from([
+            (PowerId::new(0), power_red(20)),
+            (PowerId::new(1), power_blue(20)),
+            (PowerId::new(2), power_green(20)),
+        ]))
         .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
         .catalog_territories(vec![Territory::land(1, GREEN), Territory::sea(), Territory::land(1, BLUE)])
         .edges([(0u16, 1u16), (1u16, 2u16)])
@@ -243,7 +252,11 @@ fn transport_owner_cannot_noncombat_unload_guest_cargo() {
     let mut rng = TestCombatRng::new();
     let game_config = GameConfigBuilder::new("owner-cannot-unload-guest")
         .alliances(alliances_axis_allies())
-        .powers(vec![power_red(20), power_blue(20), power_green(20)])
+        .powers(BTreeMap::from([
+            (PowerId::new(0), power_red(20)),
+            (PowerId::new(1), power_blue(20)),
+            (PowerId::new(2), power_green(20)),
+        ]))
         .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
         .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, GREEN)])
         .edges([(0u16, 1u16), (1u16, 2u16)])
@@ -275,7 +288,11 @@ fn cannot_load_enemy_infantry_onto_own_or_ally_transport() {
     let mut rng = TestCombatRng::new();
     let game_config = GameConfigBuilder::new("enemy-cargo-load")
         .alliances(alliances_axis_allies())
-        .powers(vec![power_red(20), power_blue(20), power_green(20)])
+        .powers(BTreeMap::from([
+            (PowerId::new(0), power_red(20)),
+            (PowerId::new(1), power_blue(20)),
+            (PowerId::new(2), power_green(20)),
+        ]))
         .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
         .catalog_territories(vec![Territory::land(1, BLUE), Territory::sea(), Territory::land(1, RED)])
         .edges([(0u16, 1u16), (1u16, 2u16)])

@@ -7,17 +7,18 @@ use axis_engine::domain::api::convert::test::{combat_move, combat_move_disengage
 use axis_engine::domain::api::convert::test::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
 use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
-use axis_engine::domain::catalog::TerritoryId;
 use axis_engine::domain::catalog::catalogs::test::{
     UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies, power_blue, power_red, powers_red_blue,
 };
 use axis_engine::domain::catalog::ids::test::{AXIS, BLUE, RED};
+use axis_engine::domain::catalog::{PowerId, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
+use std::collections::BTreeMap;
 
 const INFANTRY: u16 = 0;
 const TRANSPORT: u16 = 1;
@@ -451,7 +452,11 @@ fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
     const GREEN: u16 = 2;
     let game_config = GameConfigBuilder::new("amphib-disengage-ally-warship")
         .alliances(alliances_axis_allies())
-        .powers(vec![power_red(20), power_blue(20), Power::new(AXIS, 20)])
+        .powers(BTreeMap::from([
+            (PowerId::new(0), power_red(20)),
+            (PowerId::new(1), power_blue(20)),
+            (PowerId::new(2), Power::new(AXIS, 20)),
+        ]))
         .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_SUBMARINE, &UNIT_DESTROYER])
         .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)])
         .edges([(0u16, 1u16), (1u16, 2u16)])

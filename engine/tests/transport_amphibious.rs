@@ -20,6 +20,7 @@ use axis_engine::domain::ruleset::test::transport_config;
 use axis_engine::domain::stack::{BoardLayer, UnitStack};
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
+use std::collections::BTreeMap;
 
 #[test]
 fn transport_load_and_unload_noncombat() {
@@ -67,7 +68,11 @@ fn noncombat_unload_control_config() -> EngineGameConfig {
     const GREEN: u16 = 2;
     GameConfigBuilder::new("noncombat-unload-control")
         .alliances(alliances_axis_allies())
-        .powers(vec![power_red(20), power_blue(20), power_green(20)])
+        .powers(BTreeMap::from([
+            (PowerId::new(0), power_red(20)),
+            (PowerId::new(1), power_blue(20)),
+            (PowerId::new(2), power_green(20)),
+        ]))
         .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
         .catalog_territories(vec![
             Territory::land(1, RED),

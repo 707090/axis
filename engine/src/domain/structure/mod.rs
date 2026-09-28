@@ -278,19 +278,20 @@ impl<'a> CatalogResolved<'a> for PlacedStructures<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::{Alliance, Power, Territory};
-    use crate::domain::catalog::catalogs::test::UNIT_INFANTRY;
-    use crate::domain::catalog::{Catalogs, StructureId};
+    use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis, powers_red};
+    use crate::domain::catalog::{Catalogs, StructureId, TerritoryId, UnitId};
     use crate::domain::structure::test::industrial_complex;
+    use std::collections::BTreeMap;
 
     #[test]
     fn bombing_damage_respects_cap() {
-        let catalogs = Catalogs::from_parts(
-            vec![Alliance::new()],
-            vec![Power::new(0u16, 20)],
-            vec![UNIT_INFANTRY.unit.clone()],
-            vec![Territory::land(3, 0u16)],
-            vec![industrial_complex()],
+        let catalogs = Catalogs::from_maps(
+            alliances_axis(),
+            powers_red(),
+            BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.unit.clone())]),
+            BTreeMap::from([(TerritoryId::new(0), Territory::land(3, 0u16))]),
+            BTreeMap::from([(StructureId::new(0), industrial_complex())]),
         )
         .expect("cap-test catalogs");
         let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));

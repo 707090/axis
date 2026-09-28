@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use super::EngineGameConfig;
 use crate::domain::api::convert::wire_stack_count;
 use crate::domain::api::openapi_gen::{self, Alliance, Power, Structure, Territory, Unit};
-use crate::domain::catalog::{AllianceId, CatalogStrings, Catalogs, StructureId, TerritoryId};
+use crate::domain::catalog::{AllianceId, CatalogStrings, Catalogs, PowerId, StructureId, TerritoryId, UnitId};
 
 impl EngineGameConfig {
     /// Tiny fictional board for examples and tests — not an official map.
@@ -25,10 +25,18 @@ impl EngineGameConfig {
         const WESTLAND: u16 = 1;
         const NARROW_SEA: u16 = 2;
 
-        let catalogs = Catalogs::from_parts(
-            vec![Alliance::new(), Alliance::new()],
-            vec![Power::new(AXIS, 20), Power::new(ALLIES, 18)],
-            vec![
+        let catalogs = Catalogs::from_maps(
+            [Alliance::new(), Alliance::new()]
+                .into_iter()
+                .enumerate()
+                .map(|(i, v)| (AllianceId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+                .collect(),
+            [Power::new(AXIS, 20), Power::new(ALLIES, 18)]
+                .into_iter()
+                .enumerate()
+                .map(|(i, v)| (PowerId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+                .collect(),
+            [
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
                 Unit::new(UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
                 Unit::new(
@@ -56,13 +64,21 @@ impl EngineGameConfig {
                     ],
                 ),
                 Unit::new(UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, []),
-            ],
-            vec![
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| (UnitId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+            .collect(),
+            [
                 Territory::land(3, RED).with_trait(TerritoryTrait::VictoryCity).with_trait(TerritoryTrait::Capital),
                 Territory::land(2, BLUE).with_trait(TerritoryTrait::Capital),
                 Territory::sea(),
-            ],
-            vec![Structure::new(
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| (TerritoryId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+            .collect(),
+            [Structure::new(
                 15,
                 [
                     StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
@@ -74,7 +90,11 @@ impl EngineGameConfig {
                         max_damage: StructureCap::DoubleTerritoryIpc,
                     }),
                 ],
-            )],
+            )]
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+            .collect(),
         )
         .expect("example catalogs must be valid");
 

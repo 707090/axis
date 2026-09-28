@@ -14,6 +14,7 @@ use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::state::test::begin_as_power;
 use axis_engine::random::test::TestCombatRng;
+use std::collections::BTreeMap;
 
 const GERMANY: u16 = 0;
 const UK: u16 = 1;
@@ -29,8 +30,12 @@ fn power_soviet(starting_ipc: u16) -> Power {
     Power::new(ALLIES, starting_ipc)
 }
 
-fn powers_germany_uk_soviet() -> Vec<Power> {
-    vec![power_red(20), power_blue(20), power_soviet(15)]
+fn powers_germany_uk_soviet() -> BTreeMap<PowerId, Power> {
+    BTreeMap::from([
+        (PowerId::new(GERMANY), power_red(20)),
+        (PowerId::new(UK), power_blue(20)),
+        (PowerId::new(SOVIET), power_soviet(15)),
+    ])
 }
 
 fn set_control<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, territory: u16, power: u16) {
@@ -258,7 +263,7 @@ fn capital_held_skips_purchase_mobilization_and_income() {
     let mut rng = TestCombatRng::new();
     let game_config = GameConfigBuilder::new("capital-held-skip")
         .alliances(alliances_axis_allies())
-        .powers(vec![power_red(20), power_blue(20)])
+        .powers(BTreeMap::from([(PowerId::new(0), power_red(20)), (PowerId::new(1), power_blue(20))]))
         .units([&UNIT_INFANTRY])
         .catalog_territories(vec![
             Territory::land(10, GERMANY).with_trait(TerritoryTrait::Capital),

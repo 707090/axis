@@ -22,6 +22,7 @@ use axis_engine::domain::ruleset::test::contested_land_config;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
 use axis_engine::random::{RecordingRng, RollSeed};
+use std::collections::BTreeMap;
 
 #[test]
 fn empty_combat_move_skips_to_noncombat_when_uncontested() {
@@ -257,7 +258,7 @@ fn attacker_win_captures_territory_and_capital_wallet() {
     rng.force_rolls_cycling([HIT, MISS]);
     let game_config = GameConfigBuilder::new("cap")
         .alliances(alliances_axis_allies())
-        .powers(vec![POWER_RED.clone(), power_blue(15)])
+        .powers(BTreeMap::from([(PowerId::new(0), POWER_RED.clone()), (PowerId::new(1), power_blue(15))]))
         .units([&UNIT_INFANTRY])
         .catalog_territories(vec![Territory::land(2, BLUE).with_trait(TerritoryTrait::Capital), Territory::land(2, BLUE)])
         .edges([(HOME_A, HOME_B)])
