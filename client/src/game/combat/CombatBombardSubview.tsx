@@ -206,7 +206,6 @@ export function CombatBombardSubview({
           sections.map((section) => (
             <BombardSeaBlock
               key={section.sea}
-              gameConfig={gameConfig}
               section={section}
               counts={counts}
               canAct={canAct}
@@ -227,7 +226,6 @@ export function CombatBombardSubview({
 }
 
 type BombardSeaBlockProps = {
-  gameConfig: GameConfig
   section: BombardSeaSection
   counts: Record<string, number>
   canAct: boolean
@@ -240,7 +238,6 @@ type BombardSeaBlockProps = {
 }
 
 function BombardSeaBlock({
-  gameConfig,
   section,
   counts,
   canAct,
@@ -251,6 +248,7 @@ function BombardSeaBlock({
   setFocusedId,
   onAdjust,
 }: BombardSeaBlockProps) {
+  const { config: gameConfig } = useGame()
   const assigned = seaSelectedTotal(section, counts)
   const cap = section.unloadCap
   const seaName = gameConfig.describeTerritory(section.sea).name

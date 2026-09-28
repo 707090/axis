@@ -181,7 +181,6 @@ function finishChipSpec(
 
 function measureStackChip(
   gameConfig: GameConfig,
-  geometry: Geometry,
   stack: UnitStackIds,
   boardLayer: BoardLayer,
   selected: boolean,
@@ -189,6 +188,7 @@ function measureStackChip(
   selectable: boolean,
   displayCount: number,
 ): ChipSpec {
+  const geometry = gameConfig.geometry
   const power = stack.power
   const fill = geometry.powerColor(power, 'chip_fill')
   const ink = contrastInk(fill)
@@ -208,11 +208,11 @@ function measureStackChip(
 /** IC (and other structures): power-colored body + factory icon; damage count when > 0. */
 function measureStructureChip(
   gameConfig: GameConfig,
-  geometry: Geometry,
   power: number,
   structureId: StructureId,
   damage: number,
 ): ChipSpec {
+  const geometry = gameConfig.geometry
   const fill = geometry.powerColor(power, 'chip_fill')
   const ink = contrastInk(fill)
   const icon = geometry.structureSilhouette(structureId)
@@ -422,7 +422,6 @@ export function syncTokenLayer(
       if (entry.kind === 'structure') {
         spec = measureStructureChip(
           layer.gameConfig,
-          layer.geometry,
           entry.power,
           entry.structureId,
           entry.damage,
@@ -453,7 +452,6 @@ export function syncTokenLayer(
           : stackDraftDisplayCount(stack, remaining, drafted)
         spec = measureStackChip(
           layer.gameConfig,
-          layer.geometry,
           stack,
           boardLayer,
           selected,
