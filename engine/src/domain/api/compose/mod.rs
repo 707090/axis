@@ -5,22 +5,23 @@
 //! - `profiles/*.json` — named menus that expand into derivations
 //! - `strings/*.json` — catalog string packs selected by derivation `strings` id
 
+mod component_library;
 mod profile;
 
+pub use component_library::{ComponentLibrary, load_library};
 pub use profile::expand_profile;
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::fs;
-use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use crate::domain::api::loaded::{LoadedRuleset, RulesetLoadError};
-use crate::domain::api::openapi_gen::{DiceMode, GameConfigDerivation, GameConfigLayer, GameConfigProfile};
+use crate::domain::api::openapi_gen::{DiceMode, GameConfigDerivation, GameConfigLayer};
 use crate::domain::api::overlay::merge_component_json;
-use crate::domain::catalog::CatalogStrings;
 use crate::domain::ruleset::ValidateError;
+
+use self::component_library::validate_component_id;
 
 /// Result of composing a [`GameConfigDerivation`].
 #[derive(Clone, Debug)]
@@ -28,15 +29,6 @@ pub struct ComposedConfig {
     pub loaded: LoadedRuleset,
     pub dice_mode: DiceMode,
     pub sbr_escorts_interceptors: bool,
-}
-
-/// In-memory component / profile / strings library loaded from a config directory.
-#[derive(Clone, Debug)]
-pub struct ComponentLibrary {
-    pub(crate) config_dir: PathBuf,
-    pub(crate) components: BTreeMap<String, Value>,
-    pub(crate) profiles: BTreeMap<String, GameConfigProfile>,
-    pub(crate) strings: BTreeMap<String, CatalogStrings>,
 }
 
 #[derive(Debug)]
@@ -95,86 +87,9 @@ impl From<RulesetLoadError> for ComposeError {
     }
 }
 
-/// Load `components/`, `profiles/`, and `strings/` under `config_dir`.
-pub fn load_library(config_dir: &Path) -> Result<ComponentLibrary, ComposeError> {
-    let components_dir = config_dir.join("components");
-    let strings_dir = config_dir.join("strings");
-
-    let mut components = BTreeMap::new();
-    if components_dir.is_dir() {
-        load_components_dir(&components_dir, &components_dir, &mut components)?;
-    }
-
-    let profiles = profile::load_profiles(&config_dir.join("profiles"))?;
-
-    let mut strings = BTreeMap::new();
-    if strings_dir.is_dir() {
-        for entry in fs::read_dir(&strings_dir)? {
-            let entry = entry?;
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("json") {
-                continue;
-            }
-            let id = path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .ok_or_else(|| ComposeError::Invalid(format!("invalid strings file name: {}", path.display())))?
-                .to_string();
-            let pack = CatalogStrings::from_json_path(&path).map_err(|err| ComposeError::Invalid(err.to_string()))?;
-            if strings.insert(id, pack).is_some() {
-                return Err(ComposeError::Invalid(format!("duplicate strings id in {}", path.display())));
-            }
-        }
-    }
-
-    Ok(ComponentLibrary {
-        config_dir: config_dir.to_path_buf(),
-        components,
-        profiles,
-        strings,
-    })
-}
-
-fn load_components_dir(root: &Path, dir: &Path, out: &mut BTreeMap<String, Value>) -> Result<(), ComposeError> {
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        if path.is_dir() {
-            load_components_dir(root, &path, out)?;
-            continue;
-        }
-        if path.extension().and_then(|e| e.to_str()) != Some("json") {
-            continue;
-        }
-        let rel = path.strip_prefix(root).map_err(|_| ComposeError::Invalid(format!("component path escapes root: {}", path.display())))?;
-        let id =
-            rel.with_extension("").to_str().ok_or_else(|| ComposeError::Invalid(format!("non-utf8 component path: {}", path.display())))?.replace('\\', "/");
-        validate_component_id(&id)?;
-        let text = fs::read_to_string(&path)?;
-        let value: Value = serde_json::from_str(&text)?;
-        if out.insert(id.clone(), value).is_some() {
-            return Err(ComposeError::Invalid(format!("duplicate component id `{id}`")));
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn validate_component_id(id: &str) -> Result<(), ComposeError> {
-    if id.is_empty() {
-        return Err(ComposeError::Invalid("component id must not be empty".into()));
-    }
-    if id.contains("..") || id.starts_with('/') || id.contains('\\') || id.ends_with(".json") {
-        return Err(ComposeError::Invalid(format!("invalid component id `{id}`")));
-    }
-    if id.split('/').any(|part| part.is_empty()) {
-        return Err(ComposeError::Invalid(format!("invalid component id `{id}`")));
-    }
-    Ok(())
-}
-
 /// Walk derivation layers left to right, then parse/validate via [`LoadedRuleset`].
 pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<ComposedConfig, ComposeError> {
-    let (doc, dice_mode, sbr_escorts_interceptors) = merge_derivation_document(library, derivation)?;
+    let (doc, dice_mode, sbr_escorts_interceptors) = compose_derivation_layers(&library.components, &derivation.layers)?;
     let strings =
         library.strings.get(&derivation.strings).cloned().ok_or_else(|| ComposeError::Invalid(format!("unknown strings pack `{}`", derivation.strings)))?;
     let json = serde_json::to_vec(&doc)?;
@@ -186,17 +101,17 @@ pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDer
     })
 }
 
-pub(crate) fn merge_derivation_document(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<(Value, DiceMode, bool), ComposeError> {
+/// Merge ordered derivation layers into a ruleset document plus behavioral flags.
+pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, layers: &[GameConfigLayer]) -> Result<(Value, DiceMode, bool), ComposeError> {
     let mut doc = Value::Object(serde_json::Map::new());
     let mut dice_mode = DiceMode::Normal;
     let mut sbr_escorts_interceptors = false;
 
-    for layer in &derivation.layers {
+    for layer in layers {
         match layer {
             GameConfigLayer::GameConfigLayerComponent(step) => {
                 validate_component_id(&step.component)?;
-                let component =
-                    library.components.get(&step.component).ok_or_else(|| ComposeError::Invalid(format!("unknown component `{}`", step.component)))?;
+                let component = components.get(&step.component).ok_or_else(|| ComposeError::Invalid(format!("unknown component `{}`", step.component)))?;
                 merge_component_json(&mut doc, component).map_err(ComposeError::Validate)?;
             }
             GameConfigLayer::GameConfigLayerOptionalRules(step) => {
@@ -216,13 +131,9 @@ pub(crate) fn merge_derivation_document(library: &ComponentLibrary, derivation: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
-    #[test]
-    fn rejects_component_id_escape() {
-        assert!(validate_component_id("../secret").is_err());
-        assert!(validate_component_id("1942/base.json").is_err());
-        assert!(validate_component_id("1942/base").is_ok());
-    }
+    use crate::domain::api::openapi_gen::{GameConfigLayerComponent, GameConfigLayerOptionalRules, GameConfigOptionalRules};
 
     #[test]
     fn compose_merges_component_layers_and_flags() {
@@ -230,16 +141,16 @@ mod tests {
         let derivation = GameConfigDerivation {
             strings: "aa_1942.en".into(),
             layers: vec![
-                GameConfigLayer::GameConfigLayerComponent(crate::domain::api::openapi_gen::GameConfigLayerComponent { component: "1942/base".into() }),
-                GameConfigLayer::GameConfigLayerOptionalRules(crate::domain::api::openapi_gen::GameConfigLayerOptionalRules {
-                    optional_rules: crate::domain::api::openapi_gen::GameConfigOptionalRules {
+                GameConfigLayer::GameConfigLayerComponent(GameConfigLayerComponent { component: "1942/base".into() }),
+                GameConfigLayer::GameConfigLayerOptionalRules(GameConfigLayerOptionalRules {
+                    optional_rules: GameConfigOptionalRules {
                         dice_mode: Some(DiceMode::LowLuck),
                         sbr_escorts_interceptors: Some(true),
                     },
                 }),
             ],
         };
-        let (doc, dice_mode, sbr) = merge_derivation_document(&library, &derivation).expect("merge");
+        let (doc, dice_mode, sbr) = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
         assert_eq!(dice_mode, DiceMode::LowLuck);
         assert!(sbr);
         assert_eq!(doc["ruleset"]["name"], "Axis & Allies 1942 Second Edition");

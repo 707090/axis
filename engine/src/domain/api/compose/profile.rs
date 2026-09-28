@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use super::{ComponentLibrary, ComposeError, validate_component_id};
+use super::ComposeError;
+use super::component_library::{ComponentLibrary, validate_component_id};
 use crate::domain::api::openapi_gen::{GameConfigDerivation, GameConfigLayer, GameConfigProfile, GameConfigProfileLayer, GameConfigProfileOptionChoice};
 
 pub(crate) fn load_profiles(profiles_dir: &Path) -> Result<BTreeMap<String, GameConfigProfile>, ComposeError> {
@@ -87,7 +88,7 @@ mod tests {
 
     use serde_json::Value;
 
-    use super::super::{compose_derivation, load_library, merge_derivation_document};
+    use super::super::{compose_derivation, compose_derivation_layers, load_library};
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::catalog::{AllianceId, TerritoryId};
@@ -107,7 +108,7 @@ mod tests {
             GameConfigLayer::GameConfigLayerComponent(c) if c.component == "1942/base"
         ));
 
-        let (doc, dice_mode, sbr) = merge_derivation_document(&library, &derivation).expect("merge");
+        let (doc, dice_mode, sbr) = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
         assert_eq!(dice_mode, DiceMode::Normal);
         assert!(!sbr);
 
