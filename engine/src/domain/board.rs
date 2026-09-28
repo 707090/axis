@@ -79,17 +79,6 @@ pub struct CanalSpec {
 }
 
 impl CanalSpec {
-    pub fn new(
-        name: impl Into<String>,
-        a: impl Into<TerritoryId>,
-        b: impl Into<TerritoryId>,
-        controllers: impl IntoIterator<Item = impl Into<TerritoryId>>,
-    ) -> Self {
-        let name = name.into();
-        let id = canal_slug_from_name(&name);
-        Self::with_id(id, name, a, b, controllers)
-    }
-
     pub fn with_id(
         id: impl Into<String>,
         name: impl Into<String>,
@@ -114,7 +103,22 @@ impl CanalSpec {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl CanalSpec {
+    pub fn new(
+        name: impl Into<String>,
+        a: impl Into<TerritoryId>,
+        b: impl Into<TerritoryId>,
+        controllers: impl IntoIterator<Item = impl Into<TerritoryId>>,
+    ) -> Self {
+        let name = name.into();
+        let id = canal_slug_from_name(&name);
+        Self::with_id(id, name, a, b, controllers)
+    }
+}
+
 /// Derive a canal slug from a display name for test builders (`Panama Canal` → `panama_canal`).
+#[cfg(any(test, feature = "test-support"))]
 fn canal_slug_from_name(name: &str) -> String {
     let mut slug = String::new();
     for ch in name.chars() {

@@ -6,13 +6,16 @@ use super::state::GameState;
 use crate::action::{NextPhaseError, PhaseAction};
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen;
-use crate::random::{CombatRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterRng, TestCombatRng};
+use crate::random::{CombatRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterRng};
+
+#[cfg(any(test, feature = "test-support"))]
+use crate::random::TestCombatRng;
 
 /// Live match bound to borrowed catalogs and an owned catalog-resolved ruleset view.
 ///
-/// Prefer [`Session::from_loaded`] so the ruleset board is built from the loaded catalogs.
-/// [`GameState`](super::state::GameState) and resolved [`PhaseAction`]s must not outlive the
-/// catalogs borrow.
+/// Prefer [`Session::with_rng`] / [`Session::secure`] so the ruleset board is built from the loaded
+/// catalogs. [`GameState`](super::state::GameState) and resolved [`PhaseAction`]s must not outlive
+/// the catalogs borrow.
 ///
 /// History stores OpenAPI wire actions ([`openapi_gen::PhaseAction`]). Prefer
 /// [`Session::play_wire`] for the typical flow (resolve, play, append wire form).
@@ -48,15 +51,6 @@ pub enum ReplayError {
 }
 
 impl<'a> Session<'a> {
-    /// Fresh session with a deterministic test RNG (convenient for non-dice tests).
-    pub fn from_loaded(loaded: &'a LoadedRuleset) -> Self {
-        Self::with_rng(loaded, TestCombatRng::new().into(), GameOptions::default())
-    }
-
-    pub fn from_loaded_with_options(loaded: &'a LoadedRuleset, options: GameOptions) -> Self {
-        Self::with_rng(loaded, TestCombatRng::new().into(), options)
-    }
-
     pub fn with_rng(loaded: &'a LoadedRuleset, rng: CombatRngBox, options: GameOptions) -> Self {
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(&loaded.catalogs, &ruleset);
@@ -103,19 +97,6 @@ impl<'a> Session<'a> {
         self.play(action)?;
         self.history.push(wire);
         Ok(())
-    }
-
-    /// Rebuild a session by replaying OpenAPI wire history with a fresh test RNG.
-    ///
-    /// Prefer [`Self::replay_from_log`] when dice must match a recorded roll log.
-    pub fn replay(loaded: &'a LoadedRuleset, history: impl IntoIterator<Item = openapi_gen::PhaseAction>) -> Result<Self, NextPhaseError> {
-        let history: Vec<openapi_gen::PhaseAction> = history.into_iter().collect();
-        let mut session = Self::from_loaded(loaded);
-        for entry in &history {
-            session.play_wire(entry.clone())?;
-        }
-        session.history = history;
-        Ok(session)
     }
 
     /// Rebuild a session from its public record — wire history plus roll log, no master seed.
@@ -181,6 +162,31 @@ impl<'a> Session<'a> {
         let next_batch = roll_log.len() as u64;
         let mut session = Self::replay_from_log_with_options(loaded, history, roll_log, options)?;
         session.rng = SecureMasterRng::from_master_at(master, next_batch).into();
+        Ok(session)
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl<'a> Session<'a> {
+    /// Fresh session with a deterministic test RNG (convenient for non-dice tests).
+    pub fn from_loaded(loaded: &'a LoadedRuleset) -> Self {
+        Self::with_rng(loaded, TestCombatRng::new().into(), GameOptions::default())
+    }
+
+    pub fn from_loaded_with_options(loaded: &'a LoadedRuleset, options: GameOptions) -> Self {
+        Self::with_rng(loaded, TestCombatRng::new().into(), options)
+    }
+
+    /// Rebuild a session by replaying OpenAPI wire history with a fresh test RNG.
+    ///
+    /// Prefer [`Self::replay_from_log`] when dice must match a recorded roll log.
+    pub fn replay(loaded: &'a LoadedRuleset, history: impl IntoIterator<Item = openapi_gen::PhaseAction>) -> Result<Self, NextPhaseError> {
+        let history: Vec<openapi_gen::PhaseAction> = history.into_iter().collect();
+        let mut session = Self::from_loaded(loaded);
+        for entry in &history {
+            session.play_wire(entry.clone())?;
+        }
+        session.history = history;
         Ok(session)
     }
 }
