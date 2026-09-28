@@ -158,12 +158,12 @@ export function territoryAt(
  */
 export function buildTerritoryLayer(
   gameConfig: GameConfig,
-  geometry: Geometry,
   glowFilter: Filter | null,
   onSelect: (id: TerritoryId | null, event: FederatedPointerEvent) => void,
   onHover: (id: TerritoryId | null) => void,
   onRightClick?: (id: TerritoryId) => void,
 ): TerritoryLayer {
+  const geometry = gameConfig.geometry
   const container = new Container()
   const fills = new Graphics()
   const highlights = new Graphics()

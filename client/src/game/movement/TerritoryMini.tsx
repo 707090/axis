@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
 import type { GameState, TerritoryId } from '../api/types'
-import type { GameConfig } from '../board/gameConfig'
-import type { Geometry } from '../board/geometry'
+import { useGame } from '../GameContext'
 import './TerritoryMini.css'
 
 /** Approx bbox from path numbers (good enough for outline chips). */
@@ -32,21 +31,15 @@ function approxPathBBox(d: string): { x: number; y: number; w: number; h: number
 }
 
 export type TerritoryMiniProps = {
-  gameConfig: GameConfig
-  geometry: Geometry
   territoryId: TerritoryId
   state: GameState
   height?: number
 }
 
 /** Small territory outline SVG tinted by current controller. */
-export function TerritoryMini({
-  gameConfig,
-  geometry,
-  territoryId,
-  state,
-  height = 22,
-}: TerritoryMiniProps) {
+export function TerritoryMini({ territoryId, state, height = 22 }: TerritoryMiniProps) {
+  const { config: gameConfig } = useGame()
+  const { geometry } = gameConfig
   const info = gameConfig.describeTerritory(territoryId)
   const owner = state.control[territoryId] ?? state.control[String(territoryId)] ?? null
   const fill = geometry.controlFill(owner, info.kind)

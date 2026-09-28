@@ -7,11 +7,9 @@ import {
   BOARD_LAYERS,
   stacksAt,
 } from '../movement/moveQueue'
-import {
-  contrastInk,
-  type GameConfig,
-} from './gameConfig'
+import { contrastInk, type GameConfig } from './gameConfig'
 import type { Geometry } from './geometry'
+import { useGame } from '../GameContext'
 import mountainSvg from './icons/mountain.svg?raw'
 import wavesSvg from './icons/waves.svg?raw'
 import './TerritoryInfoPopover.css'
@@ -35,8 +33,6 @@ type ViewTransform = {
 }
 
 type TerritoryInfoPopoverProps = {
-  gameConfig: GameConfig
-  geometry: Geometry
   state: GameState | null
   selectedId: TerritoryId
   transform: ViewTransform
@@ -98,7 +94,7 @@ function StackChipView({
         style={{ borderLeftColor: geometry.powerColor(power, 'territory_popover_stripe') }}
         title={title}
       >
-        <ChipIcon geometry={geometry} unitId={unit} fallback={abbrev} />
+        <ChipIcon unitId={unit} fallback={abbrev} />
         <span className="chip-qty">{qty}</span>
       </div>
       <span className="territory-popover-chip-abbrev">{abbrev}</span>
@@ -146,7 +142,7 @@ function StructureChipView({
         style={{ borderLeftColor: stripe }}
         title={title}
       >
-        <ChipIcon geometry={geometry} structureId={structureId} fallback={abbrev} />
+        <ChipIcon structureId={structureId} fallback={abbrev} />
         {damage > 0 ? <span className="chip-qty">{damage}</span> : null}
       </div>
       {damage > 0 ? (
@@ -157,8 +153,6 @@ function StructureChipView({
 }
 
 export function TerritoryInfoPopover({
-  gameConfig,
-  geometry,
   state,
   selectedId,
   transform,
@@ -166,6 +160,8 @@ export function TerritoryInfoPopover({
   viewportHeight,
   onClose,
 }: TerritoryInfoPopoverProps) {
+  const { config: gameConfig } = useGame()
+  const { geometry } = gameConfig
   const rootRef = useRef<HTMLDivElement>(null)
   const uiScale = useSyncExternalStore(subscribeUiScale, readUiScale, () => 1)
   const [box, setBox] = useState({ width: POPOVER_WIDTH_FALLBACK, height: 0 })

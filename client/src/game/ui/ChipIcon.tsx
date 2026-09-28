@@ -1,8 +1,7 @@
 import type { StructureId, UnitId } from '../api/types'
-import type { Geometry } from '../board/geometry'
+import { useGame } from '../GameContext'
 
 export type ChipIconProps = {
-  geometry: Geometry
   unitId?: UnitId | null
   structureId?: StructureId
   /**
@@ -18,13 +17,9 @@ export type ChipIconProps = {
  * Shared chip icon body: unit/structure silhouette, or short fallback text.
  * Used by Chip, DockBreakout, battle readout, and territory popover chips.
  */
-export function ChipIcon({
-  geometry,
-  unitId,
-  structureId,
-  fallback,
-  showFallback = true,
-}: ChipIconProps) {
+export function ChipIcon({ unitId, structureId, fallback, showFallback = true }: ChipIconProps) {
+  const { config: gameConfig } = useGame()
+  const { geometry } = gameConfig
   const silhouette =
     structureId !== undefined
       ? geometry.structureSilhouette(structureId)

@@ -1,6 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js'
 import { catalogEntryIds, type GameConfig } from './gameConfig'
-import type { Geometry } from './geometry'
 
 /** Sizes are in 0–100 board space (height is always 100). */
 const NAME_FONT_SIZE = 1.3
@@ -107,10 +106,8 @@ export function setTerritoryLabelView(
  * Static Pixi layer: land territory name + IPC at geometry label centroids.
  * Sea zones are omitted to avoid clutter; IPC is land-only.
  */
-export function buildTerritoryLabelLayer(
-  gameConfig: GameConfig,
-  geometry: Geometry,
-): TerritoryLabelLayer {
+export function buildTerritoryLabelLayer(gameConfig: GameConfig): TerritoryLabelLayer {
+  const geometry = gameConfig.geometry
   const container = new Container()
   container.eventMode = 'none'
   const stars = new Graphics()

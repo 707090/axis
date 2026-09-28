@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { GameState, Purchases } from '../api/types'
-import { catalogEntryIds, type GameConfig } from '../board/gameConfig'
-import type { Geometry } from '../board/geometry'
+import { catalogEntryIds } from '../board/gameConfig'
 import { mobilizationSites } from '../engine'
-import { useEngineQueries } from '../engine/EngineQueriesContext'
+import { useGame } from '../GameContext'
 import { DockBreakout } from '../ui/DockBreakout'
 import {
   Chip,
@@ -32,8 +31,6 @@ import {
 import './PurchaseSubview.css'
 
 export type PurchaseSubviewProps = {
-  gameConfig: GameConfig
-  geometry: Geometry
   state: GameState
   busy: boolean
   canAct: boolean
@@ -60,8 +57,6 @@ function slotCount(ids: readonly number[]): number {
  * mobile type-4 interactions, IPC + deploy (+ sea) hard limits.
  */
 export function PurchaseSubview({
-  gameConfig,
-  geometry,
   state,
   busy,
   canAct,
@@ -73,7 +68,7 @@ export function PurchaseSubview({
   observerOrders = null,
   syncedDraft = null,
 }: PurchaseSubviewProps) {
-  const queries = useEngineQueries()
+  const { config: gameConfig, queries } = useGame()
   const unitIds = useMemo(() => catalogEntryIds(gameConfig.catalogs.units), [gameConfig])
   const structureIds = useMemo(() => catalogEntryIds(gameConfig.catalogs.structures), [gameConfig])
   const unitSlotCount = slotCount(unitIds)
@@ -365,7 +360,6 @@ export function PurchaseSubview({
           {observedChips.length > 0 ? (
             observedChips.map((chip) => (
               <Chip
-                geometry={geometry}
                 key={chip.item.id}
                 item={chip.item}
                 qty={chip.qty}
@@ -459,7 +453,7 @@ export function PurchaseSubview({
       </div>
       <div className="purchase-dock-chips">
         {chips.map(({ item, qty, canAdd }) => (
-          <Chip geometry={geometry}
+          <Chip
             key={item.id}
             item={item}
             qty={qty}
@@ -477,7 +471,7 @@ export function PurchaseSubview({
         ))}
       </div>
       {compact ? (
-        <DockBreakout geometry={geometry}
+        <DockBreakout
           item={focusChip?.item ?? null}
           qty={focusChip?.qty ?? 0}
           canAdd={focusChip?.canAdd ?? false}

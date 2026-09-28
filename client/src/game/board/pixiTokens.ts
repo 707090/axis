@@ -302,11 +302,8 @@ export type TokenLayerHandlers = {
  * others use a muted border and pass hits through to territory inspect /
  * destination queue.
  */
-export function buildTokenLayer(
-  gameConfig: GameConfig,
-  queries: EngineQueries,
-  geometry: Geometry,
-): TokenLayer {
+export function buildTokenLayer(gameConfig: GameConfig, queries: EngineQueries): TokenLayer {
+  const geometry = gameConfig.geometry
   const container = new Container()
   container.eventMode = 'passive'
   const shapes = new Graphics()

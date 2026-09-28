@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react'
 import type { GameState, MobilizationAction, PhaseAction, Purchases, TerritoryId } from '../api/types'
-import type { GameConfig } from '../board/gameConfig'
-import type { Geometry } from '../board/geometry'
 import { CombatBombardSubview } from '../combat/CombatBombardSubview'
 import { CombatCasualtiesSubview } from '../combat/CombatCasualtiesSubview'
 import { CombatSelectBattleSubview } from '../combat/CombatSelectBattleSubview'
@@ -18,8 +16,6 @@ import { subviewForPhase } from './subviewForPhase'
 import './Dock.css'
 
 export type DockProps = {
-  gameConfig: GameConfig
-  geometry: Geometry
   state: GameState
   selectedTerritoryId: TerritoryId | null
   busy: boolean
@@ -53,8 +49,6 @@ export type DockProps = {
  * turn phase (purchase, mobilize, move, or a combat-family subview) inside it.
  */
 export function Dock({
-  gameConfig,
-  geometry,
   state,
   selectedTerritoryId,
   busy,
@@ -91,8 +85,6 @@ export function Dock({
     case 'purchase':
       content = (
         <PurchaseSubview
-          gameConfig={gameConfig}
-          geometry={geometry}
           state={state}
           busy={busy}
           canAct={canAct}
@@ -110,8 +102,6 @@ export function Dock({
       content = (
         <MobilizationSubview
           key={mobilizeInstanceKey}
-          gameConfig={gameConfig}
-          geometry={geometry}
           state={state}
           busy={busy}
           canAct={canAct}
@@ -129,8 +119,6 @@ export function Dock({
     case 'move':
       content = movement ? (
         <MovementSubview
-          gameConfig={gameConfig}
-          geometry={geometry}
           state={state}
           busy={busy}
           canAct={canAct}
@@ -145,8 +133,6 @@ export function Dock({
     case 'combat-select-battle':
       content = (
         <CombatSelectBattleSubview
-          gameConfig={gameConfig}
-          geometry={geometry}
           state={state}
           selectedTerritoryId={selectedTerritoryId}
           busy={busy}
@@ -162,8 +148,6 @@ export function Dock({
     case 'combat-bombard':
       content = (
         <CombatBombardSubview
-          gameConfig={gameConfig}
-          geometry={geometry}
           state={state}
           busy={busy}
           canAct={canAct}
@@ -178,8 +162,6 @@ export function Dock({
     case 'combat-casualties':
       content = (
         <CombatCasualtiesSubview
-          gameConfig={gameConfig}
-          geometry={geometry}
           state={state}
           busy={busy}
           canAct={canAct}
@@ -196,8 +178,6 @@ export function Dock({
     case 'combat-submerge':
       content = (
         <CombatSubmergeSubview
-          gameConfig={gameConfig}
-          geometry={geometry}
           state={state}
           busy={busy}
           canAct={canAct}

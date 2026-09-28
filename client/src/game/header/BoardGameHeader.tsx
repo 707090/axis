@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import type { GameState, PowerId } from '../api/types'
 import { actingSeatPower } from '../auth/seatKeys'
-import type { GameConfig } from '../board/gameConfig'
-import type { Geometry } from '../board/geometry'
-import { useEngineQueries } from '../engine/EngineQueriesContext'
+import { useGame } from '../GameContext'
 import { formatTurnPhase, isGameOverPhase } from '../turnPhase'
 import { GameSettingsModal } from './GameSettingsModal'
 import { HeaderIcon } from './headerChrome'
@@ -14,8 +12,6 @@ import './headerChrome.css'
 import './BoardGameHeader.css'
 
 export type BoardGameHeaderProps = {
-  gameConfig: GameConfig
-  geometry: Geometry
   gameId: string
   state: GameState
   perspectivePower: PowerId
@@ -28,15 +24,13 @@ export type BoardGameHeaderProps = {
  * bank + pending purchases, and settings (UI scale + debug dump).
  */
 export function BoardGameHeader({
-  gameConfig,
-  geometry,
   gameId,
   state,
   perspectivePower,
   ownedPowers,
   busy,
 }: BoardGameHeaderProps) {
-  const queries = useEngineQueries()
+  const { config: gameConfig, queries } = useGame()
   const [rosterOpen, setRosterOpen] = useState(false)
   const [pendingOpen, setPendingOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -67,8 +61,6 @@ export function BoardGameHeader({
         }
       >
         <PowerRoster
-          gameConfig={gameConfig}
-          geometry={geometry}
           open={rosterOpen}
           onToggle={() => {
             setPendingOpen(false)
@@ -93,8 +85,6 @@ export function BoardGameHeader({
                 <span className="board-game-header-bank-unit">IPC</span>
               </div>
               <PendingPurchasesPopout
-                gameConfig={gameConfig}
-                geometry={geometry}
                 open={pendingOpen}
                 onToggle={() => {
                   setRosterOpen(false)

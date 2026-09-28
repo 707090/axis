@@ -19,9 +19,8 @@ import {
   stackDraftKey,
   stacksAt,
 } from '../movement/moveQueue'
-import { NEUTRAL_SEA, type GameConfig } from './gameConfig'
-import type { EngineQueries } from '../engine'
-import type { Geometry } from './geometry'
+import { NEUTRAL_SEA } from './gameConfig'
+import { useGame } from '../GameContext'
 import { TerritoryInfoPopover } from './TerritoryInfoPopover'
 import {
   buildTerritoryLayer,
@@ -157,9 +156,6 @@ function centeredTransform(
 }
 
 type BoardProps = {
-  gameConfig: GameConfig
-  queries: EngineQueries
-  geometry: Geometry
   state: GameState | null
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
@@ -207,9 +203,6 @@ type BoardRuntime = {
 }
 
 export function Board({
-  gameConfig,
-  queries,
-  geometry,
   state,
   selectedId,
   selectedStack,
@@ -223,6 +216,8 @@ export function Board({
   onQueueMoveTo,
   onSelectMoveEdge,
 }: BoardProps) {
+  const { config: gameConfig, queries } = useGame()
+  const { geometry } = gameConfig
   const viewportRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const runtimeRef = useRef<BoardRuntime | null>(null)
@@ -839,7 +834,6 @@ export function Board({
       runtime.glowFilter = glowFilter
       const territoryLayer = buildTerritoryLayer(
         gameConfig,
-        geometry,
         glowFilter,
         (id, event) => {
           if (tapSuppressed()) return
@@ -871,11 +865,11 @@ export function Board({
         },
       )
       runtime.territoryLayer = territoryLayer
-      const labelLayer = buildTerritoryLabelLayer(gameConfig, geometry)
+      const labelLayer = buildTerritoryLabelLayer(gameConfig)
       runtime.labelLayer = labelLayer
-      const tokenLayer = buildTokenLayer(gameConfig, queries, geometry)
+      const tokenLayer = buildTokenLayer(gameConfig, queries)
       runtime.tokenLayer = tokenLayer
-      const movePathLayer = buildMovePathLayer(geometry)
+      const movePathLayer = buildMovePathLayer(gameConfig)
       runtime.movePathLayer = movePathLayer
 
       // Territories → name/IPC → tokens (units + ICs) → move trails.
@@ -1010,8 +1004,6 @@ export function Board({
         <div className="board-map-pixi" ref={hostRef} />
         {infoTerritoryId !== null ? (
           <TerritoryInfoPopover
-            gameConfig={gameConfig}
-            geometry={geometry}
             state={state}
             selectedId={infoTerritoryId}
             transform={transform}

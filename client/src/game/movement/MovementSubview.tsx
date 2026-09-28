@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { BoardLayer, GameState, PhaseAction, TerritoryId, UnitMove } from '../api/types'
-import type { GameConfig } from '../board/gameConfig'
-import type { Geometry } from '../board/geometry'
+import { useGame } from '../GameContext'
 import { formatTurnPhase } from '../turnPhase'
 import { DockBreakout } from '../ui/DockBreakout'
 import { Chip, chipFromUnit, type ChipItem } from '../ui/Chip'
@@ -29,8 +28,6 @@ import {
 import './MovementSubview.css'
 
 export type MovementSubviewProps = {
-  gameConfig: GameConfig
-  geometry: Geometry
   state: GameState
   busy: boolean
   canAct: boolean
@@ -87,8 +84,6 @@ function confirmLabel(phase: GameState['phase'], count: number): string {
  * peel chip, Assault/SBR, cargo pick, queued path chips, confirm.
  */
 export function MovementSubview({
-  gameConfig,
-  geometry,
   state,
   busy,
   canAct,
@@ -114,6 +109,7 @@ export function MovementSubview({
   listFilter,
   onClearListFilter,
 }: MovementSubviewProps) {
+  const { config: gameConfig } = useGame()
   const [cargoCounts, setCargoCounts] = useState<Record<string, number>>({})
   const [focusedPeel, setFocusedPeel] = useState(false)
   const [focusedCargoId, setFocusedCargoId] = useState<string | null>(null)
@@ -274,7 +270,7 @@ export function MovementSubview({
               >
                 <div className="movement-dock-row-path">
                   <span className="movement-dock-row-unit" title={gameConfig.unitName(move.stack.unit)}>
-                    <Chip geometry={geometry}
+                    <Chip
                       item={chipFromUnit(gameConfig, move.stack.unit, {
                         id: `queued:${key}`,
                         costLabel: gameConfig.unitAbbrev(move.stack.unit),
@@ -288,8 +284,6 @@ export function MovementSubview({
                     />
                   </span>
                   <PathMinis
-                    gameConfig={gameConfig}
-                    geometry={geometry}
                     state={state}
                     move={move}
                     channel={channel}
@@ -448,7 +442,7 @@ export function MovementSubview({
                   {cargoChips.map(({ item, max }) => {
                     const qty = cargoCounts[item.id] ?? 0
                     return (
-                      <Chip geometry={geometry}
+                      <Chip
                         key={item.id}
                         item={item}
                         qty={qty}
@@ -472,7 +466,7 @@ export function MovementSubview({
                 </div>
               )}
               {compact ? (
-                <DockBreakout geometry={geometry}
+                <DockBreakout
                   item={focusCargo?.item ?? null}
                   qty={focusCargo ? (cargoCounts[focusCargo.item.id] ?? 0) : 0}
                   canAdd={
@@ -510,7 +504,7 @@ export function MovementSubview({
                       Peel · {gameConfig.describeTerritory(selectedStack.territoryId).name}
                     </span>
                     <div className="movement-dock-chips">
-                      <Chip geometry={geometry}
+                      <Chip
                         item={peelItem}
                         qty={peelQty}
                         canAdd={peelCanAdd}
@@ -526,7 +520,7 @@ export function MovementSubview({
                       />
                     </div>
                     {compact ? (
-                      <DockBreakout geometry={geometry}
+                      <DockBreakout
                         item={peelItem}
                         qty={peelQty}
                         canAdd={peelCanAdd}

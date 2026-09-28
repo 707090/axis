@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AttackOrder, GameState, PhaseAction, TerritoryId } from '../api/types'
 import type { GameConfig } from '../board/gameConfig'
-import type { Geometry } from '../board/geometry'
 import { casualtySelection, legalRetreatDestinations } from '../engine'
-import { useEngineQueries } from '../engine/EngineQueriesContext'
+import { useGame } from '../GameContext'
 import { DockBreakout } from '../ui/DockBreakout'
 import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
@@ -30,8 +29,6 @@ import {
 import './CombatCasualtiesSubview.css'
 
 export type CombatCasualtiesSubviewProps = {
-  gameConfig: GameConfig
-  geometry: Geometry
   state: GameState
   busy: boolean
   /** False when the UI perspective is not the seat entitled to act. */
@@ -74,8 +71,6 @@ function maxForStack(
 
 /** Combat-family dock subview for casualty assignment (AAA/bombard/first-strike/regular) and the press/retreat decision. */
 export function CombatCasualtiesSubview({
-  gameConfig,
-  geometry,
   state,
   busy,
   canAct,
@@ -87,8 +82,8 @@ export function CombatCasualtiesSubview({
   boardClickTerritoryId,
   onBoardClickHandled,
 }: CombatCasualtiesSubviewProps) {
+  const { config: gameConfig, queries } = useGame()
   const isDecision = state.phase === 'CombatAttackerDecision'
-  const queries = useEngineQueries()
   const selection = useMemo(() => casualtySelection(queries, state), [queries, state])
   const required = selection.required ?? null
   const battleTerritoryId = state.active_battle?.territory
@@ -406,7 +401,7 @@ export function CombatCasualtiesSubview({
 
       {decisionControls}
 
-      <BattleReadoutView gameConfig={gameConfig} geometry={geometry} state={state} />
+      <BattleReadoutView state={state} />
 
       {!canAct ? <p className="muted">It&apos;s not your turn — viewing only.</p> : null}
 
@@ -442,7 +437,7 @@ export function CombatCasualtiesSubview({
         <>
           <div className="casualty-dock-chips">
             {chips.map(({ item, qty, canAdd, canRemove }) => (
-              <Chip geometry={geometry}
+              <Chip
                 key={item.id}
                 item={item}
                 qty={qty}
@@ -462,7 +457,7 @@ export function CombatCasualtiesSubview({
             ))}
           </div>
           {compact ? (
-            <DockBreakout geometry={geometry}
+            <DockBreakout
               item={focusChip?.item ?? null}
               title={
                 focusChip
