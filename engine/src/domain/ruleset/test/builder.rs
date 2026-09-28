@@ -3,17 +3,17 @@ use std::collections::BTreeMap;
 use crate::domain::api::game_config::EngineGameConfig;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, TerritoryTrait, Unit, UnitStack};
 use crate::domain::board::CanalSpec;
-use crate::domain::catalog::AllianceId;
 use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis, alliances_axis_allies, catalog_unit, powers_red, powers_red_blue};
 use crate::domain::catalog::ids::test::{BLUE, HOME_A, HOME_B, HOME_C, RED};
+use crate::domain::catalog::{AllianceId, PowerId};
 use crate::domain::ruleset::ValidateError;
 
-/// Fluent builder for [`EngineGameConfig::from_parts`] used in tests.
+/// Fluent builder for [`EngineGameConfig`] used in tests.
 #[derive(Clone, Debug, Default)]
 pub struct GameConfigBuilder {
     name: String,
-    alliances: Vec<Alliance>,
-    powers: Vec<Power>,
+    alliances: BTreeMap<AllianceId, Alliance>,
+    powers: BTreeMap<PowerId, Power>,
     units: Vec<Unit>,
     territories: Vec<Territory>,
     structures: Vec<Structure>,
@@ -33,29 +33,41 @@ impl GameConfigBuilder {
     }
 
     pub fn build(self) -> Result<EngineGameConfig, Vec<ValidateError>> {
-        let mut game_config = EngineGameConfig::from_parts(
-            self.name,
+        use crate::domain::api::convert::wire_stack_count;
+        use crate::domain::api::openapi_gen::StructurePlacement;
+        use crate::domain::catalog::{Catalogs, StructureId, TerritoryId, UnitId};
+
+        let catalogs = Catalogs::from_maps(
             self.alliances,
             self.powers,
-            self.units,
-            self.territories,
-            self.structures,
-            self.edges,
-            self.stacks,
-            self.structure_setup,
+            self.units.into_iter().enumerate().map(|(i, v)| (UnitId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v)).collect(),
+            self.territories.into_iter().enumerate().map(|(i, v)| (TerritoryId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v)).collect(),
+            self.structures.into_iter().enumerate().map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v)).collect(),
         )?;
-        let mut revalidate = false;
-        if let Some(thresholds) = self.victory_cities_to_win {
-            game_config.set_victory_cities_to_win(thresholds);
-            revalidate = true;
+        let edges: Vec<(TerritoryId, TerritoryId)> = self.edges.into_iter().map(|(a, b)| (TerritoryId::new(a), TerritoryId::new(b))).collect();
+
+        let mut unit_setup: BTreeMap<TerritoryId, crate::domain::api::openapi_gen::UnitStacks> = BTreeMap::new();
+        for (territory, stack) in self.stacks {
+            if wire_stack_count(&stack) > 0 {
+                unit_setup.entry(TerritoryId::new(territory)).or_default().push(Box::new(stack));
+            }
         }
-        if !self.canals.is_empty() {
-            game_config.set_canals(self.canals);
-            revalidate = true;
-        }
-        if revalidate {
-            game_config.validate()?;
-        }
+
+        let structure_setup =
+            self.structure_setup.into_iter().map(|(territory, structure)| (TerritoryId::new(territory), StructurePlacement { structure, damage: 0 })).collect();
+
+        let victory_cities_to_win = self.victory_cities_to_win.unwrap_or_else(|| catalogs.alliances.keys().map(|&alliance| (alliance, u16::MAX)).collect());
+
+        let game_config = EngineGameConfig {
+            catalogs,
+            name: self.name,
+            unit_setup,
+            structure_setup,
+            victory_cities_to_win,
+            edges,
+            canals: self.canals,
+        };
+        game_config.validate()?;
         Ok(game_config)
     }
 
@@ -69,21 +81,23 @@ impl GameConfigBuilder {
     }
 
     pub fn alliance(mut self) -> Self {
-        self.alliances.push(Alliance::new());
+        let id = AllianceId::from_index(self.alliances.len());
+        self.alliances.insert(id, Alliance::new());
         self
     }
 
-    pub fn alliances(mut self, alliances: impl IntoIterator<Item = Alliance>) -> Self {
+    pub fn alliances(mut self, alliances: BTreeMap<AllianceId, Alliance>) -> Self {
         self.alliances.extend(alliances);
         self
     }
 
     pub fn power(mut self, alliance: u16, ipc: u16) -> Self {
-        self.powers.push(Power::new(alliance, ipc));
+        let id = PowerId::from_index(self.powers.len());
+        self.powers.insert(id, Power::new(alliance, ipc));
         self
     }
 
-    pub fn powers(mut self, powers: impl IntoIterator<Item = Power>) -> Self {
+    pub fn powers(mut self, powers: BTreeMap<PowerId, Power>) -> Self {
         self.powers.extend(powers);
         self
     }
@@ -146,6 +160,23 @@ impl GameConfigBuilder {
 
     pub fn structure_at(mut self, territory: u16, structure_id: u16) -> Self {
         self.structure_setup.push((territory, structure_id));
+        self
+    }
+
+    /// Append territories without display names (engine catalogs are nameless).
+    pub fn catalog_territories(mut self, territories: impl IntoIterator<Item = Territory>) -> Self {
+        self.territories.extend(territories);
+        self
+    }
+
+    /// Append structures without display names (engine catalogs are nameless).
+    pub fn catalog_structures(mut self, structures: impl IntoIterator<Item = Structure>) -> Self {
+        self.structures.extend(structures);
+        self
+    }
+
+    pub fn structure_placements(mut self, placements: impl IntoIterator<Item = (u16, u16)>) -> Self {
+        self.structure_setup.extend(placements);
         self
     }
 

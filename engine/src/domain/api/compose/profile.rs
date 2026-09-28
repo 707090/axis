@@ -103,7 +103,7 @@ mod tests {
         assert!(composed.document.get("geometry").is_some());
         assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
         assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(10));
-        assert!(composed.game_config.canals().is_empty());
+        assert!(composed.game_config.canals.is_empty());
         assert!(composed.game_config.unit_setup.contains_key(&TerritoryId::new(0)));
     }
 
@@ -126,7 +126,7 @@ mod tests {
         let composed = compose_derivation(&library, &derivation).expect("compose");
         composed.game_config.validate().expect("straits validates");
         assert_eq!(composed.game_config.name, "Edition Fixture (Straits)");
-        let canals = composed.game_config.canals();
+        let canals = &composed.game_config.canals;
         assert_eq!(canals.len(), 1);
         assert_eq!(canals[0].id, "fixture_straits");
         assert_eq!(canals[0].name, "Fixture Straits");
@@ -147,7 +147,7 @@ mod tests {
 
         let composed = compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(composed.game_config.name, "Edition Fixture (Straits)");
-        assert!(composed.game_config.canals().iter().any(|c| c.id == "fixture_straits"));
+        assert!(composed.game_config.canals.iter().any(|c| c.id == "fixture_straits"));
         assert!(!composed.game_config.unit_setup.contains_key(&TerritoryId::new(0)));
         let stacks = composed.game_config.unit_setup.get(&TerritoryId::new(2)).expect("narrow sea setup");
         assert!(!stacks.is_empty());

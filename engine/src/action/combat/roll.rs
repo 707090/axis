@@ -77,6 +77,8 @@ pub(crate) fn roll_bombing_damage(stacks: &[UnitStack<'_>], rng: &mut dyn Combat
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::*;
     use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::game_config::EngineGameConfig;
@@ -105,18 +107,16 @@ mod tests {
     }
 
     fn sbr_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "sbr-rolls",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_BOMBER.clone()],
-            vec![Territory::land(3, RED), Territory::land(2, BLUE)],
-            vec![industrial_complex()],
-            vec![(HOME_A, HOME_B)],
-            vec![(HOME_A, wire_stack_new(RED, BOMBER, 1))],
-            vec![(HOME_B, 0u16)],
-        )
-        .expect("sbr-rolls ruleset")
+        GameConfigBuilder::new("sbr-rolls")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_BOMBER])
+            .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
+            .catalog_structures(vec![industrial_complex()])
+            .edges([(HOME_A, HOME_B)])
+            .stacks([(HOME_A, wire_stack_new(RED, BOMBER, 1))])
+            .structure_placements([(HOME_B, 0u16)])
+            .expect_build("sbr-rolls ruleset")
     }
 
     #[test]

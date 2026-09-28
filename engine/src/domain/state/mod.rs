@@ -226,7 +226,7 @@ impl<'a> GameState<'a> {
     /// Sea zone where the active power has transports that unloaded into hostile adjacent land
     /// a — subsumed into the invaded land's own pending battle rather than listed separately (see `pending_battles`).
     pub(crate) fn is_amphibious_assault_sea_zone(&self, sea: &TerritoryDef<'a>) -> bool {
-        sea.kind == TerritoryKind::Sea && self.turn_history.combat_unloads().iter().any(|(from, _, _)| from == &sea.id)
+        sea.kind == TerritoryKind::Sea && self.turn_history.combat_unloads.iter().any(|(from, _, _)| from == &sea.id)
     }
 
     /// Sea zones the active power unloaded combat units into `land` from this turn — contested or
@@ -340,6 +340,8 @@ impl<'a> GameState<'a> {
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::super::catalog::{PowerId, TerritoryId, UnitId};
     use super::super::stack::UnitStack;
     use super::*;
@@ -468,23 +470,18 @@ mod tests {
     #[test]
     fn is_territory_attackable_counts_passive_enemy_units() {
         const SUBMARINE_UNIT: u16 = 0;
-        let game_config = EngineGameConfig::from_parts(
-            "passive-enemy-attackable",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![Unit::new(
+        let game_config = GameConfigBuilder::new("passive-enemy-attackable")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![Unit::new(
                 UnitDomain::Sea,
                 CombatStats::new(2, 1, 2, 6),
                 HitConstraint::Any,
                 [UnitAbility::named(UnitAbilityTag::Submersible), UnitAbility::named(UnitAbilityTag::Passive)],
-            )],
-            vec![Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            vec![(0u16, wire_stack_new(BLUE, SUBMARINE_UNIT, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("passive-enemy-attackable ruleset");
+            )])
+            .catalog_territories(vec![Territory::sea()])
+            .stacks([(0u16, wire_stack_new(BLUE, SUBMARINE_UNIT, 1))])
+            .expect_build("passive-enemy-attackable ruleset");
         let catalogs = &game_config.catalogs;
         let state = GameState::from_game_config(catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
@@ -514,21 +511,17 @@ mod tests {
 
     #[test]
     fn keeps_generic_and_carrier_stacks_distinct() {
-        let game_config = EngineGameConfig::from_parts(
-            "special",
-            alliances_axis(),
-            vec![power_red(10)],
-            vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
-            vec![Territory::land(1, RED), Territory::sea()],
-            vec![],
-            vec![(0u16, 1u16)],
-            vec![
+        let game_config = GameConfigBuilder::new("special")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(10))]))
+            .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+            .catalog_territories(vec![Territory::land(1, RED), Territory::sea()])
+            .edges([(0u16, 1u16)])
+            .stacks([
                 (0u16, wire_stack_new(RED, INFANTRY, 2)),
                 (1u16, wire_stack_carrier(RED, CARGO_SHIP, Vec::new())),
-            ],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("carrier cargo stacks are distinct from generic stacks");
+            ])
+            .expect_build("carrier cargo stacks are distinct from generic stacks");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
 
@@ -541,18 +534,13 @@ mod tests {
 
     #[test]
     fn repair_sustained_damage_clears_damaged_battleships_and_merges() {
-        let game_config = EngineGameConfig::from_parts(
-            "repair-bb",
-            alliances_axis(),
-            powers_red(),
-            vec![UNIT_BATTLESHIP.clone()],
-            vec![Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            vec![(0u16, wire_stack_new(RED, 0u16, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("repair-bb ruleset");
+        let game_config = GameConfigBuilder::new("repair-bb")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .units([&UNIT_BATTLESHIP])
+            .catalog_territories(vec![Territory::sea()])
+            .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
+            .expect_build("repair-bb ruleset");
         let catalogs = &game_config.catalogs;
         let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));

@@ -167,6 +167,28 @@ impl<'a> BoardTopology<'a> {
         self.canals.iter().find(|canal| canal.connects(a, b))
     }
 
+    pub(crate) fn validate_edges(catalogs: &Catalogs, edges: &[(TerritoryId, TerritoryId)]) -> Vec<ValidateError> {
+        let mut errors = Vec::new();
+        let mut seen = BTreeSet::new();
+        for &(a, b) in edges {
+            if a == b {
+                errors.push(ValidateError::SelfAdjacency(a));
+                continue;
+            }
+            if !catalogs.territories.contains_key(&a) {
+                errors.push(ValidateError::UnknownTerritory(a));
+            }
+            if !catalogs.territories.contains_key(&b) {
+                errors.push(ValidateError::UnknownTerritory(b));
+            }
+            let (a, b) = if a <= b { (a, b) } else { (b, a) };
+            if !seen.insert((a, b)) {
+                errors.push(ValidateError::DuplicateConnection { a, b });
+            }
+        }
+        errors
+    }
+
     pub fn territory_count(&self) -> usize {
         self.catalogs.territories.len()
     }
@@ -264,8 +286,18 @@ mod tests {
     }
 
     fn catalogs_with_n_lands(n: usize) -> Catalogs {
-        let territories: Vec<_> = (0..n).map(|_i| Territory::land(1, RED)).collect();
-        Catalogs::from_parts(alliances_axis(), powers_red(), vec![UNIT_INFANTRY.clone()], territories, vec![]).expect("catalogs")
+        use crate::domain::catalog::{StructureId, UnitId};
+        use std::collections::BTreeMap;
+        let territories: BTreeMap<_, _> =
+            (0..n).map(|i| (TerritoryId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), Territory::land(1, RED))).collect();
+        Catalogs::from_maps(
+            alliances_axis(),
+            powers_red(),
+            BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]),
+            territories,
+            BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new(),
+        )
+        .expect("catalogs")
     }
 
     #[test]

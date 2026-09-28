@@ -9,6 +9,7 @@ use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::ruleset::test::{sbr_config, split_bomber_config};
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::test::industrial_complex;
@@ -153,18 +154,16 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
     const SBR_BOMBER: u16 = 0;
     const SBR_AAA: u16 = 1;
 
-    let game_config = EngineGameConfig::from_parts(
-        "sbr-ground-aaa",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_BOMBER.clone(), UNIT_AAA.clone()],
-        vec![Territory::land(3, RED), Territory::land(2, BLUE)],
-        vec![industrial_complex()],
-        vec![(HOME_A, HOME_B)],
-        vec![(HOME_A, wire_stack_new(RED, SBR_BOMBER, 1)), (HOME_B, wire_stack_new(BLUE, SBR_AAA, 3))],
-        vec![(HOME_B, 0u16)],
-    )
-    .expect("sbr-ground-aaa ruleset");
+    let game_config = GameConfigBuilder::new("sbr-ground-aaa")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_BOMBER, &UNIT_AAA])
+        .catalog_territories(vec![Territory::land(3, RED), Territory::land(2, BLUE)])
+        .catalog_structures(vec![industrial_complex()])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([(HOME_A, wire_stack_new(RED, SBR_BOMBER, 1)), (HOME_B, wire_stack_new(BLUE, SBR_AAA, 3))])
+        .structure_placements([(HOME_B, 0u16)])
+        .expect_build("sbr-ground-aaa ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
 

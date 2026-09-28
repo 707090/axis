@@ -25,6 +25,7 @@ use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
+use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
 
@@ -43,18 +44,14 @@ fn build(
     edges: Vec<(u16, u16)>,
     stacks: Vec<(u16, axis_engine::domain::api::openapi_gen::UnitStack)>,
 ) -> EngineGameConfig {
-    EngineGameConfig::from_parts(
-        name,
-        alliances_axis_allies(),
-        powers_red_blue(),
-        catalog_units(),
-        territories,
-        vec![],
-        edges,
-        stacks,
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("test ruleset")
+    GameConfigBuilder::new(name)
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units(catalog_units())
+        .catalog_territories(territories)
+        .edges(edges)
+        .stacks(stacks)
+        .expect_build("test ruleset")
 }
 
 /// Answers exactly one `CombatDefenderCasualties` prompt. Callers force attacker-hit /

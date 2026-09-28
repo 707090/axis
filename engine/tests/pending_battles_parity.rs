@@ -16,6 +16,7 @@ use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
+use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::ruleset::test::{contested_land_config, sbr_config, split_bomber_config};
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
@@ -53,23 +54,19 @@ fn regular_contested_pending_survives_wire_round_trip() {
 #[test]
 fn amphibious_pending_survives_wire_round_trip() {
     let mut rng = TestCombatRng::new();
-    let game_config = EngineGameConfig::from_parts(
-        "amphibious-parity",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone()],
-        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::sea()],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16), (0u16, 3u16), (3u16, 1u16)],
-        vec![
+    let game_config = GameConfigBuilder::new("amphibious-parity")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_DESTROYER])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::sea()])
+        .edges([(0u16, 1u16), (1u16, 2u16), (0u16, 3u16), (3u16, 1u16)])
+        .stacks([
             (0u16, wire_stack_new(RED, 0u16, 2)),
             (3u16, wire_stack_carrier(RED, 1u16, Vec::new())),
             (1u16, wire_stack_new(BLUE, 2u16, 1)),
             (2u16, wire_stack_new(BLUE, 0u16, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("amphibious ruleset");
+        ])
+        .expect_build("amphibious ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -173,37 +170,33 @@ fn unrelated_land_battle_is_not_deferred_by_neighboring_amphibious_sea_zone() {
     const TRANSPORT: u16 = 1;
     const DESTROYER: u16 = 2;
 
-    let game_config = EngineGameConfig::from_parts(
-        "cross-contamination-parity",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone()],
-        vec![
+    let game_config = GameConfigBuilder::new("cross-contamination-parity")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_DESTROYER])
+        .catalog_territories(vec![
             Territory::land(1, RED),
             Territory::sea(),
             Territory::land(1, BLUE),
             Territory::land(1, BLUE),
             Territory::sea(),
-        ],
-        vec![],
-        vec![
+        ])
+        .edges([
             (RED_SHORE, CHANNEL),
             (CHANNEL, GREEN_ISLE),
             (CHANNEL, BLUE_BEACH),
             (RED_SHORE, BLUE_BEACH),
             (RED_SHORE, PICKUP),
             (PICKUP, CHANNEL),
-        ],
-        vec![
+        ])
+        .stacks([
             (RED_SHORE, wire_stack_new(RED, INFANTRY, 4)),
             (PICKUP, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
             (CHANNEL, wire_stack_new(BLUE, DESTROYER, 1)),
             (GREEN_ISLE, wire_stack_new(BLUE, INFANTRY, 1)),
             (BLUE_BEACH, wire_stack_new(BLUE, INFANTRY, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("cross-contamination ruleset");
+        ])
+        .expect_build("cross-contamination ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -255,22 +248,18 @@ fn land_assault_without_combat_unload_is_regular_not_amphibious_after_round_trip
     const INFANTRY: u16 = 0;
     const TRANSPORT: u16 = 1;
 
-    let game_config = EngineGameConfig::from_parts(
-        "land-not-amphibious-parity",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
-        vec![Territory::land(1, RED), Territory::land(1, BLUE), Territory::sea()],
-        vec![],
-        vec![(RED_SHORE, BLUE_BEACH), (BLUE_BEACH, CHANNEL)],
-        vec![
+    let game_config = GameConfigBuilder::new("land-not-amphibious-parity")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::land(1, BLUE), Territory::sea()])
+        .edges([(RED_SHORE, BLUE_BEACH), (BLUE_BEACH, CHANNEL)])
+        .stacks([
             (RED_SHORE, wire_stack_new(RED, INFANTRY, 2)),
             (BLUE_BEACH, wire_stack_new(BLUE, INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("ruleset");
+        ])
+        .expect_build("ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);

@@ -556,104 +556,73 @@ mod tests {
 
     #[test]
     fn rejects_no_values() {
-        let errors = EngineGameConfig::from_parts(
-            "bad",
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .unwrap_err();
+        let errors = GameConfigBuilder::new("bad").alliances(BTreeMap::new()).powers(BTreeMap::new()).build().unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::NoValues { .. })));
     }
 
     #[test]
     fn rejects_unknown_alliance() {
-        let errors = EngineGameConfig::from_parts(
-            "bad",
-            alliances_axis(),
-            vec![Power::new(9u16, 0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land(1, RED)],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .unwrap_err();
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), Power::new(9u16, 0))]))
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED)])
+            .build()
+            .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownAlliance { .. })));
     }
 
     #[test]
     fn rejects_self_adjacency_and_missing_territory() {
-        let errors = EngineGameConfig::from_parts(
-            "bad",
-            alliances_axis(),
-            vec![power_red(0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land(1, RED)],
-            vec![],
-            vec![(HOME, HOME), (HOME, 9u16)],
-            Vec::<(u16, openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .unwrap_err();
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED)])
+            .edges([(HOME, HOME), (HOME, 9u16)])
+            .build()
+            .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::SelfAdjacency(_))));
         assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownTerritory(_))));
     }
 
     #[test]
     fn rejects_land_unit_on_sea() {
-        let errors = EngineGameConfig::from_parts(
-            "bad",
-            alliances_axis(),
-            vec![power_red(0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land(1, RED), Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            vec![(SEA, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .unwrap_err();
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED), Territory::sea()])
+            .stacks([(SEA, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 1))])
+            .build()
+            .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::DomainMismatch { .. })));
     }
 
     #[test]
     fn rejects_sea_unit_on_land() {
-        let errors = EngineGameConfig::from_parts(
-            "bad",
-            alliances_axis(),
-            vec![power_red(0)],
-            vec![UNIT_TRANSPORT.clone()],
-            vec![Territory::land(1, RED)],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            vec![(HOME, crate::domain::api::convert::test::wire_stack_new(RED, TRANSPORT, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .unwrap_err();
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_TRANSPORT])
+            .catalog_territories(vec![Territory::land(1, RED)])
+            .stacks([(HOME, crate::domain::api::convert::test::wire_stack_new(RED, TRANSPORT, 1))])
+            .build()
+            .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::DomainMismatch { .. })));
     }
 
     #[test]
     fn rejects_structure_on_sea() {
-        let errors = EngineGameConfig::from_parts(
-            "bad",
-            alliances_axis(),
-            vec![power_red(0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::sea()],
-            vec![crate::domain::structure::test::industrial_complex()],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, openapi_gen::UnitStack)>::new(),
-            vec![(0u16, 0u16)],
-        )
-        .unwrap_err();
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::sea()])
+            .catalog_structures(vec![crate::domain::structure::test::industrial_complex()])
+            .structure_placements([(0u16, 0u16)])
+            .build()
+            .unwrap_err();
         assert!(errors.iter().any(|e| {
             matches!(
                 e,
@@ -684,18 +653,14 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_connection() {
-        let errors = EngineGameConfig::from_parts(
-            "bad",
-            alliances_axis(),
-            vec![power_red(0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land(1, RED), Territory::land(1, RED)],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 0u16)],
-            Vec::<(u16, openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .unwrap_err();
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED), Territory::land(1, RED)])
+            .edges([(0u16, 1u16), (1u16, 0u16)])
+            .build()
+            .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::DuplicateConnection { .. })));
     }
 
@@ -766,22 +731,18 @@ mod tests {
 
     #[test]
     fn rejects_unknown_placement_refs() {
-        let errors = EngineGameConfig::from_parts(
-            "bad",
-            alliances_axis(),
-            vec![power_red(0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land(1, RED)],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            vec![
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED)])
+            .stacks([
                 (HOME, crate::domain::api::convert::test::wire_stack_new(9u16, INFANTRY, 1)),
                 (HOME, crate::domain::api::convert::test::wire_stack_new(RED, 9u16, 1)),
                 (9u16, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 1)),
-            ],
-            Vec::<(u16, u16)>::new(),
-        )
-        .unwrap_err();
+            ])
+            .build()
+            .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownPower(_))));
         assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownUnit(_))));
         assert!(errors.iter().any(|e| matches!(e, ValidateError::UnknownTerritory(_))));
@@ -789,41 +750,33 @@ mod tests {
 
     #[test]
     fn rejects_mergible_setup_stacks() {
-        let errors = EngineGameConfig::from_parts(
-            "bad",
-            alliances_axis(),
-            vec![power_red(0)],
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land(1, RED)],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            vec![
+        let errors = GameConfigBuilder::new("bad")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED)])
+            .stacks([
                 (HOME, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 2)),
                 (HOME, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 3)),
-            ],
-            Vec::<(u16, u16)>::new(),
-        )
-        .unwrap_err();
+            ])
+            .build()
+            .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. })));
     }
 
     #[test]
     fn rejects_mergible_carrier_duplicates() {
-        let errors = EngineGameConfig::from_parts(
-            "ok",
-            alliances_axis(),
-            vec![power_red(0)],
-            vec![UNIT_TRANSPORT.clone()],
-            vec![Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            vec![
+        let errors = GameConfigBuilder::new("ok")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(0))]))
+            .units([&UNIT_TRANSPORT])
+            .catalog_territories(vec![Territory::sea()])
+            .stacks([
                 (HOME, crate::domain::api::convert::test::wire_stack_carrier(RED, TRANSPORT, Vec::new())),
                 (HOME, crate::domain::api::convert::test::wire_stack_carrier(RED, TRANSPORT, Vec::new())),
-            ],
-            Vec::<(u16, u16)>::new(),
-        )
-        .unwrap_err();
+            ])
+            .build()
+            .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. })));
     }
 
@@ -845,21 +798,17 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_carrier_stacks_in_setup() {
-        let errors = EngineGameConfig::from_parts(
-            "carriers",
-            alliances_axis(),
-            vec![power_red(10)],
-            vec![UNIT_TRANSPORT.clone()],
-            vec![Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            vec![
+        let errors = GameConfigBuilder::new("carriers")
+            .alliances(alliances_axis())
+            .powers(BTreeMap::from([(PowerId::new(0), power_red(10))]))
+            .units([&UNIT_TRANSPORT])
+            .catalog_territories(vec![Territory::sea()])
+            .stacks([
                 (0u16, wire_stack_carrier(RED, 0u16, Vec::new())),
                 (0u16, wire_stack_carrier(RED, 0u16, Vec::new())),
-            ],
-            Vec::<(u16, u16)>::new(),
-        )
-        .unwrap_err();
+            ])
+            .build()
+            .unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. })));
     }
 }

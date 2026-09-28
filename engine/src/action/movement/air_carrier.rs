@@ -216,9 +216,10 @@ pub fn stow_aircraft_on_carriers_for(board: &mut BoardPlacements<'_>, power: Pow
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use crate::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, purchase_orders, resolve_combat_kind};
     use crate::domain::api::convert::test::{empty_purchases, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
-    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::TerritoryId;
     use crate::domain::catalog::catalogs::test::{UNIT_FIGHTER, alliances_axis_allies, carrier_for_fighter, powers_red_blue};
@@ -255,11 +256,10 @@ mod tests {
         const SUB: u16 = 0;
         const AIR_FIGHTER: u16 = 1;
         const CARRIER: u16 = 2;
-        let game_config = EngineGameConfig::from_parts(
-            "defender-carrier-fighter",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![
+        let game_config = GameConfigBuilder::new("defender-carrier-fighter")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![
                 Unit::new(
                     UnitDomain::Sea,
                     CombatStats::new(2, 1, 2, 6),
@@ -268,20 +268,16 @@ mod tests {
                 ),
                 UNIT_FIGHTER.clone(),
                 carrier_for_fighter(AIR_FIGHTER),
-            ],
-            vec![Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            vec![
+            ])
+            .catalog_territories(vec![Territory::sea()])
+            .stacks([
                 (CHANNEL, wire_stack_new(RED, SUB, 1)),
                 (
                     CHANNEL,
                     wire_stack_carrier(BLUE, CARRIER, unit_stacks_single(wire_stack_aircraft(BLUE, AIR_FIGHTER, 1, 4))),
                 ),
-            ],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("defender-carrier-fighter ruleset");
+            ])
+            .expect_build("defender-carrier-fighter ruleset");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);

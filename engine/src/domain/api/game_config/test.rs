@@ -3,99 +3,15 @@ use std::collections::BTreeMap;
 use super::EngineGameConfig;
 use crate::domain::api::convert::wire_stack_count;
 use crate::domain::api::openapi_gen::{self, Alliance, Power, Structure, Territory, Unit};
-use crate::domain::board::{BoardTopology, CanalSpec};
-use crate::domain::catalog::{AllianceId, CatalogStrings, Catalogs, StructureId, TerritoryId};
-use crate::domain::ruleset::ValidateError;
+use crate::domain::catalog::{AllianceId, CatalogStrings, Catalogs, PowerId, StructureId, TerritoryId, UnitId};
 
 impl EngineGameConfig {
-    pub fn set_canals(&mut self, canals: Vec<CanalSpec>) {
-        self.canals = canals;
-    }
-
-    pub fn set_edges(&mut self, edges: Vec<(TerritoryId, TerritoryId)>) {
-        self.edges = edges;
-    }
-
-    pub fn set_victory_cities_to_win(&mut self, victory_cities_to_win: BTreeMap<AllianceId, u16>) {
-        self.victory_cities_to_win = victory_cities_to_win;
-    }
-
-    pub fn from_parts<E, A, B, P, T, S, U>(
-        name: impl Into<String>,
-        alliances: Vec<Alliance>,
-        powers: Vec<Power>,
-        units: Vec<Unit>,
-        territories: Vec<Territory>,
-        structures: Vec<Structure>,
-        edges: E,
-        stacks: P,
-        structure_setup: S,
-    ) -> Result<Self, Vec<ValidateError>>
-    where
-        E: IntoIterator<Item = (A, B)>,
-        A: Into<TerritoryId>,
-        B: Into<TerritoryId>,
-        P: IntoIterator<Item = (T, openapi_gen::UnitStack)>,
-        T: Into<TerritoryId>,
-        S: IntoIterator<Item = (T, U)>,
-        U: Into<StructureId>,
-    {
-        let edges: Vec<(TerritoryId, TerritoryId)> = edges.into_iter().map(|(a, b)| (a.into(), b.into())).collect();
-        let mut errors = Vec::new();
-
-        let catalogs = match Catalogs::from_parts(alliances, powers, units, territories, structures) {
-            Ok(catalogs) => catalogs,
-            Err(mut catalog_errors) => {
-                errors.append(&mut catalog_errors);
-                return Err(errors);
-            }
-        };
-        errors.extend(BoardTopology::validate_edges(&catalogs, &edges));
-
-        let mut unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks> = BTreeMap::new();
-        for (territory, stack) in stacks {
-            if wire_stack_count(&stack) > 0 {
-                unit_setup.entry(territory.into()).or_default().push(Box::new(stack));
-            }
-        }
-
-        let structure_setup: BTreeMap<TerritoryId, openapi_gen::StructurePlacement> = structure_setup
-            .into_iter()
-            .map(|(territory, structure)| {
-                (
-                    territory.into(),
-                    openapi_gen::StructurePlacement {
-                        structure: structure.into().get(),
-                        damage: 0,
-                    },
-                )
-            })
-            .collect();
-
-        let victory_cities_to_win = (0..catalogs.alliances.len()).map(|index| (AllianceId::from_index(index), u16::MAX)).collect();
-
-        let game_config = Self {
-            catalogs,
-            name: name.into(),
-            unit_setup,
-            structure_setup,
-            victory_cities_to_win,
-            edges,
-            canals: Vec::new(),
-        };
-
-        if let Err(mut ruleset_errors) = game_config.try_ruleset() {
-            errors.append(&mut ruleset_errors);
-        }
-        if errors.is_empty() { Ok(game_config) } else { Err(errors) }
-    }
-
     /// Tiny fictional board for examples and tests — not an official map.
     pub fn example_tiny() -> Self {
         use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
         use crate::domain::api::openapi_gen::{
-            CombatStats, HitConstraint, Structure, StructureAbility, StructureAbilityBombingTarget, StructureAbilityBombingTargetAbility,
-            StructureAbilityMobilize, StructureAbilityMobilizeAbility, StructureCap, TerritoryTrait, UnitAbility, UnitAbilityTag, UnitDomain,
+            CombatStats, HitConstraint, StructureAbility, StructureAbilityBombingTarget, StructureAbilityBombingTargetAbility, StructureAbilityMobilize,
+            StructureAbilityMobilizeAbility, StructureCap, TerritoryTrait, UnitAbility, UnitAbilityTag, UnitDomain,
         };
 
         const AXIS: u16 = 0;
@@ -109,11 +25,18 @@ impl EngineGameConfig {
         const WESTLAND: u16 = 1;
         const NARROW_SEA: u16 = 2;
 
-        Self::from_parts(
-            "tiny",
-            vec![Alliance::new(), Alliance::new()],
-            vec![Power::new(AXIS, 20), Power::new(ALLIES, 18)],
-            vec![
+        let catalogs = Catalogs::from_maps(
+            [Alliance::new(), Alliance::new()]
+                .into_iter()
+                .enumerate()
+                .map(|(i, v)| (AllianceId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+                .collect(),
+            [Power::new(AXIS, 20), Power::new(ALLIES, 18)]
+                .into_iter()
+                .enumerate()
+                .map(|(i, v)| (PowerId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+                .collect(),
+            [
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
                 Unit::new(UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
                 Unit::new(
@@ -141,13 +64,21 @@ impl EngineGameConfig {
                     ],
                 ),
                 Unit::new(UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, []),
-            ],
-            vec![
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| (UnitId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+            .collect(),
+            [
                 Territory::land(3, RED).with_trait(TerritoryTrait::VictoryCity).with_trait(TerritoryTrait::Capital),
                 Territory::land(2, BLUE).with_trait(TerritoryTrait::Capital),
                 Territory::sea(),
-            ],
-            vec![Structure::new(
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| (TerritoryId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+            .collect(),
+            [Structure::new(
                 15,
                 [
                     StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
@@ -159,17 +90,47 @@ impl EngineGameConfig {
                         max_damage: StructureCap::DoubleTerritoryIpc,
                     }),
                 ],
-            )],
-            vec![(EASTLAND, NARROW_SEA), (WESTLAND, NARROW_SEA)],
-            vec![
-                (EASTLAND, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 3)),
-                (EASTLAND, crate::domain::api::convert::test::wire_stack_aircraft(RED, FIGHTER, 1, 4)),
-                (WESTLAND, crate::domain::api::convert::test::wire_stack_new(BLUE, INFANTRY, 2)),
-                (NARROW_SEA, crate::domain::api::convert::test::wire_stack_carrier(BLUE, TRANSPORT, Vec::new())),
-            ],
-            vec![(EASTLAND, 0u16)],
+            )]
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+            .collect(),
         )
-        .expect("example ruleset must be valid")
+        .expect("example catalogs must be valid");
+
+        let stacks = [
+            (EASTLAND, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 3)),
+            (EASTLAND, crate::domain::api::convert::test::wire_stack_aircraft(RED, FIGHTER, 1, 4)),
+            (WESTLAND, crate::domain::api::convert::test::wire_stack_new(BLUE, INFANTRY, 2)),
+            (NARROW_SEA, crate::domain::api::convert::test::wire_stack_carrier(BLUE, TRANSPORT, Vec::new())),
+        ];
+        let mut unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks> = BTreeMap::new();
+        for (territory, stack) in stacks {
+            if wire_stack_count(&stack) > 0 {
+                unit_setup.entry(TerritoryId::new(territory)).or_default().push(Box::new(stack));
+            }
+        }
+
+        let game_config = Self {
+            victory_cities_to_win: (0..catalogs.alliances.len()).map(|index| (AllianceId::from_index(index), u16::MAX)).collect(),
+            catalogs,
+            name: "tiny".into(),
+            unit_setup,
+            structure_setup: BTreeMap::from([(
+                TerritoryId::new(EASTLAND),
+                openapi_gen::StructurePlacement {
+                    structure: StructureId::new(0).get(),
+                    damage: 0,
+                },
+            )]),
+            edges: vec![
+                (TerritoryId::new(EASTLAND), TerritoryId::new(NARROW_SEA)),
+                (TerritoryId::new(WESTLAND), TerritoryId::new(NARROW_SEA)),
+            ],
+            canals: Vec::new(),
+        };
+        game_config.validate().expect("example ruleset must be valid");
+        game_config
     }
 
     /// Display names for [`Self::example_tiny`] catalogs (not stored on the engine config).

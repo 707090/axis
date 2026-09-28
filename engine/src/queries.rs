@@ -544,36 +544,25 @@ mod combat_roll_query_tests {
     use crate::domain::catalog::ids::test::{BLUE, HOME_A, RED};
     use crate::domain::catalog::{PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
+    use crate::domain::ruleset::test::GameConfigBuilder;
     use crate::domain::state::GameState;
 
     fn support_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "query-support",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_INFANTRY.clone(), UNIT_ARTILLERY.clone()],
-            vec![Territory::land(2, BLUE)],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("query-support")
+        GameConfigBuilder::new("query-support")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_INFANTRY, &UNIT_ARTILLERY])
+            .catalog_territories(vec![Territory::land(2, BLUE)])
+            .expect_build("query-support")
     }
 
     fn asw_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "query-asw",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_DESTROYER.clone(), UNIT_SUBMARINE.clone()],
-            vec![Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("query-asw")
+        GameConfigBuilder::new("query-asw")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_DESTROYER, &UNIT_SUBMARINE])
+            .catalog_territories(vec![Territory::sea()])
+            .expect_build("query-asw")
     }
 
     #[test]
@@ -638,9 +627,9 @@ mod bombard_selection_query_tests {
     use crate::domain::catalog::ids::test::{BLUE, RED};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
+    use crate::domain::ruleset::test::GameConfigBuilder;
     use crate::domain::stack::BoardLayer;
     use crate::domain::state::GameState;
-    use crate::domain::turn_history::TurnHistory;
 
     const CHANNEL: u16 = 0;
     const BEACH: u16 = 1;
@@ -648,22 +637,17 @@ mod bombard_selection_query_tests {
     const CRUISER: u16 = 2;
 
     fn bombard_query_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "bombard-query",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![
+        GameConfigBuilder::new("bombard-query")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![
                 UNIT_INFANTRY.clone(),
                 Unit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
                 Unit::new(UnitDomain::Sea, CombatStats::new(3, 3, 2, 12), HitConstraint::Any, [UnitAbility::bombard(3)]),
-            ],
-            vec![Territory::sea(), Territory::land(1, BLUE)],
-            vec![],
-            vec![(CHANNEL, BEACH)],
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("bombard-query ruleset")
+            ])
+            .catalog_territories(vec![Territory::sea(), Territory::land(1, BLUE)])
+            .edges([(CHANNEL, BEACH)])
+            .expect_build("bombard-query ruleset")
     }
 
     #[test]
@@ -694,14 +678,7 @@ mod bombard_selection_query_tests {
         state.board.layer_mut(BoardLayer::Default).merge(beach, UnitStack::new(blue, infantry, 1).with_moved(false)).unwrap();
         state.board.layer_mut(BoardLayer::Default).merge(channel, UnitStack::new(red, bb, 1).with_moved(true)).unwrap();
         state.board.layer_mut(BoardLayer::Default).merge(channel, UnitStack::new(red, ca, 1).with_moved(false)).unwrap();
-        state.turn_history = TurnHistory::from_parts(
-            state.control.clone(),
-            state.turn_history.sea_friendly_at_turn_start().clone(),
-            vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 2)],
-            Default::default(),
-            Default::default(),
-            Default::default(),
-        );
+        state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 2)];
         state.phase = TurnPhase::CombatSelectBombardment;
         state.active_battle = Some(ActiveBattle::new(beach, BattleKind::Amphibious, blue, None));
         let state_json = serde_json::to_string(&game_state_to_openapi(catalogs, &state).unwrap()).unwrap();

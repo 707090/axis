@@ -4,6 +4,7 @@ use crate::domain::catalog::Catalogs;
 use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
 use crate::domain::catalog::ids::test::RED;
 use crate::domain::ruleset::ValidateError;
+use std::collections::BTreeMap;
 
 impl NamedEntry {
     pub fn named(name: impl Into<String>) -> Self {
@@ -42,12 +43,13 @@ mod tests {
 
     #[test]
     fn validate_rejects_duplicate_power_names() {
-        let catalogs = Catalogs::from_parts(
+        use crate::domain::catalog::{StructureId, TerritoryId, UnitId};
+        let catalogs = Catalogs::from_maps(
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land(1, RED)],
-            vec![],
+            BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]),
+            BTreeMap::from([(TerritoryId::new(0), Territory::land(1, RED))]),
+            BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new(),
         )
         .expect("catalogs");
         let mut strings = CatalogStrings::default();
@@ -63,12 +65,13 @@ mod tests {
 
     #[test]
     fn retain_for_catalogs_drops_orphan_entries() {
-        let catalogs = Catalogs::from_parts(
+        use crate::domain::catalog::{StructureId, TerritoryId, UnitId};
+        let catalogs = Catalogs::from_maps(
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land(1, RED)],
-            vec![],
+            BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]),
+            BTreeMap::from([(TerritoryId::new(0), Territory::land(1, RED))]),
+            BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new(),
         )
         .expect("catalogs");
         let mut strings = CatalogStrings::default();

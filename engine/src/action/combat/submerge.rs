@@ -32,10 +32,11 @@ pub fn apply<'a>(
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::apply;
     use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::convert::test::{resolve_combat, select_attacker_submerge_stack, select_defender_submerge_stack};
-    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::catalogs::test::{alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::*;
@@ -55,23 +56,19 @@ mod tests {
         const SEA: u16 = 0;
         const SHORE: u16 = 1;
 
-        let game_config = EngineGameConfig::from_parts(
-            "submerge-layer",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![Unit::new(
+        let game_config = GameConfigBuilder::new("submerge-layer")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![Unit::new(
                 UnitDomain::Sea,
                 CombatStats::new(2, 1, 2, 6),
                 HitConstraint::Any,
                 [UnitAbility::named(UnitAbilityTag::Submersible), UnitAbility::named(UnitAbilityTag::Passive)],
-            )],
-            vec![Territory::sea(), Territory::land(1, RED)],
-            vec![],
-            vec![(SEA, SHORE)],
-            vec![(SEA, wire_stack_new(RED, SUB, 1)), (SEA, wire_stack_new(BLUE, SUB, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("sea battle with subs");
+            )])
+            .catalog_territories(vec![Territory::sea(), Territory::land(1, RED)])
+            .edges([(SEA, SHORE)])
+            .stacks([(SEA, wire_stack_new(RED, SUB, 1)), (SEA, wire_stack_new(BLUE, SUB, 1))])
+            .expect_build("sea battle with subs");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -97,23 +94,19 @@ mod tests {
         const SEA: u16 = 0;
         const SHORE: u16 = 1;
 
-        let game_config = EngineGameConfig::from_parts(
-            "submerge",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![Unit::new(
+        let game_config = GameConfigBuilder::new("submerge")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![Unit::new(
                 UnitDomain::Sea,
                 CombatStats::new(2, 1, 2, 6),
                 HitConstraint::Any,
                 [UnitAbility::named(UnitAbilityTag::Submersible), UnitAbility::named(UnitAbilityTag::Passive)],
-            )],
-            vec![Territory::sea(), Territory::land(1, RED)],
-            vec![],
-            vec![(SEA, SHORE)],
-            vec![(SEA, wire_stack_new(RED, SUB, 2)), (SEA, wire_stack_new(BLUE, SUB, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("sea battle with subs");
+            )])
+            .catalog_territories(vec![Territory::sea(), Territory::land(1, RED)])
+            .edges([(SEA, SHORE)])
+            .stacks([(SEA, wire_stack_new(RED, SUB, 2)), (SEA, wire_stack_new(BLUE, SUB, 1))])
+            .expect_build("sea battle with subs");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
 

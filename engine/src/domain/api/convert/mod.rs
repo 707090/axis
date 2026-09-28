@@ -154,25 +154,25 @@ fn active_battle_to_openapi(catalogs: &Catalogs, battle: &ActiveBattle<'_>) -> o
 
 fn turn_history_to_openapi(history: &TurnHistory<'_>) -> openapi_gen::TurnHistory {
     let mut combat_attack_sources = BTreeMap::new();
-    for (battle, sources) in history.combat_attack_sources() {
+    for (battle, sources) in &history.combat_attack_sources {
         let mut ids: Vec<u16> = sources.iter().map(|id| id.get()).collect();
         ids.sort_unstable();
         combat_attack_sources.insert(battle.get().to_string(), ids);
     }
-    let mut sea_friendly_at_turn_start: Vec<u16> = history.sea_friendly_at_turn_start().iter().map(|id| id.get()).collect();
+    let mut sea_friendly_at_turn_start: Vec<u16> = history.sea_friendly_at_turn_start.iter().map(|id| id.get()).collect();
     sea_friendly_at_turn_start.sort_unstable();
-    let mut disengaged_territories: Vec<u16> = history.disengaged_territories().iter().map(|id| id.get()).collect();
+    let mut disengaged_territories: Vec<u16> = history.disengaged_territories.iter().map(|id| id.get()).collect();
     disengaged_territories.sort_unstable();
     openapi_gen::TurnHistory {
         control_at_turn_start: openapi_gen::TurnHistoryControlAtTurnStart {
-            additional_properties: control_to_openapi(history.control_at_turn_start()).additional_properties,
+            additional_properties: control_to_openapi(&history.control_at_turn_start).additional_properties,
         },
         sea_friendly_at_turn_start,
-        combat_unloads: history.combat_unloads().iter().map(|&(sea, land, count)| vec![sea.get(), land.get(), count]).collect(),
+        combat_unloads: history.combat_unloads.iter().map(|&(sea, land, count)| vec![sea.get(), land.get(), count]).collect(),
         combat_attack_sources: openapi_gen::TurnHistoryCombatAttackSources {
             additional_properties: combat_attack_sources,
         },
-        concluded_combats: history.concluded_combats().iter().map(|id| id.get()).collect(),
+        concluded_combats: history.concluded_combats.iter().map(|id| id.get()).collect(),
         disengaged_territories,
     }
 }
@@ -240,14 +240,14 @@ pub fn turn_history_from_openapi<'a>(catalogs: &'a Catalogs, wire: &openapi_gen:
         disengaged_territories.insert(territory_id);
     }
 
-    Ok(TurnHistory::from_parts(
+    Ok(TurnHistory {
         control_at_turn_start,
         sea_friendly_at_turn_start,
         combat_unloads,
         combat_attack_sources,
         concluded_combats,
         disengaged_territories,
-    ))
+    })
 }
 
 pub fn game_state_to_openapi(catalogs: &Catalogs, state: &GameState<'_>) -> Result<openapi_gen::GameState, ConvertError> {

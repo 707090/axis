@@ -66,8 +66,8 @@ pub struct EngineGameConfig {
     pub unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
     pub structure_setup: BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
     pub victory_cities_to_win: BTreeMap<AllianceId, u16>,
-    edges: Vec<(TerritoryId, TerritoryId)>,
-    canals: Vec<CanalSpec>,
+    pub edges: Vec<(TerritoryId, TerritoryId)>,
+    pub canals: Vec<CanalSpec>,
 }
 
 impl EngineGameConfig {
@@ -111,6 +111,7 @@ impl EngineGameConfig {
     /// Catalog-resolved ruleset view (board, unit setup, and structure setup use defs).
     pub fn try_ruleset(&self) -> Result<Ruleset<'_>, Vec<ValidateError>> {
         let mut errors = validate_wire_setup(&self.catalogs, &self.unit_setup, &self.structure_setup);
+        errors.extend(BoardTopology::validate_edges(&self.catalogs, &self.edges));
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -136,10 +137,6 @@ impl EngineGameConfig {
     /// Catalog-resolved ruleset view. Panics if the engine config failed validation.
     pub fn ruleset(&self) -> Ruleset<'_> {
         self.try_ruleset().expect("EngineGameConfig must be validated before calling ruleset()")
-    }
-
-    pub fn canals(&self) -> &[CanalSpec] {
-        &self.canals
     }
 
     pub fn to_file(&self) -> openapi_gen::GameConfig {

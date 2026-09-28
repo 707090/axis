@@ -35,9 +35,10 @@ pub(crate) fn mark_participating_stacks_moved(board: &mut BoardPlacements<'_>, p
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::mark_participating_stacks_moved;
     use crate::domain::api::convert::test::wire_stack_new;
-    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::*;
@@ -47,18 +48,13 @@ mod tests {
 
     #[test]
     fn marks_submerged_stacks() {
-        let game_config = EngineGameConfig::from_parts(
-            "mark-submerged",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_SUBMARINE.clone()],
-            vec![Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            vec![(0u16, wire_stack_new(BLUE, 0u16, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("mark-submerged ruleset");
+        let game_config = GameConfigBuilder::new("mark-submerged")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_SUBMARINE])
+            .catalog_territories(vec![Territory::sea()])
+            .stacks([(0u16, wire_stack_new(BLUE, 0u16, 1))])
+            .expect_build("mark-submerged ruleset");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);

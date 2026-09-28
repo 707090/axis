@@ -1,8 +1,5 @@
-use std::collections::BTreeSet;
-
-use super::{BoardTopology, CanalSpec};
-use crate::domain::catalog::{Catalogs, TerritoryId};
-use crate::domain::ruleset::ValidateError;
+use super::CanalSpec;
+use crate::domain::catalog::TerritoryId;
 
 impl CanalSpec {
     pub fn new(
@@ -34,28 +31,4 @@ fn canal_slug_from_name(name: &str) -> String {
         slug.insert(0, 'c');
     }
     slug
-}
-
-impl BoardTopology<'_> {
-    pub(crate) fn validate_edges(catalogs: &Catalogs, edges: &[(TerritoryId, TerritoryId)]) -> Vec<ValidateError> {
-        let mut errors = Vec::new();
-        let mut seen = BTreeSet::new();
-        for &(a, b) in edges {
-            if a == b {
-                errors.push(ValidateError::SelfAdjacency(a));
-                continue;
-            }
-            if !catalogs.territories.contains_key(&a) {
-                errors.push(ValidateError::UnknownTerritory(a));
-            }
-            if !catalogs.territories.contains_key(&b) {
-                errors.push(ValidateError::UnknownTerritory(b));
-            }
-            let (a, b) = if a <= b { (a, b) } else { (b, a) };
-            if !seen.insert((a, b)) {
-                errors.push(ValidateError::DuplicateConnection { a, b });
-            }
-        }
-        errors
-    }
 }

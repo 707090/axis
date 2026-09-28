@@ -239,6 +239,8 @@ pub fn shortest_strategic_bombing_path<'a>(
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::*;
     use crate::domain::api::convert::test::{wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::game_config::EngineGameConfig;
@@ -261,18 +263,14 @@ mod tests {
     }
 
     fn three_friendly_land() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "three-friendly",
-            alliances_axis(),
-            powers_red(),
-            vec![Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, [])],
-            vec![Territory::land(1, RED), Territory::land(1, RED), Territory::land(1, RED)],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![(0u16, wire_stack_new(RED, 0u16, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("three-friendly")
+        GameConfigBuilder::new("three-friendly")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .units(vec![Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, [])])
+            .catalog_territories(vec![Territory::land(1, RED), Territory::land(1, RED), Territory::land(1, RED)])
+            .edges([(0u16, 1u16), (1u16, 2u16)])
+            .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
+            .expect_build("three-friendly")
     }
 
     #[test]
@@ -293,18 +291,14 @@ mod tests {
 
     #[test]
     fn movement_limit_blocks_third_hop() {
-        let game_config = EngineGameConfig::from_parts(
-            "movement-1",
-            alliances_axis(),
-            powers_red(),
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land(1, RED), Territory::land(1, RED), Territory::land(1, RED)],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![(0u16, wire_stack_new(RED, 0u16, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("movement-1");
+        let game_config = GameConfigBuilder::new("movement-1")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED), Territory::land(1, RED), Territory::land(1, RED)])
+            .edges([(0u16, 1u16), (1u16, 2u16)])
+            .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
+            .expect_build("movement-1");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
@@ -370,18 +364,14 @@ mod tests {
     #[test]
     fn combat_blitz_allows_path_through_empty_enemy() {
         const TANK: u16 = 0;
-        let game_config = EngineGameConfig::from_parts(
-            "blitz-search",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_TANK.clone()],
-            vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![(0u16, wire_stack_new(RED, TANK, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("blitz-search");
+        let game_config = GameConfigBuilder::new("blitz-search")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_TANK])
+            .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)])
+            .edges([(0u16, 1u16), (1u16, 2u16)])
+            .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
+            .expect_build("blitz-search");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
@@ -399,18 +389,14 @@ mod tests {
     #[test]
     fn noncombat_rejects_blitz_intermediate() {
         const TANK: u16 = 0;
-        let game_config = EngineGameConfig::from_parts(
-            "no-blitz-ncm",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_TANK.clone()],
-            vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![(0u16, wire_stack_new(RED, TANK, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("no-blitz-ncm");
+        let game_config = GameConfigBuilder::new("no-blitz-ncm")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_TANK])
+            .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)])
+            .edges([(0u16, 1u16), (1u16, 2u16)])
+            .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
+            .expect_build("no-blitz-ncm");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
@@ -423,23 +409,19 @@ mod tests {
 
     #[test]
     fn fuel_limits_air_reach() {
-        let game_config = EngineGameConfig::from_parts(
-            "fuel-search",
-            alliances_axis(),
-            powers_red(),
-            vec![UNIT_FIGHTER.clone()],
-            vec![
+        let game_config = GameConfigBuilder::new("fuel-search")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .units([&UNIT_FIGHTER])
+            .catalog_territories(vec![
                 Territory::land(1, RED),
                 Territory::land(1, RED),
                 Territory::land(1, RED),
                 Territory::land(1, RED),
-            ],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)],
-            vec![(0u16, wire_stack_aircraft(RED, 0u16, 1, 2))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("fuel-search");
+            ])
+            .edges([(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)])
+            .stacks([(0u16, wire_stack_aircraft(RED, 0u16, 1, 2))])
+            .expect_build("fuel-search");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
@@ -453,18 +435,14 @@ mod tests {
 
     #[test]
     fn combat_vs_noncombat_destination_filtering() {
-        let game_config = EngineGameConfig::from_parts(
-            "phase-dest",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_INFANTRY.clone()],
-            vec![Territory::land(2, RED), Territory::land(2, BLUE)],
-            vec![],
-            vec![(0u16, 1u16)],
-            vec![(0u16, wire_stack_new(RED, 0u16, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("phase-dest");
+        let game_config = GameConfigBuilder::new("phase-dest")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+            .edges([(0u16, 1u16)])
+            .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
+            .expect_build("phase-dest");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
@@ -481,18 +459,14 @@ mod tests {
     #[test]
     fn combat_friendly_destination_only_when_escaping_hostile_origin() {
         const DESTROYER: u16 = 0;
-        let game_config = EngineGameConfig::from_parts(
-            "escape-search",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_DESTROYER.clone()],
-            vec![Territory::sea(), Territory::sea()],
-            vec![],
-            vec![(0u16, 1u16)],
-            vec![(0u16, wire_stack_new(RED, DESTROYER, 1)), (0u16, wire_stack_new(BLUE, DESTROYER, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("escape-search");
+        let game_config = GameConfigBuilder::new("escape-search")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_DESTROYER])
+            .catalog_territories(vec![Territory::sea(), Territory::sea()])
+            .edges([(0u16, 1u16)])
+            .stacks([(0u16, wire_stack_new(RED, DESTROYER, 1)), (0u16, wire_stack_new(BLUE, DESTROYER, 1))])
+            .expect_build("escape-search");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
@@ -505,22 +479,18 @@ mod tests {
 
     #[test]
     fn impassable_blocks_path_and_destination() {
-        let game_config = EngineGameConfig::from_parts(
-            "impassable-search",
-            alliances_axis(),
-            powers_red(),
-            vec![Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, [])],
-            vec![
+        let game_config = GameConfigBuilder::new("impassable-search")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .units(vec![Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, [])])
+            .catalog_territories(vec![
                 Territory::land(1, RED),
                 Territory::land_neutral(0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral),
                 Territory::land(1, RED),
-            ],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16), (0u16, 2u16)],
-            vec![(0u16, wire_stack_new(RED, 0u16, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("impassable-search");
+            ])
+            .edges([(0u16, 1u16), (1u16, 2u16), (0u16, 2u16)])
+            .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
+            .expect_build("impassable-search");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
@@ -539,18 +509,14 @@ mod tests {
     #[test]
     fn aaa_has_no_combat_destinations() {
         const AAA: u16 = 0;
-        let game_config = EngineGameConfig::from_parts(
-            "aaa-search",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_AAA.clone()],
-            vec![Territory::land(2, RED), Territory::land(2, BLUE)],
-            vec![],
-            vec![(0u16, 1u16)],
-            vec![(0u16, wire_stack_new(RED, AAA, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("aaa-search");
+        let game_config = GameConfigBuilder::new("aaa-search")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_AAA])
+            .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+            .edges([(0u16, 1u16)])
+            .stacks([(0u16, wire_stack_new(RED, AAA, 1))])
+            .expect_build("aaa-search");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
@@ -640,18 +606,16 @@ mod tests {
         use crate::domain::structure::test::industrial_complex;
 
         const BOMBER_UNIT: u16 = 0;
-        let game_config = EngineGameConfig::from_parts(
-            "sbr-fuel",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_BOMBER.clone()],
-            vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)],
-            vec![industrial_complex()],
-            vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![(0u16, wire_stack_aircraft(RED, BOMBER_UNIT, 1, 1))],
-            vec![(2u16, 0u16)],
-        )
-        .expect("sbr-fuel");
+        let game_config = GameConfigBuilder::new("sbr-fuel")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_BOMBER])
+            .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)])
+            .catalog_structures(vec![industrial_complex()])
+            .edges([(0u16, 1u16), (1u16, 2u16)])
+            .stacks([(0u16, wire_stack_aircraft(RED, BOMBER_UNIT, 1, 1))])
+            .structure_placements([(2u16, 0u16)])
+            .expect_build("sbr-fuel");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;

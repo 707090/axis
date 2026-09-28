@@ -291,6 +291,8 @@ pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology<'
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, noncombat_move};
     use crate::domain::api::convert::test::{wire_move_new, wire_stack_aircraft, wire_stack_new};
@@ -311,21 +313,17 @@ mod tests {
     }
 
     fn three_land_with_neutral_middle() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "impassable-neutral-middle",
-            alliances_axis(),
-            powers_red(),
-            vec![
+        GameConfigBuilder::new("impassable-neutral-middle")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .units(vec![
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
                 UNIT_FIGHTER.clone(),
-            ],
-            vec![Territory::land(2, RED), impassable_neutral(), Territory::land(2, RED)],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16), (0u16, 2u16)],
-            vec![(0u16, wire_stack_new(RED, INFANTRY, 1)), (0u16, wire_stack_aircraft(RED, FIGHTER, 1, 4))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("impassable-neutral-middle ruleset")
+            ])
+            .catalog_territories(vec![Territory::land(2, RED), impassable_neutral(), Territory::land(2, RED)])
+            .edges([(0u16, 1u16), (1u16, 2u16), (0u16, 2u16)])
+            .stacks([(0u16, wire_stack_new(RED, INFANTRY, 1)), (0u16, wire_stack_aircraft(RED, FIGHTER, 1, 4))])
+            .expect_build("impassable-neutral-middle ruleset")
     }
 
     #[test]
@@ -419,21 +417,17 @@ mod tests {
     fn rejects_combat_air_over_impassable_intermediate() {
         let mut rng = TestCombatRng::new();
         const AIR_FIGHTER: u16 = 0;
-        let game_config = EngineGameConfig::from_parts(
-            "impassable-air-combat",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_FIGHTER.clone()],
-            vec![Territory::land(2, RED), impassable_neutral(), Territory::land(2, BLUE)],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![
+        let game_config = GameConfigBuilder::new("impassable-air-combat")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_FIGHTER])
+            .catalog_territories(vec![Territory::land(2, RED), impassable_neutral(), Territory::land(2, BLUE)])
+            .edges([(0u16, 1u16), (1u16, 2u16)])
+            .stacks([
                 (0u16, wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4)),
                 (2u16, wire_stack_new(BLUE, AIR_FIGHTER, 1)),
-            ],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("impassable-air-combat ruleset");
+            ])
+            .expect_build("impassable-air-combat ruleset");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -452,40 +446,32 @@ mod tests {
 
     fn three_land_enemy_middle() -> EngineGameConfig {
         const TANK: u16 = 0;
-        EngineGameConfig::from_parts(
-            "blitz-enemy-middle",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![
+        GameConfigBuilder::new("blitz-enemy-middle")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![
                 UNIT_TANK.clone(),
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
-            ],
-            vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![(0u16, wire_stack_new(RED, TANK, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("blitz-enemy-middle ruleset")
+            ])
+            .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)])
+            .edges([(0u16, 1u16), (1u16, 2u16)])
+            .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
+            .expect_build("blitz-enemy-middle ruleset")
     }
 
     fn three_land_friendly_end() -> EngineGameConfig {
         const TANK: u16 = 0;
-        EngineGameConfig::from_parts(
-            "blitz-friendly-end",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![
+        GameConfigBuilder::new("blitz-friendly-end")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![
                 UNIT_TANK.clone(),
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
-            ],
-            vec![Territory::land(2, RED), Territory::land(3, BLUE), Territory::land(2, RED)],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![(0u16, wire_stack_new(RED, TANK, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("blitz-friendly-end ruleset")
+            ])
+            .catalog_territories(vec![Territory::land(2, RED), Territory::land(3, BLUE), Territory::land(2, RED)])
+            .edges([(0u16, 1u16), (1u16, 2u16)])
+            .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
+            .expect_build("blitz-friendly-end ruleset")
     }
 
     #[test]
@@ -576,21 +562,17 @@ mod tests {
     fn rejects_infantry_blitz_path_to_friendly_in_combat_move() {
         let mut rng = TestCombatRng::new();
         const INFANTRY: u16 = 1;
-        let game_config = EngineGameConfig::from_parts(
-            "infantry-no-blitz-friendly",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![
+        let game_config = GameConfigBuilder::new("infantry-no-blitz-friendly")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![
                 UNIT_TANK.clone(),
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
-            ],
-            vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, RED)],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![(0u16, wire_stack_new(RED, INFANTRY, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("infantry-no-blitz-friendly ruleset");
+            ])
+            .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, RED)])
+            .edges([(0u16, 1u16), (1u16, 2u16)])
+            .stacks([(0u16, wire_stack_new(RED, INFANTRY, 1))])
+            .expect_build("infantry-no-blitz-friendly ruleset");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -681,21 +663,17 @@ mod tests {
         let mut rng = TestCombatRng::new();
         const TANK: u16 = 0;
         const INFANTRY: u16 = 1;
-        let game_config = EngineGameConfig::from_parts(
-            "blitz-enemy-occupied",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![
+        let game_config = GameConfigBuilder::new("blitz-enemy-occupied")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![
                 UNIT_TANK.clone(),
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
-            ],
-            vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![(0u16, wire_stack_new(RED, TANK, 1)), (1u16, wire_stack_new(BLUE, INFANTRY, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("blitz-enemy-occupied ruleset");
+            ])
+            .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)])
+            .edges([(0u16, 1u16), (1u16, 2u16)])
+            .stacks([(0u16, wire_stack_new(RED, TANK, 1)), (1u16, wire_stack_new(BLUE, INFANTRY, 1))])
+            .expect_build("blitz-enemy-occupied ruleset");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -716,28 +694,24 @@ mod tests {
     fn allows_tank_blitz_through_two_empty_enemy_intermediates() {
         let mut rng = TestCombatRng::new();
         const TANK: u16 = 0;
-        let game_config = EngineGameConfig::from_parts(
-            "double-blitz",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![Unit::new(
+        let game_config = GameConfigBuilder::new("double-blitz")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![Unit::new(
                 UnitDomain::Land,
                 CombatStats::new(3, 3, 3, 6),
                 HitConstraint::Any,
                 [UnitAbility::named(UnitAbilityTag::Blitz)],
-            )],
-            vec![
+            )])
+            .catalog_territories(vec![
                 Territory::land(2, RED),
                 Territory::land(2, BLUE),
                 Territory::land(2, BLUE),
                 Territory::land(2, BLUE),
-            ],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)],
-            vec![(0u16, wire_stack_new(RED, TANK, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("double-blitz ruleset");
+            ])
+            .edges([(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)])
+            .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
+            .expect_build("double-blitz ruleset");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -764,18 +738,14 @@ mod tests {
         if let Some(dest_unit) = dest_blue_unit {
             stacks.push((2u16, wire_stack_new(BLUE, dest_unit, 1)));
         }
-        EngineGameConfig::from_parts(
-            "subnautical-sea",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_SUBMARINE.clone(), UNIT_CRUISER.clone(), UNIT_DESTROYER.clone()],
-            vec![Territory::sea(), Territory::sea(), Territory::sea()],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16)],
-            stacks,
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("subnautical-sea ruleset")
+        GameConfigBuilder::new("subnautical-sea")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_SUBMARINE, &UNIT_CRUISER, &UNIT_DESTROYER])
+            .catalog_territories(vec![Territory::sea(), Territory::sea(), Territory::sea()])
+            .edges([(0u16, 1u16), (1u16, 2u16)])
+            .stacks(stacks)
+            .expect_build("subnautical-sea ruleset")
     }
 
     #[test]
@@ -931,18 +901,14 @@ mod tests {
     fn rejects_destroyer_noncombat_through_hostile_cruiser() {
         let mut rng = TestCombatRng::new();
         const CRUISER: u16 = 1;
-        let game_config = EngineGameConfig::from_parts(
-            "surface-no-subnautical",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_DESTROYER.clone(), UNIT_CRUISER.clone()],
-            vec![Territory::sea(), Territory::sea(), Territory::sea()],
-            vec![],
-            vec![(0u16, 1u16), (1u16, 2u16)],
-            vec![(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_new(BLUE, CRUISER, 1))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("surface-no-subnautical ruleset");
+        let game_config = GameConfigBuilder::new("surface-no-subnautical")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_DESTROYER, &UNIT_CRUISER])
+            .catalog_territories(vec![Territory::sea(), Territory::sea(), Territory::sea()])
+            .edges([(0u16, 1u16), (1u16, 2u16)])
+            .stacks([(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_new(BLUE, CRUISER, 1))])
+            .expect_build("surface-no-subnautical ruleset");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);

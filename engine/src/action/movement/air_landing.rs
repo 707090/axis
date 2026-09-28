@@ -266,6 +266,8 @@ pub fn check_active_power_aircraft_landed(state: &GameState<'_>) -> Result<(), M
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::*;
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, empty_mobilization, noncombat_move, purchase_orders};
@@ -420,18 +422,14 @@ mod tests {
         const SEA_A: u16 = 0;
         const SEA_B: u16 = 1;
         const SEA_C: u16 = 2;
-        let game_config = EngineGameConfig::from_parts(
-            "acc-partial-carrier-move",
-            alliances_axis(),
-            powers_red(),
-            vec![UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)],
-            vec![Territory::sea(), Territory::sea(), Territory::sea()],
-            vec![],
-            vec![(SEA_A, SEA_B), (SEA_B, SEA_C)],
-            vec![(SEA_A, wire_stack_new(RED, CARRIER, 2))],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("acc-partial-carrier-move ruleset");
+        let game_config = GameConfigBuilder::new("acc-partial-carrier-move")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .units(vec![UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)])
+            .catalog_territories(vec![Territory::sea(), Territory::sea(), Territory::sea()])
+            .edges([(SEA_A, SEA_B), (SEA_B, SEA_C)])
+            .stacks([(SEA_A, wire_stack_new(RED, CARRIER, 2))])
+            .expect_build("acc-partial-carrier-move ruleset");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(catalogs, &ruleset);

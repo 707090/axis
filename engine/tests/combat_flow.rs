@@ -17,10 +17,12 @@ use axis_engine::domain::combat::test::resolve_regular_battle_to_noncombat;
 use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
+use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::ruleset::test::contested_land_config;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
 use axis_engine::random::{RecordingRng, RollSeed};
+use std::collections::BTreeMap;
 
 #[test]
 fn empty_combat_move_skips_to_noncombat_when_uncontested() {
@@ -93,22 +95,18 @@ fn resolve_combat_marks_attacking_stacks_moved() {
 fn resolve_combat_does_not_mark_aircraft_moved() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let game_config = EngineGameConfig::from_parts(
-        "resolve-combat-air-unmoved",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_FIGHTER.clone()],
-        vec![Territory::land(2, RED), Territory::land(2, BLUE)],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![
+    let game_config = GameConfigBuilder::new("resolve-combat-air-unmoved")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_FIGHTER])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([
             (HOME_A, wire_stack_new(RED, INFANTRY, 1)),
             (HOME_A, wire_stack_aircraft(RED, FIGHTER, 1, 4)),
             (HOME_A, wire_stack_new(BLUE, INFANTRY, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("resolve-combat-air-unmoved ruleset");
+        ])
+        .expect_build("resolve-combat-air-unmoved ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -132,25 +130,20 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
     const INFANTRY: u16 = 2;
     const LAND: u16 = 0;
 
-    let game_config = EngineGameConfig::from_parts(
-        "aaa",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_AAA.clone(), UNIT_FIGHTER.clone(), UNIT_INFANTRY.clone()],
-        vec![Territory::land(2, BLUE)],
-        vec![],
-        Vec::<(u16, u16)>::new(),
-        vec![
+    let game_config = GameConfigBuilder::new("aaa")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_AAA, &UNIT_FIGHTER, &UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, BLUE)])
+        .stacks([
             (LAND, wire_stack_new(RED, FIGHTER, 2)),
             // Two attacking infantry so a same-sized all-infantry selection below is rejected for
             // being on the ground, not for having the wrong count.
             (LAND, wire_stack_new(RED, INFANTRY, 2)),
             (LAND, wire_stack_new(BLUE, AAA, 1)),
             (LAND, wire_stack_new(BLUE, INFANTRY, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("aaa ruleset");
+        ])
+        .expect_build("aaa ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
 
@@ -186,22 +179,17 @@ fn aaa_skipped_on_later_rounds() {
     const INFANTRY: u16 = 2;
     const LAND: u16 = 0;
 
-    let game_config = EngineGameConfig::from_parts(
-        "aaa-round2",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_AAA.clone(), UNIT_FIGHTER.clone(), UNIT_INFANTRY.clone()],
-        vec![Territory::land(2, BLUE)],
-        vec![],
-        Vec::<(u16, u16)>::new(),
-        vec![
+    let game_config = GameConfigBuilder::new("aaa-round2")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_AAA, &UNIT_FIGHTER, &UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, BLUE)])
+        .stacks([
             (LAND, wire_stack_new(RED, FIGHTER, 3)),
             (LAND, wire_stack_new(BLUE, AAA, 1)),
             (LAND, wire_stack_new(BLUE, INFANTRY, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("aaa round2 ruleset");
+        ])
+        .expect_build("aaa round2 ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
 
@@ -268,18 +256,14 @@ fn aaa_skipped_on_later_rounds() {
 fn attacker_win_captures_territory_and_capital_wallet() {
     let mut rng = TestCombatRng::new();
     rng.force_rolls_cycling([HIT, MISS]);
-    let game_config = EngineGameConfig::from_parts(
-        "cap",
-        alliances_axis_allies(),
-        vec![POWER_RED.clone(), power_blue(15)],
-        vec![UNIT_INFANTRY.clone()],
-        vec![Territory::land(2, BLUE).with_trait(TerritoryTrait::Capital), Territory::land(2, BLUE)],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![(HOME_A, wire_stack_new(RED, INFANTRY, 1)), (HOME_A, wire_stack_new(BLUE, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("cap ruleset");
+    let game_config = GameConfigBuilder::new("cap")
+        .alliances(alliances_axis_allies())
+        .powers(BTreeMap::from([(PowerId::new(0), POWER_RED.clone()), (PowerId::new(1), power_blue(15))]))
+        .units([&UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, BLUE).with_trait(TerritoryTrait::Capital), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 1)), (HOME_A, wire_stack_new(BLUE, INFANTRY, 1))])
+        .expect_build("cap ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
 
@@ -348,18 +332,13 @@ fn air_only_win_does_not_capture_territory() {
     const INFANTRY: u16 = 1;
     const FIELD: u16 = 0;
 
-    let game_config = EngineGameConfig::from_parts(
-        "air-only-no-capture",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_FIGHTER.clone(), UNIT_INFANTRY.clone()],
-        vec![Territory::land(2, BLUE)],
-        vec![],
-        Vec::<(u16, u16)>::new(),
-        vec![(FIELD, wire_stack_aircraft(RED, FIGHTER, 1, 4)), (FIELD, wire_stack_new(BLUE, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("air-only-no-capture ruleset");
+    let game_config = GameConfigBuilder::new("air-only-no-capture")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_FIGHTER, &UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, BLUE)])
+        .stacks([(FIELD, wire_stack_aircraft(RED, FIGHTER, 1, 4)), (FIELD, wire_stack_new(BLUE, INFANTRY, 1))])
+        .expect_build("air-only-no-capture ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
 
@@ -384,18 +363,14 @@ fn air_only_win_does_not_capture_territory() {
 fn retreat_moves_attackers_to_adjacent_territory() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let game_config = EngineGameConfig::from_parts(
-        "retreat-combat-flow",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone()],
-        vec![Territory::land(2, RED), Territory::land(2, BLUE)],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("retreat-combat-flow ruleset");
+    let game_config = GameConfigBuilder::new("retreat-combat-flow")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))])
+        .expect_build("retreat-combat-flow ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -424,22 +399,18 @@ fn retreat_leaves_air_in_battle_territory() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
     const FIGHTER: u16 = 1;
-    let game_config = EngineGameConfig::from_parts(
-        "retreat-leaves-air",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_FIGHTER.clone()],
-        vec![Territory::land(2, RED), Territory::land(2, BLUE)],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![
+    let game_config = GameConfigBuilder::new("retreat-leaves-air")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_FIGHTER])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([
             (HOME_A, wire_stack_new(RED, INFANTRY, 3)),
             (HOME_A, wire_stack_aircraft(RED, FIGHTER, 1, 4)),
             (HOME_B, wire_stack_new(BLUE, INFANTRY, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("retreat-leaves-air ruleset");
+        ])
+        .expect_build("retreat-leaves-air ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -500,18 +471,14 @@ fn air_only_retreat_in_place_without_destination() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
     const FIGHTER: u16 = 1;
-    let game_config = EngineGameConfig::from_parts(
-        "air-only-retreat",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone(), UNIT_FIGHTER.clone()],
-        vec![Territory::land(2, RED), Territory::land(2, BLUE)],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![(HOME_A, wire_stack_aircraft(RED, FIGHTER, 1, 4)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("air-only-retreat ruleset");
+    let game_config = GameConfigBuilder::new("air-only-retreat")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_FIGHTER])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([(HOME_A, wire_stack_aircraft(RED, FIGHTER, 1, 4)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))])
+        .expect_build("air-only-retreat ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -549,18 +516,14 @@ fn air_only_retreat_in_place_without_destination() {
 fn land_retreat_rejects_omitted_destination() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let game_config = EngineGameConfig::from_parts(
-        "land-retreat-needs-dest",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone()],
-        vec![Territory::land(2, RED), Territory::land(2, BLUE)],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("land-retreat-needs-dest ruleset");
+    let game_config = GameConfigBuilder::new("land-retreat-needs-dest")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))])
+        .expect_build("land-retreat-needs-dest ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -584,18 +547,14 @@ fn land_retreat_rejects_omitted_destination() {
 fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
-    let game_config = EngineGameConfig::from_parts(
-        "no-retreat-when-won",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.clone()],
-        vec![Territory::land(2, RED), Territory::land(2, BLUE)],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("ruleset");
+    let game_config = GameConfigBuilder::new("no-retreat-when-won")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))])
+        .expect_build("ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);

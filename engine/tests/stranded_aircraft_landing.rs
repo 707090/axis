@@ -13,8 +13,10 @@ use axis_engine::domain::catalog::ids::test::ALLIES;
 use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
+use std::collections::BTreeMap;
 
 const DESTROYER: u16 = 0;
 const AIR_FIGHTER: u16 = 1;
@@ -31,24 +33,20 @@ fn power_green(starting_ipc: u16) -> Power {
 
 /// Contested sea with a defending carrier (fighter in cargo) next to friendly land.
 fn carrier_fighter_sea_config() -> EngineGameConfig {
-    EngineGameConfig::from_parts(
-        "stranded-carrier-fighter",
-        alliances_axis_allies(),
-        vec![power_red(20), power_blue(20)],
-        vec![UNIT_DESTROYER.clone(), UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)],
-        vec![Territory::sea(), Territory::land(1, BLUE)],
-        vec![],
-        vec![(SEA, BLUE_LAND)],
-        vec![
+    GameConfigBuilder::new("stranded-carrier-fighter")
+        .alliances(alliances_axis_allies())
+        .powers(BTreeMap::from([(PowerId::new(0), power_red(20)), (PowerId::new(1), power_blue(20))]))
+        .units(vec![UNIT_DESTROYER.clone(), UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)])
+        .catalog_territories(vec![Territory::sea(), Territory::land(1, BLUE)])
+        .edges([(SEA, BLUE_LAND)])
+        .stacks([
             (SEA, wire_stack_new(RED, DESTROYER, 1)),
             (
                 SEA,
                 wire_stack_carrier(BLUE, CARRIER, unit_stacks_single(wire_stack_aircraft(BLUE, AIR_FIGHTER, 1, 4))),
             ),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("stranded-carrier-fighter ruleset")
+        ])
+        .expect_build("stranded-carrier-fighter ruleset")
 }
 
 /// Sink the defending carrier in round 1; mutual annihilation of the destroyer vs fighter avoided by
@@ -148,25 +146,21 @@ fn sunk_carrier_leaves_launched_fighter_for_stranded_landing_then_noncombat() {
 
 #[test]
 fn same_sea_friendly_carrier_restows_without_stranded_phase() {
-    let game_config = EngineGameConfig::from_parts(
-        "stranded-second-carrier",
-        alliances_axis_allies(),
-        vec![power_red(20), power_blue(20)],
-        vec![UNIT_DESTROYER.clone(), UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)],
-        vec![Territory::sea(), Territory::land(1, BLUE)],
-        vec![],
-        vec![(SEA, BLUE_LAND)],
-        vec![
+    let game_config = GameConfigBuilder::new("stranded-second-carrier")
+        .alliances(alliances_axis_allies())
+        .powers(BTreeMap::from([(PowerId::new(0), power_red(20)), (PowerId::new(1), power_blue(20))]))
+        .units(vec![UNIT_DESTROYER.clone(), UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)])
+        .catalog_territories(vec![Territory::sea(), Territory::land(1, BLUE)])
+        .edges([(SEA, BLUE_LAND)])
+        .stacks([
             (SEA, wire_stack_new(RED, DESTROYER, 1)),
             (
                 SEA,
                 wire_stack_carrier(BLUE, CARRIER, unit_stacks_single(wire_stack_aircraft(BLUE, AIR_FIGHTER, 1, 4))),
             ),
             (SEA, wire_stack_carrier(BLUE, CARRIER, Vec::new())),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("stranded-second-carrier ruleset");
+        ])
+        .expect_build("stranded-second-carrier ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -202,25 +196,26 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
             }],
         }])],
     );
-    let game_config = EngineGameConfig::from_parts(
-        "stranded-capacity-short",
-        alliances_axis_allies(),
-        vec![power_red(20), power_blue(20)],
-        vec![UNIT_DESTROYER.clone(), UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER), carrier_cap1],
-        vec![Territory::sea(), Territory::land(1, BLUE)],
-        vec![],
-        vec![(SEA, BLUE_LAND)],
-        vec![
+    let game_config = GameConfigBuilder::new("stranded-capacity-short")
+        .alliances(alliances_axis_allies())
+        .powers(BTreeMap::from([(PowerId::new(0), power_red(20)), (PowerId::new(1), power_blue(20))]))
+        .units(vec![
+            UNIT_DESTROYER.clone(),
+            UNIT_FIGHTER.clone(),
+            carrier_for_fighter(AIR_FIGHTER),
+            carrier_cap1,
+        ])
+        .catalog_territories(vec![Territory::sea(), Territory::land(1, BLUE)])
+        .edges([(SEA, BLUE_LAND)])
+        .stacks([
             (SEA, wire_stack_new(RED, DESTROYER, 1)),
             (
                 SEA,
                 wire_stack_carrier(BLUE, CARRIER, unit_stacks_single(wire_stack_aircraft(BLUE, AIR_FIGHTER, 2, 4))),
             ),
             (SEA, wire_stack_carrier(BLUE, 3u16, Vec::new())),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("stranded-capacity-short ruleset");
+        ])
+        .expect_build("stranded-capacity-short ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -261,24 +256,20 @@ fn stranded_action_errors_when_no_stranded_aircraft() {
 
 #[test]
 fn stranded_fighter_destroyed_when_no_legal_landing() {
-    let game_config = EngineGameConfig::from_parts(
-        "stranded-no-landing",
-        alliances_axis_allies(),
-        vec![power_red(20), power_blue(20)],
-        vec![UNIT_DESTROYER.clone(), UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)],
-        vec![Territory::sea(), Territory::land(1, RED)],
-        vec![],
-        vec![(SEA, BLUE_LAND)],
-        vec![
+    let game_config = GameConfigBuilder::new("stranded-no-landing")
+        .alliances(alliances_axis_allies())
+        .powers(BTreeMap::from([(PowerId::new(0), power_red(20)), (PowerId::new(1), power_blue(20))]))
+        .units(vec![UNIT_DESTROYER.clone(), UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)])
+        .catalog_territories(vec![Territory::sea(), Territory::land(1, RED)])
+        .edges([(SEA, BLUE_LAND)])
+        .stacks([
             (SEA, wire_stack_new(RED, DESTROYER, 1)),
             (
                 SEA,
                 wire_stack_carrier(BLUE, CARRIER, unit_stacks_single(wire_stack_aircraft(BLUE, AIR_FIGHTER, 1, 4))),
             ),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("stranded-no-landing ruleset");
+        ])
+        .expect_build("stranded-no-landing ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -309,15 +300,17 @@ fn no_stranded_fighters_skips_directly_to_noncombat() {
 
 #[test]
 fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
-    let game_config = EngineGameConfig::from_parts(
-        "stranded-two-powers",
-        alliances_axis_allies(),
-        vec![power_red(20), power_blue(20), power_green(20)],
-        vec![UNIT_DESTROYER.clone(), UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)],
-        vec![Territory::sea(), Territory::land(1, BLUE), Territory::sea(), Territory::land(1, GREEN)],
-        vec![],
-        vec![(SEA, BLUE_LAND), (SEA_B, GREEN_LAND)],
-        vec![
+    let game_config = GameConfigBuilder::new("stranded-two-powers")
+        .alliances(alliances_axis_allies())
+        .powers(BTreeMap::from([
+            (PowerId::new(0), power_red(20)),
+            (PowerId::new(1), power_blue(20)),
+            (PowerId::new(2), power_green(20)),
+        ]))
+        .units(vec![UNIT_DESTROYER.clone(), UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)])
+        .catalog_territories(vec![Territory::sea(), Territory::land(1, BLUE), Territory::sea(), Territory::land(1, GREEN)])
+        .edges([(SEA, BLUE_LAND), (SEA_B, GREEN_LAND)])
+        .stacks([
             (SEA, wire_stack_new(RED, DESTROYER, 1)),
             (
                 SEA,
@@ -328,10 +321,8 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
                 SEA_B,
                 wire_stack_carrier(GREEN, CARRIER, unit_stacks_single(wire_stack_aircraft(GREEN, AIR_FIGHTER, 1, 4))),
             ),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("stranded-two-powers ruleset");
+        ])
+        .expect_build("stranded-two-powers ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);

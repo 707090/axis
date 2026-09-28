@@ -264,11 +264,13 @@ fn edition_profile() -> GameConfigProfile {
 }
 
 fn edition_base_and_strings() -> (Value, CatalogStrings) {
+    use crate::domain::api::convert::wire_stack_count;
     use crate::domain::api::openapi_gen::{
-        Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Structure, StructureAbility, StructureAbilityBombingTarget,
+        self, Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Structure, StructureAbility, StructureAbilityBombingTarget,
         StructureAbilityBombingTargetAbility, StructureAbilityMobilize, StructureAbilityMobilizeAbility, StructureCap, Territory, TerritoryTrait, Unit,
         UnitAbility, UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
     };
+    use crate::domain::catalog::{Catalogs, PowerId, StructureId, TerritoryId, UnitId};
 
     const AXIS: u16 = 0;
     const ALLIES: u16 = 1;
@@ -279,11 +281,18 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
     const TRANSPORT: u16 = 2;
     const WESTLAND: u16 = 1;
 
-    let mut loaded = EngineGameConfig::from_parts(
-        "Edition Fixture",
-        vec![Alliance::new(), Alliance::new()],
-        vec![Power::new(AXIS, 20), Power::new(ALLIES, 18)],
-        vec![
+    let catalogs = Catalogs::from_maps(
+        [Alliance::new(), Alliance::new()]
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| (AllianceId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+            .collect(),
+        [Power::new(AXIS, 20), Power::new(ALLIES, 18)]
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| (PowerId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+            .collect(),
+        [
             Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
             Unit::new(UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
             Unit::new(
@@ -311,14 +320,22 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
                 ],
             ),
             Unit::new(UnitDomain::Sea, CombatStats::new(2, 2, 2, 8), HitConstraint::Any, []),
-        ],
-        vec![
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, v)| (UnitId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+        .collect(),
+        [
             Territory::land(3, RED).with_trait(TerritoryTrait::VictoryCity).with_trait(TerritoryTrait::Capital),
             Territory::land(2, BLUE).with_trait(TerritoryTrait::Capital),
             Territory::sea(),
             Territory::sea(),
-        ],
-        vec![Structure::new(
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, v)| (TerritoryId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+        .collect(),
+        [Structure::new(
             15,
             [
                 StructureAbility::StructureAbilityMobilize(StructureAbilityMobilize {
@@ -330,20 +347,26 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
                     max_damage: StructureCap::DoubleTerritoryIpc,
                 }),
             ],
-        )],
-        vec![(EASTLAND, NARROW_SEA), (WESTLAND, NARROW_SEA), (NARROW_SEA, OUTER_SEA)],
-        vec![
-            (EASTLAND, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 3)),
-            (EASTLAND, crate::domain::api::convert::test::wire_stack_aircraft(RED, FIGHTER, 1, 4)),
-            (WESTLAND, crate::domain::api::convert::test::wire_stack_new(BLUE, INFANTRY, 2)),
-            (NARROW_SEA, crate::domain::api::convert::test::wire_stack_carrier(BLUE, TRANSPORT, Vec::new())),
-        ],
-        vec![(EASTLAND, 0u16)],
+        )]
+        .into_iter()
+        .enumerate()
+        .map(|(i, v)| (StructureId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), v))
+        .collect(),
     )
-    .expect("edition base must be valid");
+    .expect("edition catalogs must be valid");
 
-    loaded.set_victory_cities_to_win(BTreeMap::from([(AllianceId::from_index(0), 9), (AllianceId::from_index(1), 10)]));
-    loaded.validate().expect("edition base must be valid");
+    let stacks = [
+        (EASTLAND, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 3)),
+        (EASTLAND, crate::domain::api::convert::test::wire_stack_aircraft(RED, FIGHTER, 1, 4)),
+        (WESTLAND, crate::domain::api::convert::test::wire_stack_new(BLUE, INFANTRY, 2)),
+        (NARROW_SEA, crate::domain::api::convert::test::wire_stack_carrier(BLUE, TRANSPORT, Vec::new())),
+    ];
+    let mut unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks> = BTreeMap::new();
+    for (territory, stack) in stacks {
+        if wire_stack_count(&stack) > 0 {
+            unit_setup.entry(TerritoryId::new(territory)).or_default().push(Box::new(stack));
+        }
+    }
 
     let mut strings = CatalogStrings::default();
     strings.insert_alliance(0, "Axis");
@@ -359,6 +382,27 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
     strings.insert_territory(2, "Narrow Sea");
     strings.insert_territory(3, "Outer Sea");
     strings.insert_structure(0, "Industrial Complex");
+
+    let loaded = EngineGameConfig {
+        catalogs,
+        name: "Edition Fixture".into(),
+        unit_setup,
+        structure_setup: BTreeMap::from([(
+            TerritoryId::new(EASTLAND),
+            openapi_gen::StructurePlacement {
+                structure: StructureId::new(0).get(),
+                damage: 0,
+            },
+        )]),
+        victory_cities_to_win: BTreeMap::from([(AllianceId::from_index(0), 9), (AllianceId::from_index(1), 10)]),
+        edges: vec![
+            (TerritoryId::new(EASTLAND), TerritoryId::new(NARROW_SEA)),
+            (TerritoryId::new(WESTLAND), TerritoryId::new(NARROW_SEA)),
+            (TerritoryId::new(NARROW_SEA), TerritoryId::new(OUTER_SEA)),
+        ],
+        canals: Vec::new(),
+    };
+    loaded.validate().expect("edition base must be valid");
     strings.validate_against(&loaded.catalogs).expect("edition strings must be valid");
 
     (serde_json::to_value(loaded.to_file()).expect("serialize edition base"), strings)
