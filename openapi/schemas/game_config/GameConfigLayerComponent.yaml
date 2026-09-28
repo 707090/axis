@@ -1,0 +1,11 @@
+type: object
+required: [component]
+additionalProperties: false
+properties:
+  component:
+    type: string
+    minLength: 1
+    description: >
+      Component id: relative path under `components/` with no `.json` suffix
+      and no `..` segments (e.g. `1942/larry_harris`).
+description: Derivation layer that deep-merges one component document.
