@@ -33,13 +33,8 @@ pub fn merge_component_json(doc: &mut Value, component: &Value) -> Result<(), Ve
     }
 
     if let Some(ruleset_patch) = component_obj.get("ruleset") {
-        let Some(patch_obj) = ruleset_patch.as_object() else {
+        if !ruleset_patch.is_object() {
             return Err(vec![ValidateError::InvalidOptionalRulesJson("component.ruleset must be an object".into())]);
-        };
-        if patch_obj.contains_key("optional_rules") {
-            return Err(vec![ValidateError::InvalidOptionalRulesJson(
-                "component.ruleset must not contain `optional_rules` (use top-level optional_rules)".into(),
-            )]);
         }
         let mut catalogs = root.remove("catalogs");
         if !root.contains_key("ruleset") {

@@ -10,11 +10,6 @@ impl ComponentLibrary {
     pub fn insert_component(&mut self, id: impl Into<String>, document: Value) -> Result<(), ComposeError> {
         let id = id.into();
         validate_component_id(&id)?;
-        if document.get("ruleset").and_then(|ruleset| ruleset.get("optional_rules")).is_some() {
-            return Err(ComposeError::Invalid(format!(
-                "component `{id}` ruleset must not contain optional_rules (use top-level optional_rules)"
-            )));
-        }
         self.components.insert(id, document);
         Ok(())
     }
