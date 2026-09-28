@@ -12,7 +12,7 @@ use std::fmt;
 use serde_json::Value;
 
 use crate::domain::api::game_config::{EngineGameConfig, GameConfigLoadError};
-use crate::domain::api::openapi_gen::{DiceMode, GameConfigDerivation, GameConfigLayer};
+use crate::domain::api::openapi_gen::{GameConfigDerivation, GameConfigLayer};
 use crate::domain::api::overlay::merge_component_json;
 use crate::domain::game_options::GameOptions;
 use crate::domain::ruleset::ValidateError;
@@ -120,23 +120,6 @@ fn retain_strings_for_catalogs_json(strings: &mut crate::domain::catalog::Catalo
     retain(&mut strings.catalogs.structures.additional_properties, "structures");
 }
 
-fn options_from_optional_rules(doc: &Value) -> GameOptions {
-    let mut options = GameOptions::default();
-    if let Some(rules) = doc.get("optional_rules") {
-        if let Some(mode) = rules.get("dice_mode").and_then(Value::as_str) {
-            match mode {
-                "LowLuck" => options.dice_mode = DiceMode::LowLuck,
-                "Normal" => options.dice_mode = DiceMode::Normal,
-                _ => {}
-            }
-        }
-        if let Some(flag) = rules.get("sbr_escorts_interceptors").and_then(Value::as_bool) {
-            options.sbr_escorts_interceptors = flag;
-        }
-    }
-    options
-}
-
 /// Merge ordered derivation layers into a full GameConfig document plus behavioral flags.
 pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, layers: &[GameConfigLayer]) -> Result<(Value, GameOptions), ComposeError> {
     let mut doc = Value::Object(serde_json::Map::new());
@@ -147,7 +130,7 @@ pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, la
         merge_component_json(&mut doc, component).map_err(ComposeError::Validate)?;
     }
 
-    let options = options_from_optional_rules(&doc);
+    let options = GameOptions::from_optional_rules(doc.get("optional_rules"));
     Ok((doc, options))
 }
 
@@ -155,7 +138,7 @@ pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, la
 mod tests {
     use super::*;
 
-    use crate::domain::api::openapi_gen::GameConfigLayer;
+    use crate::domain::api::openapi_gen::{DiceMode, GameConfigLayer};
     use crate::domain::ruleset::test::edition_fixture_library;
 
     #[test]
