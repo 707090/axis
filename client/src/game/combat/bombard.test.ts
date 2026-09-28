@@ -15,6 +15,7 @@ import {
   canPlaceBombard,
   canUndeployBombard,
   compareBombardDefaultOrder,
+  countsFromBombardAction,
   defaultFillCounts,
   seaArrivedSelected,
   seaSelectedTotal,
@@ -119,6 +120,9 @@ assert(
     action.SelectBombardment.every((entry) => entry.land === 10 && entry.sea === 1),
   'selections target land from sea',
 )
+const hydratedBombard = countsFromBombardAction(sections, action)
+assert(hydratedBombard[moved.key] === filled[moved.key], 'hydrate moved firer count')
+assert(hydratedBombard[unmovedBb.key] === filled[unmovedBb.key], 'hydrate unmoved firer count')
 
 const skip = buildBombardAction(10, sections, emptyZero(sections))
 assert(

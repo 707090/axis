@@ -226,6 +226,31 @@ export function buildBombardAction(
   return { kind: 'SelectBombardment', SelectBombardment: selections }
 }
 
+/** Inverse of `buildBombardAction` for multi-client draft hydrate. */
+export function countsFromBombardAction(
+  sections: BombardSeaSection[],
+  action: PhaseAction | null,
+): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const section of sections) {
+    for (const row of section.stacks) {
+      counts[row.key] = 0
+    }
+  }
+  if (action?.kind !== 'SelectBombardment') return counts
+  for (const selection of action.SelectBombardment) {
+    const key = bombardChipKey(selection.sea, {
+      power: selection.stack.power,
+      unit: selection.stack.unit,
+      moved: selection.stack.moved === true,
+    })
+    if (key in counts) {
+      counts[key] = selection.stack.count
+    }
+  }
+  return counts
+}
+
 export function bombardConfirmLabel(selectedTotal: number): string {
   if (selectedTotal === 0) return 'Skip bombardment'
   return `Fire ${selectedTotal} ${selectedTotal === 1 ? 'ship' : 'ships'}`

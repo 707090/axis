@@ -15,7 +15,10 @@ import {
   buildCasualtyAction,
   buildCasualtyStacks,
   casualtyPhaseLabel,
+  casualtyStacksFromAction,
   chosenDecisionOrder,
+  countsFromCasualtyStacks,
+  decisionFromAction,
   decisionOrderReady,
   eligibleCasualtyStacks,
   maxCountsForEligible,
@@ -39,6 +42,8 @@ export type CombatCasualtiesSubviewProps = {
   onAction: (action: PhaseAction) => void | Promise<void>
   /** Live casualty / decision draft for WebSocket publish. */
   onDraftChange?: (action: PhaseAction | null) => void
+  /** Multi-client hydrate when this seat can act. */
+  syncedDraft?: { seq: number; action: PhaseAction | null } | null
   /** Parent-driven territory click during the press/retreat decision. */
   boardClickTerritoryId?: TerritoryId | null
   onBoardClickHandled?: () => void
@@ -79,6 +84,7 @@ export function CombatCasualtiesSubview({
   onExpandedChange,
   onAction,
   onDraftChange,
+  syncedDraft = null,
   boardClickTerritoryId,
   onBoardClickHandled,
 }: CombatCasualtiesSubviewProps) {
@@ -131,6 +137,41 @@ export function CombatCasualtiesSubview({
     setOrderKind('Press')
     setRetreatTerritory(null)
   }, [state.phase, battleTerritoryId, retreatDestKey])
+
+  // Multi-client: apply inbound casualty / decision Draft for our acting seat.
+  useEffect(() => {
+    if (!canAct || !syncedDraft) return
+    if (syncedDraft.action === null) {
+      if (isDecision) {
+        setOrderKind('Press')
+        setRetreatTerritory(null)
+      } else if (mustTakeAll) {
+        setCounts(maxCountsForEligible(eligible))
+      } else if (assignTotal === 0) {
+        setCounts({})
+      } else {
+        setCounts(emptyCounts(eligible.map((stack) => stack.key)))
+      }
+      return
+    }
+    if (isDecision) {
+      const decision = decisionFromAction(syncedDraft.action)
+      if (!decision) return
+      setOrderKind(decision.orderKind)
+      setRetreatTerritory(decision.retreatTerritory)
+      return
+    }
+    const stacks = casualtyStacksFromAction(syncedDraft.action)
+    if (!stacks) return
+    setCounts(countsFromCasualtyStacks(eligible, stacks))
+  }, [
+    canAct,
+    syncedDraft,
+    isDecision,
+    mustTakeAll,
+    assignTotal,
+    eligible,
+  ])
 
   useEffect(() => {
     if (boardClickTerritoryId === null || boardClickTerritoryId === undefined) return

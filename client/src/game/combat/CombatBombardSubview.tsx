@@ -19,6 +19,7 @@ import {
   buildBombardAction,
   canPlaceBombard,
   canUndeployBombard,
+  countsFromBombardAction,
   defaultFillCounts,
   isBombardSelectPhase,
   seaSelectedTotal,
@@ -41,6 +42,8 @@ export type CombatBombardSubviewProps = {
   onAction: (action: PhaseAction) => void | Promise<void>
   /** Live firer draft for WebSocket publish (same pattern as casualties). */
   onDraftChange?: (action: PhaseAction | null) => void
+  /** Multi-client hydrate when this seat can act. */
+  syncedDraft?: { seq: number; action: PhaseAction | null } | null
 }
 
 /** Catalog `Bombard.attack` for default-fill ordering (0 when missing). */
@@ -81,6 +84,7 @@ export function CombatBombardSubview({
   onExpandedChange,
   onAction,
   onDraftChange,
+  syncedDraft = null,
 }: CombatBombardSubviewProps) {
   const { config: gameConfig, queries } = useGame()
   const inBombard = isBombardSelectPhase(state.phase)
@@ -111,6 +115,16 @@ export function CombatBombardSubview({
     setCounts(defaultFillCounts(sections))
     setFocusedId(null)
   }, [state.phase, landId, sectionKey])
+
+  // Multi-client: apply inbound SelectBombardment Draft for our acting seat.
+  useEffect(() => {
+    if (!canAct || !inBombard || !syncedDraft) return
+    if (syncedDraft.action === null) {
+      setCounts(defaultFillCounts(sections))
+      return
+    }
+    setCounts(countsFromBombardAction(sections, syncedDraft.action))
+  }, [canAct, inBombard, syncedDraft, sections])
 
   const draftAction = useMemo(() => {
     if (!inBombard || landId === undefined) return null
