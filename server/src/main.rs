@@ -1329,21 +1329,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    fn aa_1942_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<EngineGameConfig>) {
-        let config_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
-        let library = load_library(&config_dir).expect("load 1942 library");
-        let derivation = expand_profile(&library, "1942", &std::collections::BTreeMap::new()).expect("expand");
+    fn edition_fixture_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<EngineGameConfig>) {
+        let library = axis_engine::domain::ruleset::test::edition_fixture_library();
+        let derivation = expand_profile(&library, "edition", &std::collections::BTreeMap::new()).expect("expand");
         let composed = compose_derivation(&library, &derivation).expect("compose");
         let base = Arc::new(composed.game_config);
-        let state = ApiState::new_for_tests_with_library(library, Arc::clone(&base), Some("1942".into()), "1942/base".into(), "aa_1942.en".into(), store);
+        let state = ApiState::new_for_tests_with_library(
+            library,
+            Arc::clone(&base),
+            Some("edition".into()),
+            "edition/base".into(),
+            "edition.en".into(),
+            store,
+        );
         (state, base)
     }
 
     fn request_with_profile_selections(n: usize, selections: &[(&str, &str)]) -> CreateGameRequest {
-        let config_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
-        let library = load_library(&config_dir).expect("library");
+        let library = axis_engine::domain::ruleset::test::edition_fixture_library();
         let map = selections.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-        let derivation = expand_profile(&library, "1942", &map).expect("expand");
+        let derivation = expand_profile(&library, "edition", &map).expect("expand");
         sample_keys_with_derivation(n, derivation).1
     }
 
@@ -1351,7 +1356,7 @@ mod tests {
     async fn derivation_create_and_resume_applies_larry_harris() {
         let dir = std::env::temp_dir().join(format!("axis-game-store-opts-{}", Uuid::new_v4()));
         let store = Arc::new(store::FsGameStore::new(&dir));
-        let (app_state, base) = aa_1942_test_state(store);
+        let (app_state, base) = edition_fixture_test_state(store);
 
         let request = request_with_profile_selections(base.catalogs.powers.len(), &[("initial_setup", "larry_harris")]);
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
@@ -1362,7 +1367,7 @@ mod tests {
         {
             let games = app_state.inner.games.read().await;
             let entry = games.get(&game_id).expect("cached");
-            assert!(entry.derivation.layers.iter().any(|layer| layer.component == "1942/larry_harris"));
+            assert!(entry.derivation.layers.iter().any(|layer| layer.component == "edition/larry_harris"));
             assert_ne!(entry.game_config_arc().unit_setup, base.unit_setup);
             assert!(!Arc::ptr_eq(entry.game_config_arc(), &base));
         }
@@ -1374,14 +1379,14 @@ mod tests {
         {
             let games = app_state.inner.games.read().await;
             let entry = games.get(&game_id).expect("rehydrated");
-            assert!(entry.derivation.layers.iter().any(|layer| layer.component == "1942/larry_harris"));
+            assert!(entry.derivation.layers.iter().any(|layer| layer.component == "edition/larry_harris"));
             assert_ne!(entry.game_config_arc().unit_setup, base.unit_setup);
         }
 
         let GetGameConfigResponse::Ok(config) = app_state.get_game_config(created.id.clone()).await else {
             panic!("get_game_config failed");
         };
-        assert!(!config.ruleset.unit_setup.additional_properties.contains_key("13"));
+        assert!(!config.ruleset.unit_setup.additional_properties.contains_key("0"));
         assert_eq!(
             config.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()).unwrap_or(DiceMode::Normal),
             DiceMode::Normal
@@ -1394,7 +1399,7 @@ mod tests {
 
     #[tokio::test]
     async fn get_game_config_returns_behavioral_flags() {
-        let (app_state, base) = aa_1942_test_state(Arc::new(store::MemoryGameStore::new()));
+        let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
         let request = request_with_profile_selections(base.catalogs.powers.len(), &[("dice_mode", "LowLuck"), ("sbr_escorts", "on")]);
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game with behavioral flags failed");
@@ -1423,13 +1428,13 @@ mod tests {
 
     #[tokio::test]
     async fn distinct_derivations_own_distinct_arcs() {
-        let (app_state, base) = aa_1942_test_state(Arc::new(store::MemoryGameStore::new()));
+        let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
         let n = base.catalogs.powers.len();
 
         let CreateGameResponse::Ok(larry) = app_state.create_game(request_with_profile_selections(n, &[("initial_setup", "larry_harris")])).await else {
             panic!("larry create failed");
         };
-        let CreateGameResponse::Ok(straits) = app_state.create_game(request_with_profile_selections(n, &[("turkish_straits", "on")])).await else {
+        let CreateGameResponse::Ok(straits) = app_state.create_game(request_with_profile_selections(n, &[("straits", "on")])).await else {
             panic!("straits create failed");
         };
         let CreateGameResponse::Ok(plain) = app_state.create_game(request_with_profile_selections(n, &[])).await else {
@@ -1449,7 +1454,7 @@ mod tests {
 
     #[tokio::test]
     async fn create_game_rejects_seat_key_count_mismatch_after_compose() {
-        let (app_state, base) = aa_1942_test_state(Arc::new(store::MemoryGameStore::new()));
+        let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
         let mut request = request_with_profile_selections(base.catalogs.powers.len(), &[("initial_setup", "larry_harris")]);
         request.seat_keys.pop();
         let CreateGameResponse::BadRequest(err) = app_state.create_game(request).await else {
