@@ -14,6 +14,7 @@ import {
   assignedAtSite,
   buildMobilizationPlacements,
   buildStructurePlacements,
+  countsFromMobilizationPlacements,
   countAtPlacement,
   destinationsForSite,
   fetchMobilizationData,
@@ -25,6 +26,7 @@ import {
   resolveProducer,
   siteCanDeployTo,
   structurePlacementsComplete,
+  structureSelectionsFromPlacements,
   toggleStructurePick,
   unitAllowedAt,
   type MobilizeDest,
@@ -50,6 +52,8 @@ export type MobilizationSubviewProps = {
   onExpandedChange: (expanded: boolean) => void
   onMobilize: (action: MobilizationAction) => void
   onDraftChange?: (action: MobilizationAction | null) => void
+  /** Multi-client hydrate when this seat can act. */
+  syncedDraft?: { seq: number; action: MobilizationAction | null } | null
   /** Notify board highlights / selection (draft overlay uses the draft action). */
   onBoardChromeChange?: (chrome: MobilizationBoardChrome) => void
   /** Parent-driven territory click (units: pick dest; facilities: toggle IC land). */
@@ -81,6 +85,7 @@ export function MobilizationSubview({
   onExpandedChange,
   onMobilize,
   onDraftChange,
+  syncedDraft = null,
   onBoardChromeChange,
   boardClickTerritoryId,
   onBoardClickHandled,
@@ -121,6 +126,23 @@ export function MobilizationSubview({
     setSiteId(id)
     setDestId(id)
   }, [inMobilization, state.current_power])
+
+  // Multi-client: apply inbound Mobilization Draft for our acting seat.
+  useEffect(() => {
+    if (!canAct || !inMobilization || !syncedDraft || !data) return
+    if (syncedDraft.action === null) {
+      setCounts({})
+      setStructureSelections([])
+      return
+    }
+    setCounts(countsFromMobilizationPlacements(syncedDraft.action.placements))
+    setStructureSelections(
+      structureSelectionsFromPlacements(
+        pendingStructureSlots(data.pendingStructures),
+        syncedDraft.action.structure_placements,
+      ),
+    )
+  }, [canAct, inMobilization, syncedDraft, data])
 
   const site = sites.find((s) => s.territory === siteId) ?? null
   const dest =

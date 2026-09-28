@@ -1,5 +1,6 @@
 import type {
   GameState,
+  MobilizationAction,
   MobilizationSite,
   PowerId,
   StructureOrder,
@@ -149,6 +150,47 @@ export function buildStructurePlacements(
     placements[String(selections[index])] = { structure: slots[index]!, damage: 0 }
   }
   return placements
+}
+
+/** Inverse of `buildMobilizationPlacements` for multi-client draft hydrate. */
+export function countsFromMobilizationPlacements(
+  placements: MobilizationAction['placements'],
+): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const [factoryKey, destMap] of Object.entries(placements)) {
+    const factory = Number(factoryKey) as TerritoryId
+    if (!Number.isFinite(factory)) continue
+    for (const [destKey, stacks] of Object.entries(destMap)) {
+      const dest = Number(destKey) as TerritoryId
+      if (!Number.isFinite(dest)) continue
+      for (const stack of stacks) {
+        if (stack.count <= 0) continue
+        const key = placementKey(factory, dest, stack)
+        counts[key] = (counts[key] ?? 0) + stack.count
+      }
+    }
+  }
+  return counts
+}
+
+/** Inverse of `buildStructurePlacements` (greedy by slot structure id order). */
+export function structureSelectionsFromPlacements(
+  slots: readonly number[],
+  placements: MobilizationAction['structure_placements'],
+): TerritoryId[] {
+  const used = new Set<string>()
+  const selections: TerritoryId[] = []
+  for (const structureId of slots) {
+    const entry = Object.entries(placements).find(
+      ([key, placement]) => !used.has(key) && placement.structure === structureId,
+    )
+    if (!entry) break
+    used.add(entry[0])
+    const territory = Number(entry[0])
+    if (!Number.isFinite(territory)) break
+    selections.push(territory as TerritoryId)
+  }
+  return selections
 }
 
 /**
