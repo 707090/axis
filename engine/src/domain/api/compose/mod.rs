@@ -1,4 +1,4 @@
-//! Compose a [`GameConfigDerivation`] into a full [`GameConfig`] document plus engine view.
+//! Compose a [`GameConfigDerivation`] into a full [`openapi_gen::GameConfig`] document.
 
 mod component_library;
 mod profile;
@@ -11,30 +11,20 @@ use std::fmt;
 
 use serde_json::Value;
 
-use crate::domain::api::game_config::{EngineGameConfig, GameConfigLoadError};
-use crate::domain::api::openapi_gen::{GameConfigDerivation, GameConfigLayer};
+use crate::domain::api::game_config::EngineGameConfig;
+use crate::domain::api::openapi_gen::{self, GameConfigDerivation, GameConfigLayer};
 use crate::domain::api::overlay::merge_component_json;
+use crate::domain::catalog::CatalogStrings;
 use crate::domain::game_options::GameOptions;
 use crate::domain::ruleset::ValidateError;
 
 use self::component_library::validate_component_id;
-
-/// Result of composing a [`GameConfigDerivation`].
-#[derive(Clone, Debug)]
-pub struct ComposedConfig {
-    pub game_config: EngineGameConfig,
-    /// Full composed GameConfig document (catalogs, ruleset, geometry, optional_rules).
-    pub document: Value,
-    /// Behavioral Session flags projected from the composed document's `optional_rules`.
-    pub options: GameOptions,
-}
 
 #[derive(Debug)]
 pub enum ComposeError {
     Io(std::io::Error),
     Json(serde_json::Error),
     Invalid(String),
-    Load(GameConfigLoadError),
     Validate(Vec<ValidateError>),
 }
 
@@ -44,7 +34,6 @@ impl fmt::Display for ComposeError {
             ComposeError::Io(err) => write!(f, "failed to read game config: {err}"),
             ComposeError::Json(err) => write!(f, "failed to parse game config JSON: {err}"),
             ComposeError::Invalid(msg) => write!(f, "{msg}"),
-            ComposeError::Load(err) => write!(f, "{err}"),
             ComposeError::Validate(errors) => {
                 write!(f, "composed game config failed validation ({} errors)", errors.len())?;
                 for err in errors {
@@ -61,7 +50,6 @@ impl std::error::Error for ComposeError {
         match self {
             ComposeError::Io(err) => Some(err),
             ComposeError::Json(err) => Some(err),
-            ComposeError::Load(err) => Some(err),
             ComposeError::Invalid(_) | ComposeError::Validate(_) => None,
         }
     }
@@ -79,49 +67,41 @@ impl From<serde_json::Error> for ComposeError {
     }
 }
 
-impl From<GameConfigLoadError> for ComposeError {
-    fn from(err: GameConfigLoadError) -> Self {
-        Self::Load(err)
-    }
+/// Walk derivation layers left to right into a typed [`openapi_gen::GameConfig`].
+///
+/// Display strings are selected separately via [`resolve_strings`]; project
+/// [`EngineGameConfig`] with [`EngineGameConfig::from_openapi`] and
+/// [`GameOptions`] with [`GameOptions::from_optional_rules`].
+pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<openapi_gen::GameConfig, ComposeError> {
+    let doc = compose_derivation_layers(&library.components, &derivation.layers)?;
+    Ok(serde_json::from_value(doc)?)
 }
 
-/// Walk derivation layers left to right, then project an [`EngineGameConfig`].
-pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<ComposedConfig, ComposeError> {
-    let (doc, options) = compose_derivation_layers(&library.components, &derivation.layers)?;
-    let mut strings =
-        library.strings.get(&derivation.strings).cloned().ok_or_else(|| ComposeError::Invalid(format!("unknown strings pack `{}`", derivation.strings)))?;
-    // Components may shrink catalogs relative to a shared strings pack; drop orphan names.
-    if let Some(catalogs) = doc.get("catalogs") {
-        retain_strings_for_catalogs_json(&mut strings, catalogs);
-    }
-    let game_config = EngineGameConfig::from_composed_document(&doc, strings)?;
-    Ok(ComposedConfig {
-        game_config,
-        document: doc,
-        options,
-    })
+/// Look up a strings pack and drop names that are not present in `catalogs`.
+pub fn resolve_strings(library: &ComponentLibrary, strings_id: &str, catalogs: &openapi_gen::Catalogs) -> Result<CatalogStrings, ComposeError> {
+    let mut strings = library.strings.get(strings_id).cloned().ok_or_else(|| ComposeError::Invalid(format!("unknown strings pack `{strings_id}`")))?;
+    retain_strings_for_catalogs(&mut strings, catalogs);
+    Ok(strings)
 }
 
-fn retain_strings_for_catalogs_json(strings: &mut crate::domain::catalog::CatalogStrings, catalogs: &Value) {
-    let Some(catalogs) = catalogs.as_object() else {
-        return;
-    };
-    let retain = |map: &mut BTreeMap<String, _>, key: &str| {
-        let Some(obj) = catalogs.get(key).and_then(Value::as_object) else {
-            return;
-        };
-        let keys: std::collections::BTreeSet<_> = obj.keys().cloned().collect();
-        map.retain(|k, _| keys.contains(k));
-    };
-    retain(&mut strings.catalogs.alliances.additional_properties, "alliances");
-    retain(&mut strings.catalogs.powers.additional_properties, "powers");
-    retain(&mut strings.catalogs.units.additional_properties, "units");
-    retain(&mut strings.catalogs.territories.additional_properties, "territories");
-    retain(&mut strings.catalogs.structures.additional_properties, "structures");
+/// Project engine view + session options from a composed GameConfig document.
+pub fn project_composed(library: &ComponentLibrary, strings_id: &str, file: openapi_gen::GameConfig) -> Result<(EngineGameConfig, GameOptions), ComposeError> {
+    let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
+    let strings = resolve_strings(library, strings_id, &file.catalogs)?;
+    let game_config = EngineGameConfig::from_openapi(file, strings).map_err(ComposeError::Validate)?;
+    Ok((game_config, options))
 }
 
-/// Merge ordered derivation layers into a full GameConfig document plus behavioral flags.
-pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, layers: &[GameConfigLayer]) -> Result<(Value, GameOptions), ComposeError> {
+fn retain_strings_for_catalogs(strings: &mut CatalogStrings, catalogs: &openapi_gen::Catalogs) {
+    strings.catalogs.alliances.additional_properties.retain(|k, _| catalogs.alliances.additional_properties.contains_key(k));
+    strings.catalogs.powers.additional_properties.retain(|k, _| catalogs.powers.additional_properties.contains_key(k));
+    strings.catalogs.units.additional_properties.retain(|k, _| catalogs.units.additional_properties.contains_key(k));
+    strings.catalogs.territories.additional_properties.retain(|k, _| catalogs.territories.additional_properties.contains_key(k));
+    strings.catalogs.structures.additional_properties.retain(|k, _| catalogs.structures.additional_properties.contains_key(k));
+}
+
+/// Merge ordered derivation layers into a full GameConfig JSON document.
+pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, layers: &[GameConfigLayer]) -> Result<Value, ComposeError> {
     let mut doc = Value::Object(serde_json::Map::new());
 
     for layer in layers {
@@ -130,8 +110,7 @@ pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, la
         merge_component_json(&mut doc, component).map_err(ComposeError::Validate)?;
     }
 
-    let options = GameOptions::from_optional_rules(doc.get("optional_rules"));
-    Ok((doc, options))
+    Ok(doc)
 }
 
 #[cfg(test)]
@@ -158,15 +137,14 @@ mod tests {
                 },
             ],
         };
-        let (doc, options) = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
-        assert_eq!(options.dice_mode, DiceMode::LowLuck);
-        assert!(options.sbr_escorts_interceptors);
+        let doc = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
         assert_eq!(doc["ruleset"]["name"], "Edition Fixture");
         assert_eq!(doc["optional_rules"]["dice_mode"], "LowLuck");
         assert_eq!(doc["optional_rules"]["sbr_escorts_interceptors"], true);
 
-        let composed = compose_derivation(&library, &derivation).expect("compose");
-        assert_eq!(composed.options.dice_mode, DiceMode::LowLuck);
-        assert!(composed.options.sbr_escorts_interceptors);
+        let file = compose_derivation(&library, &derivation).expect("compose");
+        let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
+        assert_eq!(options.dice_mode, DiceMode::LowLuck);
+        assert!(options.sbr_escorts_interceptors);
     }
 }

@@ -78,12 +78,6 @@ impl EngineGameConfig {
         Self::from_game_config(file, strings)
     }
 
-    /// Project a composed GameConfig document (Value) into the engine view, dropping `geometry`.
-    pub fn from_composed_document(doc: &serde_json::Value, strings: CatalogStrings) -> Result<Self, GameConfigLoadError> {
-        let file: openapi_gen::GameConfig = serde_json::from_value(doc.clone())?;
-        Self::from_game_config(file, strings).map_err(GameConfigLoadError::Invalid)
-    }
-
     /// Load GameConfig JSON plus a companion strings JSON document.
     pub fn from_json_with_strings(ruleset_json: &str, strings_json: &str) -> Result<Self, GameConfigLoadError> {
         let strings = CatalogStrings::from_json(strings_json).map_err(GameConfigLoadError::Json)?;

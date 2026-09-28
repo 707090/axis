@@ -1,7 +1,5 @@
 //! Per-game behavioral flags copied onto [`crate::domain::Session`] / [`crate::domain::GameState`].
 
-use serde_json::Value;
-
 use crate::domain::api::openapi_gen::{self, DiceMode};
 
 /// Options fixed at game create. Overlay / component choices live on the stored
@@ -23,23 +21,15 @@ impl GameOptions {
         }
     }
 
-    /// Project behavioral flags from a composed document's `optional_rules` object.
-    pub fn from_optional_rules(optional_rules: Option<&Value>) -> Self {
-        let mut options = Self::default();
+    /// Project behavioral flags from a composed document's `optional_rules`.
+    pub fn from_optional_rules(optional_rules: Option<&openapi_gen::GameConfigOptionalRules>) -> Self {
         let Some(rules) = optional_rules else {
-            return options;
+            return Self::default();
         };
-        if let Some(mode) = rules.get("dice_mode").and_then(Value::as_str) {
-            match mode {
-                "LowLuck" => options.dice_mode = DiceMode::LowLuck,
-                "Normal" => options.dice_mode = DiceMode::Normal,
-                _ => {}
-            }
+        Self {
+            dice_mode: rules.dice_mode.clone().unwrap_or_default(),
+            sbr_escorts_interceptors: rules.sbr_escorts_interceptors.unwrap_or(false),
         }
-        if let Some(flag) = rules.get("sbr_escorts_interceptors").and_then(Value::as_bool) {
-            options.sbr_escorts_interceptors = flag;
-        }
-        options
     }
 
     pub fn to_openapi(&self) -> openapi_gen::GameOptions {
