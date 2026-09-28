@@ -170,6 +170,16 @@ components:
       $ref: './schemas/game_config/strings/CatalogStringMaps.yaml'
     NamedEntry:
       $ref: './schemas/game_config/strings/NamedEntry.yaml'
+    GameConfigDerivation:
+      $ref: './schemas/game_config/GameConfigDerivation.yaml'
+    GameConfigLayer:
+      $ref: './schemas/game_config/GameConfigLayer.yaml'
+    GameConfigLayerComponent:
+      $ref: './schemas/game_config/GameConfigLayerComponent.yaml'
+    GameConfigLayerOptionalRules:
+      $ref: './schemas/game_config/GameConfigLayerOptionalRules.yaml'
+    GameConfigOptionalRules:
+      $ref: './schemas/game_config/GameConfigOptionalRules.yaml'
     GameOptions:
       $ref: './schemas/domain/GameOptions.yaml'
     DiceMode:

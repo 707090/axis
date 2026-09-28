@@ -140,14 +140,14 @@ fn default_choice_id(choice_map: &Map<String, Value>) -> Option<String> {
     None
 }
 
-/// Deep-merge one overlay object into the base `ruleset` object.
+/// Deep-merge one overlay / component ruleset patch into the base `ruleset` object.
 ///
 /// - Object fields deep-merge (including `board.canals`, `unit_setup`, `structure_setup`).
-/// - `victory_cities_to_win` replaces wholesale when present.
+/// - `victory_cities_to_win` deep-merges by alliance id.
 /// - `board.edges` replaces wholesale when present.
 /// - Empty JSON arrays under `unit_setup` clear that territory key.
 /// - If the overlay contains `catalogs`, deep-merge into the document root `catalogs`.
-fn merge_overlay_json(ruleset: &mut Map<String, Value>, overlay: &Value, catalogs: &mut Option<Value>) -> Result<(), Vec<ValidateError>> {
+pub(crate) fn merge_overlay_json(ruleset: &mut Map<String, Value>, overlay: &Value, catalogs: &mut Option<Value>) -> Result<(), Vec<ValidateError>> {
     let Some(overlay_obj) = overlay.as_object() else {
         return Err(vec![ValidateError::InvalidOptionalRulesJson("overlay must be an object".into())]);
     };
@@ -160,7 +160,8 @@ fn merge_overlay_json(ruleset: &mut Map<String, Value>, overlay: &Value, catalog
                 deep_merge_objects(target, value)?;
             }
             "victory_cities_to_win" => {
-                ruleset.insert(key.clone(), value.clone());
+                let target = ruleset.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
+                deep_merge_objects(target, value)?;
             }
             "board" => {
                 let board = ruleset.entry("board".to_string()).or_insert_with(|| Value::Object(Map::new()));
@@ -180,6 +181,66 @@ fn merge_overlay_json(ruleset: &mut Map<String, Value>, overlay: &Value, catalog
                 }
             }
         }
+    }
+    Ok(())
+}
+
+/// Deep-merge a partial game-config document (`catalogs` and/or `ruleset`) into `doc`.
+///
+/// Rejects `overlays` / `optional_rules` on the component root or under `ruleset`.
+pub(crate) fn merge_component_json(doc: &mut Value, component: &Value) -> Result<(), Vec<ValidateError>> {
+    let Some(component_obj) = component.as_object() else {
+        return Err(vec![ValidateError::InvalidOptionalRulesJson("component must be an object".into())]);
+    };
+    for key in component_obj.keys() {
+        if key != "catalogs" && key != "ruleset" {
+            return Err(vec![ValidateError::InvalidOptionalRulesJson(format!(
+                "component must only contain catalogs and/or ruleset, found `{key}`"
+            ))]);
+        }
+    }
+    if component_obj.contains_key("overlays") || component_obj.contains_key("optional_rules") {
+        return Err(vec![ValidateError::InvalidOptionalRulesJson(
+            "component must not contain overlays or optional_rules".into(),
+        )]);
+    }
+
+    let root = match doc {
+        Value::Object(map) => map,
+        _ => {
+            *doc = Value::Object(Map::new());
+            doc.as_object_mut().expect("object")
+        }
+    };
+
+    if let Some(catalogs_patch) = component_obj.get("catalogs") {
+        let catalogs = root.entry("catalogs".to_string()).or_insert_with(|| Value::Object(Map::new()));
+        deep_merge_objects(catalogs, catalogs_patch)?;
+    }
+
+    if let Some(ruleset_patch) = component_obj.get("ruleset") {
+        let Some(ruleset_obj) = ruleset_patch.as_object() else {
+            return Err(vec![ValidateError::InvalidOptionalRulesJson("component.ruleset must be an object".into())]);
+        };
+        if ruleset_obj.contains_key("overlays") || ruleset_obj.contains_key("optional_rules") {
+            return Err(vec![ValidateError::InvalidOptionalRulesJson(
+                "component.ruleset must not contain overlays or optional_rules".into(),
+            )]);
+        }
+        let mut catalogs = root.remove("catalogs");
+        let ruleset = root.entry("ruleset".to_string()).or_insert_with(|| Value::Object(Map::new()));
+        let ruleset_map = match ruleset {
+            Value::Object(map) => map,
+            _ => {
+                *ruleset = Value::Object(Map::new());
+                ruleset.as_object_mut().expect("object")
+            }
+        };
+        let merge_result = merge_overlay_json(ruleset_map, ruleset_patch, &mut catalogs);
+        if let Some(catalogs) = catalogs {
+            root.insert("catalogs".to_string(), catalogs);
+        }
+        merge_result?;
     }
     Ok(())
 }
@@ -319,6 +380,32 @@ mod tests {
         assert!(canals.contains_key("turkish_straits"));
         assert_eq!(ruleset["unit_setup"]["4"][0]["count"], 2);
         assert!(ruleset["unit_setup"].get("13").is_none());
+    }
+
+    #[test]
+    fn victory_cities_to_win_merges_by_alliance_id() {
+        let mut doc = json!({
+            "catalogs": {},
+            "ruleset": {
+                "name": "Base",
+                "board": { "edges": [] },
+                "unit_setup": {},
+                "structure_setup": {},
+                "victory_cities_to_win": { "0": 9, "1": 10 },
+                "overlays": {
+                    "partial_victory": {
+                        "victory_cities_to_win": { "0": 13 }
+                    }
+                },
+                "optional_rules": {
+                    "victory": { "standard": "", "partial": "partial_victory" }
+                }
+            }
+        });
+        let choices = BTreeMap::from([("victory".to_string(), "partial".to_string())]);
+        apply_optional_rules_json(&mut doc, &choices).expect("apply");
+        assert_eq!(doc["ruleset"]["victory_cities_to_win"]["0"], 13);
+        assert_eq!(doc["ruleset"]["victory_cities_to_win"]["1"], 10);
     }
 
     #[test]

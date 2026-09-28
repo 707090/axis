@@ -1,0 +1,127 @@
+{
+  "ruleset": {
+    "unit_setup": {
+      "4": [
+        {
+          "power": 1,
+          "unit": 11,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 6,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 8,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "6": [
+        {
+          "power": 2,
+          "unit": 11,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 2,
+          "unit": 10,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 2,
+          "unit": 7,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "12": [
+        {
+          "power": 2,
+          "unit": 8,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "13": [],
+      "101": [
+        {
+          "power": 1,
+          "unit": 0,
+          "count": 3,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 2,
+          "count": 2,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 3,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 4,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "107": [
+        {
+          "power": 2,
+          "unit": 0,
+          "count": 5,
+          "abilities": {}
+        },
+        {
+          "power": 2,
+          "unit": 3,
+          "count": 1,
+          "abilities": {}
+        }
+      ],
+      "148": [
+        {
+          "power": 1,
+          "unit": 0,
+          "count": 3,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 1,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 2,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 4,
+          "count": 1,
+          "abilities": {}
+        },
+        {
+          "power": 1,
+          "unit": 5,
+          "count": 1,
+          "abilities": {}
+        }
+      ]
+    }
+  }
+}
