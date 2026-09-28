@@ -1,0 +1,9 @@
+type: object
+required: [optional_rules]
+additionalProperties: false
+properties:
+  optional_rules:
+    $ref: './GameConfigOptionalRulesFlags.yaml'
+description: >
+  Set Session behavioral flags. Does not enter the composed catalogs/ruleset
+  document.

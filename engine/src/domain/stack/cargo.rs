@@ -238,8 +238,11 @@ mod tests {
 
     #[test]
     fn aa_1942_ruleset_setup_cargo_is_valid() {
-        let path = format!("{}/config/aa_1942.json", env!("CARGO_MANIFEST_DIR"));
-        let loaded = LoadedRuleset::from_json_path(path).expect("1942 ruleset loads");
+        let loaded = LoadedRuleset::from_json_with_strings(
+            include_str!("../../../config/components/1942/base.json"),
+            include_str!("../../../config/strings/aa_1942.en.json"),
+        )
+        .expect("1942 ruleset loads");
         loaded.validate().expect("1942 validates");
     }
 }

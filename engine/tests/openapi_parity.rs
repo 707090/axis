@@ -222,7 +222,7 @@ fn tiny_ruleset_json_deserializes_as_openapi_file() {
 
 #[test]
 fn aa_1942_ruleset_json_deserializes_as_openapi_file() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/components/1942/base.json");
     let json = std::fs::read_to_string(&path).unwrap();
     let file: openapi_gen::RulesetFile = serde_json::from_str(&json).unwrap();
     assert_eq!(file.ruleset.name, "Axis & Allies 1942 Second Edition");

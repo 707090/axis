@@ -55,9 +55,9 @@ pub struct LoginRequest {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RulesetSummary {
     pub id: String,
-    /// Categories from the loaded base ruleset JSON (`ruleset.optional_rules`).
+    /// Categories from a profile menu (PR3). Absent until lobby profiles land.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub optional_rules: Option<axis_engine::domain::api::openapi_gen::RulesetOverlayOptionalRules>,
+    pub optional_rules: Option<axis_engine::domain::api::openapi_gen::OptionalRulesTable>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

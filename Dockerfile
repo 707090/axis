@@ -34,10 +34,10 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=builder /app/target/release/axis-server /app/bin/axis-server
-COPY --from=builder /app/engine/config/aa_1942.json /app/config/aa_1942.json
+COPY --from=builder /app/engine/config /app/config
 COPY --from=builder /app/client/dist /app/static
 
-ENV AXIS_RULESET=/app/config/aa_1942.json \
+ENV AXIS_CONFIG_DIR=/app/config \
     AXIS_STATIC_DIR=/app/static \
     PORT=8080 \
     RUST_LOG=axis_server=info,tower_http=info

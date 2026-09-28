@@ -1,0 +1,11 @@
+type: object
+required: [component]
+additionalProperties: false
+properties:
+  component:
+    type: string
+    minLength: 1
+    description: >
+      Component id relative to `components/` without a `.json` suffix
+      (e.g. `1942/base`). Must not contain `..`.
+description: Merge the named component document into the composed config.

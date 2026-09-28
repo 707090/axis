@@ -1160,9 +1160,11 @@ mod tests {
         const TURKEY: u16 = 147;
         const UKRAINE: u16 = 148;
 
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
-        let choices = BTreeMap::from([("turkish_straits".to_string(), "on".to_string())]);
-        let loaded = LoadedRuleset::from_json_path_with_choices(&path, &choices).expect("load turkish straits");
+        use crate::domain::api::compose::{compose_derivation, expand_profile, load_library};
+        let library = load_library(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config")).expect("library");
+        let selections = BTreeMap::from([("turkish_straits".to_string(), "on".to_string())]);
+        let derivation = expand_profile(&library, "1942", &selections).expect("expand");
+        let loaded = compose_derivation(&library, &derivation).expect("compose").loaded;
         loaded.validate().expect("turkish straits ruleset should validate");
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();

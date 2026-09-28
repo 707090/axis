@@ -71,6 +71,26 @@ paths:
           description: Deleted
         '404':
           $ref: '#/components/responses/NotFound'
+  /games/{id}/config:
+    parameters:
+      - $ref: '#/components/parameters/GameId'
+    get:
+      tags: [Games]
+      operationId: getGameConfig
+      summary: Get the composed game-config document for a game
+      description: >
+        Returns the catalogs + ruleset document produced by composing the game's
+        stored derivation. Behavioral flags, layers, overlays, and optional_rules
+        are not included.
+      responses:
+        '200':
+          description: Composed game-config document
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/game_config/catalogs/RulesetFile.yaml'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /games/{id}/actions:
     parameters:
       - $ref: '#/components/parameters/GameId'
@@ -148,12 +168,24 @@ components:
       $ref: './schemas/game_config/catalogs/RulesetFile.yaml'
     RulesetOverlay:
       $ref: './schemas/game_config/catalogs/RulesetOverlay.yaml'
+    GameConfigDerivation:
+      $ref: './schemas/game_config/GameConfigDerivation.yaml'
+    GameConfigLayerStep:
+      $ref: './schemas/game_config/GameConfigLayerStep.yaml'
+    GameConfigLayerComponent:
+      $ref: './schemas/game_config/GameConfigLayerComponent.yaml'
+    GameConfigLayerOptionalRules:
+      $ref: './schemas/game_config/GameConfigLayerOptionalRules.yaml'
+    GameConfigOptionalRulesFlags:
+      $ref: './schemas/game_config/GameConfigOptionalRulesFlags.yaml'
     BoardTopology:
       $ref: './schemas/game_config/catalogs/BoardTopology.yaml'
     BoardTopologyOverlay:
       $ref: './schemas/game_config/catalogs/BoardTopologyOverlay.yaml'
     OptionalRuleCategory:
       $ref: './schemas/game_config/catalogs/OptionalRuleCategory.yaml'
+    OptionalRulesTable:
+      $ref: './schemas/game_config/catalogs/OptionalRulesTable.yaml'
     BoardGeometry:
       $ref: './schemas/game_config/geometry/BoardGeometry.yaml'
     BoardGeometryCatalogs:

@@ -25,7 +25,7 @@ One-shot without the supervisor:
 cargo run -p axis-server
 ```
 
-Listens on `0.0.0.0:3000` by default (`PORT` or `AXIS_PORT`; `AXIS_RULESET` optional). Default ruleset is `engine/config/aa_1942.json`.
+Listens on `0.0.0.0:3000` by default (`PORT` or `AXIS_PORT`; `AXIS_CONFIG_DIR` optional). Default library is `engine/config` (profile `1942`).
 
 Game persistence (optional):
 

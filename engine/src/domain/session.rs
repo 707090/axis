@@ -28,7 +28,7 @@ pub struct Session<'a> {
     pub roll_log: Vec<RollSeed>,
     /// Secret in production. Never serialized — publishing it would let clients predict future dice.
     pub rng: CombatRngBox,
-    /// Per-game options (overlay choices already applied to `ruleset`; behavioral flags live here).
+    /// Per-game behavioral flags (`dice_mode`, SBR escorts). Component layers are baked into `ruleset`.
     pub options: GameOptions,
 }
 

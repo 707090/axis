@@ -350,7 +350,7 @@ mod tests {
     #[test]
     fn sustain_damage_seeds_undamaged_for_battleship_only() {
         let loaded = LoadedRuleset::from_json_with_strings(
-            include_str!("../../../config/aa_1942.json"),
+            include_str!("../../../config/components/1942/base.json"),
             include_str!("../../../config/strings/aa_1942.en.json"),
         )
         .expect("aa_1942");
@@ -366,7 +366,7 @@ mod tests {
     #[test]
     fn bombarded_seeds_unfired_for_bombard_ships() {
         let loaded = LoadedRuleset::from_json_with_strings(
-            include_str!("../../../config/aa_1942.json"),
+            include_str!("../../../config/components/1942/base.json"),
             include_str!("../../../config/strings/aa_1942.en.json"),
         )
         .expect("aa_1942");

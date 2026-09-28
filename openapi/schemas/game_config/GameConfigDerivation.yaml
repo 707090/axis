@@ -1,0 +1,16 @@
+type: object
+required: [strings, layers]
+properties:
+  strings:
+    type: string
+    minLength: 1
+    description: >
+      Catalog strings pack id (e.g. `aa_1942.en`), resolved to
+      `strings/{id}.json` under the config directory. Not a merge layer.
+  layers:
+    type: array
+    items:
+      $ref: './GameConfigLayerStep.yaml'
+description: >
+  Ordered recipe for composing a game-config document from library components
+  and behavioral optional-rule flags.

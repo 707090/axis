@@ -3,7 +3,6 @@ use std::fmt;
 
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, Unit};
-use crate::domain::api::overlay::apply_optional_rules_json;
 use crate::domain::board::{BoardTopology, Canal, CanalSpec};
 use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, StructureId, TerritoryId};
 use crate::domain::ruleset::{Ruleset, ValidateError, validate_wire_setup};
@@ -80,38 +79,21 @@ impl LoadedRuleset {
 
     /// Load ruleset JSON plus a companion strings JSON document.
     pub fn from_json_with_strings(ruleset_json: &str, strings_json: &str) -> Result<Self, RulesetLoadError> {
-        Self::from_json_with_strings_and_choices(ruleset_json, strings_json, &BTreeMap::new())
-    }
-
-    pub fn from_json_with_strings_and_choices(ruleset_json: &str, strings_json: &str, choices: &BTreeMap<String, String>) -> Result<Self, RulesetLoadError> {
         let strings = CatalogStrings::from_json(strings_json).map_err(RulesetLoadError::Json)?;
-        Self::from_json_slice_with_strings_and_choices(ruleset_json.as_bytes(), strings, choices)
+        Self::from_json_slice_with_strings(ruleset_json.as_bytes(), strings)
     }
 
-    /// Load with default optional-rule choices (`standard` / `off` when present).
     /// Prefer [`Self::from_json_with_strings`] or [`Self::from_json_path`] so display names load too.
     pub fn from_json(json: &str) -> Result<Self, RulesetLoadError> {
-        Self::from_json_with_choices(json, &BTreeMap::new())
-    }
-
-    /// Apply `optional_rule_choices` to the document as JSON, then parse and validate.
-    /// Uses empty strings — callers that need names should use [`Self::from_json_with_strings_and_choices`].
-    pub fn from_json_with_choices(json: &str, choices: &BTreeMap<String, String>) -> Result<Self, RulesetLoadError> {
-        Self::from_json_slice_with_strings_and_choices(json.as_bytes(), CatalogStrings::default(), choices)
+        Self::from_json_slice_with_strings(json.as_bytes(), CatalogStrings::default())
     }
 
     pub fn from_json_slice(json: &[u8]) -> Result<Self, RulesetLoadError> {
-        Self::from_json_slice_with_strings_and_choices(json, CatalogStrings::default(), &BTreeMap::new())
+        Self::from_json_slice_with_strings(json, CatalogStrings::default())
     }
 
-    pub fn from_json_slice_with_strings_and_choices(
-        json: &[u8],
-        strings: CatalogStrings,
-        choices: &BTreeMap<String, String>,
-    ) -> Result<Self, RulesetLoadError> {
-        let mut doc: serde_json::Value = serde_json::from_slice(json)?;
-        apply_optional_rules_json(&mut doc, choices).map_err(RulesetLoadError::Invalid)?;
-        let file: openapi_gen::RulesetFile = serde_json::from_value(doc)?;
+    pub fn from_json_slice_with_strings(json: &[u8], strings: CatalogStrings) -> Result<Self, RulesetLoadError> {
+        let file: openapi_gen::RulesetFile = serde_json::from_slice(json)?;
         Self::from_file(file, strings).map_err(RulesetLoadError::Invalid)
     }
 
@@ -120,16 +102,7 @@ impl LoadedRuleset {
         let json = std::fs::read_to_string(path)?;
         let strings_path = CatalogStrings::path_for_ruleset(path);
         let strings = CatalogStrings::from_json_path(&strings_path).map_err(RulesetLoadError::Strings)?;
-        Self::from_json_slice_with_strings_and_choices(json.as_bytes(), strings, &BTreeMap::new())
-    }
-
-    /// Load from a path with explicit optional-rule choices (strings loaded by convention).
-    pub fn from_json_path_with_choices(path: impl AsRef<std::path::Path>, choices: &BTreeMap<String, String>) -> Result<Self, RulesetLoadError> {
-        let path = path.as_ref();
-        let json = std::fs::read_to_string(path)?;
-        let strings_path = CatalogStrings::path_for_ruleset(path);
-        let strings = CatalogStrings::from_json_path(&strings_path).map_err(RulesetLoadError::Strings)?;
-        Self::from_json_slice_with_strings_and_choices(json.as_bytes(), strings, choices)
+        Self::from_json_slice_with_strings(json.as_bytes(), strings)
     }
 
     /// Catalog-resolved ruleset view (board, unit setup, and structure setup use defs).
@@ -210,15 +183,12 @@ impl LoadedRuleset {
             ruleset: openapi_gen::Ruleset {
                 name: self.name.clone(),
                 board: openapi_gen::BoardTopology { edges, canals },
-                unit_setup: Box::new(crate::domain::api::convert::ruleset_unit_setup_to_wire(&self.unit_setup)),
-                structure_setup: Box::new(crate::domain::api::convert::ruleset_structure_setup_to_wire(&self.structure_setup)),
+                unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(&self.unit_setup),
+                structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(&self.structure_setup),
                 geometry_url: None,
-                victory_cities_to_win: Box::new(openapi_gen::RulesetOverlayVictoryCitiesToWin {
+                victory_cities_to_win: openapi_gen::RulesetOverlayVictoryCitiesToWin {
                     additional_properties: self.victory_cities_to_win.iter().map(|(alliance, threshold)| (alliance.get().to_string(), *threshold)).collect(),
-                }),
-                // Effective ruleset: overlay tables were applied at load and are not re-emitted.
-                overlays: None,
-                optional_rules: None,
+                },
             },
         }
     }
@@ -416,14 +386,6 @@ impl LoadedRuleset {
 
     fn from_file(file: openapi_gen::RulesetFile, strings: CatalogStrings) -> Result<Self, Vec<ValidateError>> {
         let mut errors = Vec::new();
-        if file.ruleset.overlays.as_ref().is_some_and(|o| !o.additional_properties.is_empty())
-            || file.ruleset.optional_rules.as_ref().is_some_and(|o| !o.additional_properties.is_empty())
-        {
-            errors.push(ValidateError::InvalidOptionalRulesJson(
-                "overlays/optional_rules must be applied as JSON before parse (use LoadedRuleset::from_json_with_choices)".into(),
-            ));
-            return Err(errors);
-        }
 
         let edges = pairs_from_openapi_edges(&file.ruleset.board.edges, &mut errors);
         let canals = canals_from_openapi(file.ruleset.board.canals.as_ref(), &mut errors);
@@ -431,14 +393,14 @@ impl LoadedRuleset {
             return Err(errors);
         }
 
-        let unit_setup = match crate::domain::api::convert::parse_ruleset_unit_setup(file.ruleset.unit_setup.as_ref()) {
+        let unit_setup = match crate::domain::api::convert::parse_ruleset_unit_setup(&file.ruleset.unit_setup) {
             Ok(setup) => setup,
             Err(_) => {
                 errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
                 return Err(errors);
             }
         };
-        let structure_setup = match crate::domain::api::convert::parse_ruleset_structure_setup(file.ruleset.structure_setup.as_ref()) {
+        let structure_setup = match crate::domain::api::convert::parse_ruleset_structure_setup(&file.ruleset.structure_setup) {
             Ok(setup) => setup,
             Err(_) => {
                 errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
@@ -460,7 +422,7 @@ impl LoadedRuleset {
             }
         };
 
-        let (victory_cities_to_win, parse_errors) = parse_victory_cities_to_win(file.ruleset.victory_cities_to_win.as_ref());
+        let (victory_cities_to_win, parse_errors) = parse_victory_cities_to_win(&file.ruleset.victory_cities_to_win);
         errors.extend(parse_errors);
 
         let loaded = Self {
