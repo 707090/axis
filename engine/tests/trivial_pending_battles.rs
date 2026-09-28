@@ -1,22 +1,23 @@
 //! Trivial pending battles: empty/AAA-only land takeovers and transport-only seas auto-resolve
 //! without player ResolveCombat, respecting battle order.
 
+use axis_engine::domain::api::convert::test::{combat_move, empty_combat_move, resolve_combat_kind, select_defender_casualties};
 use axis_engine::domain::api::convert::{
     game_state_from_openapi, game_state_to_openapi, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new,
     wire_travel, wire_unload,
 };
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::Territory;
+use axis_engine::domain::catalog::catalogs::test::{
+    HIT, MISS, UNIT_AAA, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue,
+};
+use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
+use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
-use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{
-    HIT, MISS, UNIT_AAA, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, combat_move, empty_combat_move, pending_battle, powers_red_blue,
-    resolve_combat_kind, select_defender_casualties,
-};
 
 const AAA: u16 = 1;
 const TRANSPORT: u16 = 1;

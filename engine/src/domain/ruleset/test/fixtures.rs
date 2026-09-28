@@ -1,12 +1,12 @@
-use crate::domain::api::convert::{wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
+use crate::domain::api::convert::{unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use crate::domain::api::loaded::EngineGameConfig;
-
-use super::catalog::{
+use crate::domain::catalog::catalogs::test::{
     UNIT_BOMBER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, carrier_for_fighter, powers_red, powers_red_blue,
 };
-use super::ids::{BLUE, BOMBER, HOME_A, HOME_B, HOME_C, INFANTRY, RED};
-use super::ruleset_builder::{RulesetBuilder, red_blue, red_blue_channel, red_solo};
-use super::structures::industrial_complex;
+use crate::domain::catalog::ids::test::{BLUE, BOMBER, HOME_A, HOME_B, HOME_C, INFANTRY, RED};
+use crate::domain::structure::test::industrial_complex;
+
+use super::{RulesetBuilder, red_blue, red_blue_channel, red_land_sea, red_solo};
 
 pub fn two_land_loaded() -> EngineGameConfig {
     red_solo().name("two-land").stack(HOME_A, wire_stack_new(RED, INFANTRY, 3)).expect_build("two-land ruleset")
@@ -129,4 +129,18 @@ pub fn transport_ruleset() -> EngineGameConfig {
         .edges([(HOME_A, 1), (1, HOME_C)])
         .stacks([(HOME_A, wire_stack_new(RED, 0u16, 1)), (1, wire_stack_carrier(RED, 1u16, Vec::new()))])
         .expect_build("transport ruleset")
+}
+
+pub fn carrier_sea_setup_with_fighter_in_cargo(fuel: u16) -> EngineGameConfig {
+    const AIR_FIGHTER: u16 = 0;
+    const CARRIER: u16 = 1;
+    red_land_sea()
+        .name("carrier-fighter-cargo")
+        .unit(&UNIT_FIGHTER)
+        .unit(("Aircraft Carrier", carrier_for_fighter(AIR_FIGHTER)))
+        .stack(
+            1,
+            wire_stack_carrier(RED, CARRIER, unit_stacks_single(wire_stack_aircraft(RED, AIR_FIGHTER, 1, fuel))),
+        )
+        .expect_build("carrier-fighter-cargo ruleset")
 }

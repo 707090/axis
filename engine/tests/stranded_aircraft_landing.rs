@@ -1,18 +1,20 @@
 //! Stranded defending-fighter landing phase (carrier destroyed / one-space land).
 
 use axis_engine::action::{MovementError, NextPhaseError};
+use axis_engine::domain::api::convert::test::{
+    empty_combat_move, empty_stranded_aircraft_landing, press, resolve_combat, select_attacker_casualties, select_defender_casualties,
+    stranded_aircraft_landing,
+};
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, UnitDomain};
+use axis_engine::domain::catalog::catalogs::test::{HIT, UNIT_DESTROYER, UNIT_FIGHTER, alliances_axis_allies, carrier_for_fighter, power_blue, power_red};
+use axis_engine::domain::catalog::ids::test::ALLIES;
+use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
-use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{
-    ALLIES, HIT, UNIT_DESTROYER, UNIT_FIGHTER, alliances_axis_allies, carrier_for_fighter, empty_combat_move, empty_stranded_aircraft_landing, power_blue,
-    power_red, press, resolve_combat, select_attacker_casualties, select_defender_casualties, stranded_aircraft_landing,
-};
 
 const DESTROYER: u16 = 0;
 const AIR_FIGHTER: u16 = 1;

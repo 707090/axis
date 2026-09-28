@@ -477,9 +477,9 @@ pub fn carrier_can_accept_cargoes_json(loaded: &EngineGameConfig, carrier_json: 
 mod load_query_tests {
     use super::*;
     use crate::domain::api::convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
+    use crate::domain::catalog::ids::test::RED;
+    use crate::domain::ruleset::test::transport_ruleset;
     use crate::domain::state::GameState;
-    use crate::test_support::ids::RED;
-    use crate::test_support::transport_ruleset;
 
     #[test]
     fn load_destinations_and_cargo_for_empty_transport() {
@@ -529,11 +529,11 @@ mod combat_roll_query_tests {
     use crate::domain::api::convert::game_state_to_openapi;
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::catalogs::test::{UNIT_ARTILLERY, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};
+    use crate::domain::catalog::ids::test::{BLUE, HOME_A, RED};
     use crate::domain::catalog::{PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
     use crate::domain::state::GameState;
-    use crate::test_support::ids::{BLUE, HOME_A, RED};
-    use crate::test_support::{UNIT_ARTILLERY, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};
 
     fn support_loaded() -> EngineGameConfig {
         EngineGameConfig::from_parts(
@@ -623,13 +623,13 @@ mod bombard_selection_query_tests {
     use crate::domain::api::convert::game_state_to_openapi;
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
+    use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
+    use crate::domain::catalog::ids::test::{BLUE, RED};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
     use crate::domain::stack::BoardLayer;
     use crate::domain::state::GameState;
     use crate::domain::turn_history::TurnHistory;
-    use crate::test_support::ids::{BLUE, RED};
-    use crate::test_support::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
 
     const CHANNEL: u16 = 0;
     const BEACH: u16 = 1;

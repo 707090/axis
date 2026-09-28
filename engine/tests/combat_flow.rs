@@ -1,20 +1,25 @@
 use axis_engine::action::NextPhaseError;
+use axis_engine::domain::api::convert::test::{
+    combat_move, empty_combat_move, press, resolve_combat, retreat, retreat_in_place, select_aaa_casualty, select_attacker_casualties,
+    select_defender_casualties,
+};
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryTrait, UnitDomain};
+use axis_engine::domain::catalog::catalogs::test::{
+    HIT, MISS, POWER_RED, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, power_blue, powers_red_blue,
+};
+use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
+use axis_engine::domain::combat::test::resolve_regular_battle_to_noncombat;
+use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
+use axis_engine::domain::ruleset::test::contested_land_loaded;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::{RecordingRng, RollSeed, TestCombatRng};
-use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{
-    HIT, MISS, POWER_RED, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, combat_move, contested_land_loaded, empty_combat_move, pending_battle,
-    power_blue, powers_red_blue, press, resolve_combat, resolve_regular_battle_to_noncombat, retreat, retreat_in_place, select_aaa_casualty,
-    select_attacker_casualties, select_defender_casualties,
-};
 
 #[test]
 fn empty_combat_move_skips_to_noncombat_when_uncontested() {

@@ -1,19 +1,18 @@
 //! Liberation vs conquest of land territories (1942 2e p.19).
 
 use axis_engine::action::combat::decision::capture_territory;
+use axis_engine::domain::api::convert::test::{combat_move, empty_combat_move, empty_mobilization, empty_noncombat_move, empty_purchase};
 use axis_engine::domain::api::convert::{wire_move_new, wire_stack_new};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
+use axis_engine::domain::catalog::catalogs::test::{UNIT_INFANTRY, UNIT_TANK, alliances_axis_allies, power_blue, power_red};
+use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::state::GameState;
+use axis_engine::domain::state::test::begin_as_power;
 use axis_engine::random::TestCombatRng;
-use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{
-    UNIT_INFANTRY, UNIT_TANK, alliances_axis_allies, begin_as_power, combat_move, empty_combat_move, empty_mobilization, empty_noncombat_move, empty_purchase,
-    power_blue, power_red,
-};
 
 const GERMANY: u16 = 0;
 const UK: u16 = 1;

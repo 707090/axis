@@ -7,9 +7,15 @@
 //! sidesteps unrelated fuel/landing-reachability setup and keeps the bombard-specific behavior
 //! under direct, deterministic control (`TestCombatRng::constant` / `force_rolls_cycling`).
 
+use axis_engine::domain::api::convert::test::{
+    bombard_selection, press, resolve_combat_kind, select_aaa_casualty, select_attacker_casualties_on, select_bombard_casualty, select_bombardment,
+    select_defender_casualties,
+};
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_stack_new};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
+use axis_engine::domain::catalog::catalogs::test::{HIT, MISS, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
+use axis_engine::domain::catalog::ids::test::{BLUE, RED};
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::TurnPhase;
@@ -18,11 +24,6 @@ use axis_engine::domain::stack::UnitStack;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::turn_history::TurnHistory;
 use axis_engine::random::TestCombatRng;
-use axis_engine::test_support::ids::{BLUE, RED};
-use axis_engine::test_support::{
-    HIT, MISS, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, bombard_selection, powers_red_blue, press, resolve_combat_kind,
-    select_aaa_casualty, select_attacker_casualties_on, select_bombard_casualty, select_bombardment, select_defender_casualties,
-};
 
 const CHANNEL: u16 = 0;
 const BLUE_BEACH: u16 = 1;

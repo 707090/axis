@@ -1200,3 +1200,6 @@ mod tests {
         assert_eq!(wire_stack_count(&stacks[0]), 2);
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;

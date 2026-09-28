@@ -137,16 +137,16 @@ pub fn apply<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, action: P
 mod tests {
     use super::apply;
     use crate::action::{NextPhaseError, PurchaseAction, PurchaseError};
+    use crate::domain::api::convert::test::{purchase as wire_purchase, purchase_stack};
     use crate::domain::api::convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::catalog::ids::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::purchases::{Purchases, StructureRepairs};
     use crate::domain::stack::{UnitStack, UnitStacks};
     use crate::domain::state::GameState;
     use crate::random::TestCombatRng;
-    use crate::test_support::ids::*;
-    use crate::test_support::{purchase as wire_purchase, purchase_stack};
 
     #[test]
     fn purchase_spends_ipc_and_sets_pending() {
@@ -268,7 +268,9 @@ mod tests {
 
     #[test]
     fn purchase_rejects_exceeding_sea_deploy_capacity() {
-        use crate::test_support::{RulesetBuilder, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis, industrial_complex, powers_red};
+        use crate::domain::catalog::catalogs::test::{UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis, powers_red};
+        use crate::domain::ruleset::test::RulesetBuilder;
+        use crate::domain::structure::test::industrial_complex;
 
         let mut rng = TestCombatRng::new();
         // Inland (id 0, IPC 3) landlocked + Coast (id 1, IPC 2) adjacent to sea → total 5, sea 2.

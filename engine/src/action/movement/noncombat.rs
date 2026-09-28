@@ -36,20 +36,22 @@ pub(super) fn plan_noncombat_moves(state: &GameState<'_>, board: &BoardTopology<
 #[cfg(test)]
 mod tests {
     use crate::action::{MovementError, NextPhaseError};
+    use crate::domain::api::convert::test::{combat_move, empty_combat_move, empty_noncombat_move, noncombat_move, purchase_orders};
     use crate::domain::api::convert::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
+    use crate::domain::catalog::catalogs::test::{
+        HIT, MISS, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, carrier_for_fighter, powers_red,
+        powers_red_blue,
+    };
+    use crate::domain::catalog::ids::test::*;
     use crate::domain::catalog::{PowerId, TerritoryId, UnitId};
+    use crate::domain::combat::test::resolve_regular_battle_to_noncombat;
     use crate::domain::phase::TurnPhase;
+    use crate::domain::ruleset::test::{air_fuel_red_vs_blue_loaded, air_sea_landing_loaded, two_land_loaded, two_land_red_vs_blue_loaded};
+    use crate::domain::stack::test::{air_fuel_in_carrier_cargo, air_fuel_on_map, red_fighter_fuel};
     use crate::domain::state::GameState;
     use crate::random::TestCombatRng;
-    use crate::test_support::ids::*;
-    use crate::test_support::{
-        HIT, MISS, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, air_fuel_in_carrier_cargo, air_fuel_on_map, air_fuel_red_vs_blue_loaded,
-        air_sea_landing_loaded, alliances_axis, alliances_axis_allies, carrier_for_fighter, combat_move, empty_combat_move, empty_noncombat_move,
-        noncombat_move, powers_red, powers_red_blue, purchase_orders, red_fighter_fuel, resolve_regular_battle_to_noncombat, two_land_loaded,
-        two_land_red_vs_blue_loaded,
-    };
 
     #[test]
     fn noncombat_move_along_path_relocates_units() {

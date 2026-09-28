@@ -1,6 +1,9 @@
 //! OpenAPI wire action resolve and GameState encoding checks.
 
 use axis_engine::action::PhaseAction;
+use axis_engine::domain::api::convert::test::{
+    combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty, select_bombard_casualty, select_bombardment,
+};
 use axis_engine::domain::api::convert::{
     ConvertError, TerritoryKeyContext, game_state_from_openapi, game_state_to_openapi, phase_action_from_openapi, turn_history_from_openapi,
     unit_stacks_single, wire_stack_new,
@@ -13,9 +16,6 @@ use axis_engine::domain::purchases::Purchases;
 use axis_engine::domain::stack::UnitStacks;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::turn_history::TurnHistory;
-use axis_engine::test_support::{
-    combat_move, mobilization_on, press, purchase_stacks, resolve_combat, retreat, select_aaa_casualty, select_bombard_casualty, select_bombardment,
-};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[test]

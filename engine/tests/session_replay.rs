@@ -1,18 +1,20 @@
 //! A game's public record — wire history plus the roll log — must reproduce the game exactly,
 //! without ever handing a client the secret master seed it was rolled from.
 
+use axis_engine::domain::api::convert::test::{
+    empty_combat_move, press, purchase_stack, resolve_combat, select_attacker_casualties, select_defender_casualties,
+};
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_stack_new};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen;
+use axis_engine::domain::catalog::catalogs::test::MISS;
+use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::ruleset::test::red_blue;
 use axis_engine::domain::session::{ReplayError, Session};
 use axis_engine::domain::state::GameState;
 use axis_engine::random::{RollSeed, TestCombatRng};
-use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{
-    MISS, empty_combat_move, press, purchase_stack, red_blue, resolve_combat, select_attacker_casualties, select_defender_casualties,
-};
 
 const MASTER: [u8; 32] = [0x5c; 32];
 

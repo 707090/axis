@@ -279,9 +279,9 @@ impl<'a> CatalogResolved<'a> for PlacedStructures<'a> {
 mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::{Alliance, Power, Territory};
+    use crate::domain::catalog::catalogs::test::UNIT_INFANTRY;
     use crate::domain::catalog::{Catalogs, StructureId};
-    use crate::test_support::UNIT_INFANTRY;
-    use crate::test_support::industrial_complex;
+    use crate::domain::structure::test::industrial_complex;
 
     #[test]
     fn bombing_damage_respects_cap() {
@@ -303,3 +303,6 @@ mod tests {
         assert_eq!(placement.damage, 6);
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;

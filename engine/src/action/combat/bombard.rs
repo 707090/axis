@@ -182,19 +182,19 @@ fn is_eligible_firer(current: PowerDef<'_>, stack: &UnitStack<'_>) -> bool {
 mod tests {
     use super::*;
     use crate::action::NextPhaseError;
+    use crate::domain::api::convert::test::{
+        bombard_selection, press, resolve_combat_kind, select_attacker_casualties, select_bombard_casualty, select_bombardment, select_defender_casualties,
+    };
     use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
+    use crate::domain::catalog::catalogs::test::{HIT, MISS, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
+    use crate::domain::catalog::ids::test::{BLUE, RED};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::BoardLayer;
     use crate::domain::turn_history::TurnHistory;
     use crate::random::TestCombatRng;
-    use crate::test_support::ids::{BLUE, RED};
-    use crate::test_support::{
-        HIT, MISS, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, bombard_selection, powers_red_blue, press, resolve_combat_kind,
-        select_attacker_casualties, select_bombard_casualty, select_bombardment, select_defender_casualties,
-    };
     use std::collections::BTreeSet;
 
     const CHANNEL: u16 = 0;

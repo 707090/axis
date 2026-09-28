@@ -363,7 +363,7 @@ impl From<ReplayRng> for CombatRngBox {
 mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::DiceMode;
-    use crate::test_support::{HIT, MISS};
+    use crate::domain::catalog::catalogs::test::{HIT, MISS};
 
     #[test]
     fn roll_seed_hex_round_trips() {

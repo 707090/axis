@@ -315,8 +315,8 @@ impl BoardTopology<'_> {
 mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::Territory;
-    use crate::test_support::ids::RED;
-    use crate::test_support::{UNIT_INFANTRY, alliances_axis, powers_red};
+    use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis, powers_red};
+    use crate::domain::catalog::ids::test::RED;
 
     fn tid(n: u16) -> TerritoryId {
         TerritoryId::new(n)

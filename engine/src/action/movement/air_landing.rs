@@ -268,19 +268,19 @@ pub fn check_active_power_aircraft_landed(state: &GameState<'_>) -> Result<(), M
 mod tests {
     use super::*;
     use crate::action::{MovementError, NextPhaseError};
+    use crate::domain::api::convert::test::{combat_move, empty_combat_move, empty_mobilization, noncombat_move, purchase_orders};
     use crate::domain::api::convert::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::catalogs::test::{UNIT_FIGHTER, alliances_axis, carrier_for_fighter, powers_red};
+    use crate::domain::catalog::ids::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitId};
     use crate::domain::phase::TurnPhase;
+    use crate::domain::ruleset::test::{acc_range_landing_loaded, air_fuel_loaded, air_sea_landing_loaded};
+    use crate::domain::stack::test::red_fighter_fuel;
     use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
     use crate::domain::state::GameState;
     use crate::random::TestCombatRng;
-    use crate::test_support::ids::*;
-    use crate::test_support::{
-        UNIT_FIGHTER, acc_range_landing_loaded, air_fuel_loaded, air_sea_landing_loaded, alliances_axis, carrier_for_fighter, combat_move, empty_combat_move,
-        empty_mobilization, noncombat_move, powers_red, purchase_orders, red_fighter_fuel,
-    };
 
     #[test]
     fn combat_aircraft_move_spends_fuel() {

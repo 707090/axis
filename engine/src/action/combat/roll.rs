@@ -82,11 +82,11 @@ mod tests {
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::catalogs::test::{HIT, MISS, UNIT_BOMBER, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
     use crate::domain::stack::{AbilityState, UnitStack};
+    use crate::domain::structure::test::industrial_complex;
     use crate::random::TestCombatRng;
-    use crate::test_support::industrial_complex;
-    use crate::test_support::{HIT, MISS, UNIT_BOMBER, alliances_axis_allies, powers_red_blue};
 
     const RED: u16 = 0;
     const BLUE: u16 = 1;

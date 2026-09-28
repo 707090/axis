@@ -1312,7 +1312,7 @@ mod tests {
         assert_eq!(reloaded.seat_keys, created.seat_keys);
         assert_eq!(serde_json::to_value(&reloaded.history).unwrap(), serde_json::to_value(&played.history).unwrap());
 
-        let action2 = axis_engine::test_support::empty_combat_move();
+        let action2 = axis_engine::domain::api::convert::test::empty_combat_move();
         let message = action_signing_message(&game_id, 1, &action2).unwrap();
         let signature = signing[0].sign(&message);
         let play2 = SignedPhaseAction {

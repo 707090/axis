@@ -3,19 +3,21 @@
 
 use axis_engine::action::MovementError;
 use axis_engine::action::NextPhaseError;
+use axis_engine::domain::api::convert::test::{combat_move, combat_move_disengaged, empty_combat_move};
 use axis_engine::domain::api::convert::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::TerritoryId;
+use axis_engine::domain::catalog::catalogs::test::{
+    UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies, power_blue, power_red, powers_red_blue,
+};
+use axis_engine::domain::catalog::ids::test::{AXIS, BLUE, RED};
 use axis_engine::domain::combat::BattleKind;
+use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::ruleset::test::RulesetBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::TestCombatRng;
-use axis_engine::test_support::ids::{AXIS, BLUE, RED};
-use axis_engine::test_support::{
-    RulesetBuilder, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies, combat_move, combat_move_disengaged,
-    empty_combat_move, pending_battle, power_blue, power_red, powers_red_blue,
-};
 
 const INFANTRY: u16 = 0;
 const TRANSPORT: u16 = 1;
@@ -208,7 +210,7 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
         .play_wire(
             catalogs,
             &ruleset,
-            &axis_engine::test_support::resolve_combat_kind(TerritoryId::new(2), BattleKind::Amphibious),
+            &axis_engine::domain::api::convert::test::resolve_combat_kind(TerritoryId::new(2), BattleKind::Amphibious),
             &mut rng,
         )
         .unwrap();
@@ -273,7 +275,7 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
         .play_wire(
             catalogs,
             &ruleset,
-            &axis_engine::test_support::resolve_combat_kind(TerritoryId::new(2), BattleKind::Amphibious),
+            &axis_engine::domain::api::convert::test::resolve_combat_kind(TerritoryId::new(2), BattleKind::Amphibious),
             &mut rng,
         )
         .unwrap();

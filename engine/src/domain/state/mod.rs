@@ -345,16 +345,17 @@ mod tests {
     use super::*;
     use crate::action::NextPhaseError;
     use crate::domain::UnitDef;
+    use crate::domain::api::convert::test::empty_combat_move;
     use crate::domain::api::convert::{wire_stack_carrier, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
+    use crate::domain::catalog::catalogs::test::{
+        UNIT_BATTLESHIP, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, power_red, powers_red, powers_red_blue,
+    };
+    use crate::domain::catalog::ids::test::*;
     use crate::domain::phase::TurnPhase;
     use crate::random::TestCombatRng;
-    use crate::test_support::ids::*;
-    use crate::test_support::{
-        UNIT_BATTLESHIP, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, empty_combat_move, power_red, powers_red, powers_red_blue,
-    };
 
     #[test]
     fn from_example_tiny() {
@@ -570,3 +571,6 @@ mod tests {
         assert_eq!(stacks[0].abilities.sustain_damage, Some(false));
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;

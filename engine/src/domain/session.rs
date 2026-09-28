@@ -194,12 +194,12 @@ impl<'a> Session<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack, purchase_stacks};
     use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::catalog::ids::test::{INFANTRY, RED};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId};
     use crate::domain::phase::TurnPhase;
-    use crate::test_support::ids::{INFANTRY, RED};
-    use crate::test_support::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack, purchase_stacks};
 
     const BLUE: u16 = 1;
     const EASTLAND: u16 = 0;

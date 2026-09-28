@@ -1,8 +1,10 @@
 use std::collections::BTreeMap;
 
 use axis_engine::action::MobilizationAction;
+use axis_engine::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack};
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_stack_new};
 use axis_engine::domain::api::loaded::EngineGameConfig;
+use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders};
@@ -10,8 +12,6 @@ use axis_engine::domain::stack::UnitStacks;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::{PlacedStructures, StructurePlacement};
 use axis_engine::random::TestCombatRng;
-use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack};
 
 #[test]
 fn full_turn_purchase_skip_moves_mobilize() {

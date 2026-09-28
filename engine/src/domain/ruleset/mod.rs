@@ -542,8 +542,8 @@ mod tests {
     use crate::domain::api::convert::wire_stack_carrier;
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
-    use crate::test_support::RulesetBuilder;
-    use crate::test_support::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
+    use crate::domain::catalog::catalogs::test::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
+    use crate::domain::ruleset::test::RulesetBuilder;
     const RED: u16 = 0;
     const INFANTRY: u16 = 0;
     const FIGHTER: u16 = 0;
@@ -754,7 +754,7 @@ mod tests {
             vec![power_red(0)],
             vec![UNIT_INFANTRY.unit.clone()],
             vec![Territory::sea()],
-            vec![crate::test_support::industrial_complex()],
+            vec![crate::domain::structure::test::industrial_complex()],
             Vec::<(u16, u16)>::new(),
             Vec::<(u16, openapi_gen::UnitStack)>::new(),
             vec![(0u16, 0u16)],
@@ -981,3 +981,6 @@ mod tests {
         assert!(errors.iter().any(|e| matches!(e, ValidateError::MergibleSetupStacks { .. })));
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;
