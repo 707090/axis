@@ -98,7 +98,7 @@ mod tests {
     }
 
     #[test]
-    fn default_1942_profile_matches_monolith_without_overlay_tables() {
+    fn default_1942_profile_matches_base_component() {
         let library = load_library(&config_dir()).expect("load library");
         let derivation = expand_profile(&library, "1942", &BTreeMap::new()).expect("expand");
         assert_eq!(derivation.strings, "aa_1942.en");
@@ -112,17 +112,19 @@ mod tests {
         assert_eq!(dice_mode, DiceMode::Normal);
         assert!(!sbr);
 
-        let monolith_text = fs::read_to_string(config_dir().join("aa_1942.json")).expect("read monolith");
-        let mut expected: Value = serde_json::from_str(&monolith_text).expect("parse monolith");
-        expected["ruleset"].as_object_mut().expect("ruleset").remove("overlays");
-        expected["ruleset"].as_object_mut().expect("ruleset").remove("optional_rules");
+        let base_text = fs::read_to_string(config_dir().join("components/1942/base.json")).expect("read base");
+        let expected: Value = serde_json::from_str(&base_text).expect("parse base");
         assert_eq!(doc, expected);
 
         let composed = compose_derivation(&library, &derivation).expect("compose");
-        let monolith = LoadedRuleset::from_json_path(config_dir().join("aa_1942.json")).expect("load monolith");
+        let base = LoadedRuleset::from_json_with_strings(
+            &base_text,
+            &fs::read_to_string(config_dir().join("strings/aa_1942.en.json")).expect("read strings"),
+        )
+        .expect("load base");
         let composed_json = serde_json::to_value(composed.loaded.to_file()).expect("serialize composed");
-        let monolith_json = serde_json::to_value(monolith.to_file()).expect("serialize monolith");
-        assert_eq!(composed_json, monolith_json);
+        let base_json = serde_json::to_value(base.to_file()).expect("serialize base");
+        assert_eq!(composed_json, base_json);
         assert_eq!(composed.dice_mode, DiceMode::Normal);
         assert!(!composed.sbr_escorts_interceptors);
     }

@@ -153,22 +153,10 @@ pub async fn hydrate(state: &ApiState) {
     }
 }
 
-fn optional_rules_from_source(ruleset_json: &str) -> Option<axis_engine::domain::api::openapi_gen::RulesetOverlayOptionalRules> {
-    if ruleset_json.is_empty() {
-        return None;
-    }
-    let doc: serde_json::Value = serde_json::from_str(ruleset_json).ok()?;
-    let raw = doc.get("ruleset")?.get("optional_rules")?;
-    if raw.as_object().is_none_or(|obj| obj.is_empty()) {
-        return None;
-    }
-    serde_json::from_value(raw.clone()).ok()
-}
-
 async fn list_rulesets(State(state): State<ApiState>, _player: auth::KnownPlayer) -> Json<Vec<RulesetSummary>> {
     Json(vec![RulesetSummary {
         id: state.inner.base.name.clone(),
-        optional_rules: optional_rules_from_source(state.inner.ruleset_json),
+        optional_rules: None,
     }])
 }
 
@@ -327,8 +315,14 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
         ));
     }
 
-    let mut create_request = CreateGameRequest::new(seat_keys);
-    create_request.options = room_options;
+    let derivation = match crate::lobby_derivation_for_room(&state, room_options.as_ref()) {
+        Ok(derivation) => derivation,
+        Err(error) => return Err(bad_request(error)),
+    };
+    let create_request = CreateGameRequest {
+        seat_keys: seat_keys,
+        derivation: derivation,
+    };
     let created = match state.create_game(create_request).await {
         CreateGameResponse::Ok(body) => body,
         CreateGameResponse::BadRequest(err) => return Err(bad_request(err.error)),
@@ -473,7 +467,6 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    use axis_engine::domain::api::loaded::LoadedRuleset;
     use axum::body::Body;
     use axum::http::{HeaderMap, Method, Request, header};
     use serde_json::{Value, json};
@@ -482,8 +475,7 @@ mod tests {
     use crate::store;
 
     fn test_app() -> (ApiState, Router) {
-        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
-        let state = ApiState::new_for_tests(loaded, Arc::new(store::MemoryGameStore::new()));
+        let state = ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()));
         let app = crate::api_router(state.clone());
         (state, app)
     }
@@ -599,8 +591,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(session["name"], "DevAlice");
 
-        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
-        let locked = crate::api_router(ApiState::new_for_tests_without_dev_auth(loaded, Arc::new(store::MemoryGameStore::new())));
+        let locked = crate::api_router(ApiState::new_for_tests_without_dev_auth(Arc::new(store::MemoryGameStore::new())));
         let (status, json) = call(&locked, json_req(Method::GET, "/lobby/dev/enabled", None, None)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(json["enabled"], false);
@@ -609,28 +600,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rulesets_include_optional_rules_from_source() {
-        let source = r#"{
-            "version": 1,
-            "ruleset": {
-                "name": "tiny",
-                "optional_rules": {
-                    "initial_setup": { "standard": "", "larry_harris": "larry_harris" }
-                }
-            }
-        }"#;
-        let loaded = Arc::new(LoadedRuleset::example_tiny());
-        let state = ApiState::new_for_tests_with_source(source, Arc::clone(&loaded), Arc::new(store::MemoryGameStore::new()));
-        let app = crate::api_router(state.clone());
+    async fn rulesets_omit_optional_rules_after_compose() {
+        let (state, app) = test_app();
         let host = login(&state, "Host").await;
 
         let (status, rulesets) = call(&app, json_req(Method::GET, "/lobby/rulesets", Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(rulesets[0]["id"], "tiny");
-        assert_eq!(
-            rulesets[0]["optional_rules"],
-            json!({ "initial_setup": { "standard": "", "larry_harris": "larry_harris" } })
-        );
+        assert!(rulesets[0].get("optional_rules").is_none() || rulesets[0]["optional_rules"].is_null());
     }
 
     #[tokio::test]
@@ -1024,8 +1001,7 @@ mod tests {
     async fn lobby_persists_across_cache_clear() {
         let dir = std::env::temp_dir().join(format!("axis-lobby-store-{}", Uuid::new_v4()));
         let store = Arc::new(store::FsGameStore::new(&dir));
-        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
-        let state = ApiState::new_for_tests(loaded, store.clone());
+        let state = ApiState::new_for_tests(store.clone());
         let app = crate::api_router(state.clone());
 
         let host = login(&state, "Host").await;

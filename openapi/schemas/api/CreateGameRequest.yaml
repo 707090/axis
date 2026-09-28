@@ -1,17 +1,17 @@
 type: object
-required: [seat_keys]
+required: [seat_keys, derivation]
 properties:
   seat_keys:
     type: array
     description: >
       Ed25519 public keys (unpadded base64, 32 raw bytes each), one per catalog
-      power in ascending catalog power-id order. Length must equal the loaded
+      power in ascending catalog power-id order. Length must equal the composed
       ruleset power count.
     items:
       type: string
       minLength: 1
-  options:
-    $ref: '../domain/GameOptions.yaml'
+  derivation:
+    $ref: '../game_config/GameConfigDerivation.yaml'
     description: >
-      Optional per-game ruleset overlay choices and behavioral flags. Omitted
-      fields use defaults (no overlays / Normal dice / SBR escorts off).
+      Required recipe that composes the game-config document and behavioral
+      flags for this game. There is no default derivation.

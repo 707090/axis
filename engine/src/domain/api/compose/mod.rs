@@ -27,6 +27,8 @@ use self::component_library::validate_component_id;
 #[derive(Clone, Debug)]
 pub struct ComposedConfig {
     pub loaded: LoadedRuleset,
+    /// Composed catalogs + ruleset document (no layers, flags, overlays, or optional_rules).
+    pub document: Value,
     pub dice_mode: DiceMode,
     pub sbr_escorts_interceptors: bool,
 }
@@ -93,9 +95,10 @@ pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDer
     let strings =
         library.strings.get(&derivation.strings).cloned().ok_or_else(|| ComposeError::Invalid(format!("unknown strings pack `{}`", derivation.strings)))?;
     let json = serde_json::to_vec(&doc)?;
-    let loaded = LoadedRuleset::from_json_slice_with_strings_and_choices(&json, strings, &BTreeMap::new())?;
+    let loaded = LoadedRuleset::from_json_slice_with_strings(&json, strings)?;
     Ok(ComposedConfig {
         loaded,
+        document: doc,
         dice_mode,
         sbr_escorts_interceptors,
     })

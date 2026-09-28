@@ -190,7 +190,7 @@ paths:
       operationId: listRulesets
       summary: Rulesets this server can host
       description: >
-        v1 returns the single ruleset loaded via AXIS_RULESET. Room
+        v1 returns the default composed profile (until lobby profiles in PR3). Room
         `settings.ruleset_id` must match one of these ids.
       responses:
         '200':
