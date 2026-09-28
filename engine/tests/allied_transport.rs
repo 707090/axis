@@ -11,6 +11,7 @@ use axis_engine::domain::catalog::catalogs::test::{UNIT_INFANTRY, UNIT_TRANSPORT
 use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::state::test::begin_as_power;
 use axis_engine::random::test::TestCombatRng;
@@ -24,28 +25,24 @@ fn power_green(starting_ipc: u16) -> Power {
 
 /// Red shore + shared sea + Green beach + second sea + Blue (enemy) beach.
 fn allied_transport_config() -> EngineGameConfig {
-    EngineGameConfig::from_parts(
-        "allied-transport",
-        alliances_axis_allies(),
-        vec![power_red(20), power_blue(20), power_green(20)],
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
-        vec![
+    GameConfigBuilder::new("allied-transport")
+        .alliances(alliances_axis_allies())
+        .powers(vec![power_red(20), power_blue(20), power_green(20)])
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+        .catalog_territories(vec![
             Territory::land(1, RED),
             Territory::sea(),
             Territory::land(1, GREEN),
             Territory::sea(),
             Territory::land(1, BLUE),
-        ],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16), (1u16, 3u16), (3u16, 2u16), (3u16, 4u16), (1u16, 4u16)],
-        vec![
+        ])
+        .edges([(0u16, 1u16), (1u16, 2u16), (1u16, 3u16), (3u16, 2u16), (3u16, 4u16), (1u16, 4u16)])
+        .stacks([
             (0u16, wire_stack_new(RED, 0u16, 1)),
             (1u16, wire_stack_carrier(GREEN, 1u16, Vec::new())),
             (2u16, wire_stack_new(GREEN, 0u16, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("allied transport ruleset")
+        ])
+        .expect_build("allied transport ruleset")
 }
 
 #[test]
@@ -189,15 +186,13 @@ fn cargo_owner_noncombat_unloads_only_own_cargo() {
 #[test]
 fn transport_owner_amphibious_unloads_only_own_units() {
     let mut rng = TestCombatRng::new();
-    let game_config = EngineGameConfig::from_parts(
-        "allied-amphibious-partial",
-        alliances_axis_allies(),
-        vec![power_red(20), power_blue(20), power_green(20)],
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
-        vec![Territory::land(1, GREEN), Territory::sea(), Territory::land(1, BLUE)],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16)],
-        vec![
+    let game_config = GameConfigBuilder::new("allied-amphibious-partial")
+        .alliances(alliances_axis_allies())
+        .powers(vec![power_red(20), power_blue(20), power_green(20)])
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+        .catalog_territories(vec![Territory::land(1, GREEN), Territory::sea(), Territory::land(1, BLUE)])
+        .edges([(0u16, 1u16), (1u16, 2u16)])
+        .stacks([
             (
                 1u16,
                 wire_stack_carrier(
@@ -207,10 +202,8 @@ fn transport_owner_amphibious_unloads_only_own_units() {
                 ),
             ),
             (2u16, wire_stack_new(BLUE, 0u16, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("allied amphibious partial");
+        ])
+        .expect_build("allied amphibious partial");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -248,18 +241,14 @@ fn transport_owner_amphibious_unloads_only_own_units() {
 #[test]
 fn transport_owner_cannot_noncombat_unload_guest_cargo() {
     let mut rng = TestCombatRng::new();
-    let game_config = EngineGameConfig::from_parts(
-        "owner-cannot-unload-guest",
-        alliances_axis_allies(),
-        vec![power_red(20), power_blue(20), power_green(20)],
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
-        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, GREEN)],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16)],
-        vec![(1u16, wire_stack_carrier(GREEN, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1))))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("owner cannot unload guest");
+    let game_config = GameConfigBuilder::new("owner-cannot-unload-guest")
+        .alliances(alliances_axis_allies())
+        .powers(vec![power_red(20), power_blue(20), power_green(20)])
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, GREEN)])
+        .edges([(0u16, 1u16), (1u16, 2u16)])
+        .stacks([(1u16, wire_stack_carrier(GREEN, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1))))])
+        .expect_build("owner cannot unload guest");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -284,22 +273,18 @@ fn transport_owner_cannot_noncombat_unload_guest_cargo() {
 #[test]
 fn cannot_load_enemy_infantry_onto_own_or_ally_transport() {
     let mut rng = TestCombatRng::new();
-    let game_config = EngineGameConfig::from_parts(
-        "enemy-cargo-load",
-        alliances_axis_allies(),
-        vec![power_red(20), power_blue(20), power_green(20)],
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
-        vec![Territory::land(1, BLUE), Territory::sea(), Territory::land(1, RED)],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16)],
-        vec![
+    let game_config = GameConfigBuilder::new("enemy-cargo-load")
+        .alliances(alliances_axis_allies())
+        .powers(vec![power_red(20), power_blue(20), power_green(20)])
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+        .catalog_territories(vec![Territory::land(1, BLUE), Territory::sea(), Territory::land(1, RED)])
+        .edges([(0u16, 1u16), (1u16, 2u16)])
+        .stacks([
             (0u16, wire_stack_new(BLUE, 0u16, 1)),
             (1u16, wire_stack_carrier(RED, 1u16, Vec::new())),
             (1u16, wire_stack_carrier(GREEN, 1u16, Vec::new())),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("enemy cargo load");
+        ])
+        .expect_build("enemy cargo load");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);

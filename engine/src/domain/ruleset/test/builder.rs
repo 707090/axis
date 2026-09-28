@@ -8,7 +8,7 @@ use crate::domain::catalog::ids::test::{BLUE, HOME_A, HOME_B, HOME_C, RED};
 use crate::domain::catalog::{AllianceId, CatalogStrings};
 use crate::domain::ruleset::ValidateError;
 
-/// Fluent builder for [`EngineGameConfig::from_parts`] used in tests.
+/// Fluent builder for [`EngineGameConfig`] used in tests.
 #[derive(Clone, Debug, Default)]
 pub struct GameConfigBuilder {
     name: String,
@@ -38,17 +38,26 @@ impl GameConfigBuilder {
     }
 
     pub fn build(self) -> Result<EngineGameConfig, Vec<ValidateError>> {
-        let mut game_config = EngineGameConfig::from_parts(
-            self.name,
-            self.alliances,
-            self.powers,
-            self.units,
-            self.territories,
-            self.structures,
-            self.edges,
-            self.stacks,
-            self.structure_setup,
-        )?;
+        use crate::domain::api::convert::wire_stack_count;
+        use crate::domain::api::openapi_gen::StructurePlacement;
+        use crate::domain::catalog::{Catalogs, TerritoryId};
+
+        let catalogs = Catalogs::from_parts(self.alliances, self.powers, self.units, self.territories, self.structures)?;
+        let edges: Vec<(TerritoryId, TerritoryId)> = self.edges.into_iter().map(|(a, b)| (TerritoryId::new(a), TerritoryId::new(b))).collect();
+
+        let mut unit_setup: BTreeMap<TerritoryId, crate::domain::api::openapi_gen::UnitStacks> = BTreeMap::new();
+        for (territory, stack) in self.stacks {
+            if wire_stack_count(&stack) > 0 {
+                unit_setup.entry(TerritoryId::new(territory)).or_default().push(Box::new(stack));
+            }
+        }
+
+        let structure_setup =
+            self.structure_setup.into_iter().map(|(territory, structure)| (TerritoryId::new(territory), StructurePlacement { structure, damage: 0 })).collect();
+
+        let victory_cities_to_win =
+            self.victory_cities_to_win.unwrap_or_else(|| (0..catalogs.alliances.len()).map(|index| (AllianceId::from_index(index), u16::MAX)).collect());
+
         let mut strings = CatalogStrings::default();
         for (id, name) in self.alliance_names.into_iter().enumerate() {
             strings.insert_alliance(id as u16, name);
@@ -65,19 +74,18 @@ impl GameConfigBuilder {
         for (id, name) in self.structure_names.into_iter().enumerate() {
             strings.insert_structure(id as u16, name);
         }
-        game_config.set_strings(strings);
-        let mut revalidate = true;
-        if let Some(thresholds) = self.victory_cities_to_win {
-            game_config.set_victory_cities_to_win(thresholds);
-            revalidate = true;
-        }
-        if !self.canals.is_empty() {
-            game_config.set_canals(self.canals);
-            revalidate = true;
-        }
-        if revalidate {
-            game_config.validate()?;
-        }
+
+        let game_config = EngineGameConfig {
+            catalogs,
+            strings,
+            name: self.name,
+            unit_setup,
+            structure_setup,
+            victory_cities_to_win,
+            edges,
+            canals: self.canals,
+        };
+        game_config.validate()?;
         Ok(game_config)
     }
 
@@ -132,6 +140,11 @@ impl GameConfigBuilder {
 
     pub fn unit(mut self, unit: impl IntoRulesetUnit) -> Self {
         let (name, unit) = unit.into_named_unit();
+        let name = if self.unit_names.iter().any(|existing| existing == &name) {
+            format!("U{}", self.units.len())
+        } else {
+            name
+        };
         self.unit_names.push(name);
         self.units.push(unit);
         self
@@ -143,9 +156,7 @@ impl GameConfigBuilder {
 
     pub fn units(mut self, units: impl IntoIterator<Item = impl IntoRulesetUnit>) -> Self {
         for unit in units {
-            let (name, unit) = unit.into_named_unit();
-            self.unit_names.push(name);
-            self.units.push(unit);
+            self = self.unit(unit);
         }
         self
     }
@@ -202,6 +213,31 @@ impl GameConfigBuilder {
 
     pub fn structure_at(mut self, territory: u16, structure_id: u16) -> Self {
         self.structure_setup.push((territory, structure_id));
+        self
+    }
+
+    /// Append territories with placeholder display names (`T0`, `T1`, …).
+    pub fn catalog_territories(mut self, territories: impl IntoIterator<Item = Territory>) -> Self {
+        for territory in territories {
+            let id = self.territories.len();
+            self.territory_names.push(format!("T{id}"));
+            self.territories.push(territory);
+        }
+        self
+    }
+
+    /// Append structures with placeholder display names (`S0`, `S1`, …).
+    pub fn catalog_structures(mut self, structures: impl IntoIterator<Item = Structure>) -> Self {
+        for structure in structures {
+            let id = self.structures.len();
+            self.structure_names.push(format!("S{id}"));
+            self.structures.push(structure);
+        }
+        self
+    }
+
+    pub fn structure_placements(mut self, placements: impl IntoIterator<Item = (u16, u16)>) -> Self {
+        self.structure_setup.extend(placements);
         self
     }
 

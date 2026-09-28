@@ -10,6 +10,7 @@ use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
+use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::state::test::begin_as_power;
 use axis_engine::random::test::TestCombatRng;
@@ -44,22 +45,18 @@ fn ipc(state: &GameState<'_>, catalogs: &Catalogs, power: u16) -> u16 {
 
 /// Moscow (Soviet capital), Ukraine (Soviet original), Britain (UK home / capital). Britain–Ukraine adjacent.
 fn liberation_board(units: Vec<(u16, axis_engine::domain::api::openapi_gen::UnitStack)>) -> EngineGameConfig {
-    EngineGameConfig::from_parts(
-        "liberation",
-        alliances_axis_allies(),
-        powers_germany_uk_soviet(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TANK.unit.clone()],
-        vec![
+    GameConfigBuilder::new("liberation")
+        .alliances(alliances_axis_allies())
+        .powers(powers_germany_uk_soviet())
+        .units([&UNIT_INFANTRY, &UNIT_TANK])
+        .catalog_territories(vec![
             Territory::land(8, SOVIET).with_trait(TerritoryTrait::Capital),
             Territory::land(3, SOVIET),
             Territory::land(8, UK).with_trait(TerritoryTrait::Capital),
-        ],
-        vec![],
-        vec![(UKRAINE, BRITAIN)],
-        units,
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("liberation ruleset")
+        ])
+        .edges([(UKRAINE, BRITAIN)])
+        .stacks(units)
+        .expect_build("liberation ruleset")
 }
 
 fn uk_takes_ukraine_trivial<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) {
@@ -154,22 +151,18 @@ fn conquering_enemy_capital_steals_ipc() {
 
 #[test]
 fn enemy_non_capital_conquest_assigns_current_power() {
-    let game_config = EngineGameConfig::from_parts(
-        "enemy-non-capital",
-        alliances_axis_allies(),
-        powers_germany_uk_soviet(),
-        vec![UNIT_INFANTRY.unit.clone()],
-        vec![
+    let game_config = GameConfigBuilder::new("enemy-non-capital")
+        .alliances(alliances_axis_allies())
+        .powers(powers_germany_uk_soviet())
+        .units([&UNIT_INFANTRY])
+        .catalog_territories(vec![
             Territory::land(10, GERMANY).with_trait(TerritoryTrait::Capital),
             Territory::land(6, GERMANY),
             Territory::land(8, UK).with_trait(TerritoryTrait::Capital),
-        ],
-        vec![],
-        vec![(1u16, 2u16)],
-        vec![(2u16, wire_stack_new(UK, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("enemy-non-capital");
+        ])
+        .edges([(1u16, 2u16)])
+        .stacks([(2u16, wire_stack_new(UK, INFANTRY, 1))])
+        .expect_build("enemy-non-capital");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -191,23 +184,19 @@ fn enemy_non_capital_conquest_assigns_current_power() {
 
 #[test]
 fn blitz_intermediate_liberates_ally_original_when_capital_free() {
-    let game_config = EngineGameConfig::from_parts(
-        "blitz-liberate",
-        alliances_axis_allies(),
-        powers_germany_uk_soviet(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TANK.unit.clone()],
-        vec![
+    let game_config = GameConfigBuilder::new("blitz-liberate")
+        .alliances(alliances_axis_allies())
+        .powers(powers_germany_uk_soviet())
+        .units([&UNIT_INFANTRY, &UNIT_TANK])
+        .catalog_territories(vec![
             Territory::land(8, SOVIET).with_trait(TerritoryTrait::Capital),
             Territory::land(3, SOVIET),
             Territory::land(8, UK).with_trait(TerritoryTrait::Capital),
             Territory::land(2, UK),
-        ],
-        vec![],
-        vec![(BRITAIN, UKRAINE), (UKRAINE, 3u16)],
-        vec![(BRITAIN, wire_stack_new(UK, TANK, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("blitz-liberate");
+        ])
+        .edges([(BRITAIN, UKRAINE), (UKRAINE, 3u16)])
+        .stacks([(BRITAIN, wire_stack_new(UK, TANK, 1))])
+        .expect_build("blitz-liberate");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -230,23 +219,19 @@ fn blitz_intermediate_liberates_ally_original_when_capital_free() {
 
 #[test]
 fn blitz_intermediate_captures_ally_original_when_capital_held() {
-    let game_config = EngineGameConfig::from_parts(
-        "blitz-capture",
-        alliances_axis_allies(),
-        powers_germany_uk_soviet(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TANK.unit.clone()],
-        vec![
+    let game_config = GameConfigBuilder::new("blitz-capture")
+        .alliances(alliances_axis_allies())
+        .powers(powers_germany_uk_soviet())
+        .units([&UNIT_INFANTRY, &UNIT_TANK])
+        .catalog_territories(vec![
             Territory::land(8, SOVIET).with_trait(TerritoryTrait::Capital),
             Territory::land(3, SOVIET),
             Territory::land(8, UK).with_trait(TerritoryTrait::Capital),
             Territory::land(2, UK),
-        ],
-        vec![],
-        vec![(BRITAIN, UKRAINE), (UKRAINE, 3u16)],
-        vec![(BRITAIN, wire_stack_new(UK, TANK, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("blitz-capture");
+        ])
+        .edges([(BRITAIN, UKRAINE), (UKRAINE, 3u16)])
+        .stacks([(BRITAIN, wire_stack_new(UK, TANK, 1))])
+        .expect_build("blitz-capture");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -271,22 +256,17 @@ fn blitz_intermediate_captures_ally_original_when_capital_held() {
 #[test]
 fn capital_held_skips_purchase_mobilization_and_income() {
     let mut rng = TestCombatRng::new();
-    let game_config = EngineGameConfig::from_parts(
-        "capital-held-skip",
-        alliances_axis_allies(),
-        vec![power_red(20), power_blue(20)],
-        vec![UNIT_INFANTRY.unit.clone()],
-        vec![
+    let game_config = GameConfigBuilder::new("capital-held-skip")
+        .alliances(alliances_axis_allies())
+        .powers(vec![power_red(20), power_blue(20)])
+        .units([&UNIT_INFANTRY])
+        .catalog_territories(vec![
             Territory::land(10, GERMANY).with_trait(TerritoryTrait::Capital),
             Territory::land(6, GERMANY),
             Territory::land(8, UK).with_trait(TerritoryTrait::Capital),
-        ],
-        vec![],
-        Vec::<(u16, u16)>::new(),
-        vec![(1u16, wire_stack_new(GERMANY, INFANTRY, 1)), (2u16, wire_stack_new(UK, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("capital-held-skip");
+        ])
+        .stacks([(1u16, wire_stack_new(GERMANY, INFANTRY, 1)), (2u16, wire_stack_new(UK, INFANTRY, 1))])
+        .expect_build("capital-held-skip");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);

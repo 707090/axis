@@ -129,6 +129,8 @@ pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker:
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::*;
     use crate::action::NextPhaseError;
     use crate::domain::api::convert::test::resolve_combat;
@@ -143,18 +145,12 @@ mod tests {
     use crate::random::test::TestCombatRng;
 
     fn sea_battle_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "sea",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_DESTROYER.unit.clone()],
-            vec![Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("sea battle ruleset")
+        GameConfigBuilder::new("sea")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_DESTROYER])
+            .catalog_territories(vec![Territory::sea()])
+            .expect_build("sea battle ruleset")
     }
 
     #[test]

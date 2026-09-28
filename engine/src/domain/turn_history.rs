@@ -177,6 +177,8 @@ impl<'a> TurnHistory<'a> {
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::*;
     use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
@@ -205,18 +207,12 @@ mod tests {
 
     #[test]
     fn controlled_at_turn_start_reads_snapshot_only() {
-        let game_config = EngineGameConfig::from_parts(
-            "turn-history-control",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_INFANTRY.unit.clone()],
-            vec![Territory::land(1, RED), Territory::land(1, BLUE)],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            vec![],
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("ruleset");
+        let game_config = GameConfigBuilder::new("turn-history-control")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_INFANTRY])
+            .catalog_territories(vec![Territory::land(1, RED), Territory::land(1, BLUE)])
+            .expect_build("ruleset");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(catalogs, &ruleset);

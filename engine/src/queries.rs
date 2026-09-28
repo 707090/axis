@@ -76,15 +76,15 @@ mod load_game_config_json_tests {
     #[test]
     fn aa_1942_loads_with_strings() {
         load_game_config_json(
-            include_str!("../config/components/1942/base.json"),
-            include_str!("../config/strings/aa_1942.en.json"),
+            include_str!("../../config/components/1942/base.json"),
+            include_str!("../../config/strings/aa_1942.en.json"),
         )
         .expect("1942 base + strings");
     }
 
     #[test]
     fn aa_1942_rejected_without_display_names() {
-        let err = EngineGameConfig::from_json(include_str!("../config/components/1942/base.json")).expect_err("empty strings must fail");
+        let err = EngineGameConfig::from_json(include_str!("../../config/components/1942/base.json")).expect_err("empty strings must fail");
         let msg = err.to_string();
         assert!(msg.contains("missing"), "{msg}");
         assert!(msg.contains("display name"), "{msg}");
@@ -566,36 +566,25 @@ mod combat_roll_query_tests {
     use crate::domain::catalog::ids::test::{BLUE, HOME_A, RED};
     use crate::domain::catalog::{PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
+    use crate::domain::ruleset::test::GameConfigBuilder;
     use crate::domain::state::GameState;
 
     fn support_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "query-support",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_INFANTRY.unit.clone(), UNIT_ARTILLERY.unit.clone()],
-            vec![Territory::land(2, BLUE)],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("query-support")
+        GameConfigBuilder::new("query-support")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_INFANTRY, &UNIT_ARTILLERY])
+            .catalog_territories(vec![Territory::land(2, BLUE)])
+            .expect_build("query-support")
     }
 
     fn asw_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "query-asw",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_DESTROYER.unit.clone(), UNIT_SUBMARINE.unit.clone()],
-            vec![Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("query-asw")
+        GameConfigBuilder::new("query-asw")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_DESTROYER, &UNIT_SUBMARINE])
+            .catalog_territories(vec![Territory::sea()])
+            .expect_build("query-asw")
     }
 
     #[test]
@@ -660,6 +649,7 @@ mod bombard_selection_query_tests {
     use crate::domain::catalog::ids::test::{BLUE, RED};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
+    use crate::domain::ruleset::test::GameConfigBuilder;
     use crate::domain::stack::BoardLayer;
     use crate::domain::state::GameState;
     use crate::domain::turn_history::TurnHistory;
@@ -670,22 +660,17 @@ mod bombard_selection_query_tests {
     const CRUISER: u16 = 2;
 
     fn bombard_query_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "bombard-query",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![
+        GameConfigBuilder::new("bombard-query")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![
                 UNIT_INFANTRY.unit.clone(),
                 Unit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
                 Unit::new(UnitDomain::Sea, CombatStats::new(3, 3, 2, 12), HitConstraint::Any, [UnitAbility::bombard(3)]),
-            ],
-            vec![Territory::sea(), Territory::land(1, BLUE)],
-            vec![],
-            vec![(CHANNEL, BEACH)],
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("bombard-query ruleset")
+            ])
+            .catalog_territories(vec![Territory::sea(), Territory::land(1, BLUE)])
+            .edges([(CHANNEL, BEACH)])
+            .expect_build("bombard-query ruleset")
     }
 
     #[test]

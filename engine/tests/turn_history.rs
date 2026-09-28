@@ -14,6 +14,7 @@ use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, Structure
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
+use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::StructurePlacement;
 use axis_engine::random::test::TestCombatRng;
@@ -52,18 +53,14 @@ fn air_landing_rejects_ally_territory_lost_since_turn_start() {
     const RED_HOME: u16 = 0;
     const BLUE_HOME: u16 = 1;
     const FIGHTER: u16 = 0;
-    let game_config = EngineGameConfig::from_parts(
-        "ally-landing-turn-history",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_FIGHTER.unit.clone()],
-        vec![Territory::land(2, RED), Territory::land(2, BLUE)],
-        vec![],
-        vec![(RED_HOME, BLUE_HOME)],
-        vec![(RED_HOME, wire_stack_aircraft(RED, FIGHTER, 1, 4))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("ruleset");
+    let game_config = GameConfigBuilder::new("ally-landing-turn-history")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_FIGHTER])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+        .edges([(RED_HOME, BLUE_HOME)])
+        .stacks([(RED_HOME, wire_stack_aircraft(RED, FIGHTER, 1, 4))])
+        .expect_build("ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -93,22 +90,18 @@ fn land_combat_without_combat_unload_is_not_amphibious_sea_battle() {
     const CHANNEL: u16 = 2;
     const INFANTRY: u16 = 0;
     const TRANSPORT: u16 = 1;
-    let game_config = EngineGameConfig::from_parts(
-        "walked-not-amphibious",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
-        vec![Territory::land(1, RED), Territory::land(1, BLUE), Territory::sea()],
-        vec![],
-        vec![(RED_SHORE, BLUE_BEACH), (BLUE_BEACH, CHANNEL)],
-        vec![
+    let game_config = GameConfigBuilder::new("walked-not-amphibious")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::land(1, BLUE), Territory::sea()])
+        .edges([(RED_SHORE, BLUE_BEACH), (BLUE_BEACH, CHANNEL)])
+        .stacks([
             (RED_SHORE, wire_stack_new(RED, INFANTRY, 2)),
             (BLUE_BEACH, wire_stack_new(BLUE, INFANTRY, 1)),
             (CHANNEL, wire_stack_carrier(RED, TRANSPORT, Vec::new())),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("ruleset");
+        ])
+        .expect_build("ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -135,18 +128,14 @@ fn retreat_rejects_destination_not_used_as_attack_source() {
     const LAND_A: u16 = 0;
     const LAND_B: u16 = 1;
     const LAND_C: u16 = 2;
-    let game_config = EngineGameConfig::from_parts(
-        "retreat-attack-source",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.unit.clone()],
-        vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)],
-        vec![],
-        vec![(LAND_A, LAND_B), (LAND_B, LAND_C)],
-        vec![(LAND_A, wire_stack_new(RED, INFANTRY, 3)), (LAND_B, wire_stack_new(BLUE, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("ruleset");
+    let game_config = GameConfigBuilder::new("retreat-attack-source")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)])
+        .edges([(LAND_A, LAND_B), (LAND_B, LAND_C)])
+        .stacks([(LAND_A, wire_stack_new(RED, INFANTRY, 3)), (LAND_B, wire_stack_new(BLUE, INFANTRY, 1))])
+        .expect_build("ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -170,18 +159,14 @@ fn retreat_rejects_destination_not_used_as_attack_source() {
 fn retreat_allows_destination_matching_combat_move_origin() {
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let game_config = EngineGameConfig::from_parts(
-        "retreat-turn-history",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.unit.clone()],
-        vec![Territory::land(2, RED), Territory::land(2, BLUE)],
-        vec![],
-        vec![(HOME_A, HOME_B)],
-        vec![(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("retreat-turn-history ruleset");
+    let game_config = GameConfigBuilder::new("retreat-turn-history")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE)])
+        .edges([(HOME_A, HOME_B)])
+        .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 3)), (HOME_B, wire_stack_new(BLUE, INFANTRY, 1))])
+        .expect_build("retreat-turn-history ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -214,22 +199,18 @@ fn retreat_rejects_air_only_attack_source() {
     const LAND_B: u16 = 1;
     const LAND_C: u16 = 2;
     const FIGHTER: u16 = 1;
-    let game_config = EngineGameConfig::from_parts(
-        "retreat-air-source",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_FIGHTER.unit.clone()],
-        vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, RED)],
-        vec![],
-        vec![(LAND_A, LAND_B), (LAND_C, LAND_B)],
-        vec![
+    let game_config = GameConfigBuilder::new("retreat-air-source")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_FIGHTER])
+        .catalog_territories(vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, RED)])
+        .edges([(LAND_A, LAND_B), (LAND_C, LAND_B)])
+        .stacks([
             (LAND_A, wire_stack_new(RED, INFANTRY, 3)),
             (LAND_C, wire_stack_aircraft(RED, FIGHTER, 1, 4)),
             (LAND_B, wire_stack_new(BLUE, INFANTRY, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("ruleset");
+        ])
+        .expect_build("ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -277,22 +258,18 @@ fn sea_retreat_rejects_origin_that_was_hostile_at_turn_start() {
     const SEA_A: u16 = 0;
     const SEA_B: u16 = 1;
     const DESTROYER: u16 = 0;
-    let game_config = EngineGameConfig::from_parts(
-        "sea-retreat-hostile-origin",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_DESTROYER.unit.clone()],
-        vec![Territory::sea(), Territory::sea()],
-        vec![],
-        vec![(SEA_A, SEA_B)],
-        vec![
+    let game_config = GameConfigBuilder::new("sea-retreat-hostile-origin")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_DESTROYER])
+        .catalog_territories(vec![Territory::sea(), Territory::sea()])
+        .edges([(SEA_A, SEA_B)])
+        .stacks([
             (SEA_A, wire_stack_new(RED, DESTROYER, 1)),
             (SEA_A, wire_stack_new(BLUE, DESTROYER, 1)),
             (SEA_B, wire_stack_new(BLUE, DESTROYER, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("ruleset");
+        ])
+        .expect_build("ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -327,23 +304,19 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
     const SEA_B: u16 = 1;
     const SEA_C: u16 = 2;
     const DESTROYER: u16 = 0;
-    let game_config = EngineGameConfig::from_parts(
-        "sea-retreat-cleared-earlier",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_DESTROYER.unit.clone()],
-        vec![Territory::sea(), Territory::sea(), Territory::sea()],
-        vec![],
-        vec![(SEA_A, SEA_B), (SEA_B, SEA_C)],
-        vec![
+    let game_config = GameConfigBuilder::new("sea-retreat-cleared-earlier")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_DESTROYER])
+        .catalog_territories(vec![Territory::sea(), Territory::sea(), Territory::sea()])
+        .edges([(SEA_A, SEA_B), (SEA_B, SEA_C)])
+        .stacks([
             (SEA_A, wire_stack_new(RED, DESTROYER, 2)),
             (SEA_B, wire_stack_new(RED, DESTROYER, 1)),
             (SEA_B, wire_stack_new(BLUE, DESTROYER, 1)),
             (SEA_C, wire_stack_new(BLUE, DESTROYER, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("ruleset");
+        ])
+        .expect_build("ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -399,21 +372,17 @@ fn sea_retreat_allows_empty_friendly_route_established_from_hostile_start() {
     const SEA_HOSTILE: u16 = 0;
     const SEA_ROUTE: u16 = 1;
     const DESTROYER: u16 = 0;
-    let game_config = EngineGameConfig::from_parts(
-        "sea-retreat-establish-route",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_DESTROYER.unit.clone()],
-        vec![Territory::sea(), Territory::sea()],
-        vec![],
-        vec![(SEA_HOSTILE, SEA_ROUTE)],
-        vec![
+    let game_config = GameConfigBuilder::new("sea-retreat-establish-route")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_DESTROYER])
+        .catalog_territories(vec![Territory::sea(), Territory::sea()])
+        .edges([(SEA_HOSTILE, SEA_ROUTE)])
+        .stacks([
             (SEA_HOSTILE, wire_stack_new(RED, DESTROYER, 1)),
             (SEA_HOSTILE, wire_stack_new(BLUE, DESTROYER, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("ruleset");
+        ])
+        .expect_build("ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -447,22 +416,18 @@ fn sea_retreat_allows_origin_with_only_enemy_passive_at_turn_start() {
     const SEA_B: u16 = 1;
     const DESTROYER: u16 = 0;
     const SUBMARINE: u16 = 1;
-    let game_config = EngineGameConfig::from_parts(
-        "sea-retreat-passive-origin",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_DESTROYER.unit.clone(), UNIT_SUBMARINE.unit.clone()],
-        vec![Territory::sea(), Territory::sea()],
-        vec![],
-        vec![(SEA_A, SEA_B)],
-        vec![
+    let game_config = GameConfigBuilder::new("sea-retreat-passive-origin")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_DESTROYER, &UNIT_SUBMARINE])
+        .catalog_territories(vec![Territory::sea(), Territory::sea()])
+        .edges([(SEA_A, SEA_B)])
+        .stacks([
             (SEA_A, wire_stack_new(RED, DESTROYER, 1)),
             (SEA_A, wire_stack_new(BLUE, SUBMARINE, 1)),
             (SEA_B, wire_stack_new(BLUE, DESTROYER, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("ruleset");
+        ])
+        .expect_build("ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);

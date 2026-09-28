@@ -180,6 +180,8 @@ fn is_eligible_firer(current: PowerDef<'_>, stack: &UnitStack<'_>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::*;
     use crate::action::NextPhaseError;
     use crate::domain::api::convert::test::{
@@ -206,22 +208,17 @@ mod tests {
     const SECOND: u16 = 3;
 
     fn bombard_select_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "bombard-select",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![
+        GameConfigBuilder::new("bombard-select")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![
                 UNIT_INFANTRY.unit.clone(),
                 Unit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
                 UNIT_DESTROYER.unit.clone(),
-            ],
-            vec![Territory::sea(), Territory::land(1, BLUE), Territory::sea(), Territory::land(1, BLUE)],
-            vec![],
-            vec![(CHANNEL, BEACH), (RED_SEA, BEACH), (CHANNEL, SECOND)],
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("bombard-select ruleset")
+            ])
+            .catalog_territories(vec![Territory::sea(), Territory::land(1, BLUE), Territory::sea(), Territory::land(1, BLUE)])
+            .edges([(CHANNEL, BEACH), (RED_SEA, BEACH), (CHANNEL, SECOND)])
+            .expect_build("bombard-select ruleset")
     }
 
     fn power<'a>(game_config: &'a EngineGameConfig, id: u16) -> PowerDef<'a> {

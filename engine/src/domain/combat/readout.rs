@@ -213,6 +213,8 @@ pub fn combat_roll_preview<'a>(state: &'a GameState<'a>, board: &BoardTopology<'
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::*;
     use crate::domain::active_battle::ActiveBattle;
     use crate::domain::api::game_config::EngineGameConfig;
@@ -224,33 +226,21 @@ mod tests {
     use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitPred, UnitStack, enemy_has_suppressor};
 
     fn support_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "readout-support",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_INFANTRY.unit.clone(), UNIT_ARTILLERY.unit.clone()],
-            vec![Territory::land(2, BLUE)],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("readout-support")
+        GameConfigBuilder::new("readout-support")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_INFANTRY, &UNIT_ARTILLERY])
+            .catalog_territories(vec![Territory::land(2, BLUE)])
+            .expect_build("readout-support")
     }
 
     fn sea_asw_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "readout-asw",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_DESTROYER.unit.clone(), UNIT_SUBMARINE.unit.clone()],
-            vec![Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("readout-asw")
+        GameConfigBuilder::new("readout-asw")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_DESTROYER, &UNIT_SUBMARINE])
+            .catalog_territories(vec![Territory::sea()])
+            .expect_build("readout-asw")
     }
 
     #[test]

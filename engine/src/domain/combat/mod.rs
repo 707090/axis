@@ -217,6 +217,8 @@ pub(crate) fn support_roll_segments<'a>(
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::ruleset::test::GameConfigBuilder;
+
     use super::*;
     use crate::action::combat::casualties::{validate, validate_aaa};
     use crate::domain::api::game_config::EngineGameConfig;
@@ -252,18 +254,12 @@ mod tests {
     }
 
     fn sea_battle_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "sea",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_DESTROYER.unit.clone(), UNIT_TRANSPORT.unit.clone()],
-            vec![Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("sea battle ruleset")
+        GameConfigBuilder::new("sea")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_DESTROYER, &UNIT_TRANSPORT])
+            .catalog_territories(vec![Territory::sea()])
+            .expect_build("sea battle ruleset")
     }
 
     fn mixed_sea_stacks(
@@ -302,18 +298,12 @@ mod tests {
 
     #[test]
     fn last_casualty_excludes_carriers() {
-        let game_config = EngineGameConfig::from_parts(
-            "naval",
-            alliances_axis(),
-            powers_red(),
-            vec![UNIT_TRANSPORT.unit.clone(), carrier_unit(), UNIT_FIGHTER.unit.clone()],
-            vec![Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("naval catalog");
+        let game_config = GameConfigBuilder::new("naval")
+            .alliances(alliances_axis())
+            .powers(powers_red())
+            .units(vec![UNIT_TRANSPORT.unit.clone(), carrier_unit(), UNIT_FIGHTER.unit.clone()])
+            .catalog_territories(vec![Territory::sea()])
+            .expect_build("naval catalog");
         assert!(UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(NAV_TRANSPORT))).has_ability(UnitAbilityTag::LastCasualty));
         assert!(!UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(NAV_CARRIER))).has_ability(UnitAbilityTag::LastCasualty));
     }
@@ -448,18 +438,12 @@ mod tests {
 
     #[test]
     fn air_hits_do_not_force_land_casualties() {
-        let game_config = EngineGameConfig::from_parts(
-            "air",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_INFANTRY.unit.clone(), UNIT_FIGHTER.unit.clone()],
-            vec![Territory::land(2, BLUE)],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("air ruleset");
+        let game_config = GameConfigBuilder::new("air")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_INFANTRY, &UNIT_FIGHTER])
+            .catalog_territories(vec![Territory::land(2, BLUE)])
+            .expect_build("air ruleset");
         let catalogs = &game_config.catalogs;
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
@@ -505,18 +489,17 @@ mod tests {
     }
 
     fn asw_battle_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "asw",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_DESTROYER.unit.clone(), submarine_unit(), UNIT_FIGHTER.unit.clone(), strike_boat_unit()],
-            vec![Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("asw battle ruleset")
+        GameConfigBuilder::new("asw")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units(vec![
+                UNIT_DESTROYER.unit.clone(),
+                submarine_unit(),
+                UNIT_FIGHTER.unit.clone(),
+                strike_boat_unit(),
+            ])
+            .catalog_territories(vec![Territory::sea()])
+            .expect_build("asw battle ruleset")
     }
 
     #[test]
@@ -653,18 +636,12 @@ mod tests {
     const ARTILLERY: u16 = 1;
 
     fn support_battle_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "support",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_INFANTRY.unit.clone(), UNIT_ARTILLERY.unit.clone()],
-            vec![Territory::land(2, BLUE)],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("support battle ruleset")
+        GameConfigBuilder::new("support")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_INFANTRY, &UNIT_ARTILLERY])
+            .catalog_territories(vec![Territory::land(2, BLUE)])
+            .expect_build("support battle ruleset")
     }
 
     #[test]
@@ -743,18 +720,12 @@ mod tests {
     }
 
     fn sustain_sea_config() -> EngineGameConfig {
-        EngineGameConfig::from_parts(
-            "sustain-sea",
-            alliances_axis_allies(),
-            powers_red_blue(),
-            vec![UNIT_BATTLESHIP.unit.clone(), UNIT_DESTROYER.unit.clone()],
-            vec![Territory::sea()],
-            vec![],
-            Vec::<(u16, u16)>::new(),
-            Vec::<(u16, crate::domain::api::openapi_gen::UnitStack)>::new(),
-            Vec::<(u16, u16)>::new(),
-        )
-        .expect("sustain sea ruleset")
+        GameConfigBuilder::new("sustain-sea")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .units([&UNIT_BATTLESHIP, &UNIT_DESTROYER])
+            .catalog_territories(vec![Territory::sea()])
+            .expect_build("sustain sea ruleset")
     }
 
     #[test]

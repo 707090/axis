@@ -123,18 +123,14 @@ fn mixed_stop_and_pass_engages_destination_and_stop_sea() {
 fn rejects_disengage_of_hostile_sea() {
     let mut rng = TestCombatRng::new();
     const DD: u16 = 0;
-    let game_config = EngineGameConfig::from_parts(
-        "disengage-hostile-sea",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_DESTROYER.unit.clone()],
-        vec![Territory::sea(), Territory::sea()],
-        vec![],
-        vec![(0u16, 1u16)],
-        vec![(0u16, wire_stack_new(RED, DD, 1)), (0u16, wire_stack_new(BLUE, DD, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("disengage-hostile-sea ruleset");
+    let game_config = GameConfigBuilder::new("disengage-hostile-sea")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_DESTROYER])
+        .catalog_territories(vec![Territory::sea(), Territory::sea()])
+        .edges([(0u16, 1u16)])
+        .stacks([(0u16, wire_stack_new(RED, DD, 1)), (0u16, wire_stack_new(BLUE, DD, 1))])
+        .expect_build("disengage-hostile-sea ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -156,29 +152,20 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
     const TRANS: u16 = 1;
     const SUB: u16 = 2;
     const BB: u16 = 3;
-    let game_config = EngineGameConfig::from_parts(
-        "amphib-disengage-bombard",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![
-            UNIT_INFANTRY.unit.clone(),
-            UNIT_TRANSPORT.unit.clone(),
-            UNIT_SUBMARINE.unit.clone(),
-            UNIT_BATTLESHIP.unit.clone(),
-        ],
-        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16)],
-        vec![
+    let game_config = GameConfigBuilder::new("amphib-disengage-bombard")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_SUBMARINE, &UNIT_BATTLESHIP])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)])
+        .edges([(0u16, 1u16), (1u16, 2u16)])
+        .stacks([
             (0u16, wire_stack_new(RED, INF, 1)),
             (1u16, wire_stack_carrier(RED, TRANS, Vec::new())),
             (1u16, wire_stack_new(RED, BB, 1)),
             (1u16, wire_stack_new(BLUE, SUB, 1)),
             (2u16, wire_stack_new(BLUE, INF, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("amphib-disengage-bombard ruleset");
+        ])
+        .expect_build("amphib-disengage-bombard ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -225,29 +212,20 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
     const TRANS: u16 = 1;
     const SUB: u16 = 2;
     const BB: u16 = 3;
-    let game_config = EngineGameConfig::from_parts(
-        "amphib-engage-blocks-bombard",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![
-            UNIT_INFANTRY.unit.clone(),
-            UNIT_TRANSPORT.unit.clone(),
-            UNIT_SUBMARINE.unit.clone(),
-            UNIT_BATTLESHIP.unit.clone(),
-        ],
-        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16)],
-        vec![
+    let game_config = GameConfigBuilder::new("amphib-engage-blocks-bombard")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_SUBMARINE, &UNIT_BATTLESHIP])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)])
+        .edges([(0u16, 1u16), (1u16, 2u16)])
+        .stacks([
             (0u16, wire_stack_new(RED, INF, 1)),
             (1u16, wire_stack_carrier(RED, TRANS, Vec::new())),
             (1u16, wire_stack_new(RED, BB, 1)),
             (1u16, wire_stack_new(BLUE, SUB, 1)),
             (2u16, wire_stack_new(BLUE, INF, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("amphib-engage-blocks-bombard ruleset");
+        ])
+        .expect_build("amphib-engage-blocks-bombard ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -290,18 +268,14 @@ fn rejects_disengage_with_no_attackers_present() {
     let mut rng = TestCombatRng::new();
     const SUB: u16 = 0;
     const DD: u16 = 1;
-    let game_config = EngineGameConfig::from_parts(
-        "disengage-no-attackers",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_SUBMARINE.unit.clone(), UNIT_DESTROYER.unit.clone()],
-        vec![Territory::sea(), Territory::sea()],
-        vec![],
-        vec![(0u16, 1u16)],
-        vec![(0u16, wire_stack_new(BLUE, SUB, 1)), (1u16, wire_stack_new(RED, DD, 1))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("disengage-no-attackers ruleset");
+    let game_config = GameConfigBuilder::new("disengage-no-attackers")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_SUBMARINE, &UNIT_DESTROYER])
+        .catalog_territories(vec![Territory::sea(), Territory::sea()])
+        .edges([(0u16, 1u16)])
+        .stacks([(0u16, wire_stack_new(BLUE, SUB, 1)), (1u16, wire_stack_new(RED, DD, 1))])
+        .expect_build("disengage-no-attackers ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -334,23 +308,19 @@ fn amphibious_disengage_with_ignored_subs_rejects_transport_only() {
     const INF: u16 = 0;
     const TRANS: u16 = 1;
     const SUB: u16 = 2;
-    let game_config = EngineGameConfig::from_parts(
-        "amphib-disengage-needs-warship",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone(), UNIT_SUBMARINE.unit.clone()],
-        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16)],
-        vec![
+    let game_config = GameConfigBuilder::new("amphib-disengage-needs-warship")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_SUBMARINE])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)])
+        .edges([(0u16, 1u16), (1u16, 2u16)])
+        .stacks([
             (0u16, wire_stack_new(RED, INF, 1)),
             (1u16, wire_stack_carrier(RED, TRANS, Vec::new())),
             (1u16, wire_stack_new(BLUE, SUB, 1)),
             (2u16, wire_stack_new(BLUE, INF, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("amphib-disengage-needs-warship ruleset");
+        ])
+        .expect_build("amphib-disengage-needs-warship ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -383,24 +353,20 @@ fn amphibious_disengage_with_ignored_subs_allows_own_sub_as_warship() {
     const INF: u16 = 0;
     const TRANS: u16 = 1;
     const SUB: u16 = 2;
-    let game_config = EngineGameConfig::from_parts(
-        "amphib-disengage-own-sub-warship",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone(), UNIT_SUBMARINE.unit.clone()],
-        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16)],
-        vec![
+    let game_config = GameConfigBuilder::new("amphib-disengage-own-sub-warship")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_SUBMARINE])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)])
+        .edges([(0u16, 1u16), (1u16, 2u16)])
+        .stacks([
             (0u16, wire_stack_new(RED, INF, 1)),
             (1u16, wire_stack_carrier(RED, TRANS, Vec::new())),
             (1u16, wire_stack_new(RED, SUB, 1)),
             (1u16, wire_stack_new(BLUE, SUB, 1)),
             (2u16, wire_stack_new(BLUE, INF, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("amphib-disengage-own-sub-warship ruleset");
+        ])
+        .expect_build("amphib-disengage-own-sub-warship ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -434,23 +400,19 @@ fn amphibious_disengage_transports_only_allows_without_warship() {
     let mut rng = TestCombatRng::new();
     const INF: u16 = 0;
     const TRANS: u16 = 1;
-    let game_config = EngineGameConfig::from_parts(
-        "amphib-disengage-transports-only",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
-        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16)],
-        vec![
+    let game_config = GameConfigBuilder::new("amphib-disengage-transports-only")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)])
+        .edges([(0u16, 1u16), (1u16, 2u16)])
+        .stacks([
             (0u16, wire_stack_new(RED, INF, 1)),
             (1u16, wire_stack_carrier(RED, TRANS, Vec::new())),
             (1u16, wire_stack_carrier(BLUE, TRANS, Vec::new())),
             (2u16, wire_stack_new(BLUE, INF, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("amphib-disengage-transports-only ruleset");
+        ])
+        .expect_build("amphib-disengage-transports-only ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -487,29 +449,20 @@ fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
     const SUB: u16 = 2;
     const DD: u16 = 3;
     const GREEN: u16 = 2;
-    let game_config = EngineGameConfig::from_parts(
-        "amphib-disengage-ally-warship",
-        alliances_axis_allies(),
-        vec![power_red(20), power_blue(20), Power::new(AXIS, 20)],
-        vec![
-            UNIT_INFANTRY.unit.clone(),
-            UNIT_TRANSPORT.unit.clone(),
-            UNIT_SUBMARINE.unit.clone(),
-            UNIT_DESTROYER.unit.clone(),
-        ],
-        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16)],
-        vec![
+    let game_config = GameConfigBuilder::new("amphib-disengage-ally-warship")
+        .alliances(alliances_axis_allies())
+        .powers(vec![power_red(20), power_blue(20), Power::new(AXIS, 20)])
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_SUBMARINE, &UNIT_DESTROYER])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)])
+        .edges([(0u16, 1u16), (1u16, 2u16)])
+        .stacks([
             (0u16, wire_stack_new(RED, INF, 1)),
             (1u16, wire_stack_carrier(RED, TRANS, Vec::new())),
             (1u16, wire_stack_new(GREEN, DD, 1)),
             (1u16, wire_stack_new(BLUE, SUB, 1)),
             (2u16, wire_stack_new(BLUE, INF, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("amphib-disengage-ally-warship ruleset");
+        ])
+        .expect_build("amphib-disengage-ally-warship ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);

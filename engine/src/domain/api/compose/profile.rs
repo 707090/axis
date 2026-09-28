@@ -132,7 +132,7 @@ mod tests {
 
         let composed = compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(composed.game_config.name, "Axis & Allies 1942 Second Edition (Turkish Straits)");
-        assert!(composed.game_config.canals().iter().any(|c| c.id == "turkish_straits"));
+        assert!(composed.game_config.canals.iter().any(|c| c.id == "turkish_straits"));
 
         // Larry Harris clears territory 13 in the overlay.
         assert!(!composed.game_config.unit_setup.contains_key(&TerritoryId::new(13)));

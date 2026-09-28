@@ -15,6 +15,7 @@ use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
+use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::ruleset::test::transport_config;
 use axis_engine::domain::stack::{BoardLayer, UnitStack};
 use axis_engine::domain::state::GameState;
@@ -64,24 +65,20 @@ fn set_control<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, territory:
 /// Red shore + sea + Green (ally) beach + Blue (enemy) beach + unowned coast, all adjacent to the sea.
 fn noncombat_unload_control_config() -> EngineGameConfig {
     const GREEN: u16 = 2;
-    EngineGameConfig::from_parts(
-        "noncombat-unload-control",
-        alliances_axis_allies(),
-        vec![power_red(20), power_blue(20), power_green(20)],
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
-        vec![
+    GameConfigBuilder::new("noncombat-unload-control")
+        .alliances(alliances_axis_allies())
+        .powers(vec![power_red(20), power_blue(20), power_green(20)])
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+        .catalog_territories(vec![
             Territory::land(1, RED),
             Territory::sea(),
             Territory::land(1, GREEN),
             Territory::land(1, BLUE),
             Territory::land_neutral(1),
-        ],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16), (1u16, 3u16), (1u16, 4u16)],
-        vec![(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_carrier(RED, 1u16, Vec::new()))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("noncombat unload control ruleset")
+        ])
+        .edges([(0u16, 1u16), (1u16, 2u16), (1u16, 3u16), (1u16, 4u16)])
+        .stacks([(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_carrier(RED, 1u16, Vec::new()))])
+        .expect_build("noncombat unload control ruleset")
 }
 
 #[test]
@@ -242,18 +239,14 @@ fn combat_unload_onto_friendly_land_fails() {
 #[test]
 fn combat_unload_onto_neutral_land_fails() {
     let mut rng = TestCombatRng::new();
-    let game_config = EngineGameConfig::from_parts(
-        "combat-unload-neutral",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
-        vec![Territory::land(1, RED), Territory::sea(), Territory::land_neutral(1)],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16)],
-        vec![(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_carrier(RED, 1u16, Vec::new()))],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("combat unload neutral ruleset");
+    let game_config = GameConfigBuilder::new("combat-unload-neutral")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land_neutral(1)])
+        .edges([(0u16, 1u16), (1u16, 2u16)])
+        .stacks([(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_carrier(RED, 1u16, Vec::new()))])
+        .expect_build("combat unload neutral ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -297,22 +290,18 @@ fn combat_unload_onto_neutral_land_fails() {
 #[test]
 fn combat_unload_places_cargo_on_beaches() {
     let mut rng = TestCombatRng::new();
-    let game_config = EngineGameConfig::from_parts(
-        "amphibious-beaches",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
-        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16)],
-        vec![
+    let game_config = GameConfigBuilder::new("amphibious-beaches")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)])
+        .edges([(0u16, 1u16), (1u16, 2u16)])
+        .stacks([
             (0u16, wire_stack_new(RED, 0u16, 2)),
             (1u16, wire_stack_carrier(RED, 1u16, Vec::new())),
             (2u16, wire_stack_new(BLUE, 0u16, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("amphibious beaches ruleset");
+        ])
+        .expect_build("amphibious beaches ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -340,23 +329,19 @@ fn combat_unload_places_cargo_on_beaches() {
 #[test]
 fn combat_amphibious_unload_classifies_contested_sea_battle() {
     let mut rng = TestCombatRng::new();
-    let game_config = EngineGameConfig::from_parts(
-        "amphibious",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone(), UNIT_DESTROYER.unit.clone()],
-        vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::sea()],
-        vec![],
-        vec![(0u16, 1u16), (1u16, 2u16), (0u16, 3u16), (3u16, 1u16)],
-        vec![
+    let game_config = GameConfigBuilder::new("amphibious")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT, &UNIT_DESTROYER])
+        .catalog_territories(vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::sea()])
+        .edges([(0u16, 1u16), (1u16, 2u16), (0u16, 3u16), (3u16, 1u16)])
+        .stacks([
             (0u16, wire_stack_new(RED, 0u16, 2)),
             (3u16, wire_stack_carrier(RED, 1u16, Vec::new())),
             (1u16, wire_stack_new(BLUE, 2u16, 1)),
             (2u16, wire_stack_new(BLUE, 0u16, 1)),
-        ],
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("amphibious ruleset");
+        ])
+        .expect_build("amphibious ruleset");
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -415,18 +400,14 @@ fn beach_assault_config(with_overland_neighbor: bool) -> EngineGameConfig {
         edges.push((3u16, 2u16));
         stacks.push((3u16, wire_stack_new(RED, 0u16, 2)));
     }
-    EngineGameConfig::from_parts(
-        "beach-assault",
-        alliances_axis_allies(),
-        powers_red_blue(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
-        territories,
-        vec![],
-        edges,
-        stacks,
-        Vec::<(u16, u16)>::new(),
-    )
-    .expect("beach assault ruleset")
+    GameConfigBuilder::new("beach-assault")
+        .alliances(alliances_axis_allies())
+        .powers(powers_red_blue())
+        .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
+        .catalog_territories(territories)
+        .edges(edges)
+        .stacks(stacks)
+        .expect_build("beach assault ruleset")
 }
 
 fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, ruleset: &Ruleset<'a>, land: TerritoryId, rng: &mut TestCombatRng) {

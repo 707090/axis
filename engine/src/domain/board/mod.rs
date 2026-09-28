@@ -167,6 +167,28 @@ impl<'a> BoardTopology<'a> {
         self.canals.iter().find(|canal| canal.connects(a, b))
     }
 
+    pub(crate) fn validate_edges(catalogs: &Catalogs, edges: &[(TerritoryId, TerritoryId)]) -> Vec<ValidateError> {
+        let mut errors = Vec::new();
+        let mut seen = BTreeSet::new();
+        for &(a, b) in edges {
+            if a == b {
+                errors.push(ValidateError::SelfAdjacency(a));
+                continue;
+            }
+            if !catalogs.territories.contains_key(&a) {
+                errors.push(ValidateError::UnknownTerritory(a));
+            }
+            if !catalogs.territories.contains_key(&b) {
+                errors.push(ValidateError::UnknownTerritory(b));
+            }
+            let (a, b) = if a <= b { (a, b) } else { (b, a) };
+            if !seen.insert((a, b)) {
+                errors.push(ValidateError::DuplicateConnection { a, b });
+            }
+        }
+        errors
+    }
+
     pub fn territory_count(&self) -> usize {
         self.catalogs.territories.len()
     }
