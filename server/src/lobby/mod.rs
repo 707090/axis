@@ -154,16 +154,43 @@ pub async fn hydrate(state: &ApiState) {
 }
 
 fn profile_summaries(state: &ApiState) -> Vec<ProfileSummary> {
+    use axis_engine::domain::api::openapi_gen::GameConfigProfileLayer;
+
     let mut profiles: Vec<ProfileSummary> = state
         .inner
         .library
         .profiles()
         .map(|profile| {
-            let (id, name, options) = axis_engine::domain::api::compose::profile_summary(profile);
+            let mut options = Vec::new();
+            let mut seen = std::collections::BTreeSet::new();
+            for layer in &profile.layers {
+                if let GameConfigProfileLayer::GameConfigProfileLayerSlot(step) = layer {
+                    if let Some(option) = profile.options.additional_properties.get(&step.slot) {
+                        let choices: Vec<String> = option.choices.additional_properties.keys().cloned().collect();
+                        options.push(ProfileOption {
+                            id: step.slot.clone(),
+                            default: option.default.clone(),
+                            choices,
+                        });
+                        seen.insert(step.slot.clone());
+                    }
+                }
+            }
+            for (id, option) in &profile.options.additional_properties {
+                if seen.contains(id) {
+                    continue;
+                }
+                let choices: Vec<String> = option.choices.additional_properties.keys().cloned().collect();
+                options.push(ProfileOption {
+                    id: id.clone(),
+                    default: option.default.clone(),
+                    choices,
+                });
+            }
             ProfileSummary {
-                id,
-                name,
-                options: options.into_iter().map(|(id, default, choices)| ProfileOption { id, default, choices }).collect(),
+                id: profile.id.clone(),
+                name: profile.name.clone(),
+                options,
             }
         })
         .collect();
@@ -210,10 +237,10 @@ fn validate_selections(state: &ApiState, profile_id: &str, selections: &std::col
         return Err(bad_request(format!("unknown profile_id {profile_id:?}")));
     };
     for (option_id, choice_id) in selections {
-        let Some(option) = profile.options.get(option_id) else {
+        let Some(option) = profile.options.additional_properties.get(option_id) else {
             return Err(bad_request(format!("unknown option {option_id:?}")));
         };
-        if !option.choices.contains_key(choice_id) {
+        if !option.choices.additional_properties.contains_key(choice_id) {
             return Err(bad_request(format!("unknown choice {choice_id:?} for option {option_id}")));
         }
     }
@@ -516,7 +543,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    use axis_engine::domain::api::loaded::LoadedRuleset;
+    use axis_engine::domain::api::compose::{compose_derivation, expand_profile, load_library};
     use axum::body::Body;
     use axum::http::{HeaderMap, Method, Request, header};
     use serde_json::{Value, json};
@@ -525,8 +552,18 @@ mod tests {
     use crate::store;
 
     fn test_app() -> (ApiState, Router) {
-        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
-        let state = ApiState::new_for_tests(loaded, Arc::new(store::MemoryGameStore::new()));
+        let config = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/config");
+        let library = load_library(&config).expect("load config library");
+        let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
+        let composed = compose_derivation(&library, &derivation).expect("compose tiny");
+        let state = ApiState::new_for_tests_with_library(
+            library,
+            Arc::new(composed.loaded),
+            Some("tiny".into()),
+            "tiny/base".into(),
+            "tiny.en".into(),
+            Arc::new(store::MemoryGameStore::new()),
+        );
         let app = crate::api_router(state.clone());
         (state, app)
     }
@@ -642,8 +679,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(session["name"], "DevAlice");
 
-        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
-        let locked = crate::api_router(ApiState::new_for_tests_without_dev_auth(loaded, Arc::new(store::MemoryGameStore::new())));
+        let locked = crate::api_router(ApiState::new_for_tests_without_dev_auth(Arc::new(store::MemoryGameStore::new())));
         let (status, json) = call(&locked, json_req(Method::GET, "/lobby/dev/enabled", None, None)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(json["enabled"], false);
@@ -816,7 +852,7 @@ mod tests {
 
     #[tokio::test]
     async fn start_expands_larry_harris_into_derivation_layers() {
-        use axis_engine::domain::api::openapi_gen::GameConfigDerivationLayer;
+        use axis_engine::domain::api::openapi_gen::GameConfigLayer;
 
         let (state, app) = test_app();
         let host = login(&state, "Host").await;
@@ -864,7 +900,7 @@ mod tests {
             .layers
             .iter()
             .filter_map(|layer| match layer {
-                GameConfigDerivationLayer::GameConfigLayerComponent(step) => Some(step.component.as_str()),
+                GameConfigLayer::GameConfigLayerComponent(step) => Some(step.component.as_str()),
                 _ => None,
             })
             .collect();
@@ -874,7 +910,7 @@ mod tests {
 
     #[tokio::test]
     async fn start_omits_larry_harris_when_standard() {
-        use axis_engine::domain::api::openapi_gen::GameConfigDerivationLayer;
+        use axis_engine::domain::api::openapi_gen::GameConfigLayer;
 
         let (state, app) = test_app();
         let host = login(&state, "Host").await;
@@ -919,7 +955,7 @@ mod tests {
             .layers
             .iter()
             .filter_map(|layer| match layer {
-                GameConfigDerivationLayer::GameConfigLayerComponent(step) => Some(step.component.as_str()),
+                GameConfigLayer::GameConfigLayerComponent(step) => Some(step.component.as_str()),
                 _ => None,
             })
             .collect();
@@ -1105,8 +1141,18 @@ mod tests {
     async fn lobby_persists_across_cache_clear() {
         let dir = std::env::temp_dir().join(format!("axis-lobby-store-{}", Uuid::new_v4()));
         let store = Arc::new(store::FsGameStore::new(&dir));
-        let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
-        let state = ApiState::new_for_tests(loaded, store.clone());
+        let config = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/config");
+        let library = load_library(&config).expect("load config library");
+        let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
+        let composed = compose_derivation(&library, &derivation).expect("compose tiny");
+        let state = ApiState::new_for_tests_with_library(
+            library,
+            Arc::new(composed.loaded),
+            Some("tiny".into()),
+            "tiny/base".into(),
+            "tiny.en".into(),
+            store.clone(),
+        );
         let app = crate::api_router(state.clone());
 
         let host = login(&state, "Host").await;

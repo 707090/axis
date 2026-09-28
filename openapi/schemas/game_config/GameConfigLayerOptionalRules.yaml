@@ -3,5 +3,7 @@ required: [optional_rules]
 additionalProperties: false
 properties:
   optional_rules:
-    $ref: './GameConfigLayerOptionalRulesFlags.yaml'
-description: Derivation layer that sets behavioral flags only (not merged into the ruleset document).
+    $ref: './GameConfigOptionalRules.yaml'
+description: >
+  Derivation layer that replaces only the behavioral flags it contains.
+  Does not merge into the ruleset document.

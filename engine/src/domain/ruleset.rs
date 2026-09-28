@@ -522,6 +522,23 @@ fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::U
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn load_1942_library() -> crate::domain::api::compose::ComponentLibrary {
+        let config_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config");
+        crate::domain::api::compose::load_library(&config_dir).expect("load library")
+    }
+
+    fn compose_1942(selections: &[(&str, &str)]) -> LoadedRuleset {
+        use crate::domain::api::compose::{compose_derivation, expand_profile};
+        let library = load_1942_library();
+        let map = selections.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect();
+        let derivation = expand_profile(&library, "1942", &map).expect("expand");
+        compose_derivation(&library, &derivation).expect("compose").loaded
+    }
+
+    fn load_1942_base() -> LoadedRuleset {
+        compose_1942(&[])
+    }
     use crate::domain::api::convert::wire_stack_carrier;
     use crate::domain::api::loaded::LoadedRuleset;
     use crate::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
@@ -562,8 +579,7 @@ mod tests {
 
     #[test]
     fn loads_aa_1942_config() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
-        let loaded = LoadedRuleset::from_json_path(&path).expect("load aa_1942");
+        let loaded = load_1942_base();
         loaded.validate().expect("aa_1942 should validate");
         assert_eq!(loaded.name, "Axis & Allies 1942 Second Edition");
         assert_eq!(loaded.catalogs.powers.len(), 5);
@@ -598,11 +614,7 @@ mod tests {
 
     #[test]
     fn loads_aa_1942_total_victory_overlay() {
-        use std::collections::BTreeMap;
-
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
-        let choices = BTreeMap::from([("victory".to_string(), "total".to_string())]);
-        let loaded = LoadedRuleset::from_json_path_with_choices(&path, &choices).expect("load total victory");
+        let loaded = compose_1942(&[("victory", "total")]);
         loaded.validate().expect("total victory ruleset should validate");
         assert_eq!(loaded.name, "Axis & Allies 1942 Second Edition");
         assert_eq!(loaded.victory_cities_to_win.get(&AllianceId::new(0)), Some(&13));
@@ -611,11 +623,7 @@ mod tests {
 
     #[test]
     fn loads_aa_1942_turkish_straits_config() {
-        use std::collections::BTreeMap;
-
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
-        let choices = BTreeMap::from([("turkish_straits".to_string(), "on".to_string())]);
-        let loaded = LoadedRuleset::from_json_path_with_choices(&path, &choices).expect("load turkish straits");
+        let loaded = compose_1942(&[("turkish_straits", "on")]);
         loaded.validate().expect("turkish straits ruleset should validate");
         assert_eq!(loaded.name, "Axis & Allies 1942 Second Edition (Turkish Straits)");
         let ruleset = loaded.ruleset();
@@ -943,8 +951,7 @@ mod tests {
         let placement = state.structure_at(eastland.id).expect("IC on Eastland");
         assert_eq!(loaded.strings.structure_name(placement.structure.id), "Industrial Complex");
 
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
-        let loaded = LoadedRuleset::from_json_path(&path).expect("load aa_1942");
+        let loaded = load_1942_base();
         let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset());
         assert_eq!(state.structures.iter().count(), 10);
         let russia = loaded.catalogs.iter_territories().find(|t| loaded.strings.territory_name(t.id) == "Russia").expect("Russia");

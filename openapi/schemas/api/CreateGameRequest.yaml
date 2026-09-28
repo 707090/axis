@@ -1,18 +1,17 @@
 type: object
 required: [seat_keys, derivation]
-additionalProperties: false
 properties:
   seat_keys:
     type: array
     description: >
       Ed25519 public keys (unpadded base64, 32 raw bytes each), one per catalog
       power in ascending catalog power-id order. Length must equal the composed
-      derivation power count.
+      ruleset power count.
     items:
       type: string
       minLength: 1
   derivation:
     $ref: '../game_config/GameConfigDerivation.yaml'
     description: >
-      Required composition recipe. There is no default derivation and no
-      omitted-field fallback.
+      Required recipe that composes the game-config document and behavioral
+      flags for this game. There is no default derivation.

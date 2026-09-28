@@ -1,0 +1,7 @@
+oneOf:
+  - type: 'null'
+  - $ref: './GameConfigLayerComponent.yaml'
+  - $ref: './GameConfigLayerOptionalRules.yaml'
+description: >
+  A profile option choice: null means append nothing; otherwise a derivation
+  layer step (component or optional_rules).

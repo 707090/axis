@@ -13,5 +13,5 @@ allOf:
         $ref: './BoardTopology.yaml'
 description: >
   Scenario rules: display name, board topology, starting unit and structure
-  placements, per-alliance victory-city thresholds, optional URL for frontend
-  map geometry, and optional-rule overlays.
+  placements, per-alliance victory-city thresholds, and optional URL for
+  frontend map geometry.

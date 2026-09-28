@@ -6,6 +6,6 @@ properties:
     type: string
     minLength: 1
     description: >
-      Component id relative to the config components directory, with no
-      `.json` suffix and no `..` segments (e.g. `1942/larry_harris`).
-description: Derivation layer that merges one component document.
+      Component id: relative path under `components/` with no `.json` suffix
+      and no `..` segments (e.g. `1942/larry_harris`).
+description: Derivation layer that deep-merges one component document.

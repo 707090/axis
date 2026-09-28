@@ -38,32 +38,11 @@ properties:
     description: >
       After a complete round of play (when turn order wraps to the first catalog
       power), each alliance’s VictoryCity count is compared to its own threshold
-      (keyed by alliance catalog id).
-  overlays:
-    type: object
-    additionalProperties:
-      $ref: './RulesetOverlay.yaml'
-    propertyNames:
-      type: string
-      minLength: 1
-    description: >
-      Named partial Ruleset patches selectable via optional_rules. Overlay
-      documents must not themselves define overlays or optional_rules. The
-      loader applies selected overlays to the ruleset JSON before parsing.
-  optional_rules:
-    type: object
-    additionalProperties:
-      $ref: './OptionalRuleCategory.yaml'
-    propertyNames:
-      type: string
-      minLength: 1
-    description: >
-      Categories of optional rules. Each category maps choice ids to an overlay
-      name (or null for the unmodified base ruleset).
+      (keyed by alliance catalog id). Overlay / component layers deep-merge by
+      alliance id (a later layer that sets only `"0"` leaves `"1"` alone).
 description: >
   Partial Ruleset (`Partial<Ruleset>`): every Ruleset field, all optional.
   Property definitions live here; [`Ruleset`](./Ruleset.yaml) is this schema
-  plus required fields. Overlay entries should omit `overlays` /
-  `optional_rules` (the loader ignores nested tables). Merge rules are defined
-  by the engine (deep-merge for unit_setup/structure_setup/canals; replace for
-  scalars and victory_cities_to_win).
+  plus required fields. Merge rules are defined by the engine (deep-merge for
+  unit_setup/structure_setup/canals and victory_cities_to_win by alliance id;
+  replace for scalars and board.edges).

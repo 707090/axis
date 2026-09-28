@@ -1,0 +1,8 @@
+oneOf:
+  - $ref: './GameConfigLayerComponent.yaml'
+  - $ref: './GameConfigProfileLayerSlot.yaml'
+  - $ref: './GameConfigLayerOptionalRules.yaml'
+description: >
+  One ordered profile layer: merge a component, resolve a choice slot, or set
+  behavioral optional-rule flags. Exactly one variant per step. Expansion turns
+  slots into derivation layers (`GameConfigLayer`).

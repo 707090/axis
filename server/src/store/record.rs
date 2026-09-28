@@ -16,7 +16,7 @@ pub struct PersistedGame {
     pub history: Vec<PhaseAction>,
     pub roll_log: Vec<String>,
     pub history_len: u64,
-    /// Composition recipe; resume re-composes this (no profile re-read).
+    /// Recipe used to compose this game's ruleset. Required; v2 `options` blobs are not migrated.
     pub derivation: GameConfigDerivation,
 }
 

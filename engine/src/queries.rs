@@ -713,8 +713,11 @@ mod aa_1942_mobilization_query_tests {
 
     #[test]
     fn japan_factory_has_sea_deploy_capacity() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/aa_1942.json");
-        let loaded = LoadedRuleset::from_json_path(&path).expect("load aa_1942");
+        let loaded = LoadedRuleset::from_json_with_strings(
+            include_str!("../config/components/1942/base.json"),
+            include_str!("../config/strings/aa_1942.en.json"),
+        )
+        .expect("load aa_1942");
         let ruleset = loaded.ruleset();
         let japan = loaded.catalogs.iter_territories().find(|t| loaded.strings.territory_name(t.id) == "Japan").expect("Japan");
         let seas: Vec<_> = ruleset
