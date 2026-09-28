@@ -131,14 +131,16 @@ pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker:
 mod tests {
     use super::*;
     use crate::action::NextPhaseError;
+    use crate::domain::api::convert::test::resolve_combat;
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::catalogs::test::{UNIT_DESTROYER, alliances_axis_allies, powers_red_blue};
+    use crate::domain::catalog::ids::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
+    use crate::domain::ruleset::test::contested_land_loaded;
     use crate::domain::stack::UnitStack;
-    use crate::random::TestCombatRng;
-    use crate::test_support::ids::*;
-    use crate::test_support::{UNIT_DESTROYER, alliances_axis_allies, contested_land_loaded, powers_red_blue, resolve_combat};
+    use crate::random::test::TestCombatRng;
 
     fn sea_battle_loaded() -> EngineGameConfig {
         EngineGameConfig::from_parts(

@@ -147,10 +147,11 @@ impl<'a> UnitMoves<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::convert::{self, ConvertError, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
+    use crate::domain::api::convert::test::{wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
+    use crate::domain::api::convert::{self, ConvertError};
     use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::catalog::ids::test::{BLUE, EASTLAND, NARROW_SEA, RED, TRANSPORT, WESTLAND};
     use crate::domain::catalog::{TerritoryId, UnitId};
-    use crate::test_support::ids::{BLUE, EASTLAND, NARROW_SEA, RED, TRANSPORT, WESTLAND};
 
     #[test]
     fn resolve_rejects_load_unload_on_non_carrier() {

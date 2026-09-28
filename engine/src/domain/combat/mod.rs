@@ -222,12 +222,12 @@ mod tests {
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag};
-    use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
-    use crate::domain::stack::{UnitPred, UnitStacks};
-    use crate::test_support::{
+    use crate::domain::catalog::catalogs::test::{
         UNIT_ARTILLERY, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, powers_red,
         powers_red_blue,
     };
+    use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
+    use crate::domain::stack::{UnitPred, UnitStacks};
 
     const RED: u16 = 0;
     const BLUE: u16 = 1;
@@ -880,3 +880,6 @@ mod tests {
         assert!(!state.board.stacks_in(sea.id).iter().any(|s| s.power.id == blue.id));
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;

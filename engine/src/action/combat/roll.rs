@@ -78,15 +78,15 @@ pub(crate) fn roll_bombing_damage(stacks: &[UnitStack<'_>], rng: &mut dyn Combat
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::convert::wire_stack_new;
+    use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::catalogs::test::{HIT, MISS, UNIT_BOMBER, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
     use crate::domain::stack::{AbilityState, UnitStack};
-    use crate::random::TestCombatRng;
-    use crate::test_support::industrial_complex;
-    use crate::test_support::{HIT, MISS, UNIT_BOMBER, alliances_axis_allies, powers_red_blue};
+    use crate::domain::structure::test::industrial_complex;
+    use crate::random::test::TestCombatRng;
 
     const RED: u16 = 0;
     const BLUE: u16 = 1;

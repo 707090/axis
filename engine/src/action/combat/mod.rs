@@ -36,14 +36,14 @@ pub(crate) fn mark_participating_stacks_moved(board: &mut BoardPlacements<'_>, p
 #[cfg(test)]
 mod tests {
     use super::mark_participating_stacks_moved;
-    use crate::domain::api::convert::wire_stack_new;
+    use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::catalogs::test::{UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};
+    use crate::domain::catalog::ids::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::stack::{BoardLayer, UnitStack};
     use crate::domain::state::GameState;
-    use crate::test_support::ids::*;
-    use crate::test_support::{UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};
 
     #[test]
     fn marks_submerged_stacks() {

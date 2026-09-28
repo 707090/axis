@@ -982,7 +982,8 @@ async fn skip_fly_compression_for_static(request: Request, next: Next) -> Respon
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axis_engine::domain::api::convert::{self, phase_action_purchase, purchases_from_units, unit_stacks_from_wire};
+    use axis_engine::domain::api::convert::test::{phase_action_combat_move, phase_action_purchase, purchases_from_units, unit_stacks_from_wire};
+    use axis_engine::domain::api::convert::{self};
     use axis_engine::domain::api::openapi_gen::DiceMode;
     use ed25519_dalek::{Signer, SigningKey};
 
@@ -1212,7 +1213,7 @@ mod tests {
             assert_eq!(hello_json["kind"], "Snapshot");
         }
 
-        let wrong_phase = convert::phase_action_combat_move(Vec::new(), Vec::new());
+        let wrong_phase = phase_action_combat_move(Vec::new(), Vec::new());
         let wrong_json = serde_json::to_string(&ws_draft_message(0, "wrong-phase".into(), Some(wrong_phase))).unwrap();
         ws_a.send(WsMessage::Text(wrong_json.into())).await.expect("send mismatched-phase draft");
 
@@ -1312,7 +1313,7 @@ mod tests {
         assert_eq!(reloaded.seat_keys, created.seat_keys);
         assert_eq!(serde_json::to_value(&reloaded.history).unwrap(), serde_json::to_value(&played.history).unwrap());
 
-        let action2 = axis_engine::test_support::empty_combat_move();
+        let action2 = axis_engine::domain::api::convert::test::empty_combat_move();
         let message = action_signing_message(&game_id, 1, &action2).unwrap();
         let signature = signing[0].sign(&message);
         let play2 = SignedPhaseAction {

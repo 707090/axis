@@ -1,20 +1,22 @@
 use axis_engine::action::{MobilizationError, NextPhaseError, legal_retreat_destinations};
-use axis_engine::domain::api::convert::{empty_purchases, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
+use axis_engine::domain::api::convert::test::{
+    combat_move, empty_combat_move, empty_noncombat_move, mobilization_on, noncombat_move, purchase_orders, purchase_stack, resolve_combat, retreat,
+    select_attacker_casualty, select_defender_casualty,
+};
+use axis_engine::domain::api::convert::test::{empty_purchases, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::Territory;
+use axis_engine::domain::catalog::catalogs::test::{
+    HIT, MISS, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue,
+};
+use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId};
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::StructurePlacement;
-use axis_engine::random::TestCombatRng;
-use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{
-    HIT, MISS, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies, combat_move, empty_combat_move,
-    empty_noncombat_move, mobilization_on, noncombat_move, powers_red_blue, purchase_orders, purchase_stack, resolve_combat, retreat, select_attacker_casualty,
-    select_defender_casualty,
-};
+use axis_engine::random::test::TestCombatRng;
 
 #[test]
 fn mobilization_rejects_ic_not_controlled_since_turn_start() {

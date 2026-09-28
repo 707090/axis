@@ -5,17 +5,20 @@
 //! takes an explicit id).
 //!
 //! Catalog wire types are [`LazyLock`] [`NamedUnit`] / alliance / power values — pass
-//! `&UNIT_INFANTRY` into [`super::IntoRulesetUnit`].
+//! `&UNIT_INFANTRY` into [`crate::domain::ruleset::test::IntoRulesetUnit`].
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use crate::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Unit, UnitAbility, UnitAbilitySupportStat, UnitAbilityTag, UnitDomain, UnitFilter,
-    UnitFilterInclude,
+    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Structure, Territory, TerritoryKind, Unit, UnitAbility, UnitAbilitySupportStat,
+    UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
 };
+use crate::domain::catalog::ids::test::{ALLIES, AXIS, DESTROYER, FIGHTER, INFANTRY, TRANSPORT};
+use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::ruleset::ValidateError;
 
-use super::ids::{ALLIES, AXIS, FIGHTER, INFANTRY};
-use super::ruleset_builder::NamedUnit;
+use super::Catalogs;
 
 /// Forced d6 that hits any unit with attack or defense ≥ 1.
 pub const HIT: u8 = 1;
@@ -214,11 +217,70 @@ pub fn carrier_for_fighter(fighter_id: u16) -> Unit {
     )
 }
 
-pub(super) fn battleship_with_bombard(bombard_attack: u16) -> Unit {
+fn battleship_with_bombard(bombard_attack: u16) -> Unit {
     Unit::new(
         UnitDomain::Sea,
         CombatStats::new(4, 4, 2, 20),
         HitConstraint::Any,
         [UnitAbility::bombard(bombard_attack), UnitAbility::named(UnitAbilityTag::SustainDamage)],
     )
+}
+
+/// Wire unit plus display name for test catalogs.
+#[derive(Clone, Debug)]
+pub struct NamedUnit {
+    pub name: &'static str,
+    pub unit: Unit,
+}
+
+/// Standard test catalog units keyed by id constants in [`crate::domain::catalog::ids::test`].
+///
+/// Note: [`crate::domain::catalog::ids::test::BOMBER`] shares the same id as [`FIGHTER`]; pass a [`NamedUnit`] for bombers.
+pub fn catalog_unit(id: u16) -> NamedUnit {
+    match id {
+        INFANTRY => UNIT_INFANTRY.clone(),
+        FIGHTER => UNIT_FIGHTER.clone(),
+        TRANSPORT => UNIT_TRANSPORT.clone(),
+        DESTROYER => UNIT_DESTROYER.clone(),
+        other => panic!("unknown catalog unit id {other}"),
+    }
+}
+
+/// Static land territory stub for unit tests that have no catalogs (battle-order tables, etc.).
+pub fn stub_land_territory(id: u16) -> TerritoryDef<'static> {
+    let wire = Box::leak(Box::new(Territory::land(0, 0u16)));
+    TerritoryDef::from_parts(TerritoryId::new(id), TerritoryKind::Land, None, 0, &[], wire)
+}
+
+impl Catalogs {
+    /// Build catalogs from dense insertion-order vectors (ids `0..n-1`).
+    pub fn from_parts(
+        alliances: Vec<Alliance>,
+        powers: Vec<Power>,
+        units: Vec<Unit>,
+        territories: Vec<Territory>,
+        structures: Vec<Structure>,
+    ) -> Result<Self, Vec<ValidateError>> {
+        Self::from_maps(
+            indexed_map(alliances),
+            indexed_map(powers),
+            indexed_map(units),
+            indexed_map(territories),
+            indexed_map(structures),
+        )
+    }
+}
+
+fn indexed_map<Id, T>(items: Vec<T>) -> BTreeMap<Id, T>
+where
+    Id: From<u16> + Ord,
+{
+    items
+        .into_iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let id = u16::try_from(index).expect("catalog exceeds u16::MAX");
+            (Id::from(id), item)
+        })
+        .collect()
 }

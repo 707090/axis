@@ -216,19 +216,19 @@ pub fn stow_aircraft_on_carriers_for(board: &mut BoardPlacements<'_>, power: Pow
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::api::convert::{empty_purchases, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
+    use crate::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, purchase_orders, resolve_combat_kind};
+    use crate::domain::api::convert::test::{empty_purchases, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::TerritoryId;
+    use crate::domain::catalog::catalogs::test::{UNIT_FIGHTER, alliances_axis_allies, carrier_for_fighter, powers_red_blue};
+    use crate::domain::catalog::ids::test::*;
     use crate::domain::combat::BattleKind;
     use crate::domain::phase::TurnPhase;
+    use crate::domain::ruleset::test::carrier_sea_setup_with_fighter_in_cargo;
+    use crate::domain::stack::test::{air_fuel_in_carrier_cargo, air_fuel_on_map};
     use crate::domain::state::GameState;
-    use crate::random::TestCombatRng;
-    use crate::test_support::ids::*;
-    use crate::test_support::{
-        UNIT_FIGHTER, air_fuel_in_carrier_cargo, air_fuel_on_map, alliances_axis_allies, carrier_for_fighter, carrier_sea_setup_with_fighter_in_cargo,
-        empty_combat_move, empty_noncombat_move, powers_red_blue, purchase_orders, resolve_combat_kind,
-    };
+    use crate::random::test::TestCombatRng;
 
     #[test]
     fn active_power_aircraft_take_off_at_combat_move_start() {

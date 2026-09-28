@@ -240,17 +240,17 @@ pub fn shortest_strategic_bombing_path<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::convert::{wire_stack_aircraft, wire_stack_new};
+    use crate::domain::api::convert::test::{wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
+    use crate::domain::catalog::catalogs::test::{
+        UNIT_AAA, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
+    };
+    use crate::domain::catalog::ids::test::{BLUE, RED};
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::UnitStack;
     use crate::domain::state::GameState;
-    use crate::test_support::ids::{BLUE, RED};
-    use crate::test_support::{
-        UNIT_AAA, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
-    };
 
     fn stack_from_wire<'a>(catalogs: &'a crate::domain::catalog::Catalogs, power: u16, unit: u16, count: u16) -> UnitStack<'a> {
         UnitStack::from_wire(&catalogs, &wire_stack_new(power, unit, count)).expect("stack")
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn canal_block_excludes_destinations() {
-        let loaded = crate::test_support::RulesetBuilder::new("canal-search")
+        let loaded = crate::domain::ruleset::test::RulesetBuilder::new("canal-search")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .sea("West Sea")
@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn friendly_canal_allows_sea_path() {
-        let loaded = crate::test_support::RulesetBuilder::new("canal-open")
+        let loaded = crate::domain::ruleset::test::RulesetBuilder::new("canal-open")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .sea("West Sea")
@@ -575,8 +575,8 @@ mod tests {
 
     #[test]
     fn empty_hostile_ic_is_sbr_dest_not_assault() {
-        use crate::test_support::ids::{BOMBER, HOME_A, HOME_B};
-        use crate::test_support::sbr_ruleset;
+        use crate::domain::catalog::ids::test::{BOMBER, HOME_A, HOME_B};
+        use crate::domain::ruleset::test::sbr_ruleset;
 
         let loaded = sbr_ruleset();
         let catalogs = &loaded.catalogs;
@@ -599,8 +599,8 @@ mod tests {
 
     #[test]
     fn occupied_hostile_ic_is_both_assault_and_sbr() {
-        use crate::test_support::ids::{BOMBER, HOME_A, HOME_B};
-        use crate::test_support::split_bomber_ruleset;
+        use crate::domain::catalog::ids::test::{BOMBER, HOME_A, HOME_B};
+        use crate::domain::ruleset::test::split_bomber_ruleset;
 
         let loaded = split_bomber_ruleset();
         let catalogs = &loaded.catalogs;
@@ -621,7 +621,7 @@ mod tests {
 
     #[test]
     fn fighter_has_no_sbr_destinations() {
-        use crate::test_support::air_fuel_empty_enemy_b_loaded;
+        use crate::domain::ruleset::test::air_fuel_empty_enemy_b_loaded;
 
         let loaded = air_fuel_empty_enemy_b_loaded();
         let catalogs = &loaded.catalogs;
@@ -636,7 +636,8 @@ mod tests {
 
     #[test]
     fn sbr_path_respects_fuel_budget() {
-        use crate::test_support::{UNIT_BOMBER, industrial_complex};
+        use crate::domain::catalog::catalogs::test::UNIT_BOMBER;
+        use crate::domain::structure::test::industrial_complex;
 
         const BOMBER_UNIT: u16 = 0;
         let loaded = EngineGameConfig::from_parts(

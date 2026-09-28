@@ -213,17 +213,19 @@ mod tests {
 
     use super::MobilizationError;
     use crate::action::NextPhaseError;
-    use crate::domain::api::convert::{unit_stacks_from_wire, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
+    use crate::domain::api::convert::test::{
+        empty_combat_move, empty_noncombat_move, mobilization, mobilization_from, mobilization_on, purchase_stack, purchase_stacks,
+    };
+    use crate::domain::api::convert::test::{unit_stacks_from_wire, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::UnitDomain;
+    use crate::domain::catalog::catalogs::test::{UNIT_DESTROYER, UNIT_FIGHTER, carrier_for_fighter};
+    use crate::domain::catalog::ids::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, TerritoryId, UnitId};
+    use crate::domain::ruleset::test::red_land_sea;
     use crate::domain::state::GameState;
-    use crate::random::TestCombatRng;
-    use crate::test_support::ids::*;
-    use crate::test_support::{
-        UNIT_DESTROYER, UNIT_FIGHTER, carrier_for_fighter, empty_combat_move, empty_noncombat_move, industrial_complex, mobilization, mobilization_from,
-        mobilization_on, purchase_stack, purchase_stacks, red_land_sea,
-    };
+    use crate::domain::structure::test::industrial_complex;
+    use crate::random::test::TestCombatRng;
 
     #[test]
     fn mobilization_rejects_stacks_not_in_pending() {
@@ -249,10 +251,10 @@ mod tests {
 
     #[test]
     fn mobilization_rejects_exceeding_production_cap() {
+        use crate::domain::api::convert::test::empty_purchase;
         use crate::domain::catalog::{PowerDef, UnitDef};
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
-        use crate::test_support::empty_purchase;
 
         let mut rng = TestCombatRng::new();
         let loaded = EngineGameConfig::example_tiny();
@@ -292,10 +294,10 @@ mod tests {
 
     #[test]
     fn mobilization_respects_damage_reduced_unit_cap() {
+        use crate::domain::api::convert::test::empty_purchase;
         use crate::domain::catalog::{PowerDef, UnitDef};
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
-        use crate::test_support::empty_purchase;
 
         let mut rng = TestCombatRng::new();
         let loaded = EngineGameConfig::example_tiny();
@@ -365,10 +367,10 @@ mod tests {
 
     #[test]
     fn sea_and_land_placements_share_ic_production_cap() {
+        use crate::domain::api::convert::test::empty_purchase;
         use crate::domain::catalog::{PowerDef, UnitDef};
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
-        use crate::test_support::empty_purchase;
 
         let mut rng = TestCombatRng::new();
         let loaded = EngineGameConfig::example_tiny();
@@ -569,11 +571,11 @@ mod tests {
 
     #[test]
     fn rejects_fighter_when_own_carrier_full_even_if_ally_has_room() {
+        use crate::domain::api::convert::test::empty_purchase;
         use crate::domain::catalog::{PowerDef, UnitDef};
         use crate::domain::phase::TurnPhase;
         use crate::domain::purchases::Purchases;
         use crate::domain::stack::{UnitStack, UnitStacks};
-        use crate::test_support::empty_purchase;
 
         let mut rng = TestCombatRng::new();
         // Empty own + ally carriers: combat takeoff would otherwise clear cargo set in setup.

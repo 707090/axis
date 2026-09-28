@@ -3,12 +3,10 @@ use std::collections::BTreeMap;
 use crate::domain::api::loaded::EngineGameConfig;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, TerritoryTrait, Unit, UnitStack};
 use crate::domain::board::CanalSpec;
+use crate::domain::catalog::catalogs::test::{NamedUnit, UNIT_INFANTRY, alliances_axis, alliances_axis_allies, catalog_unit, powers_red, powers_red_blue};
+use crate::domain::catalog::ids::test::{BLUE, HOME_A, HOME_B, HOME_C, RED};
 use crate::domain::catalog::{AllianceId, CatalogStrings};
 use crate::domain::ruleset::ValidateError;
-
-use super::catalog::{UNIT_INFANTRY, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue};
-use super::ids::{BLUE, HOME_A, HOME_B, HOME_C, RED};
-use super::units::catalog_unit;
 
 /// Fluent builder for [`EngineGameConfig::from_parts`] used in tests.
 #[derive(Clone, Debug, Default)]
@@ -288,7 +286,7 @@ pub fn red_blue_channel() -> RulesetBuilder {
         .edges([(HOME_A, 1), (1, HOME_C)])
 }
 
-/// Accepts a catalog [`Unit`] or a catalog unit id (e.g. [`super::ids::DESTROYER`]).
+/// Accepts a catalog [`Unit`] or a catalog unit id (e.g. [`crate::domain::catalog::ids::test::DESTROYER`]).
 pub trait IntoRulesetUnit {
     fn into_named_unit(self) -> (String, Unit);
 }
@@ -334,11 +332,4 @@ impl IntoRulesetUnit for u16 {
         let named = catalog_unit(self);
         (named.name.to_string(), named.unit.clone())
     }
-}
-
-/// Wire unit plus display name for test catalogs.
-#[derive(Clone, Debug)]
-pub struct NamedUnit {
-    pub name: &'static str,
-    pub unit: Unit,
 }

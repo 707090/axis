@@ -1,7 +1,7 @@
-mod catalogs;
+pub mod catalogs;
 mod defs;
 mod display;
-mod ids;
+pub mod ids;
 mod resolved;
 mod strings;
 mod validate;

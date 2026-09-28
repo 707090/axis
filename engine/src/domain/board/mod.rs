@@ -103,40 +103,6 @@ impl CanalSpec {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-impl CanalSpec {
-    pub fn new(
-        name: impl Into<String>,
-        a: impl Into<TerritoryId>,
-        b: impl Into<TerritoryId>,
-        controllers: impl IntoIterator<Item = impl Into<TerritoryId>>,
-    ) -> Self {
-        let name = name.into();
-        let id = canal_slug_from_name(&name);
-        Self::with_id(id, name, a, b, controllers)
-    }
-}
-
-/// Derive a canal slug from a display name for test builders (`Panama Canal` → `panama_canal`).
-#[cfg(any(test, feature = "test-support"))]
-fn canal_slug_from_name(name: &str) -> String {
-    let mut slug = String::new();
-    for ch in name.chars() {
-        if ch.is_ascii_alphanumeric() {
-            slug.push(ch.to_ascii_lowercase());
-        } else if !slug.is_empty() && !slug.ends_with('_') {
-            slug.push('_');
-        }
-    }
-    while slug.ends_with('_') {
-        slug.pop();
-    }
-    if slug.is_empty() || !slug.as_bytes()[0].is_ascii_lowercase() {
-        slug.insert(0, 'c');
-    }
-    slug
-}
-
 /// Board topology: undirected adjacency plus optional control-gated sea passages.
 ///
 /// Built from [`Catalogs`] so neighbors and canal endpoints are [`TerritoryDef`]s.
@@ -286,37 +252,12 @@ impl<'a> BoardTopology<'a> {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-impl BoardTopology<'_> {
-    pub(crate) fn validate_edges(catalogs: &Catalogs, edges: &[(TerritoryId, TerritoryId)]) -> Vec<ValidateError> {
-        let mut errors = Vec::new();
-        let mut seen = BTreeSet::new();
-        for &(a, b) in edges {
-            if a == b {
-                errors.push(ValidateError::SelfAdjacency(a));
-                continue;
-            }
-            if !catalogs.territories.contains_key(&a) {
-                errors.push(ValidateError::UnknownTerritory(a));
-            }
-            if !catalogs.territories.contains_key(&b) {
-                errors.push(ValidateError::UnknownTerritory(b));
-            }
-            let (a, b) = if a <= b { (a, b) } else { (b, a) };
-            if !seen.insert((a, b)) {
-                errors.push(ValidateError::DuplicateConnection { a, b });
-            }
-        }
-        errors
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::Territory;
-    use crate::test_support::ids::RED;
-    use crate::test_support::{UNIT_INFANTRY, alliances_axis, powers_red};
+    use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis, powers_red};
+    use crate::domain::catalog::ids::test::RED;
 
     fn tid(n: u16) -> TerritoryId {
         TerritoryId::new(n)
@@ -368,3 +309,6 @@ mod tests {
         assert_eq!(reached, [(tid(0), 0)]);
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;

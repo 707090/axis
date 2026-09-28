@@ -2,16 +2,16 @@
 //! when an alliance meets its own `victory_cities_to_win` threshold.
 
 use axis_engine::action::NextPhaseError;
+use axis_engine::domain::api::convert::test::{empty_combat_move, empty_mobilization, empty_noncombat_move, empty_purchase};
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::TerritoryTrait;
+use axis_engine::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
+use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{AllianceId, PowerId};
 use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::ruleset::test::RulesetBuilder;
 use axis_engine::domain::session::Session;
-use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{
-    RulesetBuilder, UNIT_INFANTRY, alliances_axis_allies, empty_combat_move, empty_mobilization, empty_noncombat_move, empty_purchase, powers_red_blue,
-};
 
 fn skip_turn(session: &mut Session<'_>) {
     session.play_wire(empty_purchase()).unwrap();

@@ -8,9 +8,6 @@ use crate::domain::api::convert;
 use crate::domain::api::openapi_gen;
 use crate::random::{CombatRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterRng};
 
-#[cfg(any(test, feature = "test-support"))]
-use crate::random::TestCombatRng;
-
 /// Live match bound to borrowed catalogs and an owned catalog-resolved ruleset view.
 ///
 /// Prefer [`Session::with_rng`] / [`Session::secure`] so the ruleset board is built from the loaded
@@ -166,40 +163,15 @@ impl<'a> Session<'a> {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-impl<'a> Session<'a> {
-    /// Fresh session with a deterministic test RNG (convenient for non-dice tests).
-    pub fn from_loaded(loaded: &'a EngineGameConfig) -> Self {
-        Self::with_rng(loaded, TestCombatRng::new().into(), GameOptions::default())
-    }
-
-    pub fn from_loaded_with_options(loaded: &'a EngineGameConfig, options: GameOptions) -> Self {
-        Self::with_rng(loaded, TestCombatRng::new().into(), options)
-    }
-
-    /// Rebuild a session by replaying OpenAPI wire history with a fresh test RNG.
-    ///
-    /// Prefer [`Self::replay_from_log`] when dice must match a recorded roll log.
-    pub fn replay(loaded: &'a EngineGameConfig, history: impl IntoIterator<Item = openapi_gen::PhaseAction>) -> Result<Self, NextPhaseError> {
-        let history: Vec<openapi_gen::PhaseAction> = history.into_iter().collect();
-        let mut session = Self::from_loaded(loaded);
-        for entry in &history {
-            session.play_wire(entry.clone())?;
-        }
-        session.history = history;
-        Ok(session)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
+    use crate::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack, purchase_stacks};
+    use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::catalog::ids::test::{INFANTRY, RED};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId};
     use crate::domain::phase::TurnPhase;
-    use crate::test_support::ids::{INFANTRY, RED};
-    use crate::test_support::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack, purchase_stacks};
 
     const BLUE: u16 = 1;
     const EASTLAND: u16 = 0;
@@ -342,3 +314,6 @@ mod tests {
         assert_eq!(got, expected);
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;

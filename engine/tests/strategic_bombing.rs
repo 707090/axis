@@ -1,18 +1,19 @@
-use axis_engine::domain::api::convert::{wire_move_new, wire_stack_new};
+use axis_engine::domain::api::convert::test::{combat_move_with_sbr, resolve_combat_kind};
+use axis_engine::domain::api::convert::test::{wire_move_new, wire_stack_new};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::Territory;
+use axis_engine::domain::catalog::catalogs::test::{HIT, UNIT_AAA, UNIT_BOMBER, alliances_axis_allies, powers_red_blue};
+use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
+use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::ruleset::test::{sbr_ruleset, split_bomber_ruleset};
 use axis_engine::domain::state::GameState;
+use axis_engine::domain::structure::test::industrial_complex;
 use axis_engine::domain::{PendingBattle, check_battle_order};
-use axis_engine::random::TestCombatRng;
-use axis_engine::test_support::ids::*;
-use axis_engine::test_support::{
-    HIT, UNIT_AAA, UNIT_BOMBER, alliances_axis_allies, combat_move_with_sbr, industrial_complex, pending_battle, powers_red_blue, resolve_combat_kind,
-    sbr_ruleset, split_bomber_ruleset,
-};
+use axis_engine::random::test::TestCombatRng;
 
 #[test]
 fn sbr_combat_move_places_bomber_in_structure_airspace() {

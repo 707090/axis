@@ -292,19 +292,19 @@ pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology<'
 #[cfg(test)]
 mod tests {
     use crate::action::{MovementError, NextPhaseError};
-    use crate::domain::api::convert::{wire_move_new, wire_stack_aircraft, wire_stack_new};
+    use crate::domain::api::convert::test::{combat_move, empty_combat_move, noncombat_move};
+    use crate::domain::api::convert::test::{wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
+    use crate::domain::catalog::catalogs::test::{
+        UNIT_CRUISER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_SUBMARINE, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
+    };
+    use crate::domain::catalog::ids::test::{BLUE, FIGHTER, INFANTRY, RED};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::UnitStack;
     use crate::domain::state::GameState;
-    use crate::random::TestCombatRng;
-    use crate::test_support::ids::{BLUE, FIGHTER, INFANTRY, RED};
-    use crate::test_support::{
-        UNIT_CRUISER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_SUBMARINE, UNIT_TANK, alliances_axis, alliances_axis_allies, combat_move, empty_combat_move,
-        noncombat_move, powers_red, powers_red_blue,
-    };
+    use crate::random::test::TestCombatRng;
 
     fn impassable_neutral() -> Territory {
         Territory::land_neutral(0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral)
@@ -962,15 +962,18 @@ mod tests {
     }
 
     fn two_sea_canal(controller_owner: Option<u16>) -> EngineGameConfig {
-        let builder =
-            crate::test_support::RulesetBuilder::new("canal").alliances(alliances_axis_allies()).powers(powers_red_blue()).sea("West Sea").sea("East Sea");
+        let builder = crate::domain::ruleset::test::RulesetBuilder::new("canal")
+            .alliances(alliances_axis_allies())
+            .powers(powers_red_blue())
+            .sea("West Sea")
+            .sea("East Sea");
         let builder = match controller_owner {
             Some(owner) => builder.land("Bank", 1, owner),
             None => builder.land_neutral("Bank", 1),
         };
         builder
             .edges([(0, 1), (0, 2), (1, 2)])
-            .unit(&crate::test_support::UNIT_DESTROYER)
+            .unit(&crate::domain::catalog::catalogs::test::UNIT_DESTROYER)
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal")
@@ -1054,7 +1057,7 @@ mod tests {
     #[test]
     fn rejects_sea_when_one_of_two_controllers_is_hostile() {
         let mut rng = TestCombatRng::new();
-        let loaded = crate::test_support::RulesetBuilder::new("suez")
+        let loaded = crate::domain::ruleset::test::RulesetBuilder::new("suez")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .sea("West Sea")
@@ -1062,7 +1065,7 @@ mod tests {
             .land("Egypt", 1, RED)
             .land("Jordan", 1, BLUE)
             .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3)])
-            .unit(&crate::test_support::UNIT_DESTROYER)
+            .unit(&crate::domain::catalog::catalogs::test::UNIT_DESTROYER)
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Suez", (0, 1), [2, 3])
             .expect_build("suez");
@@ -1087,7 +1090,7 @@ mod tests {
     #[test]
     fn allows_air_over_closed_canal() {
         let mut rng = TestCombatRng::new();
-        let loaded = crate::test_support::RulesetBuilder::new("air-canal")
+        let loaded = crate::domain::ruleset::test::RulesetBuilder::new("air-canal")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .sea("West Sea")
@@ -1095,7 +1098,7 @@ mod tests {
             .land("Bank", 1, BLUE)
             .land("Home", 1, RED)
             .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3)])
-            .unit(&crate::test_support::UNIT_FIGHTER)
+            .unit(&crate::domain::catalog::catalogs::test::UNIT_FIGHTER)
             .stack(3, wire_stack_aircraft(RED, 0u16, 1, 4))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("air-canal");
@@ -1150,7 +1153,7 @@ mod tests {
     fn neutral_canal_blocks_sea_both_ways_and_allows_air() {
         // West Sea (0) — East Sea (1) canal controlled by neutral Bank (2);
         // Red West (3) and Red East (4) give friendly air landing spots on each side.
-        let loaded = crate::test_support::RulesetBuilder::new("neutral-canal")
+        let loaded = crate::domain::ruleset::test::RulesetBuilder::new("neutral-canal")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .sea("West Sea")
@@ -1159,9 +1162,9 @@ mod tests {
             .land("Red West", 1, RED)
             .land("Red East", 1, RED)
             .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3), (0, 4), (1, 4)])
-            .unit(&crate::test_support::UNIT_DESTROYER)
-            .unit(&crate::test_support::UNIT_BATTLESHIP)
-            .unit(&crate::test_support::UNIT_FIGHTER)
+            .unit(&crate::domain::catalog::catalogs::test::UNIT_DESTROYER)
+            .unit(&crate::domain::catalog::catalogs::test::UNIT_BATTLESHIP)
+            .unit(&crate::domain::catalog::catalogs::test::UNIT_FIGHTER)
             .stack(0, wire_stack_new(RED, 1u16, 1)) // battleship in West Sea
             .stack(3, wire_stack_aircraft(RED, 2u16, 1, 4)) // fighter on Red West
             .canal("Neutral Straits", (0, 1), [2])

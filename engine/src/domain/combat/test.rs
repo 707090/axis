@@ -1,11 +1,10 @@
-use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
+use crate::domain::api::convert::test::{press, resolve_combat, select_attacker_casualties, select_defender_casualties};
+use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
 use crate::domain::catalog::{Catalogs, PowerId, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::Ruleset;
 use crate::domain::state::GameState;
 use crate::random::CombatRng;
-
-use super::wire::{press, resolve_combat, select_attacker_casualties, select_defender_casualties};
 
 pub fn resolve_regular_battle_to_noncombat<'a>(
     state: &mut GameState<'a>,

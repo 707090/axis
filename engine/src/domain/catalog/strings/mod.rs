@@ -63,16 +63,6 @@ impl PartialEq for NamedEntry {
 
 impl Eq for NamedEntry {}
 
-#[cfg(any(test, feature = "test-support"))]
-impl NamedEntry {
-    pub fn named(name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            abbrev: None,
-        }
-    }
-}
-
 impl CatalogStrings {
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(json)
@@ -152,29 +142,6 @@ impl CatalogStrings {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-impl CatalogStrings {
-    pub fn insert_alliance(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.alliances.additional_properties.insert(id.to_string(), NamedEntry::named(name));
-    }
-
-    pub fn insert_power(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.powers.additional_properties.insert(id.to_string(), NamedEntry::named(name));
-    }
-
-    pub fn insert_unit(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.units.additional_properties.insert(id.to_string(), NamedEntry::named(name));
-    }
-
-    pub fn insert_territory(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.territories.additional_properties.insert(id.to_string(), NamedEntry::named(name));
-    }
-
-    pub fn insert_structure(&mut self, id: u16, name: impl Into<String>) {
-        self.catalogs.structures.additional_properties.insert(id.to_string(), NamedEntry::named(name));
-    }
-}
-
 fn check_kind(kind: CatalogKind, catalog_ids: impl Iterator<Item = u16>, strings: &BTreeMap<String, NamedEntry>, errors: &mut Vec<ValidateError>) {
     let mut seen_names = std::collections::BTreeSet::new();
     let mut catalog_id_set = std::collections::BTreeSet::new();
@@ -234,3 +201,6 @@ impl std::error::Error for RulesetStringsLoadError {
         }
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;

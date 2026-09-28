@@ -180,11 +180,11 @@ mod tests {
     use super::*;
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
+    use crate::domain::catalog::ids::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerId};
     use crate::domain::stack::UnitMove;
     use crate::domain::state::GameState;
-    use crate::test_support::ids::*;
-    use crate::test_support::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
 
     #[test]
     fn begin_turn_snapshots_control_and_clears_combat_log() {

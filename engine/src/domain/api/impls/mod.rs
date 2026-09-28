@@ -5,73 +5,13 @@ use super::openapi_gen::{
 };
 use crate::domain::catalog::{PowerId, UnitDef};
 
-#[cfg(any(test, feature = "test-support"))]
-use super::openapi_gen::{
-    Alliance, CargoLayout, CombatStats, LandTerritory, Power, SeaTerritory, Structure, StructureAbility, TerritoryLand, TerritorySea, Unit, UnitAbilityBombard,
-    UnitAbilityBombardAbility, UnitAbilityCargo, UnitAbilityCargoAbility, UnitAbilityImmunity, UnitAbilityImmunityAbility, UnitAbilitySupport,
-    UnitAbilitySupportAbility, UnitAbilitySupportStat,
-};
-
 // ---------------------------------------------------------------------------
 // Alliances and powers (test / test-support constructors)
 // ---------------------------------------------------------------------------
 
-#[cfg(any(test, feature = "test-support"))]
-impl Alliance {
-    pub fn new() -> Self {
-        Self {}
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-impl Power {
-    pub fn new(alliance: impl Into<crate::domain::api::openapi_gen::AllianceId>, starting_ipc: u16) -> Self {
-        Self {
-            alliance: alliance.into(),
-            starting_ipc,
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Territories
 // ---------------------------------------------------------------------------
-
-#[cfg(any(test, feature = "test-support"))]
-impl Territory {
-    pub fn land(ipc_value: u16, original_owner: impl Into<crate::domain::api::openapi_gen::PowerId>) -> Self {
-        Self::TerritoryLand(TerritoryLand {
-            land: LandTerritory {
-                ipc_value,
-                original_owner: Some(original_owner.into()),
-                traits: Vec::new(),
-            },
-        })
-    }
-
-    pub fn land_neutral(ipc_value: u16) -> Self {
-        Self::TerritoryLand(TerritoryLand {
-            land: LandTerritory {
-                ipc_value,
-                original_owner: None,
-                traits: Vec::new(),
-            },
-        })
-    }
-
-    pub fn sea() -> Self {
-        Self::TerritorySea(TerritorySea { sea: SeaTerritory {} })
-    }
-
-    pub fn with_trait(mut self, trait_: TerritoryTrait) -> Self {
-        if let Self::TerritoryLand(land) = &mut self {
-            if !land.land.traits.contains(&trait_) {
-                land.land.traits.push(trait_);
-            }
-        }
-        self
-    }
-}
 
 impl Territory {
     pub fn original_owner(&self) -> Option<PowerId> {
@@ -93,16 +33,6 @@ impl Territory {
 // Structures (test / test-support constructors)
 // ---------------------------------------------------------------------------
 
-#[cfg(any(test, feature = "test-support"))]
-impl Structure {
-    pub fn new(cost: u16, abilities: impl IntoIterator<Item = StructureAbility>) -> Self {
-        Self {
-            cost,
-            abilities: abilities.into_iter().collect(),
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Units
 // ---------------------------------------------------------------------------
@@ -118,41 +48,12 @@ impl UnitDomain {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-impl CombatStats {
-    pub fn new(attack: u16, defense: u16, movement: u16, cost: u16) -> Self {
-        Self {
-            attack,
-            defense,
-            movement,
-            cost,
-        }
-    }
-}
-
 impl HitConstraint {
     pub fn can_hit(self, target: UnitDef<'_>) -> bool {
         match self {
             HitConstraint::Any => true,
             HitConstraint::Air => target.domain == UnitDomain::Air,
             HitConstraint::Sea => target.domain == UnitDomain::Sea,
-        }
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-impl Unit {
-    pub fn new(
-        domain: UnitDomain,
-        stats: CombatStats,
-        hit_constraint: HitConstraint,
-        abilities: impl IntoIterator<Item = crate::domain::api::openapi_gen::UnitAbility>,
-    ) -> Self {
-        Self {
-            domain,
-            stats,
-            hit_constraint,
-            abilities: abilities.into_iter().collect(),
         }
     }
 }
@@ -208,61 +109,10 @@ impl UnitAbility {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-impl UnitAbility {
-    pub fn cargo(layouts: impl Into<Vec<CargoLayout>>) -> Self {
-        Self {
-            ability: UnitAbilityBase::UnitAbilityCargo(UnitAbilityCargo {
-                ability: UnitAbilityCargoAbility::Cargo,
-                layouts: layouts.into(),
-            }),
-            suppressed_by: None,
-        }
-    }
-
-    pub fn bombard(attack: u16) -> Self {
-        Self {
-            ability: UnitAbilityBase::UnitAbilityBombard(UnitAbilityBombard {
-                ability: UnitAbilityBombardAbility::Bombard,
-                attack,
-            }),
-            suppressed_by: None,
-        }
-    }
-
-    pub fn immunity(from: crate::domain::api::openapi_gen::UnitFilter) -> Self {
-        Self {
-            ability: UnitAbilityBase::UnitAbilityImmunity(UnitAbilityImmunity {
-                ability: UnitAbilityImmunityAbility::Immunity,
-                from,
-            }),
-            suppressed_by: None,
-        }
-    }
-
-    pub fn support(stat: UnitAbilitySupportStat, bonus: u16, capacity_per_supporter: u16, targets: crate::domain::api::openapi_gen::UnitFilter) -> Self {
-        Self {
-            ability: UnitAbilityBase::UnitAbilitySupport(UnitAbilitySupport {
-                ability: UnitAbilitySupportAbility::Support,
-                stat,
-                bonus,
-                capacity_per_supporter,
-                targets,
-            }),
-            suppressed_by: None,
-        }
-    }
-
-    pub fn suppressed(mut self, suppressed_by: UnitAbilityTag) -> Self {
-        self.suppressed_by = Some(suppressed_by);
-        self
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::{CargoSlot, UnitAbilitySupportStat, UnitFilterInclude};
+    use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitAbilitySupportStat, UnitFilterInclude};
 
     fn carrier_cargo() -> UnitAbility {
         UnitAbility::cargo([CargoLayout {
@@ -335,3 +185,6 @@ mod tests {
         assert_eq!(encoded["ability"]["from"]["Include"], serde_json::json!([4, 5]));
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;
