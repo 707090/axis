@@ -158,7 +158,7 @@ pub(crate) fn min_arrived(state: &GameState<'_>, board: &BoardTopology<'_>, sea:
 
 fn remaining_other_unload_cap(state: &GameState<'_>, board: &BoardTopology<'_>, sea: TerritoryId, this_land: TerritoryId) -> u16 {
     let mut cap = 0u16;
-    for &(from, land, count) in state.turn_history.combat_unloads() {
+    for &(from, land, count) in &state.turn_history.combat_unloads {
         if from != sea || land == this_land {
             continue;
         }
@@ -195,7 +195,6 @@ mod tests {
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::BoardLayer;
-    use crate::domain::turn_history::TurnHistory;
     use crate::random::test::TestCombatRng;
     use std::collections::BTreeSet;
 
@@ -238,14 +237,7 @@ mod tests {
     }
 
     fn set_unload<'a>(state: &mut GameState<'a>, count: u16) {
-        state.turn_history = TurnHistory::from_parts(
-            state.control.clone(),
-            state.turn_history.sea_friendly_at_turn_start().clone(),
-            vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), count)],
-            Default::default(),
-            Default::default(),
-            Default::default(),
-        );
+        state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), count)];
     }
 
     fn beach_assault<'a>(game_config: &'a EngineGameConfig, state: &mut GameState<'a>, unload: u16) {
@@ -430,14 +422,8 @@ mod tests {
         let mut state = GameState::from_game_config(catalogs, &ruleset);
         beach_assault(&game_config, &mut state, 1);
         place(&mut state, channel, power(&game_config, RED), unit(&game_config, BATTLESHIP), 1, true);
-        state.turn_history = TurnHistory::from_parts(
-            state.control.clone(),
-            state.turn_history.sea_friendly_at_turn_start().clone(),
-            vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 1)],
-            Default::default(),
-            BTreeSet::from([TerritoryId::new(CHANNEL)]),
-            Default::default(),
-        );
+        state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 1)];
+        state.turn_history.concluded_combats = BTreeSet::from([TerritoryId::new(CHANNEL)]);
 
         state
             .play_wire(
@@ -598,17 +584,10 @@ mod tests {
         place(&mut state, second, red, unit(&game_config, INFANTRY), 1, false);
         place(&mut state, second, blue, unit(&game_config, INFANTRY), 1, false);
         place(&mut state, channel, red, unit(&game_config, BATTLESHIP), 2, true);
-        state.turn_history = TurnHistory::from_parts(
-            state.control.clone(),
-            state.turn_history.sea_friendly_at_turn_start().clone(),
-            vec![
-                (TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 1),
-                (TerritoryId::new(CHANNEL), TerritoryId::new(SECOND), 1),
-            ],
-            Default::default(),
-            Default::default(),
-            Default::default(),
-        );
+        state.turn_history.combat_unloads = vec![
+            (TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 1),
+            (TerritoryId::new(CHANNEL), TerritoryId::new(SECOND), 1),
+        ];
         state.phase = TurnPhase::CombatSelectBattle;
 
         state

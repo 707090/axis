@@ -8,21 +8,21 @@ use crate::domain::api::openapi_gen::UnitDomain;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TurnHistory<'a> {
-    control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
+    pub control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
     /// Sea zones friendly to the active power at turn start (no enemy surface warships).
-    sea_friendly_at_turn_start: BTreeSet<TerritoryId>,
+    pub sea_friendly_at_turn_start: BTreeSet<TerritoryId>,
     /// Sea zone → hostile land unload events during combat move, with unit count: amphibious
     /// assault classification (edge presence) and shore-bombardment ship caps (edge count).
     /// Multiple entries for the same (sea, land) pair accumulate rather than merge — sum matching
     /// entries to get the total unloaded from a given sea zone into a given land this turn.
-    combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
+    pub combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
     /// Battle territory → territories attackers entered from during combat move.
-    combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
+    pub combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
     /// Territories where Conduct Combat has been fought this turn. Shore bombardment is
     /// ineligible from seas in this set even after the zone is cleared.
-    concluded_combats: BTreeSet<TerritoryId>,
-    /// Territories the attacker opted out of Passive-only combat during Combat Move.
-    disengaged_territories: BTreeSet<TerritoryId>,
+    pub concluded_combats: BTreeSet<TerritoryId>,
+    /// Territories the attacker opted out of Air-only combat during Combat Move.
+    pub disengaged_territories: BTreeSet<TerritoryId>,
 }
 
 impl<'a> TurnHistory<'a> {
@@ -49,39 +49,9 @@ impl<'a> TurnHistory<'a> {
         }
     }
 
-    pub fn from_parts(
-        control_at_turn_start: BTreeMap<TerritoryDef<'a>, PowerDef<'a>>,
-        sea_friendly_at_turn_start: BTreeSet<TerritoryId>,
-        combat_unloads: Vec<(TerritoryId, TerritoryId, u16)>,
-        combat_attack_sources: BTreeMap<TerritoryId, BTreeSet<TerritoryId>>,
-        concluded_combats: BTreeSet<TerritoryId>,
-        disengaged_territories: BTreeSet<TerritoryId>,
-    ) -> Self {
-        Self {
-            control_at_turn_start,
-            sea_friendly_at_turn_start,
-            combat_unloads,
-            combat_attack_sources,
-            concluded_combats,
-            disengaged_territories,
-        }
-    }
-
-    pub fn control_at_turn_start(&self) -> &BTreeMap<TerritoryDef<'a>, PowerDef<'a>> {
-        &self.control_at_turn_start
-    }
-
-    pub fn sea_friendly_at_turn_start(&self) -> &BTreeSet<TerritoryId> {
-        &self.sea_friendly_at_turn_start
-    }
-
     /// Whether `sea` was friendly to the active power at the start of this turn.
     pub fn sea_was_friendly_at_turn_start(&self, sea: TerritoryId) -> bool {
         self.sea_friendly_at_turn_start.contains(&sea)
-    }
-
-    pub fn combat_unloads(&self) -> &[(TerritoryId, TerritoryId, u16)] {
-        &self.combat_unloads
     }
 
     /// Total units unloaded from `sea` into `land` this turn (0 if no such edge exists).
@@ -93,14 +63,6 @@ impl<'a> TurnHistory<'a> {
         self.combat_unloads.iter().filter(|&&(s, l, _)| s == sea && l == land).map(|&(_, _, count)| count).sum()
     }
 
-    pub fn combat_attack_sources(&self) -> &BTreeMap<TerritoryId, BTreeSet<TerritoryId>> {
-        &self.combat_attack_sources
-    }
-
-    pub fn concluded_combats(&self) -> &BTreeSet<TerritoryId> {
-        &self.concluded_combats
-    }
-
     pub fn has_combat_concluded(&self, territory: TerritoryId) -> bool {
         self.concluded_combats.contains(&territory)
     }
@@ -109,16 +71,8 @@ impl<'a> TurnHistory<'a> {
         self.concluded_combats.insert(territory);
     }
 
-    pub fn disengaged_territories(&self) -> &BTreeSet<TerritoryId> {
-        &self.disengaged_territories
-    }
-
     pub fn is_disengaged(&self, territory: TerritoryId) -> bool {
         self.disengaged_territories.contains(&territory)
-    }
-
-    pub fn set_disengaged_territories(&mut self, territories: BTreeSet<TerritoryId>) {
-        self.disengaged_territories = territories;
     }
 
     pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'a>) {

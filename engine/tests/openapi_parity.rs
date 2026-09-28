@@ -121,14 +121,14 @@ fn turn_history_wire_round_trips() {
     let mut sources = BTreeMap::new();
     sources.insert(west.id, BTreeSet::from([east.id, sea.id]));
 
-    let history = TurnHistory::from_parts(
-        control,
-        BTreeSet::from([sea.id]),
-        vec![(sea.id, west.id, 2)],
-        sources,
-        BTreeSet::from([sea.id]),
-        BTreeSet::new(),
-    );
+    let history = TurnHistory {
+        control_at_turn_start: control,
+        sea_friendly_at_turn_start: BTreeSet::from([sea.id]),
+        combat_unloads: vec![(sea.id, west.id, 2)],
+        combat_attack_sources: sources,
+        concluded_combats: BTreeSet::from([sea.id]),
+        disengaged_territories: BTreeSet::new(),
+    };
     let wire = game_state_to_openapi(catalogs, &{
         let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
         state.turn_history = history.clone();

@@ -226,7 +226,7 @@ impl<'a> GameState<'a> {
     /// Sea zone where the active power has transports that unloaded into hostile adjacent land
     /// a — subsumed into the invaded land's own pending battle rather than listed separately (see `pending_battles`).
     pub(crate) fn is_amphibious_assault_sea_zone(&self, sea: &TerritoryDef<'a>) -> bool {
-        sea.kind == TerritoryKind::Sea && self.turn_history.combat_unloads().iter().any(|(from, _, _)| from == &sea.id)
+        sea.kind == TerritoryKind::Sea && self.turn_history.combat_unloads.iter().any(|(from, _, _)| from == &sea.id)
     }
 
     /// Sea zones the active power unloaded combat units into `land` from this turn — contested or

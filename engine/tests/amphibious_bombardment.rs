@@ -2,7 +2,7 @@
 //! "no sea battle in the origin zone" eligibility rule.
 //!
 //! Most fixtures place units directly via [`GameState::layer_mut`] and inject
-//! [`TurnHistory::from_parts`] rather than replaying a full combat-move phase, mirroring
+//! `TurnHistory.combat_unloads` rather than replaying a full combat-move phase, mirroring
 //! `combat_flow.rs`'s `aaa_fires_immediately_on_resolve_and_requires_air_casualties` — this
 //! sidesteps unrelated fuel/landing-reachability setup and keeps the bombard-specific behavior
 //! under direct, deterministic control (`TestCombatRng::constant` / `force_rolls_cycling`).
@@ -23,7 +23,6 @@ use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::stack::BoardLayer;
 use axis_engine::domain::stack::UnitStack;
 use axis_engine::domain::state::GameState;
-use axis_engine::domain::turn_history::TurnHistory;
 use axis_engine::random::test::TestCombatRng;
 
 const CHANNEL: u16 = 0;
@@ -70,14 +69,7 @@ fn place<'a>(state: &mut GameState<'a>, layer: BoardLayer, territory: TerritoryD
 
 /// Inject a Channel -> Blue Beach combat-unload edge recording `unload_count` land units.
 fn set_amphibious_turn_history<'a>(state: &mut GameState<'a>, unload_count: u16) {
-    state.turn_history = TurnHistory::from_parts(
-        state.control.clone(),
-        state.turn_history.sea_friendly_at_turn_start().clone(),
-        vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BLUE_BEACH), unload_count)],
-        Default::default(),
-        Default::default(),
-        Default::default(),
-    );
+    state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BLUE_BEACH), unload_count)];
 }
 
 fn battleship_selection(
@@ -433,17 +425,10 @@ fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
     place(&mut state, BoardLayer::Default, red_sea, red, unit(&game_config, BATTLESHIP), 2);
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&game_config, INFANTRY), 5);
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&game_config, INFANTRY), 5);
-    state.turn_history = TurnHistory::from_parts(
-        state.control.clone(),
-        state.turn_history.sea_friendly_at_turn_start().clone(),
-        vec![
-            (TerritoryId::new(CHANNEL), TerritoryId::new(BLUE_BEACH), 1),
-            (TerritoryId::new(RED_SEA), TerritoryId::new(BLUE_BEACH), 1),
-        ],
-        Default::default(),
-        Default::default(),
-        Default::default(),
-    );
+    state.turn_history.combat_unloads = vec![
+        (TerritoryId::new(CHANNEL), TerritoryId::new(BLUE_BEACH), 1),
+        (TerritoryId::new(RED_SEA), TerritoryId::new(BLUE_BEACH), 1),
+    ];
     state.phase = TurnPhase::CombatSelectBattle;
 
     state

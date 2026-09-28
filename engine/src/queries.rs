@@ -652,7 +652,6 @@ mod bombard_selection_query_tests {
     use crate::domain::ruleset::test::GameConfigBuilder;
     use crate::domain::stack::BoardLayer;
     use crate::domain::state::GameState;
-    use crate::domain::turn_history::TurnHistory;
 
     const CHANNEL: u16 = 0;
     const BEACH: u16 = 1;
@@ -701,14 +700,7 @@ mod bombard_selection_query_tests {
         state.board.layer_mut(BoardLayer::Default).merge(beach, UnitStack::new(blue, infantry, 1).with_moved(false)).unwrap();
         state.board.layer_mut(BoardLayer::Default).merge(channel, UnitStack::new(red, bb, 1).with_moved(true)).unwrap();
         state.board.layer_mut(BoardLayer::Default).merge(channel, UnitStack::new(red, ca, 1).with_moved(false)).unwrap();
-        state.turn_history = TurnHistory::from_parts(
-            state.control.clone(),
-            state.turn_history.sea_friendly_at_turn_start().clone(),
-            vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 2)],
-            Default::default(),
-            Default::default(),
-            Default::default(),
-        );
+        state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 2)];
         state.phase = TurnPhase::CombatSelectBombardment;
         state.active_battle = Some(ActiveBattle::new(beach, BattleKind::Amphibious, blue, None));
         let state_json = serde_json::to_string(&game_state_to_openapi(catalogs, &state).unwrap()).unwrap();
