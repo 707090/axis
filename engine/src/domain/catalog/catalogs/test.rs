@@ -4,8 +4,8 @@
 //! point at other unit ids assume the usual test ordering (infantry is id 0 unless a helper
 //! takes an explicit id).
 //!
-//! Catalog wire types are [`LazyLock`] [`NamedUnit`] / alliance / power values — pass
-//! `&UNIT_INFANTRY` into [`crate::domain::ruleset::test::IntoRulesetUnit`].
+//! Catalog wire types are [`LazyLock`] [`Unit`] / alliance / power values — pass `&UNIT_INFANTRY`
+//! into [`crate::domain::ruleset::test::IntoRulesetUnit`].
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -55,30 +55,10 @@ pub fn powers_red_blue() -> Vec<Power> {
     vec![POWER_RED.clone(), POWER_BLUE.clone()]
 }
 
-pub fn named_alliances_axis() -> Vec<(&'static str, Alliance)> {
-    vec![("Axis", ALLIANCE_AXIS.clone())]
-}
+pub static UNIT_INFANTRY: LazyLock<Unit> = LazyLock::new(|| Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []));
 
-pub fn named_alliances_axis_allies() -> Vec<(&'static str, Alliance)> {
-    vec![("Axis", ALLIANCE_AXIS.clone()), ("Allies", ALLIANCE_ALLIES.clone())]
-}
-
-pub fn named_powers_red() -> Vec<(&'static str, Power)> {
-    vec![("Red", POWER_RED.clone())]
-}
-
-pub fn named_powers_red_blue() -> Vec<(&'static str, Power)> {
-    vec![("Red", POWER_RED.clone()), ("Blue", POWER_BLUE.clone())]
-}
-
-pub static UNIT_INFANTRY: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
-    name: "Infantry",
-    unit: Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 1, 3), HitConstraint::Any, []),
-});
-
-pub static UNIT_ARTILLERY: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
-    name: "Artillery",
-    unit: Unit::new(
+pub static UNIT_ARTILLERY: LazyLock<Unit> = LazyLock::new(|| {
+    Unit::new(
         UnitDomain::Land,
         CombatStats::new(2, 2, 1, 4),
         HitConstraint::Any,
@@ -88,52 +68,42 @@ pub static UNIT_ARTILLERY: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
             1,
             UnitFilter::UnitFilterInclude(UnitFilterInclude { include: vec![INFANTRY] }),
         )],
-    ),
+    )
 });
 
-pub static UNIT_TANK: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
-    name: "Tank",
-    unit: Unit::new(
+pub static UNIT_TANK: LazyLock<Unit> = LazyLock::new(|| {
+    Unit::new(
         UnitDomain::Land,
         CombatStats::new(3, 3, 2, 6),
         HitConstraint::Any,
         [UnitAbility::named(UnitAbilityTag::Blitz)],
-    ),
+    )
 });
 
-pub static UNIT_AAA: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
-    name: "Antiaircraft Artillery",
-    unit: Unit::new(
+pub static UNIT_AAA: LazyLock<Unit> = LazyLock::new(|| {
+    Unit::new(
         UnitDomain::Land,
         CombatStats::new(0, 0, 1, 5),
         HitConstraint::Any,
         [UnitAbility::named(UnitAbilityTag::AntiAircraft)],
-    ),
+    )
 });
 
-pub static UNIT_FIGHTER: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
-    name: "Fighter",
-    unit: Unit::new(UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []),
-});
+pub static UNIT_FIGHTER: LazyLock<Unit> = LazyLock::new(|| Unit::new(UnitDomain::Air, CombatStats::new(3, 4, 4, 10), HitConstraint::Any, []));
 
-pub static UNIT_BOMBER: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
-    name: "Bomber",
-    unit: Unit::new(
+pub static UNIT_BOMBER: LazyLock<Unit> = LazyLock::new(|| {
+    Unit::new(
         UnitDomain::Air,
         CombatStats::new(4, 1, 6, 12),
         HitConstraint::Any,
         [UnitAbilityTag::StrategicBomber.into()],
-    ),
+    )
 });
 
-pub static UNIT_TRANSPORT: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
-    name: "Transport",
-    unit: transport_unit(),
-});
+pub static UNIT_TRANSPORT: LazyLock<Unit> = LazyLock::new(transport_unit);
 
-pub static UNIT_SUBMARINE: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
-    name: "Submarine",
-    unit: Unit::new(
+pub static UNIT_SUBMARINE: LazyLock<Unit> = LazyLock::new(|| {
+    Unit::new(
         UnitDomain::Sea,
         CombatStats::new(2, 1, 2, 6),
         HitConstraint::Sea,
@@ -143,33 +113,24 @@ pub static UNIT_SUBMARINE: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
             UnitAbility::named(UnitAbilityTag::Passive),
             UnitAbility::named(UnitAbilityTag::SubnauticalMovement).suppressed(UnitAbilityTag::AntiSubmarine),
         ],
-    ),
+    )
 });
 
-pub static UNIT_DESTROYER: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
-    name: "Destroyer",
-    unit: Unit::new(
+pub static UNIT_DESTROYER: LazyLock<Unit> = LazyLock::new(|| {
+    Unit::new(
         UnitDomain::Sea,
         CombatStats::new(2, 2, 2, 8),
         HitConstraint::Any,
         [UnitAbility::named(UnitAbilityTag::AntiSubmarine)],
-    ),
+    )
 });
 
-pub static UNIT_CRUISER: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
-    name: "Cruiser",
-    unit: Unit::new(UnitDomain::Sea, CombatStats::new(3, 3, 2, 12), HitConstraint::Any, [UnitAbility::bombard(3)]),
-});
+pub static UNIT_CRUISER: LazyLock<Unit> =
+    LazyLock::new(|| Unit::new(UnitDomain::Sea, CombatStats::new(3, 3, 2, 12), HitConstraint::Any, [UnitAbility::bombard(3)]));
 
-pub static UNIT_CARRIER: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
-    name: "Aircraft Carrier",
-    unit: carrier_for_fighter(FIGHTER),
-});
+pub static UNIT_CARRIER: LazyLock<Unit> = LazyLock::new(|| carrier_for_fighter(FIGHTER));
 
-pub static UNIT_BATTLESHIP: LazyLock<NamedUnit> = LazyLock::new(|| NamedUnit {
-    name: "Battleship",
-    unit: battleship_with_bombard(4),
-});
+pub static UNIT_BATTLESHIP: LazyLock<Unit> = LazyLock::new(|| battleship_with_bombard(4));
 
 fn transport_cargo_for_infantry() -> CargoLayout {
     CargoLayout {
@@ -226,17 +187,11 @@ fn battleship_with_bombard(bombard_attack: u16) -> Unit {
     )
 }
 
-/// Wire unit plus display name for test catalogs.
-#[derive(Clone, Debug)]
-pub struct NamedUnit {
-    pub name: &'static str,
-    pub unit: Unit,
-}
-
 /// Standard test catalog units keyed by id constants in [`crate::domain::catalog::ids::test`].
 ///
-/// Note: [`crate::domain::catalog::ids::test::BOMBER`] shares the same id as [`FIGHTER`]; pass a [`NamedUnit`] for bombers.
-pub fn catalog_unit(id: u16) -> NamedUnit {
+/// Note: [`crate::domain::catalog::ids::test::BOMBER`] shares the same id as [`FIGHTER`]; pass
+/// [`UNIT_BOMBER`] for bombers.
+pub fn catalog_unit(id: u16) -> Unit {
     match id {
         INFANTRY => UNIT_INFANTRY.clone(),
         FIGHTER => UNIT_FIGHTER.clone(),

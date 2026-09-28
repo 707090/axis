@@ -577,7 +577,7 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![Power::new(9u16, 0)],
-            vec![UNIT_INFANTRY.unit.clone()],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land(1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -594,7 +594,7 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_INFANTRY.unit.clone()],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land(1, RED)],
             vec![],
             vec![(HOME, HOME), (HOME, 9u16)],
@@ -612,7 +612,7 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_INFANTRY.unit.clone()],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land(1, RED), Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -629,7 +629,7 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_TRANSPORT.unit.clone()],
+            vec![UNIT_TRANSPORT.clone()],
             vec![Territory::land(1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -646,7 +646,7 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_INFANTRY.unit.clone()],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::sea()],
             vec![crate::domain::structure::test::industrial_complex()],
             Vec::<(u16, u16)>::new(),
@@ -673,8 +673,8 @@ mod tests {
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_FIGHTER)
-            .land("Home", 1, RED)
-            .sea("Channel")
+            .land(1, RED)
+            .sea()
             .edge(HOME, SEA)
             .stack(HOME, crate::domain::api::convert::test::wire_stack_new(RED, FIGHTER, 1))
             .stack(SEA, crate::domain::api::convert::test::wire_stack_new(RED, FIGHTER, 1))
@@ -688,7 +688,7 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_INFANTRY.unit.clone()],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land(1, RED), Territory::land(1, RED)],
             vec![],
             vec![(0u16, 1u16), (1u16, 0u16)],
@@ -705,9 +705,9 @@ mod tests {
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_INFANTRY)
-            .sea("West")
-            .sea("East")
-            .land("Bank", 1, RED)
+            .sea()
+            .sea()
+            .land(1, RED)
             .edges([(0, 2), (1, 2)])
             .canal("Gap", (0, 1), [2])
             .build()
@@ -721,9 +721,9 @@ mod tests {
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_INFANTRY)
-            .land("West", 1, RED)
-            .sea("East")
-            .land("Bank", 1, RED)
+            .land(1, RED)
+            .sea()
+            .land(1, RED)
             .edges([(0, 1), (0, 2), (1, 2)])
             .canal("Wrong", (0, 1), [2])
             .build()
@@ -737,9 +737,9 @@ mod tests {
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_INFANTRY)
-            .sea("West")
-            .sea("East")
-            .sea("Bank")
+            .sea()
+            .sea()
+            .sea()
             .edges([(0, 1), (0, 2), (1, 2)])
             .canal("Wrong", (0, 1), [2])
             .build()
@@ -753,9 +753,9 @@ mod tests {
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_INFANTRY)
-            .sea("West")
-            .sea("East")
-            .land("Bank", 1, RED)
+            .sea()
+            .sea()
+            .land(1, RED)
             .edges([(0, 1), (0, 2), (1, 2)])
             .canal("One", (0, 1), [2])
             .canal("Two", (1, 0), [2])
@@ -770,7 +770,7 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_INFANTRY.unit.clone()],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land(1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -793,7 +793,7 @@ mod tests {
             "bad",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_INFANTRY.unit.clone()],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land(1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -813,7 +813,7 @@ mod tests {
             "ok",
             alliances_axis(),
             vec![power_red(0)],
-            vec![UNIT_TRANSPORT.unit.clone()],
+            vec![UNIT_TRANSPORT.clone()],
             vec![Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),
@@ -849,7 +849,7 @@ mod tests {
             "carriers",
             alliances_axis(),
             vec![power_red(10)],
-            vec![UNIT_TRANSPORT.unit.clone()],
+            vec![UNIT_TRANSPORT.clone()],
             vec![Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),

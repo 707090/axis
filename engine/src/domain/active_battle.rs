@@ -147,7 +147,7 @@ mod tests {
             "sea",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_DESTROYER.unit.clone()],
+            vec![UNIT_DESTROYER.clone()],
             vec![Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),

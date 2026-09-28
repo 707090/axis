@@ -288,7 +288,7 @@ mod tests {
         let catalogs = Catalogs::from_parts(
             vec![Alliance::new()],
             vec![Power::new(0u16, 20)],
-            vec![UNIT_INFANTRY.unit.clone()],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land(3, 0u16)],
             vec![industrial_complex()],
         )

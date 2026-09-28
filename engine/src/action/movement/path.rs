@@ -317,7 +317,7 @@ mod tests {
             powers_red(),
             vec![
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
-                UNIT_FIGHTER.unit.clone(),
+                UNIT_FIGHTER.clone(),
             ],
             vec![Territory::land(2, RED), impassable_neutral(), Territory::land(2, RED)],
             vec![],
@@ -423,7 +423,7 @@ mod tests {
             "impassable-air-combat",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_FIGHTER.unit.clone()],
+            vec![UNIT_FIGHTER.clone()],
             vec![Territory::land(2, RED), impassable_neutral(), Territory::land(2, BLUE)],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
@@ -457,7 +457,7 @@ mod tests {
             alliances_axis_allies(),
             powers_red_blue(),
             vec![
-                UNIT_TANK.unit.clone(),
+                UNIT_TANK.clone(),
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
             ],
             vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)],
@@ -476,7 +476,7 @@ mod tests {
             alliances_axis_allies(),
             powers_red_blue(),
             vec![
-                UNIT_TANK.unit.clone(),
+                UNIT_TANK.clone(),
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
             ],
             vec![Territory::land(2, RED), Territory::land(3, BLUE), Territory::land(2, RED)],
@@ -581,7 +581,7 @@ mod tests {
             alliances_axis_allies(),
             powers_red_blue(),
             vec![
-                UNIT_TANK.unit.clone(),
+                UNIT_TANK.clone(),
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
             ],
             vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, RED)],
@@ -686,7 +686,7 @@ mod tests {
             alliances_axis_allies(),
             powers_red_blue(),
             vec![
-                UNIT_TANK.unit.clone(),
+                UNIT_TANK.clone(),
                 Unit::new(UnitDomain::Land, CombatStats::new(1, 2, 2, 3), HitConstraint::Any, []),
             ],
             vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)],
@@ -768,7 +768,7 @@ mod tests {
             "subnautical-sea",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_SUBMARINE.unit.clone(), UNIT_CRUISER.unit.clone(), UNIT_DESTROYER.unit.clone()],
+            vec![UNIT_SUBMARINE.clone(), UNIT_CRUISER.clone(), UNIT_DESTROYER.clone()],
             vec![Territory::sea(), Territory::sea(), Territory::sea()],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
@@ -935,7 +935,7 @@ mod tests {
             "surface-no-subnautical",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_DESTROYER.unit.clone(), UNIT_CRUISER.unit.clone()],
+            vec![UNIT_DESTROYER.clone(), UNIT_CRUISER.clone()],
             vec![Territory::sea(), Territory::sea(), Territory::sea()],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
@@ -962,14 +962,10 @@ mod tests {
     }
 
     fn two_sea_canal(controller_owner: Option<u16>) -> EngineGameConfig {
-        let builder = crate::domain::ruleset::test::GameConfigBuilder::new("canal")
-            .alliances(alliances_axis_allies())
-            .powers(powers_red_blue())
-            .sea("West Sea")
-            .sea("East Sea");
+        let builder = crate::domain::ruleset::test::GameConfigBuilder::new("canal").alliances(alliances_axis_allies()).powers(powers_red_blue()).sea().sea();
         let builder = match controller_owner {
-            Some(owner) => builder.land("Bank", 1, owner),
-            None => builder.land_neutral("Bank", 1),
+            Some(owner) => builder.land(1, owner),
+            None => builder.land_neutral(1),
         };
         builder
             .edges([(0, 1), (0, 2), (1, 2)])
@@ -1060,10 +1056,10 @@ mod tests {
         let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("suez")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
-            .sea("West Sea")
-            .sea("East Sea")
-            .land("Egypt", 1, RED)
-            .land("Jordan", 1, BLUE)
+            .sea()
+            .sea()
+            .land(1, RED)
+            .land(1, BLUE)
             .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3)])
             .unit(&crate::domain::catalog::catalogs::test::UNIT_DESTROYER)
             .stack(0, wire_stack_new(RED, 0u16, 1))
@@ -1093,10 +1089,10 @@ mod tests {
         let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("air-canal")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
-            .sea("West Sea")
-            .sea("East Sea")
-            .land("Bank", 1, BLUE)
-            .land("Home", 1, RED)
+            .sea()
+            .sea()
+            .land(1, BLUE)
+            .land(1, RED)
             .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3)])
             .unit(&crate::domain::catalog::catalogs::test::UNIT_FIGHTER)
             .stack(3, wire_stack_aircraft(RED, 0u16, 1, 4))
@@ -1156,11 +1152,11 @@ mod tests {
         let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("neutral-canal")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
-            .sea("West Sea")
-            .sea("East Sea")
-            .land_neutral("Bank", 1)
-            .land("Red West", 1, RED)
-            .land("Red East", 1, RED)
+            .sea()
+            .sea()
+            .land_neutral(1)
+            .land(1, RED)
+            .land(1, RED)
             .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3), (0, 4), (1, 4)])
             .unit(&crate::domain::catalog::catalogs::test::UNIT_DESTROYER)
             .unit(&crate::domain::catalog::catalogs::test::UNIT_BATTLESHIP)

@@ -157,7 +157,7 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
         "sbr-ground-aaa",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_BOMBER.unit.clone(), UNIT_AAA.unit.clone()],
+        vec![UNIT_BOMBER.clone(), UNIT_AAA.clone()],
         vec![Territory::land(3, RED), Territory::land(2, BLUE)],
         vec![industrial_complex()],
         vec![(HOME_A, HOME_B)],

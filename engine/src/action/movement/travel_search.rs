@@ -297,7 +297,7 @@ mod tests {
             "movement-1",
             alliances_axis(),
             powers_red(),
-            vec![UNIT_INFANTRY.unit.clone()],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land(1, RED), Territory::land(1, RED), Territory::land(1, RED)],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
@@ -321,9 +321,9 @@ mod tests {
         let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("canal-search")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
-            .sea("West Sea")
-            .sea("East Sea")
-            .land("Bank", 1, BLUE)
+            .sea()
+            .sea()
+            .land(1, BLUE)
             .edges([(0, 1), (0, 2), (1, 2)])
             .unit(&UNIT_DESTROYER)
             .stack(0, wire_stack_new(RED, 0u16, 1))
@@ -345,9 +345,9 @@ mod tests {
         let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("canal-open")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
-            .sea("West Sea")
-            .sea("East Sea")
-            .land("Bank", 1, RED)
+            .sea()
+            .sea()
+            .land(1, RED)
             .edges([(0, 1), (0, 2), (1, 2)])
             .unit(&UNIT_DESTROYER)
             .stack(0, wire_stack_new(RED, 0u16, 1))
@@ -374,7 +374,7 @@ mod tests {
             "blitz-search",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_TANK.unit.clone()],
+            vec![UNIT_TANK.clone()],
             vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
@@ -403,7 +403,7 @@ mod tests {
             "no-blitz-ncm",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_TANK.unit.clone()],
+            vec![UNIT_TANK.clone()],
             vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)],
             vec![],
             vec![(0u16, 1u16), (1u16, 2u16)],
@@ -427,7 +427,7 @@ mod tests {
             "fuel-search",
             alliances_axis(),
             powers_red(),
-            vec![UNIT_FIGHTER.unit.clone()],
+            vec![UNIT_FIGHTER.clone()],
             vec![
                 Territory::land(1, RED),
                 Territory::land(1, RED),
@@ -457,7 +457,7 @@ mod tests {
             "phase-dest",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_INFANTRY.unit.clone()],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land(2, RED), Territory::land(2, BLUE)],
             vec![],
             vec![(0u16, 1u16)],
@@ -485,7 +485,7 @@ mod tests {
             "escape-search",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_DESTROYER.unit.clone()],
+            vec![UNIT_DESTROYER.clone()],
             vec![Territory::sea(), Territory::sea()],
             vec![],
             vec![(0u16, 1u16)],
@@ -543,7 +543,7 @@ mod tests {
             "aaa-search",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_AAA.unit.clone()],
+            vec![UNIT_AAA.clone()],
             vec![Territory::land(2, RED), Territory::land(2, BLUE)],
             vec![],
             vec![(0u16, 1u16)],
@@ -644,7 +644,7 @@ mod tests {
             "sbr-fuel",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_BOMBER.unit.clone()],
+            vec![UNIT_BOMBER.clone()],
             vec![Territory::land(2, RED), Territory::land(2, BLUE), Territory::land(2, BLUE)],
             vec![industrial_complex()],
             vec![(0u16, 1u16), (1u16, 2u16)],

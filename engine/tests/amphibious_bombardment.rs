@@ -42,10 +42,10 @@ fn bombard_config() -> EngineGameConfig {
         alliances_axis_allies(),
         powers_red_blue(),
         vec![
-            UNIT_INFANTRY.unit.clone(),
+            UNIT_INFANTRY.clone(),
             Unit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
-            UNIT_FIGHTER.unit.clone(),
-            UNIT_AAA.unit.clone(),
+            UNIT_FIGHTER.clone(),
+            UNIT_AAA.clone(),
         ],
         vec![Territory::sea(), Territory::land(1, BLUE), Territory::sea()],
         vec![],

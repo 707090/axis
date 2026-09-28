@@ -51,7 +51,7 @@ mod tests {
             "mark-submerged",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_SUBMARINE.unit.clone()],
+            vec![UNIT_SUBMARINE.clone()],
             vec![Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),

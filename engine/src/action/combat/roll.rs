@@ -109,7 +109,7 @@ mod tests {
             "sbr-rolls",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_BOMBER.unit.clone()],
+            vec![UNIT_BOMBER.clone()],
             vec![Territory::land(3, RED), Territory::land(2, BLUE)],
             vec![industrial_complex()],
             vec![(HOME_A, HOME_B)],

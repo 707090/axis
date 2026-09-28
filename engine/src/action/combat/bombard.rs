@@ -211,9 +211,9 @@ mod tests {
             alliances_axis_allies(),
             powers_red_blue(),
             vec![
-                UNIT_INFANTRY.unit.clone(),
+                UNIT_INFANTRY.clone(),
                 Unit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
-                UNIT_DESTROYER.unit.clone(),
+                UNIT_DESTROYER.clone(),
             ],
             vec![Territory::sea(), Territory::land(1, BLUE), Territory::sea(), Territory::land(1, BLUE)],
             vec![],

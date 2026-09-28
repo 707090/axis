@@ -48,7 +48,7 @@ fn liberation_board(units: Vec<(u16, axis_engine::domain::api::openapi_gen::Unit
         "liberation",
         alliances_axis_allies(),
         powers_germany_uk_soviet(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TANK.unit.clone()],
+        vec![UNIT_INFANTRY.clone(), UNIT_TANK.clone()],
         vec![
             Territory::land(8, SOVIET).with_trait(TerritoryTrait::Capital),
             Territory::land(3, SOVIET),
@@ -158,7 +158,7 @@ fn enemy_non_capital_conquest_assigns_current_power() {
         "enemy-non-capital",
         alliances_axis_allies(),
         powers_germany_uk_soviet(),
-        vec![UNIT_INFANTRY.unit.clone()],
+        vec![UNIT_INFANTRY.clone()],
         vec![
             Territory::land(10, GERMANY).with_trait(TerritoryTrait::Capital),
             Territory::land(6, GERMANY),
@@ -195,7 +195,7 @@ fn blitz_intermediate_liberates_ally_original_when_capital_free() {
         "blitz-liberate",
         alliances_axis_allies(),
         powers_germany_uk_soviet(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TANK.unit.clone()],
+        vec![UNIT_INFANTRY.clone(), UNIT_TANK.clone()],
         vec![
             Territory::land(8, SOVIET).with_trait(TerritoryTrait::Capital),
             Territory::land(3, SOVIET),
@@ -234,7 +234,7 @@ fn blitz_intermediate_captures_ally_original_when_capital_held() {
         "blitz-capture",
         alliances_axis_allies(),
         powers_germany_uk_soviet(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TANK.unit.clone()],
+        vec![UNIT_INFANTRY.clone(), UNIT_TANK.clone()],
         vec![
             Territory::land(8, SOVIET).with_trait(TerritoryTrait::Capital),
             Territory::land(3, SOVIET),
@@ -275,7 +275,7 @@ fn capital_held_skips_purchase_mobilization_and_income() {
         "capital-held-skip",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20)],
-        vec![UNIT_INFANTRY.unit.clone()],
+        vec![UNIT_INFANTRY.clone()],
         vec![
             Territory::land(10, GERMANY).with_trait(TerritoryTrait::Capital),
             Territory::land(6, GERMANY),

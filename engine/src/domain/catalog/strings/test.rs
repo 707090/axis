@@ -45,7 +45,7 @@ mod tests {
         let catalogs = Catalogs::from_parts(
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_INFANTRY.unit.clone()],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land(1, RED)],
             vec![],
         )
@@ -66,7 +66,7 @@ mod tests {
         let catalogs = Catalogs::from_parts(
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_INFANTRY.unit.clone()],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land(1, RED)],
             vec![],
         )

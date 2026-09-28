@@ -424,7 +424,7 @@ mod tests {
             "acc-partial-carrier-move",
             alliances_axis(),
             powers_red(),
-            vec![UNIT_FIGHTER.unit.clone(), carrier_for_fighter(AIR_FIGHTER)],
+            vec![UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)],
             vec![Territory::sea(), Territory::sea(), Territory::sea()],
             vec![],
             vec![(SEA_A, SEA_B), (SEA_B, SEA_C)],

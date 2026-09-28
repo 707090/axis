@@ -4,13 +4,11 @@ use crate::domain::api::game_config::EngineGameConfig;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, TerritoryTrait, Unit, UnitStack};
 use crate::domain::board::CanalSpec;
 use crate::domain::catalog::AllianceId;
-use crate::domain::catalog::catalogs::test::{NamedUnit, UNIT_INFANTRY, alliances_axis, alliances_axis_allies, catalog_unit, powers_red, powers_red_blue};
+use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis, alliances_axis_allies, catalog_unit, powers_red, powers_red_blue};
 use crate::domain::catalog::ids::test::{BLUE, HOME_A, HOME_B, HOME_C, RED};
 use crate::domain::ruleset::ValidateError;
 
 /// Fluent builder for [`EngineGameConfig::from_parts`] used in tests.
-///
-/// Name arguments on fluent methods are documentation-only labels (not stored).
 #[derive(Clone, Debug, Default)]
 pub struct GameConfigBuilder {
     name: String,
@@ -70,7 +68,7 @@ impl GameConfigBuilder {
         self
     }
 
-    pub fn alliance(mut self, _name: impl Into<String>) -> Self {
+    pub fn alliance(mut self) -> Self {
         self.alliances.push(Alliance::new());
         self
     }
@@ -80,7 +78,7 @@ impl GameConfigBuilder {
         self
     }
 
-    pub fn power(mut self, _name: impl Into<String>, alliance: u16, ipc: u16) -> Self {
+    pub fn power(mut self, alliance: u16, ipc: u16) -> Self {
         self.powers.push(Power::new(alliance, ipc));
         self
     }
@@ -91,8 +89,7 @@ impl GameConfigBuilder {
     }
 
     pub fn unit(mut self, unit: impl IntoRulesetUnit) -> Self {
-        let (_name, unit) = unit.into_named_unit();
-        self.units.push(unit);
+        self.units.push(unit.into_unit());
         self
     }
 
@@ -102,8 +99,7 @@ impl GameConfigBuilder {
 
     pub fn units(mut self, units: impl IntoIterator<Item = impl IntoRulesetUnit>) -> Self {
         for unit in units {
-            let (_name, unit) = unit.into_named_unit();
-            self.units.push(unit);
+            self.units.push(unit.into_unit());
         }
         self
     }
@@ -113,17 +109,17 @@ impl GameConfigBuilder {
         self
     }
 
-    pub fn land(mut self, _name: impl Into<String>, ipc: u16, owner: u16) -> Self {
+    pub fn land(mut self, ipc: u16, owner: u16) -> Self {
         self.territories.push(Territory::land(ipc, owner));
         self
     }
 
-    pub fn land_neutral(mut self, _name: impl Into<String>, ipc: u16) -> Self {
+    pub fn land_neutral(mut self, ipc: u16) -> Self {
         self.territories.push(Territory::land_neutral(ipc));
         self
     }
 
-    pub fn sea(mut self, _name: impl Into<String>) -> Self {
+    pub fn sea(mut self) -> Self {
         self.territories.push(Territory::sea());
         self
     }
@@ -143,7 +139,7 @@ impl GameConfigBuilder {
         self
     }
 
-    pub fn structure(mut self, _name: impl Into<String>, structure: Structure) -> Self {
+    pub fn structure(mut self, structure: Structure) -> Self {
         self.structures.push(structure);
         self
     }
@@ -179,8 +175,8 @@ impl GameConfigBuilder {
         self
     }
 
-    pub fn seas(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        for _name in names {
+    pub fn seas(mut self, count: usize) -> Self {
+        for _ in 0..count {
             self.territories.push(Territory::sea());
         }
         self
@@ -196,7 +192,7 @@ impl GameConfigBuilder {
         self
     }
 
-    pub fn land_with_trait(mut self, _name: impl Into<String>, ipc: u16, owner: u16, trait_: TerritoryTrait) -> Self {
+    pub fn land_with_trait(mut self, ipc: u16, owner: u16, trait_: TerritoryTrait) -> Self {
         self.territories.push(Territory::land(ipc, owner).with_trait(trait_));
         self
     }
@@ -214,7 +210,7 @@ pub fn red_blue() -> GameConfigBuilder {
 
 /// Single-axis power with red home land and adjacent sea (territory ids 0/1).
 pub fn red_land_sea() -> GameConfigBuilder {
-    GameConfigBuilder::new("red-land-sea").alliances(alliances_axis()).powers(powers_red()).land("Red Home", 2, RED).sea("Channel").edge(HOME_A, 1)
+    GameConfigBuilder::new("red-land-sea").alliances(alliances_axis()).powers(powers_red()).land(2, RED).sea().edge(HOME_A, 1)
 }
 
 /// Single-axis power on two adjacent red land territories; catalog includes infantry.
@@ -233,48 +229,29 @@ pub fn red_blue_channel() -> GameConfigBuilder {
 
 /// Accepts a catalog [`Unit`] or a catalog unit id (e.g. [`crate::domain::catalog::ids::test::DESTROYER`]).
 pub trait IntoRulesetUnit {
-    fn into_named_unit(self) -> (String, Unit);
+    fn into_unit(self) -> Unit;
 }
 
 impl IntoRulesetUnit for Unit {
-    fn into_named_unit(self) -> (String, Unit) {
-        ("unit".into(), self)
-    }
-}
-
-impl IntoRulesetUnit for (String, Unit) {
-    fn into_named_unit(self) -> (String, Unit) {
+    fn into_unit(self) -> Unit {
         self
     }
 }
 
-impl IntoRulesetUnit for (&str, Unit) {
-    fn into_named_unit(self) -> (String, Unit) {
-        (self.0.to_string(), self.1)
+impl IntoRulesetUnit for &Unit {
+    fn into_unit(self) -> Unit {
+        self.clone()
     }
 }
 
-impl IntoRulesetUnit for (&str, &Unit) {
-    fn into_named_unit(self) -> (String, Unit) {
-        (self.0.to_string(), self.1.clone())
-    }
-}
-
-impl IntoRulesetUnit for &std::sync::LazyLock<NamedUnit> {
-    fn into_named_unit(self) -> (String, Unit) {
-        ((**self).name.to_string(), (**self).unit.clone())
-    }
-}
-
-impl IntoRulesetUnit for &NamedUnit {
-    fn into_named_unit(self) -> (String, Unit) {
-        (self.name.to_string(), self.unit.clone())
+impl IntoRulesetUnit for &std::sync::LazyLock<Unit> {
+    fn into_unit(self) -> Unit {
+        (**self).clone()
     }
 }
 
 impl IntoRulesetUnit for u16 {
-    fn into_named_unit(self) -> (String, Unit) {
-        let named = catalog_unit(self);
-        (named.name.to_string(), named.unit.clone())
+    fn into_unit(self) -> Unit {
+        catalog_unit(self)
     }
 }

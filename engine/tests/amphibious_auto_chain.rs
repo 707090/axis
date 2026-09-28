@@ -34,12 +34,7 @@ const DESTROYER: u16 = 2;
 const BATTLESHIP: u16 = 3;
 
 fn catalog_units() -> Vec<Unit> {
-    vec![
-        UNIT_INFANTRY.unit.clone(),
-        UNIT_TRANSPORT.unit.clone(),
-        UNIT_DESTROYER.unit.clone(),
-        UNIT_BATTLESHIP.unit.clone(),
-    ]
+    vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_DESTROYER.clone(), UNIT_BATTLESHIP.clone()]
 }
 
 fn build(

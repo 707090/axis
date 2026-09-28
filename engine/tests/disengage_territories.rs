@@ -33,11 +33,11 @@ fn passive_sea_shared() -> EngineGameConfig {
         .unit(&UNIT_SUBMARINE)
         .unit(&UNIT_DESTROYER)
         .unit(&UNIT_BATTLESHIP)
-        .land("Red Home", 1, RED)
-        .sea("Channel")
-        .land("Blue Home", 1, BLUE)
-        .sea("West Sea")
-        .sea("East Sea")
+        .land(1, RED)
+        .sea()
+        .land(1, BLUE)
+        .sea()
+        .sea()
         .edges([(0, 1), (1, 2), (0, 3), (3, 1), (1, 4)])
         .stacks([
             (0u16, wire_stack_new(RED, INFANTRY, 1)),
@@ -127,7 +127,7 @@ fn rejects_disengage_of_hostile_sea() {
         "disengage-hostile-sea",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_DESTROYER.unit.clone()],
+        vec![UNIT_DESTROYER.clone()],
         vec![Territory::sea(), Territory::sea()],
         vec![],
         vec![(0u16, 1u16)],
@@ -160,12 +160,7 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
         "amphib-disengage-bombard",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![
-            UNIT_INFANTRY.unit.clone(),
-            UNIT_TRANSPORT.unit.clone(),
-            UNIT_SUBMARINE.unit.clone(),
-            UNIT_BATTLESHIP.unit.clone(),
-        ],
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone(), UNIT_BATTLESHIP.clone()],
         vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
@@ -229,12 +224,7 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
         "amphib-engage-blocks-bombard",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![
-            UNIT_INFANTRY.unit.clone(),
-            UNIT_TRANSPORT.unit.clone(),
-            UNIT_SUBMARINE.unit.clone(),
-            UNIT_BATTLESHIP.unit.clone(),
-        ],
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone(), UNIT_BATTLESHIP.clone()],
         vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
@@ -294,7 +284,7 @@ fn rejects_disengage_with_no_attackers_present() {
         "disengage-no-attackers",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_SUBMARINE.unit.clone(), UNIT_DESTROYER.unit.clone()],
+        vec![UNIT_SUBMARINE.clone(), UNIT_DESTROYER.clone()],
         vec![Territory::sea(), Territory::sea()],
         vec![],
         vec![(0u16, 1u16)],
@@ -326,7 +316,7 @@ fn amphibious_disengage_with_ignored_subs_rejects_transport_only() {
         "amphib-disengage-needs-warship",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone(), UNIT_SUBMARINE.unit.clone()],
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone()],
         vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
@@ -375,7 +365,7 @@ fn amphibious_disengage_with_ignored_subs_allows_own_sub_as_warship() {
         "amphib-disengage-own-sub-warship",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone(), UNIT_SUBMARINE.unit.clone()],
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone()],
         vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
@@ -426,7 +416,7 @@ fn amphibious_disengage_transports_only_allows_without_warship() {
         "amphib-disengage-transports-only",
         alliances_axis_allies(),
         powers_red_blue(),
-        vec![UNIT_INFANTRY.unit.clone(), UNIT_TRANSPORT.unit.clone()],
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone()],
         vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],
@@ -479,12 +469,7 @@ fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
         "amphib-disengage-ally-warship",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20), Power::new(AXIS, 20)],
-        vec![
-            UNIT_INFANTRY.unit.clone(),
-            UNIT_TRANSPORT.unit.clone(),
-            UNIT_SUBMARINE.unit.clone(),
-            UNIT_DESTROYER.unit.clone(),
-        ],
+        vec![UNIT_INFANTRY.clone(), UNIT_TRANSPORT.clone(), UNIT_SUBMARINE.clone(), UNIT_DESTROYER.clone()],
         vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)],
         vec![],
         vec![(0u16, 1u16), (1u16, 2u16)],

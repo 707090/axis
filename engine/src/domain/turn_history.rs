@@ -209,7 +209,7 @@ mod tests {
             "turn-history-control",
             alliances_axis_allies(),
             powers_red_blue(),
-            vec![UNIT_INFANTRY.unit.clone()],
+            vec![UNIT_INFANTRY.clone()],
             vec![Territory::land(1, RED), Territory::land(1, BLUE)],
             vec![],
             Vec::<(u16, u16)>::new(),
