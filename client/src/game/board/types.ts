@@ -12,7 +12,7 @@ export type {
   Power,
   PowerGeometry,
   Ruleset,
-  RulesetFile,
+  GameConfig as GameConfigDocument,
   SymbolGeometry,
   Territory,
   TerritoryGeometry,

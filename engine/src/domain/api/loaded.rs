@@ -57,9 +57,11 @@ impl From<serde_json::Error> for RulesetLoadError {
     }
 }
 
-/// Owned catalogs plus board/setup data. Call [`Self::ruleset`] to resolve a borrowed [`Ruleset`].
+/// Engine view of a composed [`openapi_gen::GameConfig`]: catalogs + board/setup.
+/// Frontend-only fields (`geometry`) are dropped; behavioral flags live on
+/// [`crate::domain::GameOptions`] / the composed document's `optional_rules`.
 ///
-/// Overlay tables are applied (as JSON) during load and are not retained on this type.
+/// Call [`Self::ruleset`] to resolve a borrowed [`Ruleset`].
 #[derive(Clone, Debug)]
 pub struct EngineGameConfig {
     pub catalogs: Catalogs,
@@ -73,11 +75,17 @@ pub struct EngineGameConfig {
 }
 
 impl EngineGameConfig {
-    pub fn from_openapi(file: openapi_gen::RulesetFile, strings: CatalogStrings) -> Result<Self, Vec<ValidateError>> {
-        Self::from_file(file, strings)
+    pub fn from_openapi(file: openapi_gen::GameConfig, strings: CatalogStrings) -> Result<Self, Vec<ValidateError>> {
+        Self::from_game_config(file, strings)
     }
 
-    /// Load ruleset JSON plus a companion strings JSON document.
+    /// Project a composed GameConfig document (Value) into the engine view, dropping `geometry`.
+    pub fn from_composed_document(doc: &serde_json::Value, strings: CatalogStrings) -> Result<Self, RulesetLoadError> {
+        let file: openapi_gen::GameConfig = serde_json::from_value(doc.clone())?;
+        Self::from_game_config(file, strings).map_err(RulesetLoadError::Invalid)
+    }
+
+    /// Load GameConfig JSON plus a companion strings JSON document.
     pub fn from_json_with_strings(ruleset_json: &str, strings_json: &str) -> Result<Self, RulesetLoadError> {
         let strings = CatalogStrings::from_json(strings_json).map_err(RulesetLoadError::Json)?;
         Self::from_json_slice_with_strings(ruleset_json.as_bytes(), strings)
@@ -93,8 +101,8 @@ impl EngineGameConfig {
     }
 
     pub fn from_json_slice_with_strings(json: &[u8], strings: CatalogStrings) -> Result<Self, RulesetLoadError> {
-        let file: openapi_gen::RulesetFile = serde_json::from_slice(json)?;
-        Self::from_file(file, strings).map_err(RulesetLoadError::Invalid)
+        let file: openapi_gen::GameConfig = serde_json::from_slice(json)?;
+        Self::from_game_config(file, strings).map_err(RulesetLoadError::Invalid)
     }
 
     pub fn from_json_path(path: impl AsRef<std::path::Path>) -> Result<Self, RulesetLoadError> {
@@ -130,7 +138,7 @@ impl EngineGameConfig {
         if errors.is_empty() { Ok(ruleset) } else { Err(errors) }
     }
 
-    /// Catalog-resolved ruleset view. Panics if the loaded ruleset failed validation.
+    /// Catalog-resolved ruleset view. Panics if the engine config failed validation.
     pub fn ruleset(&self) -> Ruleset<'_> {
         self.try_ruleset().expect("EngineGameConfig must be validated before calling ruleset()")
     }
@@ -151,7 +159,7 @@ impl EngineGameConfig {
         self.victory_cities_to_win = victory_cities_to_win;
     }
 
-    pub fn to_file(&self) -> openapi_gen::RulesetFile {
+    pub fn to_file(&self) -> openapi_gen::GameConfig {
         let ruleset = self.ruleset();
         let mut edges = Vec::new();
         let mut seen = BTreeSet::new();
@@ -178,18 +186,19 @@ impl EngineGameConfig {
                 Some(openapi_gen::BoardTopologyOverlayCanals { additional_properties })
             }
         };
-        openapi_gen::RulesetFile {
+        openapi_gen::GameConfig {
             catalogs: self.catalogs.to_openapi_maps(),
             ruleset: openapi_gen::Ruleset {
                 name: self.name.clone(),
                 board: openapi_gen::BoardTopology { edges, canals },
                 unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(&self.unit_setup),
                 structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(&self.structure_setup),
-                geometry_url: None,
                 victory_cities_to_win: openapi_gen::RulesetOverlayVictoryCitiesToWin {
                     additional_properties: self.victory_cities_to_win.iter().map(|(alliance, threshold)| (alliance.get().to_string(), *threshold)).collect(),
                 },
             },
+            geometry: None,
+            optional_rules: None,
         }
     }
 
@@ -384,7 +393,7 @@ impl EngineGameConfig {
         loaded
     }
 
-    fn from_file(file: openapi_gen::RulesetFile, strings: CatalogStrings) -> Result<Self, Vec<ValidateError>> {
+    fn from_game_config(file: openapi_gen::GameConfig, strings: CatalogStrings) -> Result<Self, Vec<ValidateError>> {
         let mut errors = Vec::new();
 
         let edges = pairs_from_openapi_edges(&file.ruleset.board.edges, &mut errors);

@@ -209,7 +209,7 @@ fn game_state_from_openapi_rejects_bad_ipc_len() {
 fn tiny_ruleset_json_deserializes_as_openapi_file() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/tiny.json");
     let json = std::fs::read_to_string(&path).unwrap();
-    let file: openapi_gen::RulesetFile = serde_json::from_str(&json).unwrap();
+    let file: openapi_gen::GameConfig = serde_json::from_str(&json).unwrap();
     assert_eq!(file.ruleset.name, "tiny");
     assert_eq!(file.catalogs.alliances.additional_properties.len(), 2);
     assert_eq!(file.catalogs.powers.additional_properties.len(), 2);
@@ -224,10 +224,11 @@ fn tiny_ruleset_json_deserializes_as_openapi_file() {
 fn aa_1942_ruleset_json_deserializes_as_openapi_file() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/components/1942/base.json");
     let json = std::fs::read_to_string(&path).unwrap();
-    let file: openapi_gen::RulesetFile = serde_json::from_str(&json).unwrap();
+    let file: openapi_gen::GameConfig = serde_json::from_str(&json).unwrap();
     assert_eq!(file.ruleset.name, "Axis & Allies 1942 Second Edition");
     assert_eq!(file.catalogs.powers.additional_properties.len(), 5);
     assert_eq!(file.catalogs.units.additional_properties.len(), 12);
     assert_eq!(file.catalogs.territories.additional_properties.len(), 161);
-    assert_eq!(file.ruleset.geometry_url.as_deref(), Some("/geometry/aa_1942.json"));
+    assert!(file.geometry.is_none());
+    assert!(file.optional_rules.is_none());
 }

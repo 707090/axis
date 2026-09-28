@@ -18,14 +18,6 @@ properties:
     propertyNames:
       type: string
       pattern: '^[0-9]+$'
-  geometry_url:
-    type: string
-    description: >
-      Optional client-relative URL path to the baked
-      [`BoardGeometry`](../geometry/BoardGeometry.yaml) JSON (board size,
-      territory label/path, unit and structure symbols, power colors).
-      Produced by the client bake step from the authored unbaked_* geometry
-      file and icon SVGs. Frontend-only; the engine ignores this field.
   victory_cities_to_win:
     type: object
     additionalProperties:

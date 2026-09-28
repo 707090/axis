@@ -2,7 +2,10 @@ type: object
 required:
   - width
   - height
-  - catalogs
+  - powers
+  - units
+  - territories
+  - structures
 properties:
   width:
     type: number
@@ -14,11 +17,37 @@ properties:
     description: >
       Board height in presentation world units. The bake step normalizes so
       height is 100.
-  catalogs:
-    $ref: './BoardGeometryCatalogs.yaml'
+  powers:
+    type: object
+    additionalProperties:
+      $ref: './PowerGeometry.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  units:
+    type: object
+    additionalProperties:
+      $ref: './SymbolGeometry.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  territories:
+    type: object
+    additionalProperties:
+      $ref: './TerritoryGeometry.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
+  structures:
+    type: object
+    additionalProperties:
+      $ref: './SymbolGeometry.yaml'
+    propertyNames:
+      type: string
+      pattern: '^[0-9]+$'
 description: >
-  Baked playtime board presentation served at ruleset `geometry_url`
-  (e.g. `/geometry/aa_1942.json`). Produced by the client bake step from the
-  authored unbaked geometry file and icon SVGs. Frontend-only; the engine
-  ignores this document. Catalog maps are keyed by the same decimal-string
-  ids as [`Catalogs`](../catalogs/Catalogs.yaml).
+  Baked playtime board presentation embedded on [`GameConfig`](../GameConfig.yaml)
+  as `geometry`. Produced by the client bake step from the authored unbaked
+  geometry file and icon SVGs into the `1942/geometry` component. Frontend-only;
+  the engine ignores this document. Catalog maps are keyed by the same
+  decimal-string ids as [`Catalogs`](../catalogs/Catalogs.yaml).

@@ -64,7 +64,7 @@ fn battle_kind_to_openapi(kind: BattleKind) -> openapi_gen::BattleKind {
     }
 }
 
-/// Load catalogs + board from a ruleset JSON document (`RulesetFile`).
+/// Load catalogs + board from a GameConfig JSON document.
 pub fn load_ruleset_json(ruleset_json: &str) -> Result<EngineGameConfig, QueryError> {
     Ok(EngineGameConfig::from_json(ruleset_json)?)
 }
@@ -435,7 +435,13 @@ pub fn legal_load_destinations_json(loaded: &EngineGameConfig, state_json: &str,
 }
 
 /// Legal unload lands adjacent to `at` for a carrier `stack` in `phase`.
-pub fn legal_unload_destinations_json(loaded: &EngineGameConfig, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<Vec<u16>, QueryError> {
+pub fn legal_unload_destinations_json(
+    loaded: &EngineGameConfig,
+    state_json: &str,
+    at: u16,
+    stack_json: &str,
+    phase_json: &str,
+) -> Result<Vec<u16>, QueryError> {
     let (live, at, stack, phase) = decode_load_search_inputs(loaded, state_json, at, stack_json, phase_json)?;
     Ok(legal_unload_destinations(&live, &loaded.ruleset().board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
 }

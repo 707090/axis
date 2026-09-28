@@ -1,7 +1,7 @@
 {
-  "width": 165.68,
-  "height": 100,
-  "catalogs": {
+  "geometry": {
+    "width": 165.68,
+    "height": 100,
     "powers": {
       "0": {
         "base": "#c45c4a",
