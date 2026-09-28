@@ -19,6 +19,6 @@ properties:
       Optional control-gated sea passages, keyed by a stable slug id
       (e.g. panama, suez). Values remain Canal objects including display name.
 description: >
-  Partial board topology (`Partial<BoardTopology>`). Used as a ruleset overlay
+  Partial board topology (`Partial<BoardTopology>`). Used as a ruleset
   board patch and as the property source for [`BoardTopology`](./BoardTopology.yaml).
-  When present in an overlay, `edges` replace wholesale and `canals` deep-merge by id.
+  When present in a component layer, `edges` replace wholesale and `canals` deep-merge by id.

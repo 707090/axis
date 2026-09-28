@@ -108,7 +108,7 @@ mod tests {
     }
 
     #[test]
-    fn victory_overlay_raises_thresholds() {
+    fn victory_layer_raises_thresholds() {
         let library = edition_fixture_library();
         let selections = BTreeMap::from([("victory".to_string(), "total".to_string())]);
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
@@ -119,7 +119,7 @@ mod tests {
     }
 
     #[test]
-    fn canal_overlay_adds_straits() {
+    fn canal_layer_adds_straits() {
         let library = edition_fixture_library();
         let selections = BTreeMap::from([("straits".to_string(), "on".to_string())]);
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");

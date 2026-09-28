@@ -1,4 +1,4 @@
-//! Overlay / component JSON merge helpers used by game-config composition.
+//! Component JSON merge helpers used by game-config composition.
 
 use serde_json::{Map, Value};
 
@@ -7,15 +7,11 @@ use crate::domain::ruleset::ValidateError;
 /// Merge one component document into a composed GameConfig root.
 ///
 /// Allowed top-level keys: `catalogs`, `ruleset`, `geometry`, `optional_rules`.
-/// Components must not contain legacy `overlays` at the root or under `ruleset`.
 pub fn merge_component_json(doc: &mut Value, component: &Value) -> Result<(), Vec<ValidateError>> {
     let Some(component_obj) = component.as_object() else {
         return Err(vec![ValidateError::InvalidOptionalRulesJson("component must be an object".into())]);
     };
     for key in component_obj.keys() {
-        if key == "overlays" {
-            return Err(vec![ValidateError::InvalidOptionalRulesJson("component must not contain `overlays`".into())]);
-        }
         if key != "catalogs" && key != "ruleset" && key != "geometry" && key != "optional_rules" {
             return Err(vec![ValidateError::InvalidOptionalRulesJson(format!(
                 "component has unsupported top-level key `{key}` (expected catalogs, ruleset, geometry, and/or optional_rules)"
@@ -40,9 +36,9 @@ pub fn merge_component_json(doc: &mut Value, component: &Value) -> Result<(), Ve
         let Some(patch_obj) = ruleset_patch.as_object() else {
             return Err(vec![ValidateError::InvalidOptionalRulesJson("component.ruleset must be an object".into())]);
         };
-        if patch_obj.contains_key("overlays") || patch_obj.contains_key("optional_rules") {
+        if patch_obj.contains_key("optional_rules") {
             return Err(vec![ValidateError::InvalidOptionalRulesJson(
-                "component.ruleset must not contain `overlays` or `optional_rules`".into(),
+                "component.ruleset must not contain `optional_rules` (use top-level optional_rules)".into(),
             )]);
         }
         let mut catalogs = root.remove("catalogs");
@@ -53,7 +49,7 @@ pub fn merge_component_json(doc: &mut Value, component: &Value) -> Result<(), Ve
             let Some(ruleset_obj) = root.get_mut("ruleset").and_then(Value::as_object_mut) else {
                 return Err(vec![ValidateError::InvalidOptionalRulesJson("composed ruleset must be an object".into())]);
             };
-            merge_overlay_json(ruleset_obj, ruleset_patch, &mut catalogs)
+            merge_ruleset_json(ruleset_obj, ruleset_patch, &mut catalogs)
         };
         if let Some(catalogs) = catalogs {
             root.insert("catalogs".to_string(), catalogs);
@@ -74,15 +70,14 @@ pub fn merge_component_json(doc: &mut Value, component: &Value) -> Result<(), Ve
     Ok(())
 }
 
-/// Deep-merge one overlay object into the base `ruleset` object.
-fn merge_overlay_json(ruleset: &mut Map<String, Value>, overlay: &Value, catalogs: &mut Option<Value>) -> Result<(), Vec<ValidateError>> {
-    let Some(overlay_obj) = overlay.as_object() else {
-        return Err(vec![ValidateError::InvalidOptionalRulesJson("overlay must be an object".into())]);
+/// Deep-merge one component `ruleset` patch into the composed `ruleset` object.
+fn merge_ruleset_json(ruleset: &mut Map<String, Value>, patch: &Value, catalogs: &mut Option<Value>) -> Result<(), Vec<ValidateError>> {
+    let Some(patch_obj) = patch.as_object() else {
+        return Err(vec![ValidateError::InvalidOptionalRulesJson("ruleset patch must be an object".into())]);
     };
 
-    for (key, value) in overlay_obj {
+    for (key, value) in patch_obj {
         match key.as_str() {
-            "overlays" | "optional_rules" => continue,
             "catalogs" => {
                 let target = catalogs.get_or_insert_with(|| Value::Object(Map::new()));
                 deep_merge_objects(target, value)?;
@@ -112,8 +107,8 @@ fn merge_overlay_json(ruleset: &mut Map<String, Value>, overlay: &Value, catalog
     Ok(())
 }
 
-fn merge_geometry_json(geometry: &mut Value, overlay: &Value) -> Result<(), Vec<ValidateError>> {
-    let Some(overlay_obj) = overlay.as_object() else {
+fn merge_geometry_json(geometry: &mut Value, patch: &Value) -> Result<(), Vec<ValidateError>> {
+    let Some(patch_obj) = patch.as_object() else {
         return Err(vec![ValidateError::InvalidOptionalRulesJson("geometry must be an object".into())]);
     };
     let geometry_obj = match geometry {
@@ -123,7 +118,7 @@ fn merge_geometry_json(geometry: &mut Value, overlay: &Value) -> Result<(), Vec<
             geometry.as_object_mut().expect("object")
         }
     };
-    for (key, value) in overlay_obj {
+    for (key, value) in patch_obj {
         match key.as_str() {
             "width" | "height" => {
                 geometry_obj.insert(key.clone(), value.clone());
@@ -145,9 +140,9 @@ fn merge_geometry_json(geometry: &mut Value, overlay: &Value) -> Result<(), Vec<
     Ok(())
 }
 
-fn merge_board_json(board: &mut Value, overlay_board: &Value) -> Result<(), Vec<ValidateError>> {
-    let Some(overlay_obj) = overlay_board.as_object() else {
-        return Err(vec![ValidateError::InvalidOptionalRulesJson("board overlay must be an object".into())]);
+fn merge_board_json(board: &mut Value, patch_board: &Value) -> Result<(), Vec<ValidateError>> {
+    let Some(patch_obj) = patch_board.as_object() else {
+        return Err(vec![ValidateError::InvalidOptionalRulesJson("board patch must be an object".into())]);
     };
     let board_obj = match board {
         Value::Object(map) => map,
@@ -156,7 +151,7 @@ fn merge_board_json(board: &mut Value, overlay_board: &Value) -> Result<(), Vec<
             board.as_object_mut().expect("object")
         }
     };
-    for (key, value) in overlay_obj {
+    for (key, value) in patch_obj {
         match key.as_str() {
             "edges" => {
                 board_obj.insert(key.clone(), value.clone());
@@ -178,9 +173,9 @@ fn merge_board_json(board: &mut Value, overlay_board: &Value) -> Result<(), Vec<
     Ok(())
 }
 
-fn deep_merge_setup(target: &mut Value, overlay: &Value) -> Result<(), Vec<ValidateError>> {
-    let Some(overlay_obj) = overlay.as_object() else {
-        return Err(vec![ValidateError::InvalidOptionalRulesJson("setup overlay must be an object".into())]);
+fn deep_merge_setup(target: &mut Value, patch: &Value) -> Result<(), Vec<ValidateError>> {
+    let Some(patch_obj) = patch.as_object() else {
+        return Err(vec![ValidateError::InvalidOptionalRulesJson("setup patch must be an object".into())]);
     };
     let target_obj = match target {
         Value::Object(map) => map,
@@ -189,7 +184,7 @@ fn deep_merge_setup(target: &mut Value, overlay: &Value) -> Result<(), Vec<Valid
             target.as_object_mut().expect("object")
         }
     };
-    for (key, value) in overlay_obj {
+    for (key, value) in patch_obj {
         if value.as_array().is_some_and(|a| a.is_empty()) {
             target_obj.remove(key);
         } else {
@@ -199,9 +194,9 @@ fn deep_merge_setup(target: &mut Value, overlay: &Value) -> Result<(), Vec<Valid
     Ok(())
 }
 
-fn deep_merge_objects(target: &mut Value, overlay: &Value) -> Result<(), Vec<ValidateError>> {
-    let Some(overlay_obj) = overlay.as_object() else {
-        *target = overlay.clone();
+fn deep_merge_objects(target: &mut Value, patch: &Value) -> Result<(), Vec<ValidateError>> {
+    let Some(patch_obj) = patch.as_object() else {
+        *target = patch.clone();
         return Ok(());
     };
     let target_obj = match target {
@@ -211,7 +206,7 @@ fn deep_merge_objects(target: &mut Value, overlay: &Value) -> Result<(), Vec<Val
             target.as_object_mut().expect("object")
         }
     };
-    for (key, value) in overlay_obj {
+    for (key, value) in patch_obj {
         if value.is_object() {
             let entry = target_obj.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
             deep_merge_objects(entry, value)?;

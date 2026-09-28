@@ -5,5 +5,5 @@ propertyNames:
   type: string
   minLength: 1
 description: >
-  Categories of optional rules for lobby profile menus (PR3). Choice ids map to
-  component or flag steps via a profile, not via in-document overlays.
+  Categories of optional rules for lobby profile menus. Choice ids map to
+  component or flag steps via a profile.

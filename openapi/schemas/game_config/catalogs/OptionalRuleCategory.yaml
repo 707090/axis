@@ -5,6 +5,6 @@ propertyNames:
   type: string
   minLength: 1
 description: >
-  One optional-rule category: choice id → overlay id. Use an empty string as the
-  overlay id to keep the base ruleset for that choice (e.g. standard / off).
-  Non-empty values must name an entry in ruleset.overlays.
+  One optional-rule category: choice id → component/flag selection label.
+  Profile menus map choices to derivation layers; empty/default choices append
+  nothing.

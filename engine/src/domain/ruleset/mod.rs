@@ -191,17 +191,7 @@ pub enum ValidateError {
         alliance: AllianceId,
     },
     InvalidVictoryCitiesKey(String),
-    UnknownOverlayId(String),
-    UnknownOptionalRuleChoice {
-        category: String,
-        choice: String,
-    },
-    OptionalRuleOverlayMissing {
-        category: String,
-        choice: String,
-        overlay: String,
-    },
-    /// Malformed `overlays` / `optional_rules` JSON while applying choices before parse.
+    /// Malformed component / merge JSON while composing a GameConfig document.
     InvalidOptionalRulesJson(String),
 }
 
@@ -352,17 +342,8 @@ impl fmt::Display for ValidateError {
             ValidateError::InvalidVictoryCitiesKey(key) => {
                 write!(f, "invalid victory_cities_to_win key `{key}`")
             }
-            ValidateError::UnknownOverlayId(id) => {
-                write!(f, "unknown overlay id `{id}`")
-            }
-            ValidateError::UnknownOptionalRuleChoice { category, choice } => {
-                write!(f, "unknown optional rule choice `{choice}` in category `{category}`")
-            }
-            ValidateError::OptionalRuleOverlayMissing { category, choice, overlay } => {
-                write!(f, "optional rule `{category}.{choice}` references missing overlay `{overlay}`")
-            }
             ValidateError::InvalidOptionalRulesJson(msg) => {
-                write!(f, "invalid optional rules JSON: {msg}")
+                write!(f, "invalid component merge JSON: {msg}")
             }
         }
     }
