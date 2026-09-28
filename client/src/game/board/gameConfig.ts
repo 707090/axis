@@ -1,6 +1,5 @@
 import type {
   AllianceId,
-  BoardGeometry,
   Catalogs,
   CatalogStrings,
   GameConfig as GameConfigDocument,
@@ -15,22 +14,11 @@ import type {
   UnitId,
   UnitStackIds,
 } from '../api/types'
+import { catalogEntryIds } from './catalogUtil'
+import { Geometry } from './geometry'
 import { territoryIpc, territoryKind, territoryTraits } from './types'
 
-/** Ascending numeric catalog ids from a map-keyed collection (`"0"`, `"1"`, …). */
-export function catalogEntryIds(collection: Record<string, unknown> | readonly unknown[]): number[] {
-  if (Array.isArray(collection)) {
-    return collection.map((_, id) => id)
-  }
-  return Object.keys(collection)
-    .map((key) => Number(key))
-    .filter((id) => Number.isInteger(id) && id >= 0)
-    .sort((a, b) => a - b)
-}
-
-export const NEUTRAL_SEA = '#66acdb'
-/** Uncontrolled land (true neutrals / unowned) — light gray, not a warning red. */
-export const UNOWNED_LAND = '#d4d4d4'
+export { catalogEntryIds, NEUTRAL_SEA, UNOWNED_LAND } from './catalogUtil'
 
 /** Readable text fill for a power (or other) hex background. */
 export function contrastInk(hex: string): number {
@@ -45,13 +33,15 @@ export function contrastInk(hex: string): number {
 }
 
 /**
- * Immutable playtime config: composed GameConfig document + display strings.
- * The player view loads one instance from a config URL and passes that same
- * reference down. Effects close over it.
+ * Immutable playtime config: composed GameConfig document + display strings +
+ * presentation geometry. The player view loads one instance and passes that
+ * same reference down (or exposes it via GameContext). Effects close over it.
  */
 export class GameConfig {
   private readonly file: GameConfigDocument
   readonly strings: CatalogStrings
+  /** Presentation geometry built from the document's embedded wire geometry. */
+  readonly geometry: Geometry
   private readonly adjacency: ReadonlyMap<number, readonly number[]>
 
   private constructor(file: GameConfigDocument, strings: CatalogStrings) {
@@ -59,6 +49,7 @@ export class GameConfig {
     freezeValue(strings)
     this.file = file
     this.strings = strings
+    this.geometry = Geometry.fromBoardGeometry(file.geometry)
     this.adjacency = buildAdjacency(file.ruleset.board.edges ?? [])
     Object.freeze(this)
   }
@@ -117,11 +108,6 @@ export class GameConfig {
 
   get ruleset(): Ruleset {
     return this.file.ruleset
-  }
-
-  /** Embedded board geometry when present on the composed document. */
-  get geometry(): BoardGeometry | undefined {
-    return this.file.geometry
   }
 
   /** Behavioral flags from the composed document (defaults apply when omitted). */

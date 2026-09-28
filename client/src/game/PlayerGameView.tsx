@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type {
   GameResponse,
   MobilizationAction,
@@ -8,8 +8,6 @@ import type {
   TerritoryId,
 } from './api/types'
 import { Board } from './board/Board'
-import { GameConfig } from './board/gameConfig'
-import { Geometry } from './board/geometry'
 import {
   MOVE_HIGHLIGHT,
   SBR_MOVE_HIGHLIGHT,
@@ -28,8 +26,8 @@ import {
   legalRetreatDestinations,
   pendingBattles,
   resolvableBattles,
-  type EngineQueries,
 } from './engine'
+import { useGame } from './GameContext'
 import { BoardGameHeader } from './header/BoardGameHeader'
 import {
   draftEntriesFromMoves,
@@ -46,10 +44,6 @@ import { actingSeatPower } from './auth/seatKeys'
 import './PlayerGameView.css'
 
 export type PlayerGameViewProps = {
-  /** Per-game composed GameConfig + strings (from `GET /games/{id}/config`). */
-  gameConfig: GameConfig
-  /** Per-game WASM queries bound to the same composed document. */
-  queries: EngineQueries
   game: GameResponse
   /** Whose board/IPC this chrome is showing (follows the acting owned seat). */
   perspectivePower: PowerId
@@ -71,13 +65,9 @@ export type PlayerGameViewProps = {
  * Full player-facing game chrome: perspective header, board, and action panels.
  * Auth signing stays in the parent; this only gates UI on owned seats vs the acting seat.
  *
- * Loads `Geometry` from the provided `GameConfig`'s embedded geometry, then mounts
- * the ready view so hooks that need a required config (e.g. `useMoveDraft`) never
- * run against a null bootstrap.
+ * Reads `{ config, queries }` from {@link useGame} (mounted by SeatApp).
  */
 export function PlayerGameView({
-  gameConfig,
-  queries,
   game,
   perspectivePower,
   ownedPowers,
@@ -87,80 +77,7 @@ export function PlayerGameView({
   onDraftChange,
   onAction,
 }: PlayerGameViewProps) {
-  const [geometry, setGeometry] = useState<Geometry | null>(null)
-  const [geometryError, setGeometryError] = useState<string | null>(null)
-  const bootKey = useRef(0)
-  const bootPrev = useRef<{ gameConfig: GameConfig | null; geometry: Geometry | null }>({
-    gameConfig: null,
-    geometry: null,
-  })
-  if (gameConfig !== bootPrev.current.gameConfig || geometry !== bootPrev.current.geometry) {
-    bootPrev.current = { gameConfig, geometry }
-    bootKey.current += 1
-  }
-
-  useEffect(() => {
-    setGeometryError(null)
-    try {
-      setGeometry(Geometry.fromGameConfig(gameConfig))
-    } catch (err: unknown) {
-      setGeometry(null)
-      setGeometryError(err instanceof Error ? err.message : String(err))
-    }
-  }, [gameConfig])
-
-  if (geometryError) {
-    return <p className="boot-status boot-error">{geometryError}</p>
-  }
-  if (!geometry) {
-    return <p className="boot-status">Loading…</p>
-  }
-
-  return (
-    <PlayerGameViewReady
-      key={bootKey.current}
-      gameConfig={gameConfig}
-      queries={queries}
-      geometry={geometry}
-      game={game}
-      perspectivePower={perspectivePower}
-      ownedPowers={ownedPowers}
-      busy={busy}
-      remoteDraft={remoteDraft}
-      ownDraftSync={ownDraftSync}
-      onDraftChange={onDraftChange}
-      onAction={onAction}
-    />
-  )
-}
-
-type PlayerGameViewReadyProps = {
-  gameConfig: GameConfig
-  queries: EngineQueries
-  geometry: Geometry
-  game: GameResponse
-  perspectivePower: PowerId
-  ownedPowers: PowerId[]
-  busy: boolean
-  remoteDraft?: PhaseAction | null
-  ownDraftSync?: { seq: number; action: PhaseAction | null } | null
-  onDraftChange?: (action: PhaseAction | null) => void
-  onAction: (action: PhaseAction) => void | Promise<void>
-}
-
-function PlayerGameViewReady({
-  gameConfig,
-  queries,
-  geometry,
-  game,
-  perspectivePower,
-  ownedPowers,
-  busy,
-  remoteDraft = null,
-  ownDraftSync = null,
-  onDraftChange,
-  onAction,
-}: PlayerGameViewReadyProps) {
+  const { config: gameConfig, queries } = useGame()
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
   /** Mobile dock expanded — board taps dismiss it. */
   const [dockExpanded, setDockExpanded] = useState(false)
@@ -347,8 +264,6 @@ function PlayerGameViewReady({
     <div className="player-game-view">
       <div className="player-game-main">
         <BoardGameHeader
-          gameConfig={gameConfig}
-          geometry={geometry}
           gameId={game.id}
           state={game.state}
           perspectivePower={perspectivePower}
@@ -366,9 +281,6 @@ function PlayerGameViewReady({
               />
             ) : null}
             <Board
-              gameConfig={gameConfig}
-              queries={queries}
-              geometry={geometry}
               state={game.state}
               selectedId={boardSelectedId}
               selectedStack={canAct ? moveDraft.selectedStack : null}
@@ -447,8 +359,6 @@ function PlayerGameViewReady({
             />
           </div>
           <Dock
-            gameConfig={gameConfig}
-            geometry={geometry}
             state={game.state}
             selectedTerritoryId={selectedTerritoryId}
             busy={busy}
