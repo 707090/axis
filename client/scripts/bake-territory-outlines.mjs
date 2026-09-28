@@ -10,12 +10,12 @@
  * Run via `npm run bake:territory-paths` (also hooked from predev / prebuild).
  *
  *   src/data/unbaked_aa_1942.json              → editor / authoring source
- *   engine/config/components/1942/geometry.json → baked geometry component
+ *   config/components/1942/geometry.json → baked geometry component
  *   src/data/*.svg                             → unit and structure symbol sources
  *
  * Authoring files live in `client/src/data`. Catalog ids come from the
  * `1942/base` component. Bake writes only the geometry component under
- * `engine/config`.
+ * `config/`.
  *
  * Bake space (territories):
  *   1. offset so (minX, minY) → (0, 0)
@@ -28,8 +28,8 @@ import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dataDir = join(root, 'src/data')
 const unbakedPath = join(dataDir, 'unbaked_aa_1942.json')
-const baseComponentPath = join(root, '../engine/config/components/1942/base.json')
-const geometryComponentPath = join(root, '../engine/config/components/1942/geometry.json')
+const baseComponentPath = join(root, '../config/components/1942/base.json')
+const geometryComponentPath = join(root, '../config/components/1942/geometry.json')
 
 /** Catalog unit id → source SVG and chip slot aspect (2 = naval). */
 const UNIT_SYMBOLS = {

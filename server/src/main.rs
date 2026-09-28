@@ -209,9 +209,9 @@ fn options_from_composed(composed: &ComposedConfig) -> axis_engine::domain::Game
 #[cfg(test)]
 fn tiny_test_library() -> (ComponentLibrary, Arc<EngineGameConfig>) {
     let mut library = ComponentLibrary::default();
-    let document: serde_json::Value = serde_json::from_str(include_str!("../../engine/config/tiny.json")).expect("tiny.json");
+    let document: serde_json::Value = serde_json::from_str(include_str!("../../config/tiny.json")).expect("tiny.json");
     library.insert_component("tiny/base", document).expect("insert tiny/base");
-    let strings = CatalogStrings::from_json(include_str!("../../engine/config/strings/tiny.en.json")).expect("tiny.en");
+    let strings = CatalogStrings::from_json(include_str!("../../config/strings/tiny.en.json")).expect("tiny.en");
     library.insert_strings("tiny.en", strings);
     let composed = compose_derivation(&library, &tiny_derivation()).expect("compose tiny");
     (library, Arc::new(composed.loaded))
@@ -877,7 +877,7 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
 }
 
 fn load_config_library() -> (ComponentLibrary, Arc<EngineGameConfig>, Option<String>, String, String) {
-    let config_dir = env::var_os("AXIS_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/config"));
+    let config_dir = env::var_os("AXIS_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config"));
     let library = load_library(&config_dir).unwrap_or_else(|err| panic!("failed to load config library from {}: {err}", config_dir.display()));
     let profile_id = "1942".to_string();
     let derivation = expand_profile(&library, &profile_id, &std::collections::BTreeMap::new())
@@ -1329,7 +1329,7 @@ mod tests {
     }
 
     fn aa_1942_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<EngineGameConfig>) {
-        let config_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/config");
+        let config_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
         let library = load_library(&config_dir).expect("load 1942 library");
         let derivation = expand_profile(&library, "1942", &std::collections::BTreeMap::new()).expect("expand");
         let composed = compose_derivation(&library, &derivation).expect("compose");
@@ -1339,7 +1339,7 @@ mod tests {
     }
 
     fn request_with_profile_selections(n: usize, selections: &[(&str, &str)]) -> CreateGameRequest {
-        let config_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/config");
+        let config_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
         let library = load_library(&config_dir).expect("library");
         let map = selections.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         let derivation = expand_profile(&library, "1942", &map).expect("expand");

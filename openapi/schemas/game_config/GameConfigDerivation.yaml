@@ -5,7 +5,7 @@ properties:
     type: string
     minLength: 1
     description: >
-      String pack id selecting `engine/config/strings/{id}.json`
+      String pack id selecting `config/strings/{id}.json`
       (e.g. `aa_1942.en`). Not a merge layer.
   layers:
     type: array

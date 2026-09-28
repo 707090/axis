@@ -5,6 +5,7 @@ Rust game engine and HTTP server plus a React web client.
 ## Layout
 
 - `openapi/` — OpenAPI 3.1 source of truth (`openapi.yaml` Game API, `lobby.yaml` Lobby API) and Rust codegen config
+- `config/` — game-config library (`components/`, `profiles/`, `strings/`) loaded via `AXIS_CONFIG_DIR`
 - `engine/` — `axis-engine` lib (rules engine, OpenAPI types/router generated in `build.rs`)
 - `server/` — `axis-server` HTTP binary (depends on `axis-engine`)
 - `client/` — React + Vite + TypeScript SPA (`lobby/`, `game/`, `editor/`); OpenAPI types/client generated on `predev`/`prebuild`
@@ -25,7 +26,7 @@ One-shot without the supervisor:
 cargo run -p axis-server
 ```
 
-Listens on `0.0.0.0:3000` by default (`PORT` or `AXIS_PORT`; `AXIS_CONFIG_DIR` optional). Default library is `engine/config` (profile `1942`).
+Listens on `0.0.0.0:3000` by default (`PORT` or `AXIS_PORT`; `AXIS_CONFIG_DIR` optional). Default library is `config` (profile `1942`).
 
 Game persistence (optional):
 

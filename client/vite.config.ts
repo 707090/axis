@@ -6,7 +6,7 @@ export default defineConfig({
   base: '/',
   plugins: [react()],
   resolve: {
-    // The ruleset file is a symlink into engine/config. Following it would leave the Vite root.
+    // The ruleset file is a symlink into config/. Following it would leave the Vite root.
     preserveSymlinks: true,
   },
   server: {
