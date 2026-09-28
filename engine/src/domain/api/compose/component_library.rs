@@ -20,6 +20,18 @@ pub struct ComponentLibrary {
     pub(crate) strings: BTreeMap<String, CatalogStrings>,
 }
 
+impl ComponentLibrary {
+    /// Profiles loaded from `profiles/*.json`, in arbitrary map order.
+    pub fn profiles(&self) -> impl Iterator<Item = &GameConfigProfile> {
+        self.profiles.values()
+    }
+
+    /// Look up one profile by id.
+    pub fn profile(&self, id: &str) -> Option<&GameConfigProfile> {
+        self.profiles.get(id)
+    }
+}
+
 #[cfg(any(test, feature = "test-support"))]
 impl ComponentLibrary {
     /// Register a component document for tests (id without `.json`, e.g. `tiny/base`).

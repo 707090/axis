@@ -1,17 +1,23 @@
 type: object
-required: [ruleset_id]
-description: >
-  Room settings. `ruleset_id` is fixed at create; `options` may be set on create
-  or updated by the host via PATCH /lobby/rooms/{id}/settings while open.
-  Options are forwarded to POST /games as GameOptions on start. Bidding and
-  other lobby-only fields remain future work.
+required: [profile_id]
+additionalProperties: false
 properties:
-  ruleset_id:
+  profile_id:
     type: string
     minLength: 1
-    description: Must match an id from GET /lobby/rulesets.
-  options:
-    $ref: '../domain/GameOptions.yaml'
+    description: Fixed at create; must match an id from GET /lobby/profiles.
+  selections:
+    type: object
+    additionalProperties:
+      type: string
+      minLength: 1
+    propertyNames:
+      type: string
+      minLength: 1
     description: >
-      Per-game options forwarded into CreateGameRequest when the room starts.
-      Omitted fields use Game API defaults.
+      Selected choice id per profile option. Omitted keys use the profile
+      option default. Unknown option or choice ids are rejected.
+description: >
+  Room settings. `profile_id` is fixed at create; `selections` may be set on
+  create or updated by the host via PATCH /lobby/rooms/{id}/settings while
+  open. On start the server expands the profile into a GameConfigDerivation.

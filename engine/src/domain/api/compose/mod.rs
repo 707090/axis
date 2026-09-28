@@ -92,8 +92,12 @@ impl From<RulesetLoadError> for ComposeError {
 /// Walk derivation layers left to right, then parse/validate via [`LoadedRuleset`].
 pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<ComposedConfig, ComposeError> {
     let (doc, dice_mode, sbr_escorts_interceptors) = compose_derivation_layers(&library.components, &derivation.layers)?;
-    let strings =
+    let mut strings =
         library.strings.get(&derivation.strings).cloned().ok_or_else(|| ComposeError::Invalid(format!("unknown strings pack `{}`", derivation.strings)))?;
+    // Components may shrink catalogs relative to a shared strings pack; drop orphan names.
+    if let Some(catalogs) = doc.get("catalogs") {
+        retain_strings_for_catalogs_json(&mut strings, catalogs);
+    }
     let json = serde_json::to_vec(&doc)?;
     let loaded = LoadedRuleset::from_json_slice_with_strings(&json, strings)?;
     Ok(ComposedConfig {
@@ -102,6 +106,24 @@ pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDer
         dice_mode,
         sbr_escorts_interceptors,
     })
+}
+
+fn retain_strings_for_catalogs_json(strings: &mut crate::domain::catalog::CatalogStrings, catalogs: &Value) {
+    let Some(catalogs) = catalogs.as_object() else {
+        return;
+    };
+    let retain = |map: &mut BTreeMap<String, _>, key: &str| {
+        let Some(obj) = catalogs.get(key).and_then(Value::as_object) else {
+            return;
+        };
+        let keys: std::collections::BTreeSet<_> = obj.keys().cloned().collect();
+        map.retain(|k, _| keys.contains(k));
+    };
+    retain(&mut strings.catalogs.alliances.additional_properties, "alliances");
+    retain(&mut strings.catalogs.powers.additional_properties, "powers");
+    retain(&mut strings.catalogs.units.additional_properties, "units");
+    retain(&mut strings.catalogs.territories.additional_properties, "territories");
+    retain(&mut strings.catalogs.structures.additional_properties, "structures");
 }
 
 /// Merge ordered derivation layers into a ruleset document plus behavioral flags.

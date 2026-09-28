@@ -53,11 +53,17 @@ pub struct LoginRequest {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct RulesetSummary {
+pub struct ProfileOption {
     pub id: String,
-    /// Categories from a profile menu (PR3). Absent until lobby profiles land.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub optional_rules: Option<axis_engine::domain::api::openapi_gen::OptionalRulesTable>,
+    pub default: String,
+    pub choices: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ProfileSummary {
+    pub id: String,
+    pub name: String,
+    pub options: Vec<ProfileOption>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -69,10 +75,9 @@ pub enum RoomStatus {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RoomSettings {
-    pub ruleset_id: String,
-    /// Forwarded to `POST /games` as `CreateGameRequest.options` on room start.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub options: Option<axis_engine::domain::api::openapi_gen::GameOptions>,
+    pub profile_id: String,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub selections: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -99,7 +104,7 @@ pub struct CreateRoomRequest {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct UpdateRoomSettingsRequest {
-    pub options: axis_engine::domain::api::openapi_gen::GameOptions,
+    pub selections: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

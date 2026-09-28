@@ -5,13 +5,13 @@ import {
   getRoom,
   leaveSeat,
   listMyGames,
-  listRulesets,
+  listProfiles,
   roomWebSocketUrl,
   startRoom,
   updateRoomSettings,
 } from './api/lobby'
 import { parseRoomWsMessage } from './api/roomWs'
-import type { DiceMode, GameOptions, Player, PlayerGame, Room, RulesetSummary } from './api/types'
+import type { Player, PlayerGame, ProfileSummary, Room } from './api/types'
 import { navigate, seatUrl } from '../routes'
 
 const WS_RECONNECT_MIN_MS = 500
@@ -26,31 +26,19 @@ function labelize(id: string): string {
   return id.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
-function defaultChoice(choices: Record<string, string>): string {
-  if ('standard' in choices) return 'standard'
-  if ('off' in choices) return 'off'
-  const keys = Object.keys(choices)
-  return keys[0] ?? ''
-}
-
-function effectiveOptions(room: Room, ruleset: RulesetSummary | undefined): GameOptions {
-  const existing = room.settings.options
-  const choices: Record<string, string> = { ...(existing?.optional_rule_choices ?? {}) }
-  for (const [category, cat] of Object.entries(ruleset?.optional_rules ?? {})) {
-    if (!(category in choices)) {
-      choices[category] = defaultChoice(cat)
+function effectiveSelections(room: Room, profile: ProfileSummary | undefined): Record<string, string> {
+  const selections: Record<string, string> = { ...(room.settings.selections ?? {}) }
+  for (const option of profile?.options ?? []) {
+    if (!(option.id in selections)) {
+      selections[option.id] = option.default
     }
   }
-  return {
-    dice_mode: existing?.dice_mode ?? 'Normal',
-    sbr_escorts_interceptors: existing?.sbr_escorts_interceptors ?? false,
-    optional_rule_choices: Object.keys(choices).length > 0 ? choices : undefined,
-  }
+  return selections
 }
 
 export function RoomPage({ player, roomId }: Props) {
   const [room, setRoom] = useState<Room | null>(null)
-  const [ruleset, setRuleset] = useState<RulesetSummary | undefined>(undefined)
+  const [profile, setProfile] = useState<ProfileSummary | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [myGames, setMyGames] = useState<PlayerGame[]>([])
@@ -76,17 +64,34 @@ export function RoomPage({ player, roomId }: Props) {
 
   useEffect(() => {
     let cancelled = false
-    void listRulesets()
-      .then((rulesets) => {
-        if (!cancelled) setRuleset(rulesets[0])
+    void listProfiles()
+      .then((profiles) => {
+        if (cancelled) return
+        // Prefer the room's profile once loaded; until then keep first for create-time defaults.
+        setProfile((current) => current ?? profiles[0])
       })
       .catch(() => {
-        // Settings selects stay empty if rulesets fail; room WS still works.
+        // Settings selects stay empty if profiles fail; room WS still works.
       })
     return () => {
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    if (!room) return
+    let cancelled = false
+    void listProfiles()
+      .then((profiles) => {
+        if (!cancelled) {
+          setProfile(profiles.find((entry) => entry.id === room.settings.profile_id) ?? profiles[0])
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [room?.settings.profile_id])
 
   useEffect(() => {
     let cancelled = false
@@ -167,7 +172,7 @@ export function RoomPage({ player, roomId }: Props) {
     }
   }
 
-  async function patchOptions(next: GameOptions) {
+  async function patchSelections(next: Record<string, string>) {
     if (!room) return
     await withBusy(async () => {
       const updated = await updateRoomSettings(room.id, next)
@@ -178,8 +183,7 @@ export function RoomPage({ player, roomId }: Props) {
   const seatsFilled = room?.seats.every((seat) => seat.player_name) ?? false
   const isHost = room?.host_name === player.name
   const canEditSettings = Boolean(room && room.status === 'open' && isHost)
-  const options = room ? effectiveOptions(room, ruleset) : null
-  const optionalCategories = Object.entries(ruleset?.optional_rules ?? {})
+  const selections = room ? effectiveSelections(room, profile) : null
 
   return (
     <div className="lobby">
@@ -192,7 +196,7 @@ export function RoomPage({ player, roomId }: Props) {
         <h1>Room</h1>
         {room ? (
           <p className="muted">
-            {room.settings.ruleset_id} · host {room.host_name} · {room.status}
+            {profile?.name ?? room.settings.profile_id} · host {room.host_name} · {room.status}
           </p>
         ) : null}
       </header>
@@ -203,64 +207,32 @@ export function RoomPage({ player, roomId }: Props) {
         </div>
       ) : null}
 
-      {room && options ? (
+      {room && selections ? (
         <>
           <section className="panel">
             <div className="panel-header">
               <h2>Settings</h2>
             </div>
             <p>
-              Map / edition: <strong>{room.settings.ruleset_id}</strong>
+              Profile: <strong>{profile?.name ?? room.settings.profile_id}</strong>
             </p>
             <fieldset className="room-settings" disabled={!canEditSettings || busy}>
               <legend>{canEditSettings ? 'Game options' : 'Game options (locked)'}</legend>
-              <label>
-                Dice mode
-                <select
-                  value={options.dice_mode ?? 'Normal'}
-                  onChange={(event) =>
-                    void patchOptions({
-                      ...options,
-                      dice_mode: event.target.value as DiceMode,
-                    })
-                  }
-                >
-                  <option value="Normal">Normal</option>
-                  <option value="LowLuck">Low luck</option>
-                </select>
-              </label>
-              <label className="room-settings-check">
-                <input
-                  type="checkbox"
-                  checked={options.sbr_escorts_interceptors ?? false}
-                  onChange={(event) =>
-                    void patchOptions({
-                      ...options,
-                      sbr_escorts_interceptors: event.target.checked,
-                    })
-                  }
-                />
-                SBR escorts / interceptors
-              </label>
-              {optionalCategories.map(([category, choices]) => {
-                const choiceIds = Object.keys(choices)
-                const value = options.optional_rule_choices?.[category] ?? defaultChoice(choices)
+              {(profile?.options ?? []).map((option) => {
+                const value = selections[option.id] ?? option.default
                 return (
-                  <label key={category}>
-                    {labelize(category)}
+                  <label key={option.id}>
+                    {labelize(option.id)}
                     <select
                       value={value}
                       onChange={(event) =>
-                        void patchOptions({
-                          ...options,
-                          optional_rule_choices: {
-                            ...(options.optional_rule_choices ?? {}),
-                            [category]: event.target.value,
-                          },
+                        void patchSelections({
+                          ...selections,
+                          [option.id]: event.target.value,
                         })
                       }
                     >
-                      {choiceIds.map((choiceId) => (
+                      {option.choices.map((choiceId) => (
                         <option key={choiceId} value={choiceId}>
                           {labelize(choiceId)}
                         </option>
