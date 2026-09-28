@@ -11,7 +11,7 @@ use std::fmt;
 
 use serde_json::Value;
 
-use crate::domain::api::loaded::{EngineGameConfig, RulesetLoadError};
+use crate::domain::api::loaded::{EngineGameConfig, GameConfigLoadError};
 use crate::domain::api::openapi_gen::{DiceMode, GameConfigDerivation, GameConfigLayer};
 use crate::domain::api::overlay::merge_component_json;
 use crate::domain::ruleset::ValidateError;
@@ -33,7 +33,7 @@ pub enum ComposeError {
     Io(std::io::Error),
     Json(serde_json::Error),
     Invalid(String),
-    Load(RulesetLoadError),
+    Load(GameConfigLoadError),
     Validate(Vec<ValidateError>),
 }
 
@@ -78,8 +78,8 @@ impl From<serde_json::Error> for ComposeError {
     }
 }
 
-impl From<RulesetLoadError> for ComposeError {
-    fn from(err: RulesetLoadError) -> Self {
+impl From<GameConfigLoadError> for ComposeError {
+    fn from(err: GameConfigLoadError) -> Self {
         Self::Load(err)
     }
 }

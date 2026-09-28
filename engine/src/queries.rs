@@ -3,7 +3,7 @@
 use crate::action::movement::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 use crate::action::movement::{legal_strategic_bombing_destinations, legal_travel_destinations, shortest_strategic_bombing_path, shortest_travel_path};
 use crate::domain::api::convert::{ConvertError, game_state_from_openapi, turn_phase_from_openapi};
-use crate::domain::api::loaded::{EngineGameConfig, RulesetLoadError};
+use crate::domain::api::loaded::{EngineGameConfig, GameConfigLoadError};
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleKind;
@@ -13,7 +13,7 @@ use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitPred, UnitStack, e
 
 #[derive(Debug)]
 pub enum QueryError {
-    Ruleset(RulesetLoadError),
+    Ruleset(GameConfigLoadError),
     Json(serde_json::Error),
     Convert(ConvertError),
     Validate(ValidateError),
@@ -32,8 +32,8 @@ impl std::fmt::Display for QueryError {
 
 impl std::error::Error for QueryError {}
 
-impl From<RulesetLoadError> for QueryError {
-    fn from(err: RulesetLoadError) -> Self {
+impl From<GameConfigLoadError> for QueryError {
+    fn from(err: GameConfigLoadError) -> Self {
         Self::Ruleset(err)
     }
 }

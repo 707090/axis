@@ -10,21 +10,21 @@ use crate::domain::stack::PlacedUnitStacks;
 use crate::domain::structure::PlacedStructures;
 
 #[derive(Debug)]
-pub enum RulesetLoadError {
+pub enum GameConfigLoadError {
     Io(std::io::Error),
     Json(serde_json::Error),
     Strings(crate::domain::catalog::RulesetStringsLoadError),
     Invalid(Vec<ValidateError>),
 }
 
-impl fmt::Display for RulesetLoadError {
+impl fmt::Display for GameConfigLoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RulesetLoadError::Io(err) => write!(f, "failed to read ruleset file: {err}"),
-            RulesetLoadError::Json(err) => write!(f, "failed to parse ruleset JSON: {err}"),
-            RulesetLoadError::Strings(err) => write!(f, "{err}"),
-            RulesetLoadError::Invalid(errors) => {
-                write!(f, "ruleset failed validation ({} errors)", errors.len())?;
+            GameConfigLoadError::Io(err) => write!(f, "failed to read game config: {err}"),
+            GameConfigLoadError::Json(err) => write!(f, "failed to parse game config JSON: {err}"),
+            GameConfigLoadError::Strings(err) => write!(f, "{err}"),
+            GameConfigLoadError::Invalid(errors) => {
+                write!(f, "game config failed validation ({} errors)", errors.len())?;
                 for err in errors {
                     write!(f, "\n  - {err}")?;
                 }
@@ -34,24 +34,24 @@ impl fmt::Display for RulesetLoadError {
     }
 }
 
-impl std::error::Error for RulesetLoadError {
+impl std::error::Error for GameConfigLoadError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            RulesetLoadError::Io(err) => Some(err),
-            RulesetLoadError::Json(err) => Some(err),
-            RulesetLoadError::Strings(err) => Some(err),
-            RulesetLoadError::Invalid(_) => None,
+            GameConfigLoadError::Io(err) => Some(err),
+            GameConfigLoadError::Json(err) => Some(err),
+            GameConfigLoadError::Strings(err) => Some(err),
+            GameConfigLoadError::Invalid(_) => None,
         }
     }
 }
 
-impl From<std::io::Error> for RulesetLoadError {
+impl From<std::io::Error> for GameConfigLoadError {
     fn from(err: std::io::Error) -> Self {
         Self::Io(err)
     }
 }
 
-impl From<serde_json::Error> for RulesetLoadError {
+impl From<serde_json::Error> for GameConfigLoadError {
     fn from(err: serde_json::Error) -> Self {
         Self::Json(err)
     }
@@ -80,36 +80,36 @@ impl EngineGameConfig {
     }
 
     /// Project a composed GameConfig document (Value) into the engine view, dropping `geometry`.
-    pub fn from_composed_document(doc: &serde_json::Value, strings: CatalogStrings) -> Result<Self, RulesetLoadError> {
+    pub fn from_composed_document(doc: &serde_json::Value, strings: CatalogStrings) -> Result<Self, GameConfigLoadError> {
         let file: openapi_gen::GameConfig = serde_json::from_value(doc.clone())?;
-        Self::from_game_config(file, strings).map_err(RulesetLoadError::Invalid)
+        Self::from_game_config(file, strings).map_err(GameConfigLoadError::Invalid)
     }
 
     /// Load GameConfig JSON plus a companion strings JSON document.
-    pub fn from_json_with_strings(ruleset_json: &str, strings_json: &str) -> Result<Self, RulesetLoadError> {
-        let strings = CatalogStrings::from_json(strings_json).map_err(RulesetLoadError::Json)?;
+    pub fn from_json_with_strings(ruleset_json: &str, strings_json: &str) -> Result<Self, GameConfigLoadError> {
+        let strings = CatalogStrings::from_json(strings_json).map_err(GameConfigLoadError::Json)?;
         Self::from_json_slice_with_strings(ruleset_json.as_bytes(), strings)
     }
 
     /// Prefer [`Self::from_json_with_strings`] or [`Self::from_json_path`] so display names load too.
-    pub fn from_json(json: &str) -> Result<Self, RulesetLoadError> {
+    pub fn from_json(json: &str) -> Result<Self, GameConfigLoadError> {
         Self::from_json_slice_with_strings(json.as_bytes(), CatalogStrings::default())
     }
 
-    pub fn from_json_slice(json: &[u8]) -> Result<Self, RulesetLoadError> {
+    pub fn from_json_slice(json: &[u8]) -> Result<Self, GameConfigLoadError> {
         Self::from_json_slice_with_strings(json, CatalogStrings::default())
     }
 
-    pub fn from_json_slice_with_strings(json: &[u8], strings: CatalogStrings) -> Result<Self, RulesetLoadError> {
+    pub fn from_json_slice_with_strings(json: &[u8], strings: CatalogStrings) -> Result<Self, GameConfigLoadError> {
         let file: openapi_gen::GameConfig = serde_json::from_slice(json)?;
-        Self::from_game_config(file, strings).map_err(RulesetLoadError::Invalid)
+        Self::from_game_config(file, strings).map_err(GameConfigLoadError::Invalid)
     }
 
-    pub fn from_json_path(path: impl AsRef<std::path::Path>) -> Result<Self, RulesetLoadError> {
+    pub fn from_json_path(path: impl AsRef<std::path::Path>) -> Result<Self, GameConfigLoadError> {
         let path = path.as_ref();
         let json = std::fs::read_to_string(path)?;
         let strings_path = CatalogStrings::path_for_ruleset(path);
-        let strings = CatalogStrings::from_json_path(&strings_path).map_err(RulesetLoadError::Strings)?;
+        let strings = CatalogStrings::from_json_path(&strings_path).map_err(GameConfigLoadError::Strings)?;
         Self::from_json_slice_with_strings(json.as_bytes(), strings)
     }
 
