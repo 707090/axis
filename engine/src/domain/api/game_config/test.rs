@@ -20,10 +20,6 @@ impl EngineGameConfig {
         self.victory_cities_to_win = victory_cities_to_win;
     }
 
-    pub fn set_strings(&mut self, strings: CatalogStrings) {
-        self.strings = strings;
-    }
-
     pub fn from_parts<E, A, B, P, T, S, U>(
         name: impl Into<String>,
         alliances: Vec<Alliance>,
@@ -80,7 +76,6 @@ impl EngineGameConfig {
 
         let game_config = Self {
             catalogs,
-            strings: CatalogStrings::default(),
             name: name.into(),
             unit_setup,
             structure_setup,
@@ -114,7 +109,7 @@ impl EngineGameConfig {
         const WESTLAND: u16 = 1;
         const NARROW_SEA: u16 = 2;
 
-        let mut game_config = Self::from_parts(
+        Self::from_parts(
             "tiny",
             vec![Alliance::new(), Alliance::new()],
             vec![Power::new(AXIS, 20), Power::new(ALLIES, 18)],
@@ -174,7 +169,11 @@ impl EngineGameConfig {
             ],
             vec![(EASTLAND, 0u16)],
         )
-        .expect("example ruleset must be valid");
+        .expect("example ruleset must be valid")
+    }
+
+    /// Display names for [`Self::example_tiny`] catalogs (not stored on the engine config).
+    pub fn example_tiny_strings() -> CatalogStrings {
         let mut strings = CatalogStrings::default();
         strings.insert_alliance(0, "Axis");
         strings.insert_alliance(1, "Allies");
@@ -188,8 +187,6 @@ impl EngineGameConfig {
         strings.insert_territory(1, "Westland");
         strings.insert_territory(2, "Narrow Sea");
         strings.insert_structure(0, "Industrial Complex");
-        game_config.set_strings(strings);
-        game_config.validate().expect("example ruleset strings must be valid");
-        game_config
+        strings
     }
 }

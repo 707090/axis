@@ -753,8 +753,8 @@ pub fn phase_action_from_openapi<'a>(
     })
 }
 
-pub fn ruleset_from_openapi(file: openapi_gen::GameConfig, strings: crate::domain::catalog::CatalogStrings) -> Result<EngineGameConfig, Vec<ValidateError>> {
-    EngineGameConfig::from_openapi(file, strings)
+pub fn ruleset_from_openapi(file: openapi_gen::GameConfig) -> Result<EngineGameConfig, Vec<ValidateError>> {
+    EngineGameConfig::from_openapi(file)
 }
 
 pub fn ruleset_to_openapi(game_config: &EngineGameConfig) -> openapi_gen::GameConfig {

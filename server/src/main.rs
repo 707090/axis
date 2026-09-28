@@ -76,6 +76,8 @@ self_cell!(
 
 struct GameEntry {
     owned_session: OwnedSession,
+    /// Locale display names for this game's catalogs (from the derivation's strings pack).
+    strings: CatalogStrings,
     /// Recipe that composed this game's ruleset (persisted; resume recomposes it).
     derivation: GameConfigDerivation,
     /// Secret master seed (also written to the durable event-log blob; never sent to clients).
@@ -402,6 +404,7 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
         id,
         GameEntry {
             owned_session,
+            strings: composed.strings,
             derivation,
             master,
             seat_keys,
@@ -603,6 +606,7 @@ impl GamesApi for ApiState {
         let owned_session = OwnedSession::new(game_config, |game_config| Session::secure_with_options(game_config.as_ref(), master, options));
         let entry = GameEntry {
             owned_session,
+            strings: composed.strings,
             derivation: body.derivation,
             master,
             seat_keys,
@@ -732,7 +736,7 @@ impl GamesApi for ApiState {
 
             if let TurnPhase::GameOver { victor } = entry.session().state.phase {
                 return PlayActionResponse::BadRequest(ErrorBody {
-                    error: NextPhaseError::GameOver { victor }.format_with_strings(entry.session().strings),
+                    error: NextPhaseError::GameOver { victor }.format_with_strings(&entry.strings),
                 });
             }
 
@@ -744,7 +748,7 @@ impl GamesApi for ApiState {
             let play_result = entry.with_session_mut(|session| session.play_wire(action));
             if let Err(err) = play_result {
                 return PlayActionResponse::BadRequest(ErrorBody {
-                    error: err.format_with_strings(entry.session().strings),
+                    error: err.format_with_strings(&entry.strings),
                 });
             }
             entry.latest_draft = None;
@@ -768,7 +772,7 @@ impl GamesApi for ApiState {
                 PlayActionResponse::Ok(body)
             }
             Err(err) => PlayActionResponse::BadRequest(ErrorBody {
-                error: err.format_with_strings(entry.session().strings),
+                error: err.format_with_strings(&entry.strings),
             }),
         }
     }
@@ -1017,6 +1021,7 @@ mod tests {
         let owned_session = OwnedSession::new(effective, |game_config| Session::secure_with_options(game_config.as_ref(), master, options));
         GameEntry {
             owned_session,
+            strings: composed.strings,
             derivation: request.derivation.clone(),
             master,
             seat_keys,

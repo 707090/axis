@@ -34,7 +34,7 @@ pub fn tiny_profile_library() -> ComponentLibrary {
             serde_json::from_str(include_str!("../../../../../test_config/components/tiny/solo.json")).expect("tiny/solo.json"),
         )
         .expect("insert tiny/solo");
-    library.insert_strings("tiny.en", EngineGameConfig::example_tiny().strings);
+    library.insert_strings("tiny.en", EngineGameConfig::example_tiny_strings());
     library.insert_profile(tiny_profile()).expect("insert tiny profile");
     library
 }
@@ -343,6 +343,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
     .expect("edition base must be valid");
 
     loaded.set_victory_cities_to_win(BTreeMap::from([(AllianceId::from_index(0), 9), (AllianceId::from_index(1), 10)]));
+    loaded.validate().expect("edition base must be valid");
 
     let mut strings = CatalogStrings::default();
     strings.insert_alliance(0, "Axis");
@@ -358,8 +359,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
     strings.insert_territory(2, "Narrow Sea");
     strings.insert_territory(3, "Outer Sea");
     strings.insert_structure(0, "Industrial Complex");
-    loaded.set_strings(strings.clone());
-    loaded.validate().expect("edition strings must be valid");
+    strings.validate_against(&loaded.catalogs).expect("edition strings must be valid");
 
     (serde_json::to_value(loaded.to_file()).expect("serialize edition base"), strings)
 }

@@ -258,7 +258,7 @@ mod tests {
     fn rejects_aaa_combat_move() {
         let mut rng = TestCombatRng::new();
         const AAA: u16 = 0;
-        let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("aaa-combat-move")
+        let (game_config, strings) = crate::domain::ruleset::test::GameConfigBuilder::new("aaa-combat-move")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .unit(&UNIT_AAA)
@@ -266,7 +266,8 @@ mod tests {
             .land("Home B", 2, BLUE)
             .edge(HOME_A, HOME_B)
             .stack(HOME_A, wire_stack_new(RED, AAA, 1))
-            .expect_build("aaa-combat-move ruleset");
+            .build_with_strings()
+            .expect("aaa-combat-move ruleset");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -285,7 +286,7 @@ mod tests {
             NextPhaseError::MovementError(MovementError::AntiAircraftCombatMove { unit: UnitId::new(AAA) })
         );
         assert_eq!(
-            err.format_with_strings(&game_config.strings),
+            err.format_with_strings(&strings),
             "unit `Antiaircraft Artillery` cannot move during combat move"
         );
     }

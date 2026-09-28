@@ -209,7 +209,7 @@ fn seats_for_settings(state: &ApiState, settings: &types::RoomSettings) -> Resul
         .iter()
         .map(|(power_id, _power)| RoomSeat {
             power_id: power_id.get(),
-            power_name: composed.game_config.strings.power_name(*power_id),
+            power_name: composed.strings.power_name(*power_id),
             player_name: None,
         })
         .collect())

@@ -529,17 +529,18 @@ mod tests {
     #[test]
     fn example_tiny_json_roundtrip() {
         let game_config = EngineGameConfig::example_tiny();
+        let strings = EngineGameConfig::example_tiny_strings();
         let json = game_config.to_json_pretty().expect("serialize");
         assert!(json.contains("\"structures\""));
         assert!(json.contains("\"unit_setup\""));
         assert!(json.contains("\"structure_setup\""));
-        let strings_json = serde_json::to_string(&game_config.strings).expect("serialize strings");
-        let roundtrip = EngineGameConfig::from_json_with_strings(&json, &strings_json).expect("deserialize");
+        let strings_json = serde_json::to_string(&strings).expect("serialize strings");
+        let (roundtrip, roundtrip_strings) = EngineGameConfig::from_json_with_strings(&json, &strings_json).expect("deserialize");
         assert_eq!(roundtrip.name, game_config.name);
         assert_eq!(roundtrip.catalogs.powers.len(), game_config.catalogs.powers.len());
         assert_eq!(roundtrip.unit_setup.len(), game_config.unit_setup.len());
         assert_eq!(roundtrip.victory_cities_to_win, game_config.victory_cities_to_win);
-        assert_eq!(roundtrip.strings, game_config.strings);
+        assert_eq!(roundtrip_strings, strings);
     }
 
     #[test]
@@ -842,7 +843,10 @@ mod tests {
         assert_eq!(state.structures.iter().count(), 1);
         let eastland = TerritoryDef::expect_from_wire(&game_config.catalogs, &(TerritoryId::new(0)));
         let placement = state.structure_at(eastland.id).expect("IC on Eastland");
-        assert_eq!(game_config.strings.structure_name(placement.structure.id), "Industrial Complex");
+        assert_eq!(
+            EngineGameConfig::example_tiny_strings().structure_name(placement.structure.id),
+            "Industrial Complex"
+        );
         assert_eq!(placement.damage, 0);
     }
 

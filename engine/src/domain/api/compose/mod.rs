@@ -22,6 +22,8 @@ use self::component_library::validate_component_id;
 #[derive(Clone, Debug)]
 pub struct ComposedConfig {
     pub game_config: EngineGameConfig,
+    /// Locale display names for the composed catalogs (not part of the engine config).
+    pub strings: crate::domain::catalog::CatalogStrings,
     /// Full composed GameConfig document (catalogs, ruleset, geometry, optional_rules).
     pub document: Value,
     pub dice_mode: DiceMode,
@@ -84,7 +86,7 @@ impl From<GameConfigLoadError> for ComposeError {
     }
 }
 
-/// Walk derivation layers left to right, then project an [`EngineGameConfig`].
+/// Walk derivation layers left to right, then project an [`EngineGameConfig`] plus strings.
 pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<ComposedConfig, ComposeError> {
     let (doc, dice_mode, sbr_escorts_interceptors) = compose_derivation_layers(&library.components, &derivation.layers)?;
     let mut strings =
@@ -93,9 +95,13 @@ pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDer
     if let Some(catalogs) = doc.get("catalogs") {
         retain_strings_for_catalogs_json(&mut strings, catalogs);
     }
-    let game_config = EngineGameConfig::from_composed_document(&doc, strings)?;
+    let game_config = EngineGameConfig::from_composed_document(&doc)?;
+    if let Err(errors) = strings.validate_against(&game_config.catalogs) {
+        return Err(ComposeError::Validate(errors));
+    }
     Ok(ComposedConfig {
         game_config,
+        strings,
         document: doc,
         dice_mode,
         sbr_escorts_interceptors,

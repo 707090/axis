@@ -38,6 +38,11 @@ impl GameConfigBuilder {
     }
 
     pub fn build(self) -> Result<EngineGameConfig, Vec<ValidateError>> {
+        Ok(self.build_with_strings()?.0)
+    }
+
+    /// Build engine config plus the display-name pack collected from fluent name args.
+    pub fn build_with_strings(self) -> Result<(EngineGameConfig, CatalogStrings), Vec<ValidateError>> {
         let mut game_config = EngineGameConfig::from_parts(
             self.name,
             self.alliances,
@@ -65,8 +70,7 @@ impl GameConfigBuilder {
         for (id, name) in self.structure_names.into_iter().enumerate() {
             strings.insert_structure(id as u16, name);
         }
-        game_config.set_strings(strings);
-        let mut revalidate = true;
+        let mut revalidate = false;
         if let Some(thresholds) = self.victory_cities_to_win {
             game_config.set_victory_cities_to_win(thresholds);
             revalidate = true;
@@ -78,7 +82,10 @@ impl GameConfigBuilder {
         if revalidate {
             game_config.validate()?;
         }
-        Ok(game_config)
+        if let Err(errors) = strings.validate_against(&game_config.catalogs) {
+            return Err(errors);
+        }
+        Ok((game_config, strings))
     }
 
     pub fn expect_build(self, context: &str) -> EngineGameConfig {
