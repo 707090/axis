@@ -1,6 +1,6 @@
 //! On-disk / object-store event-log document for one game.
 
-use axis_engine::domain::api::openapi_gen::{GameOptions, PhaseAction};
+use axis_engine::domain::api::openapi_gen::{GameConfigDerivation, PhaseAction};
 use axis_engine::random::RollSeed;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -16,15 +16,14 @@ pub struct PersistedGame {
     pub history: Vec<PhaseAction>,
     pub roll_log: Vec<String>,
     pub history_len: u64,
-    /// Per-game options (overlay choices + behavioral flags). Absent on v1 blobs → defaults.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub options: Option<GameOptions>,
+    /// Composition recipe; resume re-composes this (no profile re-read).
+    pub derivation: GameConfigDerivation,
 }
 
 impl PersistedGame {
-    pub const VERSION: u32 = 2;
+    pub const VERSION: u32 = 3;
 
-    pub fn new(id: Uuid, master: [u8; 32], seat_keys: Vec<String>, history: Vec<PhaseAction>, roll_log: &[RollSeed], options: Option<GameOptions>) -> Self {
+    pub fn new(id: Uuid, master: [u8; 32], seat_keys: Vec<String>, history: Vec<PhaseAction>, roll_log: &[RollSeed], derivation: GameConfigDerivation) -> Self {
         let history_len = history.len() as u64;
         Self {
             v: Self::VERSION,
@@ -34,7 +33,7 @@ impl PersistedGame {
             history,
             roll_log: roll_log.iter().map(RollSeed::to_hex).collect(),
             history_len,
-            options,
+            derivation,
         }
     }
 

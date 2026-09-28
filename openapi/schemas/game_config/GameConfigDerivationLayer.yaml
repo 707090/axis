@@ -1,0 +1,6 @@
+oneOf:
+  - $ref: './GameConfigLayerComponent.yaml'
+  - $ref: './GameConfigLayerOptionalRules.yaml'
+description: >
+  One ordered step in a GameConfigDerivation. Exactly one of `component` or
+  `optional_rules` is present.

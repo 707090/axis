@@ -1,0 +1,7 @@
+type: object
+required: [optional_rules]
+additionalProperties: false
+properties:
+  optional_rules:
+    $ref: './GameConfigLayerOptionalRulesFlags.yaml'
+description: Derivation layer that sets behavioral flags only (not merged into the ruleset document).

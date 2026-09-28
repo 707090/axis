@@ -25,8 +25,8 @@ use uuid::Uuid;
 
 use persist::{delete_room, load_lobby, persist_player, persist_room};
 use types::{
-    ClaimSeatRequest, CreateRoomRequest, ErrorBody, PLAYER_NAME_MAX_CHARS, PlayerGame, Room, RoomSeat, RoomStatus, RoomWsMessage, RulesetSummary,
-    StartRoomResponse, UpdateRoomSettingsRequest,
+    ClaimSeatRequest, CreateRoomRequest, ErrorBody, PLAYER_NAME_MAX_CHARS, PlayerGame, ProfileOption, ProfileSummary, Room, RoomSeat, RoomStatus,
+    RoomWsMessage, StartRoomResponse, UpdateRoomSettingsRequest,
 };
 
 pub(crate) use auth::{Ceremony, webauthn_from_env};
@@ -129,7 +129,7 @@ pub fn router(state: ApiState) -> Router {
         .route("/lobby/session", get(auth::get_session).delete(auth::delete_session))
         .route("/lobby/dev/enabled", get(auth::get_dev_auth_status))
         .route("/lobby/dev/session", post(auth::create_dev_session))
-        .route("/lobby/rulesets", get(list_rulesets))
+        .route("/lobby/profiles", get(list_profiles))
         .route("/lobby/rooms", get(list_rooms).post(create_room))
         .route("/lobby/rooms/{id}", get(get_room))
         .route("/lobby/rooms/{id}/ws", get(room_ws_handler))
@@ -153,23 +153,75 @@ pub async fn hydrate(state: &ApiState) {
     }
 }
 
-fn optional_rules_from_source(ruleset_json: &str) -> Option<axis_engine::domain::api::openapi_gen::RulesetOverlayOptionalRules> {
-    if ruleset_json.is_empty() {
-        return None;
-    }
-    let doc: serde_json::Value = serde_json::from_str(ruleset_json).ok()?;
-    let raw = doc.get("ruleset")?.get("optional_rules")?;
-    if raw.as_object().is_none_or(|obj| obj.is_empty()) {
-        return None;
-    }
-    serde_json::from_value(raw.clone()).ok()
+fn profile_summaries(state: &ApiState) -> Vec<ProfileSummary> {
+    let mut profiles: Vec<ProfileSummary> = state
+        .inner
+        .library
+        .profiles()
+        .map(|profile| {
+            let (id, name, options) = axis_engine::domain::api::compose::profile_summary(profile);
+            ProfileSummary {
+                id,
+                name,
+                options: options.into_iter().map(|(id, default, choices)| ProfileOption { id, default, choices }).collect(),
+            }
+        })
+        .collect();
+    profiles.sort_by(|a, b| match (a.id.as_str(), b.id.as_str()) {
+        ("1942", _) => std::cmp::Ordering::Less,
+        (_, "1942") => std::cmp::Ordering::Greater,
+        _ => a.id.cmp(&b.id),
+    });
+    profiles
 }
 
-async fn list_rulesets(State(state): State<ApiState>, _player: auth::KnownPlayer) -> Json<Vec<RulesetSummary>> {
-    Json(vec![RulesetSummary {
-        id: state.inner.base.name.clone(),
-        optional_rules: optional_rules_from_source(state.inner.ruleset_json),
-    }])
+fn seats_for_settings(state: &ApiState, settings: &types::RoomSettings) -> Result<Vec<RoomSeat>, LobbyError> {
+    let derivation = axis_engine::domain::api::compose::expand_profile(&state.inner.library, &settings.profile_id, &settings.selections)
+        .map_err(|err| bad_request(err.to_string()))?;
+    let composed = axis_engine::domain::api::compose::compose_derivation(&state.inner.library, &derivation).map_err(|err| bad_request(err.to_string()))?;
+    Ok(composed
+        .loaded
+        .catalogs
+        .powers
+        .iter()
+        .map(|(power_id, _power)| RoomSeat {
+            power_id: power_id.get(),
+            power_name: composed.loaded.strings.power_name(*power_id),
+            player_name: None,
+        })
+        .collect())
+}
+
+fn reconcile_seats(existing: &[RoomSeat], next_powers: Vec<RoomSeat>) -> Vec<RoomSeat> {
+    let by_id: std::collections::HashMap<u16, &RoomSeat> = existing.iter().map(|seat| (seat.power_id, seat)).collect();
+    next_powers
+        .into_iter()
+        .map(|mut seat| {
+            if let Some(prev) = by_id.get(&seat.power_id) {
+                seat.player_name = prev.player_name.clone();
+            }
+            seat
+        })
+        .collect()
+}
+
+fn validate_selections(state: &ApiState, profile_id: &str, selections: &std::collections::BTreeMap<String, String>) -> Result<(), LobbyError> {
+    let Some(profile) = state.inner.library.profile(profile_id) else {
+        return Err(bad_request(format!("unknown profile_id {profile_id:?}")));
+    };
+    for (option_id, choice_id) in selections {
+        let Some(option) = profile.options.get(option_id) else {
+            return Err(bad_request(format!("unknown option {option_id:?}")));
+        };
+        if !option.choices.contains_key(choice_id) {
+            return Err(bad_request(format!("unknown choice {choice_id:?} for option {option_id}")));
+        }
+    }
+    Ok(())
+}
+
+async fn list_profiles(State(state): State<ApiState>, _player: auth::KnownPlayer) -> Json<Vec<ProfileSummary>> {
+    Json(profile_summaries(&state))
 }
 
 async fn list_rooms(State(state): State<ApiState>, _player: auth::KnownPlayer) -> Json<Vec<Room>> {
@@ -180,22 +232,9 @@ async fn list_rooms(State(state): State<ApiState>, _player: auth::KnownPlayer) -
 }
 
 async fn create_room(State(state): State<ApiState>, player: auth::KnownPlayer, Json400(body): Json400<CreateRoomRequest>) -> Result<Json<Room>, LobbyError> {
-    if body.settings.ruleset_id != state.inner.base.name {
-        return Err(bad_request(format!("unknown ruleset_id {:?}", body.settings.ruleset_id)));
-    }
+    validate_selections(&state, &body.settings.profile_id, &body.settings.selections)?;
+    let seats = seats_for_settings(&state, &body.settings)?;
     let id = Uuid::new_v4();
-    let seats = state
-        .inner
-        .base
-        .catalogs
-        .powers
-        .iter()
-        .map(|(power_id, _power)| RoomSeat {
-            power_id: power_id.get(),
-            power_name: state.inner.base.strings.power_name(*power_id),
-            player_name: None,
-        })
-        .collect();
     let room = Room {
         id: id.to_string(),
         host_name: player.name,
@@ -232,7 +271,10 @@ async fn update_room_settings(
         if room.status != RoomStatus::Open {
             return Err(bad_request("room already started"));
         }
-        room.settings.options = Some(body.options);
+        validate_selections(&state, &room.settings.profile_id, &body.selections)?;
+        room.settings.selections = body.selections;
+        let next_powers = seats_for_settings(&state, &room.settings)?;
+        room.seats = reconcile_seats(&room.seats, next_powers);
         room.clone()
     };
     persist_room(&*state.inner.store, &room).await.map_err(|err| persist_failed("room", err))?;
@@ -305,8 +347,10 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
     }
 
     let seats = room.seats.clone();
-    let ruleset_id = room.settings.ruleset_id.clone();
-    let room_options = room.settings.options.clone();
+    let profile_id = room.settings.profile_id.clone();
+    let selections = room.settings.selections.clone();
+    let derivation =
+        axis_engine::domain::api::compose::expand_profile(&state.inner.library, &profile_id, &selections).map_err(|err| bad_request(err.to_string()))?;
     let mut seat_keys = Vec::with_capacity(seats.len());
     let mut issued: Vec<(String, PlayerGame)> = Vec::with_capacity(seats.len());
     for seat in &seats {
@@ -320,15 +364,14 @@ async fn start_room(State(state): State<ApiState>, Path(id): Path<String>, playe
                 game_id: String::new(),
                 power_id: seat.power_id,
                 power_name: seat.power_name.clone(),
-                ruleset_id: ruleset_id.clone(),
+                ruleset_id: profile_id.clone(),
                 public_key,
                 private_key,
             },
         ));
     }
 
-    let mut create_request = CreateGameRequest::new(seat_keys);
-    create_request.options = room_options;
+    let create_request = CreateGameRequest { seat_keys, derivation };
     let created = match state.create_game(create_request).await {
         CreateGameResponse::Ok(body) => body,
         CreateGameResponse::BadRequest(err) => return Err(bad_request(err.error)),
@@ -609,56 +652,52 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rulesets_include_optional_rules_from_source() {
-        let source = r#"{
-            "version": 1,
-            "ruleset": {
-                "name": "tiny",
-                "optional_rules": {
-                    "initial_setup": { "standard": "", "larry_harris": "larry_harris" }
-                }
-            }
-        }"#;
-        let loaded = Arc::new(LoadedRuleset::example_tiny());
-        let state = ApiState::new_for_tests_with_source(source, Arc::clone(&loaded), Arc::new(store::MemoryGameStore::new()));
-        let app = crate::api_router(state.clone());
+    async fn profiles_list_puts_1942_first_and_exposes_choice_ids_only() {
+        let (state, app) = test_app();
         let host = login(&state, "Host").await;
 
-        let (status, rulesets) = call(&app, json_req(Method::GET, "/lobby/rulesets", Some(&host), None)).await;
+        let (status, profiles) = call(&app, json_req(Method::GET, "/lobby/profiles", Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(rulesets[0]["id"], "tiny");
-        assert_eq!(
-            rulesets[0]["optional_rules"],
-            json!({ "initial_setup": { "standard": "", "larry_harris": "larry_harris" } })
-        );
+        assert_eq!(profiles[0]["id"], "1942");
+        assert!(profiles[0]["name"].as_str().unwrap().contains("1942"));
+        let option_ids: Vec<&str> = profiles[0]["options"].as_array().unwrap().iter().map(|o| o["id"].as_str().unwrap()).collect();
+        assert!(option_ids.contains(&"initial_setup"));
+        assert!(option_ids.contains(&"dice_mode"));
+        let initial = profiles[0]["options"].as_array().unwrap().iter().find(|o| o["id"] == "initial_setup").unwrap();
+        assert_eq!(initial["choices"], json!(["larry_harris", "standard"]));
+        // No component ids in the lobby payload.
+        let blob = profiles.to_string();
+        assert!(!blob.contains("1942/larry_harris"));
     }
 
     #[tokio::test]
-    async fn rulesets_rooms_claim_leave_and_start() {
+    async fn profiles_rooms_claim_leave_and_start() {
         let (state, app) = test_app();
         let host = login(&state, "Host").await;
         let guest = login(&state, "Guest").await;
 
-        let (status, rulesets) = call(&app, json_req(Method::GET, "/lobby/rulesets", Some(&host), None)).await;
+        let (status, profiles) = call(&app, json_req(Method::GET, "/lobby/profiles", Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(rulesets, json!([{ "id": "tiny" }]));
+        let tiny = profiles.as_array().unwrap().iter().find(|p| p["id"] == "tiny").expect("tiny profile");
+        assert_eq!(tiny["id"], "tiny");
 
         let (status, _) = call(
             &app,
-            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "ruleset_id": "nope" } }))),
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "profile_id": "nope" } }))),
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
         let (status, room) = call(
             &app,
-            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "ruleset_id": "tiny" } }))),
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "profile_id": "tiny" } }))),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{room}");
         assert_eq!(room["host_name"], "Host");
         assert_eq!(room["status"], "open");
         assert!(room["game_id"].is_null());
+        assert_eq!(room["settings"]["profile_id"], "tiny");
         assert_eq!(room["seats"].as_array().unwrap().len(), 2);
         assert_eq!(room["seats"][0]["power_name"], "Red Empire");
         assert!(room["seats"][0]["player_name"].is_null());
@@ -776,13 +815,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn room_start_forwards_settings_options() {
-        use axis_engine::domain::api::openapi_gen::DiceMode;
+    async fn start_expands_larry_harris_into_derivation_layers() {
+        use axis_engine::domain::api::openapi_gen::GameConfigDerivationLayer;
 
         let (state, app) = test_app();
         let host = login(&state, "Host").await;
-        let guest = login(&state, "Guest").await;
 
+        // Claim all 1942 seats with one host for this expansion check.
         let (status, room) = call(
             &app,
             json_req(
@@ -791,28 +830,23 @@ mod tests {
                 Some(&host),
                 Some(json!({
                     "settings": {
-                        "ruleset_id": "tiny",
-                        "options": {
-                            "dice_mode": "LowLuck",
-                            "sbr_escorts_interceptors": true
-                        }
+                        "profile_id": "1942",
+                        "selections": { "initial_setup": "larry_harris" }
                     }
                 })),
             ),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{room}");
-        assert_eq!(room["settings"]["options"]["dice_mode"], "LowLuck");
-        assert_eq!(room["settings"]["options"]["sbr_escorts_interceptors"], true);
         let room_id = room["id"].as_str().unwrap().to_string();
-
-        for (cookie, power_id) in [(&host, 0), (&guest, 1)] {
+        let power_ids: Vec<u16> = room["seats"].as_array().unwrap().iter().map(|s| s["power_id"].as_u64().unwrap() as u16).collect();
+        for power_id in power_ids {
             let (status, _) = call(
                 &app,
                 json_req(
                     Method::POST,
                     &format!("/lobby/rooms/{room_id}/seats"),
-                    Some(cookie),
+                    Some(&host),
                     Some(json!({ "power_id": power_id })),
                 ),
             )
@@ -823,28 +857,113 @@ mod tests {
         let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&host), None)).await;
         assert_eq!(status, StatusCode::OK, "{started}");
         let game_id = crate::parse_game_id(started["game_id"].as_str().unwrap()).expect("game id");
-
         let games = state.inner.games.read().await;
         let entry = games.get(&game_id).expect("started game cached");
-        assert_eq!(entry.session().options.dice_mode, DiceMode::LowLuck);
-        assert!(entry.session().options.sbr_escorts_interceptors);
+        let components: Vec<&str> = entry
+            .derivation
+            .layers
+            .iter()
+            .filter_map(|layer| match layer {
+                GameConfigDerivationLayer::GameConfigLayerComponent(step) => Some(step.component.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(components.contains(&"1942/base"));
+        assert!(components.contains(&"1942/larry_harris"));
     }
 
     #[tokio::test]
-    async fn host_patches_room_settings_before_start() {
-        use axis_engine::domain::api::openapi_gen::DiceMode;
+    async fn start_omits_larry_harris_when_standard() {
+        use axis_engine::domain::api::openapi_gen::GameConfigDerivationLayer;
 
+        let (state, app) = test_app();
+        let host = login(&state, "Host").await;
+        let (status, room) = call(
+            &app,
+            json_req(
+                Method::POST,
+                "/lobby/rooms",
+                Some(&host),
+                Some(json!({
+                    "settings": {
+                        "profile_id": "1942",
+                        "selections": { "initial_setup": "standard" }
+                    }
+                })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{room}");
+        let room_id = room["id"].as_str().unwrap().to_string();
+        for seat in room["seats"].as_array().unwrap() {
+            let power_id = seat["power_id"].as_u64().unwrap() as u16;
+            let (status, _) = call(
+                &app,
+                json_req(
+                    Method::POST,
+                    &format!("/lobby/rooms/{room_id}/seats"),
+                    Some(&host),
+                    Some(json!({ "power_id": power_id })),
+                ),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+        }
+        let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&host), None)).await;
+        assert_eq!(status, StatusCode::OK, "{started}");
+        let game_id = crate::parse_game_id(started["game_id"].as_str().unwrap()).expect("game id");
+        let games = state.inner.games.read().await;
+        let entry = games.get(&game_id).expect("started game cached");
+        let components: Vec<&str> = entry
+            .derivation
+            .layers
+            .iter()
+            .filter_map(|layer| match layer {
+                GameConfigDerivationLayer::GameConfigLayerComponent(step) => Some(step.component.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(components.contains(&"1942/base"));
+        assert!(!components.contains(&"1942/larry_harris"));
+    }
+
+    #[tokio::test]
+    async fn host_patches_selections_and_reconciles_removed_power_seat() {
         let (state, app) = test_app();
         let host = login(&state, "Host").await;
         let guest = login(&state, "Guest").await;
 
         let (status, room) = call(
             &app,
-            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "ruleset_id": "tiny" } }))),
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "profile_id": "tiny" } }))),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{room}");
         let room_id = room["id"].as_str().unwrap().to_string();
+        assert_eq!(room["seats"].as_array().unwrap().len(), 2);
+
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/seats"),
+                Some(&host),
+                Some(json!({ "power_id": 0 })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = call(
+            &app,
+            json_req(
+                Method::POST,
+                &format!("/lobby/rooms/{room_id}/seats"),
+                Some(&guest),
+                Some(json!({ "power_id": 1 })),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
 
         let (status, _) = call(
             &app,
@@ -852,7 +971,7 @@ mod tests {
                 Method::PATCH,
                 &format!("/lobby/rooms/{room_id}/settings"),
                 Some(&guest),
-                Some(json!({ "options": { "dice_mode": "LowLuck" } })),
+                Some(json!({ "selections": { "force": "solo" } })),
             ),
         )
         .await;
@@ -864,53 +983,15 @@ mod tests {
                 Method::PATCH,
                 &format!("/lobby/rooms/{room_id}/settings"),
                 Some(&host),
-                Some(json!({
-                    "options": {
-                        "dice_mode": "LowLuck",
-                        "sbr_escorts_interceptors": true
-                    }
-                })),
+                Some(json!({ "selections": { "force": "solo" } })),
             ),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{patched}");
-        assert_eq!(patched["settings"]["options"]["dice_mode"], "LowLuck");
-        assert_eq!(patched["settings"]["options"]["sbr_escorts_interceptors"], true);
-
-        for (cookie, power_id) in [(&host, 0), (&guest, 1)] {
-            let (status, _) = call(
-                &app,
-                json_req(
-                    Method::POST,
-                    &format!("/lobby/rooms/{room_id}/seats"),
-                    Some(cookie),
-                    Some(json!({ "power_id": power_id })),
-                ),
-            )
-            .await;
-            assert_eq!(status, StatusCode::OK);
-        }
-
-        let (status, started) = call(&app, json_req(Method::POST, &format!("/lobby/rooms/{room_id}/start"), Some(&host), None)).await;
-        assert_eq!(status, StatusCode::OK, "{started}");
-        let game_id = crate::parse_game_id(started["game_id"].as_str().unwrap()).expect("game id");
-
-        let (status, _) = call(
-            &app,
-            json_req(
-                Method::PATCH,
-                &format!("/lobby/rooms/{room_id}/settings"),
-                Some(&host),
-                Some(json!({ "options": { "dice_mode": "Normal" } })),
-            ),
-        )
-        .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-
-        let games = state.inner.games.read().await;
-        let entry = games.get(&game_id).expect("started game cached");
-        assert_eq!(entry.session().options.dice_mode, DiceMode::LowLuck);
-        assert!(entry.session().options.sbr_escorts_interceptors);
+        assert_eq!(patched["settings"]["selections"]["force"], "solo");
+        assert_eq!(patched["seats"].as_array().unwrap().len(), 1);
+        assert_eq!(patched["seats"][0]["power_id"], 0);
+        assert_eq!(patched["seats"][0]["player_name"], "Host");
     }
 
     #[tokio::test]
@@ -926,7 +1007,7 @@ mod tests {
 
         let (status, room) = call(
             &app,
-            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "ruleset_id": "tiny" } }))),
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "profile_id": "tiny" } }))),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{room}");
@@ -992,7 +1073,7 @@ mod tests {
                 Method::PATCH,
                 &format!("/lobby/rooms/{room_id}/settings"),
                 Some(&host),
-                Some(json!({ "options": { "dice_mode": "LowLuck" } })),
+                Some(json!({ "selections": { "force": "dual" } })),
             ),
         )
         .await;
@@ -1005,7 +1086,7 @@ mod tests {
             };
             let pushed_json: Value = serde_json::from_str(&pushed).unwrap();
             assert_eq!(pushed_json["kind"], "Snapshot");
-            assert_eq!(pushed_json["room"]["settings"]["options"]["dice_mode"], "LowLuck");
+            assert_eq!(pushed_json["room"]["settings"]["selections"]["force"], "dual");
         }
     }
 
@@ -1031,7 +1112,7 @@ mod tests {
         let host = login(&state, "Host").await;
         let (status, room) = call(
             &app,
-            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "ruleset_id": "tiny" } }))),
+            json_req(Method::POST, "/lobby/rooms", Some(&host), Some(json!({ "settings": { "profile_id": "tiny" } }))),
         )
         .await;
         assert_eq!(status, StatusCode::OK);

@@ -140,14 +140,14 @@ fn default_choice_id(choice_map: &Map<String, Value>) -> Option<String> {
     None
 }
 
-/// Deep-merge one overlay object into the base `ruleset` object.
+/// Deep-merge one overlay / component `ruleset` fragment into the base `ruleset` object.
 ///
 /// - Object fields deep-merge (including `board.canals`, `unit_setup`, `structure_setup`).
-/// - `victory_cities_to_win` replaces wholesale when present.
+/// - `victory_cities_to_win` deep-merges by alliance id.
 /// - `board.edges` replaces wholesale when present.
 /// - Empty JSON arrays under `unit_setup` clear that territory key.
 /// - If the overlay contains `catalogs`, deep-merge into the document root `catalogs`.
-fn merge_overlay_json(ruleset: &mut Map<String, Value>, overlay: &Value, catalogs: &mut Option<Value>) -> Result<(), Vec<ValidateError>> {
+pub(crate) fn merge_overlay_json(ruleset: &mut Map<String, Value>, overlay: &Value, catalogs: &mut Option<Value>) -> Result<(), Vec<ValidateError>> {
     let Some(overlay_obj) = overlay.as_object() else {
         return Err(vec![ValidateError::InvalidOptionalRulesJson("overlay must be an object".into())]);
     };
@@ -160,7 +160,8 @@ fn merge_overlay_json(ruleset: &mut Map<String, Value>, overlay: &Value, catalog
                 deep_merge_objects(target, value)?;
             }
             "victory_cities_to_win" => {
-                ruleset.insert(key.clone(), value.clone());
+                let target = ruleset.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
+                deep_merge_objects(target, value)?;
             }
             "board" => {
                 let board = ruleset.entry("board".to_string()).or_insert_with(|| Value::Object(Map::new()));
@@ -341,5 +342,19 @@ mod tests {
         });
         apply_optional_rules_json(&mut doc, &BTreeMap::new()).expect("apply");
         assert_eq!(doc["ruleset"]["name"], "Base");
+    }
+
+    #[test]
+    fn victory_cities_to_win_merges_by_alliance_id() {
+        let mut ruleset = json!({
+            "victory_cities_to_win": { "0": 9, "1": 8 }
+        })
+        .as_object()
+        .cloned()
+        .unwrap();
+        let mut catalogs = None;
+        merge_overlay_json(&mut ruleset, &json!({ "victory_cities_to_win": { "0": 12 } }), &mut catalogs).expect("merge");
+        assert_eq!(ruleset["victory_cities_to_win"]["0"], 12);
+        assert_eq!(ruleset["victory_cities_to_win"]["1"], 8);
     }
 }

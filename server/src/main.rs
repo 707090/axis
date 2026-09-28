@@ -19,6 +19,7 @@ use async_trait::async_trait;
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::Session;
 use axis_engine::domain::api::action_signing::action_signing_message;
+use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, load_library};
 use axis_engine::domain::api::convert::{self, ConvertError};
 use axis_engine::domain::api::loaded::LoadedRuleset;
 use axis_engine::domain::api::openapi_gen::server::{
@@ -26,8 +27,8 @@ use axis_engine::domain::api::openapi_gen::server::{
     build_router,
 };
 use axis_engine::domain::api::openapi_gen::{
-    CreateGameRequest, ErrorBody, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction,
-    SignedPhaseAction,
+    CreateGameRequest, ErrorBody, GameConfigDerivation, GameConfigDerivationLayer, GameConfigLayerComponent, GameResponse, GameStateDumpBody,
+    GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction, SignedPhaseAction,
 };
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::random::RollSeed;
@@ -79,6 +80,8 @@ struct GameEntry {
     seat_keys: Vec<VerifyingKey>,
     /// Wire form of the pubkeys (unpadded base64), echoed on responses.
     seat_keys_wire: Vec<String>,
+    /// Composition recipe persisted with the game.
+    derivation: GameConfigDerivation,
     /// Fan-out of serialized `GameWsMessage` JSON (`Snapshot` after commits, `Draft` as edited).
     updates: broadcast::Sender<String>,
     /// Latest live draft for this history length; not persisted. `(history_len, slug, action)`.
@@ -101,9 +104,10 @@ impl GameEntry {
 }
 
 pub(crate) struct AppState {
-    /// Source ruleset JSON (may include `overlays` / `optional_rules`). Used to materialize optioned loads.
-    ruleset_json: &'static str,
-    /// Base ruleset (default optional-rule choices). Shared when a game has empty choices.
+    /// Component / profile / strings library loaded from `AXIS_CONFIG_DIR`.
+    library: ComponentLibrary,
+    /// Default composed ruleset (1942 defaults, or the test ruleset). Kept for process identity / logging.
+    #[allow(dead_code)]
     base: Arc<LoadedRuleset>,
     games: RwLock<HashMap<Uuid, GameEntry>>,
     store: Arc<dyn GameStore>,
@@ -133,11 +137,11 @@ fn env_flag_enabled(name: &str) -> bool {
 }
 
 impl ApiState {
-    fn from_parts(ruleset_json: &'static str, base: Arc<LoadedRuleset>, store: Arc<dyn GameStore>, dev_auth: bool) -> Self {
+    fn from_parts(library: ComponentLibrary, base: Arc<LoadedRuleset>, store: Arc<dyn GameStore>, dev_auth: bool) -> Self {
         let (webauthn, cookie_secure) = webauthn_from_env();
         Self {
             inner: Arc::new(AppState {
-                ruleset_json,
+                library,
                 base,
                 games: RwLock::new(HashMap::new()),
                 store,
@@ -153,18 +157,17 @@ impl ApiState {
 
     #[cfg(test)]
     pub(crate) fn new_for_tests(loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>) -> Self {
-        // Tests use `example_tiny` (no overlays); empty source JSON is fine when choices stay empty.
-        Self::from_parts("", Arc::new(loaded.clone()), store, true)
+        Self::from_parts(test_library(), Arc::new(loaded.clone()), store, true)
     }
 
     #[cfg(test)]
     pub(crate) fn new_for_tests_without_dev_auth(loaded: &'static LoadedRuleset, store: Arc<dyn GameStore>) -> Self {
-        Self::from_parts("", Arc::new(loaded.clone()), store, false)
+        Self::from_parts(test_library(), Arc::new(loaded.clone()), store, false)
     }
 
     #[cfg(test)]
-    pub(crate) fn new_for_tests_with_source(ruleset_json: &'static str, base: Arc<LoadedRuleset>, store: Arc<dyn GameStore>) -> Self {
-        Self::from_parts(ruleset_json, base, store, true)
+    pub(crate) fn new_for_tests_with_library(library: ComponentLibrary, loaded: Arc<LoadedRuleset>, store: Arc<dyn GameStore>) -> Self {
+        Self::from_parts(library, loaded, store, true)
     }
 }
 
@@ -262,16 +265,17 @@ fn persisted_from_entry(id: Uuid, entry: &GameEntry) -> PersistedGame {
         entry.seat_keys_wire.clone(),
         session.history.clone(),
         &session.roll_log,
-        Some(session.options.to_openapi()),
+        entry.derivation.clone(),
     )
 }
 
-fn entry_from_persisted(ruleset_json: &'static str, base: &Arc<LoadedRuleset>, record: PersistedGame) -> Result<(Uuid, GameEntry), String> {
+fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Result<(Uuid, GameEntry), String> {
     let id = record.parse_id()?;
     let master = record.parse_master_seed()?;
     let roll_log = record.parse_roll_log()?;
-    let options = axis_engine::domain::GameOptions::from_openapi(record.options.as_ref());
-    let effective = derive_loaded(ruleset_json, base, &options).map_err(|errors| errors.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "))?;
+    let composed = compose_derivation(library, &record.derivation).map_err(|err| err.to_string())?;
+    let options = composed.game_options();
+    let effective = Arc::new(composed.loaded);
     let mut seat_keys = Vec::with_capacity(record.seat_keys.len());
     for wire in &record.seat_keys {
         seat_keys.push(decode_verifying_key(wire)?);
@@ -285,6 +289,7 @@ fn entry_from_persisted(ruleset_json: &'static str, base: &Arc<LoadedRuleset>, r
     }
     let seat_keys_wire = record.seat_keys;
     let history = record.history;
+    let derivation = record.derivation;
     let owned_session = OwnedSession::try_new(effective, |loaded| {
         Session::resume_secure_with_options(loaded.as_ref(), master, history, roll_log, options)
     })
@@ -296,29 +301,11 @@ fn entry_from_persisted(ruleset_json: &'static str, base: &Arc<LoadedRuleset>, r
             master,
             seat_keys,
             seat_keys_wire,
+            derivation,
             updates: new_game_updates(),
             latest_draft: None,
         },
     ))
-}
-
-/// Derive the effective ruleset for a choice map. Empty choices share the process base `Arc`.
-fn derive_loaded(
-    ruleset_json: &'static str,
-    base: &Arc<LoadedRuleset>,
-    options: &axis_engine::domain::GameOptions,
-) -> Result<Arc<LoadedRuleset>, Vec<axis_engine::domain::ValidateError>> {
-    use axis_engine::domain::ValidateError;
-    use axis_engine::domain::api::RulesetLoadError;
-
-    if options.optional_rule_choices.is_empty() {
-        return Ok(Arc::clone(base));
-    }
-    match LoadedRuleset::from_json_slice_with_strings_and_choices(ruleset_json.as_bytes(), base.strings.clone(), &options.optional_rule_choices) {
-        Ok(effective) => Ok(Arc::new(effective)),
-        Err(RulesetLoadError::Invalid(errors)) => Err(errors),
-        Err(other) => Err(vec![ValidateError::InvalidOptionalRulesJson(other.to_string())]),
-    }
 }
 
 impl ApiState {
@@ -337,7 +324,7 @@ impl ApiState {
         let Some(record) = self.inner.store.get(id).await? else {
             return Ok(false);
         };
-        let (loaded_id, entry) = entry_from_persisted(self.inner.ruleset_json, &self.inner.base, record)?;
+        let (loaded_id, entry) = entry_from_persisted(&self.inner.library, record)?;
         if loaded_id != id {
             return Err(format!("persisted id {loaded_id} does not match requested {id}"));
         }
@@ -494,15 +481,14 @@ impl GamesApi for ApiState {
     }
 
     async fn create_game(&self, body: CreateGameRequest) -> CreateGameResponse {
-        let options = axis_engine::domain::GameOptions::from_openapi(body.options.as_ref());
-        let loaded = match derive_loaded(self.inner.ruleset_json, &self.inner.base, &options) {
-            Ok(loaded) => loaded,
-            Err(errors) => {
-                return CreateGameResponse::BadRequest(ErrorBody {
-                    error: errors.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "),
-                });
+        let composed = match compose_derivation(&self.inner.library, &body.derivation) {
+            Ok(composed) => composed,
+            Err(err) => {
+                return CreateGameResponse::BadRequest(ErrorBody { error: err.to_string() });
             }
         };
+        let options = composed.game_options();
+        let loaded = Arc::new(composed.loaded);
         let (seat_keys, seat_keys_wire) = match parse_seat_keys(loaded.as_ref(), &body) {
             Ok(keys) => keys,
             Err(err) => return CreateGameResponse::BadRequest(err),
@@ -518,6 +504,7 @@ impl GamesApi for ApiState {
             master,
             seat_keys,
             seat_keys_wire,
+            derivation: body.derivation,
             updates: new_game_updates(),
             latest_draft: None,
         };
@@ -757,17 +744,31 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
     }
 }
 
-fn load_ruleset_source() -> (&'static str, Arc<LoadedRuleset>) {
-    let path =
-        env::var_os("AXIS_RULESET").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/config/aa_1942.json"));
-    let json = std::fs::read_to_string(&path).unwrap_or_else(|err| {
-        panic!("failed to read ruleset {}: {err}", path.display());
-    });
-    let json: &'static str = Box::leak(json.into_boxed_str());
-    let loaded = LoadedRuleset::from_json_path(&path).unwrap_or_else(|err| {
-        panic!("failed to load ruleset {}: {err}", path.display());
-    });
-    (json, Arc::new(loaded))
+fn default_config_dir() -> PathBuf {
+    env::var_os("AXIS_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/config"))
+}
+
+fn load_app_library() -> (ComponentLibrary, Arc<LoadedRuleset>) {
+    let config_dir = default_config_dir();
+    let library = load_library(&config_dir).unwrap_or_else(|err| panic!("failed to load config library from {}: {err}", config_dir.display()));
+    let derivation =
+        expand_profile(&library, "1942", &std::collections::BTreeMap::new()).unwrap_or_else(|err| panic!("failed to expand default 1942 profile: {err}"));
+    let composed = compose_derivation(&library, &derivation).unwrap_or_else(|err| panic!("failed to compose default 1942 profile: {err}"));
+    (library, Arc::new(composed.loaded))
+}
+
+fn tiny_base_derivation() -> GameConfigDerivation {
+    GameConfigDerivation {
+        strings: "tiny.en".into(),
+        layers: vec![GameConfigDerivationLayer::GameConfigLayerComponent(GameConfigLayerComponent {
+            component: "tiny/base".into(),
+        })],
+    }
+}
+
+#[cfg(test)]
+fn test_library() -> ComponentLibrary {
+    load_library(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine/config")).expect("test config library")
 }
 
 fn listen_addr() -> SocketAddr {
@@ -814,7 +815,7 @@ fn with_static_fallback(api: Router, static_dir: Option<PathBuf>) -> Router {
 async fn main() {
     tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("axis_server=info,tower_http=info"))).init();
 
-    let (ruleset_json, base) = load_ruleset_source();
+    let (library, base) = load_app_library();
     tracing::info!(
         name = %base.name,
         territories = base.catalogs.territories.len(),
@@ -828,7 +829,7 @@ async fn main() {
     if dev_auth {
         tracing::warn!("AXIS_DEV_AUTH enabled: POST /lobby/dev/session accepts name-only login (do not use in production)");
     }
-    let app_state = ApiState::from_parts(ruleset_json, base, store, dev_auth);
+    let app_state = ApiState::from_parts(library, base, store, dev_auth);
     lobby::hydrate(&app_state).await;
 
     let api = api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors_layer());
@@ -871,12 +872,19 @@ mod tests {
             seat_keys.push(STANDARD_NO_PAD.encode(key.verifying_key().as_bytes()));
             signing.push(key);
         }
-        (signing, CreateGameRequest::new(seat_keys))
+        (
+            signing,
+            CreateGameRequest {
+                seat_keys,
+                derivation: tiny_base_derivation(),
+            },
+        )
     }
 
-    fn entry_with_keys(loaded: &LoadedRuleset, request: &CreateGameRequest) -> GameEntry {
-        let options = axis_engine::domain::GameOptions::from_openapi(request.options.as_ref());
-        let effective = derive_loaded("", &Arc::new(loaded.clone()), &options).expect("options");
+    fn entry_with_keys(library: &ComponentLibrary, request: &CreateGameRequest) -> GameEntry {
+        let composed = compose_derivation(library, &request.derivation).expect("compose");
+        let options = composed.game_options();
+        let effective = Arc::new(composed.loaded);
         let (seat_keys, seat_keys_wire) = parse_seat_keys(effective.as_ref(), request).unwrap();
         let master = [7u8; 32];
         let owned_session = OwnedSession::new(effective, |loaded| Session::secure_with_options(loaded.as_ref(), master, options));
@@ -885,6 +893,7 @@ mod tests {
             master,
             seat_keys,
             seat_keys_wire,
+            derivation: request.derivation.clone(),
             updates: new_game_updates(),
             latest_draft: None,
         }
@@ -902,7 +911,14 @@ mod tests {
     #[test]
     fn parse_seat_keys_rejects_wrong_count() {
         let loaded = LoadedRuleset::example_tiny();
-        let err = parse_seat_keys(&loaded, &CreateGameRequest::new(vec![])).unwrap_err();
+        let err = parse_seat_keys(
+            &loaded,
+            &CreateGameRequest {
+                seat_keys: vec![],
+                derivation: tiny_base_derivation(),
+            },
+        )
+        .unwrap_err();
         assert!(err.error.contains("expected"));
     }
 
@@ -910,7 +926,7 @@ mod tests {
     fn verify_accepts_acting_seat_and_rejects_stale_history_len() {
         let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
         let (signing, request) = sample_keys(loaded.catalogs.powers.len());
-        let entry = entry_with_keys(loaded, &request);
+        let entry = entry_with_keys(&test_library(), &request);
         let id = Uuid::new_v4();
         let history_len = 0u64;
         let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
@@ -965,7 +981,7 @@ mod tests {
     fn verify_rejects_wrong_seat_key() {
         let loaded: &'static LoadedRuleset = Box::leak(Box::new(LoadedRuleset::example_tiny()));
         let (signing, request) = sample_keys(loaded.catalogs.powers.len());
-        let entry = entry_with_keys(loaded, &request);
+        let entry = entry_with_keys(&test_library(), &request);
         let id = Uuid::new_v4();
         let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
         let message = action_signing_message(&id.to_string(), 0, &action).unwrap();
@@ -1191,23 +1207,20 @@ mod tests {
     }
 
     fn aa_1942_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<LoadedRuleset>) {
-        let json: &'static str = include_str!("../../engine/config/aa_1942.json");
-        let strings: &'static str = include_str!("../../engine/config/strings/aa_1942.en.json");
-        let base = Arc::new(LoadedRuleset::from_json_with_strings(json, strings).expect("aa_1942"));
-        (ApiState::new_for_tests_with_source(json, Arc::clone(&base), store), base)
+        let library = test_library();
+        let derivation = expand_profile(&library, "1942", &std::collections::BTreeMap::new()).expect("expand 1942");
+        let composed = compose_derivation(&library, &derivation).expect("compose 1942");
+        let base = Arc::new(composed.loaded);
+        (ApiState::new_for_tests_with_library(library, Arc::clone(&base), store), base)
     }
 
-    fn request_with_choices(n: usize, choices: &[(&str, &str)]) -> CreateGameRequest {
+    fn request_with_1942_selections(n: usize, selections: &[(&str, &str)]) -> CreateGameRequest {
+        let library = test_library();
+        let map = selections.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect::<std::collections::BTreeMap<_, _>>();
+        let derivation = expand_profile(&library, "1942", &map).expect("expand");
         let (_signing, mut request) = sample_keys(n);
-        let mut additional_properties = std::collections::BTreeMap::new();
-        for &(category, choice) in choices {
-            additional_properties.insert(category.to_string(), choice.to_string());
-        }
-        request.options = Some(axis_engine::domain::api::openapi_gen::GameOptions {
-            optional_rule_choices: Some(axis_engine::domain::api::openapi_gen::GameOptionsOptionalRuleChoices { additional_properties }),
-            dice_mode: None,
-            sbr_escorts_interceptors: None,
-        });
+        request.derivation = derivation;
+        // Resize seat keys to composed power count if needed — caller passes n from composed.
         request
     }
 
@@ -1217,7 +1230,7 @@ mod tests {
         let store = Arc::new(store::FsGameStore::new(&dir));
         let (app_state, base) = aa_1942_test_state(store);
 
-        let request = request_with_choices(base.catalogs.powers.len(), &[("initial_setup", "larry_harris")]);
+        let request = request_with_1942_selections(base.catalogs.powers.len(), &[("initial_setup", "larry_harris")]);
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game with larry_harris failed");
         };
@@ -1226,10 +1239,16 @@ mod tests {
         {
             let games = app_state.inner.games.read().await;
             let entry = games.get(&game_id).expect("cached");
-            assert_eq!(
-                entry.session().options.optional_rule_choices.get("initial_setup").map(String::as_str),
-                Some("larry_harris")
-            );
+            let components: Vec<&str> = entry
+                .derivation
+                .layers
+                .iter()
+                .filter_map(|layer| match layer {
+                    GameConfigDerivationLayer::GameConfigLayerComponent(step) => Some(step.component.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert!(components.contains(&"1942/larry_harris"));
             assert_ne!(entry.loaded_arc().unit_setup, base.unit_setup);
             assert!(!Arc::ptr_eq(entry.loaded_arc(), &base));
         }
@@ -1241,10 +1260,16 @@ mod tests {
         {
             let games = app_state.inner.games.read().await;
             let entry = games.get(&game_id).expect("rehydrated");
-            assert_eq!(
-                entry.session().options.optional_rule_choices.get("initial_setup").map(String::as_str),
-                Some("larry_harris")
-            );
+            let components: Vec<&str> = entry
+                .derivation
+                .layers
+                .iter()
+                .filter_map(|layer| match layer {
+                    GameConfigDerivationLayer::GameConfigLayerComponent(step) => Some(step.component.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert!(components.contains(&"1942/larry_harris"));
             assert_ne!(entry.loaded_arc().unit_setup, base.unit_setup);
         }
 
@@ -1252,17 +1277,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn distinct_choice_maps_own_distinct_arcs_empty_shares_base() {
+    async fn distinct_choice_maps_own_distinct_arcs() {
         let (app_state, base) = aa_1942_test_state(Arc::new(store::MemoryGameStore::new()));
         let n = base.catalogs.powers.len();
 
-        let CreateGameResponse::Ok(larry) = app_state.create_game(request_with_choices(n, &[("initial_setup", "larry_harris")])).await else {
+        let CreateGameResponse::Ok(larry) = app_state.create_game(request_with_1942_selections(n, &[("initial_setup", "larry_harris")])).await else {
             panic!("larry create failed");
         };
-        let CreateGameResponse::Ok(straits) = app_state.create_game(request_with_choices(n, &[("turkish_straits", "on")])).await else {
+        let CreateGameResponse::Ok(straits) = app_state.create_game(request_with_1942_selections(n, &[("turkish_straits", "on")])).await else {
             panic!("straits create failed");
         };
-        let CreateGameResponse::Ok(plain) = app_state.create_game(sample_keys(n).1).await else {
+        let mut plain_req = sample_keys(n).1;
+        plain_req.derivation = expand_profile(&app_state.inner.library, "1942", &std::collections::BTreeMap::new()).unwrap();
+        let CreateGameResponse::Ok(plain) = app_state.create_game(plain_req).await else {
             panic!("plain create failed");
         };
 
@@ -1273,13 +1300,13 @@ mod tests {
         assert!(!Arc::ptr_eq(&larry_arc, &straits_arc));
         assert!(!Arc::ptr_eq(&larry_arc, &base));
         assert!(!Arc::ptr_eq(&straits_arc, &base));
-        assert!(Arc::ptr_eq(&plain_arc, &base));
+        assert_eq!(plain_arc.unit_setup, base.unit_setup);
     }
 
     #[tokio::test]
     async fn create_game_rejects_seat_key_count_mismatch_after_derive() {
         let (app_state, base) = aa_1942_test_state(Arc::new(store::MemoryGameStore::new()));
-        let mut request = request_with_choices(base.catalogs.powers.len(), &[("initial_setup", "larry_harris")]);
+        let mut request = request_with_1942_selections(base.catalogs.powers.len(), &[("initial_setup", "larry_harris")]);
         request.seat_keys.pop();
         let CreateGameResponse::BadRequest(err) = app_state.create_game(request).await else {
             panic!("expected BadRequest for seat_keys mismatch");
