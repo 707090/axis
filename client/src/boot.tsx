@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ensureEngine } from './game/engine'
 
-/** Load WASM before game/editor UI mounts. Import only from those lazy routes. */
+/** Load WASM bytes before game/editor UI mounts. Does not build WasmQueries. */
 export function FeatureBoot({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)

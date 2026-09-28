@@ -3,6 +3,7 @@ import type { AttackOrder, GameState, PhaseAction, TerritoryId } from '../api/ty
 import type { GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import { casualtySelection, legalRetreatDestinations } from '../engine'
+import { useEngineQueries } from '../engine/EngineQueriesContext'
 import { DockBreakout } from '../ui/DockBreakout'
 import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
@@ -87,7 +88,8 @@ export function CombatCasualtiesSubview({
   onBoardClickHandled,
 }: CombatCasualtiesSubviewProps) {
   const isDecision = state.phase === 'CombatAttackerDecision'
-  const selection = useMemo(() => casualtySelection(state), [state])
+  const queries = useEngineQueries()
+  const selection = useMemo(() => casualtySelection(queries, state), [queries, state])
   const required = selection.required ?? null
   const battleTerritoryId = state.active_battle?.territory
 
@@ -103,8 +105,8 @@ export function CombatCasualtiesSubview({
   const mustTakeAll = overkill && assignTotal > 0
 
   const retreatDestinations = useMemo(
-    () => (isDecision ? legalRetreatDestinations(state) : []),
-    [isDecision, state],
+    () => (isDecision ? legalRetreatDestinations(queries, state) : []),
+    [isDecision, queries, state],
   )
   const retreatDestKey = retreatDestinations.map(String).join('|')
 

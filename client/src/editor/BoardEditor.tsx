@@ -49,6 +49,7 @@ import { TerritoryPanel } from './TerritoryPanel'
 import { territoryOptions } from './territoryOptions'
 import { FeatureBoot } from '../boot'
 import { GameConfig } from '../game/board/gameConfig'
+import { createEngineQueries, type EngineQueries } from '../game/engine'
 import { AA_1942_CONFIG_URL } from '../lobby/rulesetConfig'
 import { appPath } from '../routes'
 import './BoardEditor.css'
@@ -207,13 +208,18 @@ export function BoardEditor() {
 
 function BoardEditorBoot() {
   const [gameConfig, setGameConfig] = useState<GameConfig | null>(null)
+  const [queries, setQueries] = useState<EngineQueries | null>(null)
   const [configError, setConfigError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
     void GameConfig.load(AA_1942_CONFIG_URL)
       .then((loaded) => {
-        if (!cancelled) setGameConfig(loaded)
+        if (cancelled) return
+        // Editor keeps the standard 1942 base — not a live game derivation.
+        const engineQueries = createEngineQueries(loaded.document)
+        setGameConfig(loaded)
+        setQueries(engineQueries)
       })
       .catch((err: unknown) => {
         if (!cancelled) setConfigError(err instanceof Error ? err.message : String(err))
@@ -226,9 +232,11 @@ function BoardEditorBoot() {
   if (configError) {
     return <p className="boot-status boot-error">{configError}</p>
   }
-  if (!gameConfig) {
+  if (!gameConfig || !queries) {
     return <p className="boot-status">Loading…</p>
   }
+  // `queries` is retained so the editor owns a base-ruleset WasmQueries (no singleton).
+  void queries
   return <BoardEditorInner gameConfig={gameConfig} />
 }
 

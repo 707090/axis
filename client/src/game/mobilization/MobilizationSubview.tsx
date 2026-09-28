@@ -8,6 +8,8 @@ import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
 import { DockProgressBar } from '../ui/DockProgressBar'
 import { usePortraitLayout } from '../ui/useMediaQuery'
+import { useEngineQueries } from '../engine/EngineQueriesContext'
+import type { EngineQueries } from '../engine'
 import {
   allDeployableZones,
   assignedAtSite,
@@ -88,6 +90,7 @@ export function MobilizationSubview({
   boardClickTerritoryId,
   onBoardClickHandled,
 }: MobilizationSubviewProps) {
+  const queries = useEngineQueries()
   const portrait = usePortraitLayout()
   const stackTrays = compact && portrait
   const [uiMode, setUiMode] = useState<MobilizationUiMode>('units')
@@ -99,8 +102,8 @@ export function MobilizationSubview({
 
   const inMobilization = state.phase === 'Mobilization'
   const data = useMemo(
-    () => (inMobilization ? fetchMobilizationData(gameConfig, state) : null),
-    [inMobilization, gameConfig, state],
+    () => (inMobilization ? fetchMobilizationData(queries, gameConfig, state) : null),
+    [inMobilization, queries, gameConfig, state],
   )
 
   const sites = data?.territories ?? []
@@ -560,12 +563,13 @@ export function MobilizationSubview({
 
 /** Highlight set for the board while the dock is active. */
 export function mobilizationHighlightIds(
+  queries: EngineQueries,
   gameConfig: GameConfig,
   state: GameState,
   mode: MobilizationUiMode,
 ): TerritoryId[] {
   if (state.phase !== 'Mobilization') return []
-  const data = fetchMobilizationData(gameConfig, state)
+  const data = fetchMobilizationData(queries, gameConfig, state)
   if (mode === 'facilities') return [...data.eligibleStructureTerritories]
   return allDeployableZones(gameConfig, data.territories).map((z) => z.id)
 }

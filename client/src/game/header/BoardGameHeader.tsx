@@ -3,6 +3,7 @@ import type { GameState, PowerId } from '../api/types'
 import { actingSeatPower } from '../auth/seatKeys'
 import type { GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
+import { useEngineQueries } from '../engine/EngineQueriesContext'
 import { formatTurnPhase, isGameOverPhase } from '../turnPhase'
 import { GameSettingsModal } from './GameSettingsModal'
 import { HeaderIcon } from './headerChrome'
@@ -35,11 +36,12 @@ export function BoardGameHeader({
   ownedPowers,
   busy,
 }: BoardGameHeaderProps) {
+  const queries = useEngineQueries()
   const [rosterOpen, setRosterOpen] = useState(false)
   const [pendingOpen, setPendingOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
 
-  const acting = actingSeatPower(state)
+  const acting = actingSeatPower(queries, state)
   const phase = state.phase
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)

@@ -3,6 +3,7 @@ import type { GameState, Purchases } from '../api/types'
 import { catalogEntryIds, type GameConfig } from '../board/gameConfig'
 import type { Geometry } from '../board/geometry'
 import { mobilizationSites } from '../engine'
+import { useEngineQueries } from '../engine/EngineQueriesContext'
 import { DockBreakout } from '../ui/DockBreakout'
 import {
   Chip,
@@ -72,6 +73,7 @@ export function PurchaseSubview({
   observerOrders = null,
   syncedDraft = null,
 }: PurchaseSubviewProps) {
+  const queries = useEngineQueries()
   const unitIds = useMemo(() => catalogEntryIds(gameConfig.catalogs.units), [gameConfig])
   const structureIds = useMemo(() => catalogEntryIds(gameConfig.catalogs.structures), [gameConfig])
   const unitSlotCount = slotCount(unitIds)
@@ -89,7 +91,7 @@ export function PurchaseSubview({
   const currentPower = state.current_power
   const bank = state.ipc[currentPower] ?? 0
   const repairTargets = damagedOwnedStructures(gameConfig, state)
-  const deployCaps = deployCapsFromSites(mobilizationSites(state), repairs)
+  const deployCaps = deployCapsFromSites(mobilizationSites(queries, state), repairs)
   const unitsOrdered = unitCountTotal(unitCounts)
   const seaOrdered = seaUnitCount(unitCounts, (unitId) => gameConfig.unitDomain(unitId))
   const remainingTotalSlots = deployCaps.total - unitsOrdered
@@ -142,7 +144,7 @@ export function PurchaseSubview({
       const isSea = unitPurchaseCategory(gameConfig, unitId) === 'sea'
       const spent = purchaseOrdersCost(gameConfig, prev, structureCounts, repairs)
       const remIpc = bank - spent
-      const caps = deployCapsFromSites(mobilizationSites(state), repairs)
+      const caps = deployCapsFromSites(mobilizationSites(queries, state), repairs)
       const totalSlots = caps.total - unitCountTotal(prev)
       const seaSlots = caps.sea - seaUnitCount(prev, (id) => gameConfig.unitDomain(id))
       const max = maxPurchasableCount(current, remIpc, cost, totalSlots, seaSlots, isSea)
@@ -277,7 +279,7 @@ export function PurchaseSubview({
       observed.repairs,
     )
     const observedUnits = unitCountTotal(observed.unitCounts)
-    const observedCaps = deployCapsFromSites(mobilizationSites(state), observed.repairs)
+    const observedCaps = deployCapsFromSites(mobilizationSites(queries, state), observed.repairs)
     const observedChips: { item: ChipItem; qty: number; totalIpc: number }[] = []
     for (const stack of orders.units) {
       if (stack.count <= 0) continue
