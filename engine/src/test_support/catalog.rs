@@ -1,6 +1,6 @@
 //! Shared 1942 2e catalog values for tests.
 //!
-//! Combat stats and abilities match `engine/config/aa_1942.json`. Cargo / support filters that
+//! Combat stats and abilities match `engine/config/components/1942/base.json`. Cargo / support filters that
 //! point at other unit ids assume the usual test ordering (infantry is id 0 unless a helper
 //! takes an explicit id).
 //!

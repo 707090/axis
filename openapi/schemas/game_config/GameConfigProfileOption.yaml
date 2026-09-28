@@ -1,0 +1,17 @@
+type: object
+required: [default, choices]
+properties:
+  default:
+    type: string
+    minLength: 1
+    description: Choice id used when the selection map omits this slot.
+  choices:
+    type: object
+    additionalProperties:
+      $ref: './GameConfigProfileOptionChoice.yaml'
+    propertyNames:
+      type: string
+      minLength: 1
+description: >
+  One profile menu option (slot): a default choice id and the map of choice id
+  to a nullable derivation step.

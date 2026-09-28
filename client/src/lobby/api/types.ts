@@ -1,13 +1,12 @@
 /** Re-export Lobby OpenAPI types. Do not import Game API / engine types. */
 export type {
-  DiceMode,
   ErrorBody as ApiErrorBody,
-  GameOptions,
   Player,
   PlayerGame,
+  ProfileOption,
+  ProfileSummary,
   Room,
   RoomSeat,
   RoomSettings,
   RoomStatus,
-  RulesetSummary,
 } from './generated/types.gen'

@@ -1,0 +1,6 @@
+oneOf:
+  - $ref: './GameConfigLayerComponent.yaml'
+  - $ref: './GameConfigLayerOptionalRules.yaml'
+description: >
+  One ordered derivation step: either merge a component document, or set
+  behavioral optional-rule flags. Exactly one variant per step.

@@ -9,8 +9,8 @@ import {
   getSession as getSessionSdk,
   leaveSeat as leaveSeatSdk,
   listMyGames as listMyGamesSdk,
+  listProfiles as listProfilesSdk,
   listRooms as listRoomsSdk,
-  listRulesets as listRulesetsSdk,
   login as loginSdk,
   loginOptions as loginOptionsSdk,
   register as registerSdk,
@@ -18,7 +18,7 @@ import {
   startRoom as startRoomSdk,
   updateRoomSettings as updateRoomSettingsSdk,
 } from './generated/sdk.gen'
-import type { ApiErrorBody, GameOptions, Player, PlayerGame, Room, RulesetSummary } from './types'
+import type { ApiErrorBody, Player, PlayerGame, ProfileSummary, Room } from './types'
 import type { DevAuthStatus, WebAuthnJson } from './generated/types.gen'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
@@ -103,24 +103,24 @@ export async function createDevSession(name: string): Promise<Player> {
   return unwrap(await createDevSessionSdk({ body: { name } }))
 }
 
-export async function listRulesets(): Promise<RulesetSummary[]> {
-  return unwrap(await listRulesetsSdk())
+export async function listProfiles(): Promise<ProfileSummary[]> {
+  return unwrap(await listProfilesSdk())
 }
 
 export async function listRooms(): Promise<Room[]> {
   return unwrap(await listRoomsSdk())
 }
 
-export async function createRoom(rulesetId: string): Promise<Room> {
-  return unwrap(await createRoomSdk({ body: { settings: { ruleset_id: rulesetId } } }))
+export async function createRoom(profileId: string): Promise<Room> {
+  return unwrap(await createRoomSdk({ body: { settings: { profile_id: profileId } } }))
 }
 
 export async function getRoom(id: string): Promise<Room> {
   return unwrap(await getRoomSdk({ path: { id } }))
 }
 
-export async function updateRoomSettings(id: string, options: GameOptions): Promise<Room> {
-  return unwrap(await updateRoomSettingsSdk({ path: { id }, body: { options } }))
+export async function updateRoomSettings(id: string, selections: Record<string, string>): Promise<Room> {
+  return unwrap(await updateRoomSettingsSdk({ path: { id }, body: { selections } }))
 }
 
 export async function claimSeat(id: string, powerId: number): Promise<Room> {

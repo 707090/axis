@@ -1,0 +1,17 @@
+type: object
+required: [catalogs, ruleset, dice_mode, sbr_escorts_interceptors]
+properties:
+  catalogs:
+    $ref: '../game_config/catalogs/Catalogs.yaml'
+  ruleset:
+    $ref: '../game_config/catalogs/Ruleset.yaml'
+  dice_mode:
+    $ref: '../domain/DiceMode.yaml'
+  sbr_escorts_interceptors:
+    type: boolean
+    description: When true, fighter escorts and interceptors participate in SBR.
+description: >
+  Composed game-config for a game: catalogs + ruleset document plus the
+  behavioral flags fixed at create. Flags are included so client WASM queries
+  can match server-side resolution; layers / overlays / optional_rules tables
+  are not included.

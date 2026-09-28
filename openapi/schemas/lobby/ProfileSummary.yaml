@@ -1,0 +1,20 @@
+type: object
+required: [id, name, options]
+additionalProperties: false
+properties:
+  id:
+    type: string
+    minLength: 1
+    description: Identifier accepted as RoomSettings.profile_id.
+  name:
+    type: string
+    minLength: 1
+    description: Human-readable profile title shown in the room header.
+  options:
+    type: array
+    items:
+      $ref: './ProfileOption.yaml'
+    description: Host-editable options in stable order.
+description: >
+  Lobby-facing profile menu entry returned by GET /lobby/profiles. Component
+  ids and flag payloads are server-only.

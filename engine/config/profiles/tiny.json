@@ -1,0 +1,23 @@
+{
+  "id": "tiny",
+  "name": "Tiny test map",
+  "strings": "tiny.en",
+  "layers": [
+    {
+      "slot": "force"
+    }
+  ],
+  "options": {
+    "force": {
+      "default": "dual",
+      "choices": {
+        "dual": {
+          "component": "tiny/base"
+        },
+        "solo": {
+          "component": "tiny/solo"
+        }
+      }
+    }
+  }
+}

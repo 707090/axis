@@ -1,0 +1,19 @@
+{
+  "ruleset": {
+    "name": "Axis & Allies 1942 Second Edition (Turkish Straits)",
+    "board": {
+      "canals": {
+        "turkish_straits": {
+          "name": "Turkish Straits",
+          "endpoints": [
+            14,
+            15
+          ],
+          "controllers": [
+            147
+          ]
+        }
+      }
+    }
+  }
+}

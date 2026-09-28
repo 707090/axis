@@ -20,6 +20,7 @@ operations = [
   "listGames",
   "createGame",
   "getGame",
+  "getGameConfig",
   "deleteGame",
   "playAction",
   "dumpGameState",
