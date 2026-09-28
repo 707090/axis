@@ -1,6 +1,0 @@
-oneOf:
-  - $ref: './GameConfigLayerComponent.yaml'
-  - $ref: './GameConfigLayerOptionalRules.yaml'
-description: >
-  One compose step: either merge a component document, or set behavioral
-  optional-rule flags (never merged into the ruleset JSON).

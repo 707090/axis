@@ -168,16 +168,6 @@ components:
       $ref: './schemas/game_config/catalogs/RulesetFile.yaml'
     RulesetOverlay:
       $ref: './schemas/game_config/catalogs/RulesetOverlay.yaml'
-    GameConfigDerivation:
-      $ref: './schemas/game_config/GameConfigDerivation.yaml'
-    GameConfigLayerStep:
-      $ref: './schemas/game_config/GameConfigLayerStep.yaml'
-    GameConfigLayerComponent:
-      $ref: './schemas/game_config/GameConfigLayerComponent.yaml'
-    GameConfigLayerOptionalRules:
-      $ref: './schemas/game_config/GameConfigLayerOptionalRules.yaml'
-    GameConfigOptionalRulesFlags:
-      $ref: './schemas/game_config/GameConfigOptionalRulesFlags.yaml'
     BoardTopology:
       $ref: './schemas/game_config/catalogs/BoardTopology.yaml'
     BoardTopologyOverlay:
@@ -202,6 +192,26 @@ components:
       $ref: './schemas/game_config/strings/CatalogStringMaps.yaml'
     NamedEntry:
       $ref: './schemas/game_config/strings/NamedEntry.yaml'
+    GameConfigDerivation:
+      $ref: './schemas/game_config/GameConfigDerivation.yaml'
+    GameConfigLayer:
+      $ref: './schemas/game_config/GameConfigLayer.yaml'
+    GameConfigLayerComponent:
+      $ref: './schemas/game_config/GameConfigLayerComponent.yaml'
+    GameConfigLayerOptionalRules:
+      $ref: './schemas/game_config/GameConfigLayerOptionalRules.yaml'
+    GameConfigOptionalRules:
+      $ref: './schemas/game_config/GameConfigOptionalRules.yaml'
+    GameConfigProfile:
+      $ref: './schemas/game_config/GameConfigProfile.yaml'
+    GameConfigProfileLayer:
+      $ref: './schemas/game_config/GameConfigProfileLayer.yaml'
+    GameConfigProfileLayerSlot:
+      $ref: './schemas/game_config/GameConfigProfileLayerSlot.yaml'
+    GameConfigProfileOption:
+      $ref: './schemas/game_config/GameConfigProfileOption.yaml'
+    GameConfigProfileOptionChoice:
+      $ref: './schemas/game_config/GameConfigProfileOptionChoice.yaml'
     GameOptions:
       $ref: './schemas/domain/GameOptions.yaml'
     DiceMode:

@@ -1,0 +1,11 @@
+type: object
+required: [slot]
+additionalProperties: false
+properties:
+  slot:
+    type: string
+    minLength: 1
+    description: >
+      Option slot id. Expansion appends the selected choice's derivation step
+      (or nothing when the choice is null).
+description: Profile layer that resolves through the profile's options map.

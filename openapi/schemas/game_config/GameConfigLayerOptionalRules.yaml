@@ -3,7 +3,7 @@ required: [optional_rules]
 additionalProperties: false
 properties:
   optional_rules:
-    $ref: './GameConfigOptionalRulesFlags.yaml'
+    $ref: './GameConfigOptionalRules.yaml'
 description: >
-  Set Session behavioral flags. Does not enter the composed catalogs/ruleset
-  document.
+  Derivation layer that replaces only the behavioral flags it contains.
+  Does not merge into the ruleset document.

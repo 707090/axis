@@ -27,9 +27,9 @@ use axis_engine::domain::api::openapi_gen::server::{
     PlayActionResponse, build_router,
 };
 use axis_engine::domain::api::openapi_gen::{
-    CreateGameRequest, ErrorBody, GameConfigDerivation, GameConfigLayerComponent, GameConfigLayerOptionalRules, GameConfigLayerStep,
-    GameConfigOptionalRulesFlags, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction,
-    RulesetFile, SignedPhaseAction,
+    CreateGameRequest, ErrorBody, GameConfigDerivation, GameConfigLayer, GameConfigLayerComponent, GameConfigLayerOptionalRules, GameConfigOptionalRules,
+    GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction, RulesetFile,
+    SignedPhaseAction,
 };
 use axis_engine::domain::catalog::CatalogStrings;
 use axis_engine::domain::phase::TurnPhase;
@@ -221,7 +221,7 @@ fn tiny_test_library() -> (ComponentLibrary, Arc<LoadedRuleset>) {
 fn tiny_derivation() -> GameConfigDerivation {
     GameConfigDerivation {
         strings: "tiny.en".into(),
-        layers: vec![GameConfigLayerStep::GameConfigLayerComponent(GameConfigLayerComponent {
+        layers: vec![GameConfigLayer::GameConfigLayerComponent(GameConfigLayerComponent {
             component: "tiny/base".into(),
         })],
     }
@@ -230,7 +230,7 @@ fn tiny_derivation() -> GameConfigDerivation {
 fn component_derivation(strings: &str, component: &str) -> GameConfigDerivation {
     GameConfigDerivation {
         strings: strings.to_string(),
-        layers: vec![GameConfigLayerStep::GameConfigLayerComponent(GameConfigLayerComponent {
+        layers: vec![GameConfigLayer::GameConfigLayerComponent(GameConfigLayerComponent {
             component: component.to_string(),
         })],
     }
@@ -261,16 +261,16 @@ pub(crate) fn lobby_derivation_for_room(
     let mut derivation = component_derivation(&state.inner.default_strings_id, &state.inner.default_component_id);
     if let Some(options) = options {
         if matches!(options.dice_mode, Some(axis_engine::domain::api::openapi_gen::DiceMode::LowLuck)) {
-            derivation.layers.push(GameConfigLayerStep::GameConfigLayerOptionalRules(GameConfigLayerOptionalRules {
-                optional_rules: GameConfigOptionalRulesFlags {
+            derivation.layers.push(GameConfigLayer::GameConfigLayerOptionalRules(GameConfigLayerOptionalRules {
+                optional_rules: GameConfigOptionalRules {
                     dice_mode: Some(axis_engine::domain::api::openapi_gen::DiceMode::LowLuck),
                     sbr_escorts_interceptors: None,
                 },
             }));
         }
         if options.sbr_escorts_interceptors == Some(true) {
-            derivation.layers.push(GameConfigLayerStep::GameConfigLayerOptionalRules(GameConfigLayerOptionalRules {
-                optional_rules: GameConfigOptionalRulesFlags {
+            derivation.layers.push(GameConfigLayer::GameConfigLayerOptionalRules(GameConfigLayerOptionalRules {
+                optional_rules: GameConfigOptionalRules {
                     dice_mode: None,
                     sbr_escorts_interceptors: Some(true),
                 },
@@ -1373,7 +1373,7 @@ mod tests {
                     .derivation
                     .layers
                     .iter()
-                    .any(|layer| { matches!(layer, GameConfigLayerStep::GameConfigLayerComponent(c) if c.component == "1942/larry_harris") })
+                    .any(|layer| { matches!(layer, GameConfigLayer::GameConfigLayerComponent(c) if c.component == "1942/larry_harris") })
             );
             assert_ne!(entry.loaded_arc().unit_setup, base.unit_setup);
             assert!(!Arc::ptr_eq(entry.loaded_arc(), &base));
@@ -1391,7 +1391,7 @@ mod tests {
                     .derivation
                     .layers
                     .iter()
-                    .any(|layer| { matches!(layer, GameConfigLayerStep::GameConfigLayerComponent(c) if c.component == "1942/larry_harris") })
+                    .any(|layer| { matches!(layer, GameConfigLayer::GameConfigLayerComponent(c) if c.component == "1942/larry_harris") })
             );
             assert_ne!(entry.loaded_arc().unit_setup, base.unit_setup);
         }
