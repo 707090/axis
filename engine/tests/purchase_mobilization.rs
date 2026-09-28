@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use axis_engine::action::MobilizationAction;
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_stack_new};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::purchases::{Purchases, StructureOrder, StructureOrders};
@@ -16,7 +16,7 @@ use axis_engine::test_support::{empty_combat_move, empty_noncombat_move, mobiliz
 #[test]
 fn full_turn_purchase_skip_moves_mobilize() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::example_tiny();
+    let loaded = EngineGameConfig::example_tiny();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
     let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -47,7 +47,7 @@ fn full_turn_purchase_skip_moves_mobilize() {
 
 #[test]
 fn purchase_structure_and_mobilize_on_eligible_territory() {
-    let loaded = LoadedRuleset::example_tiny();
+    let loaded = EngineGameConfig::example_tiny();
     let catalogs = &loaded.catalogs;
     let ruleset = loaded.ruleset();
     let mut state = GameState::from_loaded(catalogs, &ruleset);

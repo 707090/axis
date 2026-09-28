@@ -2,7 +2,7 @@
 
 use axis_engine::action::combat::decision::capture_territory;
 use axis_engine::domain::api::convert::{wire_move_new, wire_stack_new};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use axis_engine::domain::phase::TurnPhase;
@@ -44,8 +44,8 @@ fn ipc(state: &GameState<'_>, catalogs: &Catalogs, power: u16) -> u16 {
 }
 
 /// Moscow (Soviet capital), Ukraine (Soviet original), Britain (UK home / capital). Britain–Ukraine adjacent.
-fn liberation_board(units: Vec<(u16, axis_engine::domain::api::openapi_gen::UnitStack)>) -> LoadedRuleset {
-    LoadedRuleset::from_parts(
+fn liberation_board(units: Vec<(u16, axis_engine::domain::api::openapi_gen::UnitStack)>) -> EngineGameConfig {
+    EngineGameConfig::from_parts(
         "liberation",
         alliances_axis_allies(),
         powers_germany_uk_soviet(),
@@ -155,7 +155,7 @@ fn conquering_enemy_capital_steals_ipc() {
 
 #[test]
 fn enemy_non_capital_conquest_assigns_current_power() {
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "enemy-non-capital",
         alliances_axis_allies(),
         powers_germany_uk_soviet(),
@@ -192,7 +192,7 @@ fn enemy_non_capital_conquest_assigns_current_power() {
 
 #[test]
 fn blitz_intermediate_liberates_ally_original_when_capital_free() {
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "blitz-liberate",
         alliances_axis_allies(),
         powers_germany_uk_soviet(),
@@ -231,7 +231,7 @@ fn blitz_intermediate_liberates_ally_original_when_capital_free() {
 
 #[test]
 fn blitz_intermediate_captures_ally_original_when_capital_held() {
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "blitz-capture",
         alliances_axis_allies(),
         powers_germany_uk_soviet(),
@@ -272,7 +272,7 @@ fn blitz_intermediate_captures_ally_original_when_capital_held() {
 #[test]
 fn capital_held_skips_purchase_mobilization_and_income() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "capital-held-skip",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20)],

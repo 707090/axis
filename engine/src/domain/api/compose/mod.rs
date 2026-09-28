@@ -1,4 +1,4 @@
-//! Compose a [`GameConfigDerivation`] into a [`LoadedRuleset`] plus behavioral flags.
+//! Compose a [`GameConfigDerivation`] into a [`EngineGameConfig`] plus behavioral flags.
 //!
 //! Library layout under a config dir:
 //! - `components/**/*.json` — partial game-config documents (optional `catalogs` / `ruleset`)
@@ -16,7 +16,7 @@ use std::fmt;
 
 use serde_json::Value;
 
-use crate::domain::api::loaded::{LoadedRuleset, RulesetLoadError};
+use crate::domain::api::loaded::{EngineGameConfig, RulesetLoadError};
 use crate::domain::api::openapi_gen::{DiceMode, GameConfigDerivation, GameConfigLayer};
 use crate::domain::api::overlay::merge_component_json;
 use crate::domain::ruleset::ValidateError;
@@ -26,7 +26,7 @@ use self::component_library::validate_component_id;
 /// Result of composing a [`GameConfigDerivation`].
 #[derive(Clone, Debug)]
 pub struct ComposedConfig {
-    pub loaded: LoadedRuleset,
+    pub loaded: EngineGameConfig,
     /// Composed catalogs + ruleset document (no layers, flags, overlays, or optional_rules).
     pub document: Value,
     pub dice_mode: DiceMode,
@@ -89,7 +89,7 @@ impl From<RulesetLoadError> for ComposeError {
     }
 }
 
-/// Walk derivation layers left to right, then parse/validate via [`LoadedRuleset`].
+/// Walk derivation layers left to right, then parse/validate via [`EngineGameConfig`].
 pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<ComposedConfig, ComposeError> {
     let (doc, dice_mode, sbr_escorts_interceptors) = compose_derivation_layers(&library.components, &derivation.layers)?;
     let mut strings =
@@ -99,7 +99,7 @@ pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDer
         retain_strings_for_catalogs_json(&mut strings, catalogs);
     }
     let json = serde_json::to_vec(&doc)?;
-    let loaded = LoadedRuleset::from_json_slice_with_strings(&json, strings)?;
+    let loaded = EngineGameConfig::from_json_slice_with_strings(&json, strings)?;
     Ok(ComposedConfig {
         loaded,
         document: doc,

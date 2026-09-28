@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::domain::api::loaded::LoadedRuleset;
+use crate::domain::api::loaded::EngineGameConfig;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, TerritoryTrait, Unit, UnitStack};
 use crate::domain::board::CanalSpec;
 use crate::domain::catalog::{AllianceId, CatalogStrings};
@@ -10,7 +10,7 @@ use super::catalog::{UNIT_INFANTRY, alliances_axis, alliances_axis_allies, power
 use super::ids::{BLUE, HOME_A, HOME_B, HOME_C, RED};
 use super::units::catalog_unit;
 
-/// Fluent builder for [`LoadedRuleset::from_parts`] used in tests.
+/// Fluent builder for [`EngineGameConfig::from_parts`] used in tests.
 #[derive(Clone, Debug, Default)]
 pub struct RulesetBuilder {
     name: String,
@@ -39,8 +39,8 @@ impl RulesetBuilder {
         }
     }
 
-    pub fn build(self) -> Result<LoadedRuleset, Vec<ValidateError>> {
-        let mut loaded = LoadedRuleset::from_parts(
+    pub fn build(self) -> Result<EngineGameConfig, Vec<ValidateError>> {
+        let mut loaded = EngineGameConfig::from_parts(
             self.name,
             self.alliances,
             self.powers,
@@ -83,7 +83,7 @@ impl RulesetBuilder {
         Ok(loaded)
     }
 
-    pub fn expect_build(self, context: &str) -> LoadedRuleset {
+    pub fn expect_build(self, context: &str) -> EngineGameConfig {
         self.build().unwrap_or_else(|errors| panic!("{context}: {errors:?}"))
     }
 

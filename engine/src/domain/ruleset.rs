@@ -528,7 +528,7 @@ mod tests {
         crate::domain::api::compose::load_library(&config_dir).expect("load library")
     }
 
-    fn compose_1942(selections: &[(&str, &str)]) -> LoadedRuleset {
+    fn compose_1942(selections: &[(&str, &str)]) -> EngineGameConfig {
         use crate::domain::api::compose::{compose_derivation, expand_profile};
         let library = load_1942_library();
         let map = selections.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect();
@@ -536,11 +536,11 @@ mod tests {
         compose_derivation(&library, &derivation).expect("compose").loaded
     }
 
-    fn load_1942_base() -> LoadedRuleset {
+    fn load_1942_base() -> EngineGameConfig {
         compose_1942(&[])
     }
     use crate::domain::api::convert::wire_stack_carrier;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
     use crate::test_support::RulesetBuilder;
     use crate::test_support::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
@@ -553,7 +553,7 @@ mod tests {
 
     #[test]
     fn example_tiny_is_valid() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         loaded.validate().expect("tiny example should validate");
         assert_eq!(loaded.catalogs.territories.len(), 3);
         assert_eq!(loaded.ruleset().board.neighbors(TerritoryId::new(0)).len(), 1);
@@ -563,13 +563,13 @@ mod tests {
 
     #[test]
     fn example_tiny_json_roundtrip() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let json = loaded.to_json_pretty().expect("serialize");
         assert!(json.contains("\"structures\""));
         assert!(json.contains("\"unit_setup\""));
         assert!(json.contains("\"structure_setup\""));
         let strings_json = serde_json::to_string(&loaded.strings).expect("serialize strings");
-        let roundtrip = LoadedRuleset::from_json_with_strings(&json, &strings_json).expect("deserialize");
+        let roundtrip = EngineGameConfig::from_json_with_strings(&json, &strings_json).expect("deserialize");
         assert_eq!(roundtrip.name, loaded.name);
         assert_eq!(roundtrip.catalogs.powers.len(), loaded.catalogs.powers.len());
         assert_eq!(roundtrip.unit_setup.len(), loaded.unit_setup.len());
@@ -652,8 +652,8 @@ mod tests {
     #[test]
     fn loads_tiny_config() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("config/tiny.json");
-        let loaded = LoadedRuleset::from_json_path(&path).expect("load tiny");
-        let example = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::from_json_path(&path).expect("load tiny");
+        let example = EngineGameConfig::example_tiny();
         assert_eq!(loaded.name, example.name);
         assert_eq!(loaded.catalogs.powers.len(), example.catalogs.powers.len());
         assert_eq!(loaded.unit_setup.len(), example.unit_setup.len());
@@ -662,7 +662,7 @@ mod tests {
 
     #[test]
     fn rejects_no_values() {
-        let errors = LoadedRuleset::from_parts(
+        let errors = EngineGameConfig::from_parts(
             "bad",
             vec![],
             vec![],
@@ -679,7 +679,7 @@ mod tests {
 
     #[test]
     fn rejects_unknown_alliance() {
-        let errors = LoadedRuleset::from_parts(
+        let errors = EngineGameConfig::from_parts(
             "bad",
             alliances_axis(),
             vec![Power::new(9u16, 0)],
@@ -696,7 +696,7 @@ mod tests {
 
     #[test]
     fn rejects_self_adjacency_and_missing_territory() {
-        let errors = LoadedRuleset::from_parts(
+        let errors = EngineGameConfig::from_parts(
             "bad",
             alliances_axis(),
             vec![power_red(0)],
@@ -714,7 +714,7 @@ mod tests {
 
     #[test]
     fn rejects_land_unit_on_sea() {
-        let errors = LoadedRuleset::from_parts(
+        let errors = EngineGameConfig::from_parts(
             "bad",
             alliances_axis(),
             vec![power_red(0)],
@@ -731,7 +731,7 @@ mod tests {
 
     #[test]
     fn rejects_sea_unit_on_land() {
-        let errors = LoadedRuleset::from_parts(
+        let errors = EngineGameConfig::from_parts(
             "bad",
             alliances_axis(),
             vec![power_red(0)],
@@ -748,7 +748,7 @@ mod tests {
 
     #[test]
     fn rejects_structure_on_sea() {
-        let errors = LoadedRuleset::from_parts(
+        let errors = EngineGameConfig::from_parts(
             "bad",
             alliances_axis(),
             vec![power_red(0)],
@@ -797,7 +797,7 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_connection() {
-        let errors = LoadedRuleset::from_parts(
+        let errors = EngineGameConfig::from_parts(
             "bad",
             alliances_axis(),
             vec![power_red(0)],
@@ -879,7 +879,7 @@ mod tests {
 
     #[test]
     fn rejects_unknown_placement_refs() {
-        let errors = LoadedRuleset::from_parts(
+        let errors = EngineGameConfig::from_parts(
             "bad",
             alliances_axis(),
             vec![power_red(0)],
@@ -902,7 +902,7 @@ mod tests {
 
     #[test]
     fn rejects_mergible_setup_stacks() {
-        let errors = LoadedRuleset::from_parts(
+        let errors = EngineGameConfig::from_parts(
             "bad",
             alliances_axis(),
             vec![power_red(0)],
@@ -922,7 +922,7 @@ mod tests {
 
     #[test]
     fn rejects_mergible_carrier_duplicates() {
-        let errors = LoadedRuleset::from_parts(
+        let errors = EngineGameConfig::from_parts(
             "ok",
             alliances_axis(),
             vec![power_red(0)],
@@ -944,7 +944,7 @@ mod tests {
     fn game_state_seeds_structure_placements_from_setup() {
         use crate::domain::state::GameState;
 
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset());
         assert_eq!(state.structures.iter().count(), 1);
         let eastland = TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(0)));
@@ -963,7 +963,7 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_carrier_stacks_in_setup() {
-        let errors = LoadedRuleset::from_parts(
+        let errors = EngineGameConfig::from_parts(
             "carriers",
             alliances_axis(),
             vec![power_red(10)],

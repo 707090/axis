@@ -2,7 +2,7 @@
 //! without ever handing a client the secret master seed it was rolled from.
 
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_stack_new};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
@@ -18,7 +18,7 @@ const MASTER: [u8; 32] = [0x5c; 32];
 
 /// Six infantry a side in HOME_A: big enough that round 1 cannot wipe either side out, so the
 /// battle always reaches a press/retreat decision and then several more rounds.
-fn pitched_battle_loaded() -> LoadedRuleset {
+fn pitched_battle_loaded() -> EngineGameConfig {
     red_blue()
         .name("pitched-battle")
         .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 6)), (HOME_A, wire_stack_new(BLUE, INFANTRY, 6))])

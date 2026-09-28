@@ -89,7 +89,7 @@ mod tests {
     use serde_json::Value;
 
     use super::super::{compose_derivation, compose_derivation_layers, load_library};
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::catalog::{AllianceId, TerritoryId};
 
@@ -117,7 +117,7 @@ mod tests {
         assert_eq!(doc, expected);
 
         let composed = compose_derivation(&library, &derivation).expect("compose");
-        let base = LoadedRuleset::from_json_with_strings(
+        let base = EngineGameConfig::from_json_with_strings(
             &base_text,
             &fs::read_to_string(config_dir().join("strings/aa_1942.en.json")).expect("read strings"),
         )

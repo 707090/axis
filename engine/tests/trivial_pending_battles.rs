@@ -5,7 +5,7 @@ use axis_engine::domain::api::convert::{
     game_state_from_openapi, game_state_to_openapi, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new,
     wire_travel, wire_unload,
 };
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
@@ -25,7 +25,7 @@ const DESTROYER: u16 = 2;
 #[test]
 fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "trivial-empty-land",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -59,7 +59,7 @@ fn empty_hostile_land_auto_captures_and_skips_to_noncombat() {
 #[test]
 fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "trivial-aaa-land",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -96,7 +96,7 @@ fn aaa_only_without_air_auto_captures_and_destroys_aaa() {
 #[test]
 fn transport_only_sea_auto_sinks_transports_and_cargo() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "trivial-transport-sea",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -136,7 +136,7 @@ fn transport_only_sea_auto_sinks_transports_and_cargo() {
 #[test]
 fn staying_warships_that_sink_transports_are_marked_moved() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "trivial-stay-sink",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -168,7 +168,7 @@ fn staying_warships_that_sink_transports_are_marked_moved() {
 #[test]
 fn amphibious_empty_beach_with_clear_seas_auto_captures() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "trivial-amphib-empty",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -207,7 +207,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
     let mut rng = TestCombatRng::new();
     // Transport (atk 0, no dice) + destroyer (atk 2) vs destroyer (def 2).
     rng.force_rolls_cycling([HIT, MISS]);
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "trivial-amphib-sea-first",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -270,7 +270,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
 fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
     let mut rng = TestCombatRng::new();
     rng.force_rolls_cycling([HIT, MISS]);
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "trivial-behind-amphib",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -339,7 +339,7 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
 #[test]
 fn trivial_flag_survives_wire_round_trip_when_blocked_by_amphibious() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "trivial-parity",
         alliances_axis_allies(),
         powers_red_blue(),

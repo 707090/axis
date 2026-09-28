@@ -3,7 +3,7 @@
 use crate::action::movement::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 use crate::action::movement::{legal_strategic_bombing_destinations, legal_travel_destinations, shortest_strategic_bombing_path, shortest_travel_path};
 use crate::domain::api::convert::{ConvertError, game_state_from_openapi, turn_phase_from_openapi};
-use crate::domain::api::loaded::{LoadedRuleset, RulesetLoadError};
+use crate::domain::api::loaded::{EngineGameConfig, RulesetLoadError};
 use crate::domain::api::openapi_gen;
 use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleKind;
@@ -65,11 +65,11 @@ fn battle_kind_to_openapi(kind: BattleKind) -> openapi_gen::BattleKind {
 }
 
 /// Load catalogs + board from a ruleset JSON document (`RulesetFile`).
-pub fn load_ruleset_json(ruleset_json: &str) -> Result<LoadedRuleset, QueryError> {
-    Ok(LoadedRuleset::from_json(ruleset_json)?)
+pub fn load_ruleset_json(ruleset_json: &str) -> Result<EngineGameConfig, QueryError> {
+    Ok(EngineGameConfig::from_json(ruleset_json)?)
 }
 
-fn decode_live_state<'a>(loaded: &'a LoadedRuleset, state_json: &str) -> Result<crate::domain::state::GameState<'a>, QueryError> {
+fn decode_live_state<'a>(loaded: &'a EngineGameConfig, state_json: &str) -> Result<crate::domain::state::GameState<'a>, QueryError> {
     let wire: openapi_gen::GameState = serde_json::from_str(state_json)?;
     Ok(game_state_from_openapi(&loaded.catalogs, &wire)?)
 }
@@ -83,19 +83,19 @@ fn pending_battle_to_openapi(battle: crate::domain::PendingBattle) -> openapi_ge
 }
 
 /// Reconstruct live state from wire JSON and return OpenAPI `PendingBattle` values.
-pub fn pending_battles_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<openapi_gen::PendingBattle>, QueryError> {
+pub fn pending_battles_json(loaded: &EngineGameConfig, state_json: &str) -> Result<Vec<openapi_gen::PendingBattle>, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
     Ok(live.pending_battles(&loaded.ruleset().board).into_iter().map(pending_battle_to_openapi).collect())
 }
 
 /// Pending battles that may be resolved now (battle-order filtered).
-pub fn resolvable_battles_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<openapi_gen::PendingBattle>, QueryError> {
+pub fn resolvable_battles_json(loaded: &EngineGameConfig, state_json: &str) -> Result<Vec<openapi_gen::PendingBattle>, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
     Ok(live.resolvable_battles(&loaded.ruleset().board).into_iter().map(pending_battle_to_openapi).collect())
 }
 
 /// Reconstruct live state from wire JSON and return OpenAPI `MobilizationSite` values.
-pub fn mobilization_sites_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<openapi_gen::MobilizationSite>, QueryError> {
+pub fn mobilization_sites_json(loaded: &EngineGameConfig, state_json: &str) -> Result<Vec<openapi_gen::MobilizationSite>, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
     let ruleset = loaded.ruleset();
     Ok(crate::domain::structure::mobilization_sites(&live, &ruleset.board)
@@ -110,7 +110,7 @@ pub fn mobilization_sites_json(loaded: &LoadedRuleset, state_json: &str) -> Resu
 }
 
 fn territory_relation(
-    loaded: &LoadedRuleset,
+    loaded: &EngineGameConfig,
     state_json: &str,
     territory: u16,
     power: u16,
@@ -123,21 +123,21 @@ fn territory_relation(
 }
 
 /// Whether `territory` is hostile to `power` in the reconstructed wire state.
-pub fn is_territory_hostile_json(loaded: &LoadedRuleset, state_json: &str, territory: u16, power: u16) -> Result<bool, QueryError> {
+pub fn is_territory_hostile_json(loaded: &EngineGameConfig, state_json: &str, territory: u16, power: u16) -> Result<bool, QueryError> {
     territory_relation(loaded, state_json, territory, power, |state, territory, power| {
         state.is_territory_hostile(territory, power)
     })
 }
 
 /// Whether `territory` is friendly to `power` in the reconstructed wire state.
-pub fn is_territory_friendly_json(loaded: &LoadedRuleset, state_json: &str, territory: u16, power: u16) -> Result<bool, QueryError> {
+pub fn is_territory_friendly_json(loaded: &EngineGameConfig, state_json: &str, territory: u16, power: u16) -> Result<bool, QueryError> {
     territory_relation(loaded, state_json, territory, power, |state, territory, power| {
         state.is_territory_friendly(territory, power)
     })
 }
 
 /// Whether `territory` is attackable by `power` in the reconstructed wire state.
-pub fn is_territory_attackable_json(loaded: &LoadedRuleset, state_json: &str, territory: u16, power: u16) -> Result<bool, QueryError> {
+pub fn is_territory_attackable_json(loaded: &EngineGameConfig, state_json: &str, territory: u16, power: u16) -> Result<bool, QueryError> {
     territory_relation(loaded, state_json, territory, power, |state, territory, power| {
         state.is_territory_attackable(territory, power)
     })
@@ -199,7 +199,7 @@ fn roll_group_to_wire(catalogs: &crate::domain::catalog::Catalogs, group: crate:
 }
 
 /// Support-expanded combat roll groups, selected bombard firers, and current-batch dice slots.
-pub(crate) fn combat_roll_preview_json(loaded: &LoadedRuleset, state_json: &str) -> Result<CombatRollPreviewWire, QueryError> {
+pub(crate) fn combat_roll_preview_json(loaded: &EngineGameConfig, state_json: &str) -> Result<CombatRollPreviewWire, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
     let preview = crate::domain::combat::combat_roll_preview(&live, &loaded.ruleset().board);
     Ok(CombatRollPreviewWire {
@@ -220,7 +220,7 @@ pub(crate) fn combat_roll_preview_json(loaded: &LoadedRuleset, state_json: &str)
 }
 
 /// Whether `ability` is present and unsuppressed on `stack` given the active battle's stacks.
-pub fn ability_is_active_json(loaded: &LoadedRuleset, state_json: &str, stack_json: &str, ability_json: &str) -> Result<bool, QueryError> {
+pub fn ability_is_active_json(loaded: &EngineGameConfig, state_json: &str, stack_json: &str, ability_json: &str) -> Result<bool, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
     let stacks = live.active_battle_stacks_owned().unwrap_or_default();
     let wire: openapi_gen::UnitStack = serde_json::from_str(stack_json)?;
@@ -230,7 +230,7 @@ pub fn ability_is_active_json(loaded: &LoadedRuleset, state_json: &str, stack_js
 }
 
 /// Whether the enemy of `holder_side` has `ability` among the active battle's stacks.
-pub fn enemy_has_ability_json(loaded: &LoadedRuleset, state_json: &str, holder_side_json: &str, ability_json: &str) -> Result<bool, QueryError> {
+pub fn enemy_has_ability_json(loaded: &EngineGameConfig, state_json: &str, holder_side_json: &str, ability_json: &str) -> Result<bool, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
     let stacks = live.active_battle_stacks_owned().unwrap_or_default();
     let side = battle_side_from_openapi(serde_json::from_str(holder_side_json)?);
@@ -246,7 +246,7 @@ fn battle_side_to_openapi(side: crate::domain::BattleSide) -> openapi_gen::Battl
 }
 
 /// Required casualty side/hits plus eligible stacks for the current phase.
-pub fn casualty_selection_json(loaded: &LoadedRuleset, state_json: &str) -> Result<openapi_gen::CasualtySelection, QueryError> {
+pub fn casualty_selection_json(loaded: &EngineGameConfig, state_json: &str) -> Result<openapi_gen::CasualtySelection, QueryError> {
     use crate::action::combat::casualties::{eligible_casualty_stacks, required_casualty_selection};
     use crate::domain::api::convert::{combat_hits_to_openapi, layered_unit_stacks_to_openapi};
 
@@ -263,13 +263,13 @@ pub fn casualty_selection_json(loaded: &LoadedRuleset, state_json: &str) -> Resu
 }
 
 /// Legal retreat options for the current attacker combat decision (`null` = air-only in place).
-pub fn legal_retreat_destinations_json(loaded: &LoadedRuleset, state_json: &str) -> Result<Vec<Option<u16>>, QueryError> {
+pub fn legal_retreat_destinations_json(loaded: &EngineGameConfig, state_json: &str) -> Result<Vec<Option<u16>>, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
     Ok(crate::action::legal_retreat_destinations(&live, &loaded.ruleset().board).into_iter().map(|id| id.map(|t| t.get())).collect())
 }
 
 /// Eligible submersible stacks for the current attacker/defender submerge phase.
-pub fn submerge_selection_json(loaded: &LoadedRuleset, state_json: &str) -> Result<openapi_gen::LayeredUnitStacks, QueryError> {
+pub fn submerge_selection_json(loaded: &EngineGameConfig, state_json: &str) -> Result<openapi_gen::LayeredUnitStacks, QueryError> {
     use crate::domain::api::convert::layered_unit_stacks_to_openapi;
     use crate::domain::eligible_submerge_stacks;
 
@@ -294,7 +294,7 @@ pub(crate) struct BombardSelectionQueryWire {
 /// Per-sea eligible shore-bombardment firers, unload caps, and min-arrived for the active land battle.
 ///
 /// Empty `seas` outside `CombatSelectBombardment` (or when no amphibious land battle is open).
-pub(crate) fn bombard_selection_json(loaded: &LoadedRuleset, state_json: &str) -> Result<BombardSelectionQueryWire, QueryError> {
+pub(crate) fn bombard_selection_json(loaded: &EngineGameConfig, state_json: &str) -> Result<BombardSelectionQueryWire, QueryError> {
     use crate::action::combat::bombard::bombard_selection_options;
 
     let live = decode_live_state(loaded, state_json)?;
@@ -316,7 +316,7 @@ pub(crate) fn bombard_selection_json(loaded: &LoadedRuleset, state_json: &str) -
 }
 
 /// PowerId of the seat entitled to submit the next action.
-pub fn acting_power_json(loaded: &LoadedRuleset, state_json: &str) -> Result<u16, QueryError> {
+pub fn acting_power_json(loaded: &EngineGameConfig, state_json: &str) -> Result<u16, QueryError> {
     let live = decode_live_state(loaded, state_json)?;
     Ok(live.acting_power().id.get())
 }
@@ -333,7 +333,7 @@ fn decode_move_phase(phase_json: &str) -> Result<TurnPhase, QueryError> {
 }
 
 fn decode_travel_search_inputs<'a>(
-    loaded: &'a LoadedRuleset,
+    loaded: &'a EngineGameConfig,
     state_json: &str,
     origin: u16,
     stack_json: &str,
@@ -352,7 +352,7 @@ fn decode_travel_search_inputs<'a>(
 /// `phase_json` is an OpenAPI `TurnPhase` JSON string (e.g. `"CombatMove"`).
 /// Returns territory ids (excluding origin). Air landing across a batch is not checked.
 pub fn legal_travel_destinations_json(
-    loaded: &LoadedRuleset,
+    loaded: &EngineGameConfig,
     state_json: &str,
     origin: u16,
     stack_json: &str,
@@ -366,7 +366,7 @@ pub fn legal_travel_destinations_json(
 ///
 /// `phase_json` is an OpenAPI `TurnPhase` JSON string. Client Travel hops are `path[1..]`.
 pub fn shortest_travel_path_json(
-    loaded: &LoadedRuleset,
+    loaded: &EngineGameConfig,
     state_json: &str,
     origin: u16,
     destination: u16,
@@ -382,7 +382,7 @@ pub fn shortest_travel_path_json(
 }
 
 fn decode_sbr_search_inputs<'a>(
-    loaded: &'a LoadedRuleset,
+    loaded: &'a EngineGameConfig,
     state_json: &str,
     origin: u16,
     stack_json: &str,
@@ -397,14 +397,14 @@ fn decode_sbr_search_inputs<'a>(
 /// Legal strategic bombing destinations for `origin` + wire `UnitStack` (Combat Move).
 ///
 /// Returns territory ids (excluding origin). Empty for non-bombers. Air landing is not checked.
-pub fn legal_strategic_bombing_destinations_json(loaded: &LoadedRuleset, state_json: &str, origin: u16, stack_json: &str) -> Result<Vec<u16>, QueryError> {
+pub fn legal_strategic_bombing_destinations_json(loaded: &EngineGameConfig, state_json: &str, origin: u16, stack_json: &str) -> Result<Vec<u16>, QueryError> {
     let (live, origin, stack) = decode_sbr_search_inputs(loaded, state_json, origin, stack_json)?;
     Ok(legal_strategic_bombing_destinations(&live, &loaded.ruleset().board, origin, &stack).into_iter().map(|id| id.get()).collect())
 }
 
 /// Shortest SBR Travel path including `origin`, or `None` if unreachable / invalid dest.
 pub fn shortest_strategic_bombing_path_json(
-    loaded: &LoadedRuleset,
+    loaded: &EngineGameConfig,
     state_json: &str,
     origin: u16,
     destination: u16,
@@ -419,7 +419,7 @@ pub fn shortest_strategic_bombing_path_json(
 }
 
 fn decode_load_search_inputs<'a>(
-    loaded: &'a LoadedRuleset,
+    loaded: &'a EngineGameConfig,
     state_json: &str,
     at: u16,
     stack_json: &str,
@@ -429,20 +429,20 @@ fn decode_load_search_inputs<'a>(
 }
 
 /// Legal load lands adjacent to `at` for a carrier `stack` in `phase`.
-pub fn legal_load_destinations_json(loaded: &LoadedRuleset, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<Vec<u16>, QueryError> {
+pub fn legal_load_destinations_json(loaded: &EngineGameConfig, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<Vec<u16>, QueryError> {
     let (live, at, stack, phase) = decode_load_search_inputs(loaded, state_json, at, stack_json, phase_json)?;
     Ok(legal_load_destinations(&live, &loaded.ruleset().board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
 }
 
 /// Legal unload lands adjacent to `at` for a carrier `stack` in `phase`.
-pub fn legal_unload_destinations_json(loaded: &LoadedRuleset, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<Vec<u16>, QueryError> {
+pub fn legal_unload_destinations_json(loaded: &EngineGameConfig, state_json: &str, at: u16, stack_json: &str, phase_json: &str) -> Result<Vec<u16>, QueryError> {
     let (live, at, stack, phase) = decode_load_search_inputs(loaded, state_json, at, stack_json, phase_json)?;
     Ok(legal_unload_destinations(&live, &loaded.ruleset().board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
 }
 
 /// Max loadable land stacks from `land` onto carrier at `at` (counts are solo maxima).
 pub fn legal_load_cargo_json(
-    loaded: &LoadedRuleset,
+    loaded: &EngineGameConfig,
     state_json: &str,
     at: u16,
     land: u16,
@@ -456,7 +456,7 @@ pub fn legal_load_cargo_json(
 }
 
 /// Whether `carrier` plus wire `additions` still match the cargo profile.
-pub fn carrier_can_accept_cargoes_json(loaded: &LoadedRuleset, carrier_json: &str, additions_json: &str) -> Result<bool, QueryError> {
+pub fn carrier_can_accept_cargoes_json(loaded: &EngineGameConfig, carrier_json: &str, additions_json: &str) -> Result<bool, QueryError> {
     let wire_carrier: openapi_gen::UnitStack = serde_json::from_str(carrier_json)?;
     let carrier = UnitStack::from_wire(&loaded.catalogs, &wire_carrier)?;
     let wire_additions: Vec<openapi_gen::UnitStack> = serde_json::from_str(additions_json)?;
@@ -521,7 +521,7 @@ mod combat_roll_query_tests {
     use super::*;
     use crate::domain::active_battle::ActiveBattle;
     use crate::domain::api::convert::game_state_to_openapi;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::{PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
@@ -529,8 +529,8 @@ mod combat_roll_query_tests {
     use crate::test_support::ids::{BLUE, HOME_A, RED};
     use crate::test_support::{UNIT_ARTILLERY, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};
 
-    fn support_loaded() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
+    fn support_loaded() -> EngineGameConfig {
+        EngineGameConfig::from_parts(
             "query-support",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -544,8 +544,8 @@ mod combat_roll_query_tests {
         .expect("query-support")
     }
 
-    fn asw_loaded() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
+    fn asw_loaded() -> EngineGameConfig {
+        EngineGameConfig::from_parts(
             "query-asw",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -615,7 +615,7 @@ mod bombard_selection_query_tests {
     use super::*;
     use crate::domain::active_battle::ActiveBattle;
     use crate::domain::api::convert::game_state_to_openapi;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
@@ -630,8 +630,8 @@ mod bombard_selection_query_tests {
     const BATTLESHIP: u16 = 1;
     const CRUISER: u16 = 2;
 
-    fn bombard_query_ruleset() -> LoadedRuleset {
-        LoadedRuleset::from_parts(
+    fn bombard_query_ruleset() -> EngineGameConfig {
+        EngineGameConfig::from_parts(
             "bombard-query",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -706,14 +706,14 @@ mod bombard_selection_query_tests {
 mod aa_1942_mobilization_query_tests {
     use super::*;
     use crate::domain::api::convert::game_state_to_openapi;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::purchases::StructureRepairs;
     use crate::domain::state::GameState;
     use crate::domain::structure::{purchase_deploy_caps, site_can_mobilize_sea};
 
     #[test]
     fn japan_factory_has_sea_deploy_capacity() {
-        let loaded = LoadedRuleset::from_json_with_strings(
+        let loaded = EngineGameConfig::from_json_with_strings(
             include_str!("../config/components/1942/base.json"),
             include_str!("../config/strings/aa_1942.en.json"),
         )

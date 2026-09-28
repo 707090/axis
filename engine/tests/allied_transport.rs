@@ -4,7 +4,7 @@ use axis_engine::action::{MovementError, NextPhaseError};
 use axis_engine::domain::api::convert::{
     unit_stacks_from_wire, unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
@@ -21,8 +21,8 @@ fn power_green(starting_ipc: u16) -> Power {
 }
 
 /// Red shore + shared sea + Green beach + second sea + Blue (enemy) beach.
-fn allied_transport_ruleset() -> LoadedRuleset {
-    LoadedRuleset::from_parts(
+fn allied_transport_ruleset() -> EngineGameConfig {
+    EngineGameConfig::from_parts(
         "allied-transport",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20), power_green(20)],
@@ -187,7 +187,7 @@ fn cargo_owner_noncombat_unloads_only_own_cargo() {
 #[test]
 fn transport_owner_amphibious_unloads_only_own_units() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "allied-amphibious-partial",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20), power_green(20)],
@@ -246,7 +246,7 @@ fn transport_owner_amphibious_unloads_only_own_units() {
 #[test]
 fn transport_owner_cannot_noncombat_unload_guest_cargo() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "owner-cannot-unload-guest",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20), power_green(20)],
@@ -282,7 +282,7 @@ fn transport_owner_cannot_noncombat_unload_guest_cargo() {
 #[test]
 fn cannot_load_enemy_infantry_onto_own_or_ally_transport() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "enemy-cargo-load",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20), power_green(20)],

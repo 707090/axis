@@ -11,7 +11,7 @@
 //! keeps the tests focused on *sequencing* rather than combat-roll mechanics.
 
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryKind, Unit};
 use axis_engine::domain::catalog::{Catalogs, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
@@ -44,8 +44,8 @@ fn build(
     territories: Vec<Territory>,
     edges: Vec<(u16, u16)>,
     stacks: Vec<(u16, axis_engine::domain::api::openapi_gen::UnitStack)>,
-) -> LoadedRuleset {
-    LoadedRuleset::from_parts(
+) -> EngineGameConfig {
+    EngineGameConfig::from_parts(
         name,
         alliances_axis_allies(),
         powers_red_blue(),
@@ -87,7 +87,7 @@ fn answer_defender_casualties<'a>(state: &mut GameState<'a>, catalogs: &'a Catal
 /// Red Shore -> Pickup (friendly sea) -> Channel (sea, Blue destroyer defends) -> Blue Beach
 /// (land, Blue infantry defends): the minimal single sea zone, single land amphibious assault.
 /// The transport loads in Pickup; Channel is already hostile.
-fn single_channel_ruleset() -> LoadedRuleset {
+fn single_channel_ruleset() -> EngineGameConfig {
     build(
         "amphibious-auto-chain-basic",
         vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE), Territory::sea()],
@@ -338,7 +338,7 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
 /// Blue Beach invaded from two sea zones: Channel (contested — must be fought) and Home Sea
 /// (uncontested, but also unloaded troops so a battleship there may bombard). The Battleship
 /// sits in Home Sea, which never hosts a battle, so it stays bombard-eligible.
-fn bombard_via_chain_ruleset() -> LoadedRuleset {
+fn bombard_via_chain_ruleset() -> EngineGameConfig {
     build(
         "amphibious-auto-chain-bombard",
         vec![

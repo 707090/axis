@@ -8,7 +8,7 @@
 //! under direct, deterministic control (`TestCombatRng::constant` / `force_rolls_cycling`).
 
 use axis_engine::domain::api::convert::{unit_stacks_single, wire_stack_new};
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use axis_engine::domain::combat::BattleKind;
@@ -35,8 +35,8 @@ const AAA: u16 = 3;
 
 /// Sea zone + land territory with the full bombard-relevant unit catalog; no setup stacks —
 /// each test places units directly on the layers it needs.
-fn bombard_ruleset() -> LoadedRuleset {
-    LoadedRuleset::from_parts(
+fn bombard_ruleset() -> EngineGameConfig {
+    EngineGameConfig::from_parts(
         "bombard",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -55,15 +55,15 @@ fn bombard_ruleset() -> LoadedRuleset {
     .expect("bombard ruleset")
 }
 
-fn power<'a>(loaded: &'a LoadedRuleset, id: u16) -> PowerDef<'a> {
+fn power<'a>(loaded: &'a EngineGameConfig, id: u16) -> PowerDef<'a> {
     PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(id)))
 }
 
-fn unit<'a>(loaded: &'a LoadedRuleset, id: u16) -> UnitDef<'a> {
+fn unit<'a>(loaded: &'a EngineGameConfig, id: u16) -> UnitDef<'a> {
     UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(id)))
 }
 
-fn territory<'a>(loaded: &'a LoadedRuleset, id: u16) -> TerritoryDef<'a> {
+fn territory<'a>(loaded: &'a EngineGameConfig, id: u16) -> TerritoryDef<'a> {
     TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(id)))
 }
 
@@ -84,7 +84,7 @@ fn set_amphibious_turn_history<'a>(state: &mut GameState<'a>, unload_count: u16)
 }
 
 fn battleship_selection(
-    loaded: &LoadedRuleset,
+    loaded: &EngineGameConfig,
     state: &GameState<'_>,
     sea: TerritoryDef<'_>,
     land: TerritoryDef<'_>,
@@ -97,7 +97,7 @@ fn battleship_selection(
 }
 
 fn play_select_battleships<'a>(
-    loaded: &'a LoadedRuleset,
+    loaded: &'a EngineGameConfig,
     state: &mut GameState<'a>,
     rng: &mut TestCombatRng,
     selections: Vec<(TerritoryDef<'a>, TerritoryDef<'a>, u16)>,

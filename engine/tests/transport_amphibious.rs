@@ -2,7 +2,7 @@ use axis_engine::action::{MovementError, NextPhaseError};
 use axis_engine::domain::api::convert::{
     unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
-use axis_engine::domain::api::loaded::LoadedRuleset;
+use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
@@ -60,9 +60,9 @@ fn set_control<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, territory:
 }
 
 /// Red shore + sea + Green (ally) beach + Blue (enemy) beach + unowned coast, all adjacent to the sea.
-fn noncombat_unload_control_ruleset() -> LoadedRuleset {
+fn noncombat_unload_control_ruleset() -> EngineGameConfig {
     const GREEN: u16 = 2;
-    LoadedRuleset::from_parts(
+    EngineGameConfig::from_parts(
         "noncombat-unload-control",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20), power_green(20)],
@@ -240,7 +240,7 @@ fn combat_unload_onto_friendly_land_fails() {
 #[test]
 fn combat_unload_onto_neutral_land_fails() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "combat-unload-neutral",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -295,7 +295,7 @@ fn combat_unload_onto_neutral_land_fails() {
 #[test]
 fn combat_unload_places_cargo_on_beaches() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "amphibious-beaches",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -338,7 +338,7 @@ fn combat_unload_places_cargo_on_beaches() {
 #[test]
 fn combat_amphibious_unload_classifies_contested_sea_battle() {
     let mut rng = TestCombatRng::new();
-    let loaded = LoadedRuleset::from_parts(
+    let loaded = EngineGameConfig::from_parts(
         "amphibious",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -400,7 +400,7 @@ fn rejects_combat_transport_without_hostile_unload() {
     assert!(matches!(err, NextPhaseError::MovementError(MovementError::HostileUnloadRequired)));
 }
 
-fn beach_assault_ruleset(with_overland_neighbor: bool) -> LoadedRuleset {
+fn beach_assault_ruleset(with_overland_neighbor: bool) -> EngineGameConfig {
     let mut territories = vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)];
     let mut edges = vec![(0u16, 1u16), (1u16, 2u16)];
     let mut stacks = vec![
@@ -413,7 +413,7 @@ fn beach_assault_ruleset(with_overland_neighbor: bool) -> LoadedRuleset {
         edges.push((3u16, 2u16));
         stacks.push((3u16, wire_stack_new(RED, 0u16, 2)));
     }
-    LoadedRuleset::from_parts(
+    EngineGameConfig::from_parts(
         "beach-assault",
         alliances_axis_allies(),
         powers_red_blue(),

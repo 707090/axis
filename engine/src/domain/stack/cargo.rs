@@ -130,7 +130,7 @@ fn try_slots(slots: &[CargoSlot], slot_idx: usize, remaining: &BTreeMap<UnitId, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitAbilityCargo, UnitAbilityCargoAbility, UnitFilterInclude};
 
     const INF: u16 = 0;
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn aa_1942_ruleset_setup_cargo_is_valid() {
-        let loaded = LoadedRuleset::from_json_with_strings(
+        let loaded = EngineGameConfig::from_json_with_strings(
             include_str!("../../../config/components/1942/base.json"),
             include_str!("../../../config/strings/aa_1942.en.json"),
         )

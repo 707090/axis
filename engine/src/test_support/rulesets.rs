@@ -1,5 +1,5 @@
 use crate::domain::api::convert::{wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
-use crate::domain::api::loaded::LoadedRuleset;
+use crate::domain::api::loaded::EngineGameConfig;
 
 use super::catalog::{
     UNIT_BOMBER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, carrier_for_fighter, powers_red, powers_red_blue,
@@ -8,15 +8,15 @@ use super::ids::{BLUE, BOMBER, HOME_A, HOME_B, HOME_C, INFANTRY, RED};
 use super::ruleset_builder::{RulesetBuilder, red_blue, red_blue_channel, red_solo};
 use super::structures::industrial_complex;
 
-pub fn two_land_loaded() -> LoadedRuleset {
+pub fn two_land_loaded() -> EngineGameConfig {
     red_solo().name("two-land").stack(HOME_A, wire_stack_new(RED, INFANTRY, 3)).expect_build("two-land ruleset")
 }
 
-pub fn two_land_red_vs_blue_loaded() -> LoadedRuleset {
+pub fn two_land_red_vs_blue_loaded() -> EngineGameConfig {
     red_blue().name("two-land-red-blue").stack(HOME_A, wire_stack_new(RED, INFANTRY, 3)).expect_build("two-land-red-blue ruleset")
 }
 
-pub fn air_fuel_red_vs_blue_loaded() -> LoadedRuleset {
+pub fn air_fuel_red_vs_blue_loaded() -> EngineGameConfig {
     red_blue()
         .name("air-fuel-red-blue")
         .clear_units()
@@ -26,7 +26,7 @@ pub fn air_fuel_red_vs_blue_loaded() -> LoadedRuleset {
         .expect_build("air-fuel-red-blue ruleset")
 }
 
-pub fn air_fuel_empty_enemy_b_loaded() -> LoadedRuleset {
+pub fn air_fuel_empty_enemy_b_loaded() -> EngineGameConfig {
     red_blue()
         .name("air-fuel-empty-enemy-b")
         .clear_units()
@@ -35,11 +35,11 @@ pub fn air_fuel_empty_enemy_b_loaded() -> LoadedRuleset {
         .expect_build("air-fuel-empty-enemy-b ruleset")
 }
 
-pub fn air_fuel_loaded() -> LoadedRuleset {
+pub fn air_fuel_loaded() -> EngineGameConfig {
     red_solo().name("air-fuel").clear_units().unit(&UNIT_FIGHTER).stack(HOME_A, wire_stack_aircraft(RED, 0u16, 1, 4)).expect_build("air-fuel ruleset")
 }
 
-pub fn air_assault_linear_loaded(fuel: u16) -> LoadedRuleset {
+pub fn air_assault_linear_loaded(fuel: u16) -> EngineGameConfig {
     const AIR_FIGHTER: u16 = 0;
     const BLUE_INFANTRY: u16 = 1;
     red_blue_channel()
@@ -50,7 +50,7 @@ pub fn air_assault_linear_loaded(fuel: u16) -> LoadedRuleset {
         .expect_build("air-assault-linear ruleset")
 }
 
-pub fn air_sea_landing_loaded() -> LoadedRuleset {
+pub fn air_sea_landing_loaded() -> EngineGameConfig {
     const AIR_FIGHTER: u16 = 0;
     const CARRIER: u16 = 1;
     const HOSTILE_TRANSPORT: u16 = 2;
@@ -70,7 +70,7 @@ pub fn air_sea_landing_loaded() -> LoadedRuleset {
         .expect_build("air-sea-landing ruleset")
 }
 
-pub fn acc_range_landing_loaded() -> LoadedRuleset {
+pub fn acc_range_landing_loaded() -> EngineGameConfig {
     const SEA_A: u16 = 0;
     const SEA_B: u16 = 1;
     const SEA_C: u16 = 2;
@@ -87,7 +87,7 @@ pub fn acc_range_landing_loaded() -> LoadedRuleset {
         .expect_build("acc-range-landing ruleset")
 }
 
-pub fn contested_land_loaded() -> LoadedRuleset {
+pub fn contested_land_loaded() -> EngineGameConfig {
     red_blue()
         .name("contested")
         .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 2)), (HOME_A, wire_stack_new(BLUE, INFANTRY, 1))])
@@ -105,11 +105,11 @@ fn red_blue_with_ic_ipc() -> RulesetBuilder {
         .structure("Industrial Complex", industrial_complex())
 }
 
-pub fn sbr_ruleset() -> LoadedRuleset {
+pub fn sbr_ruleset() -> EngineGameConfig {
     red_blue_with_ic_ipc().name("sbr").unit(&UNIT_BOMBER).stack(HOME_A, wire_stack_new(RED, BOMBER, 1)).structure_at(HOME_B, 0).expect_build("sbr ruleset")
 }
 
-pub fn split_bomber_ruleset() -> LoadedRuleset {
+pub fn split_bomber_ruleset() -> EngineGameConfig {
     red_blue_with_ic_ipc()
         .name("split-bomber")
         .unit(&UNIT_BOMBER)
@@ -118,7 +118,7 @@ pub fn split_bomber_ruleset() -> LoadedRuleset {
         .expect_build("split bomber ruleset")
 }
 
-pub fn transport_ruleset() -> LoadedRuleset {
+pub fn transport_ruleset() -> EngineGameConfig {
     RulesetBuilder::new("transport-load")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())

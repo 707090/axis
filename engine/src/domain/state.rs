@@ -346,7 +346,7 @@ mod tests {
     use crate::action::NextPhaseError;
     use crate::domain::UnitDef;
     use crate::domain::api::convert::{wire_stack_carrier, wire_stack_new};
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
     use crate::domain::phase::TurnPhase;
@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn from_example_tiny() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let state = GameState::from_loaded(catalogs, &ruleset);
@@ -394,7 +394,7 @@ mod tests {
 
     #[test]
     fn is_territory_hostile_land_by_control_and_sea_by_enemy_units() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
@@ -421,7 +421,7 @@ mod tests {
 
     #[test]
     fn is_territory_friendly_land_by_alliance_and_sea_without_enemy_surface_warships() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
@@ -451,7 +451,7 @@ mod tests {
 
     #[test]
     fn is_territory_owned_by_requires_exact_power() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let state = GameState::from_loaded(catalogs, &loaded.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
@@ -467,7 +467,7 @@ mod tests {
     #[test]
     fn is_territory_attackable_counts_passive_enemy_units() {
         const SUBMARINE_UNIT: u16 = 0;
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "passive-enemy-attackable",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -497,7 +497,7 @@ mod tests {
     #[test]
     fn wrong_phase_action_is_rejected() {
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -513,7 +513,7 @@ mod tests {
 
     #[test]
     fn keeps_generic_and_carrier_stacks_distinct() {
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "special",
             alliances_axis(),
             vec![power_red(10)],
@@ -540,7 +540,7 @@ mod tests {
 
     #[test]
     fn repair_sustained_damage_clears_damaged_battleships_and_merges() {
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "repair-bb",
             alliances_axis(),
             powers_red(),

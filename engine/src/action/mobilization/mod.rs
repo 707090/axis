@@ -214,7 +214,7 @@ mod tests {
     use super::MobilizationError;
     use crate::action::NextPhaseError;
     use crate::domain::api::convert::{unit_stacks_from_wire, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::UnitDomain;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, TerritoryId, UnitId};
     use crate::domain::state::GameState;
@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn mobilization_rejects_stacks_not_in_pending() {
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -255,7 +255,7 @@ mod tests {
         use crate::test_support::empty_purchase;
 
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -298,7 +298,7 @@ mod tests {
         use crate::test_support::empty_purchase;
 
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -338,7 +338,7 @@ mod tests {
     #[test]
     fn mobilizes_sea_unit_into_adjacent_sea_zone() {
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -371,7 +371,7 @@ mod tests {
         use crate::test_support::empty_purchase;
 
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -410,7 +410,7 @@ mod tests {
         );
     }
 
-    fn sea_mobilize_loaded() -> LoadedRuleset {
+    fn sea_mobilize_loaded() -> EngineGameConfig {
         const FIGHTER: u16 = 0;
         const CARRIER: u16 = 1;
         red_land_sea()
@@ -522,7 +522,7 @@ mod tests {
         assert!(cargo.iter().any(|unit| unit.unit.domain == UnitDomain::Air && unit.count == 1));
     }
 
-    fn sea_mobilize_ally_setup(name: &str, red_carrier: Option<crate::domain::api::openapi_gen::UnitStacks>) -> LoadedRuleset {
+    fn sea_mobilize_ally_setup(name: &str, red_carrier: Option<crate::domain::api::openapi_gen::UnitStacks>) -> EngineGameConfig {
         const FIGHTER: u16 = 0;
         const CARRIER: u16 = 1;
         const GREEN: u16 = 1;
@@ -655,7 +655,7 @@ mod tests {
     #[test]
     fn rejects_land_placement_away_from_producing_ic() {
         let mut rng = TestCombatRng::new();
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);

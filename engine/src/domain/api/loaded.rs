@@ -61,7 +61,7 @@ impl From<serde_json::Error> for RulesetLoadError {
 ///
 /// Overlay tables are applied (as JSON) during load and are not retained on this type.
 #[derive(Clone, Debug)]
-pub struct LoadedRuleset {
+pub struct EngineGameConfig {
     pub catalogs: Catalogs,
     pub strings: CatalogStrings,
     pub name: String,
@@ -72,7 +72,7 @@ pub struct LoadedRuleset {
     canals: Vec<CanalSpec>,
 }
 
-impl LoadedRuleset {
+impl EngineGameConfig {
     pub fn from_openapi(file: openapi_gen::RulesetFile, strings: CatalogStrings) -> Result<Self, Vec<ValidateError>> {
         Self::from_file(file, strings)
     }
@@ -132,7 +132,7 @@ impl LoadedRuleset {
 
     /// Catalog-resolved ruleset view. Panics if the loaded ruleset failed validation.
     pub fn ruleset(&self) -> Ruleset<'_> {
-        self.try_ruleset().expect("LoadedRuleset must be validated before calling ruleset()")
+        self.try_ruleset().expect("EngineGameConfig must be validated before calling ruleset()")
     }
 
     pub fn set_canals(&mut self, canals: Vec<CanalSpec>) {

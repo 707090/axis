@@ -178,7 +178,7 @@ impl<'a> TurnHistory<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::loaded::LoadedRuleset;
+    use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::{CatalogResolved, PowerId};
     use crate::domain::stack::UnitMove;
@@ -188,7 +188,7 @@ mod tests {
 
     #[test]
     fn begin_turn_snapshots_control_and_clears_combat_log() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let mut state = GameState::from_loaded(catalogs, &ruleset);
@@ -205,7 +205,7 @@ mod tests {
 
     #[test]
     fn controlled_at_turn_start_reads_snapshot_only() {
-        let loaded = LoadedRuleset::from_parts(
+        let loaded = EngineGameConfig::from_parts(
             "turn-history-control",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -234,7 +234,7 @@ mod tests {
 
     #[test]
     fn record_combat_unit_move_tracks_multihop_attack_source() {
-        let loaded = LoadedRuleset::example_tiny();
+        let loaded = EngineGameConfig::example_tiny();
         let catalogs = &loaded.catalogs;
         let ruleset = loaded.ruleset();
         let state = GameState::from_loaded(catalogs, &ruleset);
