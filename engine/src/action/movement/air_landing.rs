@@ -269,7 +269,7 @@ mod tests {
     use super::*;
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, empty_mobilization, noncombat_move, purchase_orders};
-    use crate::domain::api::convert::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
+    use crate::domain::api::convert::test::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{UNIT_FIGHTER, alliances_axis, carrier_for_fighter, powers_red};
@@ -280,7 +280,7 @@ mod tests {
     use crate::domain::stack::test::red_fighter_fuel;
     use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
     use crate::domain::state::GameState;
-    use crate::random::TestCombatRng;
+    use crate::random::test::TestCombatRng;
 
     #[test]
     fn combat_aircraft_move_spends_fuel() {

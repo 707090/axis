@@ -11,7 +11,7 @@ use axis_engine::domain::api::convert::test::{
     bombard_selection, press, resolve_combat_kind, select_aaa_casualty, select_attacker_casualties_on, select_bombard_casualty, select_bombardment,
     select_defender_casualties,
 };
-use axis_engine::domain::api::convert::{unit_stacks_single, wire_stack_new};
+use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
 use axis_engine::domain::catalog::catalogs::test::{HIT, MISS, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
@@ -23,7 +23,7 @@ use axis_engine::domain::stack::BoardLayer;
 use axis_engine::domain::stack::UnitStack;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::turn_history::TurnHistory;
-use axis_engine::random::TestCombatRng;
+use axis_engine::random::test::TestCombatRng;
 
 const CHANNEL: u16 = 0;
 const BLUE_BEACH: u16 = 1;

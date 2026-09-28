@@ -7,14 +7,18 @@
 //! Catalog wire types are [`LazyLock`] [`NamedUnit`] / alliance / power values — pass
 //! `&UNIT_INFANTRY` into [`crate::domain::ruleset::test::IntoRulesetUnit`].
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use crate::domain::api::openapi_gen::{
-    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Territory, TerritoryKind, Unit, UnitAbility, UnitAbilitySupportStat, UnitAbilityTag,
-    UnitDomain, UnitFilter, UnitFilterInclude,
+    Alliance, CargoLayout, CargoSlot, CombatStats, HitConstraint, Power, Structure, Territory, TerritoryKind, Unit, UnitAbility, UnitAbilitySupportStat,
+    UnitAbilityTag, UnitDomain, UnitFilter, UnitFilterInclude,
 };
 use crate::domain::catalog::ids::test::{ALLIES, AXIS, DESTROYER, FIGHTER, INFANTRY, TRANSPORT};
 use crate::domain::catalog::{TerritoryDef, TerritoryId};
+use crate::domain::ruleset::ValidateError;
+
+use super::Catalogs;
 
 /// Forced d6 that hits any unit with attack or defense ≥ 1.
 pub const HIT: u8 = 1;
@@ -246,4 +250,37 @@ pub fn catalog_unit(id: u16) -> NamedUnit {
 pub fn stub_land_territory(id: u16) -> TerritoryDef<'static> {
     let wire = Box::leak(Box::new(Territory::land(0, 0u16)));
     TerritoryDef::from_parts(TerritoryId::new(id), TerritoryKind::Land, None, 0, &[], wire)
+}
+
+impl Catalogs {
+    /// Build catalogs from dense insertion-order vectors (ids `0..n-1`).
+    pub fn from_parts(
+        alliances: Vec<Alliance>,
+        powers: Vec<Power>,
+        units: Vec<Unit>,
+        territories: Vec<Territory>,
+        structures: Vec<Structure>,
+    ) -> Result<Self, Vec<ValidateError>> {
+        Self::from_maps(
+            indexed_map(alliances),
+            indexed_map(powers),
+            indexed_map(units),
+            indexed_map(territories),
+            indexed_map(structures),
+        )
+    }
+}
+
+fn indexed_map<Id, T>(items: Vec<T>) -> BTreeMap<Id, T>
+where
+    Id: From<u16> + Ord,
+{
+    items
+        .into_iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let id = u16::try_from(index).expect("catalog exceeds u16::MAX");
+            (Id::from(id), item)
+        })
+        .collect()
 }

@@ -243,7 +243,7 @@ mod tests {
         let loaded = EngineGameConfig::example_tiny();
         let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
         let infantry = UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0)));
-        let wire = crate::domain::api::convert::unit_stacks_from_wire([
+        let wire = crate::domain::api::convert::test::unit_stacks_from_wire([
             UnitStack::to_wire(&loaded.catalogs, &UnitStack::new(red, infantry, 2)),
             UnitStack::to_wire(&loaded.catalogs, &UnitStack::new(red, infantry, 3)),
         ]);

@@ -33,8 +33,8 @@ pub fn apply<'a>(
 #[cfg(test)]
 mod tests {
     use super::apply;
+    use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::convert::test::{resolve_combat, select_attacker_submerge_stack, select_defender_submerge_stack};
-    use crate::domain::api::convert::wire_stack_new;
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::catalogs::test::{alliances_axis_allies, powers_red_blue};
@@ -46,7 +46,7 @@ mod tests {
     use crate::domain::stack::BoardLayer;
     use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
     use crate::domain::state::GameState;
-    use crate::random::TestCombatRng;
+    use crate::random::test::TestCombatRng;
 
     #[test]
     fn rejects_submerge_selection_from_non_default_layer() {

@@ -1,6 +1,6 @@
 use axis_engine::action::{MovementError, NextPhaseError};
 use axis_engine::domain::api::convert::test::{combat_move, noncombat_move, resolve_combat_kind, retreat, select_defender_casualties};
-use axis_engine::domain::api::convert::{
+use axis_engine::domain::api::convert::test::{
     unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
 use axis_engine::domain::api::loaded::EngineGameConfig;
@@ -18,7 +18,7 @@ use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::transport_ruleset;
 use axis_engine::domain::stack::{BoardLayer, UnitStack};
 use axis_engine::domain::state::GameState;
-use axis_engine::random::TestCombatRng;
+use axis_engine::random::test::TestCombatRng;
 
 #[test]
 fn transport_load_and_unload_noncombat() {
@@ -467,9 +467,9 @@ fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'
                 from_default += take_default;
                 remaining -= take_default;
                 from_beaches += remaining.min(beached.saturating_sub(from_beaches));
-                let mut casualties = axis_engine::domain::api::convert::layered_unit_stacks_on(BoardLayer::Default, Vec::new());
+                let mut casualties = axis_engine::domain::api::convert::test::layered_unit_stacks_on(BoardLayer::Default, Vec::new());
                 if from_default > 0 {
-                    casualties = axis_engine::domain::api::convert::layered_unit_stacks_on(
+                    casualties = axis_engine::domain::api::convert::test::layered_unit_stacks_on(
                         BoardLayer::Default,
                         unit_stacks_single(wire_stack_new(RED, 0u16, from_default)),
                     );
@@ -484,7 +484,7 @@ fn play_to_attacker_decision_on_land<'a>(state: &mut GameState<'a>, catalogs: &'
                     .play_wire(
                         catalogs,
                         &ruleset,
-                        &axis_engine::domain::api::convert::phase_action_select_attacker_casualties(casualties),
+                        &axis_engine::domain::api::convert::test::phase_action_select_attacker_casualties(casualties),
                         rng,
                     )
                     .unwrap();
@@ -572,7 +572,7 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
         .play_wire(
             catalogs,
             &ruleset,
-            &axis_engine::domain::api::convert::phase_action_attacker_retreat(Some(TerritoryId::new(3))),
+            &axis_engine::domain::api::convert::test::phase_action_attacker_retreat(Some(TerritoryId::new(3))),
             &mut rng,
         )
         .unwrap();

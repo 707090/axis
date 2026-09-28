@@ -140,7 +140,7 @@ mod tests {
     use crate::domain::phase::TurnPhase;
     use crate::domain::ruleset::test::contested_land_loaded;
     use crate::domain::stack::UnitStack;
-    use crate::random::TestCombatRng;
+    use crate::random::test::TestCombatRng;
 
     fn sea_battle_loaded() -> EngineGameConfig {
         EngineGameConfig::from_parts(

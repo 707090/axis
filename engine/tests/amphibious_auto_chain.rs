@@ -11,7 +11,9 @@
 //! keeps the tests focused on *sequencing* rather than combat-roll mechanics.
 
 use axis_engine::domain::api::convert::test::{bombard_selection, combat_move, resolve_combat_kind, select_bombardment, select_defender_casualties};
-use axis_engine::domain::api::convert::{unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
+use axis_engine::domain::api::convert::test::{
+    unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
+};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryKind, Unit};
 use axis_engine::domain::catalog::catalogs::test::{
@@ -24,7 +26,7 @@ use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::state::GameState;
-use axis_engine::random::TestCombatRng;
+use axis_engine::random::test::TestCombatRng;
 
 const INFANTRY: u16 = 0;
 const TRANSPORT: u16 = 1;

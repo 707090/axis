@@ -122,41 +122,6 @@ impl Catalogs {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-impl Catalogs {
-    /// Build catalogs from dense insertion-order vectors (ids `0..n-1`).
-    pub fn from_parts(
-        alliances: Vec<Alliance>,
-        powers: Vec<Power>,
-        units: Vec<Unit>,
-        territories: Vec<Territory>,
-        structures: Vec<Structure>,
-    ) -> Result<Self, Vec<ValidateError>> {
-        Self::from_maps(
-            indexed_map(alliances),
-            indexed_map(powers),
-            indexed_map(units),
-            indexed_map(territories),
-            indexed_map(structures),
-        )
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-fn indexed_map<Id, T>(items: Vec<T>) -> BTreeMap<Id, T>
-where
-    Id: From<u16> + Ord,
-{
-    items
-        .into_iter()
-        .enumerate()
-        .map(|(index, item)| {
-            let id = u16::try_from(index).expect("catalog exceeds u16::MAX");
-            (Id::from(id), item)
-        })
-        .collect()
-}
-
 fn parse_id_map<Id, T>(kind: CatalogKind, wire: BTreeMap<String, T>, make_id: impl Fn(u16) -> Id, errors: &mut Vec<ValidateError>) -> BTreeMap<Id, T>
 where
     Id: Ord,

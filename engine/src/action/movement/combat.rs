@@ -236,7 +236,7 @@ mod tests {
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::PendingBattle;
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, noncombat_move};
-    use crate::domain::api::convert::{
+    use crate::domain::api::convert::test::{
         unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
     };
     use crate::domain::api::loaded::EngineGameConfig;
@@ -252,7 +252,7 @@ mod tests {
     use crate::domain::ruleset::test::{air_assault_linear_loaded, air_fuel_empty_enemy_b_loaded, air_sea_landing_loaded, two_land_loaded};
     use crate::domain::stack::test::red_fighter_fuel;
     use crate::domain::state::GameState;
-    use crate::random::TestCombatRng;
+    use crate::random::test::TestCombatRng;
 
     #[test]
     fn rejects_aaa_combat_move() {

@@ -5,10 +5,8 @@
 
 use axis_engine::domain::PendingBattle;
 use axis_engine::domain::api::convert::test::{combat_move, combat_move_with_sbr, empty_combat_move};
-use axis_engine::domain::api::convert::{
-    game_state_from_openapi, game_state_to_openapi, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel,
-    wire_unload,
-};
+use axis_engine::domain::api::convert::test::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
+use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::catalogs::test::{UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue};
@@ -20,7 +18,7 @@ use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::{contested_land_loaded, sbr_ruleset, split_bomber_ruleset};
 use axis_engine::domain::state::GameState;
-use axis_engine::random::TestCombatRng;
+use axis_engine::random::test::TestCombatRng;
 
 fn assert_pending_battles_parity(catalogs: &Catalogs, ruleset: &Ruleset<'_>, state: &GameState<'_>) {
     let live = state.pending_battles(&ruleset.board);

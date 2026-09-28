@@ -36,7 +36,7 @@ pub(crate) fn mark_participating_stacks_moved(board: &mut BoardPlacements<'_>, p
 #[cfg(test)]
 mod tests {
     use super::mark_participating_stacks_moved;
-    use crate::domain::api::convert::wire_stack_new;
+    use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};

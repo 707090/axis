@@ -432,49 +432,6 @@ fn wire_abilities_equal(a: &openapi_gen::AbilityState, b: &openapi_gen::AbilityS
     a.fuel == b.fuel && a.sustain_damage == b.sustain_damage && a.bombarded == b.bombarded
 }
 
-#[cfg(any(test, feature = "test-support"))]
-pub fn wire_stack_new(power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16) -> openapi_gen::UnitStack {
-    openapi_gen::UnitStack {
-        power: power.into().get(),
-        unit: unit.into().get(),
-        count,
-        moved: None,
-        abilities: Box::new(openapi_gen::AbilityState::default()),
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn wire_stack_carrier(power: impl Into<PowerId>, unit: impl Into<UnitId>, cargo: openapi_gen::UnitStacks) -> openapi_gen::UnitStack {
-    openapi_gen::UnitStack {
-        power: power.into().get(),
-        unit: unit.into().get(),
-        count: 1,
-        moved: None,
-        abilities: Box::new(openapi_gen::AbilityState {
-            cargo: Some(Box::new(cargo)),
-            fuel: None,
-            sustain_damage: None,
-            bombarded: None,
-        }),
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn wire_stack_aircraft(power: impl Into<PowerId>, unit: impl Into<UnitId>, count: u16, fuel: u16) -> openapi_gen::UnitStack {
-    openapi_gen::UnitStack {
-        power: power.into().get(),
-        unit: unit.into().get(),
-        count,
-        moved: None,
-        abilities: Box::new(openapi_gen::AbilityState {
-            cargo: None,
-            fuel: Some(i64::from(fuel)),
-            sustain_damage: None,
-            bombarded: None,
-        }),
-    }
-}
-
 fn wire_stack_same_unit_identity(a: &openapi_gen::UnitStack, b: &openapi_gen::UnitStack) -> bool {
     wire_stack_power(a) == wire_stack_power(b) && wire_stack_unit(a) == wire_stack_unit(b) && wire_abilities_equal(&a.abilities, &b.abilities)
 }
@@ -497,70 +454,6 @@ pub fn wire_stack_try_add(a: &openapi_gen::UnitStack, b: &openapi_gen::UnitStack
 
 pub fn wire_stack_try_add_count(stack: &openapi_gen::UnitStack, count: u16) -> Result<openapi_gen::UnitStack, StackError> {
     Ok(wire_stack_with_count(stack, wire_stack_count(stack).saturating_add(count)))
-}
-
-/// Build wire-format stacks, dropping zero-count entries.
-#[cfg(any(test, feature = "test-support"))]
-pub fn unit_stacks_from_wire(stacks: impl IntoIterator<Item = openapi_gen::UnitStack>) -> openapi_gen::UnitStacks {
-    stacks.into_iter().filter(|stack| wire_stack_count(stack) > 0).map(|stack| Box::new(stack)).collect()
-}
-
-/// Single non-zero stack as wire-format stacks.
-#[cfg(any(test, feature = "test-support"))]
-pub fn unit_stacks_single(stack: openapi_gen::UnitStack) -> openapi_gen::UnitStacks {
-    unit_stacks_from_wire([stack])
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn wire_travel(territory: impl Into<TerritoryId>) -> openapi_gen::MoveAction {
-    openapi_gen::MoveAction::MoveActionTravel(openapi_gen::MoveActionTravel {
-        territory: territory.into().get(),
-    })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn wire_load(territory: impl Into<TerritoryId>, cargo: openapi_gen::UnitStack) -> openapi_gen::MoveAction {
-    openapi_gen::MoveAction::MoveActionLoad(openapi_gen::MoveActionLoad {
-        territory: territory.into().get(),
-        cargo: Box::new(cargo),
-    })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn wire_unload(territory: impl Into<TerritoryId>) -> openapi_gen::MoveAction {
-    openapi_gen::MoveAction::MoveActionUnload(openapi_gen::MoveActionUnload {
-        territory: territory.into().get(),
-    })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn wire_travel_path(
-    origin: impl Into<TerritoryId>,
-    destinations: impl IntoIterator<Item = impl Into<TerritoryId>>,
-    stack: openapi_gen::UnitStack,
-) -> openapi_gen::UnitMove {
-    wire_move_with_actions(origin, destinations.into_iter().map(|t| wire_travel(t)), stack)
-}
-
-/// Build a move: first territory id is `origin`, remaining ids are consecutive `Travel` steps.
-#[cfg(any(test, feature = "test-support"))]
-pub fn wire_move_new(territories: impl IntoIterator<Item = impl Into<TerritoryId>>, stack: openapi_gen::UnitStack) -> openapi_gen::UnitMove {
-    let mut iter = territories.into_iter().map(Into::into);
-    let origin = iter.next().expect("unit move requires at least an origin territory");
-    wire_travel_path(origin, iter, stack)
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn wire_move_with_actions(
-    origin: impl Into<TerritoryId>,
-    path: impl IntoIterator<Item = openapi_gen::MoveAction>,
-    stack: openapi_gen::UnitStack,
-) -> openapi_gen::UnitMove {
-    openapi_gen::UnitMove {
-        origin: origin.into().get(),
-        path: path.into_iter().collect(),
-        stack: Box::new(stack),
-    }
 }
 
 pub fn validate_wire_move(mv: &openapi_gen::UnitMove) -> Result<(), ConvertError> {
@@ -892,114 +785,6 @@ pub fn mobilization_structure_placements_to_openapi(
     openapi_gen::MobilizationActionStructurePlacements { additional_properties }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-pub fn empty_purchases() -> openapi_gen::Purchases {
-    openapi_gen::Purchases {
-        units: Box::new(Vec::new()),
-        structures: Vec::new(),
-        repairs: openapi_gen::StructureRepairs {
-            additional_properties: BTreeMap::new(),
-        },
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn purchases_from_units(orders: openapi_gen::UnitStacks) -> openapi_gen::Purchases {
-    openapi_gen::Purchases {
-        units: Box::new(orders),
-        structures: Vec::new(),
-        repairs: openapi_gen::StructureRepairs {
-            additional_properties: BTreeMap::new(),
-        },
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_purchase(orders: openapi_gen::Purchases) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionPurchase(openapi_gen::PhaseActionPurchase { orders })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_combat_move(moves: Vec<openapi_gen::UnitMove>, strategic_bombing_moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
-    phase_action_combat_move_disengaged(moves, strategic_bombing_moves, Vec::new())
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_combat_move_disengaged(
-    moves: Vec<openapi_gen::UnitMove>,
-    strategic_bombing_moves: Vec<openapi_gen::UnitMove>,
-    disengaged_territories: Vec<u16>,
-) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionCombatMove(openapi_gen::PhaseActionCombatMove {
-        moves,
-        strategic_bombing_moves,
-        disengaged_territories,
-    })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_noncombat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionNoncombatMove(openapi_gen::PhaseActionNoncombatMove { moves })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_stranded_aircraft_landing(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionStrandedAircraftLanding(openapi_gen::PhaseActionStrandedAircraftLanding { moves })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_resolve_combat(territory: TerritoryId, kind: BattleKind) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionResolveCombat(openapi_gen::PhaseActionResolveCombat {
-        resolve_combat: openapi_gen::ResolveCombatTarget {
-            territory: territory.get(),
-            kind: battle_kind_to_openapi(kind),
-        },
-    })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_select_bombardment(selections: Vec<openapi_gen::BombardSelection>) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectBombardment(openapi_gen::PhaseActionSelectBombardment {
-        select_bombardment: selections,
-    })
-}
-
-/// Wrap `stacks` under a single board-layer key for casualty / submerge wire payloads.
-#[cfg(any(test, feature = "test-support"))]
-pub fn layered_unit_stacks_on(layer: impl IntoBoardLayerKey, stacks: openapi_gen::UnitStacks) -> openapi_gen::LayeredUnitStacks {
-    let mut additional_properties = BTreeMap::new();
-    if !stacks.is_empty() {
-        additional_properties.insert(layer.into_board_layer_key(), Box::new(stacks));
-    }
-    openapi_gen::LayeredUnitStacks { additional_properties }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub trait IntoBoardLayerKey {
-    fn into_board_layer_key(self) -> String;
-}
-
-#[cfg(any(test, feature = "test-support"))]
-impl IntoBoardLayerKey for BoardLayer {
-    fn into_board_layer_key(self) -> String {
-        self.as_str().to_string()
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-impl IntoBoardLayerKey for &str {
-    fn into_board_layer_key(self) -> String {
-        self.to_string()
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-impl IntoBoardLayerKey for String {
-    fn into_board_layer_key(self) -> String {
-        self
-    }
-}
-
 pub fn layered_unit_stacks_to_openapi(catalogs: &Catalogs, layered: &LayeredUnitStacks<'_>) -> openapi_gen::LayeredUnitStacks {
     let mut additional_properties = BTreeMap::new();
     for (layer, stacks) in layered.iter() {
@@ -1022,75 +807,11 @@ pub fn layered_unit_stacks_from_openapi<'a>(catalogs: &'a Catalogs, wire: &opena
     Ok(out)
 }
 
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_select_bombard_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectBombardCasualties(openapi_gen::PhaseActionSelectBombardCasualties {
-        select_bombard_casualties: stacks,
-    })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_select_aaa_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectAaaCasualties(openapi_gen::PhaseActionSelectAaaCasualties { select_aaa_casualties: stacks })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_select_attacker_submerge(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectAttackerSubmerge(openapi_gen::PhaseActionSelectAttackerSubmerge {
-        select_attacker_submerge: stacks,
-    })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_select_defender_submerge(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectDefenderSubmerge(openapi_gen::PhaseActionSelectDefenderSubmerge {
-        select_defender_submerge: stacks,
-    })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_select_defender_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectDefenderCasualties(openapi_gen::PhaseActionSelectDefenderCasualties {
-        select_defender_casualties: stacks,
-    })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_select_attacker_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectAttackerCasualties(openapi_gen::PhaseActionSelectAttackerCasualties {
-        select_attacker_casualties: stacks,
-    })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_attacker_press() -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(openapi_gen::PhaseActionAttackerCombatDecision {
-        order: openapi_gen::AttackOrder::AttackOrderPress(openapi_gen::AttackOrderPress {}),
-    })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_attacker_retreat(territory: Option<TerritoryId>) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(openapi_gen::PhaseActionAttackerCombatDecision {
-        order: openapi_gen::AttackOrder::AttackOrderRetreat(openapi_gen::AttackOrderRetreat {
-            territory: territory.map(|id| id.get()),
-        }),
-    })
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn phase_action_mobilization(
-    placements: WireMobilizationPlacements,
-    structure_placements: BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
-) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionMobilization(openapi_gen::PhaseActionMobilization {
-        placements: mobilization_placements_to_openapi(&placements),
-        structure_placements: mobilization_structure_placements_to_openapi(&structure_placements),
-    })
-}
-
 #[cfg(test)]
 mod tests {
+    use super::test::{
+        empty_purchases, unit_stacks_from_wire, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_travel,
+    };
     use super::*;
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::purchases::Purchases;

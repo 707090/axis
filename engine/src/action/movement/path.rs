@@ -293,7 +293,7 @@ pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology<'
 mod tests {
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, noncombat_move};
-    use crate::domain::api::convert::{wire_move_new, wire_stack_aircraft, wire_stack_new};
+    use crate::domain::api::convert::test::{wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::catalogs::test::{
@@ -304,7 +304,7 @@ mod tests {
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::UnitStack;
     use crate::domain::state::GameState;
-    use crate::random::TestCombatRng;
+    use crate::random::test::TestCombatRng;
 
     fn impassable_neutral() -> Territory {
         Territory::land_neutral(0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral)

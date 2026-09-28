@@ -138,7 +138,7 @@ mod tests {
     use super::apply;
     use crate::action::{NextPhaseError, PurchaseAction, PurchaseError};
     use crate::domain::api::convert::test::{purchase as wire_purchase, purchase_stack};
-    use crate::domain::api::convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
+    use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::catalog::ids::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
@@ -146,7 +146,7 @@ mod tests {
     use crate::domain::purchases::{Purchases, StructureRepairs};
     use crate::domain::stack::{UnitStack, UnitStacks};
     use crate::domain::state::GameState;
-    use crate::random::TestCombatRng;
+    use crate::random::test::TestCombatRng;
 
     #[test]
     fn purchase_spends_ipc_and_sets_pending() {

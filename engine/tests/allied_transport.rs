@@ -2,7 +2,7 @@
 
 use axis_engine::action::{MovementError, NextPhaseError};
 use axis_engine::domain::api::convert::test::{combat_move, noncombat_move};
-use axis_engine::domain::api::convert::{
+use axis_engine::domain::api::convert::test::{
     unit_stacks_from_wire, unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
 use axis_engine::domain::api::loaded::EngineGameConfig;
@@ -13,7 +13,7 @@ use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::state::test::begin_as_power;
-use axis_engine::random::TestCombatRng;
+use axis_engine::random::test::TestCombatRng;
 
 const GREEN: u16 = 2;
 

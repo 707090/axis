@@ -1,7 +1,7 @@
 use axis_engine::action::{MovementError, NextPhaseError};
 use axis_engine::domain::PendingBattle;
 use axis_engine::domain::api::convert::test::{combat_move, empty_mobilization, noncombat_move};
-use axis_engine::domain::api::convert::{
+use axis_engine::domain::api::convert::test::{
     wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
 };
 use axis_engine::domain::api::loaded::EngineGameConfig;
@@ -18,7 +18,7 @@ use axis_engine::domain::ruleset::test::{air_fuel_red_vs_blue_loaded, two_land_l
 use axis_engine::domain::stack::test::red_fighter_fuel;
 use axis_engine::domain::stack::{UnitStack, UnitStacks};
 use axis_engine::domain::state::GameState;
-use axis_engine::random::TestCombatRng;
+use axis_engine::random::test::TestCombatRng;
 
 #[test]
 fn aircraft_combat_then_noncombat_spends_remaining_fuel() {

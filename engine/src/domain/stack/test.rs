@@ -1,7 +1,9 @@
 use crate::domain::api::openapi_gen::UnitDomain;
 use crate::domain::catalog::ids::test::RED;
-use crate::domain::catalog::{PowerId, TerritoryId};
+use crate::domain::catalog::{PowerDef, PowerId, TerritoryId, UnitDef};
 use crate::domain::state::GameState;
+
+use super::{AbilityState, UnitStack, UnitStacks};
 
 pub fn red_fighter_fuel(state: &GameState<'_>, territory: u16) -> Option<u16> {
     state
@@ -20,4 +22,50 @@ pub fn air_fuel_in_carrier_cargo(state: &GameState<'_>, territory: u16) -> Optio
 
 pub fn air_fuel_on_map(state: &GameState<'_>, territory: u16) -> Option<u16> {
     state.board.stacks_in(TerritoryId::new(territory)).iter().find(|stack| stack.unit.domain == UnitDomain::Air).and_then(|stack| stack.abilities.fuel)
+}
+
+impl<'a> UnitStack<'a> {
+    pub fn new(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16) -> Self {
+        Self {
+            power,
+            unit,
+            count,
+            moved: false,
+            abilities: AbilityState::for_unit(unit),
+        }
+    }
+
+    pub fn with_abilities(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, abilities: AbilityState<'a>) -> Self {
+        Self {
+            power,
+            unit,
+            count,
+            moved: false,
+            abilities,
+        }
+    }
+
+    pub fn with_cargo(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, cargo: UnitStacks<'a>) -> Self {
+        let mut abilities = AbilityState::for_unit(unit);
+        abilities.cargo = Some(cargo);
+        Self {
+            power,
+            unit,
+            count,
+            moved: false,
+            abilities,
+        }
+    }
+
+    pub fn with_fuel(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, fuel: u16) -> Self {
+        let mut abilities = AbilityState::for_unit(unit);
+        abilities.fuel = Some(fuel);
+        Self {
+            power,
+            unit,
+            count,
+            moved: false,
+            abilities,
+        }
+    }
 }

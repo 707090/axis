@@ -37,7 +37,7 @@ pub(super) fn plan_noncombat_moves(state: &GameState<'_>, board: &BoardTopology<
 mod tests {
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, empty_noncombat_move, noncombat_move, purchase_orders};
-    use crate::domain::api::convert::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
+    use crate::domain::api::convert::test::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Power, Territory, Unit, UnitDomain};
     use crate::domain::catalog::catalogs::test::{
@@ -51,7 +51,7 @@ mod tests {
     use crate::domain::ruleset::test::{air_fuel_red_vs_blue_loaded, air_sea_landing_loaded, two_land_loaded, two_land_red_vs_blue_loaded};
     use crate::domain::stack::test::{air_fuel_in_carrier_cargo, air_fuel_on_map, red_fighter_fuel};
     use crate::domain::state::GameState;
-    use crate::random::TestCombatRng;
+    use crate::random::test::TestCombatRng;
 
     #[test]
     fn noncombat_move_along_path_relocates_units() {

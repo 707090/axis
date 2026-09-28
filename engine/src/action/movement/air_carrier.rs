@@ -217,7 +217,7 @@ pub fn stow_aircraft_on_carriers_for(board: &mut BoardPlacements<'_>, power: Pow
 #[cfg(test)]
 mod tests {
     use crate::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, purchase_orders, resolve_combat_kind};
-    use crate::domain::api::convert::{empty_purchases, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
+    use crate::domain::api::convert::test::{empty_purchases, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::TerritoryId;
@@ -228,7 +228,7 @@ mod tests {
     use crate::domain::ruleset::test::carrier_sea_setup_with_fighter_in_cargo;
     use crate::domain::stack::test::{air_fuel_in_carrier_cargo, air_fuel_on_map};
     use crate::domain::state::GameState;
-    use crate::random::TestCombatRng;
+    use crate::random::test::TestCombatRng;
 
     #[test]
     fn active_power_aircraft_take_off_at_combat_move_start() {

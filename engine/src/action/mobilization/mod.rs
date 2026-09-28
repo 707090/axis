@@ -216,7 +216,7 @@ mod tests {
     use crate::domain::api::convert::test::{
         empty_combat_move, empty_noncombat_move, mobilization, mobilization_from, mobilization_on, purchase_stack, purchase_stacks,
     };
-    use crate::domain::api::convert::{unit_stacks_from_wire, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
+    use crate::domain::api::convert::test::{unit_stacks_from_wire, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::UnitDomain;
     use crate::domain::catalog::catalogs::test::{UNIT_DESTROYER, UNIT_FIGHTER, carrier_for_fighter};
@@ -225,7 +225,7 @@ mod tests {
     use crate::domain::ruleset::test::red_land_sea;
     use crate::domain::state::GameState;
     use crate::domain::structure::test::industrial_complex;
-    use crate::random::TestCombatRng;
+    use crate::random::test::TestCombatRng;
 
     #[test]
     fn mobilization_rejects_stacks_not_in_pending() {

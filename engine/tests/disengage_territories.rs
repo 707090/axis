@@ -4,7 +4,7 @@
 use axis_engine::action::MovementError;
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::api::convert::test::{combat_move, combat_move_disengaged, empty_combat_move};
-use axis_engine::domain::api::convert::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
+use axis_engine::domain::api::convert::test::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::TerritoryId;
@@ -17,7 +17,7 @@ use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::RulesetBuilder;
 use axis_engine::domain::state::GameState;
-use axis_engine::random::TestCombatRng;
+use axis_engine::random::test::TestCombatRng;
 
 const INFANTRY: u16 = 0;
 const TRANSPORT: u16 = 1;

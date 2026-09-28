@@ -539,7 +539,7 @@ mod tests {
     fn load_1942_base() -> EngineGameConfig {
         compose_1942(&[])
     }
-    use crate::domain::api::convert::wire_stack_carrier;
+    use crate::domain::api::convert::test::wire_stack_carrier;
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
     use crate::domain::catalog::catalogs::test::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
@@ -722,7 +722,7 @@ mod tests {
             vec![Territory::land(1, RED), Territory::sea()],
             vec![],
             Vec::<(u16, u16)>::new(),
-            vec![(SEA, crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 1))],
+            vec![(SEA, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 1))],
             Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
@@ -739,7 +739,7 @@ mod tests {
             vec![Territory::land(1, RED)],
             vec![],
             Vec::<(u16, u16)>::new(),
-            vec![(HOME, crate::domain::api::convert::wire_stack_new(RED, TRANSPORT, 1))],
+            vec![(HOME, crate::domain::api::convert::test::wire_stack_new(RED, TRANSPORT, 1))],
             Vec::<(u16, u16)>::new(),
         )
         .unwrap_err();
@@ -782,8 +782,8 @@ mod tests {
             .land("Home", 1, RED)
             .sea("Channel")
             .edge(HOME, SEA)
-            .stack(HOME, crate::domain::api::convert::wire_stack_new(RED, FIGHTER, 1))
-            .stack(SEA, crate::domain::api::convert::wire_stack_new(RED, FIGHTER, 1))
+            .stack(HOME, crate::domain::api::convert::test::wire_stack_new(RED, FIGHTER, 1))
+            .stack(SEA, crate::domain::api::convert::test::wire_stack_new(RED, FIGHTER, 1))
             .expect_build("air units may start on land or sea");
         loaded.validate().unwrap();
     }
@@ -888,9 +888,9 @@ mod tests {
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![
-                (HOME, crate::domain::api::convert::wire_stack_new(9u16, INFANTRY, 1)),
-                (HOME, crate::domain::api::convert::wire_stack_new(RED, 9u16, 1)),
-                (9u16, crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 1)),
+                (HOME, crate::domain::api::convert::test::wire_stack_new(9u16, INFANTRY, 1)),
+                (HOME, crate::domain::api::convert::test::wire_stack_new(RED, 9u16, 1)),
+                (9u16, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 1)),
             ],
             Vec::<(u16, u16)>::new(),
         )
@@ -911,8 +911,8 @@ mod tests {
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![
-                (HOME, crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 2)),
-                (HOME, crate::domain::api::convert::wire_stack_new(RED, INFANTRY, 3)),
+                (HOME, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 2)),
+                (HOME, crate::domain::api::convert::test::wire_stack_new(RED, INFANTRY, 3)),
             ],
             Vec::<(u16, u16)>::new(),
         )
@@ -931,8 +931,8 @@ mod tests {
             vec![],
             Vec::<(u16, u16)>::new(),
             vec![
-                (HOME, crate::domain::api::convert::wire_stack_carrier(RED, TRANSPORT, Vec::new())),
-                (HOME, crate::domain::api::convert::wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+                (HOME, crate::domain::api::convert::test::wire_stack_carrier(RED, TRANSPORT, Vec::new())),
+                (HOME, crate::domain::api::convert::test::wire_stack_carrier(RED, TRANSPORT, Vec::new())),
             ],
             Vec::<(u16, u16)>::new(),
         )

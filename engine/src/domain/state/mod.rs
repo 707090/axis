@@ -346,7 +346,7 @@ mod tests {
     use crate::action::NextPhaseError;
     use crate::domain::UnitDef;
     use crate::domain::api::convert::test::empty_combat_move;
-    use crate::domain::api::convert::{wire_stack_carrier, wire_stack_new};
+    use crate::domain::api::convert::test::{wire_stack_carrier, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
@@ -355,7 +355,7 @@ mod tests {
     };
     use crate::domain::catalog::ids::test::*;
     use crate::domain::phase::TurnPhase;
-    use crate::random::TestCombatRng;
+    use crate::random::test::TestCombatRng;
 
     #[test]
     fn from_example_tiny() {

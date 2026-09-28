@@ -1,5 +1,5 @@
 use crate::domain::api::convert::test::{press, resolve_combat, select_attacker_casualties, select_defender_casualties};
-use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
+use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
 use crate::domain::catalog::{Catalogs, PowerId, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::Ruleset;

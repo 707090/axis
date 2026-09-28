@@ -476,7 +476,7 @@ pub fn carrier_can_accept_cargoes_json(loaded: &EngineGameConfig, carrier_json: 
 #[cfg(test)]
 mod load_query_tests {
     use super::*;
-    use crate::domain::api::convert::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
+    use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::catalog::ids::test::RED;
     use crate::domain::ruleset::test::transport_ruleset;
     use crate::domain::state::GameState;

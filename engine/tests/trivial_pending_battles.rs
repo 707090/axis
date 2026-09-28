@@ -2,10 +2,10 @@
 //! without player ResolveCombat, respecting battle order.
 
 use axis_engine::domain::api::convert::test::{combat_move, empty_combat_move, resolve_combat_kind, select_defender_casualties};
-use axis_engine::domain::api::convert::{
-    game_state_from_openapi, game_state_to_openapi, unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new,
-    wire_travel, wire_unload,
+use axis_engine::domain::api::convert::test::{
+    unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
+use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::catalogs::test::{
@@ -17,7 +17,7 @@ use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::state::GameState;
-use axis_engine::random::TestCombatRng;
+use axis_engine::random::test::TestCombatRng;
 
 const AAA: u16 = 1;
 const TRANSPORT: u16 = 1;

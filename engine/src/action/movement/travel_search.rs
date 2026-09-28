@@ -240,7 +240,7 @@ pub fn shortest_strategic_bombing_path<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::convert::{wire_stack_aircraft, wire_stack_new};
+    use crate::domain::api::convert::test::{wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitDomain};
     use crate::domain::catalog::CatalogResolved;

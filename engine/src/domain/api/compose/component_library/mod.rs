@@ -32,32 +32,6 @@ impl ComponentLibrary {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-impl ComponentLibrary {
-    /// Register a component document for tests (id without `.json`, e.g. `tiny/base`).
-    pub fn insert_component(&mut self, id: impl Into<String>, document: Value) -> Result<(), ComposeError> {
-        let id = id.into();
-        validate_component_id(&id)?;
-        if document.get("overlays").is_some() || document.get("optional_rules").is_some() {
-            return Err(ComposeError::Invalid(format!("component `{id}` must not contain overlays or optional_rules")));
-        }
-        if let Some(ruleset) = document.get("ruleset") {
-            if ruleset.get("overlays").is_some() || ruleset.get("optional_rules").is_some() {
-                return Err(ComposeError::Invalid(format!(
-                    "component `{id}` ruleset must not contain overlays or optional_rules"
-                )));
-            }
-        }
-        self.components.insert(id, document);
-        Ok(())
-    }
-
-    /// Register a strings pack for tests (id without `.json`, e.g. `tiny.en`).
-    pub fn insert_strings(&mut self, id: impl Into<String>, strings: CatalogStrings) {
-        self.strings.insert(id.into(), strings);
-    }
-}
-
 /// Load `components/`, `profiles/`, and `strings/` under `config_dir`.
 pub fn load_library(config_dir: &Path) -> Result<ComponentLibrary, ComposeError> {
     let components_dir = config_dir.join("components");
@@ -146,3 +120,6 @@ mod tests {
         assert!(validate_component_id("1942/base").is_ok());
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;

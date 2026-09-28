@@ -3,7 +3,7 @@ use axis_engine::domain::api::convert::test::{
     combat_move, empty_combat_move, press, resolve_combat, retreat, retreat_in_place, select_aaa_casualty, select_attacker_casualties,
     select_defender_casualties,
 };
-use axis_engine::domain::api::convert::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new};
+use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new};
 use axis_engine::domain::api::loaded::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryTrait, UnitDomain};
 use axis_engine::domain::catalog::catalogs::test::{
@@ -19,7 +19,8 @@ use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::contested_land_loaded;
 use axis_engine::domain::state::GameState;
-use axis_engine::random::{RecordingRng, RollSeed, TestCombatRng};
+use axis_engine::random::test::TestCombatRng;
+use axis_engine::random::{RecordingRng, RollSeed};
 
 #[test]
 fn empty_combat_move_skips_to_noncombat_when_uncontested() {

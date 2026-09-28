@@ -61,53 +61,6 @@ pub struct UnitStack<'a> {
     pub abilities: AbilityState<'a>,
 }
 
-#[cfg(any(test, feature = "test-support"))]
-impl<'a> UnitStack<'a> {
-    pub fn new(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16) -> Self {
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities: AbilityState::for_unit(unit),
-        }
-    }
-
-    pub fn with_abilities(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, abilities: AbilityState<'a>) -> Self {
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities,
-        }
-    }
-
-    pub fn with_cargo(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, cargo: UnitStacks<'a>) -> Self {
-        let mut abilities = AbilityState::for_unit(unit);
-        abilities.cargo = Some(cargo);
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities,
-        }
-    }
-
-    pub fn with_fuel(power: PowerDef<'a>, unit: UnitDef<'a>, count: u16, fuel: u16) -> Self {
-        let mut abilities = AbilityState::for_unit(unit);
-        abilities.fuel = Some(fuel);
-        Self {
-            power,
-            unit,
-            count,
-            moved: false,
-            abilities,
-        }
-    }
-}
-
 impl<'a> UnitStack<'a> {
     /// IPC cost for this stack (`cost * count`). `None` on `u16` overflow.
     pub fn total_cost(&self) -> Option<u16> {

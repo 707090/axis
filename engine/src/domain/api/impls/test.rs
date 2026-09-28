@@ -1,0 +1,141 @@
+use crate::domain::api::openapi_gen::{
+    Alliance, CargoLayout, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory, Structure, StructureAbility, Territory, TerritoryLand, TerritorySea,
+    TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityBombard, UnitAbilityBombardAbility, UnitAbilityCargo, UnitAbilityCargoAbility,
+    UnitAbilityImmunity, UnitAbilityImmunityAbility, UnitAbilitySupport, UnitAbilitySupportAbility, UnitAbilitySupportStat, UnitAbilityTag, UnitDomain,
+};
+
+impl Alliance {
+    pub fn new() -> Self {
+        Self {}
+    }
+}
+
+impl Power {
+    pub fn new(alliance: impl Into<crate::domain::api::openapi_gen::AllianceId>, starting_ipc: u16) -> Self {
+        Self {
+            alliance: alliance.into(),
+            starting_ipc,
+        }
+    }
+}
+
+impl Territory {
+    pub fn land(ipc_value: u16, original_owner: impl Into<crate::domain::api::openapi_gen::PowerId>) -> Self {
+        Self::TerritoryLand(TerritoryLand {
+            land: LandTerritory {
+                ipc_value,
+                original_owner: Some(original_owner.into()),
+                traits: Vec::new(),
+            },
+        })
+    }
+
+    pub fn land_neutral(ipc_value: u16) -> Self {
+        Self::TerritoryLand(TerritoryLand {
+            land: LandTerritory {
+                ipc_value,
+                original_owner: None,
+                traits: Vec::new(),
+            },
+        })
+    }
+
+    pub fn sea() -> Self {
+        Self::TerritorySea(TerritorySea { sea: SeaTerritory {} })
+    }
+
+    pub fn with_trait(mut self, trait_: TerritoryTrait) -> Self {
+        if let Self::TerritoryLand(land) = &mut self {
+            if !land.land.traits.contains(&trait_) {
+                land.land.traits.push(trait_);
+            }
+        }
+        self
+    }
+}
+
+impl Structure {
+    pub fn new(cost: u16, abilities: impl IntoIterator<Item = StructureAbility>) -> Self {
+        Self {
+            cost,
+            abilities: abilities.into_iter().collect(),
+        }
+    }
+}
+
+impl CombatStats {
+    pub fn new(attack: u16, defense: u16, movement: u16, cost: u16) -> Self {
+        Self {
+            attack,
+            defense,
+            movement,
+            cost,
+        }
+    }
+}
+
+impl Unit {
+    pub fn new(
+        domain: UnitDomain,
+        stats: CombatStats,
+        hit_constraint: HitConstraint,
+        abilities: impl IntoIterator<Item = crate::domain::api::openapi_gen::UnitAbility>,
+    ) -> Self {
+        Self {
+            domain,
+            stats,
+            hit_constraint,
+            abilities: abilities.into_iter().collect(),
+        }
+    }
+}
+
+impl UnitAbility {
+    pub fn cargo(layouts: impl Into<Vec<CargoLayout>>) -> Self {
+        Self {
+            ability: UnitAbilityBase::UnitAbilityCargo(UnitAbilityCargo {
+                ability: UnitAbilityCargoAbility::Cargo,
+                layouts: layouts.into(),
+            }),
+            suppressed_by: None,
+        }
+    }
+
+    pub fn bombard(attack: u16) -> Self {
+        Self {
+            ability: UnitAbilityBase::UnitAbilityBombard(UnitAbilityBombard {
+                ability: UnitAbilityBombardAbility::Bombard,
+                attack,
+            }),
+            suppressed_by: None,
+        }
+    }
+
+    pub fn immunity(from: crate::domain::api::openapi_gen::UnitFilter) -> Self {
+        Self {
+            ability: UnitAbilityBase::UnitAbilityImmunity(UnitAbilityImmunity {
+                ability: UnitAbilityImmunityAbility::Immunity,
+                from,
+            }),
+            suppressed_by: None,
+        }
+    }
+
+    pub fn support(stat: UnitAbilitySupportStat, bonus: u16, capacity_per_supporter: u16, targets: crate::domain::api::openapi_gen::UnitFilter) -> Self {
+        Self {
+            ability: UnitAbilityBase::UnitAbilitySupport(UnitAbilitySupport {
+                ability: UnitAbilitySupportAbility::Support,
+                stat,
+                bonus,
+                capacity_per_supporter,
+                targets,
+            }),
+            suppressed_by: None,
+        }
+    }
+
+    pub fn suppressed(mut self, suppressed_by: UnitAbilityTag) -> Self {
+        self.suppressed_by = Some(suppressed_by);
+        self
+    }
+}

@@ -185,7 +185,7 @@ mod tests {
     use crate::domain::api::convert::test::{
         bombard_selection, press, resolve_combat_kind, select_attacker_casualties, select_bombard_casualty, select_bombardment, select_defender_casualties,
     };
-    use crate::domain::api::convert::{unit_stacks_single, wire_stack_new};
+    use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
     use crate::domain::api::loaded::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
     use crate::domain::catalog::catalogs::test::{HIT, MISS, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
@@ -194,7 +194,7 @@ mod tests {
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::BoardLayer;
     use crate::domain::turn_history::TurnHistory;
-    use crate::random::TestCombatRng;
+    use crate::random::test::TestCombatRng;
     use std::collections::BTreeSet;
 
     const CHANNEL: u16 = 0;
