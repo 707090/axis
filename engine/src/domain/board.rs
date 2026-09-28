@@ -79,17 +79,6 @@ pub struct CanalSpec {
 }
 
 impl CanalSpec {
-    pub fn new(
-        name: impl Into<String>,
-        a: impl Into<TerritoryId>,
-        b: impl Into<TerritoryId>,
-        controllers: impl IntoIterator<Item = impl Into<TerritoryId>>,
-    ) -> Self {
-        let name = name.into();
-        let id = canal_slug_from_name(&name);
-        Self::with_id(id, name, a, b, controllers)
-    }
-
     pub fn with_id(
         id: impl Into<String>,
         name: impl Into<String>,
@@ -114,7 +103,22 @@ impl CanalSpec {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl CanalSpec {
+    pub fn new(
+        name: impl Into<String>,
+        a: impl Into<TerritoryId>,
+        b: impl Into<TerritoryId>,
+        controllers: impl IntoIterator<Item = impl Into<TerritoryId>>,
+    ) -> Self {
+        let name = name.into();
+        let id = canal_slug_from_name(&name);
+        Self::with_id(id, name, a, b, controllers)
+    }
+}
+
 /// Derive a canal slug from a display name for test builders (`Panama Canal` → `panama_canal`).
+#[cfg(any(test, feature = "test-support"))]
 fn canal_slug_from_name(name: &str) -> String {
     let mut slug = String::new();
     for ch in name.chars() {
@@ -227,28 +231,6 @@ impl<'a> BoardTopology<'a> {
         }
     }
 
-    pub(crate) fn validate_edges(catalogs: &Catalogs, edges: &[(TerritoryId, TerritoryId)]) -> Vec<ValidateError> {
-        let mut errors = Vec::new();
-        let mut seen = BTreeSet::new();
-        for &(a, b) in edges {
-            if a == b {
-                errors.push(ValidateError::SelfAdjacency(a));
-                continue;
-            }
-            if !catalogs.territories.contains_key(&a) {
-                errors.push(ValidateError::UnknownTerritory(a));
-            }
-            if !catalogs.territories.contains_key(&b) {
-                errors.push(ValidateError::UnknownTerritory(b));
-            }
-            let (a, b) = if a <= b { (a, b) } else { (b, a) };
-            if !seen.insert((a, b)) {
-                errors.push(ValidateError::DuplicateConnection { a, b });
-            }
-        }
-        errors
-    }
-
     pub(crate) fn validate_canals(&self) -> Vec<ValidateError> {
         let mut errors = Vec::new();
         let mut seen_edges = BTreeSet::new();
@@ -298,6 +280,31 @@ impl<'a> BoardTopology<'a> {
 
             if canal.a.id != canal.b.id && !seen_edges.insert((canal.a.id, canal.b.id)) {
                 errors.push(ValidateError::DuplicateCanal { a: canal.a.id, b: canal.b.id });
+            }
+        }
+        errors
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl BoardTopology<'_> {
+    pub(crate) fn validate_edges(catalogs: &Catalogs, edges: &[(TerritoryId, TerritoryId)]) -> Vec<ValidateError> {
+        let mut errors = Vec::new();
+        let mut seen = BTreeSet::new();
+        for &(a, b) in edges {
+            if a == b {
+                errors.push(ValidateError::SelfAdjacency(a));
+                continue;
+            }
+            if !catalogs.territories.contains_key(&a) {
+                errors.push(ValidateError::UnknownTerritory(a));
+            }
+            if !catalogs.territories.contains_key(&b) {
+                errors.push(ValidateError::UnknownTerritory(b));
+            }
+            let (a, b) = if a <= b { (a, b) } else { (b, a) };
+            if !seen.insert((a, b)) {
+                errors.push(ValidateError::DuplicateConnection { a, b });
             }
         }
         errors

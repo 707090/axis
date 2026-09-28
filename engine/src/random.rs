@@ -219,6 +219,7 @@ impl CombatRng for ReplayRng {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 /// Test RNG that can be swapped between reproducible dice and forced rolls mid-game.
 ///
 /// ```ignore
@@ -235,6 +236,7 @@ pub struct TestCombatRng {
     next_forced: usize,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl TestCombatRng {
     /// Reproducible pseudo-random dice from a fixed master seed.
     pub fn new() -> Self {
@@ -267,12 +269,14 @@ impl TestCombatRng {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl Default for TestCombatRng {
     fn default() -> Self {
         Self::new()
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl CombatRng for TestCombatRng {
     fn begin_batch(&mut self) -> RollSeed {
         // Always delegate, so the roll log has production shape even when rolls are forced.
@@ -311,6 +315,7 @@ impl CombatRng for RecordingRng<'_> {
 #[derive(Clone, Debug)]
 pub enum CombatRngBox {
     Secure(SecureMasterRng),
+    #[cfg(any(test, feature = "test-support"))]
     Test(TestCombatRng),
     Replay(ReplayRng),
 }
@@ -319,6 +324,7 @@ impl CombatRng for CombatRngBox {
     fn begin_batch(&mut self) -> RollSeed {
         match self {
             Self::Secure(rng) => rng.begin_batch(),
+            #[cfg(any(test, feature = "test-support"))]
             Self::Test(rng) => rng.begin_batch(),
             Self::Replay(rng) => rng.begin_batch(),
         }
@@ -327,6 +333,7 @@ impl CombatRng for CombatRngBox {
     fn roll_d6(&mut self) -> u8 {
         match self {
             Self::Secure(rng) => rng.roll_d6(),
+            #[cfg(any(test, feature = "test-support"))]
             Self::Test(rng) => rng.roll_d6(),
             Self::Replay(rng) => rng.roll_d6(),
         }
@@ -339,6 +346,7 @@ impl From<SecureMasterRng> for CombatRngBox {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl From<TestCombatRng> for CombatRngBox {
     fn from(rng: TestCombatRng) -> Self {
         Self::Test(rng)

@@ -1,23 +1,29 @@
 //! Extension impls for OpenAPI-generated catalog wire types.
 
 use super::openapi_gen::{
-    Alliance, CargoLayout, CombatStats, HitConstraint, LandTerritory, Power, SeaTerritory, Structure, StructureAbility, Territory, TerritoryKind,
-    TerritoryLand, TerritorySea, TerritoryTrait, Unit, UnitAbility, UnitAbilityBase, UnitAbilityBombard, UnitAbilityBombardAbility, UnitAbilityCargo,
-    UnitAbilityCargoAbility, UnitAbilityImmunity, UnitAbilityImmunityAbility, UnitAbilitySupport, UnitAbilitySupportAbility, UnitAbilitySupportStat,
-    UnitAbilityTag, UnitAbilityTagged, UnitDomain,
+    HitConstraint, Territory, TerritoryKind, TerritoryTrait, UnitAbility, UnitAbilityBase, UnitAbilityTag, UnitAbilityTagged, UnitDomain,
 };
 use crate::domain::catalog::{PowerId, UnitDef};
 
+#[cfg(any(test, feature = "test-support"))]
+use super::openapi_gen::{
+    Alliance, CargoLayout, CombatStats, LandTerritory, Power, SeaTerritory, Structure, StructureAbility, TerritoryLand, TerritorySea, Unit, UnitAbilityBombard,
+    UnitAbilityBombardAbility, UnitAbilityCargo, UnitAbilityCargoAbility, UnitAbilityImmunity, UnitAbilityImmunityAbility, UnitAbilitySupport,
+    UnitAbilitySupportAbility, UnitAbilitySupportStat,
+};
+
 // ---------------------------------------------------------------------------
-// Alliances and powers
+// Alliances and powers (test / test-support constructors)
 // ---------------------------------------------------------------------------
 
+#[cfg(any(test, feature = "test-support"))]
 impl Alliance {
     pub fn new() -> Self {
         Self {}
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl Power {
     pub fn new(alliance: impl Into<crate::domain::api::openapi_gen::AllianceId>, starting_ipc: u16) -> Self {
         Self {
@@ -31,6 +37,7 @@ impl Power {
 // Territories
 // ---------------------------------------------------------------------------
 
+#[cfg(any(test, feature = "test-support"))]
 impl Territory {
     pub fn land(ipc_value: u16, original_owner: impl Into<crate::domain::api::openapi_gen::PowerId>) -> Self {
         Self::TerritoryLand(TerritoryLand {
@@ -56,13 +63,6 @@ impl Territory {
         Self::TerritorySea(TerritorySea { sea: SeaTerritory {} })
     }
 
-    pub fn original_owner(&self) -> Option<PowerId> {
-        match self {
-            Self::TerritoryLand(land) => land.land.original_owner.map(PowerId::new),
-            Self::TerritorySea(_) => None,
-        }
-    }
-
     pub fn with_trait(mut self, trait_: TerritoryTrait) -> Self {
         if let Self::TerritoryLand(land) = &mut self {
             if !land.land.traits.contains(&trait_) {
@@ -70,6 +70,15 @@ impl Territory {
             }
         }
         self
+    }
+}
+
+impl Territory {
+    pub fn original_owner(&self) -> Option<PowerId> {
+        match self {
+            Self::TerritoryLand(land) => land.land.original_owner.map(PowerId::new),
+            Self::TerritorySea(_) => None,
+        }
     }
 
     pub fn has_trait(&self, trait_: TerritoryTrait) -> bool {
@@ -81,9 +90,10 @@ impl Territory {
 }
 
 // ---------------------------------------------------------------------------
-// Structures
+// Structures (test / test-support constructors)
 // ---------------------------------------------------------------------------
 
+#[cfg(any(test, feature = "test-support"))]
 impl Structure {
     pub fn new(cost: u16, abilities: impl IntoIterator<Item = StructureAbility>) -> Self {
         Self {
@@ -108,6 +118,7 @@ impl UnitDomain {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl CombatStats {
     pub fn new(attack: u16, defense: u16, movement: u16, cost: u16) -> Self {
         Self {
@@ -129,6 +140,7 @@ impl HitConstraint {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl Unit {
     pub fn new(
         domain: UnitDomain,
@@ -165,6 +177,39 @@ impl UnitAbility {
         }
     }
 
+    pub fn base(&self) -> &UnitAbilityBase {
+        &self.ability
+    }
+
+    pub fn tag(&self) -> Option<UnitAbilityTag> {
+        match &self.ability {
+            UnitAbilityBase::UnitAbilityTagged(tagged) => Some(tagged.ability),
+            _ => None,
+        }
+    }
+
+    /// True when this entry is not suppressed by an enemy-held tag.
+    pub fn is_active(&self, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool) -> bool {
+        match self.suppressed_by {
+            None => true,
+            Some(tag) => !enemy_has_suppressor(tag),
+        }
+    }
+
+    pub fn matches(&self, query: &UnitAbility) -> bool {
+        match (&self.ability, &query.ability) {
+            (UnitAbilityBase::UnitAbilityTagged(ability), UnitAbilityBase::UnitAbilityTagged(query)) => ability.ability == query.ability,
+            (UnitAbilityBase::UnitAbilityCargo(ability), UnitAbilityBase::UnitAbilityCargo(query)) => ability == query,
+            (UnitAbilityBase::UnitAbilityBombard(ability), UnitAbilityBase::UnitAbilityBombard(query)) => ability == query,
+            (UnitAbilityBase::UnitAbilityImmunity(ability), UnitAbilityBase::UnitAbilityImmunity(query)) => ability == query,
+            (UnitAbilityBase::UnitAbilitySupport(ability), UnitAbilityBase::UnitAbilitySupport(query)) => ability == query,
+            _ => false,
+        }
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl UnitAbility {
     pub fn cargo(layouts: impl Into<Vec<CargoLayout>>) -> Self {
         Self {
             ability: UnitAbilityBase::UnitAbilityCargo(UnitAbilityCargo {
@@ -212,42 +257,12 @@ impl UnitAbility {
         self.suppressed_by = Some(suppressed_by);
         self
     }
-
-    pub fn base(&self) -> &UnitAbilityBase {
-        &self.ability
-    }
-
-    pub fn tag(&self) -> Option<UnitAbilityTag> {
-        match &self.ability {
-            UnitAbilityBase::UnitAbilityTagged(tagged) => Some(tagged.ability),
-            _ => None,
-        }
-    }
-
-    /// True when this entry is not suppressed by an enemy-held tag.
-    pub fn is_active(&self, enemy_has_suppressor: impl Fn(UnitAbilityTag) -> bool) -> bool {
-        match self.suppressed_by {
-            None => true,
-            Some(tag) => !enemy_has_suppressor(tag),
-        }
-    }
-
-    pub fn matches(&self, query: &UnitAbility) -> bool {
-        match (&self.ability, &query.ability) {
-            (UnitAbilityBase::UnitAbilityTagged(ability), UnitAbilityBase::UnitAbilityTagged(query)) => ability.ability == query.ability,
-            (UnitAbilityBase::UnitAbilityCargo(ability), UnitAbilityBase::UnitAbilityCargo(query)) => ability == query,
-            (UnitAbilityBase::UnitAbilityBombard(ability), UnitAbilityBase::UnitAbilityBombard(query)) => ability == query,
-            (UnitAbilityBase::UnitAbilityImmunity(ability), UnitAbilityBase::UnitAbilityImmunity(query)) => ability == query,
-            (UnitAbilityBase::UnitAbilitySupport(ability), UnitAbilityBase::UnitAbilitySupport(query)) => ability == query,
-            _ => false,
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::openapi_gen::{CargoSlot, UnitFilterInclude};
+    use crate::domain::api::openapi_gen::{CargoSlot, UnitAbilitySupportStat, UnitFilterInclude};
 
     fn carrier_cargo() -> UnitAbility {
         UnitAbility::cargo([CargoLayout {
