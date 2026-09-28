@@ -208,6 +208,16 @@ fn options_from_composed(composed: &ComposedConfig) -> axis_engine::domain::Game
     axis_engine::domain::GameOptions::from_composed(composed.dice_mode.clone(), composed.sbr_escorts_interceptors)
 }
 
+/// Resolve `derivation.strings` from the library and trim/validate against composed catalogs.
+fn strings_for_entry(library: &ComponentLibrary, pack_id: &str, catalogs: &axis_engine::domain::catalog::Catalogs) -> Result<CatalogStrings, String> {
+    let mut strings = library.get_strings(pack_id).cloned().ok_or_else(|| format!("unknown strings pack `{pack_id}`"))?;
+    strings.retain_for_catalogs(catalogs);
+    if let Err(errors) = strings.validate_against(catalogs) {
+        return Err(format!("strings pack `{pack_id}` failed validation ({} errors)", errors.len()));
+    }
+    Ok(strings)
+}
+
 #[cfg(test)]
 fn tiny_test_library() -> (ComponentLibrary, Arc<EngineGameConfig>) {
     let mut library = ComponentLibrary::default();
@@ -381,6 +391,7 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
     let roll_log = record.parse_roll_log()?;
     let composed = compose_or_err(library, &record.derivation)?;
     let options = options_from_composed(&composed);
+    let strings = strings_for_entry(library, &record.derivation.strings, &composed.game_config.catalogs)?;
     let effective = Arc::new(composed.game_config);
     let mut seat_keys = Vec::with_capacity(record.seat_keys.len());
     for wire in &record.seat_keys {
@@ -404,7 +415,7 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
         id,
         GameEntry {
             owned_session,
-            strings: composed.strings,
+            strings,
             derivation,
             master,
             seat_keys,
@@ -592,6 +603,10 @@ impl GamesApi for ApiState {
             Ok(composed) => composed,
             Err(error) => return CreateGameResponse::BadRequest(ErrorBody { error }),
         };
+        let strings = match strings_for_entry(&self.inner.library, &body.derivation.strings, &composed.game_config.catalogs) {
+            Ok(strings) => strings,
+            Err(error) => return CreateGameResponse::BadRequest(ErrorBody { error }),
+        };
         let options = options_from_composed(&composed);
         let game_config = Arc::new(composed.game_config);
         let (seat_keys, seat_keys_wire) = match parse_seat_keys(game_config.as_ref(), &body) {
@@ -606,7 +621,7 @@ impl GamesApi for ApiState {
         let owned_session = OwnedSession::new(game_config, |game_config| Session::secure_with_options(game_config.as_ref(), master, options));
         let entry = GameEntry {
             owned_session,
-            strings: composed.strings,
+            strings,
             derivation: body.derivation,
             master,
             seat_keys,
@@ -1014,6 +1029,7 @@ mod tests {
 
     fn entry_with_keys(library: &ComponentLibrary, request: &CreateGameRequest) -> GameEntry {
         let composed = compose_or_err(library, &request.derivation).expect("compose");
+        let strings = strings_for_entry(library, &request.derivation.strings, &composed.game_config.catalogs).expect("strings");
         let options = options_from_composed(&composed);
         let effective = Arc::new(composed.game_config);
         let (seat_keys, seat_keys_wire) = parse_seat_keys(effective.as_ref(), request).unwrap();
@@ -1021,7 +1037,7 @@ mod tests {
         let owned_session = OwnedSession::new(effective, |game_config| Session::secure_with_options(game_config.as_ref(), master, options));
         GameEntry {
             owned_session,
-            strings: composed.strings,
+            strings,
             derivation: request.derivation.clone(),
             master,
             seat_keys,

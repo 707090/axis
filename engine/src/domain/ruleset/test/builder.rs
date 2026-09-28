@@ -3,25 +3,22 @@ use std::collections::BTreeMap;
 use crate::domain::api::game_config::EngineGameConfig;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, TerritoryTrait, Unit, UnitStack};
 use crate::domain::board::CanalSpec;
+use crate::domain::catalog::AllianceId;
 use crate::domain::catalog::catalogs::test::{NamedUnit, UNIT_INFANTRY, alliances_axis, alliances_axis_allies, catalog_unit, powers_red, powers_red_blue};
 use crate::domain::catalog::ids::test::{BLUE, HOME_A, HOME_B, HOME_C, RED};
-use crate::domain::catalog::{AllianceId, CatalogStrings};
 use crate::domain::ruleset::ValidateError;
 
 /// Fluent builder for [`EngineGameConfig::from_parts`] used in tests.
+///
+/// Name arguments on fluent methods are documentation-only labels (not stored).
 #[derive(Clone, Debug, Default)]
 pub struct GameConfigBuilder {
     name: String,
     alliances: Vec<Alliance>,
-    alliance_names: Vec<String>,
     powers: Vec<Power>,
-    power_names: Vec<String>,
     units: Vec<Unit>,
-    unit_names: Vec<String>,
     territories: Vec<Territory>,
-    territory_names: Vec<String>,
     structures: Vec<Structure>,
-    structure_names: Vec<String>,
     edges: Vec<(u16, u16)>,
     stacks: Vec<(u16, UnitStack)>,
     structure_setup: Vec<(u16, u16)>,
@@ -38,11 +35,6 @@ impl GameConfigBuilder {
     }
 
     pub fn build(self) -> Result<EngineGameConfig, Vec<ValidateError>> {
-        Ok(self.build_with_strings()?.0)
-    }
-
-    /// Build engine config plus the display-name pack collected from fluent name args.
-    pub fn build_with_strings(self) -> Result<(EngineGameConfig, CatalogStrings), Vec<ValidateError>> {
         let mut game_config = EngineGameConfig::from_parts(
             self.name,
             self.alliances,
@@ -54,22 +46,6 @@ impl GameConfigBuilder {
             self.stacks,
             self.structure_setup,
         )?;
-        let mut strings = CatalogStrings::default();
-        for (id, name) in self.alliance_names.into_iter().enumerate() {
-            strings.insert_alliance(id as u16, name);
-        }
-        for (id, name) in self.power_names.into_iter().enumerate() {
-            strings.insert_power(id as u16, name);
-        }
-        for (id, name) in self.unit_names.into_iter().enumerate() {
-            strings.insert_unit(id as u16, name);
-        }
-        for (id, name) in self.territory_names.into_iter().enumerate() {
-            strings.insert_territory(id as u16, name);
-        }
-        for (id, name) in self.structure_names.into_iter().enumerate() {
-            strings.insert_structure(id as u16, name);
-        }
         let mut revalidate = false;
         if let Some(thresholds) = self.victory_cities_to_win {
             game_config.set_victory_cities_to_win(thresholds);
@@ -82,10 +58,7 @@ impl GameConfigBuilder {
         if revalidate {
             game_config.validate()?;
         }
-        if let Err(errors) = strings.validate_against(&game_config.catalogs) {
-            return Err(errors);
-        }
-        Ok((game_config, strings))
+        Ok(game_config)
     }
 
     pub fn expect_build(self, context: &str) -> EngineGameConfig {
@@ -97,49 +70,28 @@ impl GameConfigBuilder {
         self
     }
 
-    pub fn alliance(mut self, name: impl Into<String>) -> Self {
+    pub fn alliance(mut self, _name: impl Into<String>) -> Self {
         self.alliances.push(Alliance::new());
-        self.alliance_names.push(name.into());
         self
     }
 
     pub fn alliances(mut self, alliances: impl IntoIterator<Item = Alliance>) -> Self {
-        for alliance in alliances {
-            let id = self.alliances.len() as u16;
-            let name = match id {
-                0 => "Axis".to_string(),
-                1 => "Allies".to_string(),
-                other => format!("alliance {other}"),
-            };
-            self.alliance_names.push(name);
-            self.alliances.push(alliance);
-        }
+        self.alliances.extend(alliances);
         self
     }
 
-    pub fn power(mut self, name: impl Into<String>, alliance: u16, ipc: u16) -> Self {
+    pub fn power(mut self, _name: impl Into<String>, alliance: u16, ipc: u16) -> Self {
         self.powers.push(Power::new(alliance, ipc));
-        self.power_names.push(name.into());
         self
     }
 
     pub fn powers(mut self, powers: impl IntoIterator<Item = Power>) -> Self {
-        for power in powers {
-            let id = self.powers.len() as u16;
-            let name = match id {
-                0 => "Red".to_string(),
-                1 => "Blue".to_string(),
-                other => format!("power {other}"),
-            };
-            self.power_names.push(name);
-            self.powers.push(power);
-        }
+        self.powers.extend(powers);
         self
     }
 
     pub fn unit(mut self, unit: impl IntoRulesetUnit) -> Self {
-        let (name, unit) = unit.into_named_unit();
-        self.unit_names.push(name);
+        let (_name, unit) = unit.into_named_unit();
         self.units.push(unit);
         self
     }
@@ -150,8 +102,7 @@ impl GameConfigBuilder {
 
     pub fn units(mut self, units: impl IntoIterator<Item = impl IntoRulesetUnit>) -> Self {
         for unit in units {
-            let (name, unit) = unit.into_named_unit();
-            self.unit_names.push(name);
+            let (_name, unit) = unit.into_named_unit();
             self.units.push(unit);
         }
         self
@@ -159,50 +110,40 @@ impl GameConfigBuilder {
 
     pub fn clear_units(mut self) -> Self {
         self.units.clear();
-        self.unit_names.clear();
         self
     }
 
-    pub fn land(mut self, name: impl Into<String>, ipc: u16, owner: u16) -> Self {
+    pub fn land(mut self, _name: impl Into<String>, ipc: u16, owner: u16) -> Self {
         self.territories.push(Territory::land(ipc, owner));
-        self.territory_names.push(name.into());
         self
     }
 
-    pub fn land_neutral(mut self, name: impl Into<String>, ipc: u16) -> Self {
+    pub fn land_neutral(mut self, _name: impl Into<String>, ipc: u16) -> Self {
         self.territories.push(Territory::land_neutral(ipc));
-        self.territory_names.push(name.into());
         self
     }
 
-    pub fn sea(mut self, name: impl Into<String>) -> Self {
+    pub fn sea(mut self, _name: impl Into<String>) -> Self {
         self.territories.push(Territory::sea());
-        self.territory_names.push(name.into());
         self
     }
 
     /// Two adjacent land territories at [`HOME_A`] and [`HOME_B`].
     pub fn two_land_home_ab(mut self, home_a_owner: u16, home_b_owner: u16) -> Self {
         self.territories.push(Territory::land(2, home_a_owner));
-        self.territory_names.push("Home A".into());
         self.territories.push(Territory::land(2, home_b_owner));
-        self.territory_names.push("Home B".into());
         self
     }
 
     /// Red home, channel sea, blue home with ids 0/1/2.
     pub fn linear_land_sea_land(mut self) -> Self {
         self.territories.push(Territory::land(2, RED));
-        self.territory_names.push("Red Home".into());
         self.territories.push(Territory::sea());
-        self.territory_names.push("Channel".into());
         self.territories.push(Territory::land(2, BLUE));
-        self.territory_names.push("Blue Home".into());
         self
     }
 
-    pub fn structure(mut self, name: impl Into<String>, structure: Structure) -> Self {
-        self.structure_names.push(name.into());
+    pub fn structure(mut self, _name: impl Into<String>, structure: Structure) -> Self {
         self.structures.push(structure);
         self
     }
@@ -234,15 +175,13 @@ impl GameConfigBuilder {
 
     pub fn clear_territories(mut self) -> Self {
         self.territories.clear();
-        self.territory_names.clear();
         self.edges.clear();
         self
     }
 
     pub fn seas(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        for name in names {
+        for _name in names {
             self.territories.push(Territory::sea());
-            self.territory_names.push(name.into());
         }
         self
     }
@@ -257,9 +196,8 @@ impl GameConfigBuilder {
         self
     }
 
-    pub fn land_with_trait(mut self, name: impl Into<String>, ipc: u16, owner: u16, trait_: TerritoryTrait) -> Self {
+    pub fn land_with_trait(mut self, _name: impl Into<String>, ipc: u16, owner: u16, trait_: TerritoryTrait) -> Self {
         self.territories.push(Territory::land(ipc, owner).with_trait(trait_));
-        self.territory_names.push(name.into());
         self
     }
 }

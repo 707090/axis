@@ -683,13 +683,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_duplicate_names() {
-        let errors =
-            GameConfigBuilder::new("bad").alliance("Axis").power("Red", 0, 0).power("Red", 0, 0).unit(&UNIT_INFANTRY).land("Home", 1, RED).build().unwrap_err();
-        assert!(errors.iter().any(|e| matches!(e, ValidateError::DuplicateName { .. })));
-    }
-
-    #[test]
     fn rejects_duplicate_connection() {
         let errors = EngineGameConfig::from_parts(
             "bad",

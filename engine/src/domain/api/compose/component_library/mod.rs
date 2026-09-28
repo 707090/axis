@@ -30,6 +30,11 @@ impl ComponentLibrary {
     pub fn profile(&self, id: &str) -> Option<&GameConfigProfile> {
         self.profiles.get(id)
     }
+
+    /// Look up a locale strings pack by id (e.g. `aa_1942.en`).
+    pub fn get_strings(&self, id: &str) -> Option<&CatalogStrings> {
+        self.strings.get(id)
+    }
 }
 
 /// Load `components/`, `profiles/`, and `strings/` under `config_dir`.

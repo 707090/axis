@@ -1,4 +1,7 @@
 //! Compose a [`GameConfigDerivation`] into a full [`GameConfig`] document plus engine view.
+//!
+//! Display-name packs (`derivation.strings`) are ignored here — callers that need locale names
+//! load them from [`ComponentLibrary`] separately.
 
 mod component_library;
 mod profile;
@@ -22,8 +25,6 @@ use self::component_library::validate_component_id;
 #[derive(Clone, Debug)]
 pub struct ComposedConfig {
     pub game_config: EngineGameConfig,
-    /// Locale display names for the composed catalogs (not part of the engine config).
-    pub strings: crate::domain::catalog::CatalogStrings,
     /// Full composed GameConfig document (catalogs, ruleset, geometry, optional_rules).
     pub document: Value,
     pub dice_mode: DiceMode,
@@ -86,44 +87,18 @@ impl From<GameConfigLoadError> for ComposeError {
     }
 }
 
-/// Walk derivation layers left to right, then project an [`EngineGameConfig`] plus strings.
+/// Walk derivation layers left to right, then project an [`EngineGameConfig`].
+///
+/// `derivation.strings` is ignored; load display names from the library separately.
 pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<ComposedConfig, ComposeError> {
     let (doc, dice_mode, sbr_escorts_interceptors) = compose_derivation_layers(&library.components, &derivation.layers)?;
-    let mut strings =
-        library.strings.get(&derivation.strings).cloned().ok_or_else(|| ComposeError::Invalid(format!("unknown strings pack `{}`", derivation.strings)))?;
-    // Components may shrink catalogs relative to a shared strings pack; drop orphan names.
-    if let Some(catalogs) = doc.get("catalogs") {
-        retain_strings_for_catalogs_json(&mut strings, catalogs);
-    }
     let game_config = EngineGameConfig::from_composed_document(&doc)?;
-    if let Err(errors) = strings.validate_against(&game_config.catalogs) {
-        return Err(ComposeError::Validate(errors));
-    }
     Ok(ComposedConfig {
         game_config,
-        strings,
         document: doc,
         dice_mode,
         sbr_escorts_interceptors,
     })
-}
-
-fn retain_strings_for_catalogs_json(strings: &mut crate::domain::catalog::CatalogStrings, catalogs: &Value) {
-    let Some(catalogs) = catalogs.as_object() else {
-        return;
-    };
-    let retain = |map: &mut BTreeMap<String, _>, key: &str| {
-        let Some(obj) = catalogs.get(key).and_then(Value::as_object) else {
-            return;
-        };
-        let keys: std::collections::BTreeSet<_> = obj.keys().cloned().collect();
-        map.retain(|k, _| keys.contains(k));
-    };
-    retain(&mut strings.catalogs.alliances.additional_properties, "alliances");
-    retain(&mut strings.catalogs.powers.additional_properties, "powers");
-    retain(&mut strings.catalogs.units.additional_properties, "units");
-    retain(&mut strings.catalogs.territories.additional_properties, "territories");
-    retain(&mut strings.catalogs.structures.additional_properties, "structures");
 }
 
 fn flags_from_optional_rules(doc: &Value) -> (DiceMode, bool) {
@@ -192,5 +167,17 @@ mod tests {
         let composed = compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(composed.dice_mode, DiceMode::LowLuck);
         assert!(composed.sbr_escorts_interceptors);
+    }
+
+    #[test]
+    fn compose_ignores_unknown_strings_pack_id() {
+        let library = edition_fixture_library();
+        let derivation = GameConfigDerivation {
+            strings: "missing.pack".into(),
+            layers: vec![GameConfigLayer {
+                component: "edition/base".into(),
+            }],
+        };
+        compose_derivation(&library, &derivation).expect("compose must ignore derivation.strings");
     }
 }
