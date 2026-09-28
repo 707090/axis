@@ -1,6 +1,6 @@
 use axis_engine::domain::api::convert::test::{combat_move_with_sbr, resolve_combat_kind};
 use axis_engine::domain::api::convert::test::{wire_move_new, wire_stack_new};
-use axis_engine::domain::api::loaded::EngineGameConfig;
+use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::catalogs::test::{HIT, UNIT_AAA, UNIT_BOMBER, alliances_axis_allies, powers_red_blue};
 use axis_engine::domain::catalog::ids::test::*;
@@ -9,7 +9,7 @@ use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::pending_battle::test::pending_battle;
 use axis_engine::domain::phase::TurnPhase;
-use axis_engine::domain::ruleset::test::{sbr_ruleset, split_bomber_ruleset};
+use axis_engine::domain::ruleset::test::{sbr_config, split_bomber_config};
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::test::industrial_complex;
 use axis_engine::domain::{PendingBattle, check_battle_order};
@@ -18,10 +18,10 @@ use axis_engine::random::test::TestCombatRng;
 #[test]
 fn sbr_combat_move_places_bomber_in_structure_airspace() {
     let mut rng = TestCombatRng::new();
-    let loaded = sbr_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = sbr_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
@@ -41,10 +41,10 @@ fn sbr_combat_move_places_bomber_in_structure_airspace() {
 #[test]
 fn sbr_pending_after_combat_move() {
     let mut rng = TestCombatRng::new();
-    let loaded = sbr_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = sbr_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -65,10 +65,10 @@ fn sbr_pending_after_combat_move() {
 #[test]
 fn split_bombers_identical_path_create_regular_and_sbr_pending() {
     let mut rng = TestCombatRng::new();
-    let loaded = split_bomber_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = split_bomber_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     let path = [HOME_A, HOME_B];
     let stack = wire_stack_new(RED, BOMBER, 1);
@@ -118,10 +118,10 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
     // die is worth 2 points of damage.
     let mut rng = TestCombatRng::new();
     rng.constant(2);
-    let loaded = sbr_ruleset();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = sbr_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -153,7 +153,7 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
     const SBR_BOMBER: u16 = 0;
     const SBR_AAA: u16 = 1;
 
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "sbr-ground-aaa",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -165,11 +165,11 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
         vec![(HOME_B, 0u16)],
     )
     .expect("sbr-ground-aaa ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
 
     // Three ground AAA would roll three dice and score three hits on a regular battle.
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(

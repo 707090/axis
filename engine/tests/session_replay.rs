@@ -5,7 +5,7 @@ use axis_engine::domain::api::convert::test::{
     empty_combat_move, press, purchase_stack, resolve_combat, select_attacker_casualties, select_defender_casualties,
 };
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
-use axis_engine::domain::api::loaded::EngineGameConfig;
+use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen;
 use axis_engine::domain::catalog::catalogs::test::MISS;
 use axis_engine::domain::catalog::ids::test::*;
@@ -21,7 +21,7 @@ const MASTER: [u8; 32] = [0x5c; 32];
 
 /// Six infantry a side in HOME_A: big enough that round 1 cannot wipe either side out, so the
 /// battle always reaches a press/retreat decision and then several more rounds.
-fn pitched_battle_loaded() -> EngineGameConfig {
+fn pitched_battle_config() -> EngineGameConfig {
     red_blue()
         .name("pitched-battle")
         .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 6)), (HOME_A, wire_stack_new(BLUE, INFANTRY, 6))])
@@ -76,12 +76,12 @@ fn casualty_stacks(power: u16, hits: u16) -> openapi_gen::UnitStacks {
 
 #[test]
 fn a_fought_battle_replays_from_its_public_record_alone() {
-    let loaded = pitched_battle_loaded();
-    let mut live = Session::secure(&loaded, MASTER);
+    let game_config = pitched_battle_config();
+    let mut live = Session::secure(&game_config, MASTER);
     fight_out_home_a(&mut live);
     assert!(live.roll_log.len() > 1, "a multi-round battle mints a batch seed per roll batch");
 
-    let rebuilt = Session::replay_from_log(&loaded, live.history.clone(), live.roll_log.clone()).unwrap();
+    let rebuilt = Session::replay_from_log(&game_config, live.history.clone(), live.roll_log.clone()).unwrap();
 
     assert_eq!(rebuilt.state, live.state, "replayed dice land exactly where the live dice landed");
     assert_eq!(rebuilt.roll_log, live.roll_log);
@@ -92,10 +92,10 @@ fn a_fought_battle_replays_from_its_public_record_alone() {
 /// holds every seed rolled so far and none of the seed that decides the next round.
 #[test]
 fn a_press_prompt_publishes_no_seed_for_the_round_it_is_deciding() {
-    let loaded = pitched_battle_loaded();
+    let game_config = pitched_battle_config();
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let mut session = Session::with_rng(&loaded, rng.into(), Default::default());
+    let mut session = Session::with_rng(&game_config, rng.into(), Default::default());
     for action in [purchase_stack(RED, INFANTRY, 0), empty_combat_move(), resolve_combat(TerritoryId::new(HOME_A))] {
         session.play_wire(action).unwrap();
     }
@@ -139,14 +139,14 @@ fn a_press_prompt_publishes_no_seed_for_the_round_it_is_deciding() {
 
 #[test]
 fn replay_reports_a_roll_log_too_short_for_its_history() {
-    let loaded = pitched_battle_loaded();
-    let mut live = Session::secure(&loaded, MASTER);
+    let game_config = pitched_battle_config();
+    let mut live = Session::secure(&game_config, MASTER);
     fight_out_home_a(&mut live);
 
     let mut truncated = live.roll_log.clone();
     let dropped = truncated.pop().expect("battle logged at least one batch");
     assert_ne!(dropped, RollSeed([0; 32]));
 
-    let err = Session::replay_from_log(&loaded, live.history.clone(), truncated).unwrap_err();
+    let err = Session::replay_from_log(&game_config, live.history.clone(), truncated).unwrap_err();
     assert_eq!(err, ReplayError::RollLogExhausted { missing: 1 });
 }

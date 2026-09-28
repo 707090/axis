@@ -68,13 +68,13 @@ impl CatalogStrings {
         serde_json::from_str(json)
     }
 
-    pub fn from_json_path(path: impl AsRef<Path>) -> Result<Self, RulesetStringsLoadError> {
-        let json = std::fs::read_to_string(path.as_ref()).map_err(RulesetStringsLoadError::Io)?;
-        Self::from_json(&json).map_err(RulesetStringsLoadError::Json)
+    pub fn from_json_path(path: impl AsRef<Path>) -> Result<Self, GameConfigStringsLoadError> {
+        let json = std::fs::read_to_string(path.as_ref()).map_err(GameConfigStringsLoadError::Io)?;
+        Self::from_json(&json).map_err(GameConfigStringsLoadError::Json)
     }
 
     /// `{dirname(ruleset)}/strings/{stem}.en.json`
-    pub fn path_for_ruleset(ruleset_path: impl AsRef<Path>) -> PathBuf {
+    pub fn path_for_game_config(ruleset_path: impl AsRef<Path>) -> PathBuf {
         let ruleset_path = ruleset_path.as_ref();
         let parent = ruleset_path.parent().unwrap_or_else(|| Path::new("."));
         let stem = ruleset_path.file_stem().and_then(|s| s.to_str()).unwrap_or("ruleset");
@@ -179,12 +179,12 @@ fn check_kind(kind: CatalogKind, catalog_ids: impl Iterator<Item = u16>, strings
 }
 
 #[derive(Debug)]
-pub enum RulesetStringsLoadError {
+pub enum GameConfigStringsLoadError {
     Io(std::io::Error),
     Json(serde_json::Error),
 }
 
-impl std::fmt::Display for RulesetStringsLoadError {
+impl std::fmt::Display for GameConfigStringsLoadError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Io(err) => write!(f, "failed to read strings file: {err}"),
@@ -193,7 +193,7 @@ impl std::fmt::Display for RulesetStringsLoadError {
     }
 }
 
-impl std::error::Error for RulesetStringsLoadError {
+impl std::error::Error for GameConfigStringsLoadError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Io(err) => Some(err),

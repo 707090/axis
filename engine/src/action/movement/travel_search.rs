@@ -241,7 +241,7 @@ pub fn shortest_strategic_bombing_path<'a>(
 mod tests {
     use super::*;
     use crate::domain::api::convert::test::{wire_stack_aircraft, wire_stack_new};
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
     use crate::domain::catalog::catalogs::test::{
@@ -277,11 +277,11 @@ mod tests {
 
     #[test]
     fn noncombat_multi_hop_land_destinations_and_path() {
-        let loaded = three_friendly_land();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let game_config = three_friendly_land();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, 0, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn movement_limit_blocks_third_hop() {
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "movement-1",
             alliances_axis(),
             powers_red(),
@@ -305,10 +305,10 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("movement-1");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, 0, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn canal_block_excludes_destinations() {
-        let loaded = crate::domain::ruleset::test::RulesetBuilder::new("canal-search")
+        let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("canal-search")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .sea("West Sea")
@@ -329,10 +329,10 @@ mod tests {
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal-search");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, 0, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn friendly_canal_allows_sea_path() {
-        let loaded = crate::domain::ruleset::test::RulesetBuilder::new("canal-open")
+        let game_config = crate::domain::ruleset::test::GameConfigBuilder::new("canal-open")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .sea("West Sea")
@@ -353,10 +353,10 @@ mod tests {
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal-open");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, 0, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
@@ -370,7 +370,7 @@ mod tests {
     #[test]
     fn combat_blitz_allows_path_through_empty_enemy() {
         const TANK: u16 = 0;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "blitz-search",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -382,10 +382,10 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("blitz-search");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, TANK, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove);
@@ -399,7 +399,7 @@ mod tests {
     #[test]
     fn noncombat_rejects_blitz_intermediate() {
         const TANK: u16 = 0;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "no-blitz-ncm",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -411,10 +411,10 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("no-blitz-ncm");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, TANK, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
@@ -423,7 +423,7 @@ mod tests {
 
     #[test]
     fn fuel_limits_air_reach() {
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "fuel-search",
             alliances_axis(),
             powers_red(),
@@ -440,10 +440,10 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("fuel-search");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = aircraft_from_wire(catalogs, RED, 0, 1, 2);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
@@ -453,7 +453,7 @@ mod tests {
 
     #[test]
     fn combat_vs_noncombat_destination_filtering() {
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "phase-dest",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -465,10 +465,10 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("phase-dest");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, 0, 1);
 
         let combat = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove);
@@ -481,7 +481,7 @@ mod tests {
     #[test]
     fn combat_friendly_destination_only_when_escaping_hostile_origin() {
         const DESTROYER: u16 = 0;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "escape-search",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -493,10 +493,10 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("escape-search");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, DESTROYER, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove);
@@ -505,7 +505,7 @@ mod tests {
 
     #[test]
     fn impassable_blocks_path_and_destination() {
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "impassable-search",
             alliances_axis(),
             powers_red(),
@@ -521,10 +521,10 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("impassable-search");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, 0, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
@@ -539,7 +539,7 @@ mod tests {
     #[test]
     fn aaa_has_no_combat_destinations() {
         const AAA: u16 = 0;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "aaa-search",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -551,10 +551,10 @@ mod tests {
             Vec::<(u16, u16)>::new(),
         )
         .expect("aaa-search");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, AAA, 1);
 
         assert!(legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove).is_empty());
@@ -562,11 +562,11 @@ mod tests {
 
     #[test]
     fn unsupported_phase_returns_empty() {
-        let loaded = three_friendly_land();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let game_config = three_friendly_land();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, 0, 1);
 
         assert!(legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::Purchase).is_empty());
@@ -576,13 +576,13 @@ mod tests {
     #[test]
     fn empty_hostile_ic_is_sbr_dest_not_assault() {
         use crate::domain::catalog::ids::test::{BOMBER, HOME_A, HOME_B};
-        use crate::domain::ruleset::test::sbr_ruleset;
+        use crate::domain::ruleset::test::sbr_config;
 
-        let loaded = sbr_ruleset();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let game_config = sbr_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, BOMBER, 1);
 
         assert!(legal_travel_destinations(&state, board, TerritoryId::new(HOME_A), &stack, TurnPhase::CombatMove).is_empty());
@@ -600,13 +600,13 @@ mod tests {
     #[test]
     fn occupied_hostile_ic_is_both_assault_and_sbr() {
         use crate::domain::catalog::ids::test::{BOMBER, HOME_A, HOME_B};
-        use crate::domain::ruleset::test::split_bomber_ruleset;
+        use crate::domain::ruleset::test::split_bomber_config;
 
-        let loaded = split_bomber_ruleset();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let game_config = split_bomber_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = stack_from_wire(catalogs, RED, BOMBER, 1);
 
         assert_eq!(
@@ -621,13 +621,13 @@ mod tests {
 
     #[test]
     fn fighter_has_no_sbr_destinations() {
-        use crate::domain::ruleset::test::air_fuel_empty_enemy_b_loaded;
+        use crate::domain::ruleset::test::air_fuel_empty_enemy_b_config;
 
-        let loaded = air_fuel_empty_enemy_b_loaded();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let game_config = air_fuel_empty_enemy_b_config();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = aircraft_from_wire(catalogs, RED, 0, 1, 4);
 
         assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &stack).is_empty());
@@ -640,7 +640,7 @@ mod tests {
         use crate::domain::structure::test::industrial_complex;
 
         const BOMBER_UNIT: u16 = 0;
-        let loaded = EngineGameConfig::from_parts(
+        let game_config = EngineGameConfig::from_parts(
             "sbr-fuel",
             alliances_axis_allies(),
             powers_red_blue(),
@@ -652,10 +652,10 @@ mod tests {
             vec![(2u16, 0u16)],
         )
         .expect("sbr-fuel");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_loaded(catalogs, &ruleset);
+        let state = GameState::from_game_config(catalogs, &ruleset);
         let stack = aircraft_from_wire(catalogs, RED, BOMBER_UNIT, 1, 1);
 
         // Adjacent empty hostile has no IC; two-hop IC needs 2 fuel.

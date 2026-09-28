@@ -149,39 +149,39 @@ mod tests {
     use super::*;
     use crate::domain::api::convert::test::{wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
     use crate::domain::api::convert::{self, ConvertError};
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::catalog::ids::test::{BLUE, EASTLAND, NARROW_SEA, RED, TRANSPORT, WESTLAND};
     use crate::domain::catalog::{TerritoryId, UnitId};
 
     #[test]
     fn resolve_rejects_load_unload_on_non_carrier() {
-        let loaded = EngineGameConfig::example_tiny();
+        let game_config = EngineGameConfig::example_tiny();
         let mv = wire_move_with_actions(2u16, [wire_unload(0u16)], wire_stack_new(0u16, 0u16, 1));
-        let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
+        let err = convert::unit_move_from_openapi(&game_config.catalogs, &mv).unwrap_err();
         assert_eq!(err, ConvertError::NonCarrierLoadUnload { unit: UnitId::new(0) });
     }
 
     #[test]
     fn resolve_rejects_empty_path() {
-        let loaded = EngineGameConfig::example_tiny();
+        let game_config = EngineGameConfig::example_tiny();
         let mv = wire_move_with_actions(0u16, [], wire_stack_new(0u16, 0u16, 1));
-        let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
+        let err = convert::unit_move_from_openapi(&game_config.catalogs, &mv).unwrap_err();
         assert_eq!(err, ConvertError::InvalidWire("invalid movement path".to_string()));
     }
 
     #[test]
     fn resolve_rejects_overlong_path() {
-        let loaded = EngineGameConfig::example_tiny();
+        let game_config = EngineGameConfig::example_tiny();
         let path = (0..=MAX_UNIT_MOVE_PATH_LEN).map(|_| wire_travel(TerritoryId::new(0))).collect::<Vec<_>>();
         let mv = wire_move_with_actions(0u16, path, wire_stack_new(0u16, 0u16, 1));
-        let err = convert::unit_move_from_openapi(&loaded.catalogs, &mv).unwrap_err();
+        let err = convert::unit_move_from_openapi(&game_config.catalogs, &mv).unwrap_err();
         assert_eq!(err, ConvertError::InvalidWire("invalid movement path".to_string()));
     }
 
     #[test]
     fn unloads_with_location_skips_travel_and_yields_carrier_location() {
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
         let mv = convert::unit_move_from_openapi(
             catalogs,
             &wire_move_with_actions(
@@ -199,8 +199,8 @@ mod tests {
 
     #[test]
     fn unloads_with_location_uses_origin_when_there_is_no_travel() {
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
         let mv = convert::unit_move_from_openapi(
             catalogs,
             &wire_move_with_actions(
@@ -218,8 +218,8 @@ mod tests {
 
     #[test]
     fn unloads_with_location_is_empty_when_there_is_no_unload() {
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
         let mv = convert::unit_move_from_openapi(
             catalogs,
             &wire_move_with_actions(EASTLAND, [wire_travel(NARROW_SEA)], wire_stack_new(RED, 0u16, 1)),
@@ -230,8 +230,8 @@ mod tests {
 
     #[test]
     fn unit_moves_unloads_with_location_walks_every_move() {
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
         let first = convert::unit_move_from_openapi(
             catalogs,
             &wire_move_with_actions(NARROW_SEA, [wire_unload(EASTLAND)], wire_stack_carrier(BLUE, TRANSPORT, Vec::new())),

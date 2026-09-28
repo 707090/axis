@@ -9,7 +9,7 @@ use super::openapi_gen;
 use crate::action::movement::{BombardSelection, CombatMoveOrders};
 use crate::action::{AttackOrder, MobilizationAction, PhaseAction, PurchaseAction};
 use crate::domain::active_battle::ActiveBattle;
-use crate::domain::api::loaded::EngineGameConfig;
+use crate::domain::api::game_config::EngineGameConfig;
 use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatHits;
@@ -757,8 +757,8 @@ pub fn ruleset_from_openapi(file: openapi_gen::GameConfig, strings: crate::domai
     EngineGameConfig::from_openapi(file, strings)
 }
 
-pub fn ruleset_to_openapi(loaded: &EngineGameConfig) -> openapi_gen::GameConfig {
-    loaded.to_file()
+pub fn ruleset_to_openapi(game_config: &EngineGameConfig) -> openapi_gen::GameConfig {
+    game_config.to_file()
 }
 
 pub fn parse_mobilization_structure_placements(
@@ -813,15 +813,15 @@ mod tests {
         empty_purchases, unit_stacks_from_wire, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_travel,
     };
     use super::*;
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::purchases::Purchases;
     use crate::domain::stack::StackError;
 
     #[test]
     fn game_state_converts_control_and_stacks_explicitly() {
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
         state.control = BTreeMap::new();
         state.control.insert(
             TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0))),
@@ -848,9 +848,9 @@ mod tests {
 
     #[test]
     fn pending_purchases_encode() {
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
         state.pending_purchases = Purchases {
             units: UnitStacks::from_wire(&catalogs, &unit_stacks_single(wire_stack_new(0u16, 0u16, 2))).unwrap(),
             ..Purchases::new()

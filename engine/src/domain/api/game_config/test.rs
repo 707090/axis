@@ -78,7 +78,7 @@ impl EngineGameConfig {
 
         let victory_cities_to_win = (0..catalogs.alliances.len()).map(|index| (AllianceId::from_index(index), u16::MAX)).collect();
 
-        let loaded = Self {
+        let game_config = Self {
             catalogs,
             strings: CatalogStrings::default(),
             name: name.into(),
@@ -89,10 +89,10 @@ impl EngineGameConfig {
             canals: Vec::new(),
         };
 
-        if let Err(mut ruleset_errors) = loaded.try_ruleset() {
+        if let Err(mut ruleset_errors) = game_config.try_ruleset() {
             errors.append(&mut ruleset_errors);
         }
-        if errors.is_empty() { Ok(loaded) } else { Err(errors) }
+        if errors.is_empty() { Ok(game_config) } else { Err(errors) }
     }
 
     /// Tiny fictional board for examples and tests — not an official map.
@@ -114,7 +114,7 @@ impl EngineGameConfig {
         const WESTLAND: u16 = 1;
         const NARROW_SEA: u16 = 2;
 
-        let mut loaded = Self::from_parts(
+        let mut game_config = Self::from_parts(
             "tiny",
             vec![Alliance::new(), Alliance::new()],
             vec![Power::new(AXIS, 20), Power::new(ALLIES, 18)],
@@ -188,8 +188,8 @@ impl EngineGameConfig {
         strings.insert_territory(1, "Westland");
         strings.insert_territory(2, "Narrow Sea");
         strings.insert_structure(0, "Industrial Complex");
-        loaded.set_strings(strings);
-        loaded.validate().expect("example ruleset strings must be valid");
-        loaded
+        game_config.set_strings(strings);
+        game_config.validate().expect("example ruleset strings must be valid");
+        game_config
     }
 }

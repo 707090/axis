@@ -8,7 +8,7 @@ use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new
 use axis_engine::domain::api::convert::{
     ConvertError, TerritoryKeyContext, game_state_from_openapi, game_state_to_openapi, phase_action_from_openapi, turn_history_from_openapi,
 };
-use axis_engine::domain::api::loaded::EngineGameConfig;
+use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen;
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
@@ -20,15 +20,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[test]
 fn purchase_action_resolves() {
-    let loaded = EngineGameConfig::example_tiny();
+    let game_config = EngineGameConfig::example_tiny();
     let wire = purchase_stacks([wire_stack_new(0u16, 0u16, 2), wire_stack_new(0u16, 1u16, 1)]);
-    let action = phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset(), &wire).unwrap();
+    let action = phase_action_from_openapi(&game_config.catalogs, &game_config.ruleset(), &wire).unwrap();
     assert!(matches!(action, PhaseAction::Purchase(_)));
 }
 
 #[test]
 fn combat_and_decision_actions_resolve() {
-    let loaded = EngineGameConfig::example_tiny();
+    let game_config = EngineGameConfig::example_tiny();
     let cases = [
         resolve_combat(TerritoryId::new(0)),
         select_bombardment(Vec::new()),
@@ -40,13 +40,13 @@ fn combat_and_decision_actions_resolve() {
         mobilization_on(TerritoryId::new(0), unit_stacks_single(wire_stack_new(0u16, UnitId::new(0), 2))),
     ];
     for wire in cases {
-        phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset(), &wire).expect("wire resolves");
+        phase_action_from_openapi(&game_config.catalogs, &game_config.ruleset(), &wire).expect("wire resolves");
     }
 }
 
 #[test]
 fn invalid_mobilization_territory_key_is_rejected() {
-    let loaded = EngineGameConfig::example_tiny();
+    let game_config = EngineGameConfig::example_tiny();
     let mut additional_properties = BTreeMap::new();
     additional_properties.insert(
         "not-a-number".to_string(),
@@ -60,7 +60,7 @@ fn invalid_mobilization_territory_key_is_rejected() {
             additional_properties: BTreeMap::new(),
         },
     });
-    let err = phase_action_from_openapi(&loaded.catalogs, &loaded.ruleset(), &wire).unwrap_err();
+    let err = phase_action_from_openapi(&game_config.catalogs, &game_config.ruleset(), &wire).unwrap_err();
     assert!(matches!(
         err,
         ConvertError::InvalidTerritoryKey {
@@ -73,9 +73,9 @@ fn invalid_mobilization_territory_key_is_rejected() {
 
 #[test]
 fn game_state_with_null_control_converts_to_openapi() {
-    let loaded = EngineGameConfig::example_tiny();
-    let catalogs = &loaded.catalogs;
-    let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
+    let game_config = EngineGameConfig::example_tiny();
+    let catalogs = &game_config.catalogs;
+    let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
     state.control = BTreeMap::new();
     state.control.insert(
         TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0))),
@@ -98,7 +98,7 @@ fn game_state_with_null_control_converts_to_openapi() {
     assert_eq!(openapi.control.additional_properties.get("2"), Some(&1));
     assert_eq!(openapi.pending_purchases.units.len(), 1);
     assert!(openapi.active_battle.is_none());
-    // turn_history keeps the begin-turn snapshot from from_loaded, not the mutated control map.
+    // turn_history keeps the begin-turn snapshot from from_game_config, not the mutated control map.
     assert!(!openapi.turn_history.control_at_turn_start.additional_properties.is_empty());
     assert!(openapi.turn_history.combat_unloads.is_empty());
     assert!(openapi.turn_history.combat_attack_sources.additional_properties.is_empty());
@@ -106,8 +106,8 @@ fn game_state_with_null_control_converts_to_openapi() {
 
 #[test]
 fn turn_history_wire_round_trips() {
-    let loaded = EngineGameConfig::example_tiny();
-    let catalogs = &loaded.catalogs;
+    let game_config = EngineGameConfig::example_tiny();
+    let catalogs = &game_config.catalogs;
     let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
     let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(1)));
     let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2)));
@@ -130,7 +130,7 @@ fn turn_history_wire_round_trips() {
         BTreeSet::new(),
     );
     let wire = game_state_to_openapi(catalogs, &{
-        let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
+        let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
         state.turn_history = history.clone();
         state
     })
@@ -151,7 +151,7 @@ fn turn_history_wire_round_trips() {
 
 #[test]
 fn turn_history_rejects_unknown_control_territory_key() {
-    let loaded = EngineGameConfig::example_tiny();
+    let game_config = EngineGameConfig::example_tiny();
     let wire = openapi_gen::TurnHistory {
         control_at_turn_start: openapi_gen::TurnHistoryControlAtTurnStart {
             additional_properties: BTreeMap::from([("nope".to_string(), 0u16)]),
@@ -164,7 +164,7 @@ fn turn_history_rejects_unknown_control_territory_key() {
         concluded_combats: Vec::new(),
         disengaged_territories: Vec::new(),
     };
-    let err = turn_history_from_openapi(&loaded.catalogs, &wire).unwrap_err();
+    let err = turn_history_from_openapi(&game_config.catalogs, &wire).unwrap_err();
     assert!(matches!(
         err,
         ConvertError::InvalidTerritoryKey {
@@ -176,9 +176,9 @@ fn turn_history_rejects_unknown_control_territory_key() {
 
 #[test]
 fn game_state_wire_round_trips() {
-    let loaded = EngineGameConfig::example_tiny();
-    let catalogs = &loaded.catalogs;
-    let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
+    let game_config = EngineGameConfig::example_tiny();
+    let catalogs = &game_config.catalogs;
+    let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
     state.phase = TurnPhase::CombatSelectBattle;
     state.pending_purchases = Purchases {
         units: UnitStacks::from_wire(&catalogs, &unit_stacks_single(wire_stack_new(0u16, 0u16, 1))).unwrap(),
@@ -189,16 +189,16 @@ fn game_state_wire_round_trips() {
     let restored = game_state_from_openapi(catalogs, &wire).unwrap();
     assert_eq!(restored, state);
     assert_eq!(
-        restored.pending_battles(&loaded.ruleset().board),
-        state.pending_battles(&loaded.ruleset().board)
+        restored.pending_battles(&game_config.ruleset().board),
+        state.pending_battles(&game_config.ruleset().board)
     );
 }
 
 #[test]
 fn game_state_from_openapi_rejects_bad_ipc_len() {
-    let loaded = EngineGameConfig::example_tiny();
-    let catalogs = &loaded.catalogs;
-    let state = GameState::from_loaded(catalogs, &loaded.ruleset());
+    let game_config = EngineGameConfig::example_tiny();
+    let catalogs = &game_config.catalogs;
+    let state = GameState::from_game_config(catalogs, &game_config.ruleset());
     let mut wire = game_state_to_openapi(catalogs, &state).unwrap();
     wire.ipc.push(1);
     let err = game_state_from_openapi(catalogs, &wire).unwrap_err();

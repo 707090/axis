@@ -3,7 +3,7 @@
 use axis_engine::action::combat::decision::capture_territory;
 use axis_engine::domain::api::convert::test::{combat_move, empty_combat_move, empty_mobilization, empty_noncombat_move, empty_purchase};
 use axis_engine::domain::api::convert::test::{wire_move_new, wire_stack_new};
-use axis_engine::domain::api::loaded::EngineGameConfig;
+use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
 use axis_engine::domain::catalog::catalogs::test::{UNIT_INFANTRY, UNIT_TANK, alliances_axis_allies, power_blue, power_red};
 use axis_engine::domain::catalog::ids::test::*;
@@ -79,10 +79,10 @@ fn uk_takes_ukraine_trivial<'a>(state: &mut GameState<'a>, catalogs: &'a Catalog
 
 #[test]
 fn ally_original_capital_free_liberates_to_original_owner() {
-    let loaded = liberation_board(vec![(BRITAIN, wire_stack_new(UK, INFANTRY, 1))]);
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = liberation_board(vec![(BRITAIN, wire_stack_new(UK, INFANTRY, 1))]);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     set_control(&mut state, catalogs, UKRAINE, GERMANY);
     let soviet_ipc_before = ipc(&state, catalogs, SOVIET);
     let uk_ipc_before = ipc(&state, catalogs, UK);
@@ -96,10 +96,10 @@ fn ally_original_capital_free_liberates_to_original_owner() {
 
 #[test]
 fn ally_original_capital_enemy_held_captures_for_liberator() {
-    let loaded = liberation_board(vec![(BRITAIN, wire_stack_new(UK, INFANTRY, 1))]);
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = liberation_board(vec![(BRITAIN, wire_stack_new(UK, INFANTRY, 1))]);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     set_control(&mut state, catalogs, MOSCOW, GERMANY);
     set_control(&mut state, catalogs, UKRAINE, GERMANY);
 
@@ -110,10 +110,10 @@ fn ally_original_capital_enemy_held_captures_for_liberator() {
 
 #[test]
 fn liberating_capital_reverts_friendly_held_originals_without_ipc_theft() {
-    let loaded = liberation_board(vec![(BRITAIN, wire_stack_new(UK, INFANTRY, 1))]);
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = liberation_board(vec![(BRITAIN, wire_stack_new(UK, INFANTRY, 1))]);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     set_control(&mut state, catalogs, MOSCOW, GERMANY);
     // Prior "capture instead" while capital was down.
     set_control(&mut state, catalogs, UKRAINE, UK);
@@ -136,9 +136,9 @@ fn liberating_capital_reverts_friendly_held_originals_without_ipc_theft() {
 
 #[test]
 fn conquering_enemy_capital_steals_ipc() {
-    let loaded = liberation_board(vec![]);
-    let catalogs = &loaded.catalogs;
-    let mut state = GameState::from_loaded(catalogs, &loaded.ruleset());
+    let game_config = liberation_board(vec![]);
+    let catalogs = &game_config.catalogs;
+    let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
     assert_eq!(ipc(&state, catalogs, SOVIET), 15);
 
     begin_as_power(&mut state, catalogs, GERMANY);
@@ -154,7 +154,7 @@ fn conquering_enemy_capital_steals_ipc() {
 
 #[test]
 fn enemy_non_capital_conquest_assigns_current_power() {
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "enemy-non-capital",
         alliances_axis_allies(),
         powers_germany_uk_soviet(),
@@ -170,9 +170,9 @@ fn enemy_non_capital_conquest_assigns_current_power() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("enemy-non-capital");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
 
     let mut rng = TestCombatRng::new();
     begin_as_power(&mut state, catalogs, UK);
@@ -191,7 +191,7 @@ fn enemy_non_capital_conquest_assigns_current_power() {
 
 #[test]
 fn blitz_intermediate_liberates_ally_original_when_capital_free() {
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "blitz-liberate",
         alliances_axis_allies(),
         powers_germany_uk_soviet(),
@@ -208,9 +208,9 @@ fn blitz_intermediate_liberates_ally_original_when_capital_free() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("blitz-liberate");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     set_control(&mut state, catalogs, UKRAINE, GERMANY);
 
     let mut rng = TestCombatRng::new();
@@ -230,7 +230,7 @@ fn blitz_intermediate_liberates_ally_original_when_capital_free() {
 
 #[test]
 fn blitz_intermediate_captures_ally_original_when_capital_held() {
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "blitz-capture",
         alliances_axis_allies(),
         powers_germany_uk_soviet(),
@@ -247,9 +247,9 @@ fn blitz_intermediate_captures_ally_original_when_capital_held() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("blitz-capture");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     set_control(&mut state, catalogs, MOSCOW, GERMANY);
     set_control(&mut state, catalogs, UKRAINE, GERMANY);
 
@@ -271,7 +271,7 @@ fn blitz_intermediate_captures_ally_original_when_capital_held() {
 #[test]
 fn capital_held_skips_purchase_mobilization_and_income() {
     let mut rng = TestCombatRng::new();
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "capital-held-skip",
         alliances_axis_allies(),
         vec![power_red(20), power_blue(20)],
@@ -287,9 +287,9 @@ fn capital_held_skips_purchase_mobilization_and_income() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("capital-held-skip");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     // UK holds Berlin; Germany still controls Western Europe but cannot collect.
     set_control(&mut state, catalogs, 0, UK);
     assert!(!state.capital_controlled_by_original_owner(PowerDef::expect_from_wire(catalogs, &PowerId::new(GERMANY))));

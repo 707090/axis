@@ -115,27 +115,27 @@ impl<'a> From<BTreeMap<TerritoryDef<'a>, UnitStacks<'a>>> for PlacedUnitStacks<'
 mod tests {
     use super::*;
     use crate::action::MovementError;
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
 
     #[test]
     fn merge_rejects_land_unit_on_sea() {
-        let loaded = EngineGameConfig::example_tiny();
+        let game_config = EngineGameConfig::example_tiny();
         let mut placed = PlacedUnitStacks::new();
-        let sea = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(2))).unwrap();
-        let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
-        let infantry = UnitStack::new(red, UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0))), 1);
+        let sea = TerritoryDef::from_wire(&game_config.catalogs, &(TerritoryId::new(2))).unwrap();
+        let red = PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(0)));
+        let infantry = UnitStack::new(red, UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(0))), 1);
         let err = placed.merge(sea, infantry).unwrap_err();
         assert!(matches!(err, MovementError::DomainMismatch { .. }));
     }
 
     #[test]
     fn merges_onto_owned_land() {
-        let loaded = EngineGameConfig::example_tiny();
+        let game_config = EngineGameConfig::example_tiny();
         let mut placed = PlacedUnitStacks::new();
-        let eastland = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(0))).unwrap();
-        let red = PowerDef::expect_from_wire(&loaded.catalogs, &(PowerId::new(0)));
-        let infantry = UnitStack::new(red, UnitDef::expect_from_wire(&loaded.catalogs, &(UnitId::new(0))), 2);
+        let eastland = TerritoryDef::from_wire(&game_config.catalogs, &(TerritoryId::new(0))).unwrap();
+        let red = PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(0)));
+        let infantry = UnitStack::new(red, UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(0))), 2);
         placed.merge(eastland, infantry).unwrap();
         assert_eq!(placed.len(), 1);
         assert_eq!(placed.get(&TerritoryId::new(0)).unwrap()[0].count, 2);

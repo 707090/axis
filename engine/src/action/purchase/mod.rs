@@ -139,7 +139,7 @@ mod tests {
     use crate::action::{NextPhaseError, PurchaseAction, PurchaseError};
     use crate::domain::api::convert::test::{purchase as wire_purchase, purchase_stack};
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::catalog::ids::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
@@ -151,10 +151,10 @@ mod tests {
     #[test]
     fn purchase_spends_ipc_and_sets_pending() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.play_wire(catalogs, &ruleset, &purchase_stack(RED, INFANTRY, 1), &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(state.ipc_of(PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)))), 17);
@@ -172,10 +172,10 @@ mod tests {
     fn purchase_repairs_damaged_ic_immediately() {
         use crate::domain::catalog::StructureId;
 
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
@@ -194,10 +194,10 @@ mod tests {
     fn purchase_rejects_over_repair() {
         use crate::domain::catalog::StructureId;
 
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 1;
@@ -214,10 +214,10 @@ mod tests {
     #[test]
     fn purchase_rejects_foreign_power_stacks() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         let err = state.play_wire(catalogs, &ruleset, &purchase_stack(BLUE, INFANTRY, 2), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ForeignPlacement));
     }
@@ -225,10 +225,10 @@ mod tests {
     #[test]
     fn purchase_rejects_carrier_with_cargo() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         let err = state
             .play_wire(
                 catalogs,
@@ -247,10 +247,10 @@ mod tests {
     #[test]
     fn purchase_rejects_exceeding_deploy_capacity() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         let err = state.play_wire(catalogs, &ruleset, &purchase_stack(RED, INFANTRY, 4), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsDeployCapacity { count: 4, cap: 3 }));
     }
@@ -258,10 +258,10 @@ mod tests {
     #[test]
     fn purchase_allows_full_deploy_capacity() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.play_wire(catalogs, &ruleset, &purchase_stack(RED, INFANTRY, 3), &mut rng).unwrap();
         assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(3));
     }
@@ -269,12 +269,12 @@ mod tests {
     #[test]
     fn purchase_rejects_exceeding_sea_deploy_capacity() {
         use crate::domain::catalog::catalogs::test::{UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis, powers_red};
-        use crate::domain::ruleset::test::RulesetBuilder;
+        use crate::domain::ruleset::test::GameConfigBuilder;
         use crate::domain::structure::test::industrial_complex;
 
         let mut rng = TestCombatRng::new();
         // Inland (id 0, IPC 3) landlocked + Coast (id 1, IPC 2) adjacent to sea → total 5, sea 2.
-        let loaded = RulesetBuilder::new("purchase-sea-cap")
+        let game_config = GameConfigBuilder::new("purchase-sea-cap")
             .alliances(alliances_axis())
             .powers(powers_red())
             .units([&UNIT_INFANTRY, &UNIT_DESTROYER])
@@ -287,9 +287,9 @@ mod tests {
             .structure_at(0, 0)
             .structure_at(1, 0)
             .expect_build("purchase-sea-cap");
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
 
         let err = state.play_wire(catalogs, &ruleset, &purchase_stack(RED, 1, 3), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::Purchase(PurchaseError::ExceedsSeaDeployCapacity { count: 3, cap: 2 }));
@@ -298,10 +298,10 @@ mod tests {
     #[test]
     fn purchase_allows_full_sea_deploy_capacity() {
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         // Destroyers cost 8 IPC; wallet is 20 so buy 2 (under Eastland sea cap of 3).
         state.play_wire(catalogs, &ruleset, &purchase_stack(RED, DESTROYER, 2), &mut rng).unwrap();
         assert_eq!(state.pending_purchases.units.total_stacks_count(), Some(2));
@@ -312,10 +312,10 @@ mod tests {
         use crate::domain::catalog::StructureId;
 
         let mut rng = TestCombatRng::new();
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;
 
@@ -339,10 +339,10 @@ mod tests {
     fn purchase_repairs_only_succeed_without_unit_capacity() {
         use crate::domain::catalog::StructureId;
 
-        let loaded = EngineGameConfig::example_tiny();
-        let catalogs = &loaded.catalogs;
-        let ruleset = loaded.ruleset();
-        let mut state = GameState::from_loaded(catalogs, &ruleset);
+        let game_config = EngineGameConfig::example_tiny();
+        let catalogs = &game_config.catalogs;
+        let ruleset = game_config.ruleset();
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
         state.structures.get_mut(&eastland.id).expect("IC on Eastland").damage = 2;

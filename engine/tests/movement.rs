@@ -4,7 +4,7 @@ use axis_engine::domain::api::convert::test::{combat_move, empty_mobilization, n
 use axis_engine::domain::api::convert::test::{
     wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
 };
-use axis_engine::domain::api::loaded::EngineGameConfig;
+use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
 use axis_engine::domain::catalog::catalogs::test::{
     HIT, MISS, UNIT_CRUISER, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
@@ -14,7 +14,7 @@ use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, Territory
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::test::resolve_regular_battle_to_noncombat;
 use axis_engine::domain::phase::TurnPhase;
-use axis_engine::domain::ruleset::test::{air_fuel_red_vs_blue_loaded, two_land_loaded};
+use axis_engine::domain::ruleset::test::{air_fuel_red_vs_blue_config, two_land_config};
 use axis_engine::domain::stack::test::red_fighter_fuel;
 use axis_engine::domain::stack::{UnitStack, UnitStacks};
 use axis_engine::domain::state::GameState;
@@ -24,10 +24,10 @@ use axis_engine::random::test::TestCombatRng;
 fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
     let mut rng = TestCombatRng::new();
     rng.force_rolls_cycling([HIT, MISS]);
-    let loaded = air_fuel_red_vs_blue_loaded();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = air_fuel_red_vs_blue_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     const FIGHTER: u16 = 0;
     const BLUE_INFANTRY: u16 = 1;
@@ -74,7 +74,7 @@ fn aircraft_combat_then_noncombat_spends_remaining_fuel() {
 #[test]
 fn noncombat_allows_unmoved_half_after_partial_combat_move() {
     let mut rng = TestCombatRng::new();
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "partial-combat-then-noncombat",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -86,9 +86,9 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("partial-combat-then-noncombat ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
@@ -122,10 +122,10 @@ fn noncombat_allows_unmoved_half_after_partial_combat_move() {
 #[test]
 fn retreated_attackers_stay_split_from_unmoved_until_noncombat_merge_up() {
     let mut rng = TestCombatRng::new();
-    let loaded = two_land_loaded();
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let game_config = two_land_config();
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
     let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY)));
     let home_a = TerritoryId::new(HOME_A);
@@ -171,7 +171,7 @@ fn retreated_attackers_stay_split_from_unmoved_until_noncombat_merge_up() {
 #[test]
 fn combat_move_merges_infantry_from_different_origins() {
     let mut rng = TestCombatRng::new();
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "combat-two-origin-merge",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -187,9 +187,9 @@ fn combat_move_merges_infantry_from_different_origins() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("combat-two-origin-merge ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
@@ -213,7 +213,7 @@ fn combat_move_merges_infantry_from_different_origins() {
 #[test]
 fn noncombat_move_merges_infantry_from_different_origins() {
     let mut rng = TestCombatRng::new();
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "ncm-two-origin-merge",
         alliances_axis(),
         powers_red(),
@@ -229,9 +229,9 @@ fn noncombat_move_merges_infantry_from_different_origins() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("ncm-two-origin-merge ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::NoncombatMove;
 
     state
@@ -257,7 +257,7 @@ fn allows_contested_sea_escape() {
     let mut rng = TestCombatRng::new();
     const SUBMARINE_UNIT: u16 = 0;
     const DESTROYER_UNIT: u16 = 1;
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "contested-sea-escape",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -277,9 +277,9 @@ fn allows_contested_sea_escape() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("contested-sea-escape ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
@@ -300,7 +300,7 @@ fn allows_contested_sea_escape() {
 fn allows_destroyer_contested_sea_escape() {
     let mut rng = TestCombatRng::new();
     const DESTROYER_UNIT: u16 = 0;
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "destroyer-sea-escape",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -312,9 +312,9 @@ fn allows_destroyer_contested_sea_escape() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("destroyer-sea-escape ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
@@ -336,7 +336,7 @@ fn allows_contested_sea_escape_from_destroyer() {
     let mut rng = TestCombatRng::new();
     const TRANSPORT_UNIT: u16 = 0;
     const DESTROYER_UNIT: u16 = 1;
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "transport-sea-escape",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -348,9 +348,9 @@ fn allows_contested_sea_escape_from_destroyer() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("transport-sea-escape ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
@@ -371,7 +371,7 @@ fn allows_contested_sea_escape_from_destroyer() {
 fn allows_hostile_sea_leave_and_return_to_fight() {
     let mut rng = TestCombatRng::new();
     const DESTROYER_UNIT: u16 = 0;
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "hostile-sea-leave-return",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -383,9 +383,9 @@ fn allows_hostile_sea_leave_and_return_to_fight() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("hostile-sea-leave-return ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
@@ -411,7 +411,7 @@ fn allows_combat_load_unload_in_friendly_passive_only_sea() {
     const INFANTRY: u16 = 0;
     const TRANSPORT: u16 = 1;
     const SUBMARINE: u16 = 2;
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "friendly-sub-sea-load",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -428,9 +428,9 @@ fn allows_combat_load_unload_in_friendly_passive_only_sea() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("friendly-sub-sea-load ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     let channel = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(1));
     let red = PowerDef::expect_from_wire(catalogs, &PowerId::new(RED));
     assert!(state.is_territory_friendly(channel, red), "Passive-only sea stays friendly");
@@ -458,7 +458,7 @@ fn rejects_combat_load_in_hostile_sea() {
     const INFANTRY: u16 = 0;
     const TRANSPORT: u16 = 1;
     const DESTROYER: u16 = 2;
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "hostile-sea-load",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -475,9 +475,9 @@ fn rejects_combat_load_in_hostile_sea() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("hostile-sea-load ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     let err = state
@@ -505,7 +505,7 @@ fn rejects_surface_combat_escape_through_hostile_intermediate() {
     let mut rng = TestCombatRng::new();
     const DESTROYER: u16 = 0;
     const CRUISER: u16 = 1;
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "escape-hostile-intermediate",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -521,9 +521,9 @@ fn rejects_surface_combat_escape_through_hostile_intermediate() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("escape-hostile-intermediate ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     let err = state
@@ -542,7 +542,7 @@ fn rejects_passive_only_sea_escape_to_empty_friendly() {
     let mut rng = TestCombatRng::new();
     const DESTROYER: u16 = 0;
     const SUBMARINE: u16 = 1;
-    let loaded = EngineGameConfig::from_parts(
+    let game_config = EngineGameConfig::from_parts(
         "passive-only-no-escape",
         alliances_axis_allies(),
         powers_red_blue(),
@@ -554,9 +554,9 @@ fn rejects_passive_only_sea_escape_to_empty_friendly() {
         Vec::<(u16, u16)>::new(),
     )
     .expect("passive-only-no-escape ruleset");
-    let catalogs = &loaded.catalogs;
-    let ruleset = loaded.ruleset();
-    let mut state = GameState::from_loaded(catalogs, &ruleset);
+    let catalogs = &game_config.catalogs;
+    let ruleset = game_config.ruleset();
+    let mut state = GameState::from_game_config(catalogs, &ruleset);
     let sea_a = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(0));
     let red = PowerDef::expect_from_wire(catalogs, &PowerId::new(RED));
     assert!(!state.is_territory_hostile(sea_a, red));

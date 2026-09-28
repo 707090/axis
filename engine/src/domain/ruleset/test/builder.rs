@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::domain::api::loaded::EngineGameConfig;
+use crate::domain::api::game_config::EngineGameConfig;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, TerritoryTrait, Unit, UnitStack};
 use crate::domain::board::CanalSpec;
 use crate::domain::catalog::catalogs::test::{NamedUnit, UNIT_INFANTRY, alliances_axis, alliances_axis_allies, catalog_unit, powers_red, powers_red_blue};
@@ -10,7 +10,7 @@ use crate::domain::ruleset::ValidateError;
 
 /// Fluent builder for [`EngineGameConfig::from_parts`] used in tests.
 #[derive(Clone, Debug, Default)]
-pub struct RulesetBuilder {
+pub struct GameConfigBuilder {
     name: String,
     alliances: Vec<Alliance>,
     alliance_names: Vec<String>,
@@ -29,7 +29,7 @@ pub struct RulesetBuilder {
     victory_cities_to_win: Option<BTreeMap<AllianceId, u16>>,
 }
 
-impl RulesetBuilder {
+impl GameConfigBuilder {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -38,7 +38,7 @@ impl RulesetBuilder {
     }
 
     pub fn build(self) -> Result<EngineGameConfig, Vec<ValidateError>> {
-        let mut loaded = EngineGameConfig::from_parts(
+        let mut game_config = EngineGameConfig::from_parts(
             self.name,
             self.alliances,
             self.powers,
@@ -65,20 +65,20 @@ impl RulesetBuilder {
         for (id, name) in self.structure_names.into_iter().enumerate() {
             strings.insert_structure(id as u16, name);
         }
-        loaded.set_strings(strings);
+        game_config.set_strings(strings);
         let mut revalidate = true;
         if let Some(thresholds) = self.victory_cities_to_win {
-            loaded.set_victory_cities_to_win(thresholds);
+            game_config.set_victory_cities_to_win(thresholds);
             revalidate = true;
         }
         if !self.canals.is_empty() {
-            loaded.set_canals(self.canals);
+            game_config.set_canals(self.canals);
             revalidate = true;
         }
         if revalidate {
-            loaded.validate()?;
+            game_config.validate()?;
         }
-        Ok(loaded)
+        Ok(game_config)
     }
 
     pub fn expect_build(self, context: &str) -> EngineGameConfig {
@@ -258,8 +258,8 @@ impl RulesetBuilder {
 }
 
 /// Axis vs Allies on two adjacent land territories; catalog includes infantry.
-pub fn red_blue() -> RulesetBuilder {
-    RulesetBuilder::new("red-blue")
+pub fn red_blue() -> GameConfigBuilder {
+    GameConfigBuilder::new("red-blue")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .two_land_home_ab(RED, BLUE)
@@ -268,18 +268,18 @@ pub fn red_blue() -> RulesetBuilder {
 }
 
 /// Single-axis power with red home land and adjacent sea (territory ids 0/1).
-pub fn red_land_sea() -> RulesetBuilder {
-    RulesetBuilder::new("red-land-sea").alliances(alliances_axis()).powers(powers_red()).land("Red Home", 2, RED).sea("Channel").edge(HOME_A, 1)
+pub fn red_land_sea() -> GameConfigBuilder {
+    GameConfigBuilder::new("red-land-sea").alliances(alliances_axis()).powers(powers_red()).land("Red Home", 2, RED).sea("Channel").edge(HOME_A, 1)
 }
 
 /// Single-axis power on two adjacent red land territories; catalog includes infantry.
-pub fn red_solo() -> RulesetBuilder {
-    RulesetBuilder::new("red-solo").alliances(alliances_axis()).powers(powers_red()).two_land_home_ab(RED, RED).edge(HOME_A, HOME_B).unit(&UNIT_INFANTRY)
+pub fn red_solo() -> GameConfigBuilder {
+    GameConfigBuilder::new("red-solo").alliances(alliances_axis()).powers(powers_red()).two_land_home_ab(RED, RED).edge(HOME_A, HOME_B).unit(&UNIT_INFANTRY)
 }
 
 /// Axis vs Allies with red home, channel, and blue home (territory ids 0/1/2).
-pub fn red_blue_channel() -> RulesetBuilder {
-    RulesetBuilder::new("red-blue-channel")
+pub fn red_blue_channel() -> GameConfigBuilder {
+    GameConfigBuilder::new("red-blue-channel")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .linear_land_sea_land()

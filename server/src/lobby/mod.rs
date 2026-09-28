@@ -207,13 +207,13 @@ fn seats_for_settings(state: &ApiState, settings: &types::RoomSettings) -> Resul
         .map_err(|err| bad_request(err.to_string()))?;
     let composed = axis_engine::domain::api::compose::compose_derivation(&state.inner.library, &derivation).map_err(|err| bad_request(err.to_string()))?;
     Ok(composed
-        .loaded
+        .game_config
         .catalogs
         .powers
         .iter()
         .map(|(power_id, _power)| RoomSeat {
             power_id: power_id.get(),
-            power_name: composed.loaded.strings.power_name(*power_id),
+            power_name: composed.game_config.strings.power_name(*power_id),
             player_name: None,
         })
         .collect())
@@ -558,7 +558,7 @@ mod tests {
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
         let state = ApiState::new_for_tests_with_library(
             library,
-            Arc::new(composed.loaded),
+            Arc::new(composed.game_config),
             Some("tiny".into()),
             "tiny/base".into(),
             "tiny.en".into(),
@@ -575,7 +575,7 @@ mod tests {
         let composed = compose_derivation(&library, &derivation).expect("compose 1942");
         let state = ApiState::new_for_tests_with_library(
             library,
-            Arc::new(composed.loaded),
+            Arc::new(composed.game_config),
             Some("1942".into()),
             "1942/base".into(),
             "aa_1942.en".into(),
@@ -1144,7 +1144,7 @@ mod tests {
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
         let state = ApiState::new_for_tests_with_library(
             library,
-            Arc::new(composed.loaded),
+            Arc::new(composed.game_config),
             Some("tiny".into()),
             "tiny/base".into(),
             "tiny.en".into(),

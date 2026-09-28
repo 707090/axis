@@ -533,17 +533,17 @@ mod tests {
         let library = load_1942_library();
         let map = selections.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect();
         let derivation = expand_profile(&library, "1942", &map).expect("expand");
-        compose_derivation(&library, &derivation).expect("compose").loaded
+        compose_derivation(&library, &derivation).expect("compose").game_config
     }
 
     fn load_1942_base() -> EngineGameConfig {
         compose_1942(&[])
     }
     use crate::domain::api::convert::test::wire_stack_carrier;
-    use crate::domain::api::loaded::EngineGameConfig;
+    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
     use crate::domain::catalog::catalogs::test::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
-    use crate::domain::ruleset::test::RulesetBuilder;
+    use crate::domain::ruleset::test::GameConfigBuilder;
     const RED: u16 = 0;
     const INFANTRY: u16 = 0;
     const FIGHTER: u16 = 0;
@@ -553,48 +553,48 @@ mod tests {
 
     #[test]
     fn example_tiny_is_valid() {
-        let loaded = EngineGameConfig::example_tiny();
-        loaded.validate().expect("tiny example should validate");
-        assert_eq!(loaded.catalogs.territories.len(), 3);
-        assert_eq!(loaded.ruleset().board.neighbors(TerritoryId::new(0)).len(), 1);
-        let eastland = TerritoryDef::from_wire(&loaded.catalogs, &(TerritoryId::new(0))).unwrap();
+        let game_config = EngineGameConfig::example_tiny();
+        game_config.validate().expect("tiny example should validate");
+        assert_eq!(game_config.catalogs.territories.len(), 3);
+        assert_eq!(game_config.ruleset().board.neighbors(TerritoryId::new(0)).len(), 1);
+        let eastland = TerritoryDef::from_wire(&game_config.catalogs, &(TerritoryId::new(0))).unwrap();
         assert!(eastland.has_trait(TerritoryTrait::VictoryCity));
     }
 
     #[test]
     fn example_tiny_json_roundtrip() {
-        let loaded = EngineGameConfig::example_tiny();
-        let json = loaded.to_json_pretty().expect("serialize");
+        let game_config = EngineGameConfig::example_tiny();
+        let json = game_config.to_json_pretty().expect("serialize");
         assert!(json.contains("\"structures\""));
         assert!(json.contains("\"unit_setup\""));
         assert!(json.contains("\"structure_setup\""));
-        let strings_json = serde_json::to_string(&loaded.strings).expect("serialize strings");
+        let strings_json = serde_json::to_string(&game_config.strings).expect("serialize strings");
         let roundtrip = EngineGameConfig::from_json_with_strings(&json, &strings_json).expect("deserialize");
-        assert_eq!(roundtrip.name, loaded.name);
-        assert_eq!(roundtrip.catalogs.powers.len(), loaded.catalogs.powers.len());
-        assert_eq!(roundtrip.unit_setup.len(), loaded.unit_setup.len());
-        assert_eq!(roundtrip.victory_cities_to_win, loaded.victory_cities_to_win);
-        assert_eq!(roundtrip.strings, loaded.strings);
+        assert_eq!(roundtrip.name, game_config.name);
+        assert_eq!(roundtrip.catalogs.powers.len(), game_config.catalogs.powers.len());
+        assert_eq!(roundtrip.unit_setup.len(), game_config.unit_setup.len());
+        assert_eq!(roundtrip.victory_cities_to_win, game_config.victory_cities_to_win);
+        assert_eq!(roundtrip.strings, game_config.strings);
     }
 
     #[test]
     fn loads_aa_1942_config() {
-        let loaded = load_1942_base();
-        loaded.validate().expect("aa_1942 should validate");
-        assert_eq!(loaded.name, "Axis & Allies 1942 Second Edition");
-        assert_eq!(loaded.catalogs.powers.len(), 5);
-        assert_eq!(loaded.catalogs.units.len(), 12);
-        assert_eq!(loaded.catalogs.territories.len(), 161);
-        assert_eq!(loaded.catalogs.structures.len(), 1);
-        assert_eq!(loaded.strings.structure_name(StructureId::from_index(0)), "Industrial Complex");
-        assert_eq!(loaded.structure_setup.len(), 10);
-        assert!(loaded.structure_setup.values().all(|p| p.damage == 0));
-        let india = loaded.catalogs.iter_territories().find(|t| loaded.strings.territory_name(t.id) == "India").expect("India");
-        assert!(loaded.structure_setup.contains_key(&india.id));
-        assert_eq!(loaded.strings.power_name(PowerId::from_index(0)), "Soviet Union");
-        assert_eq!(loaded.catalogs.powers.get(&PowerId::from_index(0)).unwrap().starting_ipc, 24);
-        assert!(loaded.catalogs.iter_territories().any(|t| loaded.strings.territory_name(t.id) == "Germany" && t.has_trait(TerritoryTrait::Capital)));
-        let ruleset = loaded.ruleset();
+        let game_config = load_1942_base();
+        game_config.validate().expect("aa_1942 should validate");
+        assert_eq!(game_config.name, "Axis & Allies 1942 Second Edition");
+        assert_eq!(game_config.catalogs.powers.len(), 5);
+        assert_eq!(game_config.catalogs.units.len(), 12);
+        assert_eq!(game_config.catalogs.territories.len(), 161);
+        assert_eq!(game_config.catalogs.structures.len(), 1);
+        assert_eq!(game_config.strings.structure_name(StructureId::from_index(0)), "Industrial Complex");
+        assert_eq!(game_config.structure_setup.len(), 10);
+        assert!(game_config.structure_setup.values().all(|p| p.damage == 0));
+        let india = game_config.catalogs.iter_territories().find(|t| game_config.strings.territory_name(t.id) == "India").expect("India");
+        assert!(game_config.structure_setup.contains_key(&india.id));
+        assert_eq!(game_config.strings.power_name(PowerId::from_index(0)), "Soviet Union");
+        assert_eq!(game_config.catalogs.powers.get(&PowerId::from_index(0)).unwrap().starting_ipc, 24);
+        assert!(game_config.catalogs.iter_territories().any(|t| game_config.strings.territory_name(t.id) == "Germany" && t.has_trait(TerritoryTrait::Capital)));
+        let ruleset = game_config.ruleset();
         let canals = ruleset.board.canals();
         assert_eq!(canals.len(), 2);
         assert_eq!(canals[0].name, "Panama Canal");
@@ -608,25 +608,25 @@ mod tests {
             canals[1].controllers.iter().map(|c| c.id).collect::<Vec<_>>(),
             vec![TerritoryId::new(91), TerritoryId::new(146)]
         );
-        assert_eq!(loaded.victory_cities_to_win.get(&AllianceId::new(0)), Some(&9));
-        assert_eq!(loaded.victory_cities_to_win.get(&AllianceId::new(1)), Some(&10));
+        assert_eq!(game_config.victory_cities_to_win.get(&AllianceId::new(0)), Some(&9));
+        assert_eq!(game_config.victory_cities_to_win.get(&AllianceId::new(1)), Some(&10));
     }
 
     #[test]
     fn loads_aa_1942_total_victory_overlay() {
-        let loaded = compose_1942(&[("victory", "total")]);
-        loaded.validate().expect("total victory ruleset should validate");
-        assert_eq!(loaded.name, "Axis & Allies 1942 Second Edition");
-        assert_eq!(loaded.victory_cities_to_win.get(&AllianceId::new(0)), Some(&13));
-        assert_eq!(loaded.victory_cities_to_win.get(&AllianceId::new(1)), Some(&13));
+        let game_config = compose_1942(&[("victory", "total")]);
+        game_config.validate().expect("total victory ruleset should validate");
+        assert_eq!(game_config.name, "Axis & Allies 1942 Second Edition");
+        assert_eq!(game_config.victory_cities_to_win.get(&AllianceId::new(0)), Some(&13));
+        assert_eq!(game_config.victory_cities_to_win.get(&AllianceId::new(1)), Some(&13));
     }
 
     #[test]
     fn loads_aa_1942_turkish_straits_config() {
-        let loaded = compose_1942(&[("turkish_straits", "on")]);
-        loaded.validate().expect("turkish straits ruleset should validate");
-        assert_eq!(loaded.name, "Axis & Allies 1942 Second Edition (Turkish Straits)");
-        let ruleset = loaded.ruleset();
+        let game_config = compose_1942(&[("turkish_straits", "on")]);
+        game_config.validate().expect("turkish straits ruleset should validate");
+        assert_eq!(game_config.name, "Axis & Allies 1942 Second Edition (Turkish Straits)");
+        let ruleset = game_config.ruleset();
         let canals = ruleset.board.canals();
         assert_eq!(canals.len(), 3);
         assert_eq!(canals[0].name, "Panama Canal");
@@ -645,19 +645,19 @@ mod tests {
         assert_eq!(canals[2].endpoints().1.id, TerritoryId::new(15));
         assert_eq!(canals[2].controllers.iter().map(|c| c.id).collect::<Vec<_>>(), vec![TerritoryId::new(147)]);
         let turkey = canals[2].controllers[0];
-        assert_eq!(loaded.strings.territory_name(turkey.id), "Turkey");
+        assert_eq!(game_config.strings.territory_name(turkey.id), "Turkey");
         assert!(turkey.original_owner.is_none());
     }
 
     #[test]
     fn loads_tiny_config() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../test_config/tiny.json");
-        let loaded = EngineGameConfig::from_json_path(&path).expect("load tiny");
+        let game_config = EngineGameConfig::from_json_path(&path).expect("load tiny");
         let example = EngineGameConfig::example_tiny();
-        assert_eq!(loaded.name, example.name);
-        assert_eq!(loaded.catalogs.powers.len(), example.catalogs.powers.len());
-        assert_eq!(loaded.unit_setup.len(), example.unit_setup.len());
-        assert_eq!(loaded.victory_cities_to_win, example.victory_cities_to_win);
+        assert_eq!(game_config.name, example.name);
+        assert_eq!(game_config.catalogs.powers.len(), example.catalogs.powers.len());
+        assert_eq!(game_config.unit_setup.len(), example.unit_setup.len());
+        assert_eq!(game_config.victory_cities_to_win, example.victory_cities_to_win);
     }
 
     #[test]
@@ -775,7 +775,7 @@ mod tests {
 
     #[test]
     fn allows_air_on_land_and_sea() {
-        let loaded = RulesetBuilder::new("ok")
+        let game_config = GameConfigBuilder::new("ok")
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_FIGHTER)
@@ -785,13 +785,13 @@ mod tests {
             .stack(HOME, crate::domain::api::convert::test::wire_stack_new(RED, FIGHTER, 1))
             .stack(SEA, crate::domain::api::convert::test::wire_stack_new(RED, FIGHTER, 1))
             .expect_build("air units may start on land or sea");
-        loaded.validate().unwrap();
+        game_config.validate().unwrap();
     }
 
     #[test]
     fn rejects_duplicate_names() {
         let errors =
-            RulesetBuilder::new("bad").alliance("Axis").power("Red", 0, 0).power("Red", 0, 0).unit(&UNIT_INFANTRY).land("Home", 1, RED).build().unwrap_err();
+            GameConfigBuilder::new("bad").alliance("Axis").power("Red", 0, 0).power("Red", 0, 0).unit(&UNIT_INFANTRY).land("Home", 1, RED).build().unwrap_err();
         assert!(errors.iter().any(|e| matches!(e, ValidateError::DuplicateName { .. })));
     }
 
@@ -814,7 +814,7 @@ mod tests {
 
     #[test]
     fn rejects_canal_endpoints_not_adjacent() {
-        let errors = RulesetBuilder::new("bad")
+        let errors = GameConfigBuilder::new("bad")
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_INFANTRY)
@@ -830,7 +830,7 @@ mod tests {
 
     #[test]
     fn rejects_canal_land_endpoint() {
-        let errors = RulesetBuilder::new("bad")
+        let errors = GameConfigBuilder::new("bad")
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_INFANTRY)
@@ -846,7 +846,7 @@ mod tests {
 
     #[test]
     fn rejects_canal_sea_controller() {
-        let errors = RulesetBuilder::new("bad")
+        let errors = GameConfigBuilder::new("bad")
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_INFANTRY)
@@ -862,7 +862,7 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_canal_on_same_edge() {
-        let errors = RulesetBuilder::new("bad")
+        let errors = GameConfigBuilder::new("bad")
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_INFANTRY)
@@ -944,19 +944,19 @@ mod tests {
     fn game_state_seeds_structure_placements_from_setup() {
         use crate::domain::state::GameState;
 
-        let loaded = EngineGameConfig::example_tiny();
-        let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset());
+        let game_config = EngineGameConfig::example_tiny();
+        let state = GameState::from_game_config(&game_config.catalogs, &game_config.ruleset());
         assert_eq!(state.structures.iter().count(), 1);
-        let eastland = TerritoryDef::expect_from_wire(&loaded.catalogs, &(TerritoryId::new(0)));
+        let eastland = TerritoryDef::expect_from_wire(&game_config.catalogs, &(TerritoryId::new(0)));
         let placement = state.structure_at(eastland.id).expect("IC on Eastland");
-        assert_eq!(loaded.strings.structure_name(placement.structure.id), "Industrial Complex");
+        assert_eq!(game_config.strings.structure_name(placement.structure.id), "Industrial Complex");
 
-        let loaded = load_1942_base();
-        let state = GameState::from_loaded(&loaded.catalogs, &loaded.ruleset());
+        let game_config = load_1942_base();
+        let state = GameState::from_game_config(&game_config.catalogs, &game_config.ruleset());
         assert_eq!(state.structures.iter().count(), 10);
-        let russia = loaded.catalogs.iter_territories().find(|t| loaded.strings.territory_name(t.id) == "Russia").expect("Russia");
+        let russia = game_config.catalogs.iter_territories().find(|t| game_config.strings.territory_name(t.id) == "Russia").expect("Russia");
         let placement = state.structure_at(russia.id).expect("IC on Russia");
-        assert_eq!(loaded.strings.structure_name(placement.structure.id), "Industrial Complex");
+        assert_eq!(game_config.strings.structure_name(placement.structure.id), "Industrial Complex");
         assert_eq!(state.owner(russia.id).unwrap().id.get(), 0, "structure controller follows territory control");
         assert_eq!(placement.damage, 0);
     }
