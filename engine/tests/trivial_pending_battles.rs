@@ -6,7 +6,6 @@ use axis_engine::domain::api::convert::test::{
     unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
-use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::catalogs::test::{
     HIT, MISS, UNIT_AAA, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue,
@@ -14,7 +13,7 @@ use axis_engine::domain::catalog::catalogs::test::{
 use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
-use axis_engine::domain::pending_battle::test::pending_battle;
+use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
@@ -223,7 +222,7 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
     assert_eq!(
         state.pending_battles(&ruleset.board),
-        vec![pending_battle(2u16, BattleKind::Amphibious)],
+        vec![PendingBattle::new(2u16, BattleKind::Amphibious)],
         "contested sea keeps the assault non-trivial"
     );
     assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(BLUE));

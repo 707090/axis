@@ -22,7 +22,7 @@ use axis_engine::domain::catalog::catalogs::test::{
 use axis_engine::domain::catalog::ids::test::{BLUE, RED};
 use axis_engine::domain::catalog::{Catalogs, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
-use axis_engine::domain::pending_battle::test::pending_battle;
+use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
@@ -124,7 +124,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
     let pending = state.pending_battles(&ruleset.board);
     assert_eq!(
         pending,
-        vec![pending_battle(2u16, BattleKind::Amphibious)],
+        vec![PendingBattle::new(2u16, BattleKind::Amphibious)],
         "the assault is one pending battle keyed by the invaded land, not the sea zone"
     );
 
@@ -218,7 +218,7 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
 
     assert_eq!(
         state.pending_battles(&ruleset.board),
-        vec![pending_battle(3u16, BattleKind::Amphibious)],
+        vec![PendingBattle::new(3u16, BattleKind::Amphibious)],
         "both invading sea zones are subsumed into the single land-keyed pending battle"
     );
 
@@ -299,8 +299,8 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
         .unwrap();
 
     let pending = state.pending_battles(&ruleset.board);
-    assert!(pending.contains(&pending_battle(2u16, BattleKind::Amphibious)));
-    assert!(pending.contains(&pending_battle(3u16, BattleKind::Amphibious)));
+    assert!(pending.contains(&PendingBattle::new(2u16, BattleKind::Amphibious)));
+    assert!(pending.contains(&PendingBattle::new(3u16, BattleKind::Amphibious)));
 
     // Pick land A; this opens the (shared) Channel battle.
     state.play_wire(catalogs, &ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
@@ -321,7 +321,7 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
     // a separate assault the player didn't pick.
     let pending_after = state.pending_battles(&ruleset.board);
     assert!(
-        pending_after.contains(&pending_battle(3u16, BattleKind::Amphibious)),
+        pending_after.contains(&PendingBattle::new(3u16, BattleKind::Amphibious)),
         "land B is independently resolvable now"
     );
 
@@ -388,7 +388,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
 
     assert_eq!(
         state.pending_battles(&ruleset.board),
-        vec![pending_battle(3u16, BattleKind::Amphibious)],
+        vec![PendingBattle::new(3u16, BattleKind::Amphibious)],
         "Home Sea is uncontested so only Channel gates the assault"
     );
 
@@ -460,7 +460,7 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
 
     // No defenders at all in Home Sea, so the land shows up as `Regular` from the very start —
     // the same `attempt_resolve_combat` path as every other step, just with zero hops first.
-    assert_eq!(state.pending_battles(&ruleset.board), vec![pending_battle(2u16, BattleKind::Amphibious)]);
+    assert_eq!(state.pending_battles(&ruleset.board), vec![PendingBattle::new(2u16, BattleKind::Amphibious)]);
 
     state.play_wire(catalogs, &ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
     let battle = state.active_battle.as_ref().unwrap();

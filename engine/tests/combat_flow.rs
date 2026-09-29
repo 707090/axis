@@ -14,7 +14,7 @@ use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId,
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::combat::test::resolve_regular_battle_to_noncombat;
-use axis_engine::domain::pending_battle::test::pending_battle;
+use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
@@ -49,7 +49,7 @@ fn combat_move_enters_select_battle_when_contested() {
     state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    assert_eq!(state.pending_battles(&ruleset.board), vec![pending_battle(HOME_A, BattleKind::Regular)]);
+    assert_eq!(state.pending_battles(&ruleset.board), vec![PendingBattle::new(HOME_A, BattleKind::Regular)]);
 }
 
 #[test]

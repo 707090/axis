@@ -258,6 +258,3 @@ mod tests {
         assert!(matches!(err, NextPhaseError::Combat(CombatError::NotContested(_))));
     }
 }
-
-#[cfg(any(test, feature = "test-support"))]
-pub mod test;

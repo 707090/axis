@@ -4,7 +4,6 @@ use axis_engine::domain::api::convert::test::{combat_move, empty_mobilization, n
 use axis_engine::domain::api::convert::test::{
     wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_unload,
 };
-use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
 use axis_engine::domain::catalog::catalogs::test::{
     HIT, MISS, UNIT_CRUISER, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
