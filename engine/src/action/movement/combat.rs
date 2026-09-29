@@ -264,8 +264,8 @@ mod tests {
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .unit(&UNIT_AAA)
-            .land("Home A", 2, RED)
-            .land("Home B", 2, BLUE)
+            .land(2, RED)
+            .land(2, BLUE)
             .edge(HOME_A, HOME_B)
             .stack(HOME_A, wire_stack_new(RED, AAA, 1))
             .expect_build("aaa-combat-move ruleset");
@@ -285,10 +285,6 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::MovementError(MovementError::AntiAircraftCombatMove { unit: UnitId::new(AAA) })
-        );
-        assert_eq!(
-            err.format_with_strings(&game_config.strings),
-            "unit `Antiaircraft Artillery` cannot move during combat move"
         );
     }
 

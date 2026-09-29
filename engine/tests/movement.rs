@@ -256,7 +256,7 @@ fn allows_contested_sea_escape() {
                 HitConstraint::Any,
                 [UnitAbility::named(UnitAbilityTag::Submersible), UnitAbility::named(UnitAbilityTag::Passive)],
             ),
-            UNIT_DESTROYER.unit.clone(),
+            UNIT_DESTROYER.clone(),
         ])
         .catalog_territories(vec![Territory::sea(), Territory::sea()])
         .edges([(0u16, 1u16)])

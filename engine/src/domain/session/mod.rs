@@ -1,5 +1,5 @@
 use super::api::EngineGameConfig;
-use super::catalog::{CatalogStrings, Catalogs};
+use super::catalog::Catalogs;
 use super::game_options::GameOptions;
 use super::ruleset::Ruleset;
 use super::state::GameState;
@@ -14,12 +14,13 @@ use crate::random::{CombatRngBox, RecordingRng, ReplayRng, RollSeed, SecureMaste
 /// [`EngineGameConfig`] catalogs. [`GameState`](super::state::GameState) and resolved [`PhaseAction`]s
 /// must not outlive the catalogs borrow.
 ///
+/// Display strings are not part of the session — the server keeps them on `GameEntry`.
+///
 /// History stores OpenAPI wire actions ([`openapi_gen::PhaseAction`]). Prefer
 /// [`Session::play_wire`] for the typical flow (resolve, play, append wire form).
 #[derive(Clone, Debug)]
 pub struct Session<'a> {
     pub catalogs: &'a Catalogs,
-    pub strings: &'a CatalogStrings,
     pub ruleset: Ruleset<'a>,
     pub state: GameState<'a>,
     pub history: Vec<openapi_gen::PhaseAction>,
@@ -55,7 +56,6 @@ impl<'a> Session<'a> {
         state.sbr_escorts_interceptors = options.sbr_escorts_interceptors;
         Self {
             catalogs: &game_config.catalogs,
-            strings: &game_config.strings,
             ruleset,
             state,
             history: Vec::new(),

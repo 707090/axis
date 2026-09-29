@@ -266,7 +266,7 @@ mod tests {
                     HitConstraint::Any,
                     [UnitAbility::named(UnitAbilityTag::Submersible), UnitAbility::named(UnitAbilityTag::Passive)],
                 ),
-                UNIT_FIGHTER.unit.clone(),
+                UNIT_FIGHTER.clone(),
                 carrier_for_fighter(AIR_FIGHTER),
             ])
             .catalog_territories(vec![Territory::sea()])

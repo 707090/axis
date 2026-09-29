@@ -34,11 +34,11 @@ fn passive_sea_shared() -> EngineGameConfig {
         .unit(&UNIT_SUBMARINE)
         .unit(&UNIT_DESTROYER)
         .unit(&UNIT_BATTLESHIP)
-        .land("Red Home", 1, RED)
-        .sea("Channel")
-        .land("Blue Home", 1, BLUE)
-        .sea("West Sea")
-        .sea("East Sea")
+        .land(1, RED)
+        .sea()
+        .land(1, BLUE)
+        .sea()
+        .sea()
         .edges([(0, 1), (1, 2), (0, 3), (3, 1), (1, 4)])
         .stacks([
             (0u16, wire_stack_new(RED, INFANTRY, 1)),
@@ -292,18 +292,6 @@ fn rejects_disengage_with_no_attackers_present() {
 }
 
 #[test]
-fn format_disengage_errors_use_territory_names() {
-    let game_config = passive_sea_shared();
-    let err = MovementError::DisengageNotEligible {
-        territory: TerritoryId::new(1),
-    };
-    assert_eq!(
-        err.format_with_strings(&game_config.strings),
-        "cannot disengage `Channel`: enemy units include non-Passive forces"
-    );
-}
-
-#[test]
 fn amphibious_disengage_with_ignored_subs_rejects_transport_only() {
     let mut rng = TestCombatRng::new();
     const INF: u16 = 0;
@@ -491,15 +479,5 @@ fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
     assert_eq!(
         err,
         NextPhaseError::MovementError(MovementError::AmphibiousIgnoredSubsNeedWarship { sea: TerritoryId::new(1) })
-    );
-}
-
-#[test]
-fn format_amphibious_ignored_subs_need_warship_uses_territory_name() {
-    let game_config = passive_sea_shared();
-    let err = MovementError::AmphibiousIgnoredSubsNeedWarship { sea: TerritoryId::new(1) };
-    assert_eq!(
-        err.format_with_strings(&game_config.strings),
-        "cannot amphibious-assault from `Channel`: ignored enemy submarines require a warship of the attacking power"
     );
 }

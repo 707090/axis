@@ -417,10 +417,10 @@ mod tests {
         const CARRIER: u16 = 1;
         red_land_sea()
             .name("sea-mobilize-carrier")
-            .structure("Industrial Complex", industrial_complex())
+            .structure(industrial_complex())
             .structure_at(HOME_A, 0)
             .unit(&UNIT_FIGHTER)
-            .unit(("Aircraft Carrier", carrier_for_fighter(FIGHTER)))
+            .unit(carrier_for_fighter(FIGHTER))
             .stack(1, wire_stack_carrier(RED, CARRIER, Vec::new()))
             .expect_build("sea-mobilize-carrier ruleset")
     }
@@ -458,7 +458,7 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let game_config = red_land_sea()
             .name("sea-mobilize-no-carrier")
-            .structure("Industrial Complex", industrial_complex())
+            .structure(industrial_complex())
             .structure_at(HOME_A, 0)
             .unit(&UNIT_FIGHTER)
             .expect_build("sea-mobilize-no-carrier ruleset");
@@ -488,10 +488,10 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let game_config = red_land_sea()
             .name("sea-mobilize-new-carrier")
-            .structure("Industrial Complex", industrial_complex())
+            .structure(industrial_complex())
             .structure_at(HOME_A, 0)
             .unit(&UNIT_FIGHTER)
-            .unit(("Aircraft Carrier", carrier_for_fighter(0)))
+            .unit(carrier_for_fighter(0))
             .expect_build("sea-mobilize-new-carrier ruleset");
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
@@ -535,11 +535,11 @@ mod tests {
         stacks.push((1u16, wire_stack_carrier(GREEN, CARRIER, Vec::new())));
         red_land_sea()
             .name(name)
-            .power("Green", AXIS, 20)
-            .structure("Industrial Complex", industrial_complex())
+            .power(AXIS, 20)
+            .structure(industrial_complex())
             .structure_at(HOME_A, 0)
             .unit(&UNIT_FIGHTER)
-            .unit(("Aircraft Carrier", carrier_for_fighter(FIGHTER)))
+            .unit(carrier_for_fighter(FIGHTER))
             .stacks(stacks)
             .expect_build(name)
     }
@@ -690,9 +690,9 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let game_config = red_land_sea()
             .name("far-sea-mobilize")
-            .structure("Industrial Complex", industrial_complex())
+            .structure(industrial_complex())
             .structure_at(HOME_A, 0)
-            .sea("Far Sea")
+            .sea()
             .unit(&UNIT_DESTROYER)
             .expect_build("far-sea-mobilize ruleset");
         let catalogs = &game_config.catalogs;

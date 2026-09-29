@@ -34,7 +34,7 @@ pub fn tiny_profile_library() -> ComponentLibrary {
             serde_json::from_str(include_str!("../../../../../test_config/components/tiny/solo.json")).expect("tiny/solo.json"),
         )
         .expect("insert tiny/solo");
-    library.insert_strings("tiny.en", EngineGameConfig::example_tiny().strings);
+    library.insert_strings("tiny.en", EngineGameConfig::example_tiny_strings());
     library.insert_profile(tiny_profile()).expect("insert tiny profile");
     library
 }
@@ -385,7 +385,6 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
 
     let loaded = EngineGameConfig {
         catalogs,
-        strings: strings.clone(),
         name: "Edition Fixture".into(),
         unit_setup,
         structure_setup: BTreeMap::from([(
@@ -404,6 +403,7 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
         canals: Vec::new(),
     };
     loaded.validate().expect("edition base must be valid");
+    strings.validate_against(&loaded.catalogs).expect("edition strings must be valid");
 
     (serde_json::to_value(loaded.to_file()).expect("serialize edition base"), strings)
 }

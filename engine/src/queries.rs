@@ -64,31 +64,9 @@ fn battle_kind_to_openapi(kind: BattleKind) -> openapi_gen::BattleKind {
     }
 }
 
-/// Load catalogs + board from a GameConfig JSON document and companion strings pack.
-pub fn load_game_config_json(ruleset_json: &str, strings_json: &str) -> Result<EngineGameConfig, QueryError> {
-    Ok(EngineGameConfig::from_json_with_strings(ruleset_json, strings_json)?)
-}
-
-#[cfg(test)]
-mod load_game_config_json_tests {
-    use super::*;
-
-    #[test]
-    fn aa_1942_loads_with_strings() {
-        load_game_config_json(
-            include_str!("../../config/components/1942/base.json"),
-            include_str!("../../config/strings/aa_1942.en.json"),
-        )
-        .expect("1942 base + strings");
-    }
-
-    #[test]
-    fn aa_1942_rejected_without_display_names() {
-        let err = EngineGameConfig::from_json(include_str!("../../config/components/1942/base.json")).expect_err("empty strings must fail");
-        let msg = err.to_string();
-        assert!(msg.contains("missing"), "{msg}");
-        assert!(msg.contains("display name"), "{msg}");
-    }
+/// Load catalogs + board from a GameConfig JSON document.
+pub fn load_game_config_json(ruleset_json: &str) -> Result<EngineGameConfig, QueryError> {
+    Ok(EngineGameConfig::from_json(ruleset_json)?)
 }
 
 fn decode_live_state<'a>(game_config: &'a EngineGameConfig, state_json: &str) -> Result<crate::domain::state::GameState<'a>, QueryError> {
@@ -663,7 +641,7 @@ mod bombard_selection_query_tests {
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .units(vec![
-                UNIT_INFANTRY.unit.clone(),
+                UNIT_INFANTRY.clone(),
                 Unit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
                 Unit::new(UnitDomain::Sea, CombatStats::new(3, 3, 2, 12), HitConstraint::Any, [UnitAbility::bombard(3)]),
             ])

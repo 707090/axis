@@ -217,7 +217,7 @@ function BoardEditorBoot() {
       .then((loaded) => {
         if (cancelled) return
         // Editor keeps the standard 1942 base — not a live game derivation.
-        const engineQueries = createEngineQueries(loaded.document, loaded.strings)
+        const engineQueries = createEngineQueries(loaded.document)
         setGameConfig(loaded)
         setQueries(engineQueries)
       })

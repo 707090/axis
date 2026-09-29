@@ -58,7 +58,7 @@ pub fn air_sea_landing_config() -> EngineGameConfig {
     red_blue_channel()
         .name("air-sea-landing")
         .unit(&UNIT_FIGHTER)
-        .unit(("Aircraft Carrier", carrier_for_fighter(0)))
+        .unit(carrier_for_fighter(0))
         .unit(&UNIT_TRANSPORT)
         .unit(&UNIT_INFANTRY)
         .stacks([
@@ -79,9 +79,9 @@ pub fn acc_range_landing_config() -> EngineGameConfig {
     GameConfigBuilder::new("acc-range-landing")
         .alliances(alliances_axis())
         .powers(powers_red())
-        .seas(["Sea A", "Sea B", "Sea C"])
+        .seas(3)
         .unit(&UNIT_FIGHTER)
-        .unit(("Aircraft Carrier", carrier_for_fighter(AIR_FIGHTER)))
+        .unit(carrier_for_fighter(AIR_FIGHTER))
         .edges([(SEA_A, SEA_B), (SEA_B, SEA_C)])
         .stack(SEA_A, wire_stack_carrier(RED, CARRIER, Vec::new()))
         .expect_build("acc-range-landing ruleset")
@@ -98,11 +98,11 @@ fn red_blue_with_ic_ipc() -> GameConfigBuilder {
     GameConfigBuilder::new("red-blue-ic")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
-        .land("Home A", 3, RED)
-        .land("Home B", 2, BLUE)
+        .land(3, RED)
+        .land(2, BLUE)
         .edge(HOME_A, HOME_B)
         .unit(&UNIT_INFANTRY)
-        .structure("Industrial Complex", industrial_complex())
+        .structure(industrial_complex())
 }
 
 pub fn sbr_config() -> EngineGameConfig {
@@ -122,9 +122,9 @@ pub fn transport_config() -> EngineGameConfig {
     GameConfigBuilder::new("transport-load")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
-        .land("Shore", 1, RED)
-        .sea("Sea")
-        .land("Beach", 1, RED)
+        .land(1, RED)
+        .sea()
+        .land(1, RED)
         .units([&UNIT_INFANTRY, &UNIT_TRANSPORT])
         .edges([(HOME_A, 1), (1, HOME_C)])
         .stacks([(HOME_A, wire_stack_new(RED, 0u16, 1)), (1, wire_stack_carrier(RED, 1u16, Vec::new()))])
@@ -137,7 +137,7 @@ pub fn carrier_sea_setup_with_fighter_in_cargo(fuel: u16) -> EngineGameConfig {
     red_land_sea()
         .name("carrier-fighter-cargo")
         .unit(&UNIT_FIGHTER)
-        .unit(("Aircraft Carrier", carrier_for_fighter(AIR_FIGHTER)))
+        .unit(carrier_for_fighter(AIR_FIGHTER))
         .stack(
             1,
             wire_stack_carrier(RED, CARRIER, unit_stacks_single(wire_stack_aircraft(RED, AIR_FIGHTER, 1, fuel))),

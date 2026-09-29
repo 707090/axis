@@ -105,6 +105,34 @@ impl CatalogStrings {
         map.get(&id.to_string()).map(|entry| entry.name.clone()).unwrap_or_else(|| format!("{kind} {id}"))
     }
 
+    /// Drop string entries whose ids are not present in `catalogs` (shared packs may cover a
+    /// larger catalog than a given composition).
+    pub fn retain_for_catalogs(&mut self, catalogs: &Catalogs) {
+        let retain = |map: &mut BTreeMap<String, NamedEntry>, keys: std::collections::BTreeSet<String>| {
+            map.retain(|k, _| keys.contains(k));
+        };
+        retain(
+            &mut self.catalogs.alliances.additional_properties,
+            catalogs.alliances.keys().map(|id| id.get().to_string()).collect(),
+        );
+        retain(
+            &mut self.catalogs.powers.additional_properties,
+            catalogs.powers.keys().map(|id| id.get().to_string()).collect(),
+        );
+        retain(
+            &mut self.catalogs.units.additional_properties,
+            catalogs.units.keys().map(|id| id.get().to_string()).collect(),
+        );
+        retain(
+            &mut self.catalogs.territories.additional_properties,
+            catalogs.territories.keys().map(|id| id.get().to_string()).collect(),
+        );
+        retain(
+            &mut self.catalogs.structures.additional_properties,
+            catalogs.structures.keys().map(|id| id.get().to_string()).collect(),
+        );
+    }
+
     /// Ensure every catalog id has a unique non-empty name entry (and no orphan string ids).
     pub fn validate_against(&self, catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();

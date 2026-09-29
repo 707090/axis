@@ -301,7 +301,7 @@ mod tests {
         let game_config = GameConfigBuilder::new("naval")
             .alliances(alliances_axis())
             .powers(powers_red())
-            .units(vec![UNIT_TRANSPORT.unit.clone(), carrier_unit(), UNIT_FIGHTER.unit.clone()])
+            .units(vec![UNIT_TRANSPORT.clone(), carrier_unit(), UNIT_FIGHTER.clone()])
             .catalog_territories(vec![Territory::sea()])
             .expect_build("naval catalog");
         assert!(UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(NAV_TRANSPORT))).has_ability(UnitAbilityTag::LastCasualty));
@@ -492,12 +492,7 @@ mod tests {
         GameConfigBuilder::new("asw")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
-            .units(vec![
-                UNIT_DESTROYER.unit.clone(),
-                submarine_unit(),
-                UNIT_FIGHTER.unit.clone(),
-                strike_boat_unit(),
-            ])
+            .units(vec![UNIT_DESTROYER.clone(), submarine_unit(), UNIT_FIGHTER.clone(), strike_boat_unit()])
             .catalog_territories(vec![Territory::sea()])
             .expect_build("asw battle ruleset")
     }

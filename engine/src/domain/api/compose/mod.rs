@@ -1,4 +1,7 @@
 //! Compose a [`GameConfigDerivation`] into a full [`openapi_gen::GameConfig`] document.
+//!
+//! Display-name packs (`derivation.strings`) are resolved separately via [`resolve_strings`] /
+//! [`project_composed`] — they are not stored on [`EngineGameConfig`].
 
 mod component_library;
 mod profile;
@@ -84,12 +87,22 @@ pub fn resolve_strings(library: &ComponentLibrary, strings_id: &str, catalogs: &
     Ok(strings)
 }
 
-/// Project engine view + session options from a composed GameConfig document.
-pub fn project_composed(library: &ComponentLibrary, strings_id: &str, file: openapi_gen::GameConfig) -> Result<(EngineGameConfig, GameOptions), ComposeError> {
+/// Project engine view + session options + display strings from a composed GameConfig document.
+///
+/// Strings are validated against the engine catalogs and returned separately — they are not stored
+/// on [`EngineGameConfig`].
+pub fn project_composed(
+    library: &ComponentLibrary,
+    strings_id: &str,
+    file: openapi_gen::GameConfig,
+) -> Result<(EngineGameConfig, GameOptions, CatalogStrings), ComposeError> {
     let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
     let strings = resolve_strings(library, strings_id, &file.catalogs)?;
-    let game_config = EngineGameConfig::from_openapi(file, strings).map_err(ComposeError::Validate)?;
-    Ok((game_config, options))
+    let game_config = EngineGameConfig::from_openapi(file).map_err(ComposeError::Validate)?;
+    if let Err(errors) = strings.validate_against(&game_config.catalogs) {
+        return Err(ComposeError::Validate(errors));
+    }
+    Ok((game_config, options, strings))
 }
 
 fn retain_strings_for_catalogs(strings: &mut CatalogStrings, catalogs: &openapi_gen::Catalogs) {
@@ -146,5 +159,36 @@ mod tests {
         let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
         assert_eq!(options.dice_mode, DiceMode::LowLuck);
         assert!(options.sbr_escorts_interceptors);
+
+        let (_game_config, projected_options, strings) = project_composed(&library, &derivation.strings, file).expect("project");
+        assert_eq!(projected_options.dice_mode, DiceMode::LowLuck);
+        assert!(projected_options.sbr_escorts_interceptors);
+        assert_eq!(strings.power_name(crate::domain::catalog::PowerId::new(0)), "Red Empire");
+    }
+
+    #[test]
+    fn compose_ignores_unknown_strings_pack_id() {
+        let library = edition_fixture_library();
+        let derivation = GameConfigDerivation {
+            strings: "missing.pack".into(),
+            layers: vec![GameConfigLayer {
+                component: "edition/base".into(),
+            }],
+        };
+        compose_derivation(&library, &derivation).expect("compose must ignore derivation.strings");
+    }
+
+    #[test]
+    fn project_rejects_unknown_strings_pack_id() {
+        let library = edition_fixture_library();
+        let derivation = GameConfigDerivation {
+            strings: "missing.pack".into(),
+            layers: vec![GameConfigLayer {
+                component: "edition/base".into(),
+            }],
+        };
+        let file = compose_derivation(&library, &derivation).expect("compose");
+        let err = project_composed(&library, &derivation.strings, file).expect_err("unknown strings");
+        assert!(err.to_string().contains("unknown strings pack"));
     }
 }

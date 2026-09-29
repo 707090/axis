@@ -159,7 +159,7 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
         ])
         if (cancelled) return
         const gameConfig = GameConfig.fromJson(rulesetFile, strings)
-        const queries = createEngineQueries(rulesetFile, strings)
+        const queries = createEngineQueries(rulesetFile)
         setPlayConfig({ gameConfig, queries })
       } catch (err) {
         if (!cancelled) {

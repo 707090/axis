@@ -76,6 +76,8 @@ self_cell!(
 
 struct GameEntry {
     owned_session: OwnedSession,
+    /// Locale display names for this game's catalogs (from the derivation's strings pack).
+    strings: CatalogStrings,
     /// Recipe that composed this game's ruleset (persisted; resume recomposes it).
     derivation: GameConfigDerivation,
     /// Secret master seed (also written to the durable event-log blob; never sent to clients).
@@ -201,7 +203,14 @@ impl ApiState {
 fn compose_or_err(
     library: &ComponentLibrary,
     derivation: &GameConfigDerivation,
-) -> Result<(axis_engine::domain::api::game_config::EngineGameConfig, axis_engine::domain::GameOptions), String> {
+) -> Result<
+    (
+        axis_engine::domain::api::game_config::EngineGameConfig,
+        axis_engine::domain::GameOptions,
+        CatalogStrings,
+    ),
+    String,
+> {
     let file = compose_derivation(library, derivation).map_err(|err| err.to_string())?;
     project_composed(library, &derivation.strings, file).map_err(|err| err.to_string())
 }
@@ -215,7 +224,7 @@ fn tiny_test_library() -> (ComponentLibrary, Arc<EngineGameConfig>) {
     library.insert_strings("tiny.en", strings);
     let derivation = tiny_derivation();
     let composed = compose_derivation(&library, &derivation).expect("compose tiny");
-    let (game_config, _) = project_composed(&library, &derivation.strings, composed).expect("project tiny");
+    let (game_config, _, _) = project_composed(&library, &derivation.strings, composed).expect("project tiny");
     (library, Arc::new(game_config))
 }
 
@@ -379,7 +388,7 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
     let id = record.parse_id()?;
     let master = record.parse_master_seed()?;
     let roll_log = record.parse_roll_log()?;
-    let (game_config, options) = compose_or_err(library, &record.derivation)?;
+    let (game_config, options, strings) = compose_or_err(library, &record.derivation)?;
     let effective = Arc::new(game_config);
     let mut seat_keys = Vec::with_capacity(record.seat_keys.len());
     for wire in &record.seat_keys {
@@ -403,6 +412,7 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
         id,
         GameEntry {
             owned_session,
+            strings,
             derivation,
             master,
             seat_keys,
@@ -586,7 +596,7 @@ impl GamesApi for ApiState {
     }
 
     async fn create_game(&self, body: CreateGameRequest) -> CreateGameResponse {
-        let (game_config, options) = match compose_or_err(&self.inner.library, &body.derivation) {
+        let (game_config, options, strings) = match compose_or_err(&self.inner.library, &body.derivation) {
             Ok(projected) => projected,
             Err(error) => return CreateGameResponse::BadRequest(ErrorBody { error }),
         };
@@ -603,6 +613,7 @@ impl GamesApi for ApiState {
         let owned_session = OwnedSession::new(game_config, |game_config| Session::secure_with_options(game_config.as_ref(), master, options));
         let entry = GameEntry {
             owned_session,
+            strings,
             derivation: body.derivation,
             master,
             seat_keys,
@@ -727,7 +738,7 @@ impl GamesApi for ApiState {
 
             if let TurnPhase::GameOver { victor } = entry.session().state.phase {
                 return PlayActionResponse::BadRequest(ErrorBody {
-                    error: NextPhaseError::GameOver { victor }.format_with_strings(entry.session().strings),
+                    error: NextPhaseError::GameOver { victor }.format_with_strings(&entry.strings),
                 });
             }
 
@@ -739,7 +750,7 @@ impl GamesApi for ApiState {
             let play_result = entry.with_session_mut(|session| session.play_wire(action));
             if let Err(err) = play_result {
                 return PlayActionResponse::BadRequest(ErrorBody {
-                    error: err.format_with_strings(entry.session().strings),
+                    error: err.format_with_strings(&entry.strings),
                 });
             }
             entry.latest_draft = None;
@@ -763,7 +774,7 @@ impl GamesApi for ApiState {
                 PlayActionResponse::Ok(body)
             }
             Err(err) => PlayActionResponse::BadRequest(ErrorBody {
-                error: err.format_with_strings(entry.session().strings),
+                error: err.format_with_strings(&entry.strings),
             }),
         }
     }
@@ -878,7 +889,7 @@ fn load_config_library() -> (ComponentLibrary, Arc<EngineGameConfig>, Option<Str
     let derivation = expand_profile(&library, &profile_id, &std::collections::BTreeMap::new())
         .unwrap_or_else(|err| panic!("failed to expand default profile `{profile_id}`: {err}"));
     let composed = compose_derivation(&library, &derivation).unwrap_or_else(|err| panic!("failed to compose default profile `{profile_id}`: {err}"));
-    let (game_config, _) =
+    let (game_config, _, _) =
         project_composed(&library, &derivation.strings, composed).unwrap_or_else(|err| panic!("failed to project default profile `{profile_id}`: {err}"));
     (
         library,
@@ -1006,13 +1017,14 @@ mod tests {
     }
 
     fn entry_with_keys(library: &ComponentLibrary, request: &CreateGameRequest) -> GameEntry {
-        let (game_config, options) = compose_or_err(library, &request.derivation).expect("compose");
+        let (game_config, options, strings) = compose_or_err(library, &request.derivation).expect("compose");
         let effective = Arc::new(game_config);
         let (seat_keys, seat_keys_wire) = parse_seat_keys(effective.as_ref(), request).unwrap();
         let master = [7u8; 32];
         let owned_session = OwnedSession::new(effective, |game_config| Session::secure_with_options(game_config.as_ref(), master, options));
         GameEntry {
             owned_session,
+            strings,
             derivation: request.derivation.clone(),
             master,
             seat_keys,
@@ -1329,7 +1341,7 @@ mod tests {
         let library = axis_engine::domain::ruleset::test::edition_fixture_library();
         let derivation = expand_profile(&library, "edition", &std::collections::BTreeMap::new()).expect("expand");
         let composed = compose_derivation(&library, &derivation).expect("compose");
-        let (game_config, _) = project_composed(&library, &derivation.strings, composed).expect("project");
+        let (game_config, _, _) = project_composed(&library, &derivation.strings, composed).expect("project");
         let base = Arc::new(game_config);
         let state = ApiState::new_for_tests_with_library(
             library,

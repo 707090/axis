@@ -202,7 +202,7 @@ fn seats_for_settings(state: &ApiState, settings: &types::RoomSettings) -> Resul
     let derivation = axis_engine::domain::api::compose::expand_profile(&state.inner.library, &settings.profile_id, &settings.selections)
         .map_err(|err| bad_request(err.to_string()))?;
     let file = axis_engine::domain::api::compose::compose_derivation(&state.inner.library, &derivation).map_err(|err| bad_request(err.to_string()))?;
-    let (game_config, _) =
+    let (game_config, _, strings) =
         axis_engine::domain::api::compose::project_composed(&state.inner.library, &derivation.strings, file).map_err(|err| bad_request(err.to_string()))?;
     Ok(game_config
         .catalogs
@@ -210,7 +210,7 @@ fn seats_for_settings(state: &ApiState, settings: &types::RoomSettings) -> Resul
         .iter()
         .map(|(power_id, _power)| RoomSeat {
             power_id: power_id.get(),
-            power_name: game_config.strings.power_name(*power_id),
+            power_name: strings.power_name(*power_id),
             player_name: None,
         })
         .collect())
@@ -553,7 +553,7 @@ mod tests {
         let library = lobby_test_library().expect("lobby test library");
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
-        let (game_config, _) = project_composed(&library, &derivation.strings, composed).expect("project tiny");
+        let (game_config, _, _) = project_composed(&library, &derivation.strings, composed).expect("project tiny");
         let state = ApiState::new_for_tests_with_library(
             library,
             Arc::new(game_config),
@@ -1121,7 +1121,7 @@ mod tests {
         let library = lobby_test_library().expect("lobby test library");
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
-        let (game_config, _) = project_composed(&library, &derivation.strings, composed).expect("project tiny");
+        let (game_config, _, _) = project_composed(&library, &derivation.strings, composed).expect("project tiny");
         let state = ApiState::new_for_tests_with_library(
             library,
             Arc::new(game_config),

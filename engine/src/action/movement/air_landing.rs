@@ -425,7 +425,7 @@ mod tests {
         let game_config = GameConfigBuilder::new("acc-partial-carrier-move")
             .alliances(alliances_axis())
             .powers(powers_red())
-            .units(vec![UNIT_FIGHTER.unit.clone(), carrier_for_fighter(AIR_FIGHTER)])
+            .units(vec![UNIT_FIGHTER.clone(), carrier_for_fighter(AIR_FIGHTER)])
             .catalog_territories(vec![Territory::sea(), Territory::sea(), Territory::sea()])
             .edges([(SEA_A, SEA_B), (SEA_B, SEA_C)])
             .stacks([(SEA_A, wire_stack_new(RED, CARRIER, 2))])

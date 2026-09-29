@@ -15,7 +15,7 @@ use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatHits;
 use crate::domain::phase::TurnPhase;
 use crate::domain::purchases::Purchases;
-use crate::domain::ruleset::{Ruleset, ValidateError};
+use crate::domain::ruleset::Ruleset;
 use crate::domain::stack::{
     BoardLayer, BoardPlacements, LayeredUnitStacks, MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStack,
     UnitStacks, empty_board_placements,
@@ -751,10 +751,6 @@ pub fn phase_action_from_openapi<'a>(
             PhaseAction::Mobilization(mobilization_action_from_openapi(catalogs, &placements, &structure_placements)?)
         }
     })
-}
-
-pub fn ruleset_from_openapi(file: openapi_gen::GameConfig, strings: crate::domain::catalog::CatalogStrings) -> Result<EngineGameConfig, Vec<ValidateError>> {
-    EngineGameConfig::from_openapi(file, strings)
 }
 
 pub fn ruleset_to_openapi(game_config: &EngineGameConfig) -> openapi_gen::GameConfig {

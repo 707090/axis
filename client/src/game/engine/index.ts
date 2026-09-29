@@ -3,7 +3,6 @@
 import type {
   BattleSide,
   CasualtySelection,
-  CatalogStrings,
   GameConfig,
   GameState,
   LayeredUnitStacks,
@@ -26,7 +25,7 @@ export type { BombardSeaOption, BombardSelectionQuery } from './bombardSelection
 
 export type MovePhase = 'CombatMove' | 'NoncombatMove' | 'StrandedAircraftLanding'
 
-type WasmQueriesCtor = new (rulesetJson: string, stringsJson: string) => {
+type WasmQueriesCtor = new (rulesetJson: string) => {
   pending_battles(stateJson: string): string
   resolvable_battles(stateJson: string): string
   mobilization_sites(stateJson: string): string
@@ -127,14 +126,14 @@ export function ensureEngine(): Promise<void> {
 
 /**
  * Construct a per-game query handle from a composed GameConfig document
- * (`GET /games/{id}/config` or the static 1942 base for the editor) plus its
- * catalog strings pack. Requires a prior successful [`ensureEngine`].
+ * (`GET /games/{id}/config` or the static 1942 base for the editor).
+ * Requires a prior successful [`ensureEngine`].
  */
-export function createEngineQueries(document: GameConfig, strings: CatalogStrings): EngineQueries {
+export function createEngineQueries(document: GameConfig): EngineQueries {
   if (!WasmQueries) {
     throw new Error('WASM engine not initialized; await ensureEngine() first')
   }
-  return new WasmQueries(JSON.stringify(document), JSON.stringify(strings))
+  return new WasmQueries(JSON.stringify(document))
 }
 
 /**

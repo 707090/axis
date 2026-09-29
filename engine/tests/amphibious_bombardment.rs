@@ -41,10 +41,10 @@ fn bombard_config() -> EngineGameConfig {
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
         .units(vec![
-            UNIT_INFANTRY.unit.clone(),
+            UNIT_INFANTRY.clone(),
             Unit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
-            UNIT_FIGHTER.unit.clone(),
-            UNIT_AAA.unit.clone(),
+            UNIT_FIGHTER.clone(),
+            UNIT_AAA.clone(),
         ])
         .catalog_territories(vec![Territory::sea(), Territory::land(1, BLUE), Territory::sea()])
         .edges([(CHANNEL, BLUE_BEACH), (RED_SEA, BLUE_BEACH)])

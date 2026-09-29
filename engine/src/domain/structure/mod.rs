@@ -289,7 +289,7 @@ mod tests {
         let catalogs = Catalogs::from_maps(
             alliances_axis(),
             powers_red(),
-            BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.unit.clone())]),
+            BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]),
             BTreeMap::from([(TerritoryId::new(0), Territory::land(3, 0u16))]),
             BTreeMap::from([(StructureId::new(0), industrial_complex())]),
         )

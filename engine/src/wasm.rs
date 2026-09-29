@@ -24,11 +24,10 @@ pub struct WasmQueries {
 
 #[wasm_bindgen]
 impl WasmQueries {
-    /// Parse and validate a `GameConfig` JSON string plus companion catalog strings.
-    /// Geometry on the document is ignored.
+    /// Parse and validate a `GameConfig` JSON string (engine fields; geometry ignored).
     #[wasm_bindgen(constructor)]
-    pub fn new(ruleset_json: &str, strings_json: &str) -> Result<WasmQueries, JsValue> {
-        let game_config = load_game_config_json(ruleset_json, strings_json).map_err(to_js_err)?;
+    pub fn new(ruleset_json: &str) -> Result<WasmQueries, JsValue> {
+        let game_config = load_game_config_json(ruleset_json).map_err(to_js_err)?;
         Ok(Self { game_config })
     }
 

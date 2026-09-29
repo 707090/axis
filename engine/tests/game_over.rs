@@ -29,8 +29,8 @@ fn one_vc(threshold: u16) -> EngineGameConfig {
     GameConfigBuilder::new("one-vc")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
-        .land_with_trait("Home A", 2, RED, TerritoryTrait::VictoryCity)
-        .land("Home B", 2, BLUE)
+        .land_with_trait(2, RED, TerritoryTrait::VictoryCity)
+        .land(2, BLUE)
         .edge(HOME_A, HOME_B)
         .unit(&UNIT_INFANTRY)
         .victory_cities_to_win(uniform_thresholds(threshold))
@@ -42,8 +42,8 @@ fn tied_vc(threshold: u16) -> EngineGameConfig {
     GameConfigBuilder::new("tied-vc")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
-        .land_with_trait("Home A", 2, RED, TerritoryTrait::VictoryCity)
-        .land_with_trait("Home B", 2, BLUE, TerritoryTrait::VictoryCity)
+        .land_with_trait(2, RED, TerritoryTrait::VictoryCity)
+        .land_with_trait(2, BLUE, TerritoryTrait::VictoryCity)
         .edge(HOME_A, HOME_B)
         .unit(&UNIT_INFANTRY)
         .victory_cities_to_win(uniform_thresholds(threshold))
@@ -55,9 +55,9 @@ fn allies_lead_vc(threshold: u16) -> EngineGameConfig {
     GameConfigBuilder::new("allies-lead-vc")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
-        .land_with_trait("Home A", 2, RED, TerritoryTrait::VictoryCity)
-        .land_with_trait("Home B", 2, BLUE, TerritoryTrait::VictoryCity)
-        .land_with_trait("Home C", 2, BLUE, TerritoryTrait::VictoryCity)
+        .land_with_trait(2, RED, TerritoryTrait::VictoryCity)
+        .land_with_trait(2, BLUE, TerritoryTrait::VictoryCity)
+        .land_with_trait(2, BLUE, TerritoryTrait::VictoryCity)
         .edges([(HOME_A, HOME_B), (HOME_B, HOME_C)])
         .unit(&UNIT_INFANTRY)
         .victory_cities_to_win(uniform_thresholds(threshold))
@@ -72,10 +72,10 @@ fn asymmetric_1942(axis_vcs: u16, allies_vcs: u16) -> EngineGameConfig {
         .unit(&UNIT_INFANTRY)
         .victory_cities_to_win([(AXIS, 9), (ALLIES, 10)]);
     for i in 0..axis_vcs {
-        builder = builder.land_with_trait(format!("Axis VC {i}"), 1, RED, TerritoryTrait::VictoryCity);
+        builder = builder.land_with_trait(1, RED, TerritoryTrait::VictoryCity);
     }
     for i in 0..allies_vcs {
-        builder = builder.land_with_trait(format!("Allies VC {i}"), 1, BLUE, TerritoryTrait::VictoryCity);
+        builder = builder.land_with_trait(1, BLUE, TerritoryTrait::VictoryCity);
     }
     builder.expect_build("asymmetric-1942")
 }
@@ -188,7 +188,6 @@ fn play_after_conclusion_is_game_over() {
 
     let err = session.play_wire(empty_purchase()).unwrap_err();
     assert_eq!(err, NextPhaseError::GameOver { victor: AllianceId::new(AXIS) });
-    assert_eq!(err.format_with_strings(session.strings), "game is over: Axis won");
     assert_eq!(session.history.len(), 8, "rejected play must not append");
 }
 

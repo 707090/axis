@@ -529,17 +529,18 @@ mod tests {
     #[test]
     fn example_tiny_json_roundtrip() {
         let game_config = EngineGameConfig::example_tiny();
+        let strings = EngineGameConfig::example_tiny_strings();
         let json = game_config.to_json_pretty().expect("serialize");
         assert!(json.contains("\"structures\""));
         assert!(json.contains("\"unit_setup\""));
         assert!(json.contains("\"structure_setup\""));
-        let strings_json = serde_json::to_string(&game_config.strings).expect("serialize strings");
-        let roundtrip = EngineGameConfig::from_json_with_strings(&json, &strings_json).expect("deserialize");
+        let strings_json = serde_json::to_string(&strings).expect("serialize strings");
+        let (roundtrip, roundtrip_strings) = EngineGameConfig::from_json_with_strings(&json, &strings_json).expect("deserialize");
         assert_eq!(roundtrip.name, game_config.name);
         assert_eq!(roundtrip.catalogs.powers.len(), game_config.catalogs.powers.len());
         assert_eq!(roundtrip.unit_setup.len(), game_config.unit_setup.len());
         assert_eq!(roundtrip.victory_cities_to_win, game_config.victory_cities_to_win);
-        assert_eq!(roundtrip.strings, game_config.strings);
+        assert_eq!(roundtrip_strings, strings);
     }
 
     #[test]
@@ -641,20 +642,13 @@ mod tests {
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_FIGHTER)
-            .land("Home", 1, RED)
-            .sea("Channel")
+            .land(1, RED)
+            .sea()
             .edge(HOME, SEA)
             .stack(HOME, crate::domain::api::convert::test::wire_stack_new(RED, FIGHTER, 1))
             .stack(SEA, crate::domain::api::convert::test::wire_stack_new(RED, FIGHTER, 1))
             .expect_build("air units may start on land or sea");
         game_config.validate().unwrap();
-    }
-
-    #[test]
-    fn rejects_duplicate_names() {
-        let errors =
-            GameConfigBuilder::new("bad").alliance("Axis").power("Red", 0, 0).power("Red", 0, 0).unit(&UNIT_INFANTRY).land("Home", 1, RED).build().unwrap_err();
-        assert!(errors.iter().any(|e| matches!(e, ValidateError::DuplicateName { .. })));
     }
 
     #[test]
@@ -676,9 +670,9 @@ mod tests {
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_INFANTRY)
-            .sea("West")
-            .sea("East")
-            .land("Bank", 1, RED)
+            .sea()
+            .sea()
+            .land(1, RED)
             .edges([(0, 2), (1, 2)])
             .canal("Gap", (0, 1), [2])
             .build()
@@ -692,9 +686,9 @@ mod tests {
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_INFANTRY)
-            .land("West", 1, RED)
-            .sea("East")
-            .land("Bank", 1, RED)
+            .land(1, RED)
+            .sea()
+            .land(1, RED)
             .edges([(0, 1), (0, 2), (1, 2)])
             .canal("Wrong", (0, 1), [2])
             .build()
@@ -708,9 +702,9 @@ mod tests {
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_INFANTRY)
-            .sea("West")
-            .sea("East")
-            .sea("Bank")
+            .sea()
+            .sea()
+            .sea()
             .edges([(0, 1), (0, 2), (1, 2)])
             .canal("Wrong", (0, 1), [2])
             .build()
@@ -724,9 +718,9 @@ mod tests {
             .alliances(alliances_axis())
             .powers(powers_red())
             .unit(&UNIT_INFANTRY)
-            .sea("West")
-            .sea("East")
-            .land("Bank", 1, RED)
+            .sea()
+            .sea()
+            .land(1, RED)
             .edges([(0, 1), (0, 2), (1, 2)])
             .canal("One", (0, 1), [2])
             .canal("Two", (1, 0), [2])
@@ -795,7 +789,10 @@ mod tests {
         assert_eq!(state.structures.iter().count(), 1);
         let eastland = TerritoryDef::expect_from_wire(&game_config.catalogs, &(TerritoryId::new(0)));
         let placement = state.structure_at(eastland.id).expect("IC on Eastland");
-        assert_eq!(game_config.strings.structure_name(placement.structure.id), "Industrial Complex");
+        assert_eq!(
+            EngineGameConfig::example_tiny_strings().structure_name(placement.structure.id),
+            "Industrial Complex"
+        );
         assert_eq!(placement.damage, 0);
     }
 

@@ -211,9 +211,9 @@ mod tests {
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
             .units(vec![
-                UNIT_INFANTRY.unit.clone(),
+                UNIT_INFANTRY.clone(),
                 Unit::new(UnitDomain::Sea, CombatStats::new(4, 4, 2, 20), HitConstraint::Any, [UnitAbility::bombard(4)]),
-                UNIT_DESTROYER.unit.clone(),
+                UNIT_DESTROYER.clone(),
             ])
             .catalog_territories(vec![Territory::sea(), Territory::land(1, BLUE), Territory::sea(), Territory::land(1, BLUE)])
             .edges([(CHANNEL, BEACH), (RED_SEA, BEACH), (CHANNEL, SECOND)])

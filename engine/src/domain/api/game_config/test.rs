@@ -111,24 +111,9 @@ impl EngineGameConfig {
             }
         }
 
-        let mut strings = CatalogStrings::default();
-        strings.insert_alliance(0, "Axis");
-        strings.insert_alliance(1, "Allies");
-        strings.insert_power(0, "Red Empire");
-        strings.insert_power(1, "Blue Republic");
-        strings.insert_unit(0, "Infantry");
-        strings.insert_unit(1, "Fighter");
-        strings.insert_unit(2, "Transport");
-        strings.insert_unit(3, "Destroyer");
-        strings.insert_territory(0, "Eastland");
-        strings.insert_territory(1, "Westland");
-        strings.insert_territory(2, "Narrow Sea");
-        strings.insert_structure(0, "Industrial Complex");
-
         let game_config = Self {
             victory_cities_to_win: (0..catalogs.alliances.len()).map(|index| (AllianceId::from_index(index), u16::MAX)).collect(),
             catalogs,
-            strings,
             name: "tiny".into(),
             unit_setup,
             structure_setup: BTreeMap::from([(
@@ -146,5 +131,23 @@ impl EngineGameConfig {
         };
         game_config.validate().expect("example ruleset must be valid");
         game_config
+    }
+
+    /// Display names for [`Self::example_tiny`] catalogs (not stored on the engine config).
+    pub fn example_tiny_strings() -> CatalogStrings {
+        let mut strings = CatalogStrings::default();
+        strings.insert_alliance(0, "Axis");
+        strings.insert_alliance(1, "Allies");
+        strings.insert_power(0, "Red Empire");
+        strings.insert_power(1, "Blue Republic");
+        strings.insert_unit(0, "Infantry");
+        strings.insert_unit(1, "Fighter");
+        strings.insert_unit(2, "Transport");
+        strings.insert_unit(3, "Destroyer");
+        strings.insert_territory(0, "Eastland");
+        strings.insert_territory(1, "Westland");
+        strings.insert_territory(2, "Narrow Sea");
+        strings.insert_structure(0, "Industrial Complex");
+        strings
     }
 }

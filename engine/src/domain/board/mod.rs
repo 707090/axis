@@ -293,7 +293,7 @@ mod tests {
         Catalogs::from_maps(
             alliances_axis(),
             powers_red(),
-            BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.unit.clone())]),
+            BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]),
             territories,
             BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new(),
         )

@@ -12,7 +12,6 @@ use crate::domain::structure::PlacedStructures;
 pub enum GameConfigLoadError {
     Io(std::io::Error),
     Json(serde_json::Error),
-    Strings(crate::domain::catalog::GameConfigStringsLoadError),
     Invalid(Vec<ValidateError>),
 }
 
@@ -21,7 +20,6 @@ impl fmt::Display for GameConfigLoadError {
         match self {
             GameConfigLoadError::Io(err) => write!(f, "failed to read game config: {err}"),
             GameConfigLoadError::Json(err) => write!(f, "failed to parse game config JSON: {err}"),
-            GameConfigLoadError::Strings(err) => write!(f, "{err}"),
             GameConfigLoadError::Invalid(errors) => {
                 write!(f, "game config failed validation ({} errors)", errors.len())?;
                 for err in errors {
@@ -38,7 +36,6 @@ impl std::error::Error for GameConfigLoadError {
         match self {
             GameConfigLoadError::Io(err) => Some(err),
             GameConfigLoadError::Json(err) => Some(err),
-            GameConfigLoadError::Strings(err) => Some(err),
             GameConfigLoadError::Invalid(_) => None,
         }
     }
@@ -59,12 +56,12 @@ impl From<serde_json::Error> for GameConfigLoadError {
 /// Engine view of a composed [`openapi_gen::GameConfig`]: catalogs + board/setup.
 /// Frontend-only fields (`geometry`) are dropped; behavioral flags live on
 /// [`crate::domain::GameOptions`] / the composed document's `optional_rules`.
+/// Display strings live outside the engine (server [`GameEntry`] / client packs).
 ///
 /// Call [`Self::ruleset`] to resolve a borrowed [`Ruleset`].
 #[derive(Clone, Debug)]
 pub struct EngineGameConfig {
     pub catalogs: Catalogs,
-    pub strings: CatalogStrings,
     pub name: String,
     pub unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
     pub structure_setup: BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
@@ -74,36 +71,41 @@ pub struct EngineGameConfig {
 }
 
 impl EngineGameConfig {
-    pub fn from_openapi(file: openapi_gen::GameConfig, strings: CatalogStrings) -> Result<Self, Vec<ValidateError>> {
-        Self::from_game_config(file, strings)
+    pub fn from_openapi(file: openapi_gen::GameConfig) -> Result<Self, Vec<ValidateError>> {
+        Self::from_game_config(file)
     }
 
-    /// Load GameConfig JSON plus a companion strings JSON document.
-    pub fn from_json_with_strings(ruleset_json: &str, strings_json: &str) -> Result<Self, GameConfigLoadError> {
+    /// Project a composed GameConfig document (Value) into the engine view, dropping `geometry`.
+    pub fn from_composed_document(doc: &serde_json::Value) -> Result<Self, GameConfigLoadError> {
+        let file: openapi_gen::GameConfig = serde_json::from_value(doc.clone())?;
+        Self::from_game_config(file).map_err(GameConfigLoadError::Invalid)
+    }
+
+    /// Load GameConfig JSON and validate a companion strings pack against its catalogs.
+    ///
+    /// Strings are not stored on the engine config — callers that need display names keep the
+    /// returned [`CatalogStrings`] separately (e.g. server `GameEntry`).
+    pub fn from_json_with_strings(ruleset_json: &str, strings_json: &str) -> Result<(Self, CatalogStrings), GameConfigLoadError> {
+        let game_config = Self::from_json(ruleset_json)?;
         let strings = CatalogStrings::from_json(strings_json).map_err(GameConfigLoadError::Json)?;
-        Self::from_json_slice_with_strings(ruleset_json.as_bytes(), strings)
+        if let Err(errors) = strings.validate_against(&game_config.catalogs) {
+            return Err(GameConfigLoadError::Invalid(errors));
+        }
+        Ok((game_config, strings))
     }
 
-    /// Prefer [`Self::from_json_with_strings`] or [`Self::from_json_path`] so display names load too.
     pub fn from_json(json: &str) -> Result<Self, GameConfigLoadError> {
-        Self::from_json_slice_with_strings(json.as_bytes(), CatalogStrings::default())
+        Self::from_json_slice(json.as_bytes())
     }
 
     pub fn from_json_slice(json: &[u8]) -> Result<Self, GameConfigLoadError> {
-        Self::from_json_slice_with_strings(json, CatalogStrings::default())
-    }
-
-    pub fn from_json_slice_with_strings(json: &[u8], strings: CatalogStrings) -> Result<Self, GameConfigLoadError> {
         let file: openapi_gen::GameConfig = serde_json::from_slice(json)?;
-        Self::from_game_config(file, strings).map_err(GameConfigLoadError::Invalid)
+        Self::from_game_config(file).map_err(GameConfigLoadError::Invalid)
     }
 
     pub fn from_json_path(path: impl AsRef<std::path::Path>) -> Result<Self, GameConfigLoadError> {
-        let path = path.as_ref();
-        let json = std::fs::read_to_string(path)?;
-        let strings_path = CatalogStrings::path_for_game_config(path);
-        let strings = CatalogStrings::from_json_path(&strings_path).map_err(GameConfigLoadError::Strings)?;
-        Self::from_json_slice_with_strings(json.as_bytes(), strings)
+        let json = std::fs::read_to_string(path.as_ref())?;
+        Self::from_json_slice(json.as_bytes())
     }
 
     /// Catalog-resolved ruleset view (board, unit setup, and structure setup use defs).
@@ -189,16 +191,13 @@ impl EngineGameConfig {
         if let Err(mut catalog_errors) = self.catalogs.validate() {
             errors.append(&mut catalog_errors);
         }
-        if let Err(mut string_errors) = self.strings.validate_against(&self.catalogs) {
-            errors.append(&mut string_errors);
-        }
         if let Err(mut ruleset_errors) = self.try_ruleset() {
             errors.append(&mut ruleset_errors);
         }
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
-    fn from_game_config(file: openapi_gen::GameConfig, strings: CatalogStrings) -> Result<Self, Vec<ValidateError>> {
+    fn from_game_config(file: openapi_gen::GameConfig) -> Result<Self, Vec<ValidateError>> {
         let mut errors = Vec::new();
 
         let edges = pairs_from_openapi_edges(&file.ruleset.board.edges, &mut errors);
@@ -241,7 +240,6 @@ impl EngineGameConfig {
 
         let game_config = Self {
             catalogs,
-            strings,
             name: file.ruleset.name,
             unit_setup,
             structure_setup,
@@ -250,9 +248,6 @@ impl EngineGameConfig {
             canals,
         };
 
-        if let Err(mut string_errors) = game_config.strings.validate_against(&game_config.catalogs) {
-            errors.append(&mut string_errors);
-        }
         if let Err(mut ruleset_errors) = game_config.try_ruleset() {
             errors.append(&mut ruleset_errors);
         }
