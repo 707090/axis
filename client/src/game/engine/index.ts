@@ -25,7 +25,7 @@ export type { BombardSeaOption, BombardSelectionQuery } from './bombardSelection
 
 export type MovePhase = 'CombatMove' | 'NoncombatMove' | 'StrandedAircraftLanding'
 
-type WasmQueriesCtor = new (rulesetJson: string) => {
+type WasmQueriesCtor = new (gameConfigJson: string) => {
   pending_battles(stateJson: string): string
   resolvable_battles(stateJson: string): string
   mobilization_sites(stateJson: string): string
@@ -93,7 +93,7 @@ type WasmModule = {
   WasmQueries: WasmQueriesCtor
 }
 
-/** Per-game WASM query handle bound to one composed ruleset document. */
+/** Per-game WASM query handle bound to one composed GameConfig document. */
 export type EngineQueries = InstanceType<WasmQueriesCtor>
 
 let initPromise: Promise<void> | null = null

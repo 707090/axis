@@ -16,7 +16,7 @@ fn to_js_err(err: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&err.to_string())
 }
 
-/// Holds an owned ruleset (catalogs + board) for client-side queries.
+/// Holds an owned [`EngineGameConfig`] (catalogs + board) for client-side queries.
 #[wasm_bindgen]
 pub struct WasmQueries {
     game_config: EngineGameConfig,
@@ -26,8 +26,8 @@ pub struct WasmQueries {
 impl WasmQueries {
     /// Parse and validate a `GameConfig` JSON string (engine fields; geometry ignored).
     #[wasm_bindgen(constructor)]
-    pub fn new(ruleset_json: &str) -> Result<WasmQueries, JsValue> {
-        let game_config = load_game_config_json(ruleset_json).map_err(to_js_err)?;
+    pub fn new(game_config_json: &str) -> Result<WasmQueries, JsValue> {
+        let game_config = load_game_config_json(game_config_json).map_err(to_js_err)?;
         Ok(Self { game_config })
     }
 
