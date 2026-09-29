@@ -1,9 +1,9 @@
 //! Validation for OpenAPI board / ruleset wire types.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::openapi_gen::{self, Territory, TerritoryKind};
-use crate::domain::catalog::{Catalogs, TerritoryId};
+use crate::domain::catalog::{AllianceId, Catalogs, TerritoryId};
 use crate::domain::ruleset::ValidateError;
 
 impl openapi_gen::BoardTopology {
@@ -125,10 +125,42 @@ impl openapi_gen::BoardTopology {
 }
 
 impl openapi_gen::Ruleset {
-    /// Validate the board (edges + canals) against `catalogs`.
+    /// Validate board, victory thresholds, and related catalog references.
     pub fn validate(&self, catalogs: &Catalogs<'_>) -> Result<(), Vec<ValidateError>> {
-        let errors = self.board.validate(catalogs);
+        let mut errors = Vec::new();
+        errors.extend(self.board.validate(catalogs));
+        errors.extend(self.validate_victory_cities(catalogs));
         if errors.is_empty() { Ok(()) } else { Err(errors) }
+    }
+
+    fn validate_victory_cities(&self, catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
+        let mut errors = Vec::new();
+        let mut thresholds = BTreeMap::new();
+        for (key, &threshold) in &self.victory_cities_to_win.additional_properties {
+            let Ok(id) = key.parse::<u16>() else {
+                errors.push(ValidateError::InvalidVictoryCitiesKey(key.clone()));
+                continue;
+            };
+            thresholds.insert(AllianceId::new(id), threshold);
+        }
+        if thresholds.is_empty() {
+            errors.push(ValidateError::EmptyVictoryCitiesToWin);
+            return errors;
+        }
+        for (&alliance, &threshold) in &thresholds {
+            if catalogs.alliances.get(&alliance).is_none() {
+                errors.push(ValidateError::UnknownAllianceId(alliance));
+            }
+            if threshold == 0 {
+                errors.push(ValidateError::ZeroVictoryCitiesToWin { alliance });
+            }
+        }
+        for alliance in catalogs.iter_alliances() {
+            if !thresholds.contains_key(&alliance.id) {
+                errors.push(ValidateError::MissingVictoryCitiesThreshold { alliance: alliance.id });
+            }
+        }
+        errors
     }
 }
 

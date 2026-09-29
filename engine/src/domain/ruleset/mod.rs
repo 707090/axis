@@ -360,54 +360,6 @@ pub struct Ruleset<'a> {
     pub victory_cities_to_win: BTreeMap<AllianceId, u16>,
 }
 
-impl<'a> Ruleset<'a> {
-    pub fn validate(&self, catalogs: &Catalogs<'_>) -> Result<(), Vec<ValidateError>> {
-        let mut errors = Vec::new();
-        errors.extend(self.structure_setup_errors());
-        errors.extend(Self::victory_cities_errors(catalogs, &self.victory_cities_to_win));
-        if errors.is_empty() { Ok(()) } else { Err(errors) }
-    }
-
-    pub(crate) fn victory_cities_errors(catalogs: &Catalogs<'_>, thresholds: &BTreeMap<AllianceId, u16>) -> Vec<ValidateError> {
-        let mut errors = Vec::new();
-        if thresholds.is_empty() {
-            errors.push(ValidateError::EmptyVictoryCitiesToWin);
-            return errors;
-        }
-        for (&alliance, &threshold) in thresholds {
-            if catalogs.alliances.get(&alliance).is_none() {
-                errors.push(ValidateError::UnknownAllianceId(alliance));
-            }
-            if threshold == 0 {
-                errors.push(ValidateError::ZeroVictoryCitiesToWin { alliance });
-            }
-        }
-        for alliance in catalogs.iter_alliances() {
-            if !thresholds.contains_key(&alliance.id) {
-                errors.push(ValidateError::MissingVictoryCitiesThreshold { alliance: alliance.id });
-            }
-        }
-        errors
-    }
-
-    fn structure_setup_errors(&self) -> Vec<ValidateError> {
-        let mut errors = Vec::new();
-        for (territory, placement) in self.structure_setup.iter() {
-            if territory.kind != TerritoryKind::Land {
-                errors.push(ValidateError::StructureSetupNonLandTerritory {
-                    structure: placement.structure.id,
-                    territory: territory.id,
-                    kind: territory.kind,
-                });
-            }
-            if territory.original_owner.is_none() {
-                errors.push(ValidateError::StructureSetupUncontrolledTerritory { territory: territory.id });
-            }
-        }
-        errors
-    }
-}
-
 /// Wire-form setup checks (mergible stacks, unknown ids, domain) before resolving into a [`Ruleset`].
 pub(crate) fn validate_wire_setup(
     catalogs: &Catalogs<'_>,
