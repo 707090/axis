@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::ComposeError;
-use super::profile;
 use crate::domain::api::openapi_gen::GameConfigProfile;
 
 /// In-memory component / profile library loaded from a config directory.
@@ -39,13 +38,33 @@ pub fn load_library(config_dir: &Path) -> Result<ComponentLibrary, ComposeError>
         load_components_dir(&components_dir, &components_dir, &mut components)?;
     }
 
-    let profiles = profile::load_profiles(&config_dir.join("profiles"))?;
+    let profiles = load_profiles(&config_dir.join("profiles"))?;
 
     Ok(ComponentLibrary {
         config_dir: config_dir.to_path_buf(),
         components,
         profiles,
     })
+}
+
+fn load_profiles(profiles_dir: &Path) -> Result<BTreeMap<String, GameConfigProfile>, ComposeError> {
+    let mut profiles = BTreeMap::new();
+    if !profiles_dir.is_dir() {
+        return Ok(profiles);
+    }
+    for entry in fs::read_dir(profiles_dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let text = fs::read_to_string(&path)?;
+        let profile: GameConfigProfile = serde_json::from_str(&text)?;
+        if profiles.insert(profile.id.clone(), profile).is_some() {
+            return Err(ComposeError::Invalid(format!("duplicate profile id in {}", path.display())));
+        }
+    }
+    Ok(profiles)
 }
 
 fn load_components_dir(root: &Path, dir: &Path, out: &mut BTreeMap<String, Value>) -> Result<(), ComposeError> {
@@ -96,6 +115,3 @@ mod tests {
         assert!(validate_component_id("1942/base").is_ok());
     }
 }
-
-#[cfg(any(test, feature = "test-support"))]
-pub mod test;

@@ -1,7 +1,7 @@
 use serde_json::Value;
 
-use super::{ComponentLibrary, validate_component_id};
-use crate::domain::api::compose::ComposeError;
+use super::ComposeError;
+use super::component_library::{ComponentLibrary, validate_component_id};
 use crate::domain::api::openapi_gen::GameConfigProfile;
 
 impl ComponentLibrary {

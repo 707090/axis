@@ -7,10 +7,7 @@ use axis_engine::domain::api::convert::test::{
 };
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
 use axis_engine::domain::api::openapi_gen::Territory;
-use axis_engine::domain::catalog::catalogs::test::{
-    HIT, MISS, UNIT_AAA, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue,
-};
-use axis_engine::domain::catalog::ids::test::*;
+use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::pending_battle::PendingBattle;

@@ -150,7 +150,7 @@ mod tests {
     use super::*;
     use crate::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack, purchase_stacks};
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::catalog::ids::test::{HOME_A, INFANTRY, RED};
+    use crate::domain::catalog::test::{HOME_A, INFANTRY, RED};
 
     fn tiny() -> GameConfig {
         GameConfig::example_tiny()

@@ -190,8 +190,7 @@ mod tests {
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
-    use crate::domain::catalog::catalogs::test::{HIT, MISS, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
-    use crate::domain::catalog::ids::test::{BLUE, RED};
+    use crate::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::BoardLayer;

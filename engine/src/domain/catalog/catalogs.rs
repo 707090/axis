@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 use super::defs::{AllianceDef, PowerDef, StructureDef, TerritoryDef, UnitDef};
 use super::ids::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
 use super::resolved::CatalogResolved;
-use super::validate;
 use crate::domain::api::openapi_gen::{Alliance, Power, Structure, Territory, Unit};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
@@ -33,12 +32,18 @@ impl<'a> Catalogs<'a> {
             territories: territories.iter().map(|(id, entry)| (*id, entry)).collect(),
             structures: structures.iter().map(|(id, entry)| (*id, entry)).collect(),
         };
-        catalogs.validate()?;
+        catalogs.to_openapi_maps().validate()?;
         Ok(catalogs)
     }
 
     /// Parse OpenAPI wire catalog maps (decimal string keys → borrowed entries).
     pub fn from_openapi(wire: &'a crate::domain::api::openapi_gen::Catalogs) -> Result<Self, Vec<ValidateError>> {
+        wire.validate()?;
+        Self::parse_openapi_refs(wire)
+    }
+
+    /// Decimal string keys → borrowed entries (no semantic catalog checks).
+    pub(crate) fn parse_openapi_refs(wire: &'a crate::domain::api::openapi_gen::Catalogs) -> Result<Self, Vec<ValidateError>> {
         let mut errors = Vec::new();
         let alliances = parse_id_map_ref(CatalogKind::Alliance, &wire.alliances.additional_properties, AllianceId::new, &mut errors);
         let powers = parse_id_map_ref(CatalogKind::Power, &wire.powers.additional_properties, PowerId::new, &mut errors);
@@ -48,15 +53,13 @@ impl<'a> Catalogs<'a> {
         if !errors.is_empty() {
             return Err(errors);
         }
-        let catalogs = Self {
+        Ok(Self {
             alliances,
             powers,
             units,
             territories,
             structures,
-        };
-        catalogs.validate()?;
-        Ok(catalogs)
+        })
     }
 
     /// Clone catalog values back into OpenAPI string-keyed maps (builders / assemble).
@@ -79,10 +82,6 @@ impl<'a> Catalogs<'a> {
                 additional_properties: self.structures.iter().map(|(id, entry)| (id.get().to_string(), (*entry).clone())).collect(),
             },
         }
-    }
-
-    pub fn validate(&self) -> Result<(), Vec<ValidateError>> {
-        validate::validate(self)
     }
 
     pub fn iter_alliances(&self) -> impl Iterator<Item = AllianceDef<'a>> + '_ {
@@ -113,11 +112,6 @@ impl<'a> Catalogs<'a> {
         };
         let next = ids[(pos + 1) % ids.len()];
         PowerDef::expect_from_wire(self, &next)
-    }
-
-    /// Highest territory id plus one, or `0` when empty — used to size dense adjacency tables.
-    pub fn territory_index_span(&self) -> usize {
-        self.territories.keys().next_back().map(|id| id.as_usize() + 1).unwrap_or(0)
     }
 
     /// Highest power id plus one, or `0` when empty — used to size dense IPC wallets.
@@ -151,6 +145,3 @@ where
     }
     out
 }
-
-#[cfg(any(test, feature = "test-support"))]
-pub mod test;

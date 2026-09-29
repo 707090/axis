@@ -274,8 +274,7 @@ mod tests {
     use crate::domain::api::convert::test::{empty_purchases, wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory;
-    use crate::domain::catalog::catalogs::test::{UNIT_FIGHTER, alliances_axis, carrier_for_fighter, powers_red};
-    use crate::domain::catalog::ids::test::*;
+    use crate::domain::catalog::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::ruleset::test::{acc_range_landing_config, air_fuel_config, air_sea_landing_config};

@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::domain::catalog::{CatalogStrings, StructureId, TerritoryId, structure_name, territory_name};
+use crate::domain::catalog::{CatalogStrings, StructureId, TerritoryId};
 use crate::domain::structure::StructureRepairReason;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -43,8 +43,8 @@ impl PurchaseError {
             Self::NonEmptyCargo => "carrier stacks must have empty cargo".to_string(),
             Self::InvalidStructureRepair { territory, structure, reason } => format!(
                 "invalid structure repair for `{}` in `{}`: {reason}",
-                structure_name(strings, *structure),
-                territory_name(strings, *territory)
+                strings.structure_name(*structure),
+                strings.territory_name(*territory)
             ),
             Self::ExceedsDeployCapacity { count, cap } => format!("purchase exceeds deploy capacity: {count} units, cap {cap}"),
             Self::ExceedsSeaDeployCapacity { count, cap } => format!("purchase exceeds sea deploy capacity: {count} sea units, cap {cap}"),

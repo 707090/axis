@@ -78,7 +78,7 @@ impl ConvertError {
     pub fn format_with_strings(&self, strings: &CatalogStrings) -> String {
         match self {
             Self::NonCarrierLoadUnload { unit } => {
-                format!("unit `{}` is not a cargo carrier", crate::domain::catalog::unit_name(strings, *unit))
+                format!("unit `{}` is not a cargo carrier", strings.unit_name(*unit))
             }
             other => other.to_string(),
         }

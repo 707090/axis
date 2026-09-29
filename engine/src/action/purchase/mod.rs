@@ -140,7 +140,7 @@ mod tests {
     use crate::domain::api::convert::test::{purchase as wire_purchase, purchase_stack};
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::catalog::ids::test::*;
+    use crate::domain::catalog::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::purchases::{Purchases, StructureRepairs};
@@ -268,7 +268,7 @@ mod tests {
 
     #[test]
     fn purchase_rejects_exceeding_sea_deploy_capacity() {
-        use crate::domain::catalog::catalogs::test::{UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis, powers_red};
+        use crate::domain::catalog::test::{UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis, powers_red};
         use crate::domain::ruleset::test::GameConfigBuilder;
         use crate::domain::structure::test::industrial_complex;
 

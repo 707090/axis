@@ -2,8 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use super::board::BoardTopology;
-use super::catalog::Catalogs;
-use super::catalog::{AllianceId, CatalogResolved, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef, UnitId};
+use super::catalog::{AllianceId, PowerId, StructureId, TerritoryId, UnitId};
 use super::stack::PlacedUnitStacks;
 use super::structure::PlacedStructures;
 use crate::domain::api::openapi_gen;
@@ -360,146 +359,6 @@ pub struct Ruleset<'a> {
     pub victory_cities_to_win: BTreeMap<AllianceId, u16>,
 }
 
-impl<'a> Ruleset<'a> {
-    pub fn validate(&self, catalogs: &Catalogs<'_>) -> Result<(), Vec<ValidateError>> {
-        let mut errors = Vec::new();
-        errors.extend(self.board.validate_canals());
-        errors.extend(self.structure_setup_errors());
-        errors.extend(Self::victory_cities_errors(catalogs, &self.victory_cities_to_win));
-        if errors.is_empty() { Ok(()) } else { Err(errors) }
-    }
-
-    pub(crate) fn victory_cities_errors(catalogs: &Catalogs<'_>, thresholds: &BTreeMap<AllianceId, u16>) -> Vec<ValidateError> {
-        let mut errors = Vec::new();
-        if thresholds.is_empty() {
-            errors.push(ValidateError::EmptyVictoryCitiesToWin);
-            return errors;
-        }
-        for (&alliance, &threshold) in thresholds {
-            if catalogs.alliances.get(&alliance).is_none() {
-                errors.push(ValidateError::UnknownAllianceId(alliance));
-            }
-            if threshold == 0 {
-                errors.push(ValidateError::ZeroVictoryCitiesToWin { alliance });
-            }
-        }
-        for alliance in catalogs.iter_alliances() {
-            if !thresholds.contains_key(&alliance.id) {
-                errors.push(ValidateError::MissingVictoryCitiesThreshold { alliance: alliance.id });
-            }
-        }
-        errors
-    }
-
-    fn structure_setup_errors(&self) -> Vec<ValidateError> {
-        let mut errors = Vec::new();
-        for (territory, placement) in self.structure_setup.iter() {
-            if territory.kind != TerritoryKind::Land {
-                errors.push(ValidateError::StructureSetupNonLandTerritory {
-                    structure: placement.structure.id,
-                    territory: territory.id,
-                    kind: territory.kind,
-                });
-            }
-            if territory.original_owner.is_none() {
-                errors.push(ValidateError::StructureSetupUncontrolledTerritory { territory: territory.id });
-            }
-        }
-        errors
-    }
-}
-
-/// Wire-form setup checks (mergible stacks, unknown ids, domain) before resolving into a [`Ruleset`].
-pub(crate) fn validate_wire_setup(
-    catalogs: &Catalogs<'_>,
-    unit_setup: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
-    structure_setup: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
-) -> Vec<ValidateError> {
-    let mut errors = Vec::new();
-
-    for (territory_id, stacks) in unit_setup {
-        collect_mergible_setup_errors(*territory_id, stacks, &catalogs, &mut errors);
-        for stack in stacks.iter() {
-            if crate::domain::api::convert::wire_stack_count(stack) == 0 {
-                errors.push(ValidateError::ZeroStackCount {
-                    territory: *territory_id,
-                    stack: stack.as_ref().clone(),
-                });
-            }
-            let power = crate::domain::api::convert::wire_stack_power(stack);
-            if PowerDef::from_wire(&catalogs, &(power)).is_err() {
-                errors.push(ValidateError::UnknownPower(power));
-            }
-            let unit_id = crate::domain::api::convert::wire_stack_unit(stack);
-            let Ok(unit) = UnitDef::from_wire(&catalogs, &(unit_id)) else {
-                errors.push(ValidateError::UnknownUnit(unit_id));
-                continue;
-            };
-            let Ok(territory) = TerritoryDef::from_wire(&catalogs, &(*territory_id)) else {
-                errors.push(ValidateError::UnknownTerritory(*territory_id));
-                continue;
-            };
-            if !unit.domain.allowed_on(territory.kind) {
-                errors.push(ValidateError::DomainMismatch {
-                    unit: unit_id,
-                    domain: unit.domain,
-                    territory: *territory_id,
-                    kind: territory.kind,
-                });
-            }
-        }
-    }
-
-    for (territory, placement) in structure_setup {
-        let structure = StructureId::new(placement.structure);
-        if StructureDef::from_wire(&catalogs, &(structure)).is_err() {
-            errors.push(ValidateError::UnknownStructure(structure));
-        }
-        let Ok(territory_def) = TerritoryDef::from_wire(&catalogs, &(*territory)) else {
-            errors.push(ValidateError::UnknownTerritory(*territory));
-            continue;
-        };
-        if territory_def.kind != TerritoryKind::Land {
-            errors.push(ValidateError::StructureSetupNonLandTerritory {
-                structure,
-                territory: *territory,
-                kind: territory_def.kind,
-            });
-        }
-        if territory_def.original_owner.is_none() {
-            errors.push(ValidateError::StructureSetupUncontrolledTerritory { territory: *territory });
-        }
-    }
-
-    errors
-}
-
-/// Reject pairs of wire stacks that would merge at runtime.
-fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::UnitStacks, catalogs: &Catalogs<'_>, errors: &mut Vec<ValidateError>) {
-    for (i, stack) in stacks.iter().enumerate() {
-        if let Some(cargo) = crate::domain::api::convert::wire_stack_cargo(stack) {
-            collect_mergible_setup_errors(territory, cargo, &catalogs, errors);
-            let carrier_unit = crate::domain::api::convert::wire_stack_unit(stack);
-            if let Ok(unit) = UnitDef::from_wire(&catalogs, &(carrier_unit)) {
-                if let Some(profile) = unit.cargo_profile() {
-                    if !super::stack::wire_cargo_matches(profile, cargo) {
-                        errors.push(ValidateError::InvalidSetupCargo { territory, carrier_unit });
-                    }
-                }
-            }
-        }
-        for other in &stacks[i + 1..] {
-            if crate::domain::api::convert::wire_stack_try_add(stack, other).is_ok() {
-                errors.push(ValidateError::MergibleSetupStacks {
-                    territory,
-                    a: stack.as_ref().clone(),
-                    b: other.as_ref().clone(),
-                });
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -507,7 +366,8 @@ mod tests {
     use crate::domain::api::convert::test::wire_stack_carrier;
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
-    use crate::domain::catalog::catalogs::test::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
+    use crate::domain::catalog::test::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
+    use crate::domain::catalog::{CatalogResolved, TerritoryDef};
     use crate::domain::ruleset::test::GameConfigBuilder;
     const RED: u16 = 0;
     const INFANTRY: u16 = 0;

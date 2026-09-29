@@ -279,7 +279,7 @@ impl<'a> CatalogResolved<'a> for PlacedStructures<'a> {
 mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::Territory;
-    use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis, powers_red};
+    use crate::domain::catalog::test::{UNIT_INFANTRY, alliances_axis, powers_red};
     use crate::domain::catalog::{Catalogs, StructureId, TerritoryId, UnitId};
     use crate::domain::structure::test::industrial_complex;
     use std::collections::BTreeMap;

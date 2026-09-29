@@ -8,8 +8,7 @@ use axis_engine::domain::api::convert::test::{
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
 use axis_engine::domain::api::openapi_gen;
 use axis_engine::domain::api::openapi_gen::GameConfig;
-use axis_engine::domain::catalog::catalogs::test::MISS;
-use axis_engine::domain::catalog::ids::test::*;
+use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::game::ReplayError;
 use axis_engine::domain::phase::TurnPhase;

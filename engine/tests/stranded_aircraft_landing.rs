@@ -8,9 +8,7 @@ use axis_engine::domain::api::convert::test::{
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, UnitDomain};
-use axis_engine::domain::catalog::catalogs::test::{HIT, UNIT_DESTROYER, UNIT_FIGHTER, alliances_axis_allies, carrier_for_fighter, power_blue, power_red};
-use axis_engine::domain::catalog::ids::test::ALLIES;
-use axis_engine::domain::catalog::ids::test::*;
+use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;

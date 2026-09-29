@@ -5,7 +5,7 @@ pub use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::api::openapi_gen::{self};
 use crate::domain::board::{BoardTopology, CanalSpec};
 use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, TerritoryId};
-use crate::domain::ruleset::{Ruleset, ValidateError, validate_wire_setup};
+use crate::domain::ruleset::{Ruleset, ValidateError};
 use crate::domain::stack::PlacedUnitStacks;
 use crate::domain::structure::PlacedStructures;
 
@@ -118,90 +118,43 @@ impl GameConfig {
 }
 
 fn try_ruleset_with_catalogs<'a>(game_config: &'a GameConfig, catalogs: Catalogs<'a>) -> Result<Ruleset<'a>, Vec<ValidateError>> {
-    let mut errors = Vec::new();
-    let edges = pairs_from_openapi_edges(&game_config.ruleset.board.edges, &mut errors);
-    let canals = canals_from_openapi(game_config.ruleset.board.canals.as_ref(), &mut errors);
-    let (victory_cities_to_win, parse_errors) = parse_victory_cities_to_win(&game_config.ruleset.victory_cities_to_win);
-    errors.extend(parse_errors);
-
-    let unit_setup = match crate::domain::api::convert::parse_ruleset_unit_setup(&game_config.ruleset.unit_setup) {
-        Ok(setup) => setup,
-        Err(_) => {
-            errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
-            return Err(errors);
-        }
-    };
-    let structure_setup = match crate::domain::api::convert::parse_ruleset_structure_setup(&game_config.ruleset.structure_setup) {
-        Ok(setup) => setup,
-        Err(_) => {
-            errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
-            return Err(errors);
-        }
-    };
-
-    errors.extend(validate_wire_setup(&catalogs, &unit_setup, &structure_setup));
-    errors.extend(BoardTopology::validate_edges(&catalogs, &edges));
-    if !errors.is_empty() {
+    if let Err(errors) = game_config.ruleset.validate(&catalogs) {
         return Err(errors);
     }
 
+    let unit_setup = crate::domain::api::convert::parse_ruleset_unit_setup(&game_config.ruleset.unit_setup).expect("wire setup validated");
+    let structure_setup = crate::domain::api::convert::parse_ruleset_structure_setup(&game_config.ruleset.structure_setup).expect("wire setup validated");
+    let edges = pairs_from_openapi_edges(&game_config.ruleset.board.edges);
+    let canals = canals_from_openapi(game_config.ruleset.board.canals.as_ref());
     let unit_setup = PlacedUnitStacks::from_wire(&catalogs, &unit_setup).expect("wire setup validated");
     let structure_setup = PlacedStructures::from_wire(&catalogs, &structure_setup).expect("wire setup validated");
-    let mut board = BoardTopology::new(catalogs.clone(), edges.iter().copied());
+    let mut board = BoardTopology::new(&catalogs, edges.iter().copied());
     board.set_canals(canals.iter().map(|canal| canal.resolve(&catalogs)).collect());
 
-    let ruleset = Ruleset {
+    Ok(Ruleset {
         name: game_config.ruleset.name.clone(),
         board,
         unit_setup,
         structure_setup,
-        victory_cities_to_win,
-    };
-    if let Err(mut ruleset_errors) = ruleset.validate(&catalogs) {
-        errors.append(&mut ruleset_errors);
-    }
-    if errors.is_empty() { Ok(ruleset) } else { Err(errors) }
+        victory_cities_to_win: parse_victory_cities_to_win(&game_config.ruleset.victory_cities_to_win),
+    })
 }
 
-fn pairs_from_openapi_edges(edges: &[Vec<openapi_gen::TerritoryId>], errors: &mut Vec<ValidateError>) -> Vec<(TerritoryId, TerritoryId)> {
-    let mut out = Vec::new();
-    for (index, pair) in edges.iter().enumerate() {
-        if pair.len() != 2 {
-            errors.push(ValidateError::EdgeLength { index, len: pair.len() });
-            continue;
-        }
-        out.push((TerritoryId::new(pair[0]), TerritoryId::new(pair[1])));
-    }
-    out
+fn pairs_from_openapi_edges(edges: &[Vec<openapi_gen::TerritoryId>]) -> Vec<(TerritoryId, TerritoryId)> {
+    edges.iter().filter(|pair| pair.len() == 2).map(|pair| (TerritoryId::new(pair[0]), TerritoryId::new(pair[1]))).collect()
 }
 
-fn parse_victory_cities_to_win(wire: &openapi_gen::RulesetOverlayVictoryCitiesToWin) -> (BTreeMap<AllianceId, u16>, Vec<ValidateError>) {
-    let mut thresholds = BTreeMap::new();
-    let mut errors = Vec::new();
-    for (key, threshold) in &wire.additional_properties {
-        let alliance = match key.parse::<u16>() {
-            Ok(id) => AllianceId::new(id),
-            Err(_) => {
-                errors.push(ValidateError::InvalidVictoryCitiesKey(key.clone()));
-                continue;
-            }
-        };
-        thresholds.insert(alliance, *threshold);
-    }
-    (thresholds, errors)
+fn parse_victory_cities_to_win(wire: &openapi_gen::RulesetOverlayVictoryCitiesToWin) -> BTreeMap<AllianceId, u16> {
+    wire.additional_properties.iter().filter_map(|(key, &threshold)| key.parse::<u16>().ok().map(|id| (AllianceId::new(id), threshold))).collect()
 }
 
-fn canals_from_openapi(canals: Option<&openapi_gen::BoardTopologyOverlayCanals>, errors: &mut Vec<ValidateError>) -> Vec<CanalSpec> {
+fn canals_from_openapi(canals: Option<&openapi_gen::BoardTopologyOverlayCanals>) -> Vec<CanalSpec> {
     let mut out = Vec::new();
     let Some(canals) = canals else {
         return out;
     };
     for (id, canal) in &canals.additional_properties {
         if canal.endpoints.len() != 2 {
-            errors.push(ValidateError::CanalEndpointLength {
-                name: canal.name.clone(),
-                len: canal.endpoints.len(),
-            });
             continue;
         }
         out.push(CanalSpec::with_id(

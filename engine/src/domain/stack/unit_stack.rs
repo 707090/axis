@@ -282,7 +282,7 @@ mod tests {
     use super::*;
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::UnitAbilityTag;
-    use crate::domain::catalog::catalogs::test::{UNIT_BATTLESHIP, UNIT_CRUISER, UNIT_INFANTRY};
+    use crate::domain::catalog::test::{UNIT_BATTLESHIP, UNIT_CRUISER, UNIT_INFANTRY};
     use crate::domain::catalog::{PowerId, UnitId};
     use crate::domain::ruleset::test::red_land_sea;
 

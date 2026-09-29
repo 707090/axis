@@ -1,9 +1,9 @@
 use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use crate::domain::api::openapi_gen::GameConfig;
-use crate::domain::catalog::catalogs::test::{
-    UNIT_BOMBER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, carrier_for_fighter, powers_red, powers_red_blue,
+use crate::domain::catalog::test::{
+    BLUE, BOMBER, HOME_A, HOME_B, HOME_C, INFANTRY, RED, UNIT_BOMBER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies,
+    carrier_for_fighter, powers_red, powers_red_blue,
 };
-use crate::domain::catalog::ids::test::{BLUE, BOMBER, HOME_A, HOME_B, HOME_C, INFANTRY, RED};
 use crate::domain::structure::test::industrial_complex;
 
 use super::{GameConfigBuilder, red_blue, red_blue_channel, red_land_sea, red_solo};

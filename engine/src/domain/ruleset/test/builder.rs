@@ -3,8 +3,9 @@ use std::collections::BTreeMap;
 use crate::domain::api::game_config::test::assemble_game_config;
 use crate::domain::api::openapi_gen::{Alliance, GameConfig, Power, Structure, Territory, TerritoryTrait, Unit, UnitStack};
 use crate::domain::board::CanalSpec;
-use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis, alliances_axis_allies, catalog_unit, powers_red, powers_red_blue};
-use crate::domain::catalog::ids::test::{BLUE, HOME_A, HOME_B, HOME_C, RED};
+use crate::domain::catalog::test::{
+    BLUE, HOME_A, HOME_B, HOME_C, RED, UNIT_INFANTRY, alliances_axis, alliances_axis_allies, catalog_unit, powers_red, powers_red_blue,
+};
 use crate::domain::catalog::{AllianceId, PowerId};
 use crate::domain::ruleset::ValidateError;
 
@@ -251,7 +252,7 @@ pub fn red_blue_channel() -> GameConfigBuilder {
         .edges([(HOME_A, 1), (1, HOME_C)])
 }
 
-/// Accepts a catalog [`Unit`] or a catalog unit id (e.g. [`crate::domain::catalog::ids::test::DESTROYER`]).
+/// Accepts a catalog [`Unit`] or a catalog unit id (e.g. [`crate::domain::catalog::test::DESTROYER`]).
 pub trait IntoRulesetUnit {
     fn into_unit(self) -> Unit;
 }

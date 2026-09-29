@@ -5,11 +5,7 @@ use axis_engine::domain::api::convert::test::{
 };
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
-use axis_engine::domain::catalog::catalogs::test::{
-    MISS, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, power_blue, power_red, powers_red_blue,
-};
-use axis_engine::domain::catalog::ids::test::AXIS;
-use axis_engine::domain::catalog::ids::test::*;
+use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;

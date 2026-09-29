@@ -5,8 +5,7 @@ use axis_engine::domain::api::convert::test::{combat_move, empty_combat_move, em
 use axis_engine::domain::api::convert::test::{wire_move_new, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
-use axis_engine::domain::catalog::catalogs::test::{UNIT_INFANTRY, UNIT_TANK, alliances_axis_allies, power_blue, power_red};
-use axis_engine::domain::catalog::ids::test::*;
+use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;

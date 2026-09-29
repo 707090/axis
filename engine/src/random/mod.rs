@@ -286,7 +286,7 @@ mod tests {
     use super::test::TestCombatRng;
     use super::*;
     use crate::domain::api::openapi_gen::DiceMode;
-    use crate::domain::catalog::catalogs::test::{HIT, MISS};
+    use crate::domain::catalog::test::{HIT, MISS};
 
     #[test]
     fn roll_seed_hex_round_trips() {

@@ -150,7 +150,7 @@ mod tests {
     use crate::domain::api::convert::test::{wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
     use crate::domain::api::convert::{self, ConvertError};
     use crate::domain::api::openapi_gen::GameConfig;
-    use crate::domain::catalog::ids::test::{BLUE, EASTLAND, NARROW_SEA, RED, TRANSPORT, WESTLAND};
+    use crate::domain::catalog::test::{BLUE, EASTLAND, NARROW_SEA, RED, TRANSPORT, WESTLAND};
     use crate::domain::catalog::{TerritoryId, UnitId};
 
     #[test]
