@@ -171,6 +171,7 @@ fn battle_side_from_openapi(side: openapi_gen::BattleSide) -> BattleSide {
     }
 }
 
+#[cfg(any(feature = "wasm", test))]
 #[derive(serde::Serialize)]
 pub(crate) struct CombatRollSegmentWire {
     count: u16,
@@ -178,6 +179,7 @@ pub(crate) struct CombatRollSegmentWire {
     threshold: u16,
 }
 
+#[cfg(any(feature = "wasm", test))]
 #[derive(serde::Serialize)]
 pub(crate) struct CombatRollGroupWire {
     stack: openapi_gen::UnitStack,
@@ -186,6 +188,7 @@ pub(crate) struct CombatRollGroupWire {
     active_abilities: Vec<openapi_gen::UnitAbilityTag>,
 }
 
+#[cfg(any(feature = "wasm", test))]
 #[derive(serde::Serialize)]
 pub(crate) struct CombatDiceSlotWire {
     side: openapi_gen::BattleSide,
@@ -194,6 +197,7 @@ pub(crate) struct CombatDiceSlotWire {
     threshold: u16,
 }
 
+#[cfg(any(feature = "wasm", test))]
 #[derive(serde::Serialize)]
 pub(crate) struct CombatRollPreviewWire {
     groups: Vec<CombatRollGroupWire>,
@@ -202,6 +206,7 @@ pub(crate) struct CombatRollPreviewWire {
     facility_aa: bool,
 }
 
+#[cfg(any(feature = "wasm", test))]
 fn roll_group_to_wire(catalogs: &crate::domain::catalog::Catalogs, group: crate::domain::combat::CombatRollGroup<'_>) -> CombatRollGroupWire {
     CombatRollGroupWire {
         stack: UnitStack::to_wire(&catalogs, &group.stack),
@@ -220,6 +225,7 @@ fn roll_group_to_wire(catalogs: &crate::domain::catalog::Catalogs, group: crate:
 }
 
 /// Support-expanded combat roll groups, selected bombard firers, and current-batch dice slots.
+#[cfg(any(feature = "wasm", test))]
 pub(crate) fn combat_roll_preview_json(game_config: &openapi_gen::GameConfig, state_json: &str) -> Result<CombatRollPreviewWire, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let live = decode_live_state(&catalogs, state_json)?;
@@ -308,6 +314,7 @@ pub fn submerge_selection_json(game_config: &openapi_gen::GameConfig, state_json
     Ok(layered_unit_stacks_to_openapi(&catalogs, &eligible_submerge_stacks(&live)))
 }
 
+#[cfg(any(feature = "wasm", test))]
 #[derive(serde::Serialize)]
 pub(crate) struct BombardSeaOptionWire {
     sea: u16,
@@ -316,6 +323,7 @@ pub(crate) struct BombardSeaOptionWire {
     eligible: Vec<openapi_gen::UnitStack>,
 }
 
+#[cfg(any(feature = "wasm", test))]
 #[derive(serde::Serialize)]
 pub(crate) struct BombardSelectionQueryWire {
     land: u16,
@@ -325,6 +333,7 @@ pub(crate) struct BombardSelectionQueryWire {
 /// Per-sea eligible shore-bombardment firers, unload caps, and min-arrived for the active land battle.
 ///
 /// Empty `seas` outside `CombatSelectBombardment` (or when no amphibious land battle is open).
+#[cfg(any(feature = "wasm", test))]
 pub(crate) fn bombard_selection_json(game_config: &openapi_gen::GameConfig, state_json: &str) -> Result<BombardSelectionQueryWire, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     use crate::action::combat::bombard::bombard_selection_options;
@@ -393,7 +402,6 @@ pub fn legal_travel_destinations_json(
     stack_json: &str,
     phase_json: &str,
 ) -> Result<Vec<u16>, QueryError> {
-    let catalogs = game_config.try_catalogs()?;
     let (live, origin, stack, phase) = decode_travel_search_inputs(game_config, state_json, origin, stack_json, phase_json)?;
     Ok(legal_travel_destinations(&live, &game_config.ruleset().board, origin, &stack, phase).into_iter().map(|id| id.get()).collect())
 }
@@ -441,7 +449,6 @@ pub fn legal_strategic_bombing_destinations_json(
     origin: u16,
     stack_json: &str,
 ) -> Result<Vec<u16>, QueryError> {
-    let catalogs = game_config.try_catalogs()?;
     let (live, origin, stack) = decode_sbr_search_inputs(game_config, state_json, origin, stack_json)?;
     Ok(legal_strategic_bombing_destinations(&live, &game_config.ruleset().board, origin, &stack).into_iter().map(|id| id.get()).collect())
 }
@@ -481,7 +488,6 @@ pub fn legal_load_destinations_json(
     stack_json: &str,
     phase_json: &str,
 ) -> Result<Vec<u16>, QueryError> {
-    let catalogs = game_config.try_catalogs()?;
     let (live, at, stack, phase) = decode_load_search_inputs(game_config, state_json, at, stack_json, phase_json)?;
     Ok(legal_load_destinations(&live, &game_config.ruleset().board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
 }
@@ -494,7 +500,6 @@ pub fn legal_unload_destinations_json(
     stack_json: &str,
     phase_json: &str,
 ) -> Result<Vec<u16>, QueryError> {
-    let catalogs = game_config.try_catalogs()?;
     let (live, at, stack, phase) = decode_load_search_inputs(game_config, state_json, at, stack_json, phase_json)?;
     Ok(legal_unload_destinations(&live, &game_config.ruleset().board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
 }

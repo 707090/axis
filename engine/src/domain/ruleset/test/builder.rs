@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::domain::api::game_config::assemble_game_config;
+use crate::domain::api::game_config::test::assemble_game_config;
 use crate::domain::api::openapi_gen::{Alliance, GameConfig, Power, Structure, Territory, TerritoryTrait, Unit, UnitStack};
 use crate::domain::board::CanalSpec;
 use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis, alliances_axis_allies, catalog_unit, powers_red, powers_red_blue};

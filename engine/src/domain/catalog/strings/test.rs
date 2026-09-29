@@ -1,10 +1,4 @@
 use super::{CatalogStrings, NamedEntry};
-use crate::domain::api::openapi_gen::Territory;
-use crate::domain::catalog::Catalogs;
-use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
-use crate::domain::catalog::ids::test::RED;
-use crate::domain::ruleset::ValidateError;
-use std::collections::BTreeMap;
 
 impl NamedEntry {
     pub fn named(name: impl Into<String>) -> Self {
@@ -40,6 +34,12 @@ impl CatalogStrings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::api::openapi_gen::Territory;
+    use crate::domain::catalog::Catalogs;
+    use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
+    use crate::domain::catalog::ids::test::RED;
+    use crate::domain::ruleset::ValidateError;
+    use std::collections::BTreeMap;
 
     #[test]
     fn validate_rejects_duplicate_power_names() {

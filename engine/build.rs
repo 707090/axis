@@ -80,6 +80,17 @@ fn main() {
     emit_required_deps_hint(&gen_dir);
 }
 
+fn emit_required_deps_hint(gen_dir: &Path) {
+    let deps = gen_dir.join("REQUIRED_DEPS.toml");
+    if deps.is_file() {
+        // Cargo has no cargo::info= yet; clear the warning: prefix and reprint as info.
+        println!(
+            "cargo:warning=\x1b[2K\r   \x1b[1m\x1b[32minfo:\x1b[0m OpenAPI REQUIRED_DEPS.toml written to {}",
+            deps.display()
+        );
+    }
+}
+
 /// Bundle multi-file OpenAPI sources into a single YAML file under OUT_DIR.
 fn bundle_openapi(openapi_dir: &Path, root_spec: &Path, out_dir: &Path) -> PathBuf {
     let bundled = out_dir.join("openapi.bundled.yaml");
@@ -153,15 +164,4 @@ fn write_include_shim(out_dir: &Path, gen_dir: &Path, enable_http: bool) {
 
     let shim_path = out_dir.join("openapi_gen_shim.rs");
     fs::write(&shim_path, shim).unwrap_or_else(|err| panic!("failed to write {}: {err}", shim_path.display()));
-}
-
-fn emit_required_deps_hint(gen_dir: &Path) {
-    let deps = gen_dir.join("REQUIRED_DEPS.toml");
-    if deps.is_file() {
-        // Cargo has no cargo::info= yet; clear the warning: prefix and reprint as info.
-        println!(
-            "cargo:warning=\x1b[2K\r   \x1b[1m\x1b[32minfo:\x1b[0m OpenAPI REQUIRED_DEPS.toml written to {}",
-            deps.display()
-        );
-    }
 }

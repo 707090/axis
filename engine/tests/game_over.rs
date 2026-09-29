@@ -71,10 +71,10 @@ fn asymmetric_1942(axis_vcs: u16, allies_vcs: u16) -> GameConfig {
         .powers(powers_red_blue())
         .unit(&UNIT_INFANTRY)
         .victory_cities_to_win([(AXIS, 9), (ALLIES, 10)]);
-    for i in 0..axis_vcs {
+    for _ in 0..axis_vcs {
         builder = builder.land_with_trait(1, RED, TerritoryTrait::VictoryCity);
     }
-    for i in 0..allies_vcs {
+    for _ in 0..allies_vcs {
         builder = builder.land_with_trait(1, BLUE, TerritoryTrait::VictoryCity);
     }
     builder.expect_build("asymmetric-1942")

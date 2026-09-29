@@ -808,9 +808,7 @@ pub fn layered_unit_stacks_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &open
 
 #[cfg(test)]
 mod tests {
-    use super::test::{
-        empty_purchases, unit_stacks_from_wire, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_travel,
-    };
+    use super::test::{unit_stacks_from_wire, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_travel};
     use super::*;
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::purchases::Purchases;

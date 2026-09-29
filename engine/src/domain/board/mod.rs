@@ -295,7 +295,7 @@ mod tests {
 
     impl LandsFixture {
         fn with_n_lands(n: usize) -> Self {
-            use crate::domain::catalog::{StructureId, UnitId};
+            use crate::domain::catalog::UnitId;
             use std::collections::BTreeMap;
             Self {
                 alliances: alliances_axis(),

@@ -557,13 +557,7 @@ mod tests {
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
         let (game_config, _, _) = project_composed(composed, "en").expect("project tiny");
-        let state = ApiState::new_for_tests_with_library(
-            library,
-            Arc::new(game_config),
-            Some("tiny".into()),
-            "tiny/base".into(),
-            Arc::new(store::MemoryGameStore::new()),
-        );
+        let state = ApiState::new_for_tests_with_library(library, Arc::new(game_config), Arc::new(store::MemoryGameStore::new()));
         let app = crate::api_router(state.clone());
         (state, app)
     }
@@ -1123,7 +1117,7 @@ mod tests {
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
         let (game_config, _, _) = project_composed(composed, "en").expect("project tiny");
-        let state = ApiState::new_for_tests_with_library(library, Arc::new(game_config), Some("tiny".into()), "tiny/base".into(), store.clone());
+        let state = ApiState::new_for_tests_with_library(library, Arc::new(game_config), store.clone());
         let app = crate::api_router(state.clone());
 
         let host = login(&state, "Host").await;

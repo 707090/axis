@@ -142,7 +142,7 @@ export function slotsFromMoveDraft(
       if (!stack || !stackMatchesMoveIdentity(stack, move.stack)) continue
       const claimKey = `${move.origin}:${stackIndex}`
       const already = claimed.get(claimKey) ?? 0
-      const capacity = Math.max(0, stackCount(stack) - already)
+      const capacity = Math.max(0, stack.count - already)
       if (capacity < move.stack.count) continue
       claimed.set(claimKey, already + move.stack.count)
       return stackIndex

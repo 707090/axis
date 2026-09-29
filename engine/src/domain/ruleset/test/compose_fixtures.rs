@@ -398,8 +398,15 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
         (TerritoryId::new(WESTLAND), TerritoryId::new(NARROW_SEA)),
         (TerritoryId::new(NARROW_SEA), TerritoryId::new(OUTER_SEA)),
     ];
-    let document =
-        crate::domain::api::game_config::assemble_game_config(&catalogs, "Edition Fixture", edges, &[], &unit_setup, &structure_setup, &victory_cities_to_win);
+    let document = crate::domain::api::game_config::test::assemble_game_config(
+        &catalogs,
+        "Edition Fixture",
+        edges,
+        &[],
+        &unit_setup,
+        &structure_setup,
+        &victory_cities_to_win,
+    );
     document.validate().expect("edition base must be valid");
     let view = document.try_catalogs().expect("edition catalogs");
     strings.validate_against(&view).expect("edition strings must be valid");

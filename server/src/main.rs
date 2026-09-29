@@ -27,8 +27,8 @@ use axis_engine::domain::api::openapi_gen::server::{
     PlayActionResponse, build_router,
 };
 use axis_engine::domain::api::openapi_gen::{
-    CreateGameRequest, ErrorBody, GameConfigDerivation, GameConfigLayer, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft,
-    GameWsMessage, GameWsSnapshot, PhaseAction, PlayActionErrorBody, SignedPhaseAction,
+    CreateGameRequest, ErrorBody, GameConfigDerivation, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage,
+    GameWsSnapshot, PhaseAction, PlayActionErrorBody, SignedPhaseAction,
 };
 use axis_engine::domain::catalog::GameConfigStrings;
 use axis_engine::domain::phase::TurnPhase;
@@ -109,11 +109,8 @@ pub(crate) struct AppState {
     /// Component / profile / strings library loaded from `AXIS_CONFIG_DIR`.
     library: ComponentLibrary,
     /// Standard composition for lobby seat lists until PR3 (profile `1942` or test `tiny/base`).
+    #[cfg_attr(not(test), allow(dead_code))]
     base: Arc<GameConfig>,
-    /// Profile id for lobby `start_room` expansion (`1942`), or `None` for bare-component tests.
-    default_profile_id: Option<String>,
-    /// Component id used when no profile is configured (tests: `tiny/base`).
-    default_component_id: String,
     games: RwLock<HashMap<Uuid, GameEntry>>,
     store: Arc<dyn GameStore>,
     lobby: RwLock<LobbyData>,
@@ -142,21 +139,12 @@ fn env_flag_enabled(name: &str) -> bool {
 }
 
 impl ApiState {
-    fn from_parts(
-        library: ComponentLibrary,
-        base: Arc<GameConfig>,
-        default_profile_id: Option<String>,
-        default_component_id: String,
-        store: Arc<dyn GameStore>,
-        dev_auth: bool,
-    ) -> Self {
+    fn from_parts(library: ComponentLibrary, base: Arc<GameConfig>, store: Arc<dyn GameStore>, dev_auth: bool) -> Self {
         let (webauthn, cookie_secure) = webauthn_from_env();
         Self {
             inner: Arc::new(AppState {
                 library,
                 base,
-                default_profile_id,
-                default_component_id,
                 games: RwLock::new(HashMap::new()),
                 store,
                 lobby: RwLock::new(LobbyData::default()),
@@ -172,24 +160,18 @@ impl ApiState {
     #[cfg(test)]
     pub(crate) fn new_for_tests(store: Arc<dyn GameStore>) -> Self {
         let (library, base) = tiny_test_library();
-        Self::from_parts(library, base, None, "tiny/base".into(), store, true)
+        Self::from_parts(library, base, store, true)
     }
 
     #[cfg(test)]
     pub(crate) fn new_for_tests_without_dev_auth(store: Arc<dyn GameStore>) -> Self {
         let (library, base) = tiny_test_library();
-        Self::from_parts(library, base, None, "tiny/base".into(), store, false)
+        Self::from_parts(library, base, store, false)
     }
 
     #[cfg(test)]
-    pub(crate) fn new_for_tests_with_library(
-        library: ComponentLibrary,
-        base: Arc<GameConfig>,
-        default_profile_id: Option<String>,
-        default_component_id: String,
-        store: Arc<dyn GameStore>,
-    ) -> Self {
-        Self::from_parts(library, base, default_profile_id, default_component_id, store, true)
+    pub(crate) fn new_for_tests_with_library(library: ComponentLibrary, base: Arc<GameConfig>, store: Arc<dyn GameStore>) -> Self {
+        Self::from_parts(library, base, store, true)
     }
 }
 
@@ -223,55 +205,10 @@ fn tiny_test_library() -> (ComponentLibrary, Arc<GameConfig>) {
 
 #[cfg(test)]
 fn tiny_derivation() -> GameConfigDerivation {
+    use axis_engine::domain::api::openapi_gen::GameConfigLayer;
     GameConfigDerivation {
         layers: vec![GameConfigLayer { component: "tiny/base".into() }],
     }
-}
-
-fn component_derivation(component: &str) -> GameConfigDerivation {
-    GameConfigDerivation {
-        layers: vec![GameConfigLayer {
-            component: component.to_string(),
-        }],
-    }
-}
-
-/// Temporary lobby adapter (until PR3): expand the default profile / bare component with room options.
-pub(crate) fn lobby_derivation_for_room(
-    state: &ApiState,
-    options: Option<&axis_engine::domain::api::openapi_gen::GameOptions>,
-) -> Result<GameConfigDerivation, String> {
-    let mut selections = std::collections::BTreeMap::new();
-    if let Some(options) = options {
-        if let Some(choices) = &options.optional_rule_choices {
-            selections.extend(choices.additional_properties.clone());
-        }
-        if matches!(options.dice_mode, Some(axis_engine::domain::api::openapi_gen::DiceMode::LowLuck)) {
-            selections.insert("dice_mode".to_string(), "LowLuck".to_string());
-        }
-        if options.sbr_escorts_interceptors == Some(true) {
-            selections.insert("sbr_escorts".to_string(), "on".to_string());
-        }
-    }
-
-    if let Some(profile_id) = &state.inner.default_profile_id {
-        return expand_profile(&state.inner.library, profile_id, &selections).map_err(|err| err.to_string());
-    }
-
-    let mut derivation = component_derivation(&state.inner.default_component_id);
-    if let Some(options) = options {
-        if matches!(options.dice_mode, Some(axis_engine::domain::api::openapi_gen::DiceMode::LowLuck)) {
-            derivation.layers.push(GameConfigLayer {
-                component: "1942/low_luck".into(),
-            });
-        }
-        if options.sbr_escorts_interceptors == Some(true) {
-            derivation.layers.push(GameConfigLayer {
-                component: "1942/sbr_escorts_on".into(),
-            });
-        }
-    }
-    Ok(derivation)
 }
 
 fn not_found() -> ErrorBody {
@@ -870,7 +807,7 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
     }
 }
 
-fn load_config_library() -> (ComponentLibrary, Arc<GameConfig>, Option<String>, String) {
+fn load_config_library() -> (ComponentLibrary, Arc<GameConfig>) {
     let config_dir = env::var_os("AXIS_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config"));
     let library = load_library(&config_dir).unwrap_or_else(|err| panic!("failed to load config library from {}: {err}", config_dir.display()));
     let profile_id = "1942".to_string();
@@ -879,7 +816,7 @@ fn load_config_library() -> (ComponentLibrary, Arc<GameConfig>, Option<String>, 
     let composed = compose_derivation(&library, &derivation).unwrap_or_else(|err| panic!("failed to compose default profile `{profile_id}`: {err}"));
     // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
     let (game_config, _, _) = project_composed(composed, "en").unwrap_or_else(|err| panic!("failed to project default profile `{profile_id}`: {err}"));
-    (library, Arc::new(game_config), Some(profile_id), "1942/base".to_string())
+    (library, Arc::new(game_config))
 }
 
 fn listen_addr() -> SocketAddr {
@@ -982,7 +919,7 @@ fn with_static_fallback(api: Router, static_dir: Option<PathBuf>) -> Router {
 async fn main() {
     tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("axis_server=info,tower_http=info"))).init();
 
-    let (library, base, default_profile_id, default_component_id) = load_config_library();
+    let (library, base) = load_config_library();
     tracing::info!(
         name = %base.ruleset.name,
         territories = base.catalogs.territories.additional_properties.len(),
@@ -996,7 +933,7 @@ async fn main() {
     if dev_auth {
         tracing::warn!("AXIS_DEV_AUTH enabled: POST /lobby/dev/session accepts name-only login (do not use in production)");
     }
-    let app_state = ApiState::from_parts(library, base, default_profile_id, default_component_id, store, dev_auth);
+    let app_state = ApiState::from_parts(library, base, store, dev_auth);
     lobby::hydrate(&app_state).await;
 
     let api = api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors_layer());
@@ -1029,8 +966,7 @@ async fn skip_fly_compression_for_static(request: Request, next: Next) -> Respon
 mod tests {
     use super::*;
     use axis_engine::domain::api::convert::test::{phase_action_combat_move, phase_action_purchase, purchases_from_units, unit_stacks_from_wire};
-    use axis_engine::domain::api::convert::{self};
-    use axis_engine::domain::api::openapi_gen::DiceMode;
+    use axis_engine::domain::api::openapi_gen::{DiceMode, GameConfigLayer};
     use ed25519_dalek::{Signer, SigningKey};
 
     fn sample_keys(n: usize) -> (Vec<SigningKey>, CreateGameRequest) {
@@ -1382,7 +1318,7 @@ mod tests {
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         let (game_config, _, _) = project_composed(composed, "en").expect("project");
         let base = Arc::new(game_config);
-        let state = ApiState::new_for_tests_with_library(library, Arc::clone(&base), Some("edition".into()), "edition/base".into(), store);
+        let state = ApiState::new_for_tests_with_library(library, Arc::clone(&base), store);
         (state, base)
     }
 
@@ -1613,8 +1549,6 @@ mod tests {
         let app = api_router(ApiState::new_for_tests_with_library(
             library,
             Arc::new(game_config),
-            Some("1942".into()),
-            "1942/base".into(),
             Arc::new(store::MemoryGameStore::new()),
         ));
 

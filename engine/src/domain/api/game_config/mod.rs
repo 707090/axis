@@ -163,61 +163,6 @@ fn try_ruleset_with_catalogs<'a>(game_config: &'a GameConfig, catalogs: Catalogs
     if errors.is_empty() { Ok(ruleset) } else { Err(errors) }
 }
 
-/// Build an OpenAPI game-config document from already-parsed catalog and ruleset pieces.
-///
-/// `catalogs` is a borrowed view used only to clone values into wire maps.
-pub(crate) fn assemble_game_config(
-    catalogs: &Catalogs<'_>,
-    name: impl Into<String>,
-    edges: impl IntoIterator<Item = (TerritoryId, TerritoryId)>,
-    canals: &[CanalSpec],
-    unit_setup: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
-    structure_setup: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
-    victory_cities_to_win: &BTreeMap<AllianceId, u16>,
-) -> GameConfig {
-    let wire_edges = edges
-        .into_iter()
-        .map(|(a, b)| {
-            let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
-            vec![lo.get(), hi.get()]
-        })
-        .collect();
-    let canals = {
-        let mut additional_properties = BTreeMap::new();
-        for canal in canals {
-            let (a, b) = if canal.a <= canal.b { (canal.a, canal.b) } else { (canal.b, canal.a) };
-            additional_properties.insert(
-                canal.id.clone(),
-                openapi_gen::Canal {
-                    name: canal.name.clone(),
-                    endpoints: vec![a.get(), b.get()],
-                    controllers: canal.controllers.iter().map(|id| id.get()).collect(),
-                },
-            );
-        }
-        if additional_properties.is_empty() {
-            None
-        } else {
-            Some(openapi_gen::BoardTopologyOverlayCanals { additional_properties })
-        }
-    };
-    GameConfig {
-        catalogs: catalogs.to_openapi_maps(),
-        ruleset: openapi_gen::Ruleset {
-            name: name.into(),
-            board: openapi_gen::BoardTopology { edges: wire_edges, canals },
-            unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(unit_setup),
-            structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(structure_setup),
-            victory_cities_to_win: openapi_gen::RulesetOverlayVictoryCitiesToWin {
-                additional_properties: victory_cities_to_win.iter().map(|(alliance, threshold)| (alliance.get().to_string(), *threshold)).collect(),
-            },
-        },
-        geometry: None,
-        optional_rules: None,
-        strings: None,
-    }
-}
-
 fn pairs_from_openapi_edges(edges: &[Vec<openapi_gen::TerritoryId>], errors: &mut Vec<ValidateError>) -> Vec<(TerritoryId, TerritoryId)> {
     let mut out = Vec::new();
     for (index, pair) in edges.iter().enumerate() {
