@@ -115,11 +115,6 @@ impl<'a> Catalogs<'a> {
         PowerDef::expect_from_wire(self, &next)
     }
 
-    /// Highest territory id plus one, or `0` when empty — used to size dense adjacency tables.
-    pub fn territory_index_span(&self) -> usize {
-        self.territories.keys().next_back().map(|id| id.as_usize() + 1).unwrap_or(0)
-    }
-
     /// Highest power id plus one, or `0` when empty — used to size dense IPC wallets.
     pub fn power_index_span(&self) -> usize {
         self.powers.keys().next_back().map(|id| id.as_usize() + 1).unwrap_or(0)

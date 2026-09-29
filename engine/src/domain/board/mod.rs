@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
 use super::catalog::{CatalogResolved, Catalogs, TerritoryDef, TerritoryId};
 use super::ruleset::ValidateError;
@@ -109,7 +109,7 @@ impl CanalSpec {
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoardTopology<'a> {
     catalogs: Catalogs<'a>,
-    adjacency: Vec<Vec<TerritoryDef<'a>>>,
+    adjacency: BTreeMap<TerritoryId, Vec<TerritoryDef<'a>>>,
     canals: Vec<Canal<'a>>,
 }
 
@@ -120,24 +120,19 @@ impl<'a> BoardTopology<'a> {
         A: Into<TerritoryId>,
         B: Into<TerritoryId>,
     {
-        let span = catalogs.territory_index_span();
-        let mut adjacency = vec![Vec::new(); span];
+        let mut adjacency = BTreeMap::<TerritoryId, Vec<TerritoryDef<'a>>>::new();
         for (a, b) in edges {
             let a = a.into();
             let b = b.into();
-            let ai = a.as_usize();
-            let bi = b.as_usize();
             if catalogs.territories.contains_key(&a)
                 && catalogs.territories.contains_key(&b)
                 && a != b
-                && ai < span
-                && bi < span
-                && !adjacency[ai].iter().any(|n: &TerritoryDef<'a>| n.id == b)
+                && !adjacency.get(&a).is_some_and(|neighbors| neighbors.iter().any(|n| n.id == b))
             {
                 let a_def = TerritoryDef::expect_from_wire(&catalogs, &a);
                 let b_def = TerritoryDef::expect_from_wire(&catalogs, &b);
-                adjacency[ai].push(b_def);
-                adjacency[bi].push(a_def);
+                adjacency.entry(a).or_default().push(b_def);
+                adjacency.entry(b).or_default().push(a_def);
             }
         }
         Self {
@@ -198,7 +193,10 @@ impl<'a> BoardTopology<'a> {
     }
 
     pub fn neighbors(&self, id: TerritoryId) -> &[TerritoryDef<'a>] {
-        self.adjacency.get(id.as_usize()).map(Vec::as_slice).unwrap_or_else(|| panic!("unknown territory `{id}` after validation"))
+        if !self.catalogs.territories.contains_key(&id) {
+            panic!("unknown territory `{id}` after validation");
+        }
+        self.adjacency.get(&id).map(Vec::as_slice).unwrap_or(&[])
     }
 
     pub fn is_adjacent(&self, a: TerritoryId, b: TerritoryId) -> bool {
