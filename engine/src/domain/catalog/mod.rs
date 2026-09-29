@@ -3,7 +3,6 @@ mod defs;
 pub mod ids;
 mod resolved;
 mod strings;
-mod validate;
 
 pub use catalogs::Catalogs;
 pub use defs::{AllianceDef, PowerDef, StructureDef, TerritoryDef, UnitDef};

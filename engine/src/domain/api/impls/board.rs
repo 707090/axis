@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::openapi_gen::{self, Territory, TerritoryKind};
-use crate::domain::catalog::{AllianceId, Catalogs, TerritoryId};
-use crate::domain::ruleset::ValidateError;
+use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, PowerDef, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef};
+use crate::domain::ruleset::{CatalogKind, ValidateError};
 
 impl openapi_gen::BoardTopology {
     /// Validate edges and canals against `catalogs` (unknown ids, shape, adjacency, kinds).
@@ -125,11 +125,12 @@ impl openapi_gen::BoardTopology {
 }
 
 impl openapi_gen::Ruleset {
-    /// Validate board, victory thresholds, and related catalog references.
+    /// Validate board, victory thresholds, and unit/structure setup against `catalogs`.
     pub fn validate(&self, catalogs: &Catalogs<'_>) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();
         errors.extend(self.board.validate(catalogs));
         errors.extend(self.validate_victory_cities(catalogs));
+        errors.extend(self.validate_setup(catalogs));
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
@@ -161,6 +162,116 @@ impl openapi_gen::Ruleset {
             }
         }
         errors
+    }
+
+    /// Wire-form setup checks (mergible stacks, unknown ids, domain, structure placement).
+    fn validate_setup(&self, catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
+        let mut errors = Vec::new();
+        let mut unit_setup = BTreeMap::new();
+        for (key, stacks) in &self.unit_setup.additional_properties {
+            let Ok(raw) = key.parse::<u16>() else {
+                errors.push(ValidateError::InvalidCatalogKey {
+                    kind: CatalogKind::Territory,
+                    key: key.clone(),
+                });
+                continue;
+            };
+            if !stacks.is_empty() {
+                unit_setup.insert(TerritoryId::new(raw), stacks.as_ref().clone());
+            }
+        }
+        let mut structure_setup = BTreeMap::new();
+        for (key, placement) in &self.structure_setup.additional_properties {
+            let Ok(raw) = key.parse::<u16>() else {
+                errors.push(ValidateError::InvalidCatalogKey {
+                    kind: CatalogKind::Territory,
+                    key: key.clone(),
+                });
+                continue;
+            };
+            structure_setup.insert(TerritoryId::new(raw), placement.clone());
+        }
+
+        for (territory_id, stacks) in &unit_setup {
+            collect_mergible_setup_errors(*territory_id, stacks, catalogs, &mut errors);
+            for stack in stacks.iter() {
+                if crate::domain::api::convert::wire_stack_count(stack) == 0 {
+                    errors.push(ValidateError::ZeroStackCount {
+                        territory: *territory_id,
+                        stack: stack.as_ref().clone(),
+                    });
+                }
+                let power = crate::domain::api::convert::wire_stack_power(stack);
+                if PowerDef::from_wire(catalogs, &(power)).is_err() {
+                    errors.push(ValidateError::UnknownPower(power));
+                }
+                let unit_id = crate::domain::api::convert::wire_stack_unit(stack);
+                let Ok(unit) = UnitDef::from_wire(catalogs, &(unit_id)) else {
+                    errors.push(ValidateError::UnknownUnit(unit_id));
+                    continue;
+                };
+                let Ok(territory) = TerritoryDef::from_wire(catalogs, &(*territory_id)) else {
+                    errors.push(ValidateError::UnknownTerritory(*territory_id));
+                    continue;
+                };
+                if !unit.domain.allowed_on(territory.kind) {
+                    errors.push(ValidateError::DomainMismatch {
+                        unit: unit_id,
+                        domain: unit.domain,
+                        territory: *territory_id,
+                        kind: territory.kind,
+                    });
+                }
+            }
+        }
+
+        for (territory, placement) in &structure_setup {
+            let structure = StructureId::new(placement.structure);
+            if StructureDef::from_wire(catalogs, &(structure)).is_err() {
+                errors.push(ValidateError::UnknownStructure(structure));
+            }
+            let Ok(territory_def) = TerritoryDef::from_wire(catalogs, &(*territory)) else {
+                errors.push(ValidateError::UnknownTerritory(*territory));
+                continue;
+            };
+            if territory_def.kind != TerritoryKind::Land {
+                errors.push(ValidateError::StructureSetupNonLandTerritory {
+                    structure,
+                    territory: *territory,
+                    kind: territory_def.kind,
+                });
+            }
+            if territory_def.original_owner.is_none() {
+                errors.push(ValidateError::StructureSetupUncontrolledTerritory { territory: *territory });
+            }
+        }
+
+        errors
+    }
+}
+
+fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::UnitStacks, catalogs: &Catalogs<'_>, errors: &mut Vec<ValidateError>) {
+    for (i, stack) in stacks.iter().enumerate() {
+        if let Some(cargo) = crate::domain::api::convert::wire_stack_cargo(stack) {
+            collect_mergible_setup_errors(territory, cargo, catalogs, errors);
+            let carrier_unit = crate::domain::api::convert::wire_stack_unit(stack);
+            if let Ok(unit) = UnitDef::from_wire(catalogs, &(carrier_unit)) {
+                if let Some(profile) = unit.cargo_profile() {
+                    if !crate::domain::stack::wire_cargo_matches(profile, cargo) {
+                        errors.push(ValidateError::InvalidSetupCargo { territory, carrier_unit });
+                    }
+                }
+            }
+        }
+        for other in &stacks[i + 1..] {
+            if crate::domain::api::convert::wire_stack_try_add(stack, other).is_ok() {
+                errors.push(ValidateError::MergibleSetupStacks {
+                    territory,
+                    a: stack.as_ref().clone(),
+                    b: other.as_ref().clone(),
+                });
+            }
+        }
     }
 }
 

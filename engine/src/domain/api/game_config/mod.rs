@@ -5,7 +5,7 @@ pub use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::api::openapi_gen::{self};
 use crate::domain::board::{BoardTopology, CanalSpec};
 use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, TerritoryId};
-use crate::domain::ruleset::{Ruleset, ValidateError, validate_wire_setup};
+use crate::domain::ruleset::{Ruleset, ValidateError};
 use crate::domain::stack::PlacedUnitStacks;
 use crate::domain::structure::PlacedStructures;
 
@@ -118,31 +118,12 @@ impl GameConfig {
 }
 
 fn try_ruleset_with_catalogs<'a>(game_config: &'a GameConfig, catalogs: Catalogs<'a>) -> Result<Ruleset<'a>, Vec<ValidateError>> {
-    let mut errors = Vec::new();
-
-    let unit_setup = match crate::domain::api::convert::parse_ruleset_unit_setup(&game_config.ruleset.unit_setup) {
-        Ok(setup) => setup,
-        Err(_) => {
-            errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
-            return Err(errors);
-        }
-    };
-    let structure_setup = match crate::domain::api::convert::parse_ruleset_structure_setup(&game_config.ruleset.structure_setup) {
-        Ok(setup) => setup,
-        Err(_) => {
-            errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
-            return Err(errors);
-        }
-    };
-
-    errors.extend(validate_wire_setup(&catalogs, &unit_setup, &structure_setup));
-    if let Err(ruleset_errors) = game_config.ruleset.validate(&catalogs) {
-        errors.extend(ruleset_errors);
-    }
-    if !errors.is_empty() {
+    if let Err(errors) = game_config.ruleset.validate(&catalogs) {
         return Err(errors);
     }
 
+    let unit_setup = crate::domain::api::convert::parse_ruleset_unit_setup(&game_config.ruleset.unit_setup).expect("wire setup validated");
+    let structure_setup = crate::domain::api::convert::parse_ruleset_structure_setup(&game_config.ruleset.structure_setup).expect("wire setup validated");
     let edges = pairs_from_openapi_edges(&game_config.ruleset.board.edges);
     let canals = canals_from_openapi(game_config.ruleset.board.canals.as_ref());
     let unit_setup = PlacedUnitStacks::from_wire(&catalogs, &unit_setup).expect("wire setup validated");

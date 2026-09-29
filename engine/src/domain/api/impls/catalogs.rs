@@ -1,25 +1,28 @@
+//! Validation for OpenAPI [`Catalogs`](openapi_gen::Catalogs) wire documents.
+
 use std::collections::HashSet;
 use std::mem::{Discriminant, discriminant};
 
-use super::catalogs::Catalogs;
-use super::ids::UnitId;
-use super::{AllianceDef, CatalogResolved, PowerDef};
-use crate::domain::api::openapi_gen::{CargoSlot, StructureAbility, UnitAbilityBase, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude};
+use super::super::openapi_gen::{self, CargoSlot, StructureAbility, UnitAbilityBase, UnitAbilityCargo, UnitFilter, UnitFilterExclude, UnitFilterInclude};
+use crate::domain::catalog::{AllianceDef, CatalogResolved, Catalogs, PowerDef, UnitId};
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
-pub(super) fn validate(catalogs: &Catalogs<'_>) -> Result<(), Vec<ValidateError>> {
-    let mut errors = Vec::new();
-    errors.extend(nonempty_catalog_errors(catalogs));
-    errors.extend(reference_errors(catalogs));
-    errors.extend(cargo_profile_errors(catalogs));
-    errors.extend(support_ability_errors(catalogs));
-    errors.extend(structure_ability_errors(catalogs));
-    if errors.is_empty() { Ok(()) } else { Err(errors) }
+impl openapi_gen::Catalogs {
+    /// Validate catalog shape, cross-refs, and ability definitions.
+    pub fn validate(&self) -> Result<(), Vec<ValidateError>> {
+        let catalogs = match Catalogs::parse_openapi_refs(self) {
+            Ok(catalogs) => catalogs,
+            Err(errors) => return Err(errors),
+        };
+        let mut errors = Vec::new();
+        errors.extend(nonempty_catalog_errors(&catalogs));
+        errors.extend(reference_errors(&catalogs));
+        errors.extend(cargo_profile_errors(&catalogs));
+        errors.extend(support_ability_errors(&catalogs));
+        errors.extend(structure_ability_errors(&catalogs));
+        if errors.is_empty() { Ok(()) } else { Err(errors) }
+    }
 }
-
-// ---------------------------------------------------------------------------
-// Catalog shape: non-empty collections (display names live in CatalogStrings)
-// ---------------------------------------------------------------------------
 
 fn nonempty_catalog_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
     let mut errors = Vec::new();
@@ -35,10 +38,6 @@ fn nonempty_catalog_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
     }
     errors
 }
-
-// ---------------------------------------------------------------------------
-// Cross-catalog references
-// ---------------------------------------------------------------------------
 
 fn reference_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
     let mut errors = Vec::new();
@@ -62,10 +61,6 @@ fn reference_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
 
     errors
 }
-
-// ---------------------------------------------------------------------------
-// Unit abilities: cargo + support
-// ---------------------------------------------------------------------------
 
 fn cargo_profile_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
     let mut errors = Vec::new();
@@ -160,10 +155,6 @@ fn support_ability_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
     errors
 }
 
-// ---------------------------------------------------------------------------
-// Structure abilities
-// ---------------------------------------------------------------------------
-
 fn structure_ability_errors(catalogs: &Catalogs<'_>) -> Vec<ValidateError> {
     let mut errors = Vec::new();
     for (structure_id, structure) in &catalogs.structures {
@@ -184,11 +175,6 @@ fn structure_ability_label(ability: &StructureAbility) -> &'static str {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Shared helpers
-// ---------------------------------------------------------------------------
-
-/// Catalog unit ids in `ids` that are not present in `catalogs.units`.
 fn unknown_unit_ids<'a>(ids: &'a [u16], catalogs: &Catalogs<'_>) -> impl Iterator<Item = UnitId> + 'a {
     let unknown: Vec<UnitId> = ids
         .iter()
@@ -201,10 +187,6 @@ fn unknown_unit_ids<'a>(ids: &'a [u16], catalogs: &Catalogs<'_>) -> impl Iterato
     unknown.into_iter()
 }
 
-/// Enum variants (by discriminant) that appear more than once in `items`.
-///
-/// Yields one representative item per duplicated variant — useful for catalog
-/// lists that must not repeat the same ability/kind with different payloads.
 fn duplicate_discriminants<'a, T>(items: impl IntoIterator<Item = &'a T>) -> Vec<&'a T> {
     let mut seen: HashSet<Discriminant<T>> = HashSet::new();
     let mut reported: HashSet<Discriminant<T>> = HashSet::new();
