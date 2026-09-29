@@ -13,7 +13,9 @@ use crate::random::{CombatRngBox, RecordingRng, ReplayRng, RollSeed, SecureMaste
 /// the document; [`GameState`](super::state::GameState) and resolved [`PhaseAction`]s must not
 /// outlive that document borrow.
 ///
-/// Display strings are not part of the game — the server keeps them on `GameEntry`.
+/// Display strings live on the owning [`GameConfig`](openapi_gen::GameConfig) (`strings`).
+/// Behavioral flags (`dice_mode`, SBR escorts) are projected from `optional_rules` into
+/// [`GameOptions`](super::game_options::GameOptions) at construction.
 ///
 /// History stores OpenAPI wire actions ([`openapi_gen::PhaseAction`]). Prefer
 /// [`Game::play_wire`] for the typical flow (resolve, play, append wire form).
@@ -28,7 +30,7 @@ pub struct Game<'a> {
     pub roll_log: Vec<RollSeed>,
     /// Secret in production. Never serialized — publishing it would let clients predict future dice.
     pub rng: CombatRngBox,
-    /// Per-game behavioral flags (`dice_mode`, SBR escorts). Component layers are baked into `ruleset`.
+    /// Per-game behavioral flags projected from [`GameConfig::optional_rules`](openapi_gen::GameConfig).
     pub options: GameOptions,
 }
 
@@ -48,9 +50,10 @@ pub enum ReplayError {
 }
 
 impl<'a> Game<'a> {
-    pub fn with_rng(game_config: &'a openapi_gen::GameConfig, rng: CombatRngBox, options: GameOptions) -> Self {
+    pub fn with_rng(game_config: &'a openapi_gen::GameConfig, rng: CombatRngBox) -> Self {
         let catalogs = game_config.try_catalogs().expect("GameConfig must be validated before Game::with_rng");
         let ruleset = game_config.ruleset();
+        let options = GameOptions::from_optional_rules(game_config.optional_rules.as_ref());
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.dice_mode = options.dice_mode.clone();
         state.sbr_escorts_interceptors = options.sbr_escorts_interceptors;
@@ -67,11 +70,7 @@ impl<'a> Game<'a> {
 
     /// Live game whose dice come from a secret master seed (callers supply CSPRNG bytes).
     pub fn secure(game_config: &'a openapi_gen::GameConfig, master: [u8; 32]) -> Self {
-        Self::with_rng(game_config, CombatRngBox::Secure(SecureMasterRng::from_master(master)), GameOptions::default())
-    }
-
-    pub fn secure_with_options(game_config: &'a openapi_gen::GameConfig, master: [u8; 32], options: GameOptions) -> Self {
-        Self::with_rng(game_config, CombatRngBox::Secure(SecureMasterRng::from_master(master)), options)
+        Self::with_rng(game_config, CombatRngBox::Secure(SecureMasterRng::from_master(master)))
     }
 
     /// Apply a resolved phase action, recording any minted batch seeds. Does not append to history.
@@ -105,18 +104,8 @@ impl<'a> Game<'a> {
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
         roll_log: Vec<RollSeed>,
     ) -> Result<Self, ReplayError> {
-        Self::replay_from_log_with_options(game_config, history, roll_log, GameOptions::default())
-    }
-
-    /// Rebuild a game from its public record with the same behavioral options used at create.
-    pub fn replay_from_log_with_options(
-        game_config: &'a openapi_gen::GameConfig,
-        history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
-        roll_log: Vec<RollSeed>,
-        options: GameOptions,
-    ) -> Result<Self, ReplayError> {
         let logged = roll_log.len();
-        let mut game = Self::with_rng(game_config, ReplayRng::new(roll_log).into(), options);
+        let mut game = Self::with_rng(game_config, ReplayRng::new(roll_log).into());
         for entry in history {
             game.play_wire(entry).map_err(ReplayError::Phase)?;
         }
@@ -146,18 +135,8 @@ impl<'a> Game<'a> {
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
         roll_log: Vec<RollSeed>,
     ) -> Result<Self, ReplayError> {
-        Self::resume_secure_with_options(game_config, master, history, roll_log, GameOptions::default())
-    }
-
-    pub fn resume_secure_with_options(
-        game_config: &'a openapi_gen::GameConfig,
-        master: [u8; 32],
-        history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
-        roll_log: Vec<RollSeed>,
-        options: GameOptions,
-    ) -> Result<Self, ReplayError> {
         let next_batch = roll_log.len() as u64;
-        let mut game = Self::replay_from_log_with_options(game_config, history, roll_log, options)?;
+        let mut game = Self::replay_from_log(game_config, history, roll_log)?;
         game.rng = SecureMasterRng::from_master_at(master, next_batch).into();
         Ok(game)
     }
@@ -220,14 +199,12 @@ mod tests {
 
     #[test]
     fn game_options_plumb_sbr_escorts_flag_onto_state() {
-        let game_config = tiny();
-        let game = Game::from_game_config_with_options(
-            &game_config,
-            GameOptions {
-                sbr_escorts_interceptors: true,
-                ..GameOptions::default()
-            },
-        );
+        let mut game_config = tiny();
+        game_config.optional_rules = Some(openapi_gen::GameConfigOptionalRules {
+            dice_mode: None,
+            sbr_escorts_interceptors: Some(true),
+        });
+        let game = Game::from_game_config(&game_config);
         assert!(game.state.sbr_escorts_interceptors);
         assert!(game.options.sbr_escorts_interceptors);
     }

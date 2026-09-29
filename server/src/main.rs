@@ -30,7 +30,6 @@ use axis_engine::domain::api::openapi_gen::{
     CreateGameRequest, ErrorBody, GameConfigDerivation, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage,
     GameWsSnapshot, PhaseAction, PlayActionErrorBody, SignedPhaseAction,
 };
-use axis_engine::domain::catalog::GameConfigStrings;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::random::RollSeed;
 use axum::Json;
@@ -76,10 +75,6 @@ self_cell!(
 
 struct GameEntry {
     live_game: LiveGame,
-    /// Locale-keyed display names for this game's catalogs (merged from component layers).
-    /// Stored for request-scoped locale serving; see https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings
-    #[allow(dead_code)]
-    strings: GameConfigStrings,
     /// Recipe that composed this game's ruleset (persisted; resume recomposes it).
     derivation: GameConfigDerivation,
     /// Secret master seed (also written to the durable event-log blob; never sent to clients).
@@ -177,17 +172,7 @@ impl ApiState {
     }
 }
 
-fn compose_or_err(
-    library: &ComponentLibrary,
-    derivation: &GameConfigDerivation,
-) -> Result<
-    (
-        axis_engine::domain::api::game_config::GameConfig,
-        axis_engine::domain::GameOptions,
-        GameConfigStrings,
-    ),
-    String,
-> {
+fn compose_or_err(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<axis_engine::domain::api::game_config::GameConfig, String> {
     let file = compose_derivation(library, derivation).map_err(|err| err.to_string())?;
     // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
     project_composed(file, "en").map_err(|err| err.to_string())
@@ -201,7 +186,7 @@ fn tiny_test_library() -> (ComponentLibrary, Arc<GameConfig>) {
     let derivation = tiny_derivation();
     let composed = compose_derivation(&library, &derivation).expect("compose tiny");
     // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-    let (game_config, _, _) = project_composed(composed, "en").expect("project tiny");
+    let game_config = project_composed(composed, "en").expect("project tiny");
     (library, Arc::new(game_config))
 }
 
@@ -317,7 +302,7 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
     let id = record.parse_id()?;
     let master = record.parse_master_seed()?;
     let roll_log = record.parse_roll_log()?;
-    let (game_config, options, strings) = compose_or_err(library, &record.derivation)?;
+    let game_config = compose_or_err(library, &record.derivation)?;
     let effective = Arc::new(game_config);
     let mut seat_keys = Vec::with_capacity(record.seat_keys.len());
     for wire in &record.seat_keys {
@@ -332,15 +317,12 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
     }
     let history = record.history;
     let derivation = record.derivation;
-    let live_game = LiveGame::try_new(effective, |game_config| {
-        Game::resume_secure_with_options(game_config, master, history, roll_log, options)
-    })
-    .map_err(|err| format!("resume failed: {err:?}"))?;
+    let live_game = LiveGame::try_new(effective, |game_config| Game::resume_secure(game_config, master, history, roll_log))
+        .map_err(|err| format!("resume failed: {err:?}"))?;
     Ok((
         id,
         GameEntry {
             live_game,
-            strings,
             derivation,
             master,
             seat_keys,
@@ -519,7 +501,7 @@ impl GamesApi for ApiState {
     }
 
     async fn create_game(&self, body: CreateGameRequest) -> CreateGameResponse {
-        let (game_config, options, strings) = match compose_or_err(&self.inner.library, &body.derivation) {
+        let game_config = match compose_or_err(&self.inner.library, &body.derivation) {
             Ok(projected) => projected,
             Err(error) => return CreateGameResponse::BadRequest(ErrorBody { error }),
         };
@@ -533,10 +515,9 @@ impl GamesApi for ApiState {
         // Secret master seed: the source of every sub-seed this game will publish.
         let mut master = [0u8; 32];
         OsRng.fill_bytes(&mut master);
-        let live_game = LiveGame::new(game_config, |loaded| Game::secure_with_options(loaded, master, options));
+        let live_game = LiveGame::new(game_config, |loaded| Game::secure(loaded, master));
         let entry = GameEntry {
             live_game,
-            strings,
             derivation: body.derivation,
             master,
             seat_keys,
@@ -817,7 +798,7 @@ fn load_config_library() -> (ComponentLibrary, Arc<GameConfig>) {
         .unwrap_or_else(|err| panic!("failed to expand default profile `{profile_id}`: {err}"));
     let composed = compose_derivation(&library, &derivation).unwrap_or_else(|err| panic!("failed to compose default profile `{profile_id}`: {err}"));
     // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-    let (game_config, _, _) = project_composed(composed, "en").unwrap_or_else(|err| panic!("failed to project default profile `{profile_id}`: {err}"));
+    let game_config = project_composed(composed, "en").unwrap_or_else(|err| panic!("failed to project default profile `{profile_id}`: {err}"));
     (library, Arc::new(game_config))
 }
 
@@ -993,14 +974,13 @@ mod tests {
     }
 
     fn entry_with_keys(library: &ComponentLibrary, request: &CreateGameRequest) -> GameEntry {
-        let (game_config, options, strings) = compose_or_err(library, &request.derivation).expect("compose");
+        let game_config = compose_or_err(library, &request.derivation).expect("compose");
         let effective = Arc::new(game_config);
         let seat_keys = parse_seat_keys(effective.as_ref(), request).unwrap();
         let master = [7u8; 32];
-        let live_game = LiveGame::new(effective, |loaded| Game::secure_with_options(loaded, master, options));
+        let live_game = LiveGame::new(effective, |loaded| Game::secure(loaded, master));
         GameEntry {
             live_game,
-            strings,
             derivation: request.derivation.clone(),
             master,
             seat_keys,
@@ -1318,7 +1298,7 @@ mod tests {
         let derivation = expand_profile(&library, "edition", &std::collections::BTreeMap::new()).expect("expand");
         let composed = compose_derivation(&library, &derivation).expect("compose");
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-        let (game_config, _, _) = project_composed(composed, "en").expect("project");
+        let game_config = project_composed(composed, "en").expect("project");
         let base = Arc::new(game_config);
         let state = ApiState::new_for_tests_with_library(library, Arc::clone(&base), store);
         (state, base)
@@ -1547,7 +1527,7 @@ mod tests {
         let derivation = expand_profile(&library, "1942", &std::collections::BTreeMap::new()).expect("expand 1942");
         let composed = compose_derivation(&library, &derivation).expect("compose 1942");
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-        let (game_config, _, _) = project_composed(composed, "en").expect("project 1942");
+        let game_config = project_composed(composed, "en").expect("project 1942");
         let app = api_router(ApiState::new_for_tests_with_library(
             library,
             Arc::new(game_config),

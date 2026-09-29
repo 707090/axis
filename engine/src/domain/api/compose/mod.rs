@@ -1,8 +1,9 @@
 //! Compose a [`GameConfigDerivation`] into a full [`openapi_gen::GameConfig`] document.
 //!
-//! Locale display strings merge into `GameConfig.strings` like other layer fields.
-//! [`project_composed`] validates packs and returns them separately from the play document
-//! used to build a [`Game`](crate::domain::game::Game).
+//! Locale display strings and optional-rule flags merge into the document like other layer fields.
+//! [`project_composed`] validates string packs and returns the play document used to build a
+//! [`Game`](crate::domain::game::Game) (which projects [`GameOptions`](crate::domain::GameOptions)
+//! from `optional_rules` itself).
 
 mod component_library;
 mod profile;
@@ -18,7 +19,6 @@ use serde_json::Value;
 use crate::domain::api::openapi_gen::{self, GameConfig, GameConfigDerivation, GameConfigLayer, GameConfigStrings};
 use crate::domain::api::overlay::merge_component_json;
 use crate::domain::catalog::Catalogs;
-use crate::domain::game_options::GameOptions;
 use crate::domain::ruleset::ValidateError;
 
 use self::component_library::validate_component_id;
@@ -76,17 +76,19 @@ pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDer
     Ok(serde_json::from_value(doc)?)
 }
 
-/// Project game options + locale string packs from a composed GameConfig document.
+/// Validate catalogs/ruleset and locale string packs on a composed GameConfig document.
 ///
-/// Validates catalogs/ruleset on `file`, then ensures `required_locale` is present and complete.
-/// Returns the same `file` for game construction (geometry/strings remain on the document).
-pub fn project_composed(file: openapi_gen::GameConfig, required_locale: &str) -> Result<(GameConfig, GameOptions, GameConfigStrings), ComposeError> {
-    let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
-    let packs = file.strings.clone().unwrap_or_default();
+/// Ensures `required_locale` is present and complete. Trimmed packs are written back to
+/// `file.strings`. Behavioral flags stay on `file.optional_rules` for [`Game`](crate::domain::game::Game).
+pub fn project_composed(mut file: openapi_gen::GameConfig, required_locale: &str) -> Result<GameConfig, ComposeError> {
     file.validate().map_err(ComposeError::Validate)?;
-    let catalogs = file.try_catalogs().map_err(ComposeError::Validate)?;
-    let packs = validate_composed_strings(packs, &catalogs, required_locale)?;
-    Ok((file, options, packs))
+    let packs = file.strings.take().unwrap_or_default();
+    let packs = {
+        let catalogs = file.try_catalogs().map_err(ComposeError::Validate)?;
+        validate_composed_strings(packs, &catalogs, required_locale)?
+    };
+    file.strings = Some(packs);
+    Ok(file)
 }
 
 /// Trim packs to `catalogs` and ensure `required_locale` is present and complete.
@@ -134,6 +136,7 @@ pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, la
 mod tests {
     use super::*;
 
+    use crate::domain::GameOptions;
     use crate::domain::api::openapi_gen::{DiceMode, GameConfigLayer};
     use crate::domain::ruleset::test::edition_fixture_library;
 
@@ -165,11 +168,12 @@ mod tests {
         assert!(options.sbr_escorts_interceptors);
 
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-        let (_game_config, projected_options, strings) = project_composed(file, "en").expect("project");
+        let game_config = project_composed(file, "en").expect("project");
+        let projected_options = GameOptions::from_optional_rules(game_config.optional_rules.as_ref());
         assert_eq!(projected_options.dice_mode, DiceMode::LowLuck);
         assert!(projected_options.sbr_escorts_interceptors);
         assert_eq!(
-            strings.additional_properties.get("en").expect("en").power_name(crate::domain::catalog::PowerId::new(0)),
+            game_config.strings.as_ref().expect("strings").additional_properties.get("en").expect("en").power_name(crate::domain::catalog::PowerId::new(0)),
             "Red Empire"
         );
     }
