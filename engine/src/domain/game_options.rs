@@ -21,10 +21,14 @@ impl GameOptions {
         }
     }
 
-    pub fn from_composed(dice_mode: DiceMode, sbr_escorts_interceptors: bool) -> Self {
+    /// Project behavioral flags from a composed document's `optional_rules`.
+    pub fn from_optional_rules(optional_rules: Option<&openapi_gen::GameConfigOptionalRules>) -> Self {
+        let Some(rules) = optional_rules else {
+            return Self::default();
+        };
         Self {
-            dice_mode,
-            sbr_escorts_interceptors,
+            dice_mode: rules.dice_mode.clone().unwrap_or_default(),
+            sbr_escorts_interceptors: rules.sbr_escorts_interceptors.unwrap_or(false),
         }
     }
 

@@ -19,7 +19,7 @@ use async_trait::async_trait;
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::Session;
 use axis_engine::domain::api::action_signing::action_signing_message;
-use axis_engine::domain::api::compose::{ComponentLibrary, ComposedConfig, compose_derivation, expand_profile, load_library};
+use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, load_library, project_composed};
 use axis_engine::domain::api::convert::{self, ConvertError};
 use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::server::{
@@ -200,22 +200,19 @@ impl ApiState {
     }
 }
 
-fn compose_or_err(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<ComposedConfig, String> {
-    compose_derivation(library, derivation).map_err(|err| err.to_string())
-}
-
-fn options_from_composed(composed: &ComposedConfig) -> axis_engine::domain::GameOptions {
-    axis_engine::domain::GameOptions::from_composed(composed.dice_mode.clone(), composed.sbr_escorts_interceptors)
-}
-
-/// Resolve `derivation.strings` from the library and trim/validate against composed catalogs.
-fn strings_for_entry(library: &ComponentLibrary, pack_id: &str, catalogs: &axis_engine::domain::catalog::Catalogs) -> Result<CatalogStrings, String> {
-    let mut strings = library.get_strings(pack_id).cloned().ok_or_else(|| format!("unknown strings pack `{pack_id}`"))?;
-    strings.retain_for_catalogs(catalogs);
-    if let Err(errors) = strings.validate_against(catalogs) {
-        return Err(format!("strings pack `{pack_id}` failed validation ({} errors)", errors.len()));
-    }
-    Ok(strings)
+fn compose_or_err(
+    library: &ComponentLibrary,
+    derivation: &GameConfigDerivation,
+) -> Result<
+    (
+        axis_engine::domain::api::game_config::EngineGameConfig,
+        axis_engine::domain::GameOptions,
+        CatalogStrings,
+    ),
+    String,
+> {
+    let file = compose_derivation(library, derivation).map_err(|err| err.to_string())?;
+    project_composed(library, &derivation.strings, file).map_err(|err| err.to_string())
 }
 
 #[cfg(test)]
@@ -225,8 +222,10 @@ fn tiny_test_library() -> (ComponentLibrary, Arc<EngineGameConfig>) {
     library.insert_component("tiny/base", document).expect("insert tiny/base");
     let strings = CatalogStrings::from_json(include_str!("../../test_config/strings/tiny.en.json")).expect("tiny.en");
     library.insert_strings("tiny.en", strings);
-    let composed = compose_derivation(&library, &tiny_derivation()).expect("compose tiny");
-    (library, Arc::new(composed.game_config))
+    let derivation = tiny_derivation();
+    let composed = compose_derivation(&library, &derivation).expect("compose tiny");
+    let (game_config, _, _) = project_composed(&library, &derivation.strings, composed).expect("project tiny");
+    (library, Arc::new(game_config))
 }
 
 #[cfg(test)]
@@ -389,10 +388,8 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
     let id = record.parse_id()?;
     let master = record.parse_master_seed()?;
     let roll_log = record.parse_roll_log()?;
-    let composed = compose_or_err(library, &record.derivation)?;
-    let options = options_from_composed(&composed);
-    let strings = strings_for_entry(library, &record.derivation.strings, &composed.game_config.catalogs)?;
-    let effective = Arc::new(composed.game_config);
+    let (game_config, options, strings) = compose_or_err(library, &record.derivation)?;
+    let effective = Arc::new(game_config);
     let mut seat_keys = Vec::with_capacity(record.seat_keys.len());
     for wire in &record.seat_keys {
         seat_keys.push(decode_verifying_key(wire)?);
@@ -599,16 +596,11 @@ impl GamesApi for ApiState {
     }
 
     async fn create_game(&self, body: CreateGameRequest) -> CreateGameResponse {
-        let composed = match compose_or_err(&self.inner.library, &body.derivation) {
-            Ok(composed) => composed,
+        let (game_config, options, strings) = match compose_or_err(&self.inner.library, &body.derivation) {
+            Ok(projected) => projected,
             Err(error) => return CreateGameResponse::BadRequest(ErrorBody { error }),
         };
-        let strings = match strings_for_entry(&self.inner.library, &body.derivation.strings, &composed.game_config.catalogs) {
-            Ok(strings) => strings,
-            Err(error) => return CreateGameResponse::BadRequest(ErrorBody { error }),
-        };
-        let options = options_from_composed(&composed);
-        let game_config = Arc::new(composed.game_config);
+        let game_config = Arc::new(game_config);
         let (seat_keys, seat_keys_wire) = match parse_seat_keys(game_config.as_ref(), &body) {
             Ok(keys) => keys,
             Err(err) => return CreateGameResponse::BadRequest(err),
@@ -662,14 +654,9 @@ impl GamesApi for ApiState {
         let Some(entry) = games.get(&id) else {
             return GetGameConfigResponse::NotFound(not_found());
         };
-        match compose_or_err(&self.inner.library, &entry.derivation) {
-            Ok(composed) => match serde_json::from_value::<GameConfig>(composed.document) {
-                Ok(file) => GetGameConfigResponse::Ok(file),
-                Err(err) => GetGameConfigResponse::NotFound(ErrorBody {
-                    error: format!("failed to encode composed config: {err}"),
-                }),
-            },
-            Err(error) => GetGameConfigResponse::NotFound(ErrorBody { error }),
+        match compose_derivation(&self.inner.library, &entry.derivation) {
+            Ok(file) => GetGameConfigResponse::Ok(file),
+            Err(err) => GetGameConfigResponse::NotFound(ErrorBody { error: err.to_string() }),
         }
     }
 
@@ -902,9 +889,11 @@ fn load_config_library() -> (ComponentLibrary, Arc<EngineGameConfig>, Option<Str
     let derivation = expand_profile(&library, &profile_id, &std::collections::BTreeMap::new())
         .unwrap_or_else(|err| panic!("failed to expand default profile `{profile_id}`: {err}"));
     let composed = compose_derivation(&library, &derivation).unwrap_or_else(|err| panic!("failed to compose default profile `{profile_id}`: {err}"));
+    let (game_config, _, _) =
+        project_composed(&library, &derivation.strings, composed).unwrap_or_else(|err| panic!("failed to project default profile `{profile_id}`: {err}"));
     (
         library,
-        Arc::new(composed.game_config),
+        Arc::new(game_config),
         Some(profile_id),
         "1942/base".to_string(),
         "aa_1942.en".to_string(),
@@ -1028,10 +1017,8 @@ mod tests {
     }
 
     fn entry_with_keys(library: &ComponentLibrary, request: &CreateGameRequest) -> GameEntry {
-        let composed = compose_or_err(library, &request.derivation).expect("compose");
-        let strings = strings_for_entry(library, &request.derivation.strings, &composed.game_config.catalogs).expect("strings");
-        let options = options_from_composed(&composed);
-        let effective = Arc::new(composed.game_config);
+        let (game_config, options, strings) = compose_or_err(library, &request.derivation).expect("compose");
+        let effective = Arc::new(game_config);
         let (seat_keys, seat_keys_wire) = parse_seat_keys(effective.as_ref(), request).unwrap();
         let master = [7u8; 32];
         let owned_session = OwnedSession::new(effective, |game_config| Session::secure_with_options(game_config.as_ref(), master, options));
@@ -1354,7 +1341,8 @@ mod tests {
         let library = axis_engine::domain::ruleset::test::edition_fixture_library();
         let derivation = expand_profile(&library, "edition", &std::collections::BTreeMap::new()).expect("expand");
         let composed = compose_derivation(&library, &derivation).expect("compose");
-        let base = Arc::new(composed.game_config);
+        let (game_config, _, _) = project_composed(&library, &derivation.strings, composed).expect("project");
+        let base = Arc::new(game_config);
         let state = ApiState::new_for_tests_with_library(
             library,
             Arc::clone(&base),

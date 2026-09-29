@@ -201,12 +201,10 @@ fn profile_summaries(state: &ApiState) -> Vec<ProfileSummary> {
 fn seats_for_settings(state: &ApiState, settings: &types::RoomSettings) -> Result<Vec<RoomSeat>, LobbyError> {
     let derivation = axis_engine::domain::api::compose::expand_profile(&state.inner.library, &settings.profile_id, &settings.selections)
         .map_err(|err| bad_request(err.to_string()))?;
-    let composed = axis_engine::domain::api::compose::compose_derivation(&state.inner.library, &derivation).map_err(|err| bad_request(err.to_string()))?;
-    let mut strings =
-        state.inner.library.get_strings(&derivation.strings).cloned().ok_or_else(|| bad_request(format!("unknown strings pack `{}`", derivation.strings)))?;
-    strings.retain_for_catalogs(&composed.game_config.catalogs);
-    Ok(composed
-        .game_config
+    let file = axis_engine::domain::api::compose::compose_derivation(&state.inner.library, &derivation).map_err(|err| bad_request(err.to_string()))?;
+    let (game_config, _, strings) =
+        axis_engine::domain::api::compose::project_composed(&state.inner.library, &derivation.strings, file).map_err(|err| bad_request(err.to_string()))?;
+    Ok(game_config
         .catalogs
         .powers
         .iter()
@@ -542,7 +540,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    use axis_engine::domain::api::compose::{compose_derivation, expand_profile};
+    use axis_engine::domain::api::compose::{compose_derivation, expand_profile, project_composed};
     use axis_engine::domain::ruleset::test::lobby_test_library;
     use axum::body::Body;
     use axum::http::{HeaderMap, Method, Request, header};
@@ -555,9 +553,10 @@ mod tests {
         let library = lobby_test_library().expect("lobby test library");
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
+        let (game_config, _, _) = project_composed(&library, &derivation.strings, composed).expect("project tiny");
         let state = ApiState::new_for_tests_with_library(
             library,
-            Arc::new(composed.game_config),
+            Arc::new(game_config),
             Some("tiny".into()),
             "tiny/base".into(),
             "tiny.en".into(),
@@ -1122,9 +1121,10 @@ mod tests {
         let library = lobby_test_library().expect("lobby test library");
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
+        let (game_config, _, _) = project_composed(&library, &derivation.strings, composed).expect("project tiny");
         let state = ApiState::new_for_tests_with_library(
             library,
-            Arc::new(composed.game_config),
+            Arc::new(game_config),
             Some("tiny".into()),
             "tiny/base".into(),
             "tiny.en".into(),

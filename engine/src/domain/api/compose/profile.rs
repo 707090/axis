@@ -76,9 +76,10 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
-    use super::super::{compose_derivation, compose_derivation_layers};
+    use super::super::{compose_derivation, compose_derivation_layers, project_composed};
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::catalog::{AllianceId, TerritoryId};
+    use crate::domain::game_options::GameOptions;
     use crate::domain::ruleset::test::edition_fixture_library;
 
     #[test]
@@ -90,21 +91,22 @@ mod tests {
         assert_eq!(derivation.layers[0].component, "edition/base");
         assert_eq!(derivation.layers[1].component, "edition/geometry");
 
-        let (doc, dice_mode, sbr) = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
-        assert_eq!(dice_mode, DiceMode::Normal);
-        assert!(!sbr);
+        let doc = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
         assert!(doc.get("geometry").is_some());
 
-        let composed = compose_derivation(&library, &derivation).expect("compose");
-        composed.game_config.validate().expect("default edition validates");
-        assert_eq!(composed.game_config.name, "Edition Fixture");
-        assert_eq!(composed.dice_mode, DiceMode::Normal);
-        assert!(!composed.sbr_escorts_interceptors);
-        assert!(composed.document.get("geometry").is_some());
-        assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
-        assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(10));
-        assert!(composed.game_config.canals.is_empty());
-        assert!(composed.game_config.unit_setup.contains_key(&TerritoryId::new(0)));
+        let file = compose_derivation(&library, &derivation).expect("compose");
+        assert!(file.geometry.is_some());
+        let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
+        assert_eq!(options.dice_mode, DiceMode::Normal);
+        assert!(!options.sbr_escorts_interceptors);
+
+        let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
+        game_config.validate().expect("default edition validates");
+        assert_eq!(game_config.name, "Edition Fixture");
+        assert_eq!(game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
+        assert_eq!(game_config.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(10));
+        assert!(game_config.canals.is_empty());
+        assert!(game_config.unit_setup.contains_key(&TerritoryId::new(0)));
     }
 
     #[test]
@@ -112,10 +114,11 @@ mod tests {
         let library = edition_fixture_library();
         let selections = BTreeMap::from([("victory".to_string(), "total".to_string())]);
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
-        let composed = compose_derivation(&library, &derivation).expect("compose");
-        composed.game_config.validate().expect("total victory validates");
-        assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(13));
-        assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(13));
+        let file = compose_derivation(&library, &derivation).expect("compose");
+        let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
+        game_config.validate().expect("total victory validates");
+        assert_eq!(game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(13));
+        assert_eq!(game_config.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(13));
     }
 
     #[test]
@@ -123,10 +126,11 @@ mod tests {
         let library = edition_fixture_library();
         let selections = BTreeMap::from([("straits".to_string(), "on".to_string())]);
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
-        let composed = compose_derivation(&library, &derivation).expect("compose");
-        composed.game_config.validate().expect("straits validates");
-        assert_eq!(composed.game_config.name, "Edition Fixture (Straits)");
-        let canals = &composed.game_config.canals;
+        let file = compose_derivation(&library, &derivation).expect("compose");
+        let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
+        game_config.validate().expect("straits validates");
+        assert_eq!(game_config.name, "Edition Fixture (Straits)");
+        let canals = &game_config.canals;
         assert_eq!(canals.len(), 1);
         assert_eq!(canals[0].id, "fixture_straits");
         assert_eq!(canals[0].name, "Fixture Straits");
@@ -145,11 +149,12 @@ mod tests {
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
         assert_eq!(derivation.layers.len(), 4);
 
-        let composed = compose_derivation(&library, &derivation).expect("compose");
-        assert_eq!(composed.game_config.name, "Edition Fixture (Straits)");
-        assert!(composed.game_config.canals.iter().any(|c| c.id == "fixture_straits"));
-        assert!(!composed.game_config.unit_setup.contains_key(&TerritoryId::new(0)));
-        let stacks = composed.game_config.unit_setup.get(&TerritoryId::new(2)).expect("narrow sea setup");
+        let file = compose_derivation(&library, &derivation).expect("compose");
+        let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
+        assert_eq!(game_config.name, "Edition Fixture (Straits)");
+        assert!(game_config.canals.iter().any(|c| c.id == "fixture_straits"));
+        assert!(!game_config.unit_setup.contains_key(&TerritoryId::new(0)));
+        let stacks = game_config.unit_setup.get(&TerritoryId::new(2)).expect("narrow sea setup");
         assert!(!stacks.is_empty());
     }
 
@@ -158,12 +163,13 @@ mod tests {
         let library = edition_fixture_library();
         let selections = BTreeMap::from([("dice_mode".to_string(), "LowLuck".to_string()), ("sbr_escorts".to_string(), "on".to_string())]);
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
-        let composed = compose_derivation(&library, &derivation).expect("compose");
-        assert_eq!(composed.dice_mode, DiceMode::LowLuck);
-        assert!(composed.sbr_escorts_interceptors);
-        assert_eq!(composed.document["optional_rules"]["dice_mode"], "LowLuck");
-        assert_eq!(composed.document["optional_rules"]["sbr_escorts_interceptors"], true);
-        assert_eq!(composed.game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
+        let file = compose_derivation(&library, &derivation).expect("compose");
+        assert_eq!(file.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
+        assert_eq!(file.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors), Some(true));
+        let (game_config, options, _) = project_composed(&library, &derivation.strings, file).expect("project");
+        assert_eq!(options.dice_mode, DiceMode::LowLuck);
+        assert!(options.sbr_escorts_interceptors);
+        assert_eq!(game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
     }
 
     #[test]
