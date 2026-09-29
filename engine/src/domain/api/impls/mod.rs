@@ -1,5 +1,7 @@
 //! Extension impls for OpenAPI-generated catalog wire types.
 
+mod board;
+
 use super::openapi_gen::{
     HitConstraint, Territory, TerritoryKind, TerritoryTrait, UnitAbility, UnitAbilityBase, UnitAbilityTag, UnitAbilityTagged, UnitDomain,
 };

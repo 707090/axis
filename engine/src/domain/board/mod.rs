@@ -1,8 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 
 use super::catalog::{CatalogResolved, Catalogs, TerritoryDef, TerritoryId};
-use super::ruleset::ValidateError;
-use crate::domain::api::openapi_gen::TerritoryKind;
 
 /// BFS iterator over territories reachable within a hop limit from an origin.
 pub struct TerritoriesWithinRange<'b, 'a> {
@@ -159,28 +157,6 @@ impl<'a> BoardTopology<'a> {
         self.canals.iter().find(|canal| canal.connects(a, b))
     }
 
-    pub(crate) fn validate_edges(catalogs: &Catalogs<'_>, edges: &[(TerritoryId, TerritoryId)]) -> Vec<ValidateError> {
-        let mut errors = Vec::new();
-        let mut seen = BTreeSet::new();
-        for &(a, b) in edges {
-            if a == b {
-                errors.push(ValidateError::SelfAdjacency(a));
-                continue;
-            }
-            if !catalogs.territories.contains_key(&a) {
-                errors.push(ValidateError::UnknownTerritory(a));
-            }
-            if !catalogs.territories.contains_key(&b) {
-                errors.push(ValidateError::UnknownTerritory(b));
-            }
-            let (a, b) = if a <= b { (a, b) } else { (b, a) };
-            if !seen.insert((a, b)) {
-                errors.push(ValidateError::DuplicateConnection { a, b });
-            }
-        }
-        errors
-    }
-
     pub fn territory_count(&self) -> usize {
         self.adjacency.len()
     }
@@ -209,60 +185,6 @@ impl<'a> BoardTopology<'a> {
             queue,
             visited,
         }
-    }
-
-    pub(crate) fn validate_canals(&self) -> Vec<ValidateError> {
-        let mut errors = Vec::new();
-        let mut seen_edges = BTreeSet::new();
-        for canal in &self.canals {
-            if canal.name.is_empty() {
-                errors.push(ValidateError::EmptyCanalName);
-            }
-            if canal.a.id == canal.b.id {
-                errors.push(ValidateError::CanalEndpointsNotDistinct { name: canal.name.clone() });
-            }
-            if canal.controllers.is_empty() {
-                errors.push(ValidateError::EmptyCanalControllers { name: canal.name.clone() });
-            }
-
-            let mut seen_controllers = BTreeSet::new();
-            for &controller in &canal.controllers {
-                if controller.kind != TerritoryKind::Land {
-                    errors.push(ValidateError::CanalControllerNotLand {
-                        name: canal.name.clone(),
-                        territory: controller.id,
-                    });
-                }
-                if !seen_controllers.insert(controller.id) {
-                    errors.push(ValidateError::DuplicateCanalController {
-                        name: canal.name.clone(),
-                        territory: controller.id,
-                    });
-                }
-            }
-
-            for endpoint in [canal.a, canal.b] {
-                if endpoint.kind != TerritoryKind::Sea {
-                    errors.push(ValidateError::CanalEndpointNotSea {
-                        name: canal.name.clone(),
-                        territory: endpoint.id,
-                    });
-                }
-            }
-
-            if canal.a.id != canal.b.id && !self.is_adjacent(canal.a.id, canal.b.id) {
-                errors.push(ValidateError::CanalEndpointsNotAdjacent {
-                    name: canal.name.clone(),
-                    a: canal.a.id,
-                    b: canal.b.id,
-                });
-            }
-
-            if canal.a.id != canal.b.id && !seen_edges.insert((canal.a.id, canal.b.id)) {
-                errors.push(ValidateError::DuplicateCanal { a: canal.a.id, b: canal.b.id });
-            }
-        }
-        errors
     }
 }
 

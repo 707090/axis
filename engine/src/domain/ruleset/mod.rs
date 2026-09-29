@@ -363,7 +363,6 @@ pub struct Ruleset<'a> {
 impl<'a> Ruleset<'a> {
     pub fn validate(&self, catalogs: &Catalogs<'_>) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();
-        errors.extend(self.board.validate_canals());
         errors.extend(self.structure_setup_errors());
         errors.extend(Self::victory_cities_errors(catalogs, &self.victory_cities_to_win));
         if errors.is_empty() { Ok(()) } else { Err(errors) }
