@@ -16,7 +16,7 @@ use std::fmt;
 
 use serde_json::{Map, Value};
 
-use crate::domain::api::openapi_gen::{self, GameConfig, GameConfigDerivation, GameConfigLayer, GameConfigStrings};
+use crate::domain::api::openapi_gen::{self, GameConfig, GameConfigDerivation, GameConfigStrings};
 use crate::domain::catalog::Catalogs;
 use crate::domain::ruleset::ValidateError;
 
@@ -71,7 +71,12 @@ impl From<serde_json::Error> for ComposeError {
 
 /// Walk derivation layers left to right into a typed [`openapi_gen::GameConfig`].
 pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<openapi_gen::GameConfig, ComposeError> {
-    let doc = compose_derivation_layers(&library.components, &derivation.layers)?;
+    let mut doc = Value::Object(Map::new());
+    for layer in &derivation.layers {
+        validate_component_id(&layer.component)?;
+        let component = library.components.get(&layer.component).ok_or_else(|| ComposeError::Invalid(format!("unknown component `{}`", layer.component)))?;
+        merge_component_json(&mut doc, component).map_err(ComposeError::Validate)?;
+    }
     Ok(serde_json::from_value(doc)?)
 }
 
@@ -116,19 +121,6 @@ pub fn project_strings_locale(mut file: openapi_gen::GameConfig, locale: &str) -
         additional_properties: BTreeMap::from([(locale.to_string(), pack)]),
     });
     Ok(file)
-}
-
-/// Merge ordered derivation layers into a full GameConfig JSON document.
-pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, layers: &[GameConfigLayer]) -> Result<Value, ComposeError> {
-    let mut doc = Value::Object(serde_json::Map::new());
-
-    for layer in layers {
-        validate_component_id(&layer.component)?;
-        let component = components.get(&layer.component).ok_or_else(|| ComposeError::Invalid(format!("unknown component `{}`", layer.component)))?;
-        merge_component_json(&mut doc, component).map_err(ComposeError::Validate)?;
-    }
-
-    Ok(doc)
 }
 
 /// Merge one component document into a composed GameConfig root.
@@ -394,16 +386,15 @@ mod tests {
                 },
             ],
         };
-        let doc = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
-        assert_eq!(doc["ruleset"]["name"], "Edition Fixture");
-        assert_eq!(doc["optional_rules"]["dice_mode"], "LowLuck");
-        assert_eq!(doc["optional_rules"]["sbr_escorts_interceptors"], true);
-        assert_eq!(doc["strings"]["en"]["catalogs"]["powers"]["0"]["name"], "Red Empire");
-
         let file = compose_derivation(&library, &derivation).expect("compose");
+        assert_eq!(file.ruleset.name, "Edition Fixture");
         let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
         assert_eq!(options.dice_mode, DiceMode::LowLuck);
         assert!(options.sbr_escorts_interceptors);
+        assert_eq!(
+            file.strings.as_ref().expect("strings").additional_properties.get("en").expect("en").power_name(crate::domain::catalog::PowerId::new(0)),
+            "Red Empire"
+        );
 
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         let game_config = project_composed(file, "en").expect("project");

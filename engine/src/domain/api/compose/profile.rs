@@ -1,32 +1,10 @@
 //! Expand on-disk [`GameConfigProfile`] menus into [`GameConfigDerivation`] recipes.
 
 use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
 
 use super::ComposeError;
 use super::component_library::{ComponentLibrary, validate_component_id};
-use crate::domain::api::openapi_gen::{GameConfigDerivation, GameConfigProfile, GameConfigProfileLayer};
-
-pub(crate) fn load_profiles(profiles_dir: &Path) -> Result<BTreeMap<String, GameConfigProfile>, ComposeError> {
-    let mut profiles = BTreeMap::new();
-    if !profiles_dir.is_dir() {
-        return Ok(profiles);
-    }
-    for entry in fs::read_dir(profiles_dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("json") {
-            continue;
-        }
-        let text = fs::read_to_string(&path)?;
-        let profile: GameConfigProfile = serde_json::from_str(&text)?;
-        if profiles.insert(profile.id.clone(), profile).is_some() {
-            return Err(ComposeError::Invalid(format!("duplicate profile id in {}", path.display())));
-        }
-    }
-    Ok(profiles)
-}
+use crate::domain::api::openapi_gen::{GameConfigDerivation, GameConfigProfileLayer};
 
 /// Expand a profile plus choice map into a [`GameConfigDerivation`].
 ///
@@ -73,7 +51,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
-    use super::super::{compose_derivation, compose_derivation_layers, project_composed};
+    use super::super::{compose_derivation, project_composed};
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::catalog::{AllianceId, TerritoryId};
     use crate::domain::game_options::GameOptions;
@@ -86,9 +64,6 @@ mod tests {
         assert_eq!(derivation.layers.len(), 2);
         assert_eq!(derivation.layers[0].component, "edition/base");
         assert_eq!(derivation.layers[1].component, "edition/geometry");
-
-        let doc = compose_derivation_layers(&library.components, &derivation.layers).expect("compose layers");
-        assert!(doc.get("geometry").is_some());
 
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert!(file.geometry.is_some());
