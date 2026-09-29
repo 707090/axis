@@ -217,7 +217,7 @@ mod tests {
 
     use super::*;
     use crate::domain::active_battle::ActiveBattle;
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{UNIT_ARTILLERY, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::{BLUE, HOME_A, RED};
@@ -225,7 +225,7 @@ mod tests {
     use crate::domain::combat::BattleKind;
     use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitPred, UnitStack, enemy_has_suppressor};
 
-    fn support_config() -> EngineGameConfig {
+    fn support_config() -> LoadedGameConfig {
         GameConfigBuilder::new("readout-support")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -234,7 +234,7 @@ mod tests {
             .expect_build("readout-support")
     }
 
-    fn sea_asw_config() -> EngineGameConfig {
+    fn sea_asw_config() -> LoadedGameConfig {
         GameConfigBuilder::new("readout-asw")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())

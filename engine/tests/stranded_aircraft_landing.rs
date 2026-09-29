@@ -6,7 +6,7 @@ use axis_engine::domain::api::convert::test::{
     stranded_aircraft_landing,
 };
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
-use axis_engine::domain::api::game_config::EngineGameConfig;
+use axis_engine::domain::api::game_config::LoadedGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, UnitDomain};
 use axis_engine::domain::catalog::catalogs::test::{HIT, UNIT_DESTROYER, UNIT_FIGHTER, alliances_axis_allies, carrier_for_fighter, power_blue, power_red};
 use axis_engine::domain::catalog::ids::test::ALLIES;
@@ -32,7 +32,7 @@ fn power_green(starting_ipc: u16) -> Power {
 }
 
 /// Contested sea with a defending carrier (fighter in cargo) next to friendly land.
-fn carrier_fighter_sea_config() -> EngineGameConfig {
+fn carrier_fighter_sea_config() -> LoadedGameConfig {
     GameConfigBuilder::new("stranded-carrier-fighter")
         .alliances(alliances_axis_allies())
         .powers(BTreeMap::from([(PowerId::new(0), power_red(20)), (PowerId::new(1), power_blue(20))]))
@@ -245,7 +245,7 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
 #[test]
 fn stranded_action_errors_when_no_stranded_aircraft() {
     let mut rng = TestCombatRng::new();
-    let game_config = EngineGameConfig::example_tiny();
+    let game_config = LoadedGameConfig::example_tiny();
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -288,7 +288,7 @@ fn stranded_fighter_destroyed_when_no_legal_landing() {
 #[test]
 fn no_stranded_fighters_skips_directly_to_noncombat() {
     let mut rng = TestCombatRng::new();
-    let game_config = EngineGameConfig::example_tiny();
+    let game_config = LoadedGameConfig::example_tiny();
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);

@@ -5,7 +5,7 @@ use axis_engine::action::MovementError;
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::api::convert::test::{combat_move, combat_move_disengaged, empty_combat_move};
 use axis_engine::domain::api::convert::test::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
-use axis_engine::domain::api::game_config::EngineGameConfig;
+use axis_engine::domain::api::game_config::LoadedGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::catalogs::test::{
     UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies, power_blue, power_red, powers_red_blue,
@@ -25,7 +25,7 @@ const TRANSPORT: u16 = 1;
 const SUBMARINE: u16 = 2;
 const DESTROYER: u16 = 3;
 
-fn passive_sea_shared() -> EngineGameConfig {
+fn passive_sea_shared() -> LoadedGameConfig {
     GameConfigBuilder::new("disengage-passive-sea")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())

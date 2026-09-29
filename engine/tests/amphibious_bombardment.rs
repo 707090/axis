@@ -12,7 +12,7 @@ use axis_engine::domain::api::convert::test::{
     select_defender_casualties,
 };
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
-use axis_engine::domain::api::game_config::EngineGameConfig;
+use axis_engine::domain::api::game_config::LoadedGameConfig;
 use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
 use axis_engine::domain::catalog::catalogs::test::{HIT, MISS, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
 use axis_engine::domain::catalog::ids::test::{BLUE, RED};
@@ -36,7 +36,7 @@ const AAA: u16 = 3;
 
 /// Sea zone + land territory with the full bombard-relevant unit catalog; no setup stacks —
 /// each test places units directly on the layers it needs.
-fn bombard_config() -> EngineGameConfig {
+fn bombard_config() -> LoadedGameConfig {
     GameConfigBuilder::new("bombard")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -51,15 +51,15 @@ fn bombard_config() -> EngineGameConfig {
         .expect_build("bombard ruleset")
 }
 
-fn power<'a>(game_config: &'a EngineGameConfig, id: u16) -> PowerDef<'a> {
+fn power<'a>(game_config: &'a LoadedGameConfig, id: u16) -> PowerDef<'a> {
     PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(id)))
 }
 
-fn unit<'a>(game_config: &'a EngineGameConfig, id: u16) -> UnitDef<'a> {
+fn unit<'a>(game_config: &'a LoadedGameConfig, id: u16) -> UnitDef<'a> {
     UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(id)))
 }
 
-fn territory<'a>(game_config: &'a EngineGameConfig, id: u16) -> TerritoryDef<'a> {
+fn territory<'a>(game_config: &'a LoadedGameConfig, id: u16) -> TerritoryDef<'a> {
     TerritoryDef::expect_from_wire(&game_config.catalogs, &(TerritoryId::new(id)))
 }
 
@@ -73,7 +73,7 @@ fn set_amphibious_turn_history<'a>(state: &mut GameState<'a>, unload_count: u16)
 }
 
 fn battleship_selection(
-    game_config: &EngineGameConfig,
+    game_config: &LoadedGameConfig,
     state: &GameState<'_>,
     sea: TerritoryDef<'_>,
     land: TerritoryDef<'_>,
@@ -86,7 +86,7 @@ fn battleship_selection(
 }
 
 fn play_select_battleships<'a>(
-    game_config: &'a EngineGameConfig,
+    game_config: &'a LoadedGameConfig,
     state: &mut GameState<'a>,
     rng: &mut TestCombatRng,
     selections: Vec<(TerritoryDef<'a>, TerritoryDef<'a>, u16)>,

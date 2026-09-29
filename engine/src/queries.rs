@@ -3,9 +3,9 @@
 use crate::action::movement::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 use crate::action::movement::{legal_strategic_bombing_destinations, legal_travel_destinations, shortest_strategic_bombing_path, shortest_travel_path};
 use crate::domain::api::convert::{ConvertError, game_state_from_openapi, turn_phase_from_openapi};
-use crate::domain::api::game_config::{EngineGameConfig, GameConfigLoadError};
+use crate::domain::api::game_config::{GameConfigLoadError, LoadedGameConfig, ruleset};
 use crate::domain::api::openapi_gen;
-use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId};
+use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::ValidateError;
@@ -65,13 +65,13 @@ fn battle_kind_to_openapi(kind: BattleKind) -> openapi_gen::BattleKind {
 }
 
 /// Load catalogs + board from a GameConfig JSON document.
-pub fn load_game_config_json(ruleset_json: &str) -> Result<EngineGameConfig, QueryError> {
-    Ok(EngineGameConfig::from_json(ruleset_json)?)
+pub fn load_game_config_json(ruleset_json: &str) -> Result<LoadedGameConfig, QueryError> {
+    Ok(LoadedGameConfig::from_json(ruleset_json)?)
 }
 
-fn decode_live_state<'a>(game_config: &'a EngineGameConfig, state_json: &str) -> Result<crate::domain::state::GameState<'a>, QueryError> {
+fn decode_live_state<'a>(catalogs: &'a Catalogs, state_json: &str) -> Result<crate::domain::state::GameState<'a>, QueryError> {
     let wire: openapi_gen::GameState = serde_json::from_str(state_json)?;
-    Ok(game_state_from_openapi(&game_config.catalogs, &wire)?)
+    Ok(game_state_from_openapi(&catalogs, &wire)?)
 }
 
 fn pending_battle_to_openapi(battle: crate::domain::PendingBattle) -> openapi_gen::PendingBattle {
@@ -83,21 +83,33 @@ fn pending_battle_to_openapi(battle: crate::domain::PendingBattle) -> openapi_ge
 }
 
 /// Reconstruct live state from wire JSON and return OpenAPI `PendingBattle` values.
-pub fn pending_battles_json(game_config: &EngineGameConfig, state_json: &str) -> Result<Vec<openapi_gen::PendingBattle>, QueryError> {
-    let live = decode_live_state(game_config, state_json)?;
-    Ok(live.pending_battles(&game_config.ruleset().board).into_iter().map(pending_battle_to_openapi).collect())
+pub fn pending_battles_json(
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
+    state_json: &str,
+) -> Result<Vec<openapi_gen::PendingBattle>, QueryError> {
+    let live = decode_live_state(catalogs, state_json)?;
+    Ok(live.pending_battles(&ruleset(game_config, catalogs).board).into_iter().map(pending_battle_to_openapi).collect())
 }
 
 /// Pending battles that may be resolved now (battle-order filtered).
-pub fn resolvable_battles_json(game_config: &EngineGameConfig, state_json: &str) -> Result<Vec<openapi_gen::PendingBattle>, QueryError> {
-    let live = decode_live_state(game_config, state_json)?;
-    Ok(live.resolvable_battles(&game_config.ruleset().board).into_iter().map(pending_battle_to_openapi).collect())
+pub fn resolvable_battles_json(
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
+    state_json: &str,
+) -> Result<Vec<openapi_gen::PendingBattle>, QueryError> {
+    let live = decode_live_state(catalogs, state_json)?;
+    Ok(live.resolvable_battles(&ruleset(game_config, catalogs).board).into_iter().map(pending_battle_to_openapi).collect())
 }
 
 /// Reconstruct live state from wire JSON and return OpenAPI `MobilizationSite` values.
-pub fn mobilization_sites_json(game_config: &EngineGameConfig, state_json: &str) -> Result<Vec<openapi_gen::MobilizationSite>, QueryError> {
-    let live = decode_live_state(game_config, state_json)?;
-    let ruleset = game_config.ruleset();
+pub fn mobilization_sites_json(
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
+    state_json: &str,
+) -> Result<Vec<openapi_gen::MobilizationSite>, QueryError> {
+    let live = decode_live_state(catalogs, state_json)?;
+    let ruleset = ruleset(game_config, catalogs);
     Ok(crate::domain::structure::mobilization_sites(&live, &ruleset.board)
         .into_iter()
         .map(|site| openapi_gen::MobilizationSite {
@@ -110,35 +122,54 @@ pub fn mobilization_sites_json(game_config: &EngineGameConfig, state_json: &str)
 }
 
 fn territory_relation(
-    game_config: &EngineGameConfig,
+    _game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
     state_json: &str,
     territory: u16,
     power: u16,
     predicate: impl FnOnce(&crate::domain::state::GameState<'_>, crate::domain::catalog::TerritoryDef<'_>, crate::domain::catalog::PowerDef<'_>) -> bool,
 ) -> Result<bool, QueryError> {
-    let live = decode_live_state(game_config, state_json)?;
-    let territory = TerritoryDef::from_wire(&game_config.catalogs, &(TerritoryId::new(territory)))?;
-    let power = PowerDef::from_wire(&game_config.catalogs, &(PowerId::new(power)))?;
+    let live = decode_live_state(catalogs, state_json)?;
+    let territory = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(territory)))?;
+    let power = PowerDef::from_wire(&catalogs, &(PowerId::new(power)))?;
     Ok(predicate(&live, territory, power))
 }
 
 /// Whether `territory` is hostile to `power` in the reconstructed wire state.
-pub fn is_territory_hostile_json(game_config: &EngineGameConfig, state_json: &str, territory: u16, power: u16) -> Result<bool, QueryError> {
-    territory_relation(game_config, state_json, territory, power, |state, territory, power| {
+pub fn is_territory_hostile_json(
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
+    state_json: &str,
+    territory: u16,
+    power: u16,
+) -> Result<bool, QueryError> {
+    territory_relation(game_config, catalogs, state_json, territory, power, |state, territory, power| {
         state.is_territory_hostile(territory, power)
     })
 }
 
 /// Whether `territory` is friendly to `power` in the reconstructed wire state.
-pub fn is_territory_friendly_json(game_config: &EngineGameConfig, state_json: &str, territory: u16, power: u16) -> Result<bool, QueryError> {
-    territory_relation(game_config, state_json, territory, power, |state, territory, power| {
+pub fn is_territory_friendly_json(
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
+    state_json: &str,
+    territory: u16,
+    power: u16,
+) -> Result<bool, QueryError> {
+    territory_relation(game_config, catalogs, state_json, territory, power, |state, territory, power| {
         state.is_territory_friendly(territory, power)
     })
 }
 
 /// Whether `territory` is attackable by `power` in the reconstructed wire state.
-pub fn is_territory_attackable_json(game_config: &EngineGameConfig, state_json: &str, territory: u16, power: u16) -> Result<bool, QueryError> {
-    territory_relation(game_config, state_json, territory, power, |state, territory, power| {
+pub fn is_territory_attackable_json(
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
+    state_json: &str,
+    territory: u16,
+    power: u16,
+) -> Result<bool, QueryError> {
+    territory_relation(game_config, catalogs, state_json, territory, power, |state, territory, power| {
         state.is_territory_attackable(territory, power)
     })
 }
@@ -199,12 +230,16 @@ fn roll_group_to_wire(catalogs: &crate::domain::catalog::Catalogs, group: crate:
 }
 
 /// Support-expanded combat roll groups, selected bombard firers, and current-batch dice slots.
-pub(crate) fn combat_roll_preview_json(game_config: &EngineGameConfig, state_json: &str) -> Result<CombatRollPreviewWire, QueryError> {
-    let live = decode_live_state(game_config, state_json)?;
-    let preview = crate::domain::combat::combat_roll_preview(&live, &game_config.ruleset().board);
+pub(crate) fn combat_roll_preview_json(
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
+    state_json: &str,
+) -> Result<CombatRollPreviewWire, QueryError> {
+    let live = decode_live_state(catalogs, state_json)?;
+    let preview = crate::domain::combat::combat_roll_preview(&live, &ruleset(game_config, catalogs).board);
     Ok(CombatRollPreviewWire {
-        groups: preview.groups.into_iter().map(|group| roll_group_to_wire(&game_config.catalogs, group)).collect(),
-        bombard: preview.bombard.into_iter().map(|group| roll_group_to_wire(&game_config.catalogs, group)).collect(),
+        groups: preview.groups.into_iter().map(|group| roll_group_to_wire(&catalogs, group)).collect(),
+        bombard: preview.bombard.into_iter().map(|group| roll_group_to_wire(&catalogs, group)).collect(),
         dice_slots: preview
             .dice_slots
             .into_iter()
@@ -220,18 +255,32 @@ pub(crate) fn combat_roll_preview_json(game_config: &EngineGameConfig, state_jso
 }
 
 /// Whether `ability` is present and unsuppressed on `stack` given the active battle's stacks.
-pub fn ability_is_active_json(game_config: &EngineGameConfig, state_json: &str, stack_json: &str, ability_json: &str) -> Result<bool, QueryError> {
-    let live = decode_live_state(game_config, state_json)?;
+pub fn ability_is_active_json(
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
+    state_json: &str,
+    stack_json: &str,
+    ability_json: &str,
+) -> Result<bool, QueryError> {
+    let _ = game_config;
+    let live = decode_live_state(catalogs, state_json)?;
     let stacks = live.active_battle_stacks_owned().unwrap_or_default();
     let wire: openapi_gen::UnitStack = serde_json::from_str(stack_json)?;
-    let stack = UnitStack::from_wire(&game_config.catalogs, &wire)?;
+    let stack = UnitStack::from_wire(&catalogs, &wire)?;
     let ability: openapi_gen::UnitAbilityTag = serde_json::from_str(ability_json)?;
     Ok(ActiveAbilityPred::new(&stacks, live.current_power(), ability).matches(&stack))
 }
 
 /// Whether the enemy of `holder_side` has `ability` among the active battle's stacks.
-pub fn enemy_has_ability_json(game_config: &EngineGameConfig, state_json: &str, holder_side_json: &str, ability_json: &str) -> Result<bool, QueryError> {
-    let live = decode_live_state(game_config, state_json)?;
+pub fn enemy_has_ability_json(
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
+    state_json: &str,
+    holder_side_json: &str,
+    ability_json: &str,
+) -> Result<bool, QueryError> {
+    let _ = game_config;
+    let live = decode_live_state(catalogs, state_json)?;
     let stacks = live.active_battle_stacks_owned().unwrap_or_default();
     let side = battle_side_from_openapi(serde_json::from_str(holder_side_json)?);
     let ability: openapi_gen::UnitAbilityTag = serde_json::from_str(ability_json)?;
@@ -246,11 +295,16 @@ fn battle_side_to_openapi(side: crate::domain::BattleSide) -> openapi_gen::Battl
 }
 
 /// Required casualty side/hits plus eligible stacks for the current phase.
-pub fn casualty_selection_json(game_config: &EngineGameConfig, state_json: &str) -> Result<openapi_gen::CasualtySelection, QueryError> {
+pub fn casualty_selection_json(
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
+    state_json: &str,
+) -> Result<openapi_gen::CasualtySelection, QueryError> {
+    let _ = game_config;
     use crate::action::combat::casualties::{eligible_casualty_stacks, required_casualty_selection};
     use crate::domain::api::convert::{combat_hits_to_openapi, layered_unit_stacks_to_openapi};
 
-    let live = decode_live_state(game_config, state_json)?;
+    let live = decode_live_state(catalogs, state_json)?;
     let required = live.active_battle.as_ref().and_then(|battle| required_casualty_selection(live.phase, battle)).map(|selection| {
         openapi_gen::RequiredCasualtySelection {
             side: battle_side_to_openapi(selection.side),
@@ -258,23 +312,28 @@ pub fn casualty_selection_json(game_config: &EngineGameConfig, state_json: &str)
             total: selection.hits.total(),
         }
     });
-    let eligible = layered_unit_stacks_to_openapi(&game_config.catalogs, &eligible_casualty_stacks(&live));
+    let eligible = layered_unit_stacks_to_openapi(&catalogs, &eligible_casualty_stacks(&live));
     Ok(openapi_gen::CasualtySelection { required, eligible })
 }
 
 /// Legal retreat options for the current attacker combat decision (`null` = air-only in place).
-pub fn legal_retreat_destinations_json(game_config: &EngineGameConfig, state_json: &str) -> Result<Vec<Option<u16>>, QueryError> {
-    let live = decode_live_state(game_config, state_json)?;
-    Ok(crate::action::legal_retreat_destinations(&live, &game_config.ruleset().board).into_iter().map(|id| id.map(|t| t.get())).collect())
+pub fn legal_retreat_destinations_json(game_config: &openapi_gen::GameConfig, catalogs: &Catalogs, state_json: &str) -> Result<Vec<Option<u16>>, QueryError> {
+    let live = decode_live_state(catalogs, state_json)?;
+    Ok(crate::action::legal_retreat_destinations(&live, &ruleset(game_config, catalogs).board).into_iter().map(|id| id.map(|t| t.get())).collect())
 }
 
 /// Eligible submersible stacks for the current attacker/defender submerge phase.
-pub fn submerge_selection_json(game_config: &EngineGameConfig, state_json: &str) -> Result<openapi_gen::LayeredUnitStacks, QueryError> {
+pub fn submerge_selection_json(
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
+    state_json: &str,
+) -> Result<openapi_gen::LayeredUnitStacks, QueryError> {
+    let _ = game_config;
     use crate::domain::api::convert::layered_unit_stacks_to_openapi;
     use crate::domain::eligible_submerge_stacks;
 
-    let live = decode_live_state(game_config, state_json)?;
-    Ok(layered_unit_stacks_to_openapi(&game_config.catalogs, &eligible_submerge_stacks(&live)))
+    let live = decode_live_state(catalogs, state_json)?;
+    Ok(layered_unit_stacks_to_openapi(&catalogs, &eligible_submerge_stacks(&live)))
 }
 
 #[derive(serde::Serialize)]
@@ -294,11 +353,15 @@ pub(crate) struct BombardSelectionQueryWire {
 /// Per-sea eligible shore-bombardment firers, unload caps, and min-arrived for the active land battle.
 ///
 /// Empty `seas` outside `CombatSelectBombardment` (or when no amphibious land battle is open).
-pub(crate) fn bombard_selection_json(game_config: &EngineGameConfig, state_json: &str) -> Result<BombardSelectionQueryWire, QueryError> {
+pub(crate) fn bombard_selection_json(
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
+    state_json: &str,
+) -> Result<BombardSelectionQueryWire, QueryError> {
     use crate::action::combat::bombard::bombard_selection_options;
 
-    let live = decode_live_state(game_config, state_json)?;
-    let Some((land, seas)) = bombard_selection_options(&live, &game_config.ruleset().board) else {
+    let live = decode_live_state(catalogs, state_json)?;
+    let Some((land, seas)) = bombard_selection_options(&live, &ruleset(game_config, catalogs).board) else {
         return Ok(BombardSelectionQueryWire { land: 0, seas: Vec::new() });
     };
     Ok(BombardSelectionQueryWire {
@@ -309,15 +372,16 @@ pub(crate) fn bombard_selection_json(game_config: &EngineGameConfig, state_json:
                 sea: option.sea.get(),
                 unload_cap: option.unload_cap,
                 min_arrived: option.min_arrived,
-                eligible: option.eligible.into_iter().map(|stack| UnitStack::to_wire(&game_config.catalogs, stack)).collect(),
+                eligible: option.eligible.into_iter().map(|stack| UnitStack::to_wire(&catalogs, stack)).collect(),
             })
             .collect(),
     })
 }
 
 /// PowerId of the seat entitled to submit the next action.
-pub fn acting_power_json(game_config: &EngineGameConfig, state_json: &str) -> Result<u16, QueryError> {
-    let live = decode_live_state(game_config, state_json)?;
+pub fn acting_power_json(game_config: &openapi_gen::GameConfig, catalogs: &Catalogs, state_json: &str) -> Result<u16, QueryError> {
+    let _ = game_config;
+    let live = decode_live_state(catalogs, state_json)?;
     Ok(live.acting_power().id.get())
 }
 
@@ -333,16 +397,18 @@ fn decode_move_phase(phase_json: &str) -> Result<TurnPhase, QueryError> {
 }
 
 fn decode_travel_search_inputs<'a>(
-    game_config: &'a EngineGameConfig,
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &'a Catalogs,
     state_json: &str,
     origin: u16,
     stack_json: &str,
     phase_json: &str,
 ) -> Result<(crate::domain::state::GameState<'a>, TerritoryId, crate::domain::stack::UnitStack<'a>, TurnPhase), QueryError> {
-    let live = decode_live_state(game_config, state_json)?;
-    let _ = TerritoryDef::from_wire(&game_config.catalogs, &(TerritoryId::new(origin)))?;
+    let _ = game_config;
+    let live = decode_live_state(catalogs, state_json)?;
+    let _ = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(origin)))?;
     let wire_stack: openapi_gen::UnitStack = serde_json::from_str(stack_json)?;
-    let stack = UnitStack::from_wire(&game_config.catalogs, &wire_stack)?;
+    let stack = UnitStack::from_wire(&catalogs, &wire_stack)?;
     let phase = decode_move_phase(phase_json)?;
     Ok((live, TerritoryId::new(origin), stack, phase))
 }
@@ -352,45 +418,54 @@ fn decode_travel_search_inputs<'a>(
 /// `phase_json` is an OpenAPI `TurnPhase` JSON string (e.g. `"CombatMove"`).
 /// Returns territory ids (excluding origin). Air landing across a batch is not checked.
 pub fn legal_travel_destinations_json(
-    game_config: &EngineGameConfig,
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
     state_json: &str,
     origin: u16,
     stack_json: &str,
     phase_json: &str,
 ) -> Result<Vec<u16>, QueryError> {
-    let (live, origin, stack, phase) = decode_travel_search_inputs(game_config, state_json, origin, stack_json, phase_json)?;
-    Ok(legal_travel_destinations(&live, &game_config.ruleset().board, origin, &stack, phase).into_iter().map(|id| id.get()).collect())
+    let (live, origin, stack, phase) = decode_travel_search_inputs(game_config, catalogs, state_json, origin, stack_json, phase_json)?;
+    Ok(legal_travel_destinations(&live, &ruleset(game_config, catalogs).board, origin, &stack, phase).into_iter().map(|id| id.get()).collect())
 }
 
 /// Shortest Travel-only path including `origin`, or `None` if unreachable / invalid dest.
 ///
 /// `phase_json` is an OpenAPI `TurnPhase` JSON string. Client Travel hops are `path[1..]`.
 pub fn shortest_travel_path_json(
-    game_config: &EngineGameConfig,
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
     state_json: &str,
     origin: u16,
     destination: u16,
     stack_json: &str,
     phase_json: &str,
 ) -> Result<Option<Vec<u16>>, QueryError> {
-    let (live, origin, stack, phase) = decode_travel_search_inputs(game_config, state_json, origin, stack_json, phase_json)?;
-    let _ = TerritoryDef::from_wire(&game_config.catalogs, &(TerritoryId::new(destination)))?;
-    Ok(
-        shortest_travel_path(&live, &game_config.ruleset().board, origin, TerritoryId::new(destination), &stack, phase)
-            .map(|path| path.into_iter().map(|id| id.get()).collect()),
+    let (live, origin, stack, phase) = decode_travel_search_inputs(game_config, catalogs, state_json, origin, stack_json, phase_json)?;
+    let _ = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(destination)))?;
+    Ok(shortest_travel_path(
+        &live,
+        &ruleset(game_config, catalogs).board,
+        origin,
+        TerritoryId::new(destination),
+        &stack,
+        phase,
     )
+    .map(|path| path.into_iter().map(|id| id.get()).collect()))
 }
 
 fn decode_sbr_search_inputs<'a>(
-    game_config: &'a EngineGameConfig,
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &'a Catalogs,
     state_json: &str,
     origin: u16,
     stack_json: &str,
 ) -> Result<(crate::domain::state::GameState<'a>, TerritoryId, UnitStack<'a>), QueryError> {
-    let live = decode_live_state(game_config, state_json)?;
-    let _ = TerritoryDef::from_wire(&game_config.catalogs, &(TerritoryId::new(origin)))?;
+    let _ = game_config;
+    let live = decode_live_state(catalogs, state_json)?;
+    let _ = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(origin)))?;
     let wire_stack: openapi_gen::UnitStack = serde_json::from_str(stack_json)?;
-    let stack = UnitStack::from_wire(&game_config.catalogs, &wire_stack)?;
+    let stack = UnitStack::from_wire(&catalogs, &wire_stack)?;
     Ok((live, TerritoryId::new(origin), stack))
 }
 
@@ -398,88 +473,94 @@ fn decode_sbr_search_inputs<'a>(
 ///
 /// Returns territory ids (excluding origin). Empty for non-bombers. Air landing is not checked.
 pub fn legal_strategic_bombing_destinations_json(
-    game_config: &EngineGameConfig,
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
     state_json: &str,
     origin: u16,
     stack_json: &str,
 ) -> Result<Vec<u16>, QueryError> {
-    let (live, origin, stack) = decode_sbr_search_inputs(game_config, state_json, origin, stack_json)?;
-    Ok(legal_strategic_bombing_destinations(&live, &game_config.ruleset().board, origin, &stack).into_iter().map(|id| id.get()).collect())
+    let (live, origin, stack) = decode_sbr_search_inputs(game_config, catalogs, state_json, origin, stack_json)?;
+    Ok(legal_strategic_bombing_destinations(&live, &ruleset(game_config, catalogs).board, origin, &stack).into_iter().map(|id| id.get()).collect())
 }
 
 /// Shortest SBR Travel path including `origin`, or `None` if unreachable / invalid dest.
 pub fn shortest_strategic_bombing_path_json(
-    game_config: &EngineGameConfig,
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
     state_json: &str,
     origin: u16,
     destination: u16,
     stack_json: &str,
 ) -> Result<Option<Vec<u16>>, QueryError> {
-    let (live, origin, stack) = decode_sbr_search_inputs(game_config, state_json, origin, stack_json)?;
-    let _ = TerritoryDef::from_wire(&game_config.catalogs, &(TerritoryId::new(destination)))?;
+    let (live, origin, stack) = decode_sbr_search_inputs(game_config, catalogs, state_json, origin, stack_json)?;
+    let _ = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(destination)))?;
     Ok(
-        shortest_strategic_bombing_path(&live, &game_config.ruleset().board, origin, TerritoryId::new(destination), &stack)
+        shortest_strategic_bombing_path(&live, &ruleset(game_config, catalogs).board, origin, TerritoryId::new(destination), &stack)
             .map(|path| path.into_iter().map(|id| id.get()).collect()),
     )
 }
 
 fn decode_load_search_inputs<'a>(
-    game_config: &'a EngineGameConfig,
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &'a Catalogs,
     state_json: &str,
     at: u16,
     stack_json: &str,
     phase_json: &str,
 ) -> Result<(crate::domain::state::GameState<'a>, TerritoryId, UnitStack<'a>, TurnPhase), QueryError> {
-    decode_travel_search_inputs(game_config, state_json, at, stack_json, phase_json)
+    decode_travel_search_inputs(game_config, catalogs, state_json, at, stack_json, phase_json)
 }
 
 /// Legal load lands adjacent to `at` for a carrier `stack` in `phase`.
 pub fn legal_load_destinations_json(
-    game_config: &EngineGameConfig,
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
     state_json: &str,
     at: u16,
     stack_json: &str,
     phase_json: &str,
 ) -> Result<Vec<u16>, QueryError> {
-    let (live, at, stack, phase) = decode_load_search_inputs(game_config, state_json, at, stack_json, phase_json)?;
-    Ok(legal_load_destinations(&live, &game_config.ruleset().board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
+    let (live, at, stack, phase) = decode_load_search_inputs(game_config, catalogs, state_json, at, stack_json, phase_json)?;
+    Ok(legal_load_destinations(&live, &ruleset(game_config, catalogs).board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
 }
 
 /// Legal unload lands adjacent to `at` for a carrier `stack` in `phase`.
 pub fn legal_unload_destinations_json(
-    game_config: &EngineGameConfig,
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
     state_json: &str,
     at: u16,
     stack_json: &str,
     phase_json: &str,
 ) -> Result<Vec<u16>, QueryError> {
-    let (live, at, stack, phase) = decode_load_search_inputs(game_config, state_json, at, stack_json, phase_json)?;
-    Ok(legal_unload_destinations(&live, &game_config.ruleset().board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
+    let (live, at, stack, phase) = decode_load_search_inputs(game_config, catalogs, state_json, at, stack_json, phase_json)?;
+    Ok(legal_unload_destinations(&live, &ruleset(game_config, catalogs).board, at, &stack, phase).into_iter().map(|id| id.get()).collect())
 }
 
 /// Max loadable land stacks from `land` onto carrier at `at` (counts are solo maxima).
 pub fn legal_load_cargo_json(
-    game_config: &EngineGameConfig,
+    game_config: &openapi_gen::GameConfig,
+    catalogs: &Catalogs,
     state_json: &str,
     at: u16,
     land: u16,
     stack_json: &str,
     phase_json: &str,
 ) -> Result<Vec<openapi_gen::UnitStack>, QueryError> {
-    let (live, at, stack, phase) = decode_load_search_inputs(game_config, state_json, at, stack_json, phase_json)?;
-    let _ = TerritoryDef::from_wire(&game_config.catalogs, &(TerritoryId::new(land)))?;
-    let cargo = legal_load_cargo(&live, &game_config.ruleset().board, at, TerritoryId::new(land), &stack, phase);
-    Ok(cargo.iter().map(|s| UnitStack::to_wire(&game_config.catalogs, s)).collect())
+    let (live, at, stack, phase) = decode_load_search_inputs(game_config, catalogs, state_json, at, stack_json, phase_json)?;
+    let _ = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(land)))?;
+    let cargo = legal_load_cargo(&live, &ruleset(game_config, catalogs).board, at, TerritoryId::new(land), &stack, phase);
+    Ok(cargo.iter().map(|s| UnitStack::to_wire(&catalogs, s)).collect())
 }
 
 /// Whether `carrier` plus wire `additions` still match the cargo profile.
-pub fn carrier_can_accept_cargoes_json(game_config: &EngineGameConfig, carrier_json: &str, additions_json: &str) -> Result<bool, QueryError> {
+pub fn carrier_can_accept_cargoes_json(catalogs: &Catalogs, carrier_json: &str, additions_json: &str) -> Result<bool, QueryError> {
     let wire_carrier: openapi_gen::UnitStack = serde_json::from_str(carrier_json)?;
-    let carrier = UnitStack::from_wire(&game_config.catalogs, &wire_carrier)?;
+    let carrier = UnitStack::from_wire(&catalogs, &wire_carrier)?;
     let wire_additions: Vec<openapi_gen::UnitStack> = serde_json::from_str(additions_json)?;
     let mut additions = Vec::with_capacity(wire_additions.len());
     for wire in &wire_additions {
-        additions.push(UnitStack::from_wire(&game_config.catalogs, wire)?);
+        additions.push(UnitStack::from_wire(&catalogs, wire)?);
     }
     Ok(carrier_can_accept_cargoes(&carrier, &additions))
 }
@@ -502,13 +583,13 @@ mod load_query_tests {
         let carrier_json = serde_json::to_string(&carrier).unwrap();
         let phase = serde_json::to_string(&openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::NoncombatMove)).unwrap();
 
-        let loads = legal_load_destinations_json(&game_config, &state_json, 1, &carrier_json, &phase).unwrap();
+        let loads = legal_load_destinations_json(&game_config.game_config, &game_config.catalogs, &state_json, 1, &carrier_json, &phase).unwrap();
         assert_eq!(loads, vec![0]);
 
-        let unloads = legal_unload_destinations_json(&game_config, &state_json, 1, &carrier_json, &phase).unwrap();
+        let unloads = legal_unload_destinations_json(&game_config.game_config, &game_config.catalogs, &state_json, 1, &carrier_json, &phase).unwrap();
         assert!(unloads.is_empty());
 
-        let cargo = legal_load_cargo_json(&game_config, &state_json, 1, 0, &carrier_json, &phase).unwrap();
+        let cargo = legal_load_cargo_json(&game_config.game_config, &game_config.catalogs, &state_json, 1, 0, &carrier_json, &phase).unwrap();
         assert_eq!(cargo.len(), 1);
         assert_eq!(cargo[0].unit, 0);
         assert_eq!(cargo[0].count, 1);
@@ -524,12 +605,12 @@ mod load_query_tests {
         let carrier_json = serde_json::to_string(&carrier).unwrap();
         let phase = serde_json::to_string(&openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::NoncombatMove)).unwrap();
 
-        let unloads = legal_unload_destinations_json(&game_config, &state_json, 1, &carrier_json, &phase).unwrap();
+        let unloads = legal_unload_destinations_json(&game_config.game_config, &game_config.catalogs, &state_json, 1, &carrier_json, &phase).unwrap();
         assert_eq!(unloads, vec![0, 2]);
 
-        assert!(carrier_can_accept_cargoes_json(&game_config, &carrier_json, "[]").unwrap());
+        assert!(carrier_can_accept_cargoes_json(&game_config.catalogs, &carrier_json, "[]").unwrap());
         let extra = serde_json::to_string(&unit_stacks_single(wire_stack_new(RED, 0u16, 2))).unwrap();
-        assert!(!carrier_can_accept_cargoes_json(&game_config, &carrier_json, &extra).unwrap());
+        assert!(!carrier_can_accept_cargoes_json(&game_config.catalogs, &carrier_json, &extra).unwrap());
     }
 }
 
@@ -538,7 +619,7 @@ mod combat_roll_query_tests {
     use super::*;
     use crate::domain::active_battle::ActiveBattle;
     use crate::domain::api::convert::game_state_to_openapi;
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{UNIT_ARTILLERY, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::{BLUE, HOME_A, RED};
@@ -547,7 +628,7 @@ mod combat_roll_query_tests {
     use crate::domain::ruleset::test::GameConfigBuilder;
     use crate::domain::state::GameState;
 
-    fn support_config() -> EngineGameConfig {
+    fn support_config() -> LoadedGameConfig {
         GameConfigBuilder::new("query-support")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -556,7 +637,7 @@ mod combat_roll_query_tests {
             .expect_build("query-support")
     }
 
-    fn asw_config() -> EngineGameConfig {
+    fn asw_config() -> LoadedGameConfig {
         GameConfigBuilder::new("query-asw")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -583,7 +664,7 @@ mod combat_roll_query_tests {
         state.active_battle = Some(ActiveBattle::new(land, BattleKind::Regular, blue, None));
         let state_json = serde_json::to_string(&game_state_to_openapi(catalogs, &state).unwrap()).unwrap();
 
-        let preview = combat_roll_preview_json(&game_config, &state_json).unwrap();
+        let preview = combat_roll_preview_json(&game_config.game_config, &game_config.catalogs, &state_json).unwrap();
         let inf = preview.groups.iter().find(|group| group.stack.unit == 0 && group.side == openapi_gen::BattleSide::Attacker).unwrap();
         assert_eq!(inf.segments[0].count, 1);
         assert_eq!(inf.segments[0].bonus, 1);
@@ -611,8 +692,17 @@ mod combat_roll_query_tests {
         let state_json = serde_json::to_string(&game_state_to_openapi(catalogs, &state).unwrap()).unwrap();
         let sub_json = serde_json::to_string(&UnitStack::to_wire(catalogs, &UnitStack::new(blue, sub, 1))).unwrap();
 
-        assert!(!ability_is_active_json(&game_config, &state_json, &sub_json, "\"FirstStrike\"").unwrap());
-        assert!(enemy_has_ability_json(&game_config, &state_json, "\"Defender\"", "\"AntiSubmarine\"").unwrap());
+        assert!(!ability_is_active_json(&game_config.game_config, &game_config.catalogs, &state_json, &sub_json, "\"FirstStrike\"").unwrap());
+        assert!(
+            enemy_has_ability_json(
+                &game_config.game_config,
+                &game_config.catalogs,
+                &state_json,
+                "\"Defender\"",
+                "\"AntiSubmarine\""
+            )
+            .unwrap()
+        );
     }
 }
 
@@ -621,7 +711,7 @@ mod bombard_selection_query_tests {
     use super::*;
     use crate::domain::active_battle::ActiveBattle;
     use crate::domain::api::convert::game_state_to_openapi;
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
     use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::{BLUE, RED};
@@ -636,7 +726,7 @@ mod bombard_selection_query_tests {
     const BATTLESHIP: u16 = 1;
     const CRUISER: u16 = 2;
 
-    fn bombard_query_config() -> EngineGameConfig {
+    fn bombard_query_config() -> LoadedGameConfig {
         GameConfigBuilder::new("bombard-query")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -657,7 +747,7 @@ mod bombard_selection_query_tests {
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(catalogs, &ruleset);
         let state_json = serde_json::to_string(&game_state_to_openapi(catalogs, &state).unwrap()).unwrap();
-        let query = bombard_selection_json(&game_config, &state_json).unwrap();
+        let query = bombard_selection_json(&game_config.game_config, &game_config.catalogs, &state_json).unwrap();
         assert!(query.seas.is_empty());
     }
 
@@ -683,7 +773,7 @@ mod bombard_selection_query_tests {
         state.active_battle = Some(ActiveBattle::new(beach, BattleKind::Amphibious, blue, None));
         let state_json = serde_json::to_string(&game_state_to_openapi(catalogs, &state).unwrap()).unwrap();
 
-        let query = bombard_selection_json(&game_config, &state_json).unwrap();
+        let query = bombard_selection_json(&game_config.game_config, &game_config.catalogs, &state_json).unwrap();
         assert_eq!(query.land, BEACH);
         assert_eq!(query.seas.len(), 1);
         let sea = &query.seas[0];

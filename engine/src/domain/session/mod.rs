@@ -1,4 +1,3 @@
-use super::api::EngineGameConfig;
 use super::catalog::Catalogs;
 use super::game_options::GameOptions;
 use super::ruleset::Ruleset;
@@ -6,13 +5,14 @@ use super::state::GameState;
 use crate::action::{NextPhaseError, PhaseAction};
 use crate::domain::api::convert;
 use crate::domain::api::openapi_gen;
+use crate::domain::api::ruleset as project_ruleset;
 use crate::random::{CombatRngBox, RecordingRng, ReplayRng, RollSeed, SecureMasterRng};
 
 /// Live match bound to borrowed catalogs and an owned catalog-resolved ruleset view.
 ///
-/// Prefer [`Session::with_rng`] / [`Session::secure`] so the ruleset board is built from the
-/// [`EngineGameConfig`] catalogs. [`GameState`](super::state::GameState) and resolved [`PhaseAction`]s
-/// must not outlive the catalogs borrow.
+/// Prefer [`Session::with_rng`] / [`Session::secure`]. The ruleset is projected from an OpenAPI
+/// [`GameConfig`](openapi_gen::GameConfig) via [`project_ruleset`]. [`GameState`](super::state::GameState)
+/// and resolved [`PhaseAction`]s must not outlive the catalogs borrow.
 ///
 /// Display strings are not part of the session — the server keeps them on `GameEntry`.
 ///
@@ -49,13 +49,13 @@ pub enum ReplayError {
 }
 
 impl<'a> Session<'a> {
-    pub fn with_rng(game_config: &'a EngineGameConfig, rng: CombatRngBox, options: GameOptions) -> Self {
-        let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(&game_config.catalogs, &ruleset);
+    pub fn with_rng(game_config: &openapi_gen::GameConfig, catalogs: &'a Catalogs, rng: CombatRngBox, options: GameOptions) -> Self {
+        let ruleset = project_ruleset(game_config, catalogs);
+        let mut state = GameState::from_game_config(catalogs, &ruleset);
         state.dice_mode = options.dice_mode.clone();
         state.sbr_escorts_interceptors = options.sbr_escorts_interceptors;
         Self {
-            catalogs: &game_config.catalogs,
+            catalogs,
             ruleset,
             state,
             history: Vec::new(),
@@ -66,12 +66,17 @@ impl<'a> Session<'a> {
     }
 
     /// Live game whose dice come from a secret master seed (callers supply CSPRNG bytes).
-    pub fn secure(game_config: &'a EngineGameConfig, master: [u8; 32]) -> Self {
-        Self::with_rng(game_config, CombatRngBox::Secure(SecureMasterRng::from_master(master)), GameOptions::default())
+    pub fn secure(game_config: &openapi_gen::GameConfig, catalogs: &'a Catalogs, master: [u8; 32]) -> Self {
+        Self::with_rng(
+            game_config,
+            catalogs,
+            CombatRngBox::Secure(SecureMasterRng::from_master(master)),
+            GameOptions::default(),
+        )
     }
 
-    pub fn secure_with_options(game_config: &'a EngineGameConfig, master: [u8; 32], options: GameOptions) -> Self {
-        Self::with_rng(game_config, CombatRngBox::Secure(SecureMasterRng::from_master(master)), options)
+    pub fn secure_with_options(game_config: &openapi_gen::GameConfig, catalogs: &'a Catalogs, master: [u8; 32], options: GameOptions) -> Self {
+        Self::with_rng(game_config, catalogs, CombatRngBox::Secure(SecureMasterRng::from_master(master)), options)
     }
 
     /// Apply a resolved phase action, recording any minted batch seeds. Does not append to history.
@@ -101,22 +106,24 @@ impl<'a> Session<'a> {
     /// This is the client-scrub / audit path: identical dice to the live game, with no ability to
     /// roll anything new.
     pub fn replay_from_log(
-        game_config: &'a EngineGameConfig,
+        game_config: &openapi_gen::GameConfig,
+        catalogs: &'a Catalogs,
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
         roll_log: Vec<RollSeed>,
     ) -> Result<Self, ReplayError> {
-        Self::replay_from_log_with_options(game_config, history, roll_log, GameOptions::default())
+        Self::replay_from_log_with_options(game_config, catalogs, history, roll_log, GameOptions::default())
     }
 
     /// Rebuild a session from its public record with the same behavioral options used at create.
     pub fn replay_from_log_with_options(
-        game_config: &'a EngineGameConfig,
+        game_config: &openapi_gen::GameConfig,
+        catalogs: &'a Catalogs,
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
         roll_log: Vec<RollSeed>,
         options: GameOptions,
     ) -> Result<Self, ReplayError> {
         let logged = roll_log.len();
-        let mut session = Self::with_rng(game_config, ReplayRng::new(roll_log).into(), options);
+        let mut session = Self::with_rng(game_config, catalogs, ReplayRng::new(roll_log).into(), options);
         for entry in history {
             session.play_wire(entry).map_err(ReplayError::Phase)?;
         }
@@ -141,23 +148,25 @@ impl<'a> Session<'a> {
     /// Rebuild a live session from a persisted event log: replay public history/roll log, then
     /// restore [`SecureMasterRng`] so subsequent batches continue from the same master.
     pub fn resume_secure(
-        game_config: &'a EngineGameConfig,
+        game_config: &openapi_gen::GameConfig,
+        catalogs: &'a Catalogs,
         master: [u8; 32],
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
         roll_log: Vec<RollSeed>,
     ) -> Result<Self, ReplayError> {
-        Self::resume_secure_with_options(game_config, master, history, roll_log, GameOptions::default())
+        Self::resume_secure_with_options(game_config, catalogs, master, history, roll_log, GameOptions::default())
     }
 
     pub fn resume_secure_with_options(
-        game_config: &'a EngineGameConfig,
+        game_config: &openapi_gen::GameConfig,
+        catalogs: &'a Catalogs,
         master: [u8; 32],
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
         roll_log: Vec<RollSeed>,
         options: GameOptions,
     ) -> Result<Self, ReplayError> {
         let next_batch = roll_log.len() as u64;
-        let mut session = Self::replay_from_log_with_options(game_config, history, roll_log, options)?;
+        let mut session = Self::replay_from_log_with_options(game_config, catalogs, history, roll_log, options)?;
         session.rng = SecureMasterRng::from_master_at(master, next_batch).into();
         Ok(session)
     }
@@ -168,7 +177,7 @@ mod tests {
     use super::*;
     use crate::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack, purchase_stacks};
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::catalog::ids::test::{INFANTRY, RED};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId};
     use crate::domain::phase::TurnPhase;
@@ -187,7 +196,7 @@ mod tests {
 
     #[test]
     fn play_appends_on_success() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let mut session = Session::from_game_config(&game_config);
         let wire = purchase_stacks([wire_stack_new(RED, INFANTRY, 1)]);
         session.play_wire(wire.clone()).expect("purchase");
@@ -197,7 +206,7 @@ mod tests {
 
     #[test]
     fn game_options_plumb_sbr_escorts_flag_onto_state() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let session = Session::from_game_config_with_options(
             &game_config,
             GameOptions {
@@ -211,7 +220,7 @@ mod tests {
 
     #[test]
     fn play_full_turn_advances_power() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let mut session = Session::from_game_config(&game_config);
         assert!(session.history.is_empty());
 
@@ -226,7 +235,7 @@ mod tests {
 
     #[test]
     fn failed_play_does_not_append() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let mut session = Session::from_game_config(&game_config);
         let err = session.play_wire(empty_combat_move()).unwrap_err();
         assert_eq!(
@@ -241,7 +250,7 @@ mod tests {
 
     #[test]
     fn replay_matches_live_state() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let mut live = Session::from_game_config(&game_config);
         let wire = purchase_stacks([wire_stack_new(RED, INFANTRY, 1)]);
         live.play_wire(wire).expect("purchase");
@@ -257,8 +266,8 @@ mod tests {
         );
     }
 
-    fn live_red_turn(game_config: &EngineGameConfig) -> Session<'_> {
-        let mut live = Session::secure(game_config, [9u8; 32]);
+    fn live_red_turn(game_config: &LoadedGameConfig) -> Session<'_> {
+        let mut live = Session::secure(&game_config.game_config, &game_config.catalogs, [9u8; 32]);
         for action in red_full_turn() {
             live.play_wire(action).unwrap();
         }
@@ -267,10 +276,10 @@ mod tests {
 
     #[test]
     fn replay_from_public_record_matches_live_state() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let live = live_red_turn(&game_config);
 
-        let rebuilt = Session::replay_from_log(&game_config, live.history.clone(), live.roll_log.clone()).unwrap();
+        let rebuilt = Session::replay_from_log(&game_config.game_config, &game_config.catalogs, live.history.clone(), live.roll_log.clone()).unwrap();
         assert_eq!(rebuilt.state, live.state);
         assert_eq!(rebuilt.history.len(), live.history.len());
         assert_eq!(rebuilt.roll_log, live.roll_log);
@@ -278,12 +287,12 @@ mod tests {
 
     #[test]
     fn replay_rejects_a_roll_log_that_does_not_match_the_history() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let live = live_red_turn(&game_config);
 
         let mut padded = live.roll_log.clone();
         padded.push(RollSeed([0xcd; 32]));
-        let err = Session::replay_from_log(&game_config, live.history.clone(), padded).unwrap_err();
+        let err = Session::replay_from_log(&game_config.game_config, &game_config.catalogs, live.history.clone(), padded).unwrap_err();
         assert_eq!(
             err,
             ReplayError::RollLogUnconsumed {
@@ -297,14 +306,21 @@ mod tests {
     fn resume_secure_continues_batch_sequence_with_control_session() {
         use crate::random::CombatRng;
 
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let master = [9u8; 32];
-        let mut control = Session::secure(&game_config, master);
+        let mut control = Session::secure(&game_config.game_config, &game_config.catalogs, master);
         for action in red_full_turn() {
             control.play_wire(action).unwrap();
         }
 
-        let mut resumed = Session::resume_secure(&game_config, master, control.history.clone(), control.roll_log.clone()).expect("resume");
+        let mut resumed = Session::resume_secure(
+            &game_config.game_config,
+            &game_config.catalogs,
+            master,
+            control.history.clone(),
+            control.roll_log.clone(),
+        )
+        .expect("resume");
         assert_eq!(resumed.state, control.state);
         assert_eq!(resumed.history.len(), control.history.len());
         assert_eq!(resumed.roll_log, control.roll_log);

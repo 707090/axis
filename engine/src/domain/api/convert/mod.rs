@@ -9,7 +9,7 @@ use super::openapi_gen;
 use crate::action::movement::{BombardSelection, CombatMoveOrders};
 use crate::action::{AttackOrder, MobilizationAction, PhaseAction, PurchaseAction};
 use crate::domain::active_battle::ActiveBattle;
-use crate::domain::api::game_config::EngineGameConfig;
+use crate::domain::api::game_config::LoadedGameConfig;
 use crate::domain::catalog::{AllianceId, CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatHits;
@@ -753,7 +753,7 @@ pub fn phase_action_from_openapi<'a>(
     })
 }
 
-pub fn ruleset_to_openapi(game_config: &EngineGameConfig) -> openapi_gen::GameConfig {
+pub fn ruleset_to_openapi(game_config: &LoadedGameConfig) -> openapi_gen::GameConfig {
     game_config.to_file()
 }
 
@@ -809,13 +809,13 @@ mod tests {
         empty_purchases, unit_stacks_from_wire, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_travel,
     };
     use super::*;
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::purchases::Purchases;
     use crate::domain::stack::StackError;
 
     #[test]
     fn game_state_converts_control_and_stacks_explicitly() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
         state.control = BTreeMap::new();
@@ -844,7 +844,7 @@ mod tests {
 
     #[test]
     fn pending_purchases_encode() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
         state.pending_purchases = Purchases {

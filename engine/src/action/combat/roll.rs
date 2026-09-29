@@ -81,7 +81,7 @@ mod tests {
 
     use super::*;
     use crate::domain::api::convert::test::wire_stack_new;
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::api::openapi_gen::DiceMode;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{HIT, MISS, UNIT_BOMBER, alliances_axis_allies, powers_red_blue};
@@ -96,7 +96,7 @@ mod tests {
     const HOME_A: u16 = 0;
     const HOME_B: u16 = 1;
 
-    fn bomber_stack(game_config: &EngineGameConfig, count: u16) -> UnitStack<'_> {
+    fn bomber_stack(game_config: &LoadedGameConfig, count: u16) -> UnitStack<'_> {
         UnitStack {
             power: PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(RED))),
             unit: UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(BOMBER))),
@@ -106,7 +106,7 @@ mod tests {
         }
     }
 
-    fn sbr_config() -> EngineGameConfig {
+    fn sbr_config() -> LoadedGameConfig {
         GameConfigBuilder::new("sbr-rolls")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())

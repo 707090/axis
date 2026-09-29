@@ -3,7 +3,7 @@ use axis_engine::domain::api::convert::test::{combat_move, noncombat_move, resol
 use axis_engine::domain::api::convert::test::{
     unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
-use axis_engine::domain::api::game_config::EngineGameConfig;
+use axis_engine::domain::api::game_config::LoadedGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::catalogs::test::{
     MISS, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, power_blue, power_red, powers_red_blue,
@@ -64,7 +64,7 @@ fn set_control<'a>(state: &mut GameState<'a>, catalogs: &'a Catalogs, territory:
 }
 
 /// Red shore + sea + Green (ally) beach + Blue (enemy) beach + unowned coast, all adjacent to the sea.
-fn noncombat_unload_control_config() -> EngineGameConfig {
+fn noncombat_unload_control_config() -> LoadedGameConfig {
     const GREEN: u16 = 2;
     GameConfigBuilder::new("noncombat-unload-control")
         .alliances(alliances_axis_allies())
@@ -392,7 +392,7 @@ fn rejects_combat_transport_without_hostile_unload() {
     assert!(matches!(err, NextPhaseError::MovementError(MovementError::HostileUnloadRequired)));
 }
 
-fn beach_assault_config(with_overland_neighbor: bool) -> EngineGameConfig {
+fn beach_assault_config(with_overland_neighbor: bool) -> LoadedGameConfig {
     let mut territories = vec![Territory::land(1, RED), Territory::sea(), Territory::land(1, BLUE)];
     let mut edges = vec![(0u16, 1u16), (1u16, 2u16)];
     let mut stacks = vec![

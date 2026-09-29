@@ -296,7 +296,7 @@ mod tests {
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, noncombat_move};
     use crate::domain::api::convert::test::{wire_move_new, wire_stack_aircraft, wire_stack_new};
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::catalogs::test::{
         UNIT_CRUISER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_SUBMARINE, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
@@ -312,7 +312,7 @@ mod tests {
         Territory::land_neutral(0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral)
     }
 
-    fn three_land_with_neutral_middle() -> EngineGameConfig {
+    fn three_land_with_neutral_middle() -> LoadedGameConfig {
         GameConfigBuilder::new("impassable-neutral-middle")
             .alliances(alliances_axis())
             .powers(powers_red())
@@ -444,7 +444,7 @@ mod tests {
         assert_eq!(err, NextPhaseError::MovementError(MovementError::ImpassableTerritory(TerritoryId::new(1))));
     }
 
-    fn three_land_enemy_middle() -> EngineGameConfig {
+    fn three_land_enemy_middle() -> LoadedGameConfig {
         const TANK: u16 = 0;
         GameConfigBuilder::new("blitz-enemy-middle")
             .alliances(alliances_axis_allies())
@@ -459,7 +459,7 @@ mod tests {
             .expect_build("blitz-enemy-middle ruleset")
     }
 
-    fn three_land_friendly_end() -> EngineGameConfig {
+    fn three_land_friendly_end() -> LoadedGameConfig {
         const TANK: u16 = 0;
         GameConfigBuilder::new("blitz-friendly-end")
             .alliances(alliances_axis_allies())
@@ -733,7 +733,7 @@ mod tests {
     }
 
     /// Three seas in a line. Unit 0 = submarine, unit 1 = cruiser (no ASW), unit 2 = destroyer.
-    fn three_sea_subnautical(middle_blue_unit: u16, dest_blue_unit: Option<u16>) -> EngineGameConfig {
+    fn three_sea_subnautical(middle_blue_unit: u16, dest_blue_unit: Option<u16>) -> LoadedGameConfig {
         let mut stacks = vec![(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_new(BLUE, middle_blue_unit, 1))];
         if let Some(dest_unit) = dest_blue_unit {
             stacks.push((2u16, wire_stack_new(BLUE, dest_unit, 1)));
@@ -927,7 +927,7 @@ mod tests {
         assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
     }
 
-    fn two_sea_canal(controller_owner: Option<u16>) -> EngineGameConfig {
+    fn two_sea_canal(controller_owner: Option<u16>) -> LoadedGameConfig {
         let builder = crate::domain::ruleset::test::GameConfigBuilder::new("canal").alliances(alliances_axis_allies()).powers(powers_red_blue()).sea().sea();
         let builder = match controller_owner {
             Some(owner) => builder.land(1, owner),

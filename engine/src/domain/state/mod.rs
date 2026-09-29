@@ -349,7 +349,7 @@ mod tests {
     use crate::domain::UnitDef;
     use crate::domain::api::convert::test::empty_combat_move;
     use crate::domain::api::convert::test::{wire_stack_carrier, wire_stack_new};
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
     use crate::domain::catalog::catalogs::test::{
@@ -361,7 +361,7 @@ mod tests {
 
     #[test]
     fn from_example_tiny() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(catalogs, &ruleset);
@@ -397,7 +397,7 @@ mod tests {
 
     #[test]
     fn is_territory_hostile_land_by_control_and_sea_by_enemy_units() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
@@ -424,7 +424,7 @@ mod tests {
 
     #[test]
     fn is_territory_friendly_land_by_alliance_and_sea_without_enemy_surface_warships() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
@@ -454,7 +454,7 @@ mod tests {
 
     #[test]
     fn is_territory_owned_by_requires_exact_power() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let state = GameState::from_game_config(catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
@@ -495,7 +495,7 @@ mod tests {
     #[test]
     fn wrong_phase_action_is_rejected() {
         let mut rng = TestCombatRng::new();
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);

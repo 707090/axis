@@ -4,7 +4,7 @@ use axis_engine::domain::api::convert::test::{
     select_defender_casualties,
 };
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_new};
-use axis_engine::domain::api::game_config::EngineGameConfig;
+use axis_engine::domain::api::game_config::LoadedGameConfig;
 use axis_engine::domain::api::openapi_gen::{Territory, TerritoryTrait, UnitDomain};
 use axis_engine::domain::catalog::catalogs::test::{
     HIT, MISS, POWER_RED, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, power_blue, powers_red_blue,
@@ -27,7 +27,7 @@ use std::collections::BTreeMap;
 #[test]
 fn empty_combat_move_skips_to_noncombat_when_uncontested() {
     let mut rng = TestCombatRng::new();
-    let game_config = EngineGameConfig::example_tiny();
+    let game_config = LoadedGameConfig::example_tiny();
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);

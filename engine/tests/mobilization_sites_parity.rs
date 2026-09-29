@@ -1,13 +1,13 @@
 //! Live vs wire-reconstructed `mobilization_sites` parity.
 
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
-use axis_engine::domain::api::game_config::EngineGameConfig;
+use axis_engine::domain::api::game_config::LoadedGameConfig;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::mobilization_sites;
 
 #[test]
 fn mobilization_sites_survive_wire_round_trip() {
-    let game_config = EngineGameConfig::example_tiny();
+    let game_config = LoadedGameConfig::example_tiny();
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let state = GameState::from_game_config(catalogs, &ruleset);

@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use super::EngineGameConfig;
+use super::{LoadedGameConfig, assemble_game_config};
 use crate::domain::api::convert::wire_stack_count;
 use crate::domain::api::openapi_gen::{self, Alliance, Power, Structure, Territory, Unit};
 use crate::domain::catalog::{AllianceId, CatalogStrings, Catalogs, PowerId, StructureId, TerritoryId, UnitId};
 
-impl EngineGameConfig {
+impl LoadedGameConfig {
     /// Tiny fictional board for examples and tests — not an official map.
     pub fn example_tiny() -> Self {
         use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
@@ -111,26 +111,20 @@ impl EngineGameConfig {
             }
         }
 
-        let game_config = Self {
-            victory_cities_to_win: (0..catalogs.alliances.len()).map(|index| (AllianceId::from_index(index), u16::MAX)).collect(),
-            catalogs,
-            name: "tiny".into(),
-            unit_setup,
-            structure_setup: BTreeMap::from([(
-                TerritoryId::new(EASTLAND),
-                openapi_gen::StructurePlacement {
-                    structure: StructureId::new(0).get(),
-                    damage: 0,
-                },
-            )]),
-            edges: vec![
-                (TerritoryId::new(EASTLAND), TerritoryId::new(NARROW_SEA)),
-                (TerritoryId::new(WESTLAND), TerritoryId::new(NARROW_SEA)),
-            ],
-            canals: Vec::new(),
-        };
-        game_config.validate().expect("example ruleset must be valid");
-        game_config
+        let victory_cities_to_win = (0..catalogs.alliances.len()).map(|index| (AllianceId::from_index(index), u16::MAX)).collect();
+        let structure_setup = BTreeMap::from([(
+            TerritoryId::new(EASTLAND),
+            openapi_gen::StructurePlacement {
+                structure: StructureId::new(0).get(),
+                damage: 0,
+            },
+        )]);
+        let edges = [
+            (TerritoryId::new(EASTLAND), TerritoryId::new(NARROW_SEA)),
+            (TerritoryId::new(WESTLAND), TerritoryId::new(NARROW_SEA)),
+        ];
+        let game_config = assemble_game_config(&catalogs, "tiny", edges, &[], &unit_setup, &structure_setup, &victory_cities_to_win);
+        Self::try_new(game_config).expect("example ruleset must be valid")
     }
 
     /// Display names for [`Self::example_tiny`] catalogs (not stored on the engine config).

@@ -188,7 +188,7 @@ mod tests {
         bombard_selection, press, resolve_combat_kind, select_attacker_casualties, select_bombard_casualty, select_bombardment, select_defender_casualties,
     };
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
     use crate::domain::catalog::catalogs::test::{HIT, MISS, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::{BLUE, RED};
@@ -206,7 +206,7 @@ mod tests {
     const DESTROYER: u16 = 2;
     const SECOND: u16 = 3;
 
-    fn bombard_select_config() -> EngineGameConfig {
+    fn bombard_select_config() -> LoadedGameConfig {
         GameConfigBuilder::new("bombard-select")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -220,15 +220,15 @@ mod tests {
             .expect_build("bombard-select ruleset")
     }
 
-    fn power<'a>(game_config: &'a EngineGameConfig, id: u16) -> PowerDef<'a> {
+    fn power<'a>(game_config: &'a LoadedGameConfig, id: u16) -> PowerDef<'a> {
         PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(id)))
     }
 
-    fn unit<'a>(game_config: &'a EngineGameConfig, id: u16) -> UnitDef<'a> {
+    fn unit<'a>(game_config: &'a LoadedGameConfig, id: u16) -> UnitDef<'a> {
         UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(id)))
     }
 
-    fn territory<'a>(game_config: &'a EngineGameConfig, id: u16) -> TerritoryDef<'a> {
+    fn territory<'a>(game_config: &'a LoadedGameConfig, id: u16) -> TerritoryDef<'a> {
         TerritoryDef::expect_from_wire(&game_config.catalogs, &(TerritoryId::new(id)))
     }
 
@@ -240,7 +240,7 @@ mod tests {
         state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), count)];
     }
 
-    fn beach_assault<'a>(game_config: &'a EngineGameConfig, state: &mut GameState<'a>, unload: u16) {
+    fn beach_assault<'a>(game_config: &'a LoadedGameConfig, state: &mut GameState<'a>, unload: u16) {
         let beach = territory(game_config, BEACH);
         let red = power(game_config, RED);
         let blue = power(game_config, BLUE);
@@ -250,7 +250,7 @@ mod tests {
         state.phase = TurnPhase::CombatSelectBattle;
     }
 
-    fn wire_from_sea(game_config: &EngineGameConfig, state: &GameState<'_>, sea: TerritoryDef<'_>) -> crate::domain::api::openapi_gen::UnitStack {
+    fn wire_from_sea(game_config: &LoadedGameConfig, state: &GameState<'_>, sea: TerritoryDef<'_>) -> crate::domain::api::openapi_gen::UnitStack {
         let stack = state.board.stacks_in(sea.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP)).expect("battleship in sea");
         UnitStack::to_wire(&game_config.catalogs, stack)
     }

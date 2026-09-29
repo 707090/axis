@@ -222,12 +222,12 @@ impl<'a> From<Vec<UnitStack<'a>>> for UnitStacks<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
 
     #[test]
     fn merges_identical_carrier_stacks() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let red = PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(0)));
         let transport = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(2)));
         let carrier = UnitStack::with_cargo(red, transport, 1, UnitStacks::new());
@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn from_wire_merges_compatible_stacks() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let red = PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(0)));
         let infantry = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(0)));
         let wire = crate::domain::api::convert::test::unit_stacks_from_wire([
@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn total_stacks_count_none_on_overflow() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let red = PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(0)));
         let infantry = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(0)));
         let stacks = UnitStacks::from_vec(vec![UnitStack::new(red, infantry, u16::MAX), UnitStack::new(red, infantry, 1)]);

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use axis_engine::action::MobilizationAction;
 use axis_engine::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack};
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
-use axis_engine::domain::api::game_config::EngineGameConfig;
+use axis_engine::domain::api::game_config::LoadedGameConfig;
 use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
@@ -16,7 +16,7 @@ use axis_engine::random::test::TestCombatRng;
 #[test]
 fn full_turn_purchase_skip_moves_mobilize() {
     let mut rng = TestCombatRng::new();
-    let game_config = EngineGameConfig::example_tiny();
+    let game_config = LoadedGameConfig::example_tiny();
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -47,7 +47,7 @@ fn full_turn_purchase_skip_moves_mobilize() {
 
 #[test]
 fn purchase_structure_and_mobilize_on_eligible_territory() {
-    let game_config = EngineGameConfig::example_tiny();
+    let game_config = LoadedGameConfig::example_tiny();
     let catalogs = &game_config.catalogs;
     let ruleset = game_config.ruleset();
     let mut state = GameState::from_game_config(catalogs, &ruleset);

@@ -243,7 +243,7 @@ mod tests {
 
     use super::*;
     use crate::domain::api::convert::test::{wire_stack_aircraft, wire_stack_new};
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
     use crate::domain::catalog::catalogs::test::{
@@ -262,7 +262,7 @@ mod tests {
         UnitStack::from_wire(&catalogs, &wire_stack_aircraft(power, unit, count, fuel)).expect("aircraft")
     }
 
-    fn three_friendly_land() -> EngineGameConfig {
+    fn three_friendly_land() -> LoadedGameConfig {
         GameConfigBuilder::new("three-friendly")
             .alliances(alliances_axis())
             .powers(powers_red())

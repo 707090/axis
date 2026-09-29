@@ -134,7 +134,7 @@ mod tests {
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use super::*;
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::*;
@@ -144,7 +144,7 @@ mod tests {
 
     #[test]
     fn begin_turn_snapshots_control_and_clears_combat_log() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn record_combat_unit_move_tracks_multihop_attack_source() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let state = GameState::from_game_config(catalogs, &ruleset);

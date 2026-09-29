@@ -221,7 +221,7 @@ mod tests {
 
     use super::*;
     use crate::action::combat::casualties::{validate, validate_aaa};
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag};
     use crate::domain::catalog::catalogs::test::{
@@ -253,7 +253,7 @@ mod tests {
         )
     }
 
-    fn sea_battle_config() -> EngineGameConfig {
+    fn sea_battle_config() -> LoadedGameConfig {
         GameConfigBuilder::new("sea")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -263,7 +263,7 @@ mod tests {
     }
 
     fn mixed_sea_stacks(
-        game_config: &EngineGameConfig,
+        game_config: &LoadedGameConfig,
         red_destroyers: u16,
         red_transports: u16,
         blue_destroyers: u16,
@@ -488,7 +488,7 @@ mod tests {
         )
     }
 
-    fn asw_battle_config() -> EngineGameConfig {
+    fn asw_battle_config() -> LoadedGameConfig {
         GameConfigBuilder::new("asw")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -630,7 +630,7 @@ mod tests {
     const INFANTRY: u16 = 0;
     const ARTILLERY: u16 = 1;
 
-    fn support_battle_config() -> EngineGameConfig {
+    fn support_battle_config() -> LoadedGameConfig {
         GameConfigBuilder::new("support")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -710,7 +710,7 @@ mod tests {
         )));
     }
 
-    fn sustain_sea_config() -> EngineGameConfig {
+    fn sustain_sea_config() -> LoadedGameConfig {
         GameConfigBuilder::new("sustain-sea")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())

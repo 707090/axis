@@ -134,7 +134,7 @@ mod tests {
     use super::*;
     use crate::action::NextPhaseError;
     use crate::domain::api::convert::test::resolve_combat;
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{UNIT_DESTROYER, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::*;
@@ -144,7 +144,7 @@ mod tests {
     use crate::domain::stack::UnitStack;
     use crate::random::test::TestCombatRng;
 
-    fn sea_battle_config() -> EngineGameConfig {
+    fn sea_battle_config() -> LoadedGameConfig {
         GameConfigBuilder::new("sea")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())

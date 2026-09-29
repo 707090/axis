@@ -241,7 +241,7 @@ mod tests {
     use crate::domain::api::convert::test::{
         unit_stacks_single, wire_load, wire_move_new, wire_move_with_actions, wire_stack_aircraft, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
     };
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{
         UNIT_AAA, UNIT_BATTLESHIP, UNIT_CARRIER, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, powers_red,
@@ -369,7 +369,7 @@ mod tests {
     #[test]
     fn rejects_aircraft_move_when_fuel_less_than_hops() {
         let mut rng = TestCombatRng::new();
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -396,7 +396,7 @@ mod tests {
     #[test]
     fn rejects_overcommitted_aircraft_combat_moves() {
         let mut rng = TestCombatRng::new();
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -653,7 +653,7 @@ mod tests {
     const ARRIVAL_DESTROYER: u16 = 3;
     const ARRIVAL_CARRIER: u16 = 4;
 
-    fn bombard_arrival_config(setup: Vec<(u16, crate::domain::api::openapi_gen::UnitStack)>) -> EngineGameConfig {
+    fn bombard_arrival_config(setup: Vec<(u16, crate::domain::api::openapi_gen::UnitStack)>) -> LoadedGameConfig {
         GameConfigBuilder::new("bombard-arrival")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())

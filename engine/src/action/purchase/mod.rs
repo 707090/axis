@@ -139,7 +139,7 @@ mod tests {
     use crate::action::{NextPhaseError, PurchaseAction, PurchaseError};
     use crate::domain::api::convert::test::{purchase as wire_purchase, purchase_stack};
     use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_carrier, wire_stack_new};
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::catalog::ids::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, StructureDef, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
@@ -151,7 +151,7 @@ mod tests {
     #[test]
     fn purchase_spends_ipc_and_sets_pending() {
         let mut rng = TestCombatRng::new();
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -172,7 +172,7 @@ mod tests {
     fn purchase_repairs_damaged_ic_immediately() {
         use crate::domain::catalog::StructureId;
 
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -194,7 +194,7 @@ mod tests {
     fn purchase_rejects_over_repair() {
         use crate::domain::catalog::StructureId;
 
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn purchase_rejects_foreign_power_stacks() {
         let mut rng = TestCombatRng::new();
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -225,7 +225,7 @@ mod tests {
     #[test]
     fn purchase_rejects_carrier_with_cargo() {
         let mut rng = TestCombatRng::new();
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -247,7 +247,7 @@ mod tests {
     #[test]
     fn purchase_rejects_exceeding_deploy_capacity() {
         let mut rng = TestCombatRng::new();
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -258,7 +258,7 @@ mod tests {
     #[test]
     fn purchase_allows_full_deploy_capacity() {
         let mut rng = TestCombatRng::new();
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -298,7 +298,7 @@ mod tests {
     #[test]
     fn purchase_allows_full_sea_deploy_capacity() {
         let mut rng = TestCombatRng::new();
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -312,7 +312,7 @@ mod tests {
         use crate::domain::catalog::StructureId;
 
         let mut rng = TestCombatRng::new();
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);
@@ -339,7 +339,7 @@ mod tests {
     fn purchase_repairs_only_succeed_without_unit_capacity() {
         use crate::domain::catalog::StructureId;
 
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let catalogs = &game_config.catalogs;
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(catalogs, &ruleset);

@@ -280,7 +280,7 @@ impl<'a> Sub<u16> for &UnitStack<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::api::openapi_gen::UnitAbilityTag;
     use crate::domain::catalog::catalogs::test::{UNIT_BATTLESHIP, UNIT_CRUISER, UNIT_INFANTRY};
     use crate::domain::catalog::{PowerId, UnitId};
@@ -288,7 +288,7 @@ mod tests {
 
     #[test]
     fn spends_fuel_for_air_stacks_only() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let red = PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(0)));
         let fighter = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(1)));
         let infantry = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(0)));
@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn with_moved_is_noop_for_fuel_stacks() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let red = PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(0)));
         let fighter = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(1)));
         let stack = UnitStack::with_fuel(red, fighter, 1, 4);

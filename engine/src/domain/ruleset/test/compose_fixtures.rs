@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use crate::domain::api::compose::{ComponentLibrary, ComposeError};
-use crate::domain::api::game_config::EngineGameConfig;
+use crate::domain::api::game_config::LoadedGameConfig;
 use crate::domain::api::openapi_gen::{
     GameConfigLayer, GameConfigProfile, GameConfigProfileLayer, GameConfigProfileLayerSlot, GameConfigProfileOption, GameConfigProfileOptionChoices,
     GameConfigProfileOptions,
@@ -26,7 +26,7 @@ pub fn tiny_profile_library() -> ComponentLibrary {
         config_dir: PathBuf::from("<in-memory>"),
         ..ComponentLibrary::default()
     };
-    let base = serde_json::to_value(EngineGameConfig::example_tiny().to_file()).expect("serialize tiny base");
+    let base = serde_json::to_value(LoadedGameConfig::example_tiny().to_file()).expect("serialize tiny base");
     library.insert_component("tiny/base", base).expect("insert tiny/base");
     library
         .insert_component(
@@ -34,7 +34,7 @@ pub fn tiny_profile_library() -> ComponentLibrary {
             serde_json::from_str(include_str!("../../../../../test_config/components/tiny/solo.json")).expect("tiny/solo.json"),
         )
         .expect("insert tiny/solo");
-    library.insert_strings("tiny.en", EngineGameConfig::example_tiny_strings());
+    library.insert_strings("tiny.en", LoadedGameConfig::example_tiny_strings());
     library.insert_profile(tiny_profile()).expect("insert tiny profile");
     library
 }
@@ -383,26 +383,22 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
     strings.insert_territory(3, "Outer Sea");
     strings.insert_structure(0, "Industrial Complex");
 
-    let loaded = EngineGameConfig {
-        catalogs,
-        name: "Edition Fixture".into(),
-        unit_setup,
-        structure_setup: BTreeMap::from([(
-            TerritoryId::new(EASTLAND),
-            openapi_gen::StructurePlacement {
-                structure: StructureId::new(0).get(),
-                damage: 0,
-            },
-        )]),
-        victory_cities_to_win: BTreeMap::from([(AllianceId::from_index(0), 9), (AllianceId::from_index(1), 10)]),
-        edges: vec![
-            (TerritoryId::new(EASTLAND), TerritoryId::new(NARROW_SEA)),
-            (TerritoryId::new(WESTLAND), TerritoryId::new(NARROW_SEA)),
-            (TerritoryId::new(NARROW_SEA), TerritoryId::new(OUTER_SEA)),
-        ],
-        canals: Vec::new(),
-    };
-    loaded.validate().expect("edition base must be valid");
+    let structure_setup = BTreeMap::from([(
+        TerritoryId::new(EASTLAND),
+        openapi_gen::StructurePlacement {
+            structure: StructureId::new(0).get(),
+            damage: 0,
+        },
+    )]);
+    let victory_cities_to_win = BTreeMap::from([(AllianceId::from_index(0), 9), (AllianceId::from_index(1), 10)]);
+    let edges = [
+        (TerritoryId::new(EASTLAND), TerritoryId::new(NARROW_SEA)),
+        (TerritoryId::new(WESTLAND), TerritoryId::new(NARROW_SEA)),
+        (TerritoryId::new(NARROW_SEA), TerritoryId::new(OUTER_SEA)),
+    ];
+    let document =
+        crate::domain::api::game_config::assemble_game_config(&catalogs, "Edition Fixture", edges, &[], &unit_setup, &structure_setup, &victory_cities_to_win);
+    let loaded = LoadedGameConfig::try_new(document).expect("edition base must be valid");
     strings.validate_against(&loaded.catalogs).expect("edition strings must be valid");
 
     (serde_json::to_value(loaded.to_file()).expect("serialize edition base"), strings)

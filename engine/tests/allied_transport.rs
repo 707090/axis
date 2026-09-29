@@ -5,7 +5,7 @@ use axis_engine::domain::api::convert::test::{combat_move, noncombat_move};
 use axis_engine::domain::api::convert::test::{
     unit_stacks_from_wire, unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
-use axis_engine::domain::api::game_config::EngineGameConfig;
+use axis_engine::domain::api::game_config::LoadedGameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::catalogs::test::{UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, power_blue, power_red};
 use axis_engine::domain::catalog::ids::test::*;
@@ -25,7 +25,7 @@ fn power_green(starting_ipc: u16) -> Power {
 }
 
 /// Red shore + shared sea + Green beach + second sea + Blue (enemy) beach.
-fn allied_transport_config() -> EngineGameConfig {
+fn allied_transport_config() -> LoadedGameConfig {
     GameConfigBuilder::new("allied-transport")
         .alliances(alliances_axis_allies())
         .powers(BTreeMap::from([

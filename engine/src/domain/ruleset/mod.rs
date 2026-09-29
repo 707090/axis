@@ -353,7 +353,7 @@ impl std::error::Error for ValidateError {}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ruleset<'a> {
-    pub name: &'a str,
+    pub name: String,
     pub board: BoardTopology<'a>,
     pub unit_setup: PlacedUnitStacks<'a>,
     pub structure_setup: PlacedStructures<'a>,
@@ -505,7 +505,7 @@ mod tests {
     use super::*;
 
     use crate::domain::api::convert::test::wire_stack_carrier;
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::game_config::LoadedGameConfig;
     use crate::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
     use crate::domain::catalog::catalogs::test::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
     use crate::domain::ruleset::test::GameConfigBuilder;
@@ -518,7 +518,7 @@ mod tests {
 
     #[test]
     fn example_tiny_is_valid() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         game_config.validate().expect("tiny example should validate");
         assert_eq!(game_config.catalogs.territories.len(), 3);
         assert_eq!(game_config.ruleset().board.neighbors(TerritoryId::new(0)).len(), 1);
@@ -528,30 +528,36 @@ mod tests {
 
     #[test]
     fn example_tiny_json_roundtrip() {
-        let game_config = EngineGameConfig::example_tiny();
-        let strings = EngineGameConfig::example_tiny_strings();
+        let game_config = LoadedGameConfig::example_tiny();
+        let strings = LoadedGameConfig::example_tiny_strings();
         let json = game_config.to_json_pretty().expect("serialize");
         assert!(json.contains("\"structures\""));
         assert!(json.contains("\"unit_setup\""));
         assert!(json.contains("\"structure_setup\""));
         let strings_json = serde_json::to_string(&strings).expect("serialize strings");
-        let (roundtrip, roundtrip_strings) = EngineGameConfig::from_json_with_strings(&json, &strings_json).expect("deserialize");
-        assert_eq!(roundtrip.name, game_config.name);
+        let (roundtrip, roundtrip_strings) = LoadedGameConfig::from_json_with_strings(&json, &strings_json).expect("deserialize");
+        assert_eq!(roundtrip.game_config.ruleset.name, game_config.game_config.ruleset.name);
         assert_eq!(roundtrip.catalogs.powers.len(), game_config.catalogs.powers.len());
-        assert_eq!(roundtrip.unit_setup.len(), game_config.unit_setup.len());
-        assert_eq!(roundtrip.victory_cities_to_win, game_config.victory_cities_to_win);
+        assert_eq!(
+            roundtrip.game_config.ruleset.unit_setup.additional_properties.len(),
+            game_config.game_config.ruleset.unit_setup.additional_properties.len()
+        );
+        assert_eq!(roundtrip.ruleset().victory_cities_to_win, game_config.ruleset().victory_cities_to_win);
         assert_eq!(roundtrip_strings, strings);
     }
 
     #[test]
     fn loads_tiny_config() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../test_config/tiny.json");
-        let game_config = EngineGameConfig::from_json_path(&path).expect("load tiny");
-        let example = EngineGameConfig::example_tiny();
-        assert_eq!(game_config.name, example.name);
+        let game_config = LoadedGameConfig::from_json_path(&path).expect("load tiny");
+        let example = LoadedGameConfig::example_tiny();
+        assert_eq!(game_config.game_config.ruleset.name, example.game_config.ruleset.name);
         assert_eq!(game_config.catalogs.powers.len(), example.catalogs.powers.len());
-        assert_eq!(game_config.unit_setup.len(), example.unit_setup.len());
-        assert_eq!(game_config.victory_cities_to_win, example.victory_cities_to_win);
+        assert_eq!(
+            game_config.game_config.ruleset.unit_setup.additional_properties.len(),
+            example.game_config.ruleset.unit_setup.additional_properties.len()
+        );
+        assert_eq!(game_config.ruleset().victory_cities_to_win, example.ruleset().victory_cities_to_win);
     }
 
     #[test]
@@ -784,13 +790,13 @@ mod tests {
     fn game_state_seeds_structure_placements_from_setup() {
         use crate::domain::state::GameState;
 
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = LoadedGameConfig::example_tiny();
         let state = GameState::from_game_config(&game_config.catalogs, &game_config.ruleset());
         assert_eq!(state.structures.iter().count(), 1);
         let eastland = TerritoryDef::expect_from_wire(&game_config.catalogs, &(TerritoryId::new(0)));
         let placement = state.structure_at(eastland.id).expect("IC on Eastland");
         assert_eq!(
-            EngineGameConfig::example_tiny_strings().structure_name(placement.structure.id),
+            LoadedGameConfig::example_tiny_strings().structure_name(placement.structure.id),
             "Industrial Complex"
         );
         assert_eq!(placement.damage, 0);
