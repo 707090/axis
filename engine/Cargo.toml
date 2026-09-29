@@ -18,6 +18,8 @@ async-trait = { version = "0.1", optional = true }
 http-body-util = { version = "0.1", optional = true }
 mime = { version = "0.3", optional = true }
 jsonschema = { version = "0.49", default-features = false, optional = true }
+serde_urlencoded = { version = "0.7", optional = true }
+url = { version = "2", optional = true }
 # Browser ABI for shared queries (`wasm` feature; built via wasm-pack).
 wasm-bindgen = { version = "=0.2.100", optional = true }
 rand_chacha = { version = "0.10.0", default-features = false }
@@ -30,7 +32,7 @@ openapi-to-rust = "0.13"
 [features]
 default = []
 # Generate/include OpenAPI Axum server scaffolding (`openapi_gen::server`).
-http = ["dep:axum", "dep:async-trait", "dep:http-body-util", "dep:mime", "dep:jsonschema"]
+http = ["dep:axum", "dep:async-trait", "dep:http-body-util", "dep:mime", "dep:jsonschema", "dep:serde_urlencoded", "dep:url"]
 # wasm-bindgen exports (`WasmQueries`); used by `wasm-pack build --features wasm`.
 wasm = ["dep:wasm-bindgen"]
 test-support = []

@@ -1,5 +1,5 @@
 type: object
-required: [id, name, strings, layers, options]
+required: [id, name, layers, options]
 properties:
   id:
     type: string
@@ -9,12 +9,6 @@ properties:
     type: string
     minLength: 1
     description: Human-readable profile title.
-  strings:
-    type: string
-    minLength: 1
-    description: >
-      String pack id selecting `config/strings/{id}.json`
-      (e.g. `aa_1942.en`). Copied onto the expanded derivation.
   layers:
     type: array
     items:

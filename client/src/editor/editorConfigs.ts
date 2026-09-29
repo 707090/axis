@@ -1,4 +1,5 @@
-import type { CatalogStrings, GameConfig as GameConfigDocument } from '../game/api/types'
+import type { GameConfig as GameConfigDocument } from '../game/api/types'
+import { GameConfig } from '../game/board/gameConfig'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 
@@ -9,7 +10,6 @@ export type EditorConfigSummary = {
 
 export type EditorConfigDocument = {
   config: GameConfigDocument
-  strings: CatalogStrings
 }
 
 async function readError(res: Response): Promise<string> {
@@ -43,7 +43,7 @@ export async function listEditorConfigs(): Promise<EditorConfigSummary[]> {
 
 /**
  * Default-option composition of one profile (`GET /configs/{id}`):
- * catalogs, ruleset (board edges), and catalog display strings.
+ * catalogs, ruleset (board edges), geometry, and locale-keyed strings.
  */
 export async function loadEditorConfig(id: string): Promise<EditorConfigDocument> {
   const res = await fetch(`${API_BASE}/configs/${encodeURIComponent(id)}`)
@@ -54,8 +54,7 @@ export async function loadEditorConfig(id: string): Promise<EditorConfigDocument
   if (!data.config?.catalogs || !data.config.ruleset) {
     throw new Error(`Game config ${id} is missing catalogs or ruleset`)
   }
-  if (!data.strings?.catalogs) {
-    throw new Error(`Game config ${id} is missing catalog strings`)
-  }
-  return { config: data.config, strings: data.strings }
+  // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+  GameConfig.stringsFor(data.config.strings, 'en')
+  return { config: data.config }
 }

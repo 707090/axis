@@ -1,7 +1,6 @@
 {
   "id": "1942",
   "name": "Axis & Allies 1942 Second Edition",
-  "strings": "aa_1942.en",
   "layers": [
     {
       "component": "1942/base"

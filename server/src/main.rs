@@ -19,7 +19,7 @@ use async_trait::async_trait;
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::Game;
 use axis_engine::domain::api::action_signing::action_signing_message;
-use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, load_library, project_composed, resolve_strings};
+use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, load_library, project_composed, project_strings_locale};
 use axis_engine::domain::api::convert::{self, ConvertError};
 use axis_engine::domain::api::game_config::GameConfig;
 use axis_engine::domain::api::openapi_gen::server::{
@@ -30,7 +30,7 @@ use axis_engine::domain::api::openapi_gen::{
     CreateGameRequest, ErrorBody, GameConfigDerivation, GameConfigLayer, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft,
     GameWsMessage, GameWsSnapshot, PhaseAction, SignedPhaseAction,
 };
-use axis_engine::domain::catalog::CatalogStrings;
+use axis_engine::domain::catalog::GameConfigStrings;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::random::RollSeed;
 use axum::Json;
@@ -76,8 +76,8 @@ self_cell!(
 
 struct GameEntry {
     live_game: LiveGame,
-    /// Locale display names for this game's catalogs (from the derivation's strings pack).
-    strings: CatalogStrings,
+    /// Locale-keyed display names for this game's catalogs (merged from component layers).
+    strings: GameConfigStrings,
     /// Recipe that composed this game's ruleset (persisted; resume recomposes it).
     derivation: GameConfigDerivation,
     /// Secret master seed (also written to the durable event-log blob; never sent to clients).
@@ -116,8 +116,6 @@ pub(crate) struct AppState {
     default_profile_id: Option<String>,
     /// Component id used when no profile is configured (tests: `tiny/base`).
     default_component_id: String,
-    /// Strings pack id paired with `default_component_id` / default profile.
-    default_strings_id: String,
     games: RwLock<HashMap<Uuid, GameEntry>>,
     store: Arc<dyn GameStore>,
     lobby: RwLock<LobbyData>,
@@ -151,7 +149,6 @@ impl ApiState {
         base: Arc<GameConfig>,
         default_profile_id: Option<String>,
         default_component_id: String,
-        default_strings_id: String,
         store: Arc<dyn GameStore>,
         dev_auth: bool,
     ) -> Self {
@@ -162,7 +159,6 @@ impl ApiState {
                 base,
                 default_profile_id,
                 default_component_id,
-                default_strings_id,
                 games: RwLock::new(HashMap::new()),
                 store,
                 lobby: RwLock::new(LobbyData::default()),
@@ -178,13 +174,13 @@ impl ApiState {
     #[cfg(test)]
     pub(crate) fn new_for_tests(store: Arc<dyn GameStore>) -> Self {
         let (library, base) = tiny_test_library();
-        Self::from_parts(library, base, None, "tiny/base".into(), "tiny.en".into(), store, true)
+        Self::from_parts(library, base, None, "tiny/base".into(), store, true)
     }
 
     #[cfg(test)]
     pub(crate) fn new_for_tests_without_dev_auth(store: Arc<dyn GameStore>) -> Self {
         let (library, base) = tiny_test_library();
-        Self::from_parts(library, base, None, "tiny/base".into(), "tiny.en".into(), store, false)
+        Self::from_parts(library, base, None, "tiny/base".into(), store, false)
     }
 
     #[cfg(test)]
@@ -193,10 +189,9 @@ impl ApiState {
         base: Arc<GameConfig>,
         default_profile_id: Option<String>,
         default_component_id: String,
-        default_strings_id: String,
         store: Arc<dyn GameStore>,
     ) -> Self {
-        Self::from_parts(library, base, default_profile_id, default_component_id, default_strings_id, store, true)
+        Self::from_parts(library, base, default_profile_id, default_component_id, store, true)
     }
 }
 
@@ -207,12 +202,13 @@ fn compose_or_err(
     (
         axis_engine::domain::api::game_config::GameConfig,
         axis_engine::domain::GameOptions,
-        CatalogStrings,
+        GameConfigStrings,
     ),
     String,
 > {
     let file = compose_derivation(library, derivation).map_err(|err| err.to_string())?;
-    project_composed(library, &derivation.strings, file).map_err(|err| err.to_string())
+    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+    project_composed(file, "en").map_err(|err| err.to_string())
 }
 
 #[cfg(test)]
@@ -220,25 +216,22 @@ fn tiny_test_library() -> (ComponentLibrary, Arc<GameConfig>) {
     let mut library = ComponentLibrary::default();
     let document: serde_json::Value = serde_json::from_str(include_str!("../../test_config/components/tiny/base.json")).expect("tiny/base");
     library.insert_component("tiny/base", document).expect("insert tiny/base");
-    let strings = CatalogStrings::from_json(include_str!("../../test_config/strings/tiny.en.json")).expect("tiny.en");
-    library.insert_strings("tiny.en", strings);
     let derivation = tiny_derivation();
     let composed = compose_derivation(&library, &derivation).expect("compose tiny");
-    let (game_config, _, _) = project_composed(&library, &derivation.strings, composed).expect("project tiny");
+    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+    let (game_config, _, _) = project_composed(composed, "en").expect("project tiny");
     (library, Arc::new(game_config))
 }
 
 #[cfg(test)]
 fn tiny_derivation() -> GameConfigDerivation {
     GameConfigDerivation {
-        strings: "tiny.en".into(),
         layers: vec![GameConfigLayer { component: "tiny/base".into() }],
     }
 }
 
-fn component_derivation(strings: &str, component: &str) -> GameConfigDerivation {
+fn component_derivation(component: &str) -> GameConfigDerivation {
     GameConfigDerivation {
-        strings: strings.to_string(),
         layers: vec![GameConfigLayer {
             component: component.to_string(),
         }],
@@ -267,7 +260,7 @@ pub(crate) fn lobby_derivation_for_room(
         return expand_profile(&state.inner.library, profile_id, &selections).map_err(|err| err.to_string());
     }
 
-    let mut derivation = component_derivation(&state.inner.default_strings_id, &state.inner.default_component_id);
+    let mut derivation = component_derivation(&state.inner.default_component_id);
     if let Some(options) = options {
         if matches!(options.dice_mode, Some(axis_engine::domain::api::openapi_gen::DiceMode::LowLuck)) {
             derivation.layers.push(GameConfigLayer {
@@ -635,11 +628,13 @@ impl GamesApi for ApiState {
         CreateGameResponse::Ok(body)
     }
 
-    async fn get_game_config(&self, id: String) -> GetGameConfigResponse {
+    async fn get_game_config(&self, id: String, locale: Option<String>) -> GetGameConfigResponse {
         let id = match parse_game_id(&id) {
             Ok(id) => id,
             Err(body) => return GetGameConfigResponse::NotFound(body),
         };
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        let locale = locale.unwrap_or_else(|| "en".to_string());
         match self.ensure_cached(id).await {
             Ok(true) => {}
             Ok(false) => return GetGameConfigResponse::NotFound(not_found()),
@@ -655,7 +650,10 @@ impl GamesApi for ApiState {
             return GetGameConfigResponse::NotFound(not_found());
         };
         match compose_derivation(&self.inner.library, &entry.derivation) {
-            Ok(file) => GetGameConfigResponse::Ok(file),
+            Ok(file) => match project_strings_locale(file, &locale) {
+                Ok(file) => GetGameConfigResponse::Ok(file),
+                Err(err) => GetGameConfigResponse::BadRequest(ErrorBody { error: err.to_string() }),
+            },
             Err(err) => GetGameConfigResponse::NotFound(ErrorBody { error: err.to_string() }),
         }
     }
@@ -738,7 +736,8 @@ impl GamesApi for ApiState {
 
             if let TurnPhase::GameOver { victor } = entry.game().state.phase {
                 return PlayActionResponse::BadRequest(ErrorBody {
-                    error: NextPhaseError::GameOver { victor }.format_with_strings(&entry.strings),
+                    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+                    error: NextPhaseError::GameOver { victor }.format_with_strings(&entry.strings, "en"),
                 });
             }
 
@@ -750,7 +749,8 @@ impl GamesApi for ApiState {
             let play_result = entry.with_game_mut(|game| game.play_wire(action));
             if let Err(err) = play_result {
                 return PlayActionResponse::BadRequest(ErrorBody {
-                    error: err.format_with_strings(&entry.strings),
+                    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+                    error: err.format_with_strings(&entry.strings, "en"),
                 });
             }
             entry.latest_draft = None;
@@ -774,7 +774,8 @@ impl GamesApi for ApiState {
                 PlayActionResponse::Ok(body)
             }
             Err(err) => PlayActionResponse::BadRequest(ErrorBody {
-                error: err.format_with_strings(&entry.strings),
+                // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+                error: entry.strings.locale("en").map(|pack| err.format_with_strings(pack)).unwrap_or_else(|| err.to_string()),
             }),
         }
     }
@@ -882,22 +883,16 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
     }
 }
 
-fn load_config_library() -> (ComponentLibrary, Arc<GameConfig>, Option<String>, String, String) {
+fn load_config_library() -> (ComponentLibrary, Arc<GameConfig>, Option<String>, String) {
     let config_dir = env::var_os("AXIS_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config"));
     let library = load_library(&config_dir).unwrap_or_else(|err| panic!("failed to load config library from {}: {err}", config_dir.display()));
     let profile_id = "1942".to_string();
     let derivation = expand_profile(&library, &profile_id, &std::collections::BTreeMap::new())
         .unwrap_or_else(|err| panic!("failed to expand default profile `{profile_id}`: {err}"));
     let composed = compose_derivation(&library, &derivation).unwrap_or_else(|err| panic!("failed to compose default profile `{profile_id}`: {err}"));
-    let (game_config, _, _) =
-        project_composed(&library, &derivation.strings, composed).unwrap_or_else(|err| panic!("failed to project default profile `{profile_id}`: {err}"));
-    (
-        library,
-        Arc::new(game_config),
-        Some(profile_id),
-        "1942/base".to_string(),
-        "aa_1942.en".to_string(),
-    )
+    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+    let (game_config, _, _) = project_composed(composed, "en").unwrap_or_else(|err| panic!("failed to project default profile `{profile_id}`: {err}"));
+    (library, Arc::new(game_config), Some(profile_id), "1942/base".to_string())
 }
 
 fn listen_addr() -> SocketAddr {
@@ -924,7 +919,6 @@ struct EditorConfigSummary {
 #[derive(serde::Serialize)]
 struct EditorConfigBody {
     config: GameConfig,
-    strings: CatalogStrings,
 }
 
 /// Profiles in the server config library, for the board editor's game-config picker.
@@ -962,13 +956,12 @@ async fn get_editor_config(State(state): State<ApiState>, Path(id): Path<String>
             return (StatusCode::BAD_REQUEST, Json(ErrorBody { error: err.to_string() })).into_response();
         }
     };
-    let strings = match resolve_strings(library, &derivation.strings, &file.catalogs) {
-        Ok(strings) => strings,
-        Err(err) => {
-            return (StatusCode::BAD_REQUEST, Json(ErrorBody { error: err.to_string() })).into_response();
-        }
-    };
-    Json(EditorConfigBody { config: file, strings }).into_response()
+    // Editor returns the full locale map (compose-all). Play path uses serve-one.
+    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — validate every locale
+    if let Err(err) = project_composed(file.clone(), "en") {
+        return (StatusCode::BAD_REQUEST, Json(ErrorBody { error: err.to_string() })).into_response();
+    }
+    Json(EditorConfigBody { config: file }).into_response()
 }
 
 fn cors_layer() -> CorsLayer {
@@ -1002,7 +995,7 @@ fn with_static_fallback(api: Router, static_dir: Option<PathBuf>) -> Router {
 async fn main() {
     tracing_subscriber::fmt().with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("axis_server=info,tower_http=info"))).init();
 
-    let (library, base, default_profile_id, default_component_id, default_strings_id) = load_config_library();
+    let (library, base, default_profile_id, default_component_id) = load_config_library();
     tracing::info!(
         name = %base.ruleset.name,
         territories = base.catalogs.territories.additional_properties.len(),
@@ -1016,7 +1009,7 @@ async fn main() {
     if dev_auth {
         tracing::warn!("AXIS_DEV_AUTH enabled: POST /lobby/dev/session accepts name-only login (do not use in production)");
     }
-    let app_state = ApiState::from_parts(library, base, default_profile_id, default_component_id, default_strings_id, store, dev_auth);
+    let app_state = ApiState::from_parts(library, base, default_profile_id, default_component_id, store, dev_auth);
     lobby::hydrate(&app_state).await;
 
     let api = api_router(app_state).layer(TraceLayer::new_for_http()).layer(cors_layer());
@@ -1399,16 +1392,10 @@ mod tests {
         let library = axis_engine::domain::ruleset::test::edition_fixture_library();
         let derivation = expand_profile(&library, "edition", &std::collections::BTreeMap::new()).expect("expand");
         let composed = compose_derivation(&library, &derivation).expect("compose");
-        let (game_config, _, _) = project_composed(&library, &derivation.strings, composed).expect("project");
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        let (game_config, _, _) = project_composed(composed, "en").expect("project");
         let base = Arc::new(game_config);
-        let state = ApiState::new_for_tests_with_library(
-            library,
-            Arc::clone(&base),
-            Some("edition".into()),
-            "edition/base".into(),
-            "edition.en".into(),
-            store,
-        );
+        let state = ApiState::new_for_tests_with_library(library, Arc::clone(&base), Some("edition".into()), "edition/base".into(), store);
         (state, base)
     }
 
@@ -1456,7 +1443,7 @@ mod tests {
             );
         }
 
-        let GetGameConfigResponse::Ok(config) = app_state.get_game_config(created.id.clone()).await else {
+        let GetGameConfigResponse::Ok(config) = app_state.get_game_config(created.id.clone(), None).await else {
             panic!("get_game_config failed");
         };
         assert!(!config.ruleset.unit_setup.additional_properties.contains_key("0"));
@@ -1481,7 +1468,7 @@ mod tests {
             panic!("create_game with behavioral flags failed");
         };
 
-        let GetGameConfigResponse::Ok(config) = app_state.get_game_config(created.id).await else {
+        let GetGameConfigResponse::Ok(config) = app_state.get_game_config(created.id, None).await else {
             panic!("get_game_config failed");
         };
         assert_eq!(config.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
@@ -1492,14 +1479,36 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn create_with_unknown_strings_pack_is_400() {
-        let app_state = ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()));
-        let (_signing, mut request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
-        request.derivation.strings = "missing.pack".into();
-        let CreateGameResponse::BadRequest(err) = app_state.create_game(request).await else {
-            panic!("expected BadRequest for unknown strings pack");
+    async fn create_without_en_strings_is_400() {
+        let mut library = ComponentLibrary::default();
+        let mut document: serde_json::Value = serde_json::from_str(include_str!("../../test_config/components/tiny/base.json")).expect("tiny/base");
+        document.as_object_mut().expect("object").remove("strings");
+        library.insert_component("tiny/nostings", document).expect("insert");
+        let composed = compose_derivation(
+            &library,
+            &GameConfigDerivation {
+                layers: vec![GameConfigLayer {
+                    component: "tiny/nostings".into(),
+                }],
+            },
+        )
+        .expect("compose");
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        let err = project_composed(composed, "en").expect_err("missing en");
+        assert!(err.to_string().contains("missing strings locale"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn get_game_config_rejects_missing_locale() {
+        let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
+        let request = request_with_profile_selections(base.catalogs.powers.additional_properties.len(), &[]);
+        let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
+            panic!("create_game failed");
         };
-        assert!(err.error.contains("unknown strings"), "{err:?}");
+        let GetGameConfigResponse::BadRequest(err) = app_state.get_game_config(created.id, Some("fr".into())).await else {
+            panic!("expected BadRequest for missing locale");
+        };
+        assert!(err.error.contains("missing strings locale `fr`"), "{err:?}");
     }
 
     #[tokio::test]
@@ -1612,13 +1621,13 @@ mod tests {
         let library = load_library(&config_dir).expect("load config library");
         let derivation = expand_profile(&library, "1942", &std::collections::BTreeMap::new()).expect("expand 1942");
         let composed = compose_derivation(&library, &derivation).expect("compose 1942");
-        let (game_config, _, _) = project_composed(&library, &derivation.strings, composed).expect("project 1942");
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        let (game_config, _, _) = project_composed(composed, "en").expect("project 1942");
         let app = api_router(ApiState::new_for_tests_with_library(
             library,
             Arc::new(game_config),
             Some("1942".into()),
             "1942/base".into(),
-            "aa_1942.en".into(),
             Arc::new(store::MemoryGameStore::new()),
         ));
 
@@ -1639,7 +1648,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert!(body["config"]["catalogs"]["territories"].as_object().unwrap().len() > 0);
         assert!(body["config"]["ruleset"]["board"]["edges"].as_array().unwrap().len() > 0);
-        let territory_names = body["strings"]["catalogs"]["territories"].as_object().unwrap();
+        let territory_names = body["config"]["strings"]["en"]["catalogs"]["territories"].as_object().unwrap();
         assert!(territory_names.len() > 0);
         assert!(territory_names["0"]["name"].as_str().unwrap().len() > 0);
 

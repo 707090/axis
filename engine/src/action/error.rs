@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::domain::api::convert::ConvertError;
-use crate::domain::catalog::{AllianceId, CatalogStrings};
+use crate::domain::catalog::AllianceId;
 
 use super::mobilization::MobilizationError;
 use super::movement::MovementError;
@@ -58,17 +58,20 @@ impl From<ConvertError> for NextPhaseError {
 }
 
 impl NextPhaseError {
-    pub fn format_with_strings(&self, strings: &CatalogStrings) -> String {
+    pub fn format_with_strings(&self, strings: &crate::domain::catalog::GameConfigStrings, locale: &str) -> String {
+        let Some(pack) = strings.locale(locale) else {
+            return self.to_string();
+        };
         match self {
             Self::WrongPhase { expected, got } => format!("wrong phase action: expected {expected:?}, got {got:?}"),
-            Self::MovementError(err) => err.format_with_strings(strings),
-            Self::Mobilization(err) => err.format_with_strings(strings),
-            Self::Purchase(err) => err.format_with_strings(strings),
-            Self::Combat(err) => err.format_with_strings(strings),
-            Self::Convert(err) => err.format_with_strings(strings),
+            Self::MovementError(err) => err.format_with_strings(pack),
+            Self::Mobilization(err) => err.format_with_strings(pack),
+            Self::Purchase(err) => err.format_with_strings(pack),
+            Self::Combat(err) => err.format_with_strings(pack),
+            Self::Convert(err) => err.format_with_strings(pack),
             Self::InvalidWire(message) => format!("invalid wire action: {message}"),
             Self::GameOver { victor } => {
-                let name = crate::domain::catalog::alliance_name(strings, *victor);
+                let name = crate::domain::catalog::alliance_name(pack, *victor);
                 format!("game is over: {name} won")
             }
         }

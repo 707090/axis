@@ -13,7 +13,14 @@ use crate::domain::api::openapi_gen::{
 };
 use crate::domain::ruleset::{CatalogKind, ValidateError};
 
-pub use crate::domain::api::openapi_gen::{CatalogStringMaps, CatalogStrings, NamedEntry};
+pub use crate::domain::api::openapi_gen::{CatalogStringMaps, CatalogStrings, GameConfigStrings, NamedEntry};
+
+impl GameConfigStrings {
+    /// Look up one locale's catalog display-string pack (no fallback).
+    pub fn locale(&self, locale: &str) -> Option<&CatalogStrings> {
+        self.additional_properties.get(locale)
+    }
+}
 
 impl Default for CatalogStrings {
     fn default() -> Self {

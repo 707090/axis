@@ -1,7 +1,6 @@
 {
   "id": "tiny",
   "name": "Tiny test map",
-  "strings": "tiny.en",
   "layers": [
     {
       "slot": "force"

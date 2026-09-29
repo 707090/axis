@@ -280,7 +280,8 @@ function BoardEditorBoot() {
           loaded = await GameConfig.load(choice.staticUrl)
         } else {
           const doc = await loadEditorConfig(configId)
-          loaded = GameConfig.fromJson(doc.config, doc.strings)
+          // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+          loaded = GameConfig.fromDocument(doc.config, 'en')
         }
         if (cancelled) return
         const engineQueries = createEngineQueries(loaded.document)

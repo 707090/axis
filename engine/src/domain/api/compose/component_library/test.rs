@@ -3,7 +3,6 @@ use serde_json::Value;
 use super::{ComponentLibrary, validate_component_id};
 use crate::domain::api::compose::ComposeError;
 use crate::domain::api::openapi_gen::GameConfigProfile;
-use crate::domain::catalog::CatalogStrings;
 
 impl ComponentLibrary {
     /// Register a component document for tests (id without `.json`, e.g. `tiny/base`).
@@ -12,11 +11,6 @@ impl ComponentLibrary {
         validate_component_id(&id)?;
         self.components.insert(id, document);
         Ok(())
-    }
-
-    /// Register a strings pack for tests (id without `.json`, e.g. `tiny.en`).
-    pub fn insert_strings(&mut self, id: impl Into<String>, strings: CatalogStrings) {
-        self.strings.insert(id.into(), strings);
     }
 
     /// Register a profile menu for tests.

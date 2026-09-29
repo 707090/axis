@@ -4,7 +4,6 @@ import {
   gameWebSocketUrl,
   getGame,
   getGameConfig,
-  loadCatalogStrings,
   newDraftSlug,
   parseGameWsMessage,
   playAction,
@@ -22,7 +21,6 @@ import {
 import { GameProvider } from './GameContext'
 import { PlayerGameView } from './PlayerGameView'
 import { ApiError as LobbyApiError, listMyGames } from '../lobby/api/lobby'
-import { AA_1942_STRINGS_URL } from '../lobby/gameConfigUrls'
 import { denseSeatKeys, appPath } from '../routes'
 import './SeatApp.css'
 
@@ -153,12 +151,12 @@ function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) 
     setConfigError(null)
     void (async () => {
       try {
-        const [configDocument, strings] = await Promise.all([
-          getGameConfig(gameId),
-          loadCatalogStrings(AA_1942_STRINGS_URL),
-        ])
+        const configDocument =
+          // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+          await getGameConfig(gameId, 'en')
         if (cancelled) return
-        const gameConfig = GameConfig.fromJson(configDocument, strings)
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        const gameConfig = GameConfig.fromDocument(configDocument, 'en')
         const queries = createEngineQueries(configDocument)
         setPlayConfig({ gameConfig, queries })
       } catch (err) {
