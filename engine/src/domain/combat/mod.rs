@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-pub mod combat_error;
+pub mod error;
 pub mod readout;
 
 use super::catalog::{PowerDef, UnitId};
@@ -12,7 +12,7 @@ use crate::domain::api::openapi_gen::DiceMode;
 use crate::random::{CombatRng, roll_hits};
 
 pub use super::stack::{BattleSide, BattleSidePred, with_active_first_strike, with_active_submersible};
-pub use combat_error::CombatError;
+pub use error::CombatError;
 pub use readout::{CombatDiceSlot, CombatRollGroup, CombatRollPreview, CombatRollSegment, combat_roll_preview};
 
 /// Combat resolve priority is variant declaration order (derived [`Ord`]): strategic bombing,
