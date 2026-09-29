@@ -65,10 +65,7 @@ pub fn expand_profile(library: &ComponentLibrary, profile_id: &str, selections: 
         }
     }
 
-    Ok(GameConfigDerivation {
-        strings: profile.strings.clone(),
-        layers,
-    })
+    Ok(GameConfigDerivation { layers })
 }
 
 #[cfg(test)]
@@ -86,7 +83,6 @@ mod tests {
     fn default_edition_profile_includes_base_and_geometry() {
         let library = edition_fixture_library();
         let derivation = expand_profile(&library, "edition", &BTreeMap::new()).expect("expand");
-        assert_eq!(derivation.strings, "edition.en");
         assert_eq!(derivation.layers.len(), 2);
         assert_eq!(derivation.layers[0].component, "edition/base");
         assert_eq!(derivation.layers[1].component, "edition/geometry");
@@ -100,7 +96,8 @@ mod tests {
         assert_eq!(options.dice_mode, DiceMode::Normal);
         assert!(!options.sbr_escorts_interceptors);
 
-        let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        let (game_config, _, _) = project_composed(file, "en").expect("project");
         game_config.validate().expect("default edition validates");
         assert_eq!(game_config.ruleset.name, "Edition Fixture");
         let ruleset = game_config.ruleset();
@@ -116,7 +113,8 @@ mod tests {
         let selections = BTreeMap::from([("victory".to_string(), "total".to_string())]);
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
         let file = compose_derivation(&library, &derivation).expect("compose");
-        let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        let (game_config, _, _) = project_composed(file, "en").expect("project");
         game_config.validate().expect("total victory validates");
         let ruleset = game_config.ruleset();
         assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(13));
@@ -129,7 +127,8 @@ mod tests {
         let selections = BTreeMap::from([("straits".to_string(), "on".to_string())]);
         let derivation = expand_profile(&library, "edition", &selections).expect("expand");
         let file = compose_derivation(&library, &derivation).expect("compose");
-        let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        let (game_config, _, _) = project_composed(file, "en").expect("project");
         game_config.validate().expect("straits validates");
         assert_eq!(game_config.ruleset.name, "Edition Fixture (Straits)");
         let canals = game_config.ruleset().board.canals().to_vec();
@@ -156,7 +155,8 @@ mod tests {
         assert_eq!(derivation.layers.len(), 4);
 
         let file = compose_derivation(&library, &derivation).expect("compose");
-        let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        let (game_config, _, _) = project_composed(file, "en").expect("project");
         assert_eq!(game_config.ruleset.name, "Edition Fixture (Straits)");
         let canals = game_config.ruleset.board.canals.as_ref().expect("canals");
         assert!(canals.additional_properties.contains_key("fixture_straits"));
@@ -173,7 +173,8 @@ mod tests {
         let file = compose_derivation(&library, &derivation).expect("compose");
         assert_eq!(file.optional_rules.as_ref().and_then(|r| r.dice_mode.clone()), Some(DiceMode::LowLuck));
         assert_eq!(file.optional_rules.as_ref().and_then(|r| r.sbr_escorts_interceptors), Some(true));
-        let (game_config, options, _) = project_composed(&library, &derivation.strings, file).expect("project");
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        let (game_config, options, _) = project_composed(file, "en").expect("project");
         assert_eq!(options.dice_mode, DiceMode::LowLuck);
         assert!(options.sbr_escorts_interceptors);
         assert_eq!(game_config.ruleset().victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));

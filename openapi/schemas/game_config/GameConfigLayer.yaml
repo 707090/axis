@@ -10,4 +10,4 @@ properties:
       and no `..` segments (e.g. `1942/larry_harris`).
 description: >
   One ordered derivation step: deep-merge a component document
-  (`catalogs` / `ruleset` / `geometry` / `optional_rules`).
+  (`catalogs` / `ruleset` / `geometry` / `optional_rules` / `strings`).

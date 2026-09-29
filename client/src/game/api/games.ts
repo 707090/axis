@@ -8,7 +8,6 @@ import {
 } from './generated/sdk.gen'
 import type {
   ApiErrorBody,
-  CatalogStrings,
   GameConfig,
   GameResponse,
   GameState,
@@ -93,11 +92,12 @@ export async function getGame(id: string): Promise<GameResponse> {
 
 /**
  * Composed game-config document for a live game (`GET /games/{id}/config`).
- * Same shape as `GameConfig.fromJson` — catalogs, ruleset, optional geometry
- * and optional_rules.
+ * Same shape as `GameConfig.fromDocument` — catalogs, ruleset, optional geometry,
+ * optional_rules, and locale-projected `strings`.
  */
-export async function getGameConfig(id: string): Promise<GameConfig> {
-  const path = `/games/${encodeURIComponent(id)}/config`
+export async function getGameConfig(id: string, locale = 'en'): Promise<GameConfig> {
+  // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+  const path = `/games/${encodeURIComponent(id)}/config?locale=${encodeURIComponent(locale)}`
   const res = await fetch(`${API_BASE}${path}`)
   if (!res.ok) {
     let message = `HTTP ${res.status}`
@@ -117,23 +117,6 @@ export async function getGameConfig(id: string): Promise<GameConfig> {
     throw new ApiError(500, `Game config for ${id} is missing ruleset`)
   }
   return data as GameConfig
-}
-
-/** Fetch a catalog strings pack from an explicit URL (not derived from the config URL). */
-export async function loadCatalogStrings(url: string): Promise<CatalogStrings> {
-  const base = import.meta.env?.BASE_URL ?? '/'
-  const href = /^(https?:)?\/\//i.test(url)
-    ? url
-    : `${base.endsWith('/') ? base : `${base}/`}${url.replace(/^\//, '')}`
-  const res = await fetch(href)
-  if (!res.ok) {
-    throw new ApiError(res.status, `Failed to load catalog strings from ${href}: ${res.statusText}`)
-  }
-  const strings = (await res.json()) as Partial<CatalogStrings>
-  if (!strings.catalogs || typeof strings.catalogs !== 'object') {
-    throw new ApiError(500, `Catalog strings at ${href} is missing catalogs`)
-  }
-  return strings as CatalogStrings
 }
 
 export async function deleteGame(id: string): Promise<void> {

@@ -1,17 +1,11 @@
 type: object
-required: [strings, layers]
+required: [layers]
 properties:
-  strings:
-    type: string
-    minLength: 1
-    description: >
-      String pack id selecting `config/strings/{id}.json`
-      (e.g. `aa_1942.en`). Not a merge layer.
   layers:
     type: array
     items:
       $ref: './GameConfigLayer.yaml'
 description: >
-  Recipe for composing a game config: a strings pack id plus an ordered list
-  of component steps. Expanded from a profile plus choice map; composed into a
-  full GameConfig document (catalogs, ruleset, geometry, optional_rules).
+  Recipe for composing a game config: an ordered list of component steps.
+  Expanded from a profile plus choice map; composed into a full GameConfig
+  document (catalogs, ruleset, geometry, optional_rules, strings).

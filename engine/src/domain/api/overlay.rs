@@ -6,15 +6,15 @@ use crate::domain::ruleset::ValidateError;
 
 /// Merge one component document into a composed GameConfig root.
 ///
-/// Allowed top-level keys: `catalogs`, `ruleset`, `geometry`, `optional_rules`.
+/// Allowed top-level keys: `catalogs`, `ruleset`, `geometry`, `optional_rules`, `strings`.
 pub fn merge_component_json(doc: &mut Value, component: &Value) -> Result<(), Vec<ValidateError>> {
     let Some(component_obj) = component.as_object() else {
         return Err(vec![ValidateError::InvalidOptionalRulesJson("component must be an object".into())]);
     };
     for key in component_obj.keys() {
-        if key != "catalogs" && key != "ruleset" && key != "geometry" && key != "optional_rules" {
+        if key != "catalogs" && key != "ruleset" && key != "geometry" && key != "optional_rules" && key != "strings" {
             return Err(vec![ValidateError::InvalidOptionalRulesJson(format!(
-                "component has unsupported top-level key `{key}` (expected catalogs, ruleset, geometry, and/or optional_rules)"
+                "component has unsupported top-level key `{key}` (expected catalogs, ruleset, geometry, optional_rules, and/or strings)"
             ))]);
         }
     }
@@ -62,6 +62,35 @@ pub fn merge_component_json(doc: &mut Value, component: &Value) -> Result<(), Ve
         deep_merge_objects(target, optional_rules)?;
     }
 
+    if let Some(strings) = component_obj.get("strings") {
+        let target = root.entry("strings".to_string()).or_insert_with(|| Value::Object(Map::new()));
+        merge_strings_json(target, strings)?;
+    }
+
+    Ok(())
+}
+
+/// Merge locale → CatalogStrings maps: each locale deep-merges catalog id maps.
+fn merge_strings_json(strings: &mut Value, patch: &Value) -> Result<(), Vec<ValidateError>> {
+    let Some(patch_obj) = patch.as_object() else {
+        return Err(vec![ValidateError::InvalidOptionalRulesJson(
+            "strings must be an object keyed by locale".into(),
+        )]);
+    };
+    let strings_obj = match strings {
+        Value::Object(map) => map,
+        _ => {
+            *strings = Value::Object(Map::new());
+            strings.as_object_mut().expect("object")
+        }
+    };
+    for (locale, value) in patch_obj {
+        if locale.is_empty() {
+            return Err(vec![ValidateError::InvalidOptionalRulesJson("strings locale key must not be empty".into())]);
+        }
+        let target = strings_obj.entry(locale.clone()).or_insert_with(|| Value::Object(Map::new()));
+        deep_merge_objects(target, value)?;
+    }
     Ok(())
 }
 
@@ -321,5 +350,34 @@ mod tests {
         assert!(doc["geometry"]["territories"].get("1").is_some());
         assert_eq!(doc["optional_rules"]["dice_mode"], "LowLuck");
         assert_eq!(doc["optional_rules"]["sbr_escorts_interceptors"], true);
+    }
+
+    #[test]
+    fn merges_strings_by_locale() {
+        let mut doc = json!({});
+        merge_component_json(
+            &mut doc,
+            &json!({
+                "strings": {
+                    "en": { "catalogs": { "units": { "0": { "name": "Infantry" } } } },
+                    "fr": { "catalogs": { "units": { "0": { "name": "Infanterie" } } } }
+                }
+            }),
+        )
+        .expect("merge");
+        merge_component_json(
+            &mut doc,
+            &json!({
+                "strings": {
+                    "en": { "catalogs": { "units": { "1": { "name": "Tank" } } } },
+                    "de": { "catalogs": { "units": { "0": { "name": "Infanterie" } } } }
+                }
+            }),
+        )
+        .expect("merge");
+        assert_eq!(doc["strings"]["en"]["catalogs"]["units"]["0"]["name"], "Infantry");
+        assert_eq!(doc["strings"]["en"]["catalogs"]["units"]["1"]["name"], "Tank");
+        assert_eq!(doc["strings"]["fr"]["catalogs"]["units"]["0"]["name"], "Infanterie");
+        assert_eq!(doc["strings"]["de"]["catalogs"]["units"]["0"]["name"], "Infanterie");
     }
 }

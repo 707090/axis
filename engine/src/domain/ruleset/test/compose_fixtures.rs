@@ -20,21 +20,26 @@ const EASTLAND: u16 = 0;
 const NARROW_SEA: u16 = 2;
 const OUTER_SEA: u16 = 3;
 
-/// Tiny profile + components (`tiny/base`, optional `tiny/solo`) and `tiny.en` strings.
+/// Tiny profile + components (`tiny/base`, optional `tiny/solo`) with embedded `strings.en`.
 pub fn tiny_profile_library() -> ComponentLibrary {
     let mut library = ComponentLibrary {
         config_dir: PathBuf::from("<in-memory>"),
         ..ComponentLibrary::default()
     };
     let base = serde_json::to_value(GameConfig::example_tiny()).expect("serialize tiny base");
-    library.insert_component("tiny/base", base).expect("insert tiny/base");
+    // Embed example strings as the `en` locale on the base component.
+    let mut base_obj = base.as_object().expect("object").clone();
+    base_obj.insert(
+        "strings".into(),
+        serde_json::to_value(std::collections::BTreeMap::from([("en".to_string(), GameConfig::example_tiny_strings())])).expect("serialize tiny strings"),
+    );
+    library.insert_component("tiny/base", Value::Object(base_obj)).expect("insert tiny/base");
     library
         .insert_component(
             "tiny/solo",
             serde_json::from_str(include_str!("../../../../../test_config/components/tiny/solo.json")).expect("tiny/solo.json"),
         )
         .expect("insert tiny/solo");
-    library.insert_strings("tiny.en", GameConfig::example_tiny_strings());
     library.insert_profile(tiny_profile()).expect("insert tiny profile");
     library
 }
@@ -46,7 +51,12 @@ pub fn edition_fixture_library() -> ComponentLibrary {
         ..ComponentLibrary::default()
     };
     let (base, strings) = edition_base_and_strings();
-    library.insert_component("edition/base", base).expect("insert edition/base");
+    let mut base_obj = base.as_object().expect("object").clone();
+    base_obj.insert(
+        "strings".into(),
+        serde_json::to_value(std::collections::BTreeMap::from([("en".to_string(), strings)])).expect("serialize edition strings"),
+    );
+    library.insert_component("edition/base", Value::Object(base_obj)).expect("insert edition/base");
     library
         .insert_component(
             "edition/geometry",
@@ -106,7 +116,6 @@ pub fn edition_fixture_library() -> ComponentLibrary {
         .expect("insert total_victory");
     library.insert_component("edition/low_luck", json!({ "optional_rules": { "dice_mode": "LowLuck" } })).expect("insert low_luck");
     library.insert_component("edition/sbr_escorts_on", json!({ "optional_rules": { "sbr_escorts_interceptors": true } })).expect("insert sbr_escorts_on");
-    library.insert_strings("edition.en", strings);
     library.insert_profile(edition_profile()).expect("insert edition profile");
     library
 }
@@ -118,9 +127,6 @@ pub fn lobby_test_library() -> Result<ComponentLibrary, ComposeError> {
     for (id, doc) in edition.components {
         library.insert_component(id, doc)?;
     }
-    for (id, strings) in edition.strings {
-        library.insert_strings(id, strings);
-    }
     for (_, profile) in edition.profiles {
         library.insert_profile(profile)?;
     }
@@ -131,7 +137,6 @@ fn tiny_profile() -> GameConfigProfile {
     GameConfigProfile {
         id: "tiny".into(),
         name: "Tiny test map".into(),
-        strings: "tiny.en".into(),
         layers: vec![GameConfigProfileLayer::GameConfigProfileLayerSlot(GameConfigProfileLayerSlot {
             slot: "force".into(),
         })],
@@ -157,7 +162,6 @@ fn edition_profile() -> GameConfigProfile {
     GameConfigProfile {
         id: "edition".into(),
         name: "Edition Fixture".into(),
-        strings: "edition.en".into(),
         layers: vec![
             GameConfigProfileLayer::GameConfigLayer(GameConfigLayer {
                 component: "edition/base".into(),

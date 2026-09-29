@@ -4,6 +4,7 @@ import type {
   CatalogStrings,
   GameConfig as GameConfigDocument,
   GameConfigOptionalRules,
+  GameConfigStrings,
   PowerId,
   Ruleset,
   StructureId,
@@ -54,7 +55,27 @@ export class GameConfig {
     Object.freeze(this)
   }
 
-  /** Build from an already-parsed GameConfig document + strings (tests / offline). */
+  /** Pick one locale pack from a locale-keyed map (no fallback). */
+  static stringsFor(packs: GameConfigStrings | undefined, locale: string): CatalogStrings {
+    const pack = packs?.[locale]
+    if (!pack?.catalogs) {
+      throw new Error(`GameConfig is missing strings locale \`${locale}\``)
+    }
+    return pack
+  }
+
+  /**
+   * Build from a composed GameConfig document. Uses `strings[locale]` from the
+   * document (serve-one responses contain a single locale key).
+   */
+  static fromDocument(data: GameConfigDocument, locale: string): GameConfig {
+    if (!data.catalogs || !data.ruleset) {
+      throw new Error('GameConfig is missing catalogs or ruleset')
+    }
+    return new GameConfig(data, GameConfig.stringsFor(data.strings, locale))
+  }
+
+  /** Build from an already-parsed GameConfig document + one locale's strings (tests). */
   static fromJson(data: GameConfigDocument, strings: CatalogStrings): GameConfig {
     if (!data.catalogs || !data.ruleset) {
       throw new Error('GameConfig is missing catalogs or ruleset')
@@ -66,11 +87,11 @@ export class GameConfig {
   }
 
   /**
-   * Fetch a GameConfig document from `url`, then catalog strings from
-   * `stringsUrl` when given, otherwise the `/rulesets/…` → `/strings/….en.json`
-   * path convention.
+   * Fetch a GameConfig document from `url`. When the document embeds
+   * `strings`, pick `locale` from it; otherwise fail (standalone companion
+   * packs are no longer supported).
    */
-  static async load(url: string, stringsUrl?: string): Promise<GameConfig> {
+  static async load(url: string, locale = 'en'): Promise<GameConfig> {
     const base = import.meta.env?.BASE_URL ?? '/'
     const href = resolveAgainstBase(base, url)
 
@@ -85,21 +106,8 @@ export class GameConfig {
     if (!data.ruleset || typeof data.ruleset !== 'object') {
       throw new Error(`Game config at ${href} is missing ruleset`)
     }
-
-    const stringsHref = stringsUrl
-      ? resolveAgainstBase(base, stringsUrl)
-      : stringsUrlForGameConfig(href)
-    const stringsRes = await fetch(stringsHref)
-    if (!stringsRes.ok) {
-      throw new Error(
-        `Failed to load catalog strings from ${stringsHref}: ${stringsRes.status} ${stringsRes.statusText}`,
-      )
-    }
-    const strings = (await stringsRes.json()) as Partial<CatalogStrings>
-    if (!strings.catalogs || typeof strings.catalogs !== 'object') {
-      throw new Error(`Catalog strings at ${stringsHref} is missing catalogs`)
-    }
-    return new GameConfig(data as GameConfigDocument, strings as CatalogStrings)
+    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+    return GameConfig.fromDocument(data as GameConfigDocument, locale)
   }
 
   get catalogs(): Catalogs {
@@ -237,28 +245,6 @@ export class GameConfig {
 function resolveAgainstBase(base: string, url: string): string {
   if (/^(https?:)?\/\//i.test(url)) return url
   return `${base.endsWith('/') ? base : `${base}/`}${url.replace(/^\//, '')}`
-}
-
-/** `/rulesets/aa_1942.json` → `/strings/aa_1942.en.json` (path convention). */
-function stringsUrlForGameConfig(gameConfigHref: string): string {
-  const replaced = gameConfigHref.replace(/\/rulesets\/([^/?#]+)\.json(\?[^#]*)?(#.*)?$/i, '/strings/$1.en.json$2$3')
-  if (replaced !== gameConfigHref) return replaced
-  const qIndex = gameConfigHref.indexOf('?')
-  const hIndex = gameConfigHref.indexOf('#')
-  let path = gameConfigHref
-  let suffix = ''
-  if (qIndex >= 0) {
-    path = gameConfigHref.slice(0, qIndex)
-    suffix = gameConfigHref.slice(qIndex)
-  } else if (hIndex >= 0) {
-    path = gameConfigHref.slice(0, hIndex)
-    suffix = gameConfigHref.slice(hIndex)
-  }
-  const slash = path.lastIndexOf('/')
-  const file = slash >= 0 ? path.slice(slash + 1) : path
-  const stem = file.replace(/\.json$/i, '') || 'game_config'
-  const dir = slash >= 0 ? path.slice(0, slash) : ''
-  return `${dir}/../strings/${stem}.en.json${suffix}`
 }
 
 function freezeValue(value: unknown): void {

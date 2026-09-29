@@ -26,6 +26,7 @@ export type {
   MobilizationAction,
   MobilizationSite,
   GameConfigOptionalRules,
+  GameConfigStrings,
   NamedEntry,
   CasualtySelection,
   RequiredCasualtySelection,

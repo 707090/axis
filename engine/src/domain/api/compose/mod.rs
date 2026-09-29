@@ -1,7 +1,8 @@
 //! Compose a [`GameConfigDerivation`] into a full [`openapi_gen::GameConfig`] document.
 //!
-//! Display-name packs (`derivation.strings`) are resolved separately via [`resolve_strings`] /
-//! [`project_composed`] — they are not stored on [`GameConfig`].
+//! Locale display strings merge into `GameConfig.strings` like other layer fields.
+//! [`project_composed`] validates packs and returns them separately from the play document
+//! used to build a [`Session`](crate::domain::session::Session).
 
 mod component_library;
 mod profile;
@@ -14,10 +15,9 @@ use std::fmt;
 
 use serde_json::Value;
 
-use crate::domain::api::openapi_gen::GameConfig;
-use crate::domain::api::openapi_gen::{self, GameConfigDerivation, GameConfigLayer};
+use crate::domain::api::openapi_gen::{self, GameConfig, GameConfigDerivation, GameConfigLayer, GameConfigStrings};
 use crate::domain::api::overlay::merge_component_json;
-use crate::domain::catalog::CatalogStrings;
+use crate::domain::catalog::Catalogs;
 use crate::domain::game_options::GameOptions;
 use crate::domain::ruleset::ValidateError;
 
@@ -71,47 +71,50 @@ impl From<serde_json::Error> for ComposeError {
 }
 
 /// Walk derivation layers left to right into a typed [`openapi_gen::GameConfig`].
-///
-/// Display strings are selected separately via [`resolve_strings`]; project
-/// [`GameConfig`] with [`GameConfig::from_openapi`] and
-/// [`GameOptions`] with [`GameOptions::from_optional_rules`].
 pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<openapi_gen::GameConfig, ComposeError> {
     let doc = compose_derivation_layers(&library.components, &derivation.layers)?;
     Ok(serde_json::from_value(doc)?)
 }
 
-/// Look up a strings pack and drop names that are not present in `catalogs`.
-pub fn resolve_strings(library: &ComponentLibrary, strings_id: &str, catalogs: &openapi_gen::Catalogs) -> Result<CatalogStrings, ComposeError> {
-    let mut strings = library.strings.get(strings_id).cloned().ok_or_else(|| ComposeError::Invalid(format!("unknown strings pack `{strings_id}`")))?;
-    retain_strings_for_catalogs(&mut strings, &catalogs);
-    Ok(strings)
-}
-
-/// Project engine view + session options + display strings from a composed GameConfig document.
+/// Project session options + locale string packs from a composed GameConfig document.
 ///
-/// Strings are validated against the engine catalogs and returned separately — they are not stored
-/// on [`GameConfig`].
-pub fn project_composed(
-    library: &ComponentLibrary,
-    strings_id: &str,
-    file: openapi_gen::GameConfig,
-) -> Result<(openapi_gen::GameConfig, GameOptions, CatalogStrings), ComposeError> {
+/// Validates catalogs/ruleset on `file`, then ensures `required_locale` is present and complete.
+/// Returns the same `file` for session construction (geometry/strings remain on the document).
+pub fn project_composed(file: openapi_gen::GameConfig, required_locale: &str) -> Result<(GameConfig, GameOptions, GameConfigStrings), ComposeError> {
     let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
-    let strings = resolve_strings(library, strings_id, &file.catalogs)?;
+    let packs = file.strings.clone().unwrap_or_default();
     file.validate().map_err(ComposeError::Validate)?;
     let catalogs = file.try_catalogs().map_err(ComposeError::Validate)?;
-    if let Err(errors) = strings.validate_against(&catalogs) {
-        return Err(ComposeError::Validate(errors));
-    }
-    Ok((file, options, strings))
+    let packs = validate_composed_strings(packs, &catalogs, required_locale)?;
+    Ok((file, options, packs))
 }
 
-fn retain_strings_for_catalogs(strings: &mut CatalogStrings, catalogs: &openapi_gen::Catalogs) {
-    strings.catalogs.alliances.additional_properties.retain(|k, _| catalogs.alliances.additional_properties.contains_key(k));
-    strings.catalogs.powers.additional_properties.retain(|k, _| catalogs.powers.additional_properties.contains_key(k));
-    strings.catalogs.units.additional_properties.retain(|k, _| catalogs.units.additional_properties.contains_key(k));
-    strings.catalogs.territories.additional_properties.retain(|k, _| catalogs.territories.additional_properties.contains_key(k));
-    strings.catalogs.structures.additional_properties.retain(|k, _| catalogs.structures.additional_properties.contains_key(k));
+/// Trim packs to `catalogs` and ensure `required_locale` is present and complete.
+pub fn validate_composed_strings(mut packs: GameConfigStrings, catalogs: &Catalogs<'_>, required_locale: &str) -> Result<GameConfigStrings, ComposeError> {
+    for pack in packs.additional_properties.values_mut() {
+        pack.retain_for_catalogs(catalogs);
+    }
+    let Some(required) = packs.additional_properties.get(required_locale) else {
+        return Err(ComposeError::Invalid(format!(
+            "composed game config missing strings locale `{required_locale}`"
+        )));
+    };
+    if let Err(errors) = required.validate_against(catalogs) {
+        return Err(ComposeError::Validate(errors));
+    }
+    Ok(packs)
+}
+
+/// Keep only `locale` in `file.strings` (serve-one). Missing locale is an error — no fallback.
+pub fn project_strings_locale(mut file: openapi_gen::GameConfig, locale: &str) -> Result<openapi_gen::GameConfig, ComposeError> {
+    let packs = file.strings.take().unwrap_or_default();
+    let Some(pack) = packs.additional_properties.get(locale).cloned() else {
+        return Err(ComposeError::Invalid(format!("composed game config missing strings locale `{locale}`")));
+    };
+    file.strings = Some(GameConfigStrings {
+        additional_properties: BTreeMap::from([(locale.to_string(), pack)]),
+    });
+    Ok(file)
 }
 
 /// Merge ordered derivation layers into a full GameConfig JSON document.
@@ -138,7 +141,6 @@ mod tests {
     fn compose_merges_component_layers_and_flags() {
         let library = edition_fixture_library();
         let derivation = GameConfigDerivation {
-            strings: "edition.en".into(),
             layers: vec![
                 GameConfigLayer {
                     component: "edition/base".into(),
@@ -155,41 +157,48 @@ mod tests {
         assert_eq!(doc["ruleset"]["name"], "Edition Fixture");
         assert_eq!(doc["optional_rules"]["dice_mode"], "LowLuck");
         assert_eq!(doc["optional_rules"]["sbr_escorts_interceptors"], true);
+        assert_eq!(doc["strings"]["en"]["catalogs"]["powers"]["0"]["name"], "Red Empire");
 
         let file = compose_derivation(&library, &derivation).expect("compose");
         let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
         assert_eq!(options.dice_mode, DiceMode::LowLuck);
         assert!(options.sbr_escorts_interceptors);
 
-        let (_game_config, projected_options, strings) = project_composed(&library, &derivation.strings, file).expect("project");
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        let (_game_config, projected_options, strings) = project_composed(file, "en").expect("project");
         assert_eq!(projected_options.dice_mode, DiceMode::LowLuck);
         assert!(projected_options.sbr_escorts_interceptors);
-        assert_eq!(strings.power_name(crate::domain::catalog::PowerId::new(0)), "Red Empire");
+        assert_eq!(
+            strings.additional_properties.get("en").expect("en").power_name(crate::domain::catalog::PowerId::new(0)),
+            "Red Empire"
+        );
     }
 
     #[test]
-    fn compose_ignores_unknown_strings_pack_id() {
+    fn project_rejects_missing_required_locale() {
         let library = edition_fixture_library();
         let derivation = GameConfigDerivation {
-            strings: "missing.pack".into(),
-            layers: vec![GameConfigLayer {
-                component: "edition/base".into(),
-            }],
-        };
-        compose_derivation(&library, &derivation).expect("compose must ignore derivation.strings");
-    }
-
-    #[test]
-    fn project_rejects_unknown_strings_pack_id() {
-        let library = edition_fixture_library();
-        let derivation = GameConfigDerivation {
-            strings: "missing.pack".into(),
             layers: vec![GameConfigLayer {
                 component: "edition/base".into(),
             }],
         };
         let file = compose_derivation(&library, &derivation).expect("compose");
-        let err = project_composed(&library, &derivation.strings, file).expect_err("unknown strings");
-        assert!(err.to_string().contains("unknown strings pack"));
+        let err = project_composed(file, "fr").expect_err("missing fr");
+        assert!(err.to_string().contains("missing strings locale `fr`"));
+    }
+
+    #[test]
+    fn project_strings_locale_keeps_only_requested_key() {
+        let library = edition_fixture_library();
+        let derivation = GameConfigDerivation {
+            layers: vec![GameConfigLayer {
+                component: "edition/base".into(),
+            }],
+        };
+        let file = compose_derivation(&library, &derivation).expect("compose");
+        let projected = project_strings_locale(file, "en").expect("project");
+        let packs = projected.strings.expect("strings");
+        assert_eq!(packs.additional_properties.len(), 1);
+        assert!(packs.additional_properties.contains_key("en"));
     }
 }

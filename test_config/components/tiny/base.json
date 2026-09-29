@@ -205,5 +205,62 @@
       "0": 65535,
       "1": 65535
     }
+  },
+  "strings": {
+    "en": {
+      "catalogs": {
+        "alliances": {
+          "0": {
+            "name": "Axis"
+          },
+          "1": {
+            "name": "Allies"
+          }
+        },
+        "powers": {
+          "0": {
+            "name": "Red Empire"
+          },
+          "1": {
+            "name": "Blue Republic"
+          }
+        },
+        "units": {
+          "0": {
+            "name": "Infantry",
+            "abbrev": "Inf"
+          },
+          "1": {
+            "name": "Fighter",
+            "abbrev": "Ftr"
+          },
+          "2": {
+            "name": "Transport",
+            "abbrev": "Trn"
+          },
+          "3": {
+            "name": "Destroyer",
+            "abbrev": "DD"
+          }
+        },
+        "territories": {
+          "0": {
+            "name": "Eastland"
+          },
+          "1": {
+            "name": "Westland"
+          },
+          "2": {
+            "name": "Narrow Sea"
+          }
+        },
+        "structures": {
+          "0": {
+            "name": "Industrial Complex",
+            "abbrev": "IC"
+          }
+        }
+      }
+    }
   }
 }

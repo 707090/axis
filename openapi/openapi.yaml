@@ -74,6 +74,16 @@ paths:
   /games/{id}/config:
     parameters:
       - $ref: '#/components/parameters/GameId'
+      - name: locale
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+        description: >
+          Locale code for serve-one projection of `GameConfig.strings`
+          (response retains only that locale key). When omitted the server
+          defaults to `en`.
     get:
       tags: [Games]
       operationId: getGameConfig
@@ -81,14 +91,18 @@ paths:
       description: >
         Returns the composed [`GameConfig`](./schemas/game_config/GameConfig.yaml)
         for the game's stored derivation (catalogs, ruleset, embedded geometry,
-        and `optional_rules`). Clients read behavioral flags from `optional_rules`.
+        `optional_rules`, and locale-projected `strings`). Clients read
+        behavioral flags from `optional_rules` and display names from
+        `strings.<locale>`.
       responses:
         '200':
-          description: Composed GameConfig document
+          description: Composed GameConfig document (strings projected to one locale)
           content:
             application/json:
               schema:
                 $ref: './schemas/game_config/GameConfig.yaml'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
   /games/{id}/actions:
@@ -186,6 +200,8 @@ components:
       $ref: './schemas/game_config/geometry/PowerGeometry.yaml'
     CatalogStrings:
       $ref: './schemas/game_config/strings/CatalogStrings.yaml'
+    GameConfigStrings:
+      $ref: './schemas/game_config/strings/GameConfigStrings.yaml'
     CatalogStringMaps:
       $ref: './schemas/game_config/strings/CatalogStringMaps.yaml'
     NamedEntry:

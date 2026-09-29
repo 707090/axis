@@ -1,4 +1,4 @@
-//! Load `components/`, `profiles/`, and `strings/` into a [`ComponentLibrary`].
+//! Load `components/` and `profiles/` into a [`ComponentLibrary`].
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -9,15 +9,13 @@ use serde_json::Value;
 use super::ComposeError;
 use super::profile;
 use crate::domain::api::openapi_gen::GameConfigProfile;
-use crate::domain::catalog::CatalogStrings;
 
-/// In-memory component / profile / strings library loaded from a config directory.
+/// In-memory component / profile library loaded from a config directory.
 #[derive(Clone, Debug, Default)]
 pub struct ComponentLibrary {
     pub(crate) config_dir: PathBuf,
     pub(crate) components: BTreeMap<String, Value>,
     pub(crate) profiles: BTreeMap<String, GameConfigProfile>,
-    pub(crate) strings: BTreeMap<String, CatalogStrings>,
 }
 
 impl ComponentLibrary {
@@ -30,17 +28,11 @@ impl ComponentLibrary {
     pub fn profile(&self, id: &str) -> Option<&GameConfigProfile> {
         self.profiles.get(id)
     }
-
-    /// Look up a locale strings pack by id (e.g. `aa_1942.en`).
-    pub fn get_strings(&self, id: &str) -> Option<&CatalogStrings> {
-        self.strings.get(id)
-    }
 }
 
-/// Load `components/`, `profiles/`, and `strings/` under `config_dir`.
+/// Load `components/` and `profiles/` under `config_dir`.
 pub fn load_library(config_dir: &Path) -> Result<ComponentLibrary, ComposeError> {
     let components_dir = config_dir.join("components");
-    let strings_dir = config_dir.join("strings");
 
     let mut components = BTreeMap::new();
     if components_dir.is_dir() {
@@ -49,31 +41,10 @@ pub fn load_library(config_dir: &Path) -> Result<ComponentLibrary, ComposeError>
 
     let profiles = profile::load_profiles(&config_dir.join("profiles"))?;
 
-    let mut strings = BTreeMap::new();
-    if strings_dir.is_dir() {
-        for entry in fs::read_dir(&strings_dir)? {
-            let entry = entry?;
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("json") {
-                continue;
-            }
-            let id = path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .ok_or_else(|| ComposeError::Invalid(format!("invalid strings file name: {}", path.display())))?
-                .to_string();
-            let pack = CatalogStrings::from_json_path(&path).map_err(|err| ComposeError::Invalid(err.to_string()))?;
-            if strings.insert(id, pack).is_some() {
-                return Err(ComposeError::Invalid(format!("duplicate strings id in {}", path.display())));
-            }
-        }
-    }
-
     Ok(ComponentLibrary {
         config_dir: config_dir.to_path_buf(),
         components,
         profiles,
-        strings,
     })
 }
 

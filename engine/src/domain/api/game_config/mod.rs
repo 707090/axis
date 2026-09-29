@@ -214,6 +214,7 @@ pub(crate) fn assemble_game_config(
         },
         geometry: None,
         optional_rules: None,
+        strings: None,
     }
 }
 

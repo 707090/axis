@@ -19,8 +19,8 @@ pub use crate::action::combat::casualties::eligible_casualties;
 pub use active_battle::ActiveBattle;
 pub use board::{BoardTopology, Canal, CanalSpec};
 pub use catalog::{
-    AllianceDef, AllianceId, CatalogResolved, CatalogStrings, Catalogs, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId, UnitDef,
-    UnitId,
+    AllianceDef, AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, PowerDef, PowerId, StructureDef, StructureId, TerritoryDef,
+    TerritoryId, UnitDef, UnitId,
 };
 pub use combat::{CombatHits, eligible_submerge_stacks};
 pub use game_options::GameOptions;
