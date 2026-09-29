@@ -136,6 +136,7 @@ pub(crate) fn compose_derivation_layers(components: &BTreeMap<String, Value>, la
 mod tests {
     use super::*;
 
+    use crate::domain::GameOptions;
     use crate::domain::api::openapi_gen::{DiceMode, GameConfigLayer};
     use crate::domain::ruleset::test::edition_fixture_library;
 
@@ -162,13 +163,13 @@ mod tests {
         assert_eq!(doc["strings"]["en"]["catalogs"]["powers"]["0"]["name"], "Red Empire");
 
         let file = compose_derivation(&library, &derivation).expect("compose");
-        let options = crate::domain::GameOptions::from_optional_rules(file.optional_rules.as_ref());
+        let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
         assert_eq!(options.dice_mode, DiceMode::LowLuck);
         assert!(options.sbr_escorts_interceptors);
 
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         let game_config = project_composed(file, "en").expect("project");
-        let projected_options = crate::domain::GameOptions::from_optional_rules(game_config.optional_rules.as_ref());
+        let projected_options = GameOptions::from_optional_rules(game_config.optional_rules.as_ref());
         assert_eq!(projected_options.dice_mode, DiceMode::LowLuck);
         assert!(projected_options.sbr_escorts_interceptors);
         assert_eq!(
