@@ -8,7 +8,7 @@ use crate::random::CombatRng;
 
 pub fn resolve_regular_battle_to_noncombat<'a>(
     state: &mut GameState<'a>,
-    catalogs: &'a Catalogs,
+    catalogs: &Catalogs<'a>,
     ruleset: &Ruleset<'a>,
     territory: TerritoryId,
     red_unit: u16,
@@ -21,7 +21,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
     if state.phase != TurnPhase::CombatSelectBattle {
         return;
     }
-    state.play_wire(catalogs, &ruleset, &resolve_combat(territory), rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &resolve_combat(territory), rng).unwrap();
     while state.active_battle.is_some() {
         match state.phase {
             TurnPhase::CombatDefenderCasualties => {
@@ -29,7 +29,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
                 let blue_left = state.board.stacks_in(territory).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
                 state
                     .play_wire(
-                        catalogs,
+                        &catalogs,
                         &ruleset,
                         &select_defender_casualties(if hits > 0 && blue_left > 0 {
                             unit_stacks_single(wire_stack_new(BLUE, blue_unit, hits.min(blue_left)))
@@ -45,7 +45,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
                 let red_left = state.board.stacks_in(territory).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
                 state
                     .play_wire(
-                        catalogs,
+                        &catalogs,
                         &ruleset,
                         &select_attacker_casualties(if hits > 0 && red_left > 0 {
                             unit_stacks_single(wire_stack_new(RED, red_unit, hits.min(red_left)))
@@ -57,7 +57,7 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
                     .unwrap();
             }
             TurnPhase::CombatAttackerDecision => {
-                state.play_wire(catalogs, &ruleset, &press(), rng).unwrap();
+                state.play_wire(&catalogs, &ruleset, &press(), rng).unwrap();
             }
             other => panic!("unexpected battle phase {other:?}"),
         }

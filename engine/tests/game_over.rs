@@ -4,7 +4,7 @@
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::api::convert::test::{empty_combat_move, empty_mobilization, empty_noncombat_move, empty_purchase};
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
-use axis_engine::domain::api::game_config::LoadedGameConfig;
+use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::TerritoryTrait;
 use axis_engine::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
 use axis_engine::domain::catalog::ids::test::*;
@@ -25,7 +25,7 @@ fn uniform_thresholds(threshold: u16) -> [(u16, u16); 2] {
 }
 
 /// Axis owns one VictoryCity (HOME_A); Allies own a non-city (HOME_B).
-fn one_vc(threshold: u16) -> LoadedGameConfig {
+fn one_vc(threshold: u16) -> GameConfig {
     GameConfigBuilder::new("one-vc")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -38,7 +38,7 @@ fn one_vc(threshold: u16) -> LoadedGameConfig {
 }
 
 /// Each alliance owns one VictoryCity.
-fn tied_vc(threshold: u16) -> LoadedGameConfig {
+fn tied_vc(threshold: u16) -> GameConfig {
     GameConfigBuilder::new("tied-vc")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -51,7 +51,7 @@ fn tied_vc(threshold: u16) -> LoadedGameConfig {
 }
 
 /// Allies hold two VictoryCities, Axis holds one.
-fn allies_lead_vc(threshold: u16) -> LoadedGameConfig {
+fn allies_lead_vc(threshold: u16) -> GameConfig {
     GameConfigBuilder::new("allies-lead-vc")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -65,7 +65,7 @@ fn allies_lead_vc(threshold: u16) -> LoadedGameConfig {
 }
 
 /// 1942 Standard thresholds (Axis 9 / Allies 10) with the given VictoryCity counts.
-fn asymmetric_1942(axis_vcs: u16, allies_vcs: u16) -> LoadedGameConfig {
+fn asymmetric_1942(axis_vcs: u16, allies_vcs: u16) -> GameConfig {
     let mut builder = GameConfigBuilder::new("asymmetric-1942")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -197,7 +197,7 @@ fn concluded_game_state_round_trips_without_sibling_victor() {
     let mut session = Session::from_game_config(&game_config);
     play_full_round(&mut session);
 
-    let wire = game_state_to_openapi(session.catalogs, &session.state).unwrap();
+    let wire = game_state_to_openapi(&session.catalogs, &session.state).unwrap();
     let json = serde_json::to_value(&wire).unwrap();
     assert!(json.get("victor").is_none(), "victor lives on phase, not GameState");
     assert_eq!(
@@ -208,7 +208,7 @@ fn concluded_game_state_round_trips_without_sibling_victor() {
         })
     );
 
-    let restored = game_state_from_openapi(session.catalogs, &wire).unwrap();
+    let restored = game_state_from_openapi(&session.catalogs, &wire).unwrap();
     assert_eq!(restored.phase, session.state.phase);
     assert_eq!(restored, session.state);
 }

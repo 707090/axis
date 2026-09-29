@@ -102,12 +102,12 @@ mod tests {
 
         let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
         game_config.validate().expect("default edition validates");
-        assert_eq!(game_config.game_config.ruleset.name, "Edition Fixture");
+        assert_eq!(game_config.ruleset.name, "Edition Fixture");
         let ruleset = game_config.ruleset();
         assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
         assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(10));
-        assert!(game_config.game_config.ruleset.board.canals.as_ref().map(|c| c.additional_properties.is_empty()).unwrap_or(true));
-        assert!(game_config.game_config.ruleset.unit_setup.additional_properties.contains_key("0"));
+        assert!(game_config.ruleset.board.canals.as_ref().map(|c| c.additional_properties.is_empty()).unwrap_or(true));
+        assert!(game_config.ruleset.unit_setup.additional_properties.contains_key("0"));
     }
 
     #[test]
@@ -131,7 +131,7 @@ mod tests {
         let file = compose_derivation(&library, &derivation).expect("compose");
         let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
         game_config.validate().expect("straits validates");
-        assert_eq!(game_config.game_config.ruleset.name, "Edition Fixture (Straits)");
+        assert_eq!(game_config.ruleset.name, "Edition Fixture (Straits)");
         let canals = game_config.ruleset().board.canals().to_vec();
         assert_eq!(canals.len(), 1);
         assert_eq!(canals[0].id, "fixture_straits");
@@ -157,11 +157,11 @@ mod tests {
 
         let file = compose_derivation(&library, &derivation).expect("compose");
         let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
-        assert_eq!(game_config.game_config.ruleset.name, "Edition Fixture (Straits)");
-        let canals = game_config.game_config.ruleset.board.canals.as_ref().expect("canals");
+        assert_eq!(game_config.ruleset.name, "Edition Fixture (Straits)");
+        let canals = game_config.ruleset.board.canals.as_ref().expect("canals");
         assert!(canals.additional_properties.contains_key("fixture_straits"));
-        assert!(!game_config.game_config.ruleset.unit_setup.additional_properties.contains_key("0"));
-        let stacks = game_config.game_config.ruleset.unit_setup.additional_properties.get("2").expect("narrow sea setup");
+        assert!(!game_config.ruleset.unit_setup.additional_properties.contains_key("0"));
+        let stacks = game_config.ruleset.unit_setup.additional_properties.get("2").expect("narrow sea setup");
         assert!(!stacks.is_empty());
     }
 

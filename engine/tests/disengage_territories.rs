@@ -5,7 +5,7 @@ use axis_engine::action::MovementError;
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::api::convert::test::{combat_move, combat_move_disengaged, empty_combat_move};
 use axis_engine::domain::api::convert::test::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_unload};
-use axis_engine::domain::api::game_config::LoadedGameConfig;
+use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::catalogs::test::{
     UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies, power_blue, power_red, powers_red_blue,
@@ -25,7 +25,7 @@ const TRANSPORT: u16 = 1;
 const SUBMARINE: u16 = 2;
 const DESTROYER: u16 = 3;
 
-fn passive_sea_shared() -> LoadedGameConfig {
+fn passive_sea_shared() -> GameConfig {
     GameConfigBuilder::new("disengage-passive-sea")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -55,12 +55,12 @@ fn passive_sea_shared() -> LoadedGameConfig {
 fn default_engage_opens_regular_pending_for_passive_only_sea() {
     let mut rng = TestCombatRng::new();
     let game_config = passive_sea_shared();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
-    state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
 
     assert_eq!(
         state.pending_battles(&ruleset.board),
@@ -73,12 +73,12 @@ fn default_engage_opens_regular_pending_for_passive_only_sea() {
 fn disengage_suppresses_passive_only_sea_battle() {
     let mut rng = TestCombatRng::new();
     let game_config = passive_sea_shared();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
-    state.play_wire(catalogs, &ruleset, &combat_move_disengaged(Vec::new(), vec![1u16]), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &combat_move_disengaged(Vec::new(), vec![1u16]), &mut rng).unwrap();
 
     assert!(state.pending_battles(&ruleset.board).is_empty());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -89,9 +89,9 @@ fn disengage_suppresses_passive_only_sea_battle() {
 fn mixed_stop_and_pass_engages_destination_and_stop_sea() {
     let mut rng = TestCombatRng::new();
     let game_config = passive_sea_shared();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     // Home Sea DD passes through Channel (Passive sub) into Far Sea (Passive transport).
@@ -99,7 +99,7 @@ fn mixed_stop_and_pass_engages_destination_and_stop_sea() {
     // sink drained immediately after Combat Move.
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move(vec![wire_move_new([3u16, 1u16, 4u16], wire_stack_new(RED, DESTROYER, 1))]),
             &mut rng,
@@ -132,12 +132,12 @@ fn rejects_disengage_of_hostile_sea() {
         .edges([(0u16, 1u16)])
         .stacks([(0u16, wire_stack_new(RED, DD, 1)), (0u16, wire_stack_new(BLUE, DD, 1))])
         .expect_build("disengage-hostile-sea ruleset");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
-    let err = state.play_wire(catalogs, &ruleset, &combat_move_disengaged(Vec::new(), vec![0u16]), &mut rng).unwrap_err();
+    let err = state.play_wire(&catalogs, &ruleset, &combat_move_disengaged(Vec::new(), vec![0u16]), &mut rng).unwrap_err();
     assert_eq!(
         err,
         NextPhaseError::MovementError(MovementError::DisengageNotEligible {
@@ -167,14 +167,14 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
             (2u16, wire_stack_new(BLUE, INF, 1)),
         ])
         .expect_build("amphib-disengage-bombard ruleset");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_disengaged(
                 vec![wire_move_with_actions(
@@ -196,7 +196,7 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &axis_engine::domain::api::convert::test::resolve_combat_kind(TerritoryId::new(2), BattleKind::Amphibious),
             &mut rng,
@@ -227,14 +227,14 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
             (2u16, wire_stack_new(BLUE, INF, 1)),
         ])
         .expect_build("amphib-engage-blocks-bombard ruleset");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
@@ -252,7 +252,7 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &axis_engine::domain::api::convert::test::resolve_combat_kind(TerritoryId::new(2), BattleKind::Amphibious),
             &mut rng,
@@ -277,12 +277,12 @@ fn rejects_disengage_with_no_attackers_present() {
         .edges([(0u16, 1u16)])
         .stacks([(0u16, wire_stack_new(BLUE, SUB, 1)), (1u16, wire_stack_new(RED, DD, 1))])
         .expect_build("disengage-no-attackers ruleset");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
-    let err = state.play_wire(catalogs, &ruleset, &combat_move_disengaged(Vec::new(), vec![0u16]), &mut rng).unwrap_err();
+    let err = state.play_wire(&catalogs, &ruleset, &combat_move_disengaged(Vec::new(), vec![0u16]), &mut rng).unwrap_err();
     assert_eq!(
         err,
         NextPhaseError::MovementError(MovementError::DisengageNoAttackers {
@@ -310,14 +310,14 @@ fn amphibious_disengage_with_ignored_subs_rejects_transport_only() {
             (2u16, wire_stack_new(BLUE, INF, 1)),
         ])
         .expect_build("amphib-disengage-needs-warship ruleset");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     let err = state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_disengaged(
                 vec![wire_move_with_actions(
@@ -356,14 +356,14 @@ fn amphibious_disengage_with_ignored_subs_allows_own_sub_as_warship() {
             (2u16, wire_stack_new(BLUE, INF, 1)),
         ])
         .expect_build("amphib-disengage-own-sub-warship ruleset");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_disengaged(
                 vec![wire_move_with_actions(
@@ -402,14 +402,14 @@ fn amphibious_disengage_transports_only_allows_without_warship() {
             (2u16, wire_stack_new(BLUE, INF, 1)),
         ])
         .expect_build("amphib-disengage-transports-only ruleset");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_disengaged(
                 vec![wire_move_with_actions(
@@ -456,14 +456,14 @@ fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
             (2u16, wire_stack_new(BLUE, INF, 1)),
         ])
         .expect_build("amphib-disengage-ally-warship ruleset");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     let err = state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_disengaged(
                 vec![wire_move_with_actions(

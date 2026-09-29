@@ -55,12 +55,12 @@ mod tests {
             .catalog_territories(vec![Territory::sea()])
             .stacks([(0u16, wire_stack_new(BLUE, 0u16, 1))])
             .expect_build("mark-submerged ruleset");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
-        let sea = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(0u16));
-        let red = PowerDef::expect_from_wire(catalogs, &PowerId::new(RED));
-        let sub = UnitDef::expect_from_wire(catalogs, &UnitId::new(0u16));
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let sea = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(0u16));
+        let red = PowerDef::expect_from_wire(&catalogs, &PowerId::new(RED));
+        let sub = UnitDef::expect_from_wire(&catalogs, &UnitId::new(0u16));
         state.board.add_stack_to_layer(BoardLayer::Retreated, sea, UnitStack::new(red, sub, 1)).unwrap();
 
         let power = state.current_power();

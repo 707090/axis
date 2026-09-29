@@ -21,14 +21,14 @@ use axis_engine::domain::Session;
 use axis_engine::domain::api::action_signing::action_signing_message;
 use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, load_library, project_composed};
 use axis_engine::domain::api::convert::{self, ConvertError};
-use axis_engine::domain::api::game_config::LoadedGameConfig;
+use axis_engine::domain::api::game_config::GameConfig;
 use axis_engine::domain::api::openapi_gen::server::{
     CreateGameResponse, DebugApi, DeleteGameResponse, DumpGameStateResponse, GamesApi, GetGameConfigResponse, GetGameResponse, ListGamesServerResponse,
     PlayActionResponse, build_router,
 };
 use axis_engine::domain::api::openapi_gen::{
-    CreateGameRequest, ErrorBody, GameConfig, GameConfigDerivation, GameConfigLayer, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary,
-    GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction, SignedPhaseAction,
+    CreateGameRequest, ErrorBody, GameConfigDerivation, GameConfigLayer, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft,
+    GameWsMessage, GameWsSnapshot, PhaseAction, SignedPhaseAction,
 };
 #[cfg(test)]
 use axis_engine::domain::catalog::CatalogStrings;
@@ -65,9 +65,9 @@ const GAME_BROADCAST_CAPACITY: usize = 128;
 const WS_PING_INTERVAL: Duration = Duration::from_secs(30);
 
 self_cell!(
-    /// Owns an [`Arc<LoadedGameConfig>`] and a [`Session`] that borrows its catalogs.
+    /// Owns an [`Arc<GameConfig>`] and a [`Session`] that borrows its catalogs.
     struct OwnedSession {
-        owner: Arc<LoadedGameConfig>,
+        owner: Arc<GameConfig>,
 
         #[covariant]
         dependent: Session,
@@ -102,7 +102,7 @@ impl GameEntry {
     }
 
     #[cfg(test)]
-    fn game_config_arc(&self) -> &Arc<LoadedGameConfig> {
+    fn game_config_arc(&self) -> &Arc<GameConfig> {
         self.owned_session.borrow_owner()
     }
 }
@@ -111,7 +111,7 @@ pub(crate) struct AppState {
     /// Component / profile / strings library loaded from `AXIS_CONFIG_DIR`.
     library: ComponentLibrary,
     /// Standard composition for lobby seat lists until PR3 (profile `1942` or test `tiny/base`).
-    base: Arc<LoadedGameConfig>,
+    base: Arc<GameConfig>,
     /// Profile id for lobby `start_room` expansion (`1942`), or `None` for bare-component tests.
     default_profile_id: Option<String>,
     /// Component id used when no profile is configured (tests: `tiny/base`).
@@ -148,7 +148,7 @@ fn env_flag_enabled(name: &str) -> bool {
 impl ApiState {
     fn from_parts(
         library: ComponentLibrary,
-        base: Arc<LoadedGameConfig>,
+        base: Arc<GameConfig>,
         default_profile_id: Option<String>,
         default_component_id: String,
         default_strings_id: String,
@@ -190,7 +190,7 @@ impl ApiState {
     #[cfg(test)]
     pub(crate) fn new_for_tests_with_library(
         library: ComponentLibrary,
-        base: Arc<LoadedGameConfig>,
+        base: Arc<GameConfig>,
         default_profile_id: Option<String>,
         default_component_id: String,
         default_strings_id: String,
@@ -205,7 +205,7 @@ fn compose_or_err(
     derivation: &GameConfigDerivation,
 ) -> Result<
     (
-        axis_engine::domain::api::game_config::LoadedGameConfig,
+        axis_engine::domain::api::game_config::GameConfig,
         axis_engine::domain::GameOptions,
         CatalogStrings,
     ),
@@ -216,7 +216,7 @@ fn compose_or_err(
 }
 
 #[cfg(test)]
-fn tiny_test_library() -> (ComponentLibrary, Arc<LoadedGameConfig>) {
+fn tiny_test_library() -> (ComponentLibrary, Arc<GameConfig>) {
     let mut library = ComponentLibrary::default();
     let document: serde_json::Value = serde_json::from_str(include_str!("../../test_config/components/tiny/base.json")).expect("tiny/base");
     library.insert_component("tiny/base", document).expect("insert tiny/base");
@@ -299,7 +299,7 @@ fn game_response(id: Uuid, entry: &GameEntry) -> Result<GameResponse, ConvertErr
     let session = entry.session();
     Ok(GameResponse {
         id: id.to_string(),
-        state: convert::game_state_to_openapi(session.catalogs, &session.state)?,
+        state: convert::game_state_to_openapi(&session.catalogs, &session.state)?,
         history: session.history.clone(),
         roll_log: session.roll_log.iter().map(RollSeed::to_hex).collect(),
         seat_keys: entry.seat_keys_wire.clone(),
@@ -354,7 +354,7 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
     }
     if let Some(action) = draft.action.as_ref() {
         let session = entry.session();
-        let Ok(engine_action) = convert::phase_action_from_openapi(session.catalogs, &session.ruleset, action) else {
+        let Ok(engine_action) = convert::phase_action_from_openapi(&session.catalogs, &session.ruleset, action) else {
             return;
         };
         if engine_action.phase() != session.state.phase {
@@ -394,18 +394,18 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
     for wire in &record.seat_keys {
         seat_keys.push(decode_verifying_key(wire)?);
     }
-    if seat_keys.len() != effective.catalogs.powers.len() {
+    if seat_keys.len() != effective.catalogs.powers.additional_properties.len() {
         return Err(format!(
             "persisted seat_keys length {} does not match catalog powers {}",
             seat_keys.len(),
-            effective.catalogs.powers.len()
+            effective.catalogs.powers.additional_properties.len()
         ));
     }
     let seat_keys_wire = record.seat_keys;
     let history = record.history;
     let derivation = record.derivation;
     let owned_session = OwnedSession::try_new(effective, |game_config| {
-        Session::resume_secure_with_options(&game_config.game_config, &game_config.catalogs, master, history, roll_log, options)
+        Session::resume_secure_with_options(game_config, master, history, roll_log, options)
     })
     .map_err(|err| format!("resume failed: {err:?}"))?;
     Ok((
@@ -455,8 +455,8 @@ fn decode_verifying_key(wire: &str) -> Result<VerifyingKey, String> {
     VerifyingKey::from_bytes(&bytes).map_err(|err| format!("invalid Ed25519 public key: {err}"))
 }
 
-fn parse_seat_keys(game_config: &LoadedGameConfig, request: &CreateGameRequest) -> Result<(Vec<VerifyingKey>, Vec<String>), ErrorBody> {
-    let expected = game_config.catalogs.powers.len();
+fn parse_seat_keys(game_config: &GameConfig, request: &CreateGameRequest) -> Result<(Vec<VerifyingKey>, Vec<String>), ErrorBody> {
+    let expected = game_config.catalogs.powers.additional_properties.len();
     if request.seat_keys.len() != expected {
         return Err(ErrorBody {
             error: format!("expected {expected} seat_keys (one per power), got {}", request.seat_keys.len()),
@@ -610,9 +610,7 @@ impl GamesApi for ApiState {
         // Secret master seed: the source of every sub-seed this game will publish.
         let mut master = [0u8; 32];
         OsRng.fill_bytes(&mut master);
-        let owned_session = OwnedSession::new(game_config, |loaded| {
-            Session::secure_with_options(&loaded.game_config, &loaded.catalogs, master, options)
-        });
+        let owned_session = OwnedSession::new(game_config, |loaded| Session::secure_with_options(loaded, master, options));
         let entry = GameEntry {
             owned_session,
             strings,
@@ -884,7 +882,7 @@ async fn handle_game_socket(mut socket: WebSocket, hello: Vec<String>, mut rx: b
     }
 }
 
-fn load_config_library() -> (ComponentLibrary, Arc<LoadedGameConfig>, Option<String>, String, String) {
+fn load_config_library() -> (ComponentLibrary, Arc<GameConfig>, Option<String>, String, String) {
     let config_dir = env::var_os("AXIS_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config"));
     let library = load_library(&config_dir).unwrap_or_else(|err| panic!("failed to load config library from {}: {err}", config_dir.display()));
     let profile_id = "1942".to_string();
@@ -948,9 +946,9 @@ async fn main() {
 
     let (library, base, default_profile_id, default_component_id, default_strings_id) = load_config_library();
     tracing::info!(
-        name = %base.game_config.ruleset.name,
-        territories = base.catalogs.territories.len(),
-        powers = base.catalogs.powers.len(),
+        name = %base.ruleset.name,
+        territories = base.catalogs.territories.additional_properties.len(),
+        powers = base.catalogs.powers.additional_properties.len(),
         "game_config default composed ruleset"
     );
 
@@ -1023,9 +1021,7 @@ mod tests {
         let effective = Arc::new(game_config);
         let (seat_keys, seat_keys_wire) = parse_seat_keys(effective.as_ref(), request).unwrap();
         let master = [7u8; 32];
-        let owned_session = OwnedSession::new(effective, |loaded| {
-            Session::secure_with_options(&loaded.game_config, &loaded.catalogs, master, options)
-        });
+        let owned_session = OwnedSession::new(effective, |loaded| Session::secure_with_options(loaded, master, options));
         GameEntry {
             owned_session,
             strings,
@@ -1041,9 +1037,9 @@ mod tests {
     #[test]
     fn parse_seat_keys_accepts_valid_ed25519() {
         let (_library, game_config) = tiny_test_library();
-        let (_signing, request) = sample_keys(game_config.catalogs.powers.len());
+        let (_signing, request) = sample_keys(game_config.catalogs.powers.additional_properties.len());
         let (keys, wire) = parse_seat_keys(&game_config, &request).unwrap();
-        assert_eq!(keys.len(), game_config.catalogs.powers.len());
+        assert_eq!(keys.len(), game_config.catalogs.powers.additional_properties.len());
         assert_eq!(wire.len(), keys.len());
     }
 
@@ -1064,7 +1060,7 @@ mod tests {
     #[test]
     fn verify_accepts_acting_seat_and_rejects_stale_history_len() {
         let (library, game_config) = tiny_test_library();
-        let (signing, request) = sample_keys(game_config.catalogs.powers.len());
+        let (signing, request) = sample_keys(game_config.catalogs.powers.additional_properties.len());
         let entry = entry_with_keys(&library, &request);
         let id = Uuid::new_v4();
         let history_len = 0u64;
@@ -1088,7 +1084,7 @@ mod tests {
         use axis_engine::domain::AllianceId;
 
         let app_state = ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()));
-        let (_signing, request) = sample_keys(app_state.inner.base.catalogs.powers.len());
+        let (_signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1118,7 +1114,7 @@ mod tests {
     #[test]
     fn verify_rejects_wrong_seat_key() {
         let (library, game_config) = tiny_test_library();
-        let (signing, request) = sample_keys(game_config.catalogs.powers.len());
+        let (signing, request) = sample_keys(game_config.catalogs.powers.additional_properties.len());
         let entry = entry_with_keys(&library, &request);
         let id = Uuid::new_v4();
         let action = phase_action_purchase(purchases_from_units(unit_stacks_from_wire([])));
@@ -1147,7 +1143,7 @@ mod tests {
             axum::serve(listener, app).await.unwrap();
         });
 
-        let (signing, request) = sample_keys(app_state.inner.base.catalogs.powers.len());
+        let (signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1207,7 +1203,7 @@ mod tests {
             axum::serve(listener, app).await.unwrap();
         });
 
-        let (signing, request) = sample_keys(app_state.inner.base.catalogs.powers.len());
+        let (signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1295,7 +1291,7 @@ mod tests {
         let store = Arc::new(store::FsGameStore::new(&dir));
         let app_state = ApiState::new_for_tests(store);
 
-        let (signing, request) = sample_keys(app_state.inner.base.catalogs.powers.len());
+        let (signing, request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game failed");
         };
@@ -1341,7 +1337,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    fn edition_fixture_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<LoadedGameConfig>) {
+    fn edition_fixture_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<GameConfig>) {
         let library = axis_engine::domain::ruleset::test::edition_fixture_library();
         let derivation = expand_profile(&library, "edition", &std::collections::BTreeMap::new()).expect("expand");
         let composed = compose_derivation(&library, &derivation).expect("compose");
@@ -1371,7 +1367,7 @@ mod tests {
         let store = Arc::new(store::FsGameStore::new(&dir));
         let (app_state, base) = edition_fixture_test_state(store);
 
-        let request = request_with_profile_selections(base.catalogs.powers.len(), &[("initial_setup", "larry_harris")]);
+        let request = request_with_profile_selections(base.catalogs.powers.additional_properties.len(), &[("initial_setup", "larry_harris")]);
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game with larry_harris failed");
         };
@@ -1382,8 +1378,8 @@ mod tests {
             let entry = games.get(&game_id).expect("cached");
             assert!(entry.derivation.layers.iter().any(|layer| layer.component == "edition/larry_harris"));
             assert_ne!(
-                serde_json::to_value(&entry.game_config_arc().game_config.ruleset.unit_setup).unwrap(),
-                serde_json::to_value(&base.game_config.ruleset.unit_setup).unwrap()
+                serde_json::to_value(&entry.game_config_arc().ruleset.unit_setup).unwrap(),
+                serde_json::to_value(&base.ruleset.unit_setup).unwrap()
             );
             assert!(!Arc::ptr_eq(entry.game_config_arc(), &base));
         }
@@ -1397,8 +1393,8 @@ mod tests {
             let entry = games.get(&game_id).expect("rehydrated");
             assert!(entry.derivation.layers.iter().any(|layer| layer.component == "edition/larry_harris"));
             assert_ne!(
-                serde_json::to_value(&entry.game_config_arc().game_config.ruleset.unit_setup).unwrap(),
-                serde_json::to_value(&base.game_config.ruleset.unit_setup).unwrap()
+                serde_json::to_value(&entry.game_config_arc().ruleset.unit_setup).unwrap(),
+                serde_json::to_value(&base.ruleset.unit_setup).unwrap()
             );
         }
 
@@ -1419,7 +1415,10 @@ mod tests {
     #[tokio::test]
     async fn get_game_config_returns_behavioral_flags() {
         let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
-        let request = request_with_profile_selections(base.catalogs.powers.len(), &[("dice_mode", "LowLuck"), ("sbr_escorts", "on")]);
+        let request = request_with_profile_selections(
+            base.catalogs.powers.additional_properties.len(),
+            &[("dice_mode", "LowLuck"), ("sbr_escorts", "on")],
+        );
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game with behavioral flags failed");
         };
@@ -1437,7 +1436,7 @@ mod tests {
     #[tokio::test]
     async fn create_with_unknown_strings_pack_is_400() {
         let app_state = ApiState::new_for_tests(Arc::new(store::MemoryGameStore::new()));
-        let (_signing, mut request) = sample_keys(app_state.inner.base.catalogs.powers.len());
+        let (_signing, mut request) = sample_keys(app_state.inner.base.catalogs.powers.additional_properties.len());
         request.derivation.strings = "missing.pack".into();
         let CreateGameResponse::BadRequest(err) = app_state.create_game(request).await else {
             panic!("expected BadRequest for unknown strings pack");
@@ -1448,7 +1447,7 @@ mod tests {
     #[tokio::test]
     async fn distinct_derivations_own_distinct_arcs() {
         let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
-        let n = base.catalogs.powers.len();
+        let n = base.catalogs.powers.additional_properties.len();
 
         let CreateGameResponse::Ok(larry) = app_state.create_game(request_with_profile_selections(n, &[("initial_setup", "larry_harris")])).await else {
             panic!("larry create failed");
@@ -1468,8 +1467,8 @@ mod tests {
         assert!(!Arc::ptr_eq(&larry_arc, &base));
         assert!(!Arc::ptr_eq(&straits_arc, &base));
         assert_eq!(
-            serde_json::to_value(&plain_arc.game_config.ruleset.unit_setup).unwrap(),
-            serde_json::to_value(&base.game_config.ruleset.unit_setup).unwrap()
+            serde_json::to_value(&plain_arc.ruleset.unit_setup).unwrap(),
+            serde_json::to_value(&base.ruleset.unit_setup).unwrap()
         );
         assert!(!Arc::ptr_eq(&plain_arc, &base));
     }
@@ -1477,7 +1476,7 @@ mod tests {
     #[tokio::test]
     async fn create_game_rejects_seat_key_count_mismatch_after_compose() {
         let (app_state, base) = edition_fixture_test_state(Arc::new(store::MemoryGameStore::new()));
-        let mut request = request_with_profile_selections(base.catalogs.powers.len(), &[("initial_setup", "larry_harris")]);
+        let mut request = request_with_profile_selections(base.catalogs.powers.additional_properties.len(), &[("initial_setup", "larry_harris")]);
         request.seat_keys.pop();
         let CreateGameResponse::BadRequest(err) = app_state.create_game(request).await else {
             panic!("expected BadRequest for seat_keys mismatch");

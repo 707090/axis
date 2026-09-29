@@ -1,7 +1,7 @@
 //! Compose a [`GameConfigDerivation`] into a full [`openapi_gen::GameConfig`] document.
 //!
 //! Display-name packs (`derivation.strings`) are resolved separately via [`resolve_strings`] /
-//! [`project_composed`] — they are not stored on [`LoadedGameConfig`].
+//! [`project_composed`] — they are not stored on [`GameConfig`].
 
 mod component_library;
 mod profile;
@@ -14,7 +14,7 @@ use std::fmt;
 
 use serde_json::Value;
 
-use crate::domain::api::game_config::LoadedGameConfig;
+use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::api::openapi_gen::{self, GameConfigDerivation, GameConfigLayer};
 use crate::domain::api::overlay::merge_component_json;
 use crate::domain::catalog::CatalogStrings;
@@ -73,7 +73,7 @@ impl From<serde_json::Error> for ComposeError {
 /// Walk derivation layers left to right into a typed [`openapi_gen::GameConfig`].
 ///
 /// Display strings are selected separately via [`resolve_strings`]; project
-/// [`LoadedGameConfig`] with [`LoadedGameConfig::from_openapi`] and
+/// [`GameConfig`] with [`GameConfig::from_openapi`] and
 /// [`GameOptions`] with [`GameOptions::from_optional_rules`].
 pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<openapi_gen::GameConfig, ComposeError> {
     let doc = compose_derivation_layers(&library.components, &derivation.layers)?;
@@ -83,26 +83,27 @@ pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDer
 /// Look up a strings pack and drop names that are not present in `catalogs`.
 pub fn resolve_strings(library: &ComponentLibrary, strings_id: &str, catalogs: &openapi_gen::Catalogs) -> Result<CatalogStrings, ComposeError> {
     let mut strings = library.strings.get(strings_id).cloned().ok_or_else(|| ComposeError::Invalid(format!("unknown strings pack `{strings_id}`")))?;
-    retain_strings_for_catalogs(&mut strings, catalogs);
+    retain_strings_for_catalogs(&mut strings, &catalogs);
     Ok(strings)
 }
 
 /// Project engine view + session options + display strings from a composed GameConfig document.
 ///
 /// Strings are validated against the engine catalogs and returned separately — they are not stored
-/// on [`LoadedGameConfig`].
+/// on [`GameConfig`].
 pub fn project_composed(
     library: &ComponentLibrary,
     strings_id: &str,
     file: openapi_gen::GameConfig,
-) -> Result<(LoadedGameConfig, GameOptions, CatalogStrings), ComposeError> {
+) -> Result<(openapi_gen::GameConfig, GameOptions, CatalogStrings), ComposeError> {
     let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
     let strings = resolve_strings(library, strings_id, &file.catalogs)?;
-    let game_config = LoadedGameConfig::from_openapi(file).map_err(ComposeError::Validate)?;
-    if let Err(errors) = strings.validate_against(&game_config.catalogs) {
+    file.validate().map_err(ComposeError::Validate)?;
+    let catalogs = file.try_catalogs().map_err(ComposeError::Validate)?;
+    if let Err(errors) = strings.validate_against(&catalogs) {
         return Err(ComposeError::Validate(errors));
     }
-    Ok((game_config, options, strings))
+    Ok((file, options, strings))
 }
 
 fn retain_strings_for_catalogs(strings: &mut CatalogStrings, catalogs: &openapi_gen::Catalogs) {

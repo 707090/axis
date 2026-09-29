@@ -69,14 +69,14 @@ mod tests {
             .edges([(SEA, SHORE)])
             .stacks([(SEA, wire_stack_new(RED, SUB, 1)), (SEA, wire_stack_new(BLUE, SUB, 1))])
             .expect_build("sea battle with subs");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
-        state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
 
-        let blue = PowerDef::expect_from_wire(catalogs, &PowerId::new(BLUE));
-        let sub = UnitDef::expect_from_wire(catalogs, &UnitId::new(SUB));
+        let blue = PowerDef::expect_from_wire(&catalogs, &PowerId::new(BLUE));
+        let sub = UnitDef::expect_from_wire(&catalogs, &UnitId::new(SUB));
         let selection = LayeredUnitStacks::from_layer(BoardLayer::Retreated, UnitStacks::single(UnitStack::new(blue, sub, 1)));
 
         let battle = state.active_battle.as_ref().expect("active battle");
@@ -107,21 +107,21 @@ mod tests {
             .edges([(SEA, SHORE)])
             .stacks([(SEA, wire_stack_new(RED, SUB, 2)), (SEA, wire_stack_new(BLUE, SUB, 1))])
             .expect_build("sea battle with subs");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
 
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
-        state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::CombatAttackerSubmerge);
 
-        state.play_wire(catalogs, &ruleset, &select_attacker_submerge_stack(RED, SUB, 2), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &select_attacker_submerge_stack(RED, SUB, 2), &mut rng).unwrap();
         assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power.id != PowerId::new(RED)));
         let retreated = state.board.stacks_in_layer(BoardLayer::Retreated, TerritoryId::new(SEA));
         assert_eq!(retreated.iter().map(|s| s.count).sum::<u16>(), 2);
         assert!(retreated.iter().all(|s| s.moved), "a sub that stays and submerges still participated");
 
-        state.play_wire(catalogs, &ruleset, &select_defender_submerge_stack(BLUE, SUB, 1), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &select_defender_submerge_stack(BLUE, SUB, 1), &mut rng).unwrap();
 
         // Sole pending battle ended → flatten_overlays_to_default merges Retreated into Default.
         assert!(state.active_battle.is_none());

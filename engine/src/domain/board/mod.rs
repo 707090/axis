@@ -40,22 +40,22 @@ pub struct Canal<'a> {
 
 impl<'a> Canal<'a> {
     pub fn new(
-        catalogs: &'a Catalogs,
+        catalogs: &Catalogs<'a>,
         id: impl Into<String>,
         name: impl Into<String>,
         a: impl Into<TerritoryId>,
         b: impl Into<TerritoryId>,
         controllers: impl IntoIterator<Item = impl Into<TerritoryId>>,
     ) -> Self {
-        let a = TerritoryDef::expect_from_wire(catalogs, &a.into());
-        let b = TerritoryDef::expect_from_wire(catalogs, &b.into());
+        let a = TerritoryDef::expect_from_wire(&catalogs, &a.into());
+        let b = TerritoryDef::expect_from_wire(&catalogs, &b.into());
         let (a, b) = if a.id <= b.id { (a, b) } else { (b, a) };
         Self {
             id: id.into(),
             name: name.into(),
             a,
             b,
-            controllers: controllers.into_iter().map(|id| TerritoryDef::expect_from_wire(catalogs, &id.into())).collect(),
+            controllers: controllers.into_iter().map(|id| TerritoryDef::expect_from_wire(&catalogs, &id.into())).collect(),
         }
     }
 
@@ -98,7 +98,7 @@ impl CanalSpec {
         }
     }
 
-    pub fn resolve<'a>(&self, catalogs: &'a Catalogs) -> Canal<'a> {
+    pub fn resolve<'a>(&self, catalogs: &Catalogs<'a>) -> Canal<'a> {
         Canal::new(catalogs, self.id.clone(), self.name.clone(), self.a, self.b, self.controllers.iter().copied())
     }
 }
@@ -108,13 +108,13 @@ impl CanalSpec {
 /// Built from [`Catalogs`] so neighbors and canal endpoints are [`TerritoryDef`]s.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoardTopology<'a> {
-    catalogs: &'a Catalogs,
+    catalogs: Catalogs<'a>,
     adjacency: Vec<Vec<TerritoryDef<'a>>>,
     canals: Vec<Canal<'a>>,
 }
 
 impl<'a> BoardTopology<'a> {
-    pub fn new<E, A, B>(catalogs: &'a Catalogs, edges: E) -> Self
+    pub fn new<E, A, B>(catalogs: Catalogs<'a>, edges: E) -> Self
     where
         E: IntoIterator<Item = (A, B)>,
         A: Into<TerritoryId>,
@@ -134,8 +134,8 @@ impl<'a> BoardTopology<'a> {
                 && bi < span
                 && !adjacency[ai].iter().any(|n: &TerritoryDef<'a>| n.id == b)
             {
-                let a_def = TerritoryDef::expect_from_wire(catalogs, &a);
-                let b_def = TerritoryDef::expect_from_wire(catalogs, &b);
+                let a_def = TerritoryDef::expect_from_wire(&catalogs, &a);
+                let b_def = TerritoryDef::expect_from_wire(&catalogs, &b);
                 adjacency[ai].push(b_def);
                 adjacency[bi].push(a_def);
             }
@@ -147,12 +147,12 @@ impl<'a> BoardTopology<'a> {
         }
     }
 
-    pub fn catalogs(&self) -> &'a Catalogs {
-        self.catalogs
+    pub fn catalogs(&self) -> &Catalogs<'a> {
+        &self.catalogs
     }
 
     pub fn territory(&self, id: TerritoryId) -> TerritoryDef<'a> {
-        TerritoryDef::expect_from_wire(self.catalogs, &id)
+        TerritoryDef::expect_from_wire(&self.catalogs, &id)
     }
 
     pub fn canals(&self) -> &[Canal<'a>] {
@@ -167,7 +167,7 @@ impl<'a> BoardTopology<'a> {
         self.canals.iter().find(|canal| canal.connects(a, b))
     }
 
-    pub(crate) fn validate_edges(catalogs: &Catalogs, edges: &[(TerritoryId, TerritoryId)]) -> Vec<ValidateError> {
+    pub(crate) fn validate_edges(catalogs: &Catalogs<'_>, edges: &[(TerritoryId, TerritoryId)]) -> Vec<ValidateError> {
         let mut errors = Vec::new();
         let mut seen = BTreeSet::new();
         for &(a, b) in edges {
@@ -285,49 +285,64 @@ mod tests {
         TerritoryId::new(n)
     }
 
-    fn catalogs_with_n_lands(n: usize) -> Catalogs {
-        use crate::domain::catalog::{StructureId, UnitId};
-        use std::collections::BTreeMap;
-        let territories: BTreeMap<_, _> =
-            (0..n).map(|i| (TerritoryId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), Territory::land(1, RED))).collect();
-        Catalogs::from_maps(
-            alliances_axis(),
-            powers_red(),
-            BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]),
-            territories,
-            BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new(),
-        )
-        .expect("catalogs")
+    struct LandsFixture {
+        alliances: std::collections::BTreeMap<crate::domain::catalog::AllianceId, crate::domain::api::openapi_gen::Alliance>,
+        powers: std::collections::BTreeMap<crate::domain::catalog::PowerId, crate::domain::api::openapi_gen::Power>,
+        units: std::collections::BTreeMap<crate::domain::catalog::UnitId, crate::domain::api::openapi_gen::Unit>,
+        territories: std::collections::BTreeMap<TerritoryId, Territory>,
+        structures: std::collections::BTreeMap<crate::domain::catalog::StructureId, crate::domain::api::openapi_gen::Structure>,
+    }
+
+    impl LandsFixture {
+        fn with_n_lands(n: usize) -> Self {
+            use crate::domain::catalog::{StructureId, UnitId};
+            use std::collections::BTreeMap;
+            Self {
+                alliances: alliances_axis(),
+                powers: powers_red(),
+                units: BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]),
+                territories: (0..n).map(|i| (TerritoryId::from(u16::try_from(i).expect("catalog exceeds u16::MAX")), Territory::land(1, RED))).collect(),
+                structures: BTreeMap::new(),
+            }
+        }
+
+        fn catalogs(&self) -> Catalogs<'_> {
+            Catalogs::from_maps(&self.alliances, &self.powers, &self.units, &self.territories, &self.structures).expect("catalogs")
+        }
     }
 
     #[test]
     fn territories_within_single_node_yields_origin_only() {
-        let catalogs = catalogs_with_n_lands(1);
-        let board = BoardTopology::new(&catalogs, [] as [(u16, u16); 0]);
+        let fixture = LandsFixture::with_n_lands(1);
+        let catalogs = fixture.catalogs();
+        let board = BoardTopology::new(catalogs.clone(), [] as [(u16, u16); 0]);
         let reached: Vec<_> = board.territories_within(tid(0), 2).map(|(t, d)| (t.id, d)).collect();
         assert_eq!(reached, [(tid(0), 0)]);
     }
 
     #[test]
     fn territories_within_line_graph_distances() {
-        let catalogs = catalogs_with_n_lands(4);
-        let board = BoardTopology::new(&catalogs, [(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)]);
+        let fixture = LandsFixture::with_n_lands(4);
+        let catalogs = fixture.catalogs();
+        let board = BoardTopology::new(catalogs.clone(), [(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)]);
         let reached: Vec<_> = board.territories_within(tid(0), 2).map(|(t, d)| (t.id, d)).collect();
         assert_eq!(reached, [(tid(0), 0), (tid(1), 1), (tid(2), 2)]);
     }
 
     #[test]
     fn territories_within_respects_max_distance() {
-        let catalogs = catalogs_with_n_lands(4);
-        let board = BoardTopology::new(&catalogs, [(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)]);
+        let fixture = LandsFixture::with_n_lands(4);
+        let catalogs = fixture.catalogs();
+        let board = BoardTopology::new(catalogs.clone(), [(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)]);
         let reached: Vec<_> = board.territories_within(tid(0), 1).map(|(t, d)| (t.id, d)).collect();
         assert_eq!(reached, [(tid(0), 0), (tid(1), 1)]);
     }
 
     #[test]
     fn territories_within_cycle_within_range() {
-        let catalogs = catalogs_with_n_lands(3);
-        let board = BoardTopology::new(&catalogs, [(0u16, 1u16), (1u16, 2u16), (2u16, 0u16)]);
+        let fixture = LandsFixture::with_n_lands(3);
+        let catalogs = fixture.catalogs();
+        let board = BoardTopology::new(catalogs.clone(), [(0u16, 1u16), (1u16, 2u16), (2u16, 0u16)]);
         let mut reached: Vec<_> = board.territories_within(tid(0), 2).map(|(t, d)| (t.id, d)).collect();
         reached.sort_by_key(|(id, _)| id.get());
         assert_eq!(reached, [(tid(0), 0), (tid(1), 1), (tid(2), 1)]);
@@ -335,8 +350,9 @@ mod tests {
 
     #[test]
     fn territories_within_zero_distance_is_origin_only() {
-        let catalogs = catalogs_with_n_lands(3);
-        let board = BoardTopology::new(&catalogs, [(0u16, 1u16), (1u16, 2u16)]);
+        let fixture = LandsFixture::with_n_lands(3);
+        let catalogs = fixture.catalogs();
+        let board = BoardTopology::new(catalogs.clone(), [(0u16, 1u16), (1u16, 2u16)]);
         let reached: Vec<_> = board.territories_within(tid(0), 0).map(|(t, d)| (t.id, d)).collect();
         assert_eq!(reached, [(tid(0), 0)]);
     }

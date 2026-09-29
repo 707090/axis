@@ -9,14 +9,14 @@ pub trait CatalogResolved<'a>: Sized {
     type Input;
     type Output;
 
-    fn from_wire(catalogs: &'a Catalogs, input: &Self::Input) -> Result<Self::Output, ValidateError>;
-    fn to_wire(catalogs: &Catalogs, output: &Self::Output) -> Self::Input;
+    fn from_wire(catalogs: &Catalogs<'a>, input: &Self::Input) -> Result<Self::Output, ValidateError>;
+    fn to_wire(catalogs: &Catalogs<'a>, output: &Self::Output) -> Self::Input;
 
     /// Like [`from_wire`], but panics on failure.
     ///
     /// Use when the id is already known to belong to the catalog (engine-originated or
     /// previously resolved).
-    fn expect_from_wire(catalogs: &'a Catalogs, input: &Self::Input) -> Self::Output {
-        Self::from_wire(catalogs, input).unwrap_or_else(|err| panic!("{err}"))
+    fn expect_from_wire(catalogs: &Catalogs<'a>, input: &Self::Input) -> Self::Output {
+        Self::from_wire(&catalogs, input).unwrap_or_else(|err| panic!("{err}"))
     }
 }

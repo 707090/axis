@@ -5,7 +5,7 @@ use axis_engine::domain::api::convert::test::{combat_move, noncombat_move};
 use axis_engine::domain::api::convert::test::{
     unit_stacks_from_wire, unit_stacks_single, wire_load, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload,
 };
-use axis_engine::domain::api::game_config::LoadedGameConfig;
+use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
 use axis_engine::domain::catalog::catalogs::test::{UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, power_blue, power_red};
 use axis_engine::domain::catalog::ids::test::*;
@@ -25,7 +25,7 @@ fn power_green(starting_ipc: u16) -> Power {
 }
 
 /// Red shore + shared sea + Green beach + second sea + Blue (enemy) beach.
-fn allied_transport_config() -> LoadedGameConfig {
+fn allied_transport_config() -> GameConfig {
     GameConfigBuilder::new("allied-transport")
         .alliances(alliances_axis_allies())
         .powers(BTreeMap::from([
@@ -54,15 +54,15 @@ fn allied_transport_config() -> LoadedGameConfig {
 fn cargo_owner_loads_onto_ally_transport_without_moving_it() {
     let mut rng = TestCombatRng::new();
     let game_config = allied_transport_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
-    begin_as_power(&mut state, catalogs, RED);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    begin_as_power(&mut state, &catalogs, RED);
     state.phase = TurnPhase::NoncombatMove;
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
@@ -88,14 +88,14 @@ fn cargo_owner_loads_onto_ally_transport_without_moving_it() {
 fn transport_owner_travels_with_guest_cargo() {
     let mut rng = TestCombatRng::new();
     let game_config = allied_transport_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
-    begin_as_power(&mut state, catalogs, RED);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    begin_as_power(&mut state, &catalogs, RED);
     state.phase = TurnPhase::NoncombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
@@ -106,11 +106,11 @@ fn transport_owner_travels_with_guest_cargo() {
         )
         .unwrap();
 
-    begin_as_power(&mut state, catalogs, GREEN);
+    begin_as_power(&mut state, &catalogs, GREEN);
     state.phase = TurnPhase::NoncombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
@@ -133,14 +133,14 @@ fn transport_owner_travels_with_guest_cargo() {
 fn cargo_owner_noncombat_unloads_only_own_cargo() {
     let mut rng = TestCombatRng::new();
     let game_config = allied_transport_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
-    begin_as_power(&mut state, catalogs, RED);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    begin_as_power(&mut state, &catalogs, RED);
     state.phase = TurnPhase::NoncombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
@@ -151,11 +151,11 @@ fn cargo_owner_noncombat_unloads_only_own_cargo() {
         )
         .unwrap();
 
-    begin_as_power(&mut state, catalogs, GREEN);
+    begin_as_power(&mut state, &catalogs, GREEN);
     state.phase = TurnPhase::NoncombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
@@ -166,11 +166,11 @@ fn cargo_owner_noncombat_unloads_only_own_cargo() {
         )
         .unwrap();
 
-    begin_as_power(&mut state, catalogs, RED);
+    begin_as_power(&mut state, &catalogs, RED);
     state.phase = TurnPhase::NoncombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &noncombat_move(vec![wire_move_with_actions(
                 3u16,
@@ -213,17 +213,17 @@ fn transport_owner_amphibious_unloads_only_own_units() {
             (2u16, wire_stack_new(BLUE, 0u16, 1)),
         ])
         .expect_build("allied amphibious partial");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
-    begin_as_power(&mut state, catalogs, GREEN);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    begin_as_power(&mut state, &catalogs, GREEN);
     state.phase = TurnPhase::CombatMove;
 
     // Preloaded Green infantry is already aboard; unload it (and any Green loaded this path — none).
     // Red guest cargo must stay aboard (p.30).
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move(vec![wire_move_with_actions(
                 1u16,
@@ -262,15 +262,15 @@ fn transport_owner_cannot_noncombat_unload_guest_cargo() {
         .edges([(0u16, 1u16), (1u16, 2u16)])
         .stacks([(1u16, wire_stack_carrier(GREEN, 1u16, unit_stacks_single(wire_stack_new(RED, 0u16, 1))))])
         .expect_build("owner cannot unload guest");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
-    begin_as_power(&mut state, catalogs, GREEN);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    begin_as_power(&mut state, &catalogs, GREEN);
     state.phase = TurnPhase::NoncombatMove;
 
     let err = state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
@@ -302,15 +302,15 @@ fn cannot_load_enemy_infantry_onto_own_or_ally_transport() {
             (1u16, wire_stack_carrier(GREEN, 1u16, Vec::new())),
         ])
         .expect_build("enemy cargo load");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
-    begin_as_power(&mut state, catalogs, RED);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    begin_as_power(&mut state, &catalogs, RED);
     state.phase = TurnPhase::NoncombatMove;
 
     let own_err = state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
@@ -324,7 +324,7 @@ fn cannot_load_enemy_infantry_onto_own_or_ally_transport() {
 
     let ally_err = state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
@@ -341,15 +341,15 @@ fn cannot_load_enemy_infantry_onto_own_or_ally_transport() {
 fn cargo_owner_cannot_travel_ally_transport() {
     let mut rng = TestCombatRng::new();
     let game_config = allied_transport_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
-    begin_as_power(&mut state, catalogs, RED);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    begin_as_power(&mut state, &catalogs, RED);
     state.phase = TurnPhase::NoncombatMove;
 
     let err = state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
@@ -369,16 +369,16 @@ fn cargo_owner_cannot_travel_ally_transport() {
 fn cannot_travel_foreign_land_stack() {
     let mut rng = TestCombatRng::new();
     let game_config = allied_transport_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
-    begin_as_power(&mut state, catalogs, RED);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    begin_as_power(&mut state, &catalogs, RED);
     state.phase = TurnPhase::NoncombatMove;
 
     // Green infantry on Green Beach — Red must not relocate it.
     let err = state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &noncombat_move(vec![wire_move_with_actions(2u16, [wire_travel(0u16)], wire_stack_new(GREEN, 0u16, 1))]),
             &mut rng,
@@ -394,15 +394,15 @@ fn cannot_travel_foreign_land_stack() {
 fn cargo_owner_cannot_load_and_travel_ally_transport() {
     let mut rng = TestCombatRng::new();
     let game_config = allied_transport_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
-    begin_as_power(&mut state, catalogs, RED);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    begin_as_power(&mut state, &catalogs, RED);
     state.phase = TurnPhase::NoncombatMove;
 
     let err = state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
@@ -419,15 +419,15 @@ fn cargo_owner_cannot_load_and_travel_ally_transport() {
 fn cargo_owner_cannot_load_and_unload_ally_transport_same_turn() {
     let mut rng = TestCombatRng::new();
     let game_config = allied_transport_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
-    begin_as_power(&mut state, catalogs, RED);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
+    begin_as_power(&mut state, &catalogs, RED);
     state.phase = TurnPhase::NoncombatMove;
 
     let err = state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
