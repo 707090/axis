@@ -17,6 +17,7 @@ declare module '*axis_engine.js' {
     legal_retreat_destinations(state_json: string): string
     submerge_selection(state_json: string): string
     acting_power(state_json: string): number
+    format_next_phase_error(error_json: string, locale: string): string
     action_signing_message(
       game_id: string,
       history_len: bigint,

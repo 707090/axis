@@ -131,7 +131,11 @@ paths:
               schema:
                 $ref: './schemas/api/GameResponse.yaml'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: Invalid phase action (typed rules error)
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/api/PlayActionErrorBody.yaml'
         '401':
           description: Missing or invalid seat signature
           content:

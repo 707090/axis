@@ -16,6 +16,8 @@ export type {
   CombatStats,
   CreateGameRequest,
   ErrorBody as ApiErrorBody,
+  PlayActionErrorBody as ApiPlayActionErrorBody,
+  NextPhaseError,
   GameResponse,
   GameState,
   GameStateDumpBody,

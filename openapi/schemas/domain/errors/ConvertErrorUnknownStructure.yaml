@@ -1,0 +1,9 @@
+type: object
+required: [kind, structure]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [UnknownStructure]
+  structure:
+    $ref: '../../game_config/catalogs/StructureId.yaml'

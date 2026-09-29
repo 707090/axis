@@ -1,0 +1,15 @@
+type: object
+required: [kind, sea, arriving, cap]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [BombardArrivalOverCap]
+  sea:
+    $ref: '../../game_config/catalogs/TerritoryId.yaml'
+  arriving:
+    type: integer
+    format: uint16
+  cap:
+    type: integer
+    format: uint16

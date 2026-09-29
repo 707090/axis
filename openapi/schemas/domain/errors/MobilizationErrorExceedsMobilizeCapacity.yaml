@@ -1,0 +1,15 @@
+type: object
+required: [kind, territory, count, cap]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [ExceedsMobilizeCapacity]
+  territory:
+    $ref: '../../game_config/catalogs/TerritoryId.yaml'
+  count:
+    type: integer
+    format: uint16
+  cap:
+    type: integer
+    format: uint16

@@ -1,0 +1,17 @@
+type: object
+required: [kind, sea, land, selected, min]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [BombardBelowMinArrived]
+  sea:
+    $ref: '../../game_config/catalogs/TerritoryId.yaml'
+  land:
+    $ref: '../../game_config/catalogs/TerritoryId.yaml'
+  selected:
+    type: integer
+    format: uint16
+  min:
+    type: integer
+    format: uint16

@@ -8,12 +8,14 @@ import {
 } from './generated/sdk.gen'
 import type {
   ApiErrorBody,
+  ApiPlayActionErrorBody,
   GameConfig,
   GameResponse,
   GameState,
   GameStateDumpBody,
   GameStateDumpResponse,
   GameSummary,
+  NextPhaseError,
   SignedPhaseAction,
 } from './types'
 import { normalizeGame } from './gameWs'
@@ -29,15 +31,32 @@ client.setConfig({
 
 export class ApiError extends Error {
   status: number
+  /** Typed play-action rules error when the response was `PlayActionErrorBody`. */
+  playError?: NextPhaseError
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, playError?: NextPhaseError) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.playError = playError
   }
 }
 
+function isPlayActionErrorBody(error: unknown): error is ApiPlayActionErrorBody {
+  return (
+    !!error &&
+    typeof error === 'object' &&
+    'error' in error &&
+    typeof (error as ApiPlayActionErrorBody).error === 'object' &&
+    (error as ApiPlayActionErrorBody).error !== null &&
+    'kind' in ((error as ApiPlayActionErrorBody).error as object)
+  )
+}
+
 function errorMessage(error: unknown, status: number): string {
+  if (isPlayActionErrorBody(error)) {
+    return `HTTP ${status}`
+  }
   if (error && typeof error === 'object' && 'error' in error) {
     return String((error as ApiErrorBody).error)
   }
@@ -53,6 +72,7 @@ async function unwrap<T>(result: {
     throw new ApiError(
       result.response.status,
       errorMessage(result.error, result.response.status),
+      isPlayActionErrorBody(result.error) ? result.error.error : undefined,
     )
   }
   return result.data as T

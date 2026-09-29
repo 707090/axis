@@ -1,0 +1,9 @@
+type: object
+required: [kind, key]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [InvalidStructureRepairKey]
+  key:
+    type: string

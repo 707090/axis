@@ -1,0 +1,9 @@
+type: object
+required: [kind, unit]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [NotStrandedOwner]
+  unit:
+    $ref: '../../game_config/catalogs/UnitId.yaml'

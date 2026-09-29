@@ -1,0 +1,13 @@
+type: object
+required: [kind, count, cap]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [ExceedsDeployCapacity]
+  count:
+    type: integer
+    format: uint16
+  cap:
+    type: integer
+    format: uint16

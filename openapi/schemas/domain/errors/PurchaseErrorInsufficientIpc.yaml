@@ -1,0 +1,13 @@
+type: object
+required: [kind, need, have]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [InsufficientIpc]
+  need:
+    type: integer
+    format: uint16
+  have:
+    type: integer
+    format: uint16

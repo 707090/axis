@@ -1,0 +1,15 @@
+type: object
+required: [kind, unit, hops, movement_limit]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [ExceedsMovement]
+  unit:
+    $ref: '../../game_config/catalogs/UnitId.yaml'
+  hops:
+    type: integer
+    format: uint16
+  movement_limit:
+    type: integer
+    format: uint16

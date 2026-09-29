@@ -26,6 +26,9 @@ use crate::domain::turn_history::TurnHistory;
 use crate::random::RollSeed;
 
 mod error;
+mod play_error;
+
+pub use play_error::{next_phase_error_from_openapi, next_phase_error_to_openapi};
 
 pub use error::{ConvertError, TerritoryKeyContext};
 

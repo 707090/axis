@@ -37,6 +37,7 @@ type WasmQueriesCtor = new (gameConfigJson: string) => {
   submerge_selection(stateJson: string): string
   bombard_selection(stateJson: string): string
   acting_power(stateJson: string): number
+  format_next_phase_error(errorJson: string, locale: string): string
   action_signing_message(gameId: string, historyLen: bigint, actionJson: string): Uint8Array
   legal_travel_destinations(
     stateJson: string,
