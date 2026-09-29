@@ -1,9 +1,0 @@
-type: object
-required: [kind, territory]
-additionalProperties: false
-properties:
-  kind:
-    type: string
-    enum: [NotLandTerritory]
-  territory:
-    $ref: '../game_config/catalogs/TerritoryId.yaml'

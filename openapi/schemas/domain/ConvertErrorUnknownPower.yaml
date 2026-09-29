@@ -1,9 +1,0 @@
-type: object
-required: [kind, power]
-additionalProperties: false
-properties:
-  kind:
-    type: string
-    enum: [UnknownPower]
-  power:
-    $ref: '../game_config/catalogs/PowerId.yaml'

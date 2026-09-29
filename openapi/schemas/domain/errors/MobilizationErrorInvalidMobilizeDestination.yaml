@@ -1,0 +1,11 @@
+type: object
+required: [kind, factory, destination]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [InvalidMobilizeDestination]
+  factory:
+    $ref: '../../game_config/catalogs/TerritoryId.yaml'
+  destination:
+    $ref: '../../game_config/catalogs/TerritoryId.yaml'

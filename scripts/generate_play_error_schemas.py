@@ -6,14 +6,14 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1] / "openapi" / "schemas" / "domain"
-REF_TERRITORY = "../game_config/catalogs/TerritoryId.yaml"
-REF_UNIT = "../game_config/catalogs/UnitId.yaml"
-REF_STRUCTURE = "../game_config/catalogs/StructureId.yaml"
-REF_POWER = "../game_config/catalogs/PowerId.yaml"
-REF_ALLIANCE = "../game_config/catalogs/AllianceId.yaml"
-REF_BATTLE_KIND = "./BattleKind.yaml"
-REF_TURN_PHASE = "./TurnPhase.yaml"
+ROOT = Path(__file__).resolve().parents[1] / "openapi" / "schemas" / "domain" / "errors"
+REF_TERRITORY = "../../game_config/catalogs/TerritoryId.yaml"
+REF_UNIT = "../../game_config/catalogs/UnitId.yaml"
+REF_STRUCTURE = "../../game_config/catalogs/StructureId.yaml"
+REF_POWER = "../../game_config/catalogs/PowerId.yaml"
+REF_ALLIANCE = "../../game_config/catalogs/AllianceId.yaml"
+REF_BATTLE_KIND = "../BattleKind.yaml"
+REF_TURN_PHASE = "../TurnPhase.yaml"
 REF_STRUCTURE_REPAIR = "./StructureRepairReason.yaml"
 REF_TERRITORY_KEY_CTX = "./TerritoryKeyContext.yaml"
 
@@ -346,7 +346,7 @@ required: [error]
 additionalProperties: false
 properties:
   error:
-    $ref: '../domain/NextPhaseError.yaml'
+    $ref: '../domain/errors/NextPhaseError.yaml'
 """,
         encoding="utf-8",
     )

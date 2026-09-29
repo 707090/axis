@@ -3,4 +3,4 @@ required: [error]
 additionalProperties: false
 properties:
   error:
-    $ref: '../domain/NextPhaseError.yaml'
+    $ref: '../domain/errors/NextPhaseError.yaml'

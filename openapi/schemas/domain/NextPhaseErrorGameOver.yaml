@@ -1,9 +1,0 @@
-type: object
-required: [kind, victor]
-additionalProperties: false
-properties:
-  kind:
-    type: string
-    enum: [GameOver]
-  victor:
-    $ref: '../game_config/catalogs/AllianceId.yaml'
