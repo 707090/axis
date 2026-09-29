@@ -2,7 +2,7 @@
 //!
 //! Locale display strings merge into `GameConfig.strings` like other layer fields.
 //! [`project_composed`] validates packs and returns them separately from the play document
-//! used to build a [`Session`](crate::domain::session::Session).
+//! used to build a [`Game`](crate::domain::game::Game).
 
 mod component_library;
 mod profile;
@@ -76,10 +76,10 @@ pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDer
     Ok(serde_json::from_value(doc)?)
 }
 
-/// Project session options + locale string packs from a composed GameConfig document.
+/// Project game options + locale string packs from a composed GameConfig document.
 ///
 /// Validates catalogs/ruleset on `file`, then ensures `required_locale` is present and complete.
-/// Returns the same `file` for session construction (geometry/strings remain on the document).
+/// Returns the same `file` for game construction (geometry/strings remain on the document).
 pub fn project_composed(file: openapi_gen::GameConfig, required_locale: &str) -> Result<(GameConfig, GameOptions, GameConfigStrings), ComposeError> {
     let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
     let packs = file.strings.clone().unwrap_or_default();

@@ -1,9 +1,9 @@
-//! Per-game behavioral flags copied onto [`crate::domain::Session`] / [`crate::domain::GameState`].
+//! Per-game behavioral flags copied onto [`crate::domain::Game`] / [`crate::domain::GameState`].
 
 use crate::domain::api::openapi_gen::{self, DiceMode};
 
 /// Options fixed at game create. Overlay / component choices live on the stored
-/// [`openapi_gen::GameConfigDerivation`]; these fields are Session flags only.
+/// [`openapi_gen::GameConfigDerivation`]; these fields are Game flags only.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GameOptions {
     pub dice_mode: DiceMode,

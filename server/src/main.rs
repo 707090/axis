@@ -1,4 +1,4 @@
-//! HTTP server for multi-game Axis & Allies sessions (1942 ruleset).
+//! HTTP server for multi-game Axis & Allies matches (1942 ruleset).
 //!
 //! Seat clients can subscribe to live board updates via `GET /games/{id}/ws`.
 //! Frames are a `kind`-tagged `GameWsMessage` envelope: `Snapshot` (full `GameResponse` on hello
@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use axis_engine::action::NextPhaseError;
-use axis_engine::domain::Session;
+use axis_engine::domain::Game;
 use axis_engine::domain::api::action_signing::action_signing_message;
 use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, load_library, project_composed, project_strings_locale};
 use axis_engine::domain::api::convert::{self, ConvertError};
@@ -65,17 +65,17 @@ const GAME_BROADCAST_CAPACITY: usize = 128;
 const WS_PING_INTERVAL: Duration = Duration::from_secs(30);
 
 self_cell!(
-    /// Owns an [`Arc<GameConfig>`] and a [`Session`] that borrows its catalogs.
-    struct OwnedSession {
+    /// In-memory playing instance: owned [`Arc<GameConfig>`] plus a [`Game`] that borrows its catalogs.
+    struct LiveGame {
         owner: Arc<GameConfig>,
 
         #[covariant]
-        dependent: Session,
+        dependent: Game,
     }
 );
 
 struct GameEntry {
-    owned_session: OwnedSession,
+    live_game: LiveGame,
     /// Locale-keyed display names for this game's catalogs (merged from component layers).
     strings: GameConfigStrings,
     /// Recipe that composed this game's ruleset (persisted; resume recomposes it).
@@ -93,17 +93,17 @@ struct GameEntry {
 }
 
 impl GameEntry {
-    fn session(&self) -> &Session<'_> {
-        self.owned_session.borrow_dependent()
+    fn game(&self) -> &Game<'_> {
+        self.live_game.borrow_dependent()
     }
 
-    fn with_session_mut<R>(&mut self, f: impl FnOnce(&mut Session<'_>) -> R) -> R {
-        self.owned_session.with_dependent_mut(|_owner, session| f(session))
+    fn with_game_mut<R>(&mut self, f: impl FnOnce(&mut Game<'_>) -> R) -> R {
+        self.live_game.with_dependent_mut(|_owner, game| f(game))
     }
 
     #[cfg(test)]
     fn game_config_arc(&self) -> &Arc<GameConfig> {
-        self.owned_session.borrow_owner()
+        self.live_game.borrow_owner()
     }
 }
 
@@ -289,12 +289,12 @@ fn parse_game_id(id: &str) -> Result<Uuid, ErrorBody> {
 }
 
 fn game_response(id: Uuid, entry: &GameEntry) -> Result<GameResponse, ConvertError> {
-    let session = entry.session();
+    let game = entry.game();
     Ok(GameResponse {
         id: id.to_string(),
-        state: convert::game_state_to_openapi(&session.catalogs, &session.state)?,
-        history: session.history.clone(),
-        roll_log: session.roll_log.iter().map(RollSeed::to_hex).collect(),
+        state: convert::game_state_to_openapi(&game.catalogs, &game.state)?,
+        history: game.history.clone(),
+        roll_log: game.roll_log.iter().map(RollSeed::to_hex).collect(),
         seat_keys: entry.seat_keys_wire.clone(),
     })
 }
@@ -336,7 +336,7 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
     let Some(entry) = games.get_mut(&id) else {
         return;
     };
-    let history_len = entry.session().history.len() as u64;
+    let history_len = entry.game().history.len() as u64;
     if draft.history_len != history_len {
         return;
     }
@@ -346,11 +346,11 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
         }
     }
     if let Some(action) = draft.action.as_ref() {
-        let session = entry.session();
-        let Ok(engine_action) = convert::phase_action_from_openapi(&session.catalogs, &session.ruleset, action) else {
+        let game = entry.game();
+        let Ok(engine_action) = convert::phase_action_from_openapi(&game.catalogs, &game.ruleset, action) else {
             return;
         };
-        if engine_action.phase() != session.state.phase {
+        if engine_action.phase() != game.state.phase {
             return;
         }
     }
@@ -363,13 +363,13 @@ fn new_game_updates() -> broadcast::Sender<String> {
 }
 
 fn persisted_from_entry(id: Uuid, entry: &GameEntry) -> PersistedGame {
-    let session = entry.session();
+    let game = entry.game();
     PersistedGame::new(
         id,
         entry.master,
         entry.seat_keys_wire.clone(),
-        session.history.clone(),
-        &session.roll_log,
+        game.history.clone(),
+        &game.roll_log,
         entry.derivation.clone(),
     )
 }
@@ -397,14 +397,14 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
     let seat_keys_wire = record.seat_keys;
     let history = record.history;
     let derivation = record.derivation;
-    let owned_session = OwnedSession::try_new(effective, |game_config| {
-        Session::resume_secure_with_options(game_config, master, history, roll_log, options)
+    let live_game = LiveGame::try_new(effective, |game_config| {
+        Game::resume_secure_with_options(game_config, master, history, roll_log, options)
     })
     .map_err(|err| format!("resume failed: {err:?}"))?;
     Ok((
         id,
         GameEntry {
-            owned_session,
+            live_game,
             strings,
             derivation,
             master,
@@ -480,15 +480,15 @@ fn decode_signature(wire: &str) -> Result<Signature, String> {
 }
 
 fn verify_play_signature(game_id: Uuid, entry: &GameEntry, body: &SignedPhaseAction) -> Result<(), ErrorBody> {
-    let session = entry.session();
-    let expected_len = session.history.len() as u64;
+    let game = entry.game();
+    let expected_len = game.history.len() as u64;
     if body.history_len != expected_len {
         return Err(ErrorBody {
             error: format!("history_len mismatch: got {}, expected {expected_len}", body.history_len),
         });
     }
 
-    let acting = session.state.acting_power();
+    let acting = game.state.acting_power();
     let verifying_key = entry.seat_keys.get(acting.id.as_usize()).ok_or_else(|| ErrorBody {
         error: "acting power has no seat key".into(),
     })?;
@@ -603,9 +603,9 @@ impl GamesApi for ApiState {
         // Secret master seed: the source of every sub-seed this game will publish.
         let mut master = [0u8; 32];
         OsRng.fill_bytes(&mut master);
-        let owned_session = OwnedSession::new(game_config, |loaded| Session::secure_with_options(loaded, master, options));
+        let live_game = LiveGame::new(game_config, |loaded| Game::secure_with_options(loaded, master, options));
         let entry = GameEntry {
-            owned_session,
+            live_game,
             strings,
             derivation: body.derivation,
             master,
@@ -734,7 +734,7 @@ impl GamesApi for ApiState {
                 return PlayActionResponse::NotFound(not_found());
             };
 
-            if let TurnPhase::GameOver { victor } = entry.session().state.phase {
+            if let TurnPhase::GameOver { victor } = entry.game().state.phase {
                 return PlayActionResponse::BadRequest(ErrorBody {
                     // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
                     error: NextPhaseError::GameOver { victor }.format_with_strings(&entry.strings, "en"),
@@ -746,7 +746,7 @@ impl GamesApi for ApiState {
             }
 
             let SignedPhaseAction { action, .. } = body;
-            let play_result = entry.with_session_mut(|session| session.play_wire(action));
+            let play_result = entry.with_game_mut(|game| game.play_wire(action));
             if let Err(err) = play_result {
                 return PlayActionResponse::BadRequest(ErrorBody {
                     // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
@@ -818,7 +818,7 @@ async fn game_ws_handler(ws: WebSocketUpgrade, Path(id): Path<String>, State(sta
         };
         let mut hello = vec![snapshot];
         if let Some((history_len, slug, action)) = &entry.latest_draft {
-            if *history_len == entry.session().history.len() as u64 {
+            if *history_len == entry.game().history.len() as u64 {
                 match serialize_ws_message(&ws_draft_message(*history_len, slug.clone(), action.clone())) {
                     Ok(json) => hello.push(json),
                     Err(err) => {
@@ -1072,9 +1072,9 @@ mod tests {
         let effective = Arc::new(game_config);
         let (seat_keys, seat_keys_wire) = parse_seat_keys(effective.as_ref(), request).unwrap();
         let master = [7u8; 32];
-        let owned_session = OwnedSession::new(effective, |loaded| Session::secure_with_options(loaded, master, options));
+        let live_game = LiveGame::new(effective, |loaded| Game::secure_with_options(loaded, master, options));
         GameEntry {
-            owned_session,
+            live_game,
             strings,
             derivation: request.derivation.clone(),
             master,
@@ -1145,8 +1145,8 @@ mod tests {
         {
             let mut games = app_state.inner.games.write().await;
             let entry = games.get_mut(&uuid).expect("created game");
-            entry.with_session_mut(|session| {
-                session.state.phase = TurnPhase::GameOver { victor: AllianceId::new(0) };
+            entry.with_game_mut(|game| {
+                game.state.phase = TurnPhase::GameOver { victor: AllianceId::new(0) };
             });
         }
 

@@ -19,4 +19,4 @@ properties:
     description: When true, fighter escorts and interceptors participate in SBR.
 description: >
   Per-game options fixed at create. optional_rule_choices select profile
-  option slots; dice_mode and sbr_escorts_interceptors are behavioral Session flags.
+  option slots; dice_mode and sbr_escorts_interceptors are behavioral Game flags.

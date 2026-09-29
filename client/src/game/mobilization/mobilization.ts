@@ -23,7 +23,7 @@ export function mobilizationTerritories(
   )
 }
 
-/** Fetches mobilization action data from game state for a mobilization session. */
+/** Fetches mobilization action data from game state for the mobilization phase. */
 export function fetchMobilizationData(
   queries: EngineQueries,
   gameConfig: GameConfig,
