@@ -13,7 +13,8 @@ use crate::random::{CombatRngBox, RecordingRng, ReplayRng, RollSeed, SecureMaste
 /// the document; [`GameState`](super::state::GameState) and resolved [`PhaseAction`]s must not
 /// outlive that document borrow.
 ///
-/// Display strings are not part of the game — the server keeps them on `GameEntry`.
+/// Display strings live on the owning [`GameConfig`](openapi_gen::GameConfig) (`strings`), not on
+/// this play-state type.
 ///
 /// History stores OpenAPI wire actions ([`openapi_gen::PhaseAction`]). Prefer
 /// [`Game::play_wire`] for the typical flow (resolve, play, append wire form).

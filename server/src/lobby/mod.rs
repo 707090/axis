@@ -202,12 +202,13 @@ fn seats_for_settings(state: &ApiState, settings: &types::RoomSettings) -> Resul
     let derivation = axis_engine::domain::api::compose::expand_profile(&state.inner.library, &settings.profile_id, &settings.selections)
         .map_err(|err| bad_request(err.to_string()))?;
     let file = axis_engine::domain::api::compose::compose_derivation(&state.inner.library, &derivation).map_err(|err| bad_request(err.to_string()))?;
-    let (game_config, _, strings) =
+    let (game_config, _) =
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         axis_engine::domain::api::compose::project_composed(file, "en").map_err(|err| bad_request(err.to_string()))?;
     let catalogs = game_config.try_catalogs().map_err(|err| bad_request(format!("{err:?}")))?;
     // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-    let pack = strings.locale("en").ok_or_else(|| bad_request("composed game config missing strings locale `en`"))?;
+    let pack =
+        game_config.strings.as_ref().and_then(|packs| packs.locale("en")).ok_or_else(|| bad_request("composed game config missing strings locale `en`"))?;
     Ok(catalogs
         .powers
         .iter()
@@ -556,7 +557,7 @@ mod tests {
         let library = lobby_test_library().expect("lobby test library");
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
-        let (game_config, _, _) = project_composed(composed, "en").expect("project tiny");
+        let (game_config, _) = project_composed(composed, "en").expect("project tiny");
         let state = ApiState::new_for_tests_with_library(library, Arc::new(game_config), Arc::new(store::MemoryGameStore::new()));
         let app = crate::api_router(state.clone());
         (state, app)
@@ -1116,7 +1117,7 @@ mod tests {
         let library = lobby_test_library().expect("lobby test library");
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
-        let (game_config, _, _) = project_composed(composed, "en").expect("project tiny");
+        let (game_config, _) = project_composed(composed, "en").expect("project tiny");
         let state = ApiState::new_for_tests_with_library(library, Arc::new(game_config), store.clone());
         let app = crate::api_router(state.clone());
 
