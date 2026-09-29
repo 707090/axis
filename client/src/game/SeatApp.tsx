@@ -22,7 +22,7 @@ import {
 import { GameProvider } from './GameContext'
 import { PlayerGameView } from './PlayerGameView'
 import { ApiError as LobbyApiError, listMyGames } from '../lobby/api/lobby'
-import { AA_1942_STRINGS_URL } from '../lobby/rulesetConfig'
+import { AA_1942_STRINGS_URL } from '../lobby/gameConfigUrls'
 import { denseSeatKeys, appPath } from '../routes'
 import './SeatApp.css'
 
@@ -153,13 +153,13 @@ function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] 
     setConfigError(null)
     void (async () => {
       try {
-        const [rulesetFile, strings] = await Promise.all([
+        const [configDocument, strings] = await Promise.all([
           getGameConfig(gameId),
           loadCatalogStrings(AA_1942_STRINGS_URL),
         ])
         if (cancelled) return
-        const gameConfig = GameConfig.fromJson(rulesetFile, strings)
-        const queries = createEngineQueries(rulesetFile)
+        const gameConfig = GameConfig.fromJson(configDocument, strings)
+        const queries = createEngineQueries(configDocument)
         setPlayConfig({ gameConfig, queries })
       } catch (err) {
         if (!cancelled) {
