@@ -77,6 +77,8 @@ self_cell!(
 struct GameEntry {
     live_game: LiveGame,
     /// Locale-keyed display names for this game's catalogs (merged from component layers).
+    /// Stored for request-scoped locale serving; see https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings
+    #[allow(dead_code)]
     strings: GameConfigStrings,
     /// Recipe that composed this game's ruleset (persisted; resume recomposes it).
     derivation: GameConfigDerivation,

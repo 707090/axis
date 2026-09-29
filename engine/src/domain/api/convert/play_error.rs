@@ -253,7 +253,7 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
             unit: UnitId::from(inner.unit),
             territory: TerritoryId::from(inner.territory),
         },
-        openapi_gen::MovementError::MovementErrorInvalidPath(inner) => MovementError::InvalidPath,
+        openapi_gen::MovementError::MovementErrorInvalidPath(_) => MovementError::InvalidPath,
         openapi_gen::MovementError::MovementErrorNotAdjacent(inner) => MovementError::NotAdjacent {
             from: TerritoryId::from(inner.from),
             to: TerritoryId::from(inner.to),
@@ -279,7 +279,7 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
             have: inner.have,
         },
         openapi_gen::MovementError::MovementErrorMissingFuelAbility(inner) => MovementError::MissingFuelAbility(UnitId::from(inner.unit)),
-        openapi_gen::MovementError::MovementErrorNonGenericStack(inner) => MovementError::NonGenericStack,
+        openapi_gen::MovementError::MovementErrorNonGenericStack(_) => MovementError::NonGenericStack,
         openapi_gen::MovementError::MovementErrorAlreadyMoved(inner) => MovementError::AlreadyMoved {
             territory: TerritoryId::from(inner.territory),
             unit: UnitId::from(inner.unit),
@@ -309,14 +309,14 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
         openapi_gen::MovementError::MovementErrorNotStrandedOwner(inner) => MovementError::NotStrandedOwner {
             unit: UnitId::from(inner.unit),
         },
-        openapi_gen::MovementError::MovementErrorNoStrandedAircraft(inner) => MovementError::NoStrandedAircraft,
+        openapi_gen::MovementError::MovementErrorNoStrandedAircraft(_) => MovementError::NoStrandedAircraft,
         openapi_gen::MovementError::MovementErrorNoMoveLoading(inner) => MovementError::NoMoveLoading {
             unit: UnitId::from(inner.unit),
         },
         openapi_gen::MovementError::MovementErrorNonCarrierUnit(inner) => MovementError::NonCarrierUnit {
             unit: UnitId::from(inner.unit),
         },
-        openapi_gen::MovementError::MovementErrorHostileUnloadRequired(inner) => MovementError::HostileUnloadRequired,
+        openapi_gen::MovementError::MovementErrorHostileUnloadRequired(_) => MovementError::HostileUnloadRequired,
         openapi_gen::MovementError::MovementErrorLoadInNonFriendlySea(inner) => MovementError::LoadInNonFriendlySea {
             territory: TerritoryId::from(inner.territory),
         },
@@ -326,11 +326,11 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
         openapi_gen::MovementError::MovementErrorUnloadToNonFriendlyInNoncombat(inner) => MovementError::UnloadToNonFriendlyInNoncombat {
             territory: TerritoryId::from(inner.territory),
         },
-        openapi_gen::MovementError::MovementErrorInvalidCargoComposition(inner) => MovementError::InvalidCargoComposition,
+        openapi_gen::MovementError::MovementErrorInvalidCargoComposition(_) => MovementError::InvalidCargoComposition,
         openapi_gen::MovementError::MovementErrorUnitAlreadyMoved(inner) => MovementError::UnitAlreadyMoved {
             unit: UnitId::from(inner.unit),
         },
-        openapi_gen::MovementError::MovementErrorEmptyCargo(inner) => MovementError::EmptyCargo,
+        openapi_gen::MovementError::MovementErrorEmptyCargo(_) => MovementError::EmptyCargo,
         openapi_gen::MovementError::MovementErrorCargoNotPresent(inner) => MovementError::CargoNotPresent {
             territory: TerritoryId::from(inner.territory),
             unit: UnitId::from(inner.unit),
@@ -342,21 +342,21 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
         openapi_gen::MovementError::MovementErrorNotLandTerritory(inner) => MovementError::NotLandTerritory {
             territory: TerritoryId::from(inner.territory),
         },
-        openapi_gen::MovementError::MovementErrorForeignCargo(inner) => MovementError::ForeignCargo,
-        openapi_gen::MovementError::MovementErrorForeignCarrier(inner) => MovementError::ForeignCarrier,
+        openapi_gen::MovementError::MovementErrorForeignCargo(_) => MovementError::ForeignCargo,
+        openapi_gen::MovementError::MovementErrorForeignCarrier(_) => MovementError::ForeignCarrier,
         openapi_gen::MovementError::MovementErrorForeignStack(inner) => MovementError::ForeignStack {
             unit: UnitId::from(inner.unit),
         },
-        openapi_gen::MovementError::MovementErrorNotCarrierOwner(inner) => MovementError::NotCarrierOwner,
-        openapi_gen::MovementError::MovementErrorAllyCarrierSameTurnLoadUnload(inner) => MovementError::AllyCarrierSameTurnLoadUnload,
-        openapi_gen::MovementError::MovementErrorInvalidLoadPhase(inner) => MovementError::InvalidLoadPhase,
+        openapi_gen::MovementError::MovementErrorNotCarrierOwner(_) => MovementError::NotCarrierOwner,
+        openapi_gen::MovementError::MovementErrorAllyCarrierSameTurnLoadUnload(_) => MovementError::AllyCarrierSameTurnLoadUnload,
+        openapi_gen::MovementError::MovementErrorInvalidLoadPhase(_) => MovementError::InvalidLoadPhase,
         openapi_gen::MovementError::MovementErrorInsufficientUnits(inner) => MovementError::InsufficientUnits {
             territory: TerritoryId::from(inner.territory),
             unit: UnitId::from(inner.unit),
             need: inner.need,
             have: inner.have,
         },
-        openapi_gen::MovementError::MovementErrorMultipleUnloadSteps(inner) => MovementError::MultipleUnloadSteps,
+        openapi_gen::MovementError::MovementErrorMultipleUnloadSteps(_) => MovementError::MultipleUnloadSteps,
         openapi_gen::MovementError::MovementErrorAntiAircraftCombatMove(inner) => MovementError::AntiAircraftCombatMove {
             unit: UnitId::from(inner.unit),
         },
@@ -435,13 +435,13 @@ fn combat_error_to_openapi(err: CombatError) -> openapi_gen::CombatError {
 
 fn combat_error_from_openapi(err: openapi_gen::CombatError) -> CombatError {
     match err {
-        openapi_gen::CombatError::CombatErrorBadCasualties(inner) => CombatError::BadCasualties,
-        openapi_gen::CombatError::CombatErrorTransportBeforeWarship(inner) => CombatError::TransportBeforeWarship,
-        openapi_gen::CombatError::CombatErrorNoActiveBattle(inner) => CombatError::NoActiveBattle,
-        openapi_gen::CombatError::CombatErrorNoDefenderActor(inner) => CombatError::NoDefenderActor,
-        openapi_gen::CombatError::CombatErrorInvalidSubmerge(inner) => CombatError::InvalidSubmerge,
+        openapi_gen::CombatError::CombatErrorBadCasualties(_) => CombatError::BadCasualties,
+        openapi_gen::CombatError::CombatErrorTransportBeforeWarship(_) => CombatError::TransportBeforeWarship,
+        openapi_gen::CombatError::CombatErrorNoActiveBattle(_) => CombatError::NoActiveBattle,
+        openapi_gen::CombatError::CombatErrorNoDefenderActor(_) => CombatError::NoDefenderActor,
+        openapi_gen::CombatError::CombatErrorInvalidSubmerge(_) => CombatError::InvalidSubmerge,
         openapi_gen::CombatError::CombatErrorInvalidRetreat(inner) => CombatError::InvalidRetreat(TerritoryId::from(inner.territory)),
-        openapi_gen::CombatError::CombatErrorLandSeaUnitsRequireRetreatDestination(inner) => CombatError::LandSeaUnitsRequireRetreatDestination,
+        openapi_gen::CombatError::CombatErrorLandSeaUnitsRequireRetreatDestination(_) => CombatError::LandSeaUnitsRequireRetreatDestination,
         openapi_gen::CombatError::CombatErrorNoUnitsToRetreatInPlace(_) => CombatError::NoUnitsToRetreat(None),
         openapi_gen::CombatError::CombatErrorNoUnitsToRetreatTo(inner) => CombatError::NoUnitsToRetreat(Some(TerritoryId::from(inner.territory))),
         openapi_gen::CombatError::CombatErrorNotContested(inner) => CombatError::NotContested(TerritoryId::from(inner.territory)),
@@ -451,7 +451,7 @@ fn combat_error_from_openapi(err: openapi_gen::CombatError) -> CombatError {
             required: battle_kind_from_openapi(inner.required),
         },
         openapi_gen::CombatError::CombatErrorInvalidBombingTarget(inner) => CombatError::InvalidBombingTarget(TerritoryId::from(inner.territory)),
-        openapi_gen::CombatError::CombatErrorInvalidBombardmentSelection(inner) => CombatError::InvalidBombardmentSelection,
+        openapi_gen::CombatError::CombatErrorInvalidBombardmentSelection(_) => CombatError::InvalidBombardmentSelection,
         openapi_gen::CombatError::CombatErrorBombardOverCap(inner) => CombatError::BombardOverCap {
             sea: TerritoryId::from(inner.sea),
             land: TerritoryId::from(inner.land),
@@ -494,13 +494,13 @@ fn purchase_error_to_openapi(err: PurchaseError) -> openapi_gen::PurchaseError {
 
 fn purchase_error_from_openapi(err: openapi_gen::PurchaseError) -> PurchaseError {
     match err {
-        openapi_gen::PurchaseError::PurchaseErrorCostOverflow(inner) => PurchaseError::CostOverflow,
+        openapi_gen::PurchaseError::PurchaseErrorCostOverflow(_) => PurchaseError::CostOverflow,
         openapi_gen::PurchaseError::PurchaseErrorInsufficientIpc(inner) => PurchaseError::InsufficientIpc {
             need: inner.need,
             have: inner.have,
         },
-        openapi_gen::PurchaseError::PurchaseErrorForeignPlacement(inner) => PurchaseError::ForeignPlacement,
-        openapi_gen::PurchaseError::PurchaseErrorNonEmptyCargo(inner) => PurchaseError::NonEmptyCargo,
+        openapi_gen::PurchaseError::PurchaseErrorForeignPlacement(_) => PurchaseError::ForeignPlacement,
+        openapi_gen::PurchaseError::PurchaseErrorNonEmptyCargo(_) => PurchaseError::NonEmptyCargo,
         openapi_gen::PurchaseError::PurchaseErrorInvalidStructureRepair(inner) => PurchaseError::InvalidStructureRepair {
             territory: TerritoryId::from(inner.territory),
             structure: StructureId::from(inner.structure),
@@ -514,7 +514,7 @@ fn purchase_error_from_openapi(err: openapi_gen::PurchaseError) -> PurchaseError
             count: inner.count,
             cap: inner.cap,
         },
-        openapi_gen::PurchaseError::PurchaseErrorUnitCountOverflow(inner) => PurchaseError::UnitCountOverflow,
+        openapi_gen::PurchaseError::PurchaseErrorUnitCountOverflow(_) => PurchaseError::UnitCountOverflow,
     }
 }
 
@@ -590,8 +590,8 @@ fn mobilization_error_from_openapi(err: openapi_gen::MobilizationError) -> Mobil
             factory: TerritoryId::from(inner.factory),
             destination: TerritoryId::from(inner.destination),
         },
-        openapi_gen::MobilizationError::MobilizationErrorPurchaseMismatch(inner) => MobilizationError::PurchaseMismatch,
-        openapi_gen::MobilizationError::MobilizationErrorStructurePurchaseMismatch(inner) => MobilizationError::StructurePurchaseMismatch,
+        openapi_gen::MobilizationError::MobilizationErrorPurchaseMismatch(_) => MobilizationError::PurchaseMismatch,
+        openapi_gen::MobilizationError::MobilizationErrorStructurePurchaseMismatch(_) => MobilizationError::StructurePurchaseMismatch,
         openapi_gen::MobilizationError::MobilizationErrorInvalidStructurePlacement(inner) => MobilizationError::InvalidStructurePlacement {
             territory: TerritoryId::from(inner.territory),
             reason: inner.reason,
@@ -608,7 +608,7 @@ fn mobilization_error_from_openapi(err: openapi_gen::MobilizationError) -> Mobil
             territory: TerritoryId::from(inner.territory),
             unit: UnitId::from(inner.unit),
         },
-        openapi_gen::MobilizationError::MobilizationErrorUnitCountOverflow(inner) => MobilizationError::UnitCountOverflow,
+        openapi_gen::MobilizationError::MobilizationErrorUnitCountOverflow(_) => MobilizationError::UnitCountOverflow,
     }
 }
 
@@ -647,8 +647,8 @@ fn convert_error_from_openapi(err: openapi_gen::ConvertError) -> ConvertError {
         openapi_gen::ConvertError::ConvertErrorUnknownTerritory(inner) => ConvertError::UnknownTerritory(TerritoryId::from(inner.territory)),
         openapi_gen::ConvertError::ConvertErrorUnknownStructure(inner) => ConvertError::UnknownStructure(StructureId::from(inner.structure)),
         openapi_gen::ConvertError::ConvertErrorInvalidStructureRepairKey(inner) => ConvertError::InvalidStructureRepairKey(inner.key),
-        openapi_gen::ConvertError::ConvertErrorEmptyMovementPath(inner) => ConvertError::EmptyMovementPath,
-        openapi_gen::ConvertError::ConvertErrorMovementPathTooLong(inner) => ConvertError::MovementPathTooLong,
+        openapi_gen::ConvertError::ConvertErrorEmptyMovementPath(_) => ConvertError::EmptyMovementPath,
+        openapi_gen::ConvertError::ConvertErrorMovementPathTooLong(_) => ConvertError::MovementPathTooLong,
         openapi_gen::ConvertError::ConvertErrorInvalidTerritoryKey(inner) => ConvertError::InvalidTerritoryKey {
             key: inner.key,
             context: territory_key_context_from_openapi(inner.context),
