@@ -2,8 +2,10 @@
 
 use crate::domain::api::openapi_gen::{self, DiceMode};
 
-/// Options fixed at game create. Overlay / component choices live on the stored
-/// [`openapi_gen::GameConfigDerivation`]; these fields are Game flags only.
+/// Options projected from a composed [`openapi_gen::GameConfig`]'s `optional_rules`.
+///
+/// Overlay / component choices live on the stored [`openapi_gen::GameConfigDerivation`]; these
+/// fields are the Game flags that [`crate::domain::Game`] copies at construction.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GameOptions {
     pub dice_mode: DiceMode,

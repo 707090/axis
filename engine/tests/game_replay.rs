@@ -96,7 +96,7 @@ fn a_press_prompt_publishes_no_seed_for_the_round_it_is_deciding() {
     let game_config = pitched_battle_config();
     let mut rng = TestCombatRng::new();
     rng.constant(MISS);
-    let mut game = Game::with_rng(&game_config, rng.into(), Default::default());
+    let mut game = Game::with_rng(&game_config, rng.into());
     for action in [purchase_stack(RED, INFANTRY, 0), empty_combat_move(), resolve_combat(TerritoryId::new(HOME_A))] {
         game.play_wire(action).unwrap();
     }

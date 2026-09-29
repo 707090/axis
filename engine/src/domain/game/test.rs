@@ -1,17 +1,12 @@
 use super::Game;
 use crate::action::NextPhaseError;
 use crate::domain::api::openapi_gen::{self, GameConfig};
-use crate::domain::game_options::GameOptions;
 use crate::random::test::TestCombatRng;
 
 impl<'a> Game<'a> {
     /// Fresh game with a deterministic test RNG (convenient for non-dice tests).
     pub fn from_game_config(game_config: &'a GameConfig) -> Self {
-        Self::with_rng(game_config, TestCombatRng::new().into(), GameOptions::default())
-    }
-
-    pub fn from_game_config_with_options(game_config: &'a GameConfig, options: GameOptions) -> Self {
-        Self::with_rng(game_config, TestCombatRng::new().into(), options)
+        Self::with_rng(game_config, TestCombatRng::new().into())
     }
 
     /// Rebuild a game by replaying OpenAPI wire history with a fresh test RNG.

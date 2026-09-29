@@ -1,8 +1,9 @@
 //! Compose a [`GameConfigDerivation`] into a full [`openapi_gen::GameConfig`] document.
 //!
-//! Locale display strings merge into `GameConfig.strings` like other layer fields.
-//! [`project_composed`] validates packs and keeps them on the play document used to build a
-//! [`Game`](crate::domain::game::Game).
+//! Locale display strings and optional-rule flags merge into the document like other layer fields.
+//! [`project_composed`] validates string packs and returns the play document used to build a
+//! [`Game`](crate::domain::game::Game) (which projects [`GameOptions`](crate::domain::GameOptions)
+//! from `optional_rules` itself).
 
 mod component_library;
 mod profile;
@@ -18,7 +19,6 @@ use serde_json::Value;
 use crate::domain::api::openapi_gen::{self, GameConfig, GameConfigDerivation, GameConfigLayer, GameConfigStrings};
 use crate::domain::api::overlay::merge_component_json;
 use crate::domain::catalog::Catalogs;
-use crate::domain::game_options::GameOptions;
 use crate::domain::ruleset::ValidateError;
 
 use self::component_library::validate_component_id;
@@ -76,12 +76,11 @@ pub fn compose_derivation(library: &ComponentLibrary, derivation: &GameConfigDer
     Ok(serde_json::from_value(doc)?)
 }
 
-/// Project game options from a composed GameConfig document and validate locale string packs.
+/// Validate catalogs/ruleset and locale string packs on a composed GameConfig document.
 ///
-/// Validates catalogs/ruleset on `file`, then ensures `required_locale` is present and complete.
-/// Trimmed packs are written back to `file.strings` for game construction and HTTP serve-one.
-pub fn project_composed(mut file: openapi_gen::GameConfig, required_locale: &str) -> Result<(GameConfig, GameOptions), ComposeError> {
-    let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
+/// Ensures `required_locale` is present and complete. Trimmed packs are written back to
+/// `file.strings`. Behavioral flags stay on `file.optional_rules` for [`Game`](crate::domain::game::Game).
+pub fn project_composed(mut file: openapi_gen::GameConfig, required_locale: &str) -> Result<GameConfig, ComposeError> {
     file.validate().map_err(ComposeError::Validate)?;
     let packs = file.strings.take().unwrap_or_default();
     let packs = {
@@ -89,7 +88,7 @@ pub fn project_composed(mut file: openapi_gen::GameConfig, required_locale: &str
         validate_composed_strings(packs, &catalogs, required_locale)?
     };
     file.strings = Some(packs);
-    Ok((file, options))
+    Ok(file)
 }
 
 /// Trim packs to `catalogs` and ensure `required_locale` is present and complete.
@@ -163,12 +162,13 @@ mod tests {
         assert_eq!(doc["strings"]["en"]["catalogs"]["powers"]["0"]["name"], "Red Empire");
 
         let file = compose_derivation(&library, &derivation).expect("compose");
-        let options = GameOptions::from_optional_rules(file.optional_rules.as_ref());
+        let options = crate::domain::GameOptions::from_optional_rules(file.optional_rules.as_ref());
         assert_eq!(options.dice_mode, DiceMode::LowLuck);
         assert!(options.sbr_escorts_interceptors);
 
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-        let (game_config, projected_options) = project_composed(file, "en").expect("project");
+        let game_config = project_composed(file, "en").expect("project");
+        let projected_options = crate::domain::GameOptions::from_optional_rules(game_config.optional_rules.as_ref());
         assert_eq!(projected_options.dice_mode, DiceMode::LowLuck);
         assert!(projected_options.sbr_escorts_interceptors);
         assert_eq!(

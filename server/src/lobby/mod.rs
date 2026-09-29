@@ -202,7 +202,7 @@ fn seats_for_settings(state: &ApiState, settings: &types::RoomSettings) -> Resul
     let derivation = axis_engine::domain::api::compose::expand_profile(&state.inner.library, &settings.profile_id, &settings.selections)
         .map_err(|err| bad_request(err.to_string()))?;
     let file = axis_engine::domain::api::compose::compose_derivation(&state.inner.library, &derivation).map_err(|err| bad_request(err.to_string()))?;
-    let (game_config, _) =
+    let game_config =
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         axis_engine::domain::api::compose::project_composed(file, "en").map_err(|err| bad_request(err.to_string()))?;
     let catalogs = game_config.try_catalogs().map_err(|err| bad_request(format!("{err:?}")))?;
@@ -557,7 +557,7 @@ mod tests {
         let library = lobby_test_library().expect("lobby test library");
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
-        let (game_config, _) = project_composed(composed, "en").expect("project tiny");
+        let game_config = project_composed(composed, "en").expect("project tiny");
         let state = ApiState::new_for_tests_with_library(library, Arc::new(game_config), Arc::new(store::MemoryGameStore::new()));
         let app = crate::api_router(state.clone());
         (state, app)
@@ -1117,7 +1117,7 @@ mod tests {
         let library = lobby_test_library().expect("lobby test library");
         let derivation = expand_profile(&library, "tiny", &std::collections::BTreeMap::new()).expect("expand tiny");
         let composed = compose_derivation(&library, &derivation).expect("compose tiny");
-        let (game_config, _) = project_composed(composed, "en").expect("project tiny");
+        let game_config = project_composed(composed, "en").expect("project tiny");
         let state = ApiState::new_for_tests_with_library(library, Arc::new(game_config), store.clone());
         let app = crate::api_router(state.clone());
 
