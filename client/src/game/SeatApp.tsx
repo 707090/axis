@@ -100,10 +100,10 @@ function SeatKeyLoader({ gameId }: { gameId: string }) {
       </p>
     )
   }
-  return <SeatSession gameId={gameId} seatKeys={seatKeys} />
+  return <SeatGame gameId={gameId} seatKeys={seatKeys} />
 }
 
-function SeatSession({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) {
+function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) {
   const [game, setGame] = useState<GameResponse | null>(null)
   const [playConfig, setPlayConfig] = useState<{
     gameConfig: GameConfig
