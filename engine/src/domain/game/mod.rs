@@ -9,16 +9,16 @@ use crate::random::{CombatRngBox, RecordingRng, ReplayRng, RollSeed, SecureMaste
 
 /// Live match bound to an OpenAPI [`GameConfig`](openapi_gen::GameConfig) via borrowed catalogs.
 ///
-/// Prefer [`Session::with_rng`] / [`Session::secure`]. Catalogs and the ruleset are projected from
+/// Prefer [`Game::with_rng`] / [`Game::secure`]. Catalogs and the ruleset are projected from
 /// the document; [`GameState`](super::state::GameState) and resolved [`PhaseAction`]s must not
 /// outlive that document borrow.
 ///
-/// Display strings are not part of the session — the server keeps them on `GameEntry`.
+/// Display strings are not part of the game — the server keeps them on `GameEntry`.
 ///
 /// History stores OpenAPI wire actions ([`openapi_gen::PhaseAction`]). Prefer
-/// [`Session::play_wire`] for the typical flow (resolve, play, append wire form).
+/// [`Game::play_wire`] for the typical flow (resolve, play, append wire form).
 #[derive(Clone, Debug)]
-pub struct Session<'a> {
+pub struct Game<'a> {
     pub catalogs: Catalogs<'a>,
     pub ruleset: Ruleset<'a>,
     pub state: GameState<'a>,
@@ -47,9 +47,9 @@ pub enum ReplayError {
     },
 }
 
-impl<'a> Session<'a> {
+impl<'a> Game<'a> {
     pub fn with_rng(game_config: &'a openapi_gen::GameConfig, rng: CombatRngBox, options: GameOptions) -> Self {
-        let catalogs = game_config.try_catalogs().expect("GameConfig must be validated before Session::with_rng");
+        let catalogs = game_config.try_catalogs().expect("GameConfig must be validated before Game::with_rng");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.dice_mode = options.dice_mode.clone();
@@ -96,7 +96,7 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
-    /// Rebuild a session from its public record — wire history plus roll log, no master seed.
+    /// Rebuild a game from its public record — wire history plus roll log, no master seed.
     ///
     /// This is the client-scrub / audit path: identical dice to the live game, with no ability to
     /// roll anything new.
@@ -108,7 +108,7 @@ impl<'a> Session<'a> {
         Self::replay_from_log_with_options(game_config, history, roll_log, GameOptions::default())
     }
 
-    /// Rebuild a session from its public record with the same behavioral options used at create.
+    /// Rebuild a game from its public record with the same behavioral options used at create.
     pub fn replay_from_log_with_options(
         game_config: &'a openapi_gen::GameConfig,
         history: impl IntoIterator<Item = openapi_gen::PhaseAction>,
@@ -116,14 +116,14 @@ impl<'a> Session<'a> {
         options: GameOptions,
     ) -> Result<Self, ReplayError> {
         let logged = roll_log.len();
-        let mut session = Self::with_rng(game_config, ReplayRng::new(roll_log).into(), options);
+        let mut game = Self::with_rng(game_config, ReplayRng::new(roll_log).into(), options);
         for entry in history {
-            session.play_wire(entry).map_err(ReplayError::Phase)?;
+            game.play_wire(entry).map_err(ReplayError::Phase)?;
         }
 
         // `play` records whatever the ReplayRng hands back, so a faithful replay rebuilds the log it
         // was given; a shortfall or overrun means the replay diverged from the live game.
-        let CombatRngBox::Replay(rng) = &session.rng else {
+        let CombatRngBox::Replay(rng) = &game.rng else {
             unreachable!("replay_from_log installs a ReplayRng");
         };
         if rng.missing() > 0 {
@@ -135,10 +135,10 @@ impl<'a> Session<'a> {
                 logged,
             });
         }
-        Ok(session)
+        Ok(game)
     }
 
-    /// Rebuild a live session from a persisted event log: replay public history/roll log, then
+    /// Rebuild a live game from a persisted event log: replay public history/roll log, then
     /// restore [`SecureMasterRng`] so subsequent batches continue from the same master.
     pub fn resume_secure(
         game_config: &'a openapi_gen::GameConfig,
@@ -157,9 +157,9 @@ impl<'a> Session<'a> {
         options: GameOptions,
     ) -> Result<Self, ReplayError> {
         let next_batch = roll_log.len() as u64;
-        let mut session = Self::replay_from_log_with_options(game_config, history, roll_log, options)?;
-        session.rng = SecureMasterRng::from_master_at(master, next_batch).into();
-        Ok(session)
+        let mut game = Self::replay_from_log_with_options(game_config, history, roll_log, options)?;
+        game.rng = SecureMasterRng::from_master_at(master, next_batch).into();
+        Ok(game)
     }
 }
 
@@ -170,10 +170,8 @@ pub mod test;
 mod tests {
     use super::*;
     use crate::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, mobilization_on, purchase_stack, purchase_stacks};
-    use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::catalog::ids::test::{HOME_A, INFANTRY, RED};
-    use crate::random::test::TestCombatRng;
 
     fn tiny() -> GameConfig {
         GameConfig::example_tiny()
@@ -182,27 +180,27 @@ mod tests {
     #[test]
     fn play_appends_on_success() {
         let game_config = tiny();
-        let mut session = Session::from_game_config(&game_config);
-        session.play_wire(purchase_stacks([])).unwrap();
-        assert_eq!(session.history.len(), 1);
+        let mut game = Game::from_game_config(&game_config);
+        game.play_wire(purchase_stacks([])).unwrap();
+        assert_eq!(game.history.len(), 1);
     }
 
     #[test]
     fn failed_play_does_not_append() {
         let game_config = tiny();
-        let mut session = Session::from_game_config(&game_config);
+        let mut game = Game::from_game_config(&game_config);
         let bad = purchase_stack(RED, INFANTRY, 99);
-        assert!(session.play_wire(bad).is_err());
-        assert!(session.history.is_empty());
+        assert!(game.play_wire(bad).is_err());
+        assert!(game.history.is_empty());
     }
 
     #[test]
     fn replay_matches_live_state() {
         let game_config = tiny();
-        let mut live = Session::from_game_config(&game_config);
+        let mut live = Game::from_game_config(&game_config);
         live.play_wire(purchase_stacks([])).unwrap();
         live.play_wire(empty_combat_move()).unwrap();
-        let replayed = Session::replay(&game_config, live.history.clone()).unwrap();
+        let replayed = Game::replay(&game_config, live.history.clone()).unwrap();
         assert_eq!(replayed.state, live.state);
         assert_eq!(replayed.history.len(), live.history.len());
     }
@@ -210,42 +208,42 @@ mod tests {
     #[test]
     fn play_full_turn_advances_power() {
         let game_config = tiny();
-        let mut session = Session::from_game_config(&game_config);
-        let start = session.state.current_power().id;
-        session.play_wire(purchase_stacks([])).unwrap();
-        session.play_wire(empty_combat_move()).unwrap();
-        session.play_wire(empty_noncombat_move()).unwrap();
+        let mut game = Game::from_game_config(&game_config);
+        let start = game.state.current_power().id;
+        game.play_wire(purchase_stacks([])).unwrap();
+        game.play_wire(empty_combat_move()).unwrap();
+        game.play_wire(empty_noncombat_move()).unwrap();
         // Eastland IC is structure id 0 on territory 0
-        session.play_wire(mobilization_on(HOME_A, vec![])).unwrap();
-        assert_ne!(session.state.current_power().id, start);
+        game.play_wire(mobilization_on(HOME_A, vec![])).unwrap();
+        assert_ne!(game.state.current_power().id, start);
     }
 
     #[test]
     fn game_options_plumb_sbr_escorts_flag_onto_state() {
         let game_config = tiny();
-        let session = Session::from_game_config_with_options(
+        let game = Game::from_game_config_with_options(
             &game_config,
             GameOptions {
                 sbr_escorts_interceptors: true,
                 ..GameOptions::default()
             },
         );
-        assert!(session.state.sbr_escorts_interceptors);
-        assert!(session.options.sbr_escorts_interceptors);
+        assert!(game.state.sbr_escorts_interceptors);
+        assert!(game.options.sbr_escorts_interceptors);
     }
 
-    fn live_red_turn(game_config: &GameConfig) -> Session<'_> {
-        let mut session = Session::from_game_config(game_config);
-        session.play_wire(purchase_stacks([])).unwrap();
-        session.play_wire(empty_combat_move()).unwrap();
-        session
+    fn live_red_turn(game_config: &GameConfig) -> Game<'_> {
+        let mut game = Game::from_game_config(game_config);
+        game.play_wire(purchase_stacks([])).unwrap();
+        game.play_wire(empty_combat_move()).unwrap();
+        game
     }
 
     #[test]
     fn replay_from_public_record_matches_live_state() {
         let game_config = tiny();
         let live = live_red_turn(&game_config);
-        let replayed = Session::replay_from_log(&game_config, live.history.clone(), live.roll_log.clone()).unwrap();
+        let replayed = Game::replay_from_log(&game_config, live.history.clone(), live.roll_log.clone()).unwrap();
         assert_eq!(replayed.state, live.state);
         assert_eq!(replayed.history.len(), live.history.len());
         assert_eq!(replayed.roll_log, live.roll_log);
@@ -256,18 +254,18 @@ mod tests {
         let game_config = tiny();
         let live = live_red_turn(&game_config);
         // Purchase + empty combat mint no batches; an extra published seed must be rejected.
-        let err = Session::replay_from_log(&game_config, live.history.clone(), vec![crate::random::RollSeed([1u8; 32])]).unwrap_err();
+        let err = Game::replay_from_log(&game_config, live.history.clone(), vec![crate::random::RollSeed([1u8; 32])]).unwrap_err();
         assert!(matches!(err, ReplayError::RollLogUnconsumed { .. }));
     }
 
     #[test]
-    fn resume_secure_continues_batch_sequence_with_control_session() {
+    fn resume_secure_continues_batch_sequence_with_control_game() {
         let game_config = tiny();
         let master = [7u8; 32];
-        let mut live = Session::secure(&game_config, master);
+        let mut live = Game::secure(&game_config, master);
         live.play_wire(purchase_stacks([])).unwrap();
         live.play_wire(empty_combat_move()).unwrap();
-        let resumed = Session::resume_secure(&game_config, master, live.history.clone(), live.roll_log.clone()).unwrap();
+        let resumed = Game::resume_secure(&game_config, master, live.history.clone(), live.roll_log.clone()).unwrap();
         assert_eq!(resumed.state, live.state);
         assert_eq!(resumed.roll_log, live.roll_log);
     }

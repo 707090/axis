@@ -87,7 +87,7 @@ pub fn resolve_strings(library: &ComponentLibrary, strings_id: &str, catalogs: &
     Ok(strings)
 }
 
-/// Project engine view + session options + display strings from a composed GameConfig document.
+/// Project engine view + game options + display strings from a composed GameConfig document.
 ///
 /// Strings are validated against the engine catalogs and returned separately — they are not stored
 /// on [`GameConfig`].

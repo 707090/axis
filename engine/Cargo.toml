@@ -88,7 +88,7 @@ name = "trivial_pending_battles"
 required-features = ["test-support"]
 
 [[test]]
-name = "session_replay"
+name = "game_replay"
 required-features = ["test-support"]
 
 [[test]]

@@ -237,7 +237,7 @@ impl CombatRng for RecordingRng<'_> {
     }
 }
 
-/// Owned RNG for a [`Session`](crate::domain::Session), which stays `Clone`/`Debug`.
+/// Owned RNG for a [`Game`](crate::domain::Game), which stays `Clone`/`Debug`.
 #[derive(Clone, Debug)]
 pub enum CombatRngBox {
     Secure(SecureMasterRng),
