@@ -52,6 +52,11 @@ import { GameConfig } from '../game/board/gameConfig'
 import { createEngineQueries, type EngineQueries } from '../game/engine'
 import { AA_1942_CONFIG_URL } from '../lobby/gameConfigUrls'
 import { appPath } from '../routes'
+import {
+  listEditorConfigs,
+  loadEditorConfig,
+  type EditorConfigSummary,
+} from './editorConfigs'
 import './BoardEditor.css'
 
 type ViewTransform = {
@@ -180,14 +185,32 @@ function appendDotToTerritory(
   }
 }
 
-function loadStoredEditor(): Partial<EditorExportPayload> | null {
+const CONFIG_SELECTION_KEY = 'axis-board-editor-config'
+
+/** 1942 keeps the original key so existing authored paths stay attached to it. */
+function editorStorageKey(configId: string): string {
+  return configId === '1942' ? EDITOR_STORAGE_KEY : `${EDITOR_STORAGE_KEY}:${configId}`
+}
+
+function loadStoredEditor(configId: string): Partial<EditorExportPayload> | null {
   try {
-    const raw = localStorage.getItem(EDITOR_STORAGE_KEY)
+    const raw = localStorage.getItem(editorStorageKey(configId))
     if (!raw) return null
     return JSON.parse(raw) as EditorExportPayload
   } catch {
     return null
   }
+}
+
+type EditorConfigChoice = EditorConfigSummary & {
+  /** Set when the server config list is unreachable and the static 1942 file is used. */
+  staticUrl?: string
+}
+
+function initialConfigId(choices: readonly EditorConfigChoice[]): string {
+  const saved = localStorage.getItem(CONFIG_SELECTION_KEY)
+  if (saved && choices.some((choice) => choice.id === saved)) return saved
+  return choices.find((choice) => choice.id === '1942')?.id ?? choices[0]!.id
 }
 
 export function BoardEditor() {
@@ -207,48 +230,134 @@ export function BoardEditor() {
 }
 
 function BoardEditorBoot() {
+  const [choices, setChoices] = useState<EditorConfigChoice[] | null>(null)
+  const [configId, setConfigId] = useState<string | null>(null)
   const [gameConfig, setGameConfig] = useState<GameConfig | null>(null)
   const [queries, setQueries] = useState<EngineQueries | null>(null)
   const [configError, setConfigError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    void GameConfig.load(AA_1942_CONFIG_URL)
-      .then((config) => {
+    void listEditorConfigs()
+      .then((listed) => {
         if (cancelled) return
-        // Editor keeps the standard 1942 base — not a live game derivation.
-        const engineQueries = createEngineQueries(config.document)
-        setGameConfig(config)
-        setQueries(engineQueries)
+        if (listed.length === 0) {
+          setChoices([])
+          setConfigError('No game configs on this server.')
+          return
+        }
+        setChoices(listed)
+        setConfigId(initialConfigId(listed))
       })
-      .catch((err: unknown) => {
-        if (!cancelled) setConfigError(err instanceof Error ? err.message : String(err))
+      .catch(() => {
+        if (cancelled) return
+        const fallback: EditorConfigChoice = {
+          id: '1942',
+          name: '1942',
+          staticUrl: AA_1942_CONFIG_URL,
+        }
+        setChoices([fallback])
+        setConfigId('1942')
       })
     return () => {
       cancelled = true
     }
   }, [])
 
-  if (configError) {
-    return <p className="boot-status boot-error">{configError}</p>
+  useEffect(() => {
+    if (!configId || !choices) return
+    const choice = choices.find((entry) => entry.id === configId)
+    if (!choice) return
+    let cancelled = false
+    setGameConfig(null)
+    setQueries(null)
+    setConfigError(null)
+    localStorage.setItem(CONFIG_SELECTION_KEY, configId)
+    void (async () => {
+      try {
+        let loaded: GameConfig
+        if (choice.staticUrl) {
+          loaded = await GameConfig.load(choice.staticUrl)
+        } else {
+          const doc = await loadEditorConfig(configId)
+          loaded = GameConfig.fromJson(doc.config, doc.strings)
+        }
+        if (cancelled) return
+        const engineQueries = createEngineQueries(loaded.document)
+        setGameConfig(loaded)
+        setQueries(engineQueries)
+      } catch (err: unknown) {
+        if (!cancelled) setConfigError(err instanceof Error ? err.message : String(err))
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [configId, choices])
+
+  const header = (
+    <header className="board-editor-shell-header">
+      <div className="board-editor-shell-heading">
+        <h1>Board editor</h1>
+        {choices && choices.length > 0 && configId ? (
+          <label className="board-editor-config">
+            <span>Game config</span>
+            <select
+              value={configId}
+              aria-label="Game config"
+              onChange={(event) => setConfigId(event.target.value)}
+            >
+              {choices.map((choice) => (
+                <option key={choice.id} value={choice.id}>
+                  {choice.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
+      <a href={appPath('/')}>Home</a>
+    </header>
+  )
+
+  let body: React.ReactNode
+  if (!choices || (configId && !gameConfig && !configError)) {
+    body = <p className="boot-status">Loading…</p>
+  } else if (configError) {
+    body = <p className="boot-status boot-error">{configError}</p>
+  } else if (gameConfig && queries && configId) {
+    // `queries` is retained so the editor owns a WasmQueries for this config (no singleton).
+    void queries
+    body = <BoardEditorInner key={configId} configId={configId} gameConfig={gameConfig} />
+  } else {
+    body = <p className="boot-status">Loading…</p>
   }
-  if (!gameConfig || !queries) {
-    return <p className="boot-status">Loading…</p>
-  }
-  // `queries` is retained so the editor owns a base GameConfig WasmQueries (no singleton).
-  void queries
-  return <BoardEditorInner gameConfig={gameConfig} />
+
+  return (
+    <div className="board-editor-shell">
+      {header}
+      {body}
+    </div>
+  )
 }
 
-function BoardEditorInner({ gameConfig }: { gameConfig: GameConfig }) {
-  const stored = useMemo(() => loadStoredEditor(), [])
+function BoardEditorInner({
+  configId,
+  gameConfig,
+}: {
+  configId: string
+  gameConfig: GameConfig
+}) {
+  const stored = useMemo(() => loadStoredEditor(configId), [configId])
   const options = useMemo(() => territoryOptions(gameConfig), [gameConfig])
 
   const viewportRef = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<EditorMode>('create')
   const [dots, setDots] = useState<IntersectionDot[]>(() => stored?.dots ?? [])
   const [selectedDotId, setSelectedDotId] = useState<string | null>(null)
-  const [selectedTerritoryId, setSelectedTerritoryId] = useState(0)
+  const [selectedTerritoryId, setSelectedTerritoryId] = useState(
+    () => territoryOptions(gameConfig)[0]?.id ?? 0,
+  )
   const [territoryDots, setTerritoryDots] = useState<TerritoryDots>(
     () => stored?.territoryDots ?? {},
   )
@@ -392,8 +501,8 @@ function BoardEditorInner({ gameConfig }: { gameConfig: GameConfig }) {
       borderSections,
       labels,
     }
-    localStorage.setItem(EDITOR_STORAGE_KEY, JSON.stringify(payload))
-  }, [dots, territoryDots, borderSections, labels, viewBox])
+    localStorage.setItem(editorStorageKey(configId), JSON.stringify(payload))
+  }, [configId, dots, territoryDots, borderSections, labels, viewBox])
 
   // Smooth wheel zoom centered on cursor
   useEffect(() => {
@@ -1067,11 +1176,6 @@ function BoardEditorInner({ gameConfig }: { gameConfig: GameConfig }) {
   const invZoom = 1 / transform.zoom
 
   return (
-    <div className="board-editor-shell">
-      <header className="board-editor-shell-header">
-        <h1>Board editor</h1>
-        <a href={appPath('/')}>Home</a>
-      </header>
       <div className="board-editor">
       <div className="board-editor-main">
         <div className="board-editor-toolbar">
@@ -1496,7 +1600,6 @@ function BoardEditorInner({ gameConfig }: { gameConfig: GameConfig }) {
           </>
         )}
       </aside>
-    </div>
     </div>
   )
 }

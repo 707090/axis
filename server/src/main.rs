@@ -19,7 +19,7 @@ use async_trait::async_trait;
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::Session;
 use axis_engine::domain::api::action_signing::action_signing_message;
-use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, load_library, project_composed};
+use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, load_library, project_composed, resolve_strings};
 use axis_engine::domain::api::convert::{self, ConvertError};
 use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen::server::{
@@ -30,10 +30,10 @@ use axis_engine::domain::api::openapi_gen::{
     CreateGameRequest, ErrorBody, GameConfig, GameConfigDerivation, GameConfigLayer, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary,
     GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction, SignedPhaseAction,
 };
-#[cfg(test)]
 use axis_engine::domain::catalog::CatalogStrings;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::random::RollSeed;
+use axum::Json;
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Request, State};
@@ -908,9 +908,67 @@ fn listen_addr() -> SocketAddr {
 pub(crate) fn api_router(app_state: ApiState) -> Router {
     Router::new()
         .route("/games/{id}/ws", get(game_ws_handler))
+        .route("/configs", get(list_editor_configs))
+        .route("/configs/{id}", get(get_editor_config))
         .with_state(app_state.clone())
         .merge(build_router(app_state.clone(), app_state.clone()))
         .merge(lobby::router(app_state))
+}
+
+#[derive(serde::Serialize)]
+struct EditorConfigSummary {
+    id: String,
+    name: String,
+}
+
+#[derive(serde::Serialize)]
+struct EditorConfigBody {
+    config: GameConfig,
+    strings: CatalogStrings,
+}
+
+/// Profiles in the server config library, for the board editor's game-config picker.
+async fn list_editor_configs(State(state): State<ApiState>) -> Json<Vec<EditorConfigSummary>> {
+    let mut profiles: Vec<EditorConfigSummary> = state
+        .inner
+        .library
+        .profiles()
+        .map(|profile| EditorConfigSummary {
+            id: profile.id.clone(),
+            name: profile.name.clone(),
+        })
+        .collect();
+    profiles.sort_by(|a, b| a.id.cmp(&b.id));
+    Json(profiles)
+}
+
+/// Default-option composition of one profile: catalogs, ruleset (board edges), and display strings.
+async fn get_editor_config(State(state): State<ApiState>, Path(id): Path<String>) -> Response {
+    let library = &state.inner.library;
+    let derivation = match expand_profile(library, &id, &std::collections::BTreeMap::new()) {
+        Ok(derivation) => derivation,
+        Err(err) => {
+            let status = if err.to_string().contains("unknown profile") {
+                StatusCode::NOT_FOUND
+            } else {
+                StatusCode::BAD_REQUEST
+            };
+            return (status, Json(ErrorBody { error: err.to_string() })).into_response();
+        }
+    };
+    let file = match compose_derivation(library, &derivation) {
+        Ok(file) => file,
+        Err(err) => {
+            return (StatusCode::BAD_REQUEST, Json(ErrorBody { error: err.to_string() })).into_response();
+        }
+    };
+    let strings = match resolve_strings(library, &derivation.strings, &file.catalogs) {
+        Ok(strings) => strings,
+        Err(err) => {
+            return (StatusCode::BAD_REQUEST, Json(ErrorBody { error: err.to_string() })).into_response();
+        }
+    };
+    Json(EditorConfigBody { config: file, strings }).into_response()
 }
 
 fn cors_layer() -> CorsLayer {
@@ -1530,5 +1588,51 @@ mod tests {
         assert!(body.contains("spa-root"), "{body}");
 
         let _ = std::fs::remove_dir_all(&static_dir);
+    }
+
+    #[tokio::test]
+    async fn editor_configs_lists_profiles_and_returns_composed_document() {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let config_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
+        let library = load_library(&config_dir).expect("load config library");
+        let derivation = expand_profile(&library, "1942", &std::collections::BTreeMap::new()).expect("expand 1942");
+        let composed = compose_derivation(&library, &derivation).expect("compose 1942");
+        let (game_config, _, _) = project_composed(&library, &derivation.strings, composed).expect("project 1942");
+        let app = api_router(ApiState::new_for_tests_with_library(
+            library,
+            Arc::new(game_config),
+            Some("1942".into()),
+            "1942/base".into(),
+            "aa_1942.en".into(),
+            Arc::new(store::MemoryGameStore::new()),
+        ));
+
+        async fn get_json(app: Router, uri: &str) -> (StatusCode, serde_json::Value) {
+            let response = app.oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap();
+            let status = response.status();
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+        }
+
+        let (status, listed) = get_json(app.clone(), "/configs").await;
+        assert_eq!(status, StatusCode::OK);
+        let profiles = listed.as_array().expect("profile list");
+        let edition = profiles.iter().find(|profile| profile["id"] == "1942").expect("1942 profile");
+        assert_eq!(edition["name"], "Axis & Allies 1942 Second Edition");
+
+        let (status, body) = get_json(app.clone(), "/configs/1942").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body["config"]["catalogs"]["territories"].as_object().unwrap().len() > 0);
+        assert!(body["config"]["ruleset"]["board"]["edges"].as_array().unwrap().len() > 0);
+        let territory_names = body["strings"]["catalogs"]["territories"].as_object().unwrap();
+        assert!(territory_names.len() > 0);
+        assert!(territory_names["0"]["name"].as_str().unwrap().len() > 0);
+
+        let (status, missing) = get_json(app, "/configs/missing").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert!(missing["error"].as_str().unwrap().contains("unknown profile"));
     }
 }

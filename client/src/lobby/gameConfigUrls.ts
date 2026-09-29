@@ -1,7 +1,8 @@
 /**
- * Static 1942 GameConfig URL (editor / fixtures).
- * Live games load the composed document from `GET /games/{id}/config` instead
- * (catalogs, ruleset, embedded geometry, optional_rules).
+ * Static 1942 GameConfig URL.
+ * The board editor prefers `GET /configs` (server profiles). This file is the
+ * fallback when that list cannot be reached. Live games load
+ * `GET /games/{id}/config` instead.
  */
 export const AA_1942_CONFIG_URL = '/rulesets/aa_1942.json'
 
