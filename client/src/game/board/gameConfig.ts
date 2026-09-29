@@ -86,30 +86,6 @@ export class GameConfig {
     return new GameConfig(data, strings)
   }
 
-  /**
-   * Fetch a GameConfig document from `url`. When the document embeds
-   * `strings`, pick `locale` from it; otherwise fail (standalone companion
-   * packs are no longer supported).
-   */
-  static async load(url: string, locale = 'en'): Promise<GameConfig> {
-    const base = import.meta.env?.BASE_URL ?? '/'
-    const href = resolveAgainstBase(base, url)
-
-    const res = await fetch(href)
-    if (!res.ok) {
-      throw new Error(`Failed to load game config from ${href}: ${res.status} ${res.statusText}`)
-    }
-    const data = (await res.json()) as Partial<GameConfigDocument>
-    if (!data.catalogs || typeof data.catalogs !== 'object') {
-      throw new Error(`Game config at ${href} is missing catalogs`)
-    }
-    if (!data.ruleset || typeof data.ruleset !== 'object') {
-      throw new Error(`Game config at ${href} is missing ruleset`)
-    }
-    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-    return GameConfig.fromDocument(data as GameConfigDocument, locale)
-  }
-
   get catalogs(): Catalogs {
     return this.file.catalogs
   }
@@ -240,11 +216,6 @@ export class GameConfig {
     }
     return `${power} ${unit}×${count}`
   }
-}
-
-function resolveAgainstBase(base: string, url: string): string {
-  if (/^(https?:)?\/\//i.test(url)) return url
-  return `${base.endsWith('/') ? base : `${base}/`}${url.replace(/^\//, '')}`
 }
 
 function freezeValue(value: unknown): void {

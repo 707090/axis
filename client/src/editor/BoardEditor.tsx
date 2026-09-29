@@ -50,7 +50,6 @@ import { territoryOptions } from './territoryOptions'
 import { FeatureBoot } from '../boot'
 import { GameConfig } from '../game/board/gameConfig'
 import { createEngineQueries, type EngineQueries } from '../game/engine'
-import { AA_1942_CONFIG_URL } from '../lobby/gameConfigUrls'
 import { appPath } from '../routes'
 import {
   listEditorConfigs,
@@ -202,12 +201,7 @@ function loadStoredEditor(configId: string): Partial<EditorExportPayload> | null
   }
 }
 
-type EditorConfigChoice = EditorConfigSummary & {
-  /** Set when the server config list is unreachable and the static 1942 file is used. */
-  staticUrl?: string
-}
-
-function initialConfigId(choices: readonly EditorConfigChoice[]): string {
+function initialConfigId(choices: readonly EditorConfigSummary[]): string {
   const saved = localStorage.getItem(CONFIG_SELECTION_KEY)
   if (saved && choices.some((choice) => choice.id === saved)) return saved
   return choices.find((choice) => choice.id === '1942')?.id ?? choices[0]!.id
@@ -230,7 +224,7 @@ export function BoardEditor() {
 }
 
 function BoardEditorBoot() {
-  const [choices, setChoices] = useState<EditorConfigChoice[] | null>(null)
+  const [choices, setChoices] = useState<EditorConfigSummary[] | null>(null)
   const [configId, setConfigId] = useState<string | null>(null)
   const [gameConfig, setGameConfig] = useState<GameConfig | null>(null)
   const [queries, setQueries] = useState<EngineQueries | null>(null)
@@ -249,15 +243,11 @@ function BoardEditorBoot() {
         setChoices(listed)
         setConfigId(initialConfigId(listed))
       })
-      .catch(() => {
-        if (cancelled) return
-        const fallback: EditorConfigChoice = {
-          id: '1942',
-          name: '1942',
-          staticUrl: AA_1942_CONFIG_URL,
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setChoices([])
+          setConfigError(err instanceof Error ? err.message : String(err))
         }
-        setChoices([fallback])
-        setConfigId('1942')
       })
     return () => {
       cancelled = true
@@ -275,14 +265,9 @@ function BoardEditorBoot() {
     localStorage.setItem(CONFIG_SELECTION_KEY, configId)
     void (async () => {
       try {
-        let loaded: GameConfig
-        if (choice.staticUrl) {
-          loaded = await GameConfig.load(choice.staticUrl)
-        } else {
-          const doc = await loadEditorConfig(configId)
-          // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-          loaded = GameConfig.fromDocument(doc.config, 'en')
-        }
+        const doc = await loadEditorConfig(configId)
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        const loaded = GameConfig.fromDocument(doc.config, 'en')
         if (cancelled) return
         const engineQueries = createEngineQueries(loaded.document)
         setGameConfig(loaded)

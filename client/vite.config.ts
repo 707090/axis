@@ -5,10 +5,6 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: '/',
   plugins: [react()],
-  resolve: {
-    // The GameConfig file is a symlink into config/. Following it would leave the Vite root.
-    preserveSymlinks: true,
-  },
   server: {
     host: 'localhost',
     port: 5173,
