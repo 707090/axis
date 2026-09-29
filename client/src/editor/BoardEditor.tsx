@@ -50,7 +50,7 @@ import { territoryOptions } from './territoryOptions'
 import { FeatureBoot } from '../boot'
 import { GameConfig } from '../game/board/gameConfig'
 import { createEngineQueries, type EngineQueries } from '../game/engine'
-import { AA_1942_CONFIG_URL } from '../lobby/rulesetConfig'
+import { AA_1942_CONFIG_URL } from '../lobby/gameConfigUrls'
 import { appPath } from '../routes'
 import './BoardEditor.css'
 
@@ -214,11 +214,11 @@ function BoardEditorBoot() {
   useEffect(() => {
     let cancelled = false
     void GameConfig.load(AA_1942_CONFIG_URL)
-      .then((loaded) => {
+      .then((config) => {
         if (cancelled) return
         // Editor keeps the standard 1942 base — not a live game derivation.
-        const engineQueries = createEngineQueries(loaded.document)
-        setGameConfig(loaded)
+        const engineQueries = createEngineQueries(config.document)
+        setGameConfig(config)
         setQueries(engineQueries)
       })
       .catch((err: unknown) => {
@@ -235,7 +235,7 @@ function BoardEditorBoot() {
   if (!gameConfig || !queries) {
     return <p className="boot-status">Loading…</p>
   }
-  // `queries` is retained so the editor owns a base-ruleset WasmQueries (no singleton).
+  // `queries` is retained so the editor owns a base GameConfig WasmQueries (no singleton).
   void queries
   return <BoardEditorInner gameConfig={gameConfig} />
 }

@@ -88,7 +88,7 @@ export class GameConfig {
 
     const stringsHref = stringsUrl
       ? resolveAgainstBase(base, stringsUrl)
-      : stringsUrlForRuleset(href)
+      : stringsUrlForGameConfig(href)
     const stringsRes = await fetch(stringsHref)
     if (!stringsRes.ok) {
       throw new Error(
@@ -240,23 +240,23 @@ function resolveAgainstBase(base: string, url: string): string {
 }
 
 /** `/rulesets/aa_1942.json` → `/strings/aa_1942.en.json` (path convention). */
-function stringsUrlForRuleset(rulesetHref: string): string {
-  const replaced = rulesetHref.replace(/\/rulesets\/([^/?#]+)\.json(\?[^#]*)?(#.*)?$/i, '/strings/$1.en.json$2$3')
-  if (replaced !== rulesetHref) return replaced
-  const qIndex = rulesetHref.indexOf('?')
-  const hIndex = rulesetHref.indexOf('#')
-  let path = rulesetHref
+function stringsUrlForGameConfig(gameConfigHref: string): string {
+  const replaced = gameConfigHref.replace(/\/rulesets\/([^/?#]+)\.json(\?[^#]*)?(#.*)?$/i, '/strings/$1.en.json$2$3')
+  if (replaced !== gameConfigHref) return replaced
+  const qIndex = gameConfigHref.indexOf('?')
+  const hIndex = gameConfigHref.indexOf('#')
+  let path = gameConfigHref
   let suffix = ''
   if (qIndex >= 0) {
-    path = rulesetHref.slice(0, qIndex)
-    suffix = rulesetHref.slice(qIndex)
+    path = gameConfigHref.slice(0, qIndex)
+    suffix = gameConfigHref.slice(qIndex)
   } else if (hIndex >= 0) {
-    path = rulesetHref.slice(0, hIndex)
-    suffix = rulesetHref.slice(hIndex)
+    path = gameConfigHref.slice(0, hIndex)
+    suffix = gameConfigHref.slice(hIndex)
   }
   const slash = path.lastIndexOf('/')
   const file = slash >= 0 ? path.slice(slash + 1) : path
-  const stem = file.replace(/\.json$/i, '') || 'ruleset'
+  const stem = file.replace(/\.json$/i, '') || 'game_config'
   const dir = slash >= 0 ? path.slice(0, slash) : ''
   return `${dir}/../strings/${stem}.en.json${suffix}`
 }
