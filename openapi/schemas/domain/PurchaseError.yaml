@@ -1,0 +1,20 @@
+oneOf:
+  - $ref: './PurchaseErrorCostOverflow.yaml'
+  - $ref: './PurchaseErrorInsufficientIpc.yaml'
+  - $ref: './PurchaseErrorForeignPlacement.yaml'
+  - $ref: './PurchaseErrorNonEmptyCargo.yaml'
+  - $ref: './PurchaseErrorInvalidStructureRepair.yaml'
+  - $ref: './PurchaseErrorExceedsDeployCapacity.yaml'
+  - $ref: './PurchaseErrorExceedsSeaDeployCapacity.yaml'
+  - $ref: './PurchaseErrorUnitCountOverflow.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    CostOverflow: './PurchaseErrorCostOverflow.yaml'
+    InsufficientIpc: './PurchaseErrorInsufficientIpc.yaml'
+    ForeignPlacement: './PurchaseErrorForeignPlacement.yaml'
+    NonEmptyCargo: './PurchaseErrorNonEmptyCargo.yaml'
+    InvalidStructureRepair: './PurchaseErrorInvalidStructureRepair.yaml'
+    ExceedsDeployCapacity: './PurchaseErrorExceedsDeployCapacity.yaml'
+    ExceedsSeaDeployCapacity: './PurchaseErrorExceedsSeaDeployCapacity.yaml'
+    UnitCountOverflow: './PurchaseErrorUnitCountOverflow.yaml'

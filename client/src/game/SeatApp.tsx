@@ -325,9 +325,18 @@ function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) 
       })
       applyGame(next)
     } catch (err) {
-      setError(
-        err instanceof ApiError || err instanceof Error ? err.message : String(err),
-      )
+      if (err instanceof ApiError && err.playError && playConfig) {
+        try {
+          // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+          setError(playConfig.queries.format_next_phase_error(JSON.stringify(err.playError), 'en'))
+        } catch {
+          setError(err.message)
+        }
+      } else {
+        setError(
+          err instanceof ApiError || err instanceof Error ? err.message : String(err),
+        )
+      }
       await refresh().catch(() => {})
     } finally {
       setBusy(false)

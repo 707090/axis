@@ -20,7 +20,7 @@ use axis_engine::action::NextPhaseError;
 use axis_engine::domain::Game;
 use axis_engine::domain::api::action_signing::action_signing_message;
 use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, load_library, project_composed, project_strings_locale};
-use axis_engine::domain::api::convert::{self, ConvertError};
+use axis_engine::domain::api::convert::{self, ConvertError, next_phase_error_to_openapi};
 use axis_engine::domain::api::game_config::GameConfig;
 use axis_engine::domain::api::openapi_gen::server::{
     CreateGameResponse, DebugApi, DeleteGameResponse, DumpGameStateResponse, GamesApi, GetGameConfigResponse, GetGameResponse, ListGamesServerResponse,
@@ -28,7 +28,7 @@ use axis_engine::domain::api::openapi_gen::server::{
 };
 use axis_engine::domain::api::openapi_gen::{
     CreateGameRequest, ErrorBody, GameConfigDerivation, GameConfigLayer, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft,
-    GameWsMessage, GameWsSnapshot, PhaseAction, SignedPhaseAction,
+    GameWsMessage, GameWsSnapshot, PhaseAction, PlayActionErrorBody, SignedPhaseAction,
 };
 use axis_engine::domain::catalog::GameConfigStrings;
 use axis_engine::domain::phase::TurnPhase;
@@ -725,9 +725,8 @@ impl GamesApi for ApiState {
             };
 
             if let TurnPhase::GameOver { victor } = entry.game().state.phase {
-                return PlayActionResponse::BadRequest(ErrorBody {
-                    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-                    error: NextPhaseError::GameOver { victor }.format_with_strings(&entry.strings, "en"),
+                return PlayActionResponse::BadRequest(PlayActionErrorBody {
+                    error: next_phase_error_to_openapi(NextPhaseError::GameOver { victor }),
                 });
             }
 
@@ -738,9 +737,8 @@ impl GamesApi for ApiState {
             let SignedPhaseAction { action, .. } = body;
             let play_result = entry.with_game_mut(|game| game.play_wire(action));
             if let Err(err) = play_result {
-                return PlayActionResponse::BadRequest(ErrorBody {
-                    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-                    error: err.format_with_strings(&entry.strings, "en"),
+                return PlayActionResponse::BadRequest(PlayActionErrorBody {
+                    error: next_phase_error_to_openapi(err),
                 });
             }
             entry.latest_draft = None;
@@ -763,9 +761,8 @@ impl GamesApi for ApiState {
                 publish_ws_message(entry, &ws_snapshot_message(body.clone()));
                 PlayActionResponse::Ok(body)
             }
-            Err(err) => PlayActionResponse::BadRequest(ErrorBody {
-                // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-                error: entry.strings.locale("en").map(|pack| err.format_with_strings(pack)).unwrap_or_else(|| err.to_string()),
+            Err(err) => PlayActionResponse::BadRequest(PlayActionErrorBody {
+                error: next_phase_error_to_openapi(NextPhaseError::Convert(err)),
             }),
         }
     }
@@ -1147,7 +1144,10 @@ mod tests {
         let PlayActionResponse::BadRequest(body) = app_state.play_action(game_id, play).await else {
             panic!("expected BadRequest game-over");
         };
-        assert_eq!(body.error, "game is over: Axis won");
+        assert!(matches!(
+            body.error,
+            axis_engine::domain::api::openapi_gen::NextPhaseError::NextPhaseErrorGameOver(_)
+        ));
     }
 
     #[test]

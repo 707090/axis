@@ -1,0 +1,13 @@
+type: object
+required: [kind, territory, battle_kind, required]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [MustResolveFirst]
+  territory:
+    $ref: '../game_config/catalogs/TerritoryId.yaml'
+  battle_kind:
+    $ref: './BattleKind.yaml'
+  required:
+    $ref: './BattleKind.yaml'

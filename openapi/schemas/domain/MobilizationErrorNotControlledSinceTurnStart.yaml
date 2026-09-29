@@ -1,0 +1,9 @@
+type: object
+required: [kind, territory]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [NotControlledSinceTurnStart]
+  territory:
+    $ref: '../game_config/catalogs/TerritoryId.yaml'

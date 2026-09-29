@@ -1,0 +1,9 @@
+type: object
+required: [kind, sea]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [AmphibiousIgnoredSubsNeedWarship]
+  sea:
+    $ref: '../game_config/catalogs/TerritoryId.yaml'

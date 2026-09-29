@@ -2,7 +2,7 @@
 
 use crate::action::movement::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
 use crate::action::movement::{legal_strategic_bombing_destinations, legal_travel_destinations, shortest_strategic_bombing_path, shortest_travel_path};
-use crate::domain::api::convert::{ConvertError, game_state_from_openapi, turn_phase_from_openapi};
+use crate::domain::api::convert::{ConvertError, game_state_from_openapi, next_phase_error_from_openapi, turn_phase_from_openapi};
 use crate::domain::api::game_config::GameConfigLoadError;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::GameConfig;
@@ -74,6 +74,16 @@ fn battle_kind_to_openapi(kind: BattleKind) -> openapi_gen::BattleKind {
 /// Load catalogs + board from a GameConfig JSON document.
 pub fn load_game_config_json(ruleset_json: &str) -> Result<GameConfig, QueryError> {
     Ok(GameConfig::from_json(ruleset_json)?)
+}
+
+/// Format a wire `NextPhaseError` JSON value using the loaded game config's strings pack.
+pub fn format_next_phase_error_json(game_config: &GameConfig, error_json: &str, locale: &str) -> Result<String, QueryError> {
+    let wire: openapi_gen::NextPhaseError = serde_json::from_str(error_json)?;
+    let err = next_phase_error_from_openapi(wire);
+    let Some(strings) = game_config.strings.as_ref() else {
+        return Ok(err.to_string());
+    };
+    Ok(err.format_with_strings(strings, locale))
 }
 
 fn decode_live_state<'a>(catalogs: &Catalogs<'a>, state_json: &str) -> Result<crate::domain::state::GameState<'a>, QueryError> {

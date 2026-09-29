@@ -26,6 +26,9 @@ use crate::domain::turn_history::TurnHistory;
 use crate::random::RollSeed;
 
 mod error;
+mod play_error;
+
+pub use play_error::{next_phase_error_from_openapi, next_phase_error_to_openapi};
 
 pub use error::{ConvertError, TerritoryKeyContext};
 
@@ -801,6 +804,40 @@ pub fn layered_unit_stacks_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &open
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod play_error_tests {
+    use super::play_error::{next_phase_error_from_openapi, next_phase_error_to_openapi};
+    use crate::action::error::NextPhaseError;
+    use crate::action::movement::MovementError;
+    use crate::domain::catalog::{AllianceId, TerritoryId};
+    use crate::domain::combat::CombatError;
+
+    #[test]
+    fn next_phase_error_round_trips_movement_and_game_over() {
+        let err = NextPhaseError::MovementError(MovementError::NotAdjacent {
+            from: TerritoryId::new(1),
+            to: TerritoryId::new(2),
+        });
+        let wire = next_phase_error_to_openapi(err.clone());
+        assert_eq!(next_phase_error_from_openapi(wire), err);
+
+        let over = NextPhaseError::GameOver { victor: AllianceId::new(0) };
+        let wire = next_phase_error_to_openapi(over.clone());
+        assert_eq!(next_phase_error_from_openapi(wire), over);
+    }
+
+    #[test]
+    fn next_phase_error_round_trips_no_units_to_retreat() {
+        let air = NextPhaseError::Combat(CombatError::NoUnitsToRetreat(None));
+        let wire = next_phase_error_to_openapi(air.clone());
+        assert_eq!(next_phase_error_from_openapi(wire), air);
+
+        let land = NextPhaseError::Combat(CombatError::NoUnitsToRetreat(Some(TerritoryId::new(9))));
+        let wire = next_phase_error_to_openapi(land.clone());
+        assert_eq!(next_phase_error_from_openapi(wire), land);
+    }
 }
 
 #[cfg(test)]

@@ -1,0 +1,11 @@
+type: object
+required: [kind, key, context]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [InvalidTerritoryKey]
+  key:
+    type: string
+  context:
+    $ref: './TerritoryKeyContext.yaml'

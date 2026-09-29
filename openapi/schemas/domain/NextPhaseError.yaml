@@ -1,0 +1,20 @@
+oneOf:
+  - $ref: './NextPhaseErrorWrongPhase.yaml'
+  - $ref: './NextPhaseErrorMovement.yaml'
+  - $ref: './NextPhaseErrorMobilization.yaml'
+  - $ref: './NextPhaseErrorPurchase.yaml'
+  - $ref: './NextPhaseErrorCombat.yaml'
+  - $ref: './NextPhaseErrorConvert.yaml'
+  - $ref: './NextPhaseErrorInvalidWire.yaml'
+  - $ref: './NextPhaseErrorGameOver.yaml'
+discriminator:
+  propertyName: kind
+  mapping:
+    WrongPhase: './NextPhaseErrorWrongPhase.yaml'
+    Movement: './NextPhaseErrorMovement.yaml'
+    Mobilization: './NextPhaseErrorMobilization.yaml'
+    Purchase: './NextPhaseErrorPurchase.yaml'
+    Combat: './NextPhaseErrorCombat.yaml'
+    Convert: './NextPhaseErrorConvert.yaml'
+    InvalidWire: './NextPhaseErrorInvalidWire.yaml'
+    GameOver: './NextPhaseErrorGameOver.yaml'
