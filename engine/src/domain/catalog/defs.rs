@@ -30,7 +30,7 @@ impl<'a> CatalogResolved<'a> for AllianceDef<'a> {
     type Input = AllianceId;
     type Output = AllianceDef<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, input: &AllianceId) -> Result<AllianceDef<'a>, ValidateError> {
+    fn from_wire(catalogs: &Catalogs<'a>, input: &AllianceId) -> Result<AllianceDef<'a>, ValidateError> {
         catalogs.alliances.get(input).ok_or(ValidateError::UnknownAllianceId(*input))?;
         Ok(AllianceDef {
             id: *input,
@@ -38,7 +38,7 @@ impl<'a> CatalogResolved<'a> for AllianceDef<'a> {
         })
     }
 
-    fn to_wire(_catalogs: &Catalogs, output: &AllianceDef<'a>) -> AllianceId {
+    fn to_wire(_catalogs: &Catalogs<'_>, output: &AllianceDef<'a>) -> AllianceId {
         output.id
     }
 }
@@ -65,7 +65,7 @@ impl<'a> CatalogResolved<'a> for PowerDef<'a> {
     type Input = PowerId;
     type Output = PowerDef<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, input: &PowerId) -> Result<PowerDef<'a>, ValidateError> {
+    fn from_wire(catalogs: &Catalogs<'a>, input: &PowerId) -> Result<PowerDef<'a>, ValidateError> {
         let power = catalogs.powers.get(input).ok_or(ValidateError::UnknownPower(*input))?;
         Ok(PowerDef {
             id: *input,
@@ -75,7 +75,7 @@ impl<'a> CatalogResolved<'a> for PowerDef<'a> {
         })
     }
 
-    fn to_wire(_catalogs: &Catalogs, output: &PowerDef<'a>) -> PowerId {
+    fn to_wire(_catalogs: &Catalogs<'_>, output: &PowerDef<'a>) -> PowerId {
         output.id
     }
 }
@@ -155,8 +155,8 @@ impl<'a> CatalogResolved<'a> for UnitDef<'a> {
     type Input = UnitId;
     type Output = UnitDef<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, input: &UnitId) -> Result<UnitDef<'a>, ValidateError> {
-        let unit = catalogs.units.get(input).ok_or(ValidateError::UnknownUnit(*input))?;
+    fn from_wire(catalogs: &Catalogs<'a>, input: &UnitId) -> Result<UnitDef<'a>, ValidateError> {
+        let unit = *catalogs.units.get(input).ok_or(ValidateError::UnknownUnit(*input))?;
         Ok(UnitDef {
             id: *input,
             domain: unit.domain,
@@ -167,7 +167,7 @@ impl<'a> CatalogResolved<'a> for UnitDef<'a> {
         })
     }
 
-    fn to_wire(_catalogs: &Catalogs, output: &UnitDef<'a>) -> UnitId {
+    fn to_wire(_catalogs: &Catalogs<'_>, output: &UnitDef<'a>) -> UnitId {
         output.id
     }
 }
@@ -200,8 +200,8 @@ impl<'a> CatalogResolved<'a> for StructureDef<'a> {
     type Input = StructureId;
     type Output = StructureDef<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, input: &StructureId) -> Result<StructureDef<'a>, ValidateError> {
-        let structure = catalogs.structures.get(input).ok_or(ValidateError::UnknownStructure(*input))?;
+    fn from_wire(catalogs: &Catalogs<'a>, input: &StructureId) -> Result<StructureDef<'a>, ValidateError> {
+        let structure = *catalogs.structures.get(input).ok_or(ValidateError::UnknownStructure(*input))?;
         Ok(StructureDef {
             id: *input,
             cost: structure.cost,
@@ -210,7 +210,7 @@ impl<'a> CatalogResolved<'a> for StructureDef<'a> {
         })
     }
 
-    fn to_wire(_catalogs: &Catalogs, output: &StructureDef<'a>) -> StructureId {
+    fn to_wire(_catalogs: &Catalogs<'_>, output: &StructureDef<'a>) -> StructureId {
         output.id
     }
 }
@@ -269,8 +269,8 @@ impl<'a> CatalogResolved<'a> for TerritoryDef<'a> {
     type Input = TerritoryId;
     type Output = TerritoryDef<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, input: &TerritoryId) -> Result<TerritoryDef<'a>, ValidateError> {
-        let territory = catalogs.territories.get(input).ok_or(ValidateError::UnknownTerritory(*input))?;
+    fn from_wire(catalogs: &Catalogs<'a>, input: &TerritoryId) -> Result<TerritoryDef<'a>, ValidateError> {
+        let territory = *catalogs.territories.get(input).ok_or(ValidateError::UnknownTerritory(*input))?;
         Ok(match territory {
             Territory::TerritoryLand(land) => TerritoryDef::from_parts(
                 *input,
@@ -284,7 +284,7 @@ impl<'a> CatalogResolved<'a> for TerritoryDef<'a> {
         })
     }
 
-    fn to_wire(_catalogs: &Catalogs, output: &TerritoryDef<'a>) -> TerritoryId {
+    fn to_wire(_catalogs: &Catalogs<'_>, output: &TerritoryDef<'a>) -> TerritoryId {
         output.id
     }
 }

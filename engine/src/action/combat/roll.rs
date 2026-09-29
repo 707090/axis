@@ -81,8 +81,8 @@ mod tests {
 
     use super::*;
     use crate::domain::api::convert::test::wire_stack_new;
-    use crate::domain::api::game_config::EngineGameConfig;
     use crate::domain::api::openapi_gen::DiceMode;
+    use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{HIT, MISS, UNIT_BOMBER, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::{CatalogResolved, PowerId, UnitDef, UnitId};
@@ -96,17 +96,17 @@ mod tests {
     const HOME_A: u16 = 0;
     const HOME_B: u16 = 1;
 
-    fn bomber_stack(game_config: &EngineGameConfig, count: u16) -> UnitStack<'_> {
+    fn bomber_stack(game_config: &GameConfig, count: u16) -> UnitStack<'_> {
         UnitStack {
-            power: PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(RED))),
-            unit: UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(BOMBER))),
+            power: PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(RED))),
+            unit: UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(BOMBER))),
             count,
             moved: false,
             abilities: AbilityState::default(),
         }
     }
 
-    fn sbr_config() -> EngineGameConfig {
+    fn sbr_config() -> GameConfig {
         GameConfigBuilder::new("sbr-rolls")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -123,7 +123,7 @@ mod tests {
     fn facility_aaa_rolls_one_die_per_bomber() {
         let game_config = sbr_config();
         let stacks = vec![bomber_stack(&game_config, 5)];
-        let attacker = PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(RED)));
+        let attacker = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(RED)));
         let mut rng = TestCombatRng::new();
         rng.begin_batch();
 
@@ -137,7 +137,7 @@ mod tests {
     fn bombing_damage_sums_one_die_per_bomber() {
         let game_config = sbr_config();
         let stacks = vec![bomber_stack(&game_config, 3)];
-        let attacker = PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(RED)));
+        let attacker = PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(RED)));
         let mut rng = TestCombatRng::new();
         rng.begin_batch();
 

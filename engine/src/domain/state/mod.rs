@@ -34,7 +34,7 @@ pub struct GameState<'a> {
 }
 
 impl<'a> GameState<'a> {
-    pub fn from_game_config(catalogs: &'a Catalogs, ruleset: &Ruleset<'a>) -> Self {
+    pub fn from_game_config(catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>) -> Self {
         let mut control = BTreeMap::new();
         for territory in catalogs.iter_territories() {
             if let Some(owner) = territory.original_owner {
@@ -349,7 +349,7 @@ mod tests {
     use crate::domain::UnitDef;
     use crate::domain::api::convert::test::empty_combat_move;
     use crate::domain::api::convert::test::{wire_stack_carrier, wire_stack_new};
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
     use crate::domain::catalog::catalogs::test::{
@@ -361,10 +361,10 @@ mod tests {
 
     #[test]
     fn from_example_tiny() {
-        let game_config = EngineGameConfig::example_tiny();
-        let catalogs = &game_config.catalogs;
+        let game_config = GameConfig::example_tiny();
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let state = GameState::from_game_config(catalogs, &ruleset);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
 
         assert_eq!(state.owner(TerritoryId::new(EASTLAND)).unwrap().id, PowerId::new(RED));
         assert_eq!(state.owner(TerritoryId::new(WESTLAND)).unwrap().id, PowerId::new(BLUE));
@@ -397,9 +397,9 @@ mod tests {
 
     #[test]
     fn is_territory_hostile_land_by_control_and_sea_by_enemy_units() {
-        let game_config = EngineGameConfig::example_tiny();
-        let catalogs = &game_config.catalogs;
-        let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
+        let game_config = GameConfig::example_tiny();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
@@ -424,9 +424,9 @@ mod tests {
 
     #[test]
     fn is_territory_friendly_land_by_alliance_and_sea_without_enemy_surface_warships() {
-        let game_config = EngineGameConfig::example_tiny();
-        let catalogs = &game_config.catalogs;
-        let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
+        let game_config = GameConfig::example_tiny();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let eastland = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
@@ -454,9 +454,9 @@ mod tests {
 
     #[test]
     fn is_territory_owned_by_requires_exact_power() {
-        let game_config = EngineGameConfig::example_tiny();
-        let catalogs = &game_config.catalogs;
-        let state = GameState::from_game_config(catalogs, &game_config.ruleset());
+        let game_config = GameConfig::example_tiny();
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let state = GameState::from_game_config(&catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
 
@@ -482,8 +482,8 @@ mod tests {
             .catalog_territories(vec![Territory::sea()])
             .stacks([(0u16, wire_stack_new(BLUE, SUBMARINE_UNIT, 1))])
             .expect_build("passive-enemy-attackable ruleset");
-        let catalogs = &game_config.catalogs;
-        let state = GameState::from_game_config(catalogs, &game_config.ruleset());
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let state = GameState::from_game_config(&catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));
 
@@ -495,11 +495,11 @@ mod tests {
     #[test]
     fn wrong_phase_action_is_rejected() {
         let mut rng = TestCombatRng::new();
-        let game_config = EngineGameConfig::example_tiny();
-        let catalogs = &game_config.catalogs;
+        let game_config = GameConfig::example_tiny();
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
-        let err = state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap_err();
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let err = state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {
@@ -522,10 +522,10 @@ mod tests {
                 (1u16, wire_stack_carrier(RED, CARGO_SHIP, Vec::new())),
             ])
             .expect_build("carrier cargo stacks are distinct from generic stacks");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
 
-        let state = GameState::from_game_config(catalogs, &ruleset);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
         assert_eq!(state.board.stacks_in(TerritoryId::new(0)).len(), 1);
         assert_eq!(state.board.stacks_in(TerritoryId::new(1)).len(), 1);
         assert!(state.board.stacks_in(TerritoryId::new(0))[0].abilities.fuel.is_none());
@@ -541,8 +541,8 @@ mod tests {
             .catalog_territories(vec![Territory::sea()])
             .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
             .expect_build("repair-bb ruleset");
-        let catalogs = &game_config.catalogs;
-        let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let sea = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(0)));

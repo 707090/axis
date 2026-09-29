@@ -296,7 +296,7 @@ mod tests {
     use crate::action::{MovementError, NextPhaseError};
     use crate::domain::api::convert::test::{combat_move, empty_combat_move, noncombat_move};
     use crate::domain::api::convert::test::{wire_move_new, wire_stack_aircraft, wire_stack_new};
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::catalogs::test::{
         UNIT_CRUISER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_SUBMARINE, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
@@ -312,7 +312,7 @@ mod tests {
         Territory::land_neutral(0).with_trait(TerritoryTrait::Impassable).with_trait(TerritoryTrait::Neutral)
     }
 
-    fn three_land_with_neutral_middle() -> EngineGameConfig {
+    fn three_land_with_neutral_middle() -> GameConfig {
         GameConfigBuilder::new("impassable-neutral-middle")
             .alliances(alliances_axis())
             .powers(powers_red())
@@ -330,14 +330,14 @@ mod tests {
     fn rejects_air_over_impassable_intermediate() {
         let mut rng = TestCombatRng::new();
         let game_config = three_land_with_neutral_middle();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
                 &mut rng,
@@ -350,16 +350,16 @@ mod tests {
     fn rejects_land_through_impassable_intermediate() {
         let mut rng = TestCombatRng::new();
         let game_config = three_land_with_neutral_middle();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
@@ -372,16 +372,16 @@ mod tests {
     fn rejects_land_noncombat_into_impassable() {
         let mut rng = TestCombatRng::new();
         let game_config = three_land_with_neutral_middle();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
@@ -394,16 +394,16 @@ mod tests {
     fn allows_path_around_impassable() {
         let mut rng = TestCombatRng::new();
         let game_config = three_land_with_neutral_middle();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
@@ -428,14 +428,14 @@ mod tests {
                 (2u16, wire_stack_new(BLUE, AIR_FIGHTER, 1)),
             ])
             .expect_build("impassable-air-combat ruleset");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
                 &mut rng,
@@ -444,7 +444,7 @@ mod tests {
         assert_eq!(err, NextPhaseError::MovementError(MovementError::ImpassableTerritory(TerritoryId::new(1))));
     }
 
-    fn three_land_enemy_middle() -> EngineGameConfig {
+    fn three_land_enemy_middle() -> GameConfig {
         const TANK: u16 = 0;
         GameConfigBuilder::new("blitz-enemy-middle")
             .alliances(alliances_axis_allies())
@@ -459,7 +459,7 @@ mod tests {
             .expect_build("blitz-enemy-middle ruleset")
     }
 
-    fn three_land_friendly_end() -> EngineGameConfig {
+    fn three_land_friendly_end() -> GameConfig {
         const TANK: u16 = 0;
         GameConfigBuilder::new("blitz-friendly-end")
             .alliances(alliances_axis_allies())
@@ -479,14 +479,14 @@ mod tests {
         let mut rng = TestCombatRng::new();
         const TANK: u16 = 0;
         let game_config = three_land_enemy_middle();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
                 &mut rng,
@@ -494,8 +494,8 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.board.stacks_in(TerritoryId::new(2))[0].count, 1);
-        let middle = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(1));
-        let red = PowerDef::expect_from_wire(catalogs, &crate::domain::catalog::PowerId::new(RED));
+        let middle = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(1));
+        let red = PowerDef::expect_from_wire(&catalogs, &crate::domain::catalog::PowerId::new(RED));
         assert_eq!(state.owner(middle.id), Some(red), "blitz intermediate is captured on commit");
         assert!(
             !state.pending_battles(&ruleset.board).iter().any(|b| b.territory == TerritoryId::new(1)),
@@ -508,18 +508,18 @@ mod tests {
         let mut rng = TestCombatRng::new();
         const TANK: u16 = 0;
         let game_config = three_land_friendly_end();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
-        let middle = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(1));
-        let red = PowerDef::expect_from_wire(catalogs, &crate::domain::catalog::PowerId::new(RED));
-        let blue = PowerDef::expect_from_wire(catalogs, &crate::domain::catalog::PowerId::new(BLUE));
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let middle = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(1));
+        let red = PowerDef::expect_from_wire(&catalogs, &crate::domain::catalog::PowerId::new(RED));
+        let blue = PowerDef::expect_from_wire(&catalogs, &crate::domain::catalog::PowerId::new(BLUE));
         assert_eq!(state.owner(middle.id), Some(blue));
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
                 &mut rng,
@@ -537,16 +537,16 @@ mod tests {
         let mut rng = TestCombatRng::new();
         const TANK: u16 = 0;
         let game_config = three_land_friendly_end();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
-        let middle = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(1));
-        let red = PowerDef::expect_from_wire(catalogs, &crate::domain::catalog::PowerId::new(RED));
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
+        let middle = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(1));
+        let red = PowerDef::expect_from_wire(&catalogs, &crate::domain::catalog::PowerId::new(RED));
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &combat_move(vec![wire_move_new([0u16, 1u16, 0u16], wire_stack_new(RED, TANK, 1))]),
                 &mut rng,
@@ -573,14 +573,14 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, INFANTRY, 1))])
             .expect_build("infantry-no-blitz-friendly ruleset");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
@@ -594,16 +594,16 @@ mod tests {
         let mut rng = TestCombatRng::new();
         const TANK: u16 = 0;
         let game_config = three_land_enemy_middle();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
                 &mut rng,
@@ -617,16 +617,16 @@ mod tests {
         let mut rng = TestCombatRng::new();
         const TANK: u16 = 0;
         let game_config = three_land_friendly_end();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
                 &mut rng,
@@ -640,16 +640,16 @@ mod tests {
         let mut rng = TestCombatRng::new();
         const INFANTRY: u16 = 1;
         let game_config = three_land_enemy_middle();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
@@ -674,14 +674,14 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, TANK, 1)), (1u16, wire_stack_new(BLUE, INFANTRY, 1))])
             .expect_build("blitz-enemy-occupied ruleset");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
                 &mut rng,
@@ -712,14 +712,14 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)])
             .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
             .expect_build("double-blitz ruleset");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16, 3u16], wire_stack_new(RED, TANK, 1))]),
                 &mut rng,
@@ -727,13 +727,13 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.board.stacks_in(TerritoryId::new(3))[0].count, 1);
-        let red = PowerDef::expect_from_wire(catalogs, &crate::domain::catalog::PowerId::new(RED));
+        let red = PowerDef::expect_from_wire(&catalogs, &crate::domain::catalog::PowerId::new(RED));
         assert_eq!(state.owner(TerritoryId::new(1)), Some(red));
         assert_eq!(state.owner(TerritoryId::new(2)), Some(red));
     }
 
     /// Three seas in a line. Unit 0 = submarine, unit 1 = cruiser (no ASW), unit 2 = destroyer.
-    fn three_sea_subnautical(middle_blue_unit: u16, dest_blue_unit: Option<u16>) -> EngineGameConfig {
+    fn three_sea_subnautical(middle_blue_unit: u16, dest_blue_unit: Option<u16>) -> GameConfig {
         let mut stacks = vec![(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_new(BLUE, middle_blue_unit, 1))];
         if let Some(dest_unit) = dest_blue_unit {
             stacks.push((2u16, wire_stack_new(BLUE, dest_unit, 1)));
@@ -754,14 +754,14 @@ mod tests {
         const SUB: u16 = 0;
         const CRUISER: u16 = 1;
         let game_config = three_sea_subnautical(CRUISER, Some(CRUISER));
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, SUB, 1))]),
                 &mut rng,
@@ -781,14 +781,14 @@ mod tests {
         const CRUISER: u16 = 1;
         const DESTROYER: u16 = 2;
         let game_config = three_sea_subnautical(DESTROYER, Some(CRUISER));
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, SUB, 1))]),
                 &mut rng,
@@ -803,16 +803,16 @@ mod tests {
         const SUB: u16 = 0;
         const CRUISER: u16 = 1;
         let game_config = three_sea_subnautical(CRUISER, None);
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, SUB, 1))]),
                 &mut rng,
@@ -829,16 +829,16 @@ mod tests {
         const SUB: u16 = 0;
         const CRUISER: u16 = 1;
         let game_config = three_sea_subnautical(CRUISER, None);
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, SUB, 1))]),
                 &mut rng,
@@ -854,16 +854,16 @@ mod tests {
         const SUB: u16 = 0;
         const DESTROYER: u16 = 2;
         let game_config = three_sea_subnautical(DESTROYER, None);
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, SUB, 1))]),
                 &mut rng,
@@ -879,16 +879,16 @@ mod tests {
         const SUB: u16 = 0;
         const DESTROYER: u16 = 2;
         let game_config = three_sea_subnautical(DESTROYER, None);
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, SUB, 1))]),
                 &mut rng,
@@ -909,16 +909,16 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, 0u16, 1)), (1u16, wire_stack_new(BLUE, CRUISER, 1))])
             .expect_build("surface-no-subnautical ruleset");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
@@ -927,7 +927,7 @@ mod tests {
         assert_eq!(err, NextPhaseError::MovementError(MovementError::PassedHostileTerritory(TerritoryId::new(1))));
     }
 
-    fn two_sea_canal(controller_owner: Option<u16>) -> EngineGameConfig {
+    fn two_sea_canal(controller_owner: Option<u16>) -> GameConfig {
         let builder = crate::domain::ruleset::test::GameConfigBuilder::new("canal").alliances(alliances_axis_allies()).powers(powers_red_blue()).sea().sea();
         let builder = match controller_owner {
             Some(owner) => builder.land(1, owner),
@@ -945,16 +945,16 @@ mod tests {
     fn allows_sea_through_friendly_canal() {
         let mut rng = TestCombatRng::new();
         let game_config = two_sea_canal(Some(RED));
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
@@ -968,16 +968,16 @@ mod tests {
     fn rejects_sea_through_enemy_canal() {
         let mut rng = TestCombatRng::new();
         let game_config = two_sea_canal(Some(BLUE));
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
@@ -998,16 +998,16 @@ mod tests {
     fn rejects_sea_through_unowned_canal() {
         let mut rng = TestCombatRng::new();
         let game_config = two_sea_canal(None);
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
@@ -1031,16 +1031,16 @@ mod tests {
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Suez", (0, 1), [2, 3])
             .expect_build("suez");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
@@ -1064,16 +1064,16 @@ mod tests {
             .stack(3, wire_stack_aircraft(RED, 0u16, 1, 4))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("air-canal");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([3u16, 0u16, 1u16, 3u16], wire_stack_aircraft(RED, 0u16, 1, 4))]),
                 &mut rng,
@@ -1089,20 +1089,20 @@ mod tests {
         use crate::domain::catalog::PowerId;
 
         let game_config = two_sea_canal(Some(BLUE));
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let bank = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(2)));
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         state.control.insert(bank, red);
 
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
@@ -1131,17 +1131,17 @@ mod tests {
             .stack(3, wire_stack_aircraft(RED, 2u16, 1, 4)) // fighter on Red West
             .canal("Neutral Straits", (0, 1), [2])
             .expect_build("neutral-canal");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut rng = TestCombatRng::new();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let west_to_east = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 1u16, 1))]),
                 &mut rng,
@@ -1157,14 +1157,14 @@ mod tests {
             })
         );
 
-        let destroyer = UnitDef::expect_from_wire(catalogs, &UnitId::new(0));
-        let east_sea = TerritoryDef::expect_from_wire(catalogs, &TerritoryId::new(1));
-        let red = PowerDef::expect_from_wire(catalogs, &PowerId::new(RED));
+        let destroyer = UnitDef::expect_from_wire(&catalogs, &UnitId::new(0));
+        let east_sea = TerritoryDef::expect_from_wire(&catalogs, &TerritoryId::new(1));
+        let red = PowerDef::expect_from_wire(&catalogs, &PowerId::new(RED));
         state.board.stacks_mut().merge(east_sea, UnitStack::new(red, destroyer, 1)).unwrap();
 
         let east_to_west = state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([1u16, 0u16], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
@@ -1182,7 +1182,7 @@ mod tests {
 
         state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &noncombat_move(vec![wire_move_new([3u16, 0u16, 1u16, 4u16], wire_stack_aircraft(RED, 2u16, 1, 4))]),
                 &mut rng,

@@ -6,7 +6,7 @@ use axis_engine::domain::api::convert::test::{
     stranded_aircraft_landing,
 };
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
-use axis_engine::domain::api::game_config::EngineGameConfig;
+use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, UnitDomain};
 use axis_engine::domain::catalog::catalogs::test::{HIT, UNIT_DESTROYER, UNIT_FIGHTER, alliances_axis_allies, carrier_for_fighter, power_blue, power_red};
 use axis_engine::domain::catalog::ids::test::ALLIES;
@@ -32,7 +32,7 @@ fn power_green(starting_ipc: u16) -> Power {
 }
 
 /// Contested sea with a defending carrier (fighter in cargo) next to friendly land.
-fn carrier_fighter_sea_config() -> EngineGameConfig {
+fn carrier_fighter_sea_config() -> GameConfig {
     GameConfigBuilder::new("stranded-carrier-fighter")
         .alliances(alliances_axis_allies())
         .powers(BTreeMap::from([(PowerId::new(0), power_red(20)), (PowerId::new(1), power_blue(20))]))
@@ -60,9 +60,9 @@ fn resolve_sink_carrier_fighter_survives<'a>(
     let mut rng = TestCombatRng::new();
     rng.force_rolls_cycling([HIT, HIT]);
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, ruleset, &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
-    state.play_wire(catalogs, ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
+    state.play_wire(&catalogs, ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
 
     // Defender aircraft take off before casualties.
     assert!(
@@ -77,7 +77,7 @@ fn resolve_sink_carrier_fighter_survives<'a>(
                 assert!(hits >= 1, "expected at least one attacker hit to sink the carrier");
                 state
                     .play_wire(
-                        catalogs,
+                        &catalogs,
                         ruleset,
                         &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, CARRIER, 1))),
                         &mut rng,
@@ -89,7 +89,7 @@ fn resolve_sink_carrier_fighter_survives<'a>(
                 assert!(hits >= 1, "expected defender hit to remove the destroyer");
                 state
                     .play_wire(
-                        catalogs,
+                        &catalogs,
                         ruleset,
                         &select_attacker_casualties(unit_stacks_single(wire_stack_new(RED, DESTROYER, 1))),
                         &mut rng,
@@ -97,7 +97,7 @@ fn resolve_sink_carrier_fighter_survives<'a>(
                     .unwrap();
             }
             TurnPhase::CombatAttackerDecision => {
-                state.play_wire(catalogs, ruleset, &press(), &mut rng).unwrap();
+                state.play_wire(&catalogs, ruleset, &press(), &mut rng).unwrap();
             }
             other => panic!("unexpected phase {other:?}"),
         }
@@ -107,11 +107,11 @@ fn resolve_sink_carrier_fighter_survives<'a>(
 #[test]
 fn sunk_carrier_leaves_launched_fighter_for_stranded_landing_then_noncombat() {
     let game_config = carrier_fighter_sea_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-    resolve_sink_carrier_fighter_survives(&mut state, catalogs, &ruleset);
+    resolve_sink_carrier_fighter_survives(&mut state, &catalogs, &ruleset);
 
     let fighter = state
         .board
@@ -128,7 +128,7 @@ fn sunk_carrier_leaves_launched_fighter_for_stranded_landing_then_noncombat() {
     let mut rng = TestCombatRng::new();
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &stranded_aircraft_landing(vec![wire_move_new(
                 [SEA, BLUE_LAND],
@@ -161,11 +161,11 @@ fn same_sea_friendly_carrier_restows_without_stranded_phase() {
             (SEA, wire_stack_carrier(BLUE, CARRIER, Vec::new())),
         ])
         .expect_build("stranded-second-carrier ruleset");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-    resolve_sink_carrier_fighter_survives(&mut state, catalogs, &ruleset);
+    resolve_sink_carrier_fighter_survives(&mut state, &catalogs, &ruleset);
 
     // Same-sea carrier capacity is a safe landing — restow skips the stranded phase.
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -216,11 +216,11 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
             (SEA, wire_stack_carrier(BLUE, 3u16, Vec::new())),
         ])
         .expect_build("stranded-capacity-short ruleset");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-    resolve_sink_carrier_fighter_survives(&mut state, catalogs, &ruleset);
+    resolve_sink_carrier_fighter_survives(&mut state, &catalogs, &ruleset);
 
     // One fighter restows onto the capacity-1 carrier; the other remains free and stranded.
     assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding);
@@ -245,12 +245,12 @@ fn same_sea_carrier_without_enough_capacity_leaves_fighter_stranded() {
 #[test]
 fn stranded_action_errors_when_no_stranded_aircraft() {
     let mut rng = TestCombatRng::new();
-    let game_config = EngineGameConfig::example_tiny();
-    let catalogs = &game_config.catalogs;
+    let game_config = GameConfig::example_tiny();
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::StrandedAircraftLanding;
-    let err = state.play_wire(catalogs, &ruleset, &empty_stranded_aircraft_landing(), &mut rng).unwrap_err();
+    let err = state.play_wire(&catalogs, &ruleset, &empty_stranded_aircraft_landing(), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::MovementError(MovementError::NoStrandedAircraft));
 }
 
@@ -270,16 +270,16 @@ fn stranded_fighter_destroyed_when_no_legal_landing() {
             ),
         ])
         .expect_build("stranded-no-landing ruleset");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-    resolve_sink_carrier_fighter_survives(&mut state, catalogs, &ruleset);
+    resolve_sink_carrier_fighter_survives(&mut state, &catalogs, &ruleset);
     assert_eq!(state.phase, TurnPhase::StrandedAircraftLanding);
     assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().any(|s| s.unit.id == UnitId::new(AIR_FIGHTER)));
 
     let mut rng = TestCombatRng::new();
-    state.play_wire(catalogs, &ruleset, &empty_stranded_aircraft_landing(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &empty_stranded_aircraft_landing(), &mut rng).unwrap();
 
     assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.unit.id != UnitId::new(AIR_FIGHTER)));
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -288,12 +288,12 @@ fn stranded_fighter_destroyed_when_no_legal_landing() {
 #[test]
 fn no_stranded_fighters_skips_directly_to_noncombat() {
     let mut rng = TestCombatRng::new();
-    let game_config = EngineGameConfig::example_tiny();
-    let catalogs = &game_config.catalogs;
+    let game_config = GameConfig::example_tiny();
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
     assert!(!state.has_stranded_aircraft());
 }
@@ -323,25 +323,25 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
             ),
         ])
         .expect_build("stranded-two-powers ruleset");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     let mut rng = TestCombatRng::new();
     rng.force_rolls_cycling([HIT, HIT, HIT, HIT]);
 
     state.phase = TurnPhase::CombatMove;
-    state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatSelectBattle);
 
     for sea in [SEA, SEA_B] {
         let defender = if sea == SEA { BLUE } else { GREEN };
-        state.play_wire(catalogs, &ruleset, &resolve_combat(TerritoryId::new(sea)), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(sea)), &mut rng).unwrap();
         while state.active_battle.is_some() {
             match state.phase {
                 TurnPhase::CombatDefenderCasualties => {
                     state
                         .play_wire(
-                            catalogs,
+                            &catalogs,
                             &ruleset,
                             &select_defender_casualties(unit_stacks_single(wire_stack_new(defender, CARRIER, 1))),
                             &mut rng,
@@ -351,7 +351,7 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
                 TurnPhase::CombatAttackerCasualties => {
                     state
                         .play_wire(
-                            catalogs,
+                            &catalogs,
                             &ruleset,
                             &select_attacker_casualties(unit_stacks_single(wire_stack_new(RED, DESTROYER, 1))),
                             &mut rng,
@@ -359,7 +359,7 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
                         .unwrap();
                 }
                 TurnPhase::CombatAttackerDecision => {
-                    state.play_wire(catalogs, &ruleset, &press(), &mut rng).unwrap();
+                    state.play_wire(&catalogs, &ruleset, &press(), &mut rng).unwrap();
                 }
                 other => panic!("unexpected phase {other:?} for sea {sea}"),
             }
@@ -378,7 +378,7 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
         .unwrap_or(1);
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &stranded_aircraft_landing(vec![wire_move_new([SEA, BLUE_LAND], wire_stack_aircraft(BLUE, AIR_FIGHTER, 1, blue_fuel))]),
             &mut rng,
@@ -397,7 +397,7 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
         .unwrap_or(1);
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &stranded_aircraft_landing(vec![wire_move_new([SEA_B, GREEN_LAND], wire_stack_aircraft(GREEN, AIR_FIGHTER, 1, green_fuel))]),
             &mut rng,

@@ -2,7 +2,7 @@
 
 use wasm_bindgen::prelude::*;
 
-use crate::domain::api::game_config::EngineGameConfig;
+use crate::domain::api::openapi_gen::GameConfig;
 use crate::queries::{
     ability_is_active_json, acting_power_json, action_signing_message_json, bombard_selection_json, carrier_can_accept_cargoes_json, casualty_selection_json,
     combat_roll_preview_json, enemy_has_ability_json, is_territory_attackable_json, is_territory_friendly_json, is_territory_hostile_json,
@@ -19,7 +19,7 @@ fn to_js_err(err: impl std::fmt::Display) -> JsValue {
 /// Holds an owned [`EngineGameConfig`] (catalogs + board) for client-side queries.
 #[wasm_bindgen]
 pub struct WasmQueries {
-    game_config: EngineGameConfig,
+    game_config: GameConfig,
 }
 
 #[wasm_bindgen]
@@ -195,7 +195,7 @@ impl WasmQueries {
     /// Whether `carrier` plus `additions` still match the cargo profile.
     #[wasm_bindgen]
     pub fn carrier_can_accept_cargoes(&self, carrier_json: &str, additions_json: &str) -> Result<bool, JsValue> {
-        carrier_can_accept_cargoes_json(&self.game_config, carrier_json, additions_json).map_err(to_js_err)
+        carrier_can_accept_cargoes_json(&self.game_config.try_catalogs().expect("validated"), carrier_json, additions_json).map_err(to_js_err)
     }
 
     /// Expand a published roll-batch seed into `count` d6 faces (presentation / audit only).

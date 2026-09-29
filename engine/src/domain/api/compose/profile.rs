@@ -102,11 +102,12 @@ mod tests {
 
         let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
         game_config.validate().expect("default edition validates");
-        assert_eq!(game_config.name, "Edition Fixture");
-        assert_eq!(game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
-        assert_eq!(game_config.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(10));
-        assert!(game_config.canals.is_empty());
-        assert!(game_config.unit_setup.contains_key(&TerritoryId::new(0)));
+        assert_eq!(game_config.ruleset.name, "Edition Fixture");
+        let ruleset = game_config.ruleset();
+        assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
+        assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(10));
+        assert!(game_config.ruleset.board.canals.as_ref().map(|c| c.additional_properties.is_empty()).unwrap_or(true));
+        assert!(game_config.ruleset.unit_setup.additional_properties.contains_key("0"));
     }
 
     #[test]
@@ -117,8 +118,9 @@ mod tests {
         let file = compose_derivation(&library, &derivation).expect("compose");
         let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
         game_config.validate().expect("total victory validates");
-        assert_eq!(game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(13));
-        assert_eq!(game_config.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(13));
+        let ruleset = game_config.ruleset();
+        assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(13));
+        assert_eq!(ruleset.victory_cities_to_win.get(&AllianceId::from_index(1)).copied(), Some(13));
     }
 
     #[test]
@@ -129,14 +131,18 @@ mod tests {
         let file = compose_derivation(&library, &derivation).expect("compose");
         let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
         game_config.validate().expect("straits validates");
-        assert_eq!(game_config.name, "Edition Fixture (Straits)");
-        let canals = &game_config.canals;
+        assert_eq!(game_config.ruleset.name, "Edition Fixture (Straits)");
+        let canals = game_config.ruleset().board.canals().to_vec();
         assert_eq!(canals.len(), 1);
         assert_eq!(canals[0].id, "fixture_straits");
         assert_eq!(canals[0].name, "Fixture Straits");
-        assert_eq!(canals[0].a, TerritoryId::new(2));
-        assert_eq!(canals[0].b, TerritoryId::new(3));
-        assert_eq!(canals[0].controllers, vec![TerritoryId::new(0)]);
+        let (a, b) = canals[0].endpoints();
+        assert_eq!(a.id, TerritoryId::new(2));
+        assert_eq!(b.id, TerritoryId::new(3));
+        assert_eq!(
+            canals[0].controllers.iter().map(|territory| territory.id).collect::<Vec<_>>(),
+            vec![TerritoryId::new(0)]
+        );
     }
 
     #[test]
@@ -151,10 +157,11 @@ mod tests {
 
         let file = compose_derivation(&library, &derivation).expect("compose");
         let (game_config, _, _) = project_composed(&library, &derivation.strings, file).expect("project");
-        assert_eq!(game_config.name, "Edition Fixture (Straits)");
-        assert!(game_config.canals.iter().any(|c| c.id == "fixture_straits"));
-        assert!(!game_config.unit_setup.contains_key(&TerritoryId::new(0)));
-        let stacks = game_config.unit_setup.get(&TerritoryId::new(2)).expect("narrow sea setup");
+        assert_eq!(game_config.ruleset.name, "Edition Fixture (Straits)");
+        let canals = game_config.ruleset.board.canals.as_ref().expect("canals");
+        assert!(canals.additional_properties.contains_key("fixture_straits"));
+        assert!(!game_config.ruleset.unit_setup.additional_properties.contains_key("0"));
+        let stacks = game_config.ruleset.unit_setup.additional_properties.get("2").expect("narrow sea setup");
         assert!(!stacks.is_empty());
     }
 
@@ -169,7 +176,7 @@ mod tests {
         let (game_config, options, _) = project_composed(&library, &derivation.strings, file).expect("project");
         assert_eq!(options.dice_mode, DiceMode::LowLuck);
         assert!(options.sbr_escorts_interceptors);
-        assert_eq!(game_config.victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
+        assert_eq!(game_config.ruleset().victory_cities_to_win.get(&AllianceId::from_index(0)).copied(), Some(9));
     }
 
     #[test]

@@ -235,14 +235,14 @@ mod tests {
     fn active_power_aircraft_take_off_at_combat_move_start() {
         let mut rng = TestCombatRng::new();
         let game_config = carrier_sea_setup_with_fighter_in_cargo(4);
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(4));
         assert_eq!(air_fuel_on_map(&state, 1), None);
 
-        state.play_wire(catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
 
         assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), None);
@@ -278,17 +278,17 @@ mod tests {
                 ),
             ])
             .expect_build("defender-carrier-fighter ruleset");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-        state.play_wire(catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
         assert_eq!(air_fuel_in_carrier_cargo(&state, CHANNEL), Some(4));
 
         state
             .play_wire(
-                catalogs,
+                &catalogs,
                 &ruleset,
                 &resolve_combat_kind(TerritoryId::new(CHANNEL), BattleKind::Regular),
                 &mut rng,
@@ -303,15 +303,15 @@ mod tests {
     fn stows_aircraft_on_carriers_after_noncombat_move() {
         let mut rng = TestCombatRng::new();
         let game_config = carrier_sea_setup_with_fighter_in_cargo(4);
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-        state.play_wire(catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
         assert_eq!(air_fuel_on_map(&state, 1), Some(4));
 
-        state.play_wire(catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
 
         assert_eq!(air_fuel_on_map(&state, 1), None);
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(4));

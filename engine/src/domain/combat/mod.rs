@@ -221,7 +221,7 @@ mod tests {
 
     use super::*;
     use crate::action::combat::casualties::{validate, validate_aaa};
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag};
     use crate::domain::catalog::catalogs::test::{
@@ -253,7 +253,7 @@ mod tests {
         )
     }
 
-    fn sea_battle_config() -> EngineGameConfig {
+    fn sea_battle_config() -> GameConfig {
         GameConfigBuilder::new("sea")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -262,14 +262,8 @@ mod tests {
             .expect_build("sea battle ruleset")
     }
 
-    fn mixed_sea_stacks(
-        game_config: &EngineGameConfig,
-        red_destroyers: u16,
-        red_transports: u16,
-        blue_destroyers: u16,
-        blue_transports: u16,
-    ) -> Vec<UnitStack<'_>> {
-        let catalogs = &game_config.catalogs;
+    fn mixed_sea_stacks(game_config: &GameConfig, red_destroyers: u16, red_transports: u16, blue_destroyers: u16, blue_transports: u16) -> Vec<UnitStack<'_>> {
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
@@ -304,18 +298,22 @@ mod tests {
             .units(vec![UNIT_TRANSPORT.clone(), carrier_unit(), UNIT_FIGHTER.clone()])
             .catalog_territories(vec![Territory::sea()])
             .expect_build("naval catalog");
-        assert!(UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(NAV_TRANSPORT))).has_ability(UnitAbilityTag::LastCasualty));
-        assert!(!UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(NAV_CARRIER))).has_ability(UnitAbilityTag::LastCasualty));
+        assert!(
+            UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(NAV_TRANSPORT))).has_ability(UnitAbilityTag::LastCasualty)
+        );
+        assert!(
+            !UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(NAV_CARRIER))).has_ability(UnitAbilityTag::LastCasualty)
+        );
     }
 
     #[test]
     fn rejects_transport_casualty_while_warship_remains() {
         let game_config = sea_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let stacks = mixed_sea_stacks(&game_config, 1, 0, 1, 1);
         let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
-        let transport = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(TRANSPORT)));
+        let transport = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(TRANSPORT)));
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(blue, transport, 1)]),
@@ -328,11 +326,11 @@ mod tests {
     #[test]
     fn accepts_warship_casualty_before_transport() {
         let game_config = sea_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let stacks = mixed_sea_stacks(&game_config, 1, 0, 1, 1);
         let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
-        let destroyer = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(DESTROYER)));
+        let destroyer = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(DESTROYER)));
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer, 1)]),
@@ -344,12 +342,12 @@ mod tests {
     #[test]
     fn accepts_transport_after_all_warships_lost() {
         let game_config = sea_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let stacks = mixed_sea_stacks(&game_config, 1, 0, 1, 1);
         let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
-        let destroyer = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(DESTROYER)));
-        let transport = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(TRANSPORT)));
+        let destroyer = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(DESTROYER)));
+        let transport = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(TRANSPORT)));
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer, 1), UnitStack::new(blue, transport, 1)]),
@@ -361,12 +359,12 @@ mod tests {
     #[test]
     fn rejects_mixed_casualties_when_warship_still_available() {
         let game_config = sea_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let stacks = mixed_sea_stacks(&game_config, 1, 0, 2, 1);
         let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
-        let destroyer = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(DESTROYER)));
-        let transport = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(TRANSPORT)));
+        let destroyer = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(DESTROYER)));
+        let transport = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(TRANSPORT)));
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer, 1), UnitStack::new(blue, transport, 1)]),
@@ -379,11 +377,11 @@ mod tests {
     #[test]
     fn applies_transport_last_to_attacker_casualties() {
         let game_config = sea_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let stacks = mixed_sea_stacks(&game_config, 1, 1, 1, 0);
         let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
-        let transport = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(TRANSPORT)));
+        let transport = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(TRANSPORT)));
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(red, transport, 1)]),
@@ -396,11 +394,11 @@ mod tests {
     #[test]
     fn accepts_overkill_when_all_eligible_units_are_taken() {
         let game_config = sea_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let stacks = mixed_sea_stacks(&game_config, 1, 0, 1, 0);
         let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
-        let destroyer = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(DESTROYER)));
+        let destroyer = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(DESTROYER)));
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer, 1)]),
@@ -412,11 +410,11 @@ mod tests {
     #[test]
     fn rejects_under_assignment_while_hittable_units_remain() {
         let game_config = sea_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let stacks = mixed_sea_stacks(&game_config, 1, 0, 2, 0);
         let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
-        let destroyer = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(DESTROYER)));
+        let destroyer = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(DESTROYER)));
         let casualties = crate::domain::LayeredUnitStacks::from_layer(
             crate::domain::stack::BoardLayer::Default,
             UnitStacks::from_vec(vec![UnitStack::new(blue, destroyer, 1)]),
@@ -429,7 +427,7 @@ mod tests {
     #[test]
     fn accepts_empty_casualties_when_no_eligible_units_remain() {
         let game_config = sea_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let stacks = mixed_sea_stacks(&game_config, 1, 0, 0, 0);
         let attacker = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
 
@@ -444,7 +442,7 @@ mod tests {
             .units([&UNIT_INFANTRY, &UNIT_FIGHTER])
             .catalog_territories(vec![Territory::land(2, BLUE)])
             .expect_build("air ruleset");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
@@ -488,7 +486,7 @@ mod tests {
         )
     }
 
-    fn asw_battle_config() -> EngineGameConfig {
+    fn asw_battle_config() -> GameConfig {
         GameConfigBuilder::new("asw")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -500,7 +498,7 @@ mod tests {
     #[test]
     fn active_submersible_without_enemy_asw() {
         let game_config = asw_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(SUB)));
@@ -513,7 +511,7 @@ mod tests {
     #[test]
     fn active_submersible_blocked_by_enemy_asw() {
         let game_config = asw_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
@@ -526,7 +524,7 @@ mod tests {
     #[test]
     fn suppressed_first_strike_excluded_from_first_strike_filter() {
         let game_config = asw_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
@@ -540,7 +538,7 @@ mod tests {
     #[test]
     fn active_first_strike_without_enemy_asw() {
         let game_config = asw_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(FIGHTER)));
@@ -554,7 +552,7 @@ mod tests {
     #[test]
     fn ungated_first_strike_unaffected_by_enemy_asw() {
         let game_config = asw_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
@@ -568,7 +566,7 @@ mod tests {
     #[test]
     fn air_hits_blocked_by_sub_immunity_without_asw() {
         let game_config = asw_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let fighter = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(FIGHTER)));
@@ -591,7 +589,7 @@ mod tests {
     #[test]
     fn air_hits_assign_to_sub_when_enemy_asw_present() {
         let game_config = asw_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let destroyer = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(DESTROYER)));
@@ -611,7 +609,7 @@ mod tests {
     #[test]
     fn surface_hits_assign_to_sub_without_asw() {
         let game_config = asw_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let strike = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(STRIKE_BOAT)));
@@ -630,7 +628,7 @@ mod tests {
     const INFANTRY: u16 = 0;
     const ARTILLERY: u16 = 1;
 
-    fn support_battle_config() -> EngineGameConfig {
+    fn support_battle_config() -> GameConfig {
         GameConfigBuilder::new("support")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -642,7 +640,7 @@ mod tests {
     #[test]
     fn artillery_supports_one_infantry_on_attack() {
         let game_config = support_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY)));
@@ -662,7 +660,7 @@ mod tests {
     #[test]
     fn support_does_not_apply_on_defense() {
         let game_config = support_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY)));
@@ -681,7 +679,7 @@ mod tests {
     #[test]
     fn two_artillery_support_two_infantry() {
         let game_config = support_battle_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let infantry = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(INFANTRY)));
@@ -701,7 +699,7 @@ mod tests {
     #[test]
     fn artillery_declares_support_ability() {
         let game_config = support_battle_config();
-        let artillery = UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(ARTILLERY)));
+        let artillery = UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(ARTILLERY)));
         assert!(artillery.has_ability(UnitAbility::support(
             crate::domain::api::openapi_gen::UnitAbilitySupportStat::Attack,
             1,
@@ -710,7 +708,7 @@ mod tests {
         )));
     }
 
-    fn sustain_sea_config() -> EngineGameConfig {
+    fn sustain_sea_config() -> GameConfig {
         GameConfigBuilder::new("sustain-sea")
             .alliances(alliances_axis_allies())
             .powers(powers_red_blue())
@@ -722,7 +720,7 @@ mod tests {
     #[test]
     fn damage_intent_accepts_one_hit_on_undamaged_battleship() {
         let game_config = sustain_sea_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
@@ -737,7 +735,7 @@ mod tests {
     #[test]
     fn damage_intent_rejects_when_second_hit_still_absorbable() {
         let game_config = sustain_sea_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
@@ -753,7 +751,7 @@ mod tests {
     #[test]
     fn destroy_undamaged_intent_costs_two_hits() {
         let game_config = sustain_sea_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
@@ -768,7 +766,7 @@ mod tests {
     #[test]
     fn destroy_damaged_battleship_costs_one_hit() {
         let game_config = sustain_sea_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
@@ -786,7 +784,7 @@ mod tests {
     #[test]
     fn undamaged_battleship_absorb_capacity_is_two() {
         let game_config = sustain_sea_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));
         let undamaged = UnitStack::new(blue, battleship, 1);
@@ -805,8 +803,8 @@ mod tests {
         use crate::domain::state::GameState;
 
         let game_config = sustain_sea_config();
-        let catalogs = &game_config.catalogs;
-        let mut state = GameState::from_game_config(catalogs, &game_config.ruleset());
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let blue = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         let battleship = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(0)));

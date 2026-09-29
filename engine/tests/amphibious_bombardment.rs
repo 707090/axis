@@ -12,7 +12,7 @@ use axis_engine::domain::api::convert::test::{
     select_defender_casualties,
 };
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
-use axis_engine::domain::api::game_config::EngineGameConfig;
+use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
 use axis_engine::domain::catalog::catalogs::test::{HIT, MISS, UNIT_AAA, UNIT_FIGHTER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
 use axis_engine::domain::catalog::ids::test::{BLUE, RED};
@@ -36,7 +36,7 @@ const AAA: u16 = 3;
 
 /// Sea zone + land territory with the full bombard-relevant unit catalog; no setup stacks —
 /// each test places units directly on the layers it needs.
-fn bombard_config() -> EngineGameConfig {
+fn bombard_config() -> GameConfig {
     GameConfigBuilder::new("bombard")
         .alliances(alliances_axis_allies())
         .powers(powers_red_blue())
@@ -51,16 +51,16 @@ fn bombard_config() -> EngineGameConfig {
         .expect_build("bombard ruleset")
 }
 
-fn power<'a>(game_config: &'a EngineGameConfig, id: u16) -> PowerDef<'a> {
-    PowerDef::expect_from_wire(&game_config.catalogs, &(PowerId::new(id)))
+fn power<'a>(game_config: &'a GameConfig, id: u16) -> PowerDef<'a> {
+    PowerDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(PowerId::new(id)))
 }
 
-fn unit<'a>(game_config: &'a EngineGameConfig, id: u16) -> UnitDef<'a> {
-    UnitDef::expect_from_wire(&game_config.catalogs, &(UnitId::new(id)))
+fn unit<'a>(game_config: &'a GameConfig, id: u16) -> UnitDef<'a> {
+    UnitDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(UnitId::new(id)))
 }
 
-fn territory<'a>(game_config: &'a EngineGameConfig, id: u16) -> TerritoryDef<'a> {
-    TerritoryDef::expect_from_wire(&game_config.catalogs, &(TerritoryId::new(id)))
+fn territory<'a>(game_config: &'a GameConfig, id: u16) -> TerritoryDef<'a> {
+    TerritoryDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(TerritoryId::new(id)))
 }
 
 fn place<'a>(state: &mut GameState<'a>, layer: BoardLayer, territory: TerritoryDef<'a>, power: PowerDef<'a>, unit: UnitDef<'a>, count: u16) {
@@ -73,29 +73,29 @@ fn set_amphibious_turn_history<'a>(state: &mut GameState<'a>, unload_count: u16)
 }
 
 fn battleship_selection(
-    game_config: &EngineGameConfig,
+    game_config: &GameConfig,
     state: &GameState<'_>,
     sea: TerritoryDef<'_>,
     land: TerritoryDef<'_>,
     count: u16,
 ) -> axis_engine::domain::api::openapi_gen::BombardSelection {
     let stack = state.board.stacks_in(sea.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP)).expect("battleship in sea");
-    let mut wire = UnitStack::to_wire(&game_config.catalogs, stack);
+    let mut wire = UnitStack::to_wire(&game_config.try_catalogs().expect("validated"), stack);
     wire.count = count;
     bombard_selection(sea.id, land.id, wire)
 }
 
 fn play_select_battleships<'a>(
-    game_config: &'a EngineGameConfig,
+    game_config: &'a GameConfig,
     state: &mut GameState<'a>,
     rng: &mut TestCombatRng,
     selections: Vec<(TerritoryDef<'a>, TerritoryDef<'a>, u16)>,
 ) {
     assert_eq!(state.phase, TurnPhase::CombatSelectBombardment);
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let wire = select_bombardment(selections.into_iter().map(|(sea, land, count)| battleship_selection(game_config, state, sea, land, count)).collect());
-    state.play_wire(catalogs, &ruleset, &wire, rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &wire, rng).unwrap();
 }
 
 #[test]
@@ -103,14 +103,14 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
     let game_config = bombard_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let channel = territory(&game_config, CHANNEL);
     let blue_beach = territory(&game_config, BLUE_BEACH);
     let red = power(&game_config, RED);
     let blue = power(&game_config, BLUE);
 
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     // One battleship present in an uncontested Channel; one beached infantry attacker; one
     // defender — bombard's forced 1 hits at bombard 4.
     place(&mut state, BoardLayer::Default, channel, red, unit(&game_config, BATTLESHIP), 1);
@@ -121,7 +121,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious),
             &mut rng,
@@ -140,7 +140,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
     // Round 1 infantry (attack 1 / defense 2) must miss so select_bombard_casualty runs general
     // combat, applies the staged casualty, and ends the battle instead of pausing for more hits.
     rng.constant(MISS);
-    state.play_wire(catalogs, &ruleset, &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
 
     // The sole defender was staged as a bombard casualty, not removed outright — it still fought
     // round 1 (as the only defender) before being eliminated, so by the time this call returns the
@@ -169,7 +169,7 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
 fn bombard_casualty_stays_on_board_until_round_one_resolves() {
     let mut rng = TestCombatRng::new();
     let game_config = bombard_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let channel = territory(&game_config, CHANNEL);
     let blue_beach = territory(&game_config, BLUE_BEACH);
@@ -180,7 +180,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
     // dice hits (threshold 1) — see `bombard_then_aaa_still_fires`. Round 1 keeps cycling, which is
     // fine because this test only cares that the staged casualty survives until then.
     rng.force_rolls_cycling([HIT, MISS]);
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     place(&mut state, BoardLayer::Default, channel, red, unit(&game_config, BATTLESHIP), 1);
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&game_config, INFANTRY), 1);
     // Two fighters: the AAA opening-fire hit removes one, leaving a spare air unit that can
@@ -195,7 +195,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious),
             &mut rng,
@@ -204,7 +204,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
     play_select_battleships(&game_config, &mut state, &mut rng, vec![(channel, blue_beach, 1)]);
     assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
 
-    state.play_wire(catalogs, &ruleset, &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
     assert_eq!(state.phase, TurnPhase::CombatAaaCasualties, "AAA still gets its chance after bombard resolves");
 
     let blue_infantry_before_round_one: u16 = state
@@ -225,7 +225,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
 
     // Drive the battle to completion. Round 1's exact dice don't matter for what this test checks —
     // only that the staged casualty is gone by the time the battle is over.
-    state.play_wire(catalogs, &ruleset, &select_aaa_casualty(RED, FIGHTER, 1), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &select_aaa_casualty(RED, FIGHTER, 1), &mut rng).unwrap();
     while state.active_battle.is_some() {
         match state.phase {
             TurnPhase::CombatDefenderCasualties => {
@@ -235,7 +235,7 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
                     Some(s) if hits > 0 => unit_stacks_single(wire_stack_new(BLUE, s.unit.id.get(), hits.min(s.count))),
                     _ => Vec::new(),
                 };
-                state.play_wire(catalogs, &ruleset, &select_defender_casualties(casualties), &mut rng).unwrap();
+                state.play_wire(&catalogs, &ruleset, &select_defender_casualties(casualties), &mut rng).unwrap();
             }
             TurnPhase::CombatAttackerCasualties => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
@@ -253,10 +253,10 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
                     Some(s) if hits > 0 => unit_stacks_single(wire_stack_new(RED, s.unit.id.get(), hits.min(s.count))),
                     _ => Vec::new(),
                 };
-                state.play_wire(catalogs, &ruleset, &select_attacker_casualties_on(layer, casualties), &mut rng).unwrap();
+                state.play_wire(&catalogs, &ruleset, &select_attacker_casualties_on(layer, casualties), &mut rng).unwrap();
             }
             TurnPhase::CombatAttackerDecision => {
-                state.play_wire(catalogs, &ruleset, &press(), &mut rng).unwrap();
+                state.play_wire(&catalogs, &ruleset, &press(), &mut rng).unwrap();
             }
             TurnPhase::CombatSelectBombardment => panic!("bombard selection should already have been submitted"),
             other => panic!("unexpected battle phase {other:?}"),
@@ -281,7 +281,7 @@ fn bombard_then_aaa_still_fires() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
     let game_config = bombard_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let channel = territory(&game_config, CHANNEL);
     let blue_beach = territory(&game_config, BLUE_BEACH);
@@ -289,7 +289,7 @@ fn bombard_then_aaa_still_fires() {
     let blue = power(&game_config, BLUE);
 
     // Every die shows a 1, so bombard (threshold 4) and AAA (threshold 1) both hit.
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     place(&mut state, BoardLayer::Default, channel, red, unit(&game_config, BATTLESHIP), 1);
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&game_config, INFANTRY), 1);
     // Flown-in attacker (Default layer, not Beaches — aircraft don't unload from transports, so
@@ -304,7 +304,7 @@ fn bombard_then_aaa_still_fires() {
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious),
             &mut rng,
@@ -313,7 +313,7 @@ fn bombard_then_aaa_still_fires() {
     play_select_battleships(&game_config, &mut state, &mut rng, vec![(channel, blue_beach, 1)]);
     assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
 
-    state.play_wire(catalogs, &ruleset, &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &select_bombard_casualty(BLUE, INFANTRY, 1), &mut rng).unwrap();
 
     assert_eq!(state.phase, TurnPhase::CombatAaaCasualties, "AAA still gets its chance after bombard resolves");
     assert_eq!(state.acting_power(), red, "attacker selects AAA casualties");
@@ -328,13 +328,13 @@ fn bombard_then_aaa_still_fires() {
 fn no_bombard_capable_ship_skips_bombard_phase() {
     let mut rng = TestCombatRng::new();
     let game_config = bombard_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let blue_beach = territory(&game_config, BLUE_BEACH);
     let red = power(&game_config, RED);
     let blue = power(&game_config, BLUE);
 
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     // No ship at all in Channel — nothing eligible to bombard.
     place(&mut state, BoardLayer::Beaches, blue_beach, red, unit(&game_config, INFANTRY), 1);
     place(&mut state, BoardLayer::Default, blue_beach, blue, unit(&game_config, INFANTRY), 1);
@@ -343,7 +343,7 @@ fn no_bombard_capable_ship_skips_bombard_phase() {
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious),
             &mut rng,
@@ -367,14 +367,14 @@ fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
     let game_config = bombard_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let channel = territory(&game_config, CHANNEL);
     let blue_beach = territory(&game_config, BLUE_BEACH);
     let red = power(&game_config, RED);
     let blue = power(&game_config, BLUE);
 
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     // Three battleships (each a guaranteed hit) but only one land unit unloaded this turn: the
     // cap must limit bombard to one ship's worth of dice, i.e. at most one hit.
     place(&mut state, BoardLayer::Default, channel, red, unit(&game_config, BATTLESHIP), 3);
@@ -385,7 +385,7 @@ fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious),
             &mut rng,
@@ -409,7 +409,7 @@ fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
     let mut rng = TestCombatRng::new();
     rng.constant(HIT);
     let game_config = bombard_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let channel = territory(&game_config, CHANNEL);
     let red_sea = territory(&game_config, RED_SEA);
@@ -417,7 +417,7 @@ fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
     let red = power(&game_config, RED);
     let blue = power(&game_config, BLUE);
 
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     // Two battleships in each of two sea zones (4 total, each a guaranteed hit), but each zone
     // only unloaded 1 land unit — deliberately less than the 5 total beached units, so a shared
     // territory-wide cap (the bug) and a correct per-zone cap (1 + 1 = 2) diverge sharply.
@@ -433,7 +433,7 @@ fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &resolve_combat_kind(TerritoryId::new(BLUE_BEACH), BattleKind::Amphibious),
             &mut rng,

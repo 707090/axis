@@ -21,14 +21,14 @@ impl<'a> CatalogResolved<'a> for StructurePlacement<'a> {
     type Input = openapi_gen::StructurePlacement;
     type Output = StructurePlacement<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, placement: &openapi_gen::StructurePlacement) -> Result<StructurePlacement<'a>, ValidateError> {
+    fn from_wire(catalogs: &Catalogs<'a>, placement: &openapi_gen::StructurePlacement) -> Result<StructurePlacement<'a>, ValidateError> {
         Ok(StructurePlacement {
             structure: StructureDef::from_wire(&catalogs, &StructureId::new(placement.structure))?,
             damage: placement.damage,
         })
     }
 
-    fn to_wire(_catalogs: &Catalogs, placement: &StructurePlacement<'_>) -> openapi_gen::StructurePlacement {
+    fn to_wire(_catalogs: &Catalogs<'_>, placement: &StructurePlacement<'_>) -> openapi_gen::StructurePlacement {
         openapi_gen::StructurePlacement {
             structure: placement.structure.id.get(),
             damage: placement.damage,
@@ -260,7 +260,7 @@ impl<'a> CatalogResolved<'a> for PlacedStructures<'a> {
     type Input = BTreeMap<TerritoryId, openapi_gen::StructurePlacement>;
     type Output = PlacedStructures<'a>;
 
-    fn from_wire(catalogs: &'a Catalogs, placements: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>) -> Result<PlacedStructures<'a>, ValidateError> {
+    fn from_wire(catalogs: &Catalogs<'a>, placements: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>) -> Result<PlacedStructures<'a>, ValidateError> {
         let mut placed = PlacedStructures::new();
         for (territory_id, placement) in placements {
             let territory = TerritoryDef::expect_from_wire(&catalogs, &(*territory_id));
@@ -270,7 +270,7 @@ impl<'a> CatalogResolved<'a> for PlacedStructures<'a> {
         Ok(placed)
     }
 
-    fn to_wire(catalogs: &Catalogs, placed: &PlacedStructures<'_>) -> BTreeMap<TerritoryId, openapi_gen::StructurePlacement> {
+    fn to_wire(catalogs: &Catalogs<'_>, placed: &PlacedStructures<'_>) -> BTreeMap<TerritoryId, openapi_gen::StructurePlacement> {
         placed.iter().map(|(territory, placement)| (territory.id, StructurePlacement::to_wire(&catalogs, placement))).collect()
     }
 }
@@ -286,14 +286,12 @@ mod tests {
 
     #[test]
     fn bombing_damage_respects_cap() {
-        let catalogs = Catalogs::from_maps(
-            alliances_axis(),
-            powers_red(),
-            BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]),
-            BTreeMap::from([(TerritoryId::new(0), Territory::land(3, 0u16))]),
-            BTreeMap::from([(StructureId::new(0), industrial_complex())]),
-        )
-        .expect("cap-test catalogs");
+        let alliances = alliances_axis();
+        let powers = powers_red();
+        let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
+        let territories = BTreeMap::from([(TerritoryId::new(0), Territory::land(3, 0u16))]);
+        let structures = BTreeMap::from([(StructureId::new(0), industrial_complex())]);
+        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures).expect("cap-test catalogs");
         let ic = StructureDef::expect_from_wire(&catalogs, &(StructureId::new(0)));
         let mut placement = StructurePlacement { structure: ic, damage: 0 };
         let cap = bombing_damage_cap(placement, 3);

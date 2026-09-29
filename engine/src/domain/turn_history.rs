@@ -134,7 +134,7 @@ mod tests {
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use super::*;
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::ids::test::*;
@@ -144,10 +144,10 @@ mod tests {
 
     #[test]
     fn begin_turn_snapshots_control_and_clears_combat_log() {
-        let game_config = EngineGameConfig::example_tiny();
-        let catalogs = &game_config.catalogs;
+        let game_config = GameConfig::example_tiny();
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let mut state = GameState::from_game_config(catalogs, &ruleset);
+        let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.turn_history.record_attack_source(TerritoryId::new(WESTLAND), TerritoryId::new(EASTLAND));
 
         state.turn_history = TurnHistory::begin_turn(&state.control, &state.board, state.current_power(), catalogs.iter_territories());
@@ -167,9 +167,9 @@ mod tests {
             .units([&UNIT_INFANTRY])
             .catalog_territories(vec![Territory::land(1, RED), Territory::land(1, BLUE)])
             .expect_build("ruleset");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let state = GameState::from_game_config(catalogs, &ruleset);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
         let red = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(RED)));
         let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
@@ -184,10 +184,10 @@ mod tests {
 
     #[test]
     fn record_combat_unit_move_tracks_multihop_attack_source() {
-        let game_config = EngineGameConfig::example_tiny();
-        let catalogs = &game_config.catalogs;
+        let game_config = GameConfig::example_tiny();
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
-        let state = GameState::from_game_config(catalogs, &ruleset);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
         let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
         let stack = state.board.stacks_in(east.id)[0].clone();

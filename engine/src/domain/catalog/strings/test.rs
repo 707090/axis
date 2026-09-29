@@ -44,14 +44,12 @@ mod tests {
     #[test]
     fn validate_rejects_duplicate_power_names() {
         use crate::domain::catalog::{StructureId, TerritoryId, UnitId};
-        let catalogs = Catalogs::from_maps(
-            alliances_axis_allies(),
-            powers_red_blue(),
-            BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]),
-            BTreeMap::from([(TerritoryId::new(0), Territory::land(1, RED))]),
-            BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new(),
-        )
-        .expect("catalogs");
+        let alliances = alliances_axis_allies();
+        let powers = powers_red_blue();
+        let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
+        let territories = BTreeMap::from([(TerritoryId::new(0), Territory::land(1, RED))]);
+        let structures = BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new();
+        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures).expect("catalogs");
         let mut strings = CatalogStrings::default();
         strings.insert_alliance(0, "Axis");
         strings.insert_alliance(1, "Allies");
@@ -66,14 +64,12 @@ mod tests {
     #[test]
     fn retain_for_catalogs_drops_orphan_entries() {
         use crate::domain::catalog::{StructureId, TerritoryId, UnitId};
-        let catalogs = Catalogs::from_maps(
-            alliances_axis_allies(),
-            powers_red_blue(),
-            BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]),
-            BTreeMap::from([(TerritoryId::new(0), Territory::land(1, RED))]),
-            BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new(),
-        )
-        .expect("catalogs");
+        let alliances = alliances_axis_allies();
+        let powers = powers_red_blue();
+        let units = BTreeMap::from([(UnitId::new(0), UNIT_INFANTRY.clone())]);
+        let territories = BTreeMap::from([(TerritoryId::new(0), Territory::land(1, RED))]);
+        let structures = BTreeMap::<StructureId, crate::domain::api::openapi_gen::Structure>::new();
+        let catalogs = Catalogs::from_maps(&alliances, &powers, &units, &territories, &structures).expect("catalogs");
         let mut strings = CatalogStrings::default();
         strings.insert_alliance(0, "Axis");
         strings.insert_alliance(1, "Allies");

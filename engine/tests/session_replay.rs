@@ -5,8 +5,8 @@ use axis_engine::domain::api::convert::test::{
     empty_combat_move, press, purchase_stack, resolve_combat, select_attacker_casualties, select_defender_casualties,
 };
 use axis_engine::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
-use axis_engine::domain::api::game_config::EngineGameConfig;
 use axis_engine::domain::api::openapi_gen;
+use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::catalog::catalogs::test::MISS;
 use axis_engine::domain::catalog::ids::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
@@ -21,7 +21,7 @@ const MASTER: [u8; 32] = [0x5c; 32];
 
 /// Six infantry a side in HOME_A: big enough that round 1 cannot wipe either side out, so the
 /// battle always reaches a press/retreat decision and then several more rounds.
-fn pitched_battle_config() -> EngineGameConfig {
+fn pitched_battle_config() -> GameConfig {
     red_blue()
         .name("pitched-battle")
         .stacks([(HOME_A, wire_stack_new(RED, INFANTRY, 6)), (HOME_A, wire_stack_new(BLUE, INFANTRY, 6))])

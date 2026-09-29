@@ -243,7 +243,7 @@ mod tests {
 
     use super::*;
     use crate::domain::api::convert::test::{wire_stack_aircraft, wire_stack_new};
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
     use crate::domain::catalog::catalogs::test::{
@@ -262,7 +262,7 @@ mod tests {
         UnitStack::from_wire(&catalogs, &wire_stack_aircraft(power, unit, count, fuel)).expect("aircraft")
     }
 
-    fn three_friendly_land() -> EngineGameConfig {
+    fn three_friendly_land() -> GameConfig {
         GameConfigBuilder::new("three-friendly")
             .alliances(alliances_axis())
             .powers(powers_red())
@@ -276,11 +276,11 @@ mod tests {
     #[test]
     fn noncombat_multi_hop_land_destinations_and_path() {
         let game_config = three_friendly_land();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = stack_from_wire(catalogs, RED, 0, 1);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = stack_from_wire(&catalogs, RED, 0, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(2)]);
@@ -299,11 +299,11 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
             .expect_build("movement-1");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = stack_from_wire(catalogs, RED, 0, 1);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = stack_from_wire(&catalogs, RED, 0, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert_eq!(dests, vec![TerritoryId::new(1)]);
@@ -323,11 +323,11 @@ mod tests {
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal-search");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = stack_from_wire(catalogs, RED, 0, 1);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = stack_from_wire(&catalogs, RED, 0, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert!(dests.is_empty());
@@ -347,11 +347,11 @@ mod tests {
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal-open");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = stack_from_wire(catalogs, RED, 0, 1);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = stack_from_wire(&catalogs, RED, 0, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert_eq!(dests, vec![TerritoryId::new(1)]);
@@ -372,11 +372,11 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
             .expect_build("blitz-search");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = stack_from_wire(catalogs, RED, TANK, 1);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = stack_from_wire(&catalogs, RED, TANK, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove);
         assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(2)]);
@@ -397,11 +397,11 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, TANK, 1))])
             .expect_build("no-blitz-ncm");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = stack_from_wire(catalogs, RED, TANK, 1);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = stack_from_wire(&catalogs, RED, TANK, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert!(dests.is_empty());
@@ -422,11 +422,11 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16), (2u16, 3u16)])
             .stacks([(0u16, wire_stack_aircraft(RED, 0u16, 1, 2))])
             .expect_build("fuel-search");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = aircraft_from_wire(catalogs, RED, 0, 1, 2);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = aircraft_from_wire(&catalogs, RED, 0, 1, 2);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert_eq!(dests, vec![TerritoryId::new(1), TerritoryId::new(2)]);
@@ -443,11 +443,11 @@ mod tests {
             .edges([(0u16, 1u16)])
             .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
             .expect_build("phase-dest");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = stack_from_wire(catalogs, RED, 0, 1);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = stack_from_wire(&catalogs, RED, 0, 1);
 
         let combat = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove);
         assert_eq!(combat, vec![TerritoryId::new(1)]);
@@ -467,11 +467,11 @@ mod tests {
             .edges([(0u16, 1u16)])
             .stacks([(0u16, wire_stack_new(RED, DESTROYER, 1)), (0u16, wire_stack_new(BLUE, DESTROYER, 1))])
             .expect_build("escape-search");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = stack_from_wire(catalogs, RED, DESTROYER, 1);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = stack_from_wire(&catalogs, RED, DESTROYER, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove);
         assert_eq!(dests, vec![TerritoryId::new(1)]);
@@ -491,11 +491,11 @@ mod tests {
             .edges([(0u16, 1u16), (1u16, 2u16), (0u16, 2u16)])
             .stacks([(0u16, wire_stack_new(RED, 0u16, 1))])
             .expect_build("impassable-search");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = stack_from_wire(catalogs, RED, 0, 1);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = stack_from_wire(&catalogs, RED, 0, 1);
 
         let dests = legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::NoncombatMove);
         assert_eq!(dests, vec![TerritoryId::new(2)]);
@@ -517,11 +517,11 @@ mod tests {
             .edges([(0u16, 1u16)])
             .stacks([(0u16, wire_stack_new(RED, AAA, 1))])
             .expect_build("aaa-search");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = stack_from_wire(catalogs, RED, AAA, 1);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = stack_from_wire(&catalogs, RED, AAA, 1);
 
         assert!(legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::CombatMove).is_empty());
     }
@@ -529,11 +529,11 @@ mod tests {
     #[test]
     fn unsupported_phase_returns_empty() {
         let game_config = three_friendly_land();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = stack_from_wire(catalogs, RED, 0, 1);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = stack_from_wire(&catalogs, RED, 0, 1);
 
         assert!(legal_travel_destinations(&state, board, TerritoryId::new(0), &stack, TurnPhase::Purchase).is_empty());
         assert!(shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(1), &stack, TurnPhase::Purchase,).is_none());
@@ -545,11 +545,11 @@ mod tests {
         use crate::domain::ruleset::test::sbr_config;
 
         let game_config = sbr_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = stack_from_wire(catalogs, RED, BOMBER, 1);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = stack_from_wire(&catalogs, RED, BOMBER, 1);
 
         assert!(legal_travel_destinations(&state, board, TerritoryId::new(HOME_A), &stack, TurnPhase::CombatMove).is_empty());
         assert_eq!(
@@ -569,11 +569,11 @@ mod tests {
         use crate::domain::ruleset::test::split_bomber_config;
 
         let game_config = split_bomber_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = stack_from_wire(catalogs, RED, BOMBER, 1);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = stack_from_wire(&catalogs, RED, BOMBER, 1);
 
         assert_eq!(
             legal_travel_destinations(&state, board, TerritoryId::new(HOME_A), &stack, TurnPhase::CombatMove),
@@ -590,11 +590,11 @@ mod tests {
         use crate::domain::ruleset::test::air_fuel_empty_enemy_b_config;
 
         let game_config = air_fuel_empty_enemy_b_config();
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = aircraft_from_wire(catalogs, RED, 0, 1, 4);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = aircraft_from_wire(&catalogs, RED, 0, 1, 4);
 
         assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &stack).is_empty());
         assert!(shortest_strategic_bombing_path(&state, board, TerritoryId::new(0), TerritoryId::new(1), &stack).is_none());
@@ -616,17 +616,17 @@ mod tests {
             .stacks([(0u16, wire_stack_aircraft(RED, BOMBER_UNIT, 1, 1))])
             .structure_placements([(2u16, 0u16)])
             .expect_build("sbr-fuel");
-        let catalogs = &game_config.catalogs;
+        let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let board = &ruleset.board;
-        let state = GameState::from_game_config(catalogs, &ruleset);
-        let stack = aircraft_from_wire(catalogs, RED, BOMBER_UNIT, 1, 1);
+        let state = GameState::from_game_config(&catalogs, &ruleset);
+        let stack = aircraft_from_wire(&catalogs, RED, BOMBER_UNIT, 1, 1);
 
         // Adjacent empty hostile has no IC; two-hop IC needs 2 fuel.
         assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &stack).is_empty());
         assert!(shortest_strategic_bombing_path(&state, board, TerritoryId::new(0), TerritoryId::new(2), &stack).is_none());
 
-        let fueled = aircraft_from_wire(catalogs, RED, BOMBER_UNIT, 1, 2);
+        let fueled = aircraft_from_wire(&catalogs, RED, BOMBER_UNIT, 1, 2);
         assert_eq!(
             legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &fueled),
             vec![TerritoryId::new(2)]

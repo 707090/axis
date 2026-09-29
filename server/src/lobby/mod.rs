@@ -204,8 +204,8 @@ fn seats_for_settings(state: &ApiState, settings: &types::RoomSettings) -> Resul
     let file = axis_engine::domain::api::compose::compose_derivation(&state.inner.library, &derivation).map_err(|err| bad_request(err.to_string()))?;
     let (game_config, _, strings) =
         axis_engine::domain::api::compose::project_composed(&state.inner.library, &derivation.strings, file).map_err(|err| bad_request(err.to_string()))?;
-    Ok(game_config
-        .catalogs
+    let catalogs = game_config.try_catalogs().map_err(|err| bad_request(format!("{err:?}")))?;
+    Ok(catalogs
         .powers
         .iter()
         .map(|(power_id, _power)| RoomSeat {

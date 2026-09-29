@@ -29,7 +29,7 @@ pub fn merge_component_json(doc: &mut Value, component: &Value) -> Result<(), Ve
 
     if let Some(catalogs) = component_obj.get("catalogs") {
         let target = root.entry("catalogs".to_string()).or_insert_with(|| Value::Object(Map::new()));
-        deep_merge_objects(target, catalogs)?;
+        deep_merge_objects(target, &catalogs)?;
     }
 
     if let Some(ruleset_patch) = component_obj.get("ruleset") {

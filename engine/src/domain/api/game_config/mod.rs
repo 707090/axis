@@ -1,8 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::domain::api::openapi_gen;
-use crate::domain::board::{BoardTopology, Canal, CanalSpec};
+pub use crate::domain::api::openapi_gen::GameConfig;
+use crate::domain::api::openapi_gen::{self};
+use crate::domain::board::{BoardTopology, CanalSpec};
 use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, TerritoryId};
 use crate::domain::ruleset::{Ruleset, ValidateError, validate_wire_setup};
 use crate::domain::stack::PlacedUnitStacks;
@@ -53,209 +54,166 @@ impl From<serde_json::Error> for GameConfigLoadError {
     }
 }
 
-/// Engine view of a composed [`openapi_gen::GameConfig`]: catalogs + board/setup.
-/// Frontend-only fields (`geometry`) are dropped; behavioral flags live on
-/// [`crate::domain::GameOptions`] / the composed document's `optional_rules`.
-/// Display strings live outside the engine (server [`GameEntry`] / client packs).
-///
-/// Call [`Self::ruleset`] to resolve a borrowed [`Ruleset`].
-#[derive(Clone, Debug)]
-pub struct EngineGameConfig {
-    pub catalogs: Catalogs,
-    pub name: String,
-    pub unit_setup: BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
-    pub structure_setup: BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
-    pub victory_cities_to_win: BTreeMap<AllianceId, u16>,
-    pub edges: Vec<(TerritoryId, TerritoryId)>,
-    pub canals: Vec<CanalSpec>,
-}
-
-impl EngineGameConfig {
-    pub fn from_openapi(file: openapi_gen::GameConfig) -> Result<Self, Vec<ValidateError>> {
-        Self::from_game_config(file)
+impl GameConfig {
+    /// Id-keyed catalog view borrowing this document's catalog maps.
+    pub fn try_catalogs(&self) -> Result<Catalogs<'_>, Vec<ValidateError>> {
+        Catalogs::from_openapi(&self.catalogs)
     }
 
-    /// Project a composed GameConfig document (Value) into the engine view, dropping `geometry`.
-    pub fn from_composed_document(doc: &serde_json::Value) -> Result<Self, GameConfigLoadError> {
-        let file: openapi_gen::GameConfig = serde_json::from_value(doc.clone())?;
-        Self::from_game_config(file).map_err(GameConfigLoadError::Invalid)
+    /// Project a catalog-resolved [`Ruleset`] borrowing this document's catalogs.
+    pub fn try_ruleset(&self) -> Result<Ruleset<'_>, Vec<ValidateError>> {
+        let catalogs = self.try_catalogs()?;
+        try_ruleset_with_catalogs(self, catalogs)
     }
 
-    /// Load GameConfig JSON and validate a companion strings pack against its catalogs.
+    /// [`Self::try_ruleset`] for a document that has already been validated.
+    pub fn ruleset(&self) -> Ruleset<'_> {
+        self.try_ruleset().expect("GameConfig must be validated before calling ruleset()")
+    }
+
+    /// Validate catalogs and the ruleset projection.
     ///
-    /// Strings are not stored on the engine config — callers that need display names keep the
-    /// returned [`CatalogStrings`] separately (e.g. server `GameEntry`).
-    pub fn from_json_with_strings(ruleset_json: &str, strings_json: &str) -> Result<(Self, CatalogStrings), GameConfigLoadError> {
-        let game_config = Self::from_json(ruleset_json)?;
-        let strings = CatalogStrings::from_json(strings_json).map_err(GameConfigLoadError::Json)?;
-        if let Err(errors) = strings.validate_against(&game_config.catalogs) {
-            return Err(GameConfigLoadError::Invalid(errors));
-        }
-        Ok((game_config, strings))
+    /// Display-string checks stay with the caller ([`CatalogStrings::validate_against`]).
+    pub fn validate(&self) -> Result<(), Vec<ValidateError>> {
+        self.try_ruleset().map(|_| ())
     }
 
+    /// Deserialize and validate a GameConfig JSON document.
     pub fn from_json(json: &str) -> Result<Self, GameConfigLoadError> {
         Self::from_json_slice(json.as_bytes())
     }
 
     pub fn from_json_slice(json: &[u8]) -> Result<Self, GameConfigLoadError> {
-        let file: openapi_gen::GameConfig = serde_json::from_slice(json)?;
-        Self::from_game_config(file).map_err(GameConfigLoadError::Invalid)
+        let game_config: GameConfig = serde_json::from_slice(json)?;
+        game_config.validate().map_err(GameConfigLoadError::Invalid)?;
+        Ok(game_config)
     }
 
     pub fn from_json_path(path: impl AsRef<std::path::Path>) -> Result<Self, GameConfigLoadError> {
-        let json = std::fs::read_to_string(path.as_ref())?;
+        let json = std::fs::read_to_string(path)?;
         Self::from_json_slice(json.as_bytes())
     }
 
-    /// Catalog-resolved ruleset view (board, unit setup, and structure setup use defs).
-    pub fn try_ruleset(&self) -> Result<Ruleset<'_>, Vec<ValidateError>> {
-        let mut errors = validate_wire_setup(&self.catalogs, &self.unit_setup, &self.structure_setup);
-        errors.extend(BoardTopology::validate_edges(&self.catalogs, &self.edges));
-        if !errors.is_empty() {
-            return Err(errors);
-        }
-
-        let unit_setup = PlacedUnitStacks::from_wire(&self.catalogs, &self.unit_setup).expect("wire setup validated");
-        let structure_setup = PlacedStructures::from_wire(&self.catalogs, &self.structure_setup).expect("wire setup validated");
-        let mut board = BoardTopology::new(&self.catalogs, self.edges.iter().copied());
-        board.set_canals(self.canals.iter().map(|canal| canal.resolve(&self.catalogs)).collect());
-
-        let ruleset = Ruleset {
-            name: &self.name,
-            board,
-            unit_setup,
-            structure_setup,
-            victory_cities_to_win: self.victory_cities_to_win.clone(),
-        };
-        if let Err(mut ruleset_errors) = ruleset.validate(&self.catalogs) {
-            errors.append(&mut ruleset_errors);
-        }
-        if errors.is_empty() { Ok(ruleset) } else { Err(errors) }
+    /// Project a composed GameConfig document (Value), keeping `geometry` and `optional_rules`.
+    pub fn from_composed_document(doc: &serde_json::Value) -> Result<Self, GameConfigLoadError> {
+        let file: GameConfig = serde_json::from_value(doc.clone())?;
+        file.validate().map_err(GameConfigLoadError::Invalid)?;
+        Ok(file)
     }
 
-    /// Catalog-resolved ruleset view. Panics if the engine config failed validation.
-    pub fn ruleset(&self) -> Ruleset<'_> {
-        self.try_ruleset().expect("EngineGameConfig must be validated before calling ruleset()")
-    }
-
-    pub fn to_file(&self) -> openapi_gen::GameConfig {
-        let ruleset = self.ruleset();
-        let mut edges = Vec::new();
-        let mut seen = BTreeSet::new();
-        for territory in self.catalogs.iter_territories() {
-            for neighbor in ruleset.board.neighbors(territory.id) {
-                let (lo, hi) = if territory.id <= neighbor.id {
-                    (territory.id, neighbor.id)
-                } else {
-                    (neighbor.id, territory.id)
-                };
-                if seen.insert((lo, hi)) {
-                    edges.push(vec![lo.get(), hi.get()]);
-                }
-            }
+    /// Load GameConfig JSON and validate a companion strings pack against its catalogs.
+    pub fn from_json_with_strings(ruleset_json: &str, strings_json: &str) -> Result<(Self, CatalogStrings), GameConfigLoadError> {
+        let game_config = Self::from_json(ruleset_json)?;
+        let strings = CatalogStrings::from_json(strings_json).map_err(GameConfigLoadError::Json)?;
+        let catalogs = game_config.try_catalogs().map_err(GameConfigLoadError::Invalid)?;
+        if let Err(errors) = strings.validate_against(&catalogs) {
+            return Err(GameConfigLoadError::Invalid(errors));
         }
-        let canals = {
-            let mut additional_properties = BTreeMap::new();
-            for canal in ruleset.board.canals() {
-                additional_properties.insert(canal.id.clone(), canal_to_openapi(canal));
-            }
-            if additional_properties.is_empty() {
-                None
-            } else {
-                Some(openapi_gen::BoardTopologyOverlayCanals { additional_properties })
-            }
-        };
-        openapi_gen::GameConfig {
-            catalogs: self.catalogs.to_openapi_maps(),
-            ruleset: openapi_gen::Ruleset {
-                name: self.name.clone(),
-                board: openapi_gen::BoardTopology { edges, canals },
-                unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(&self.unit_setup),
-                structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(&self.structure_setup),
-                victory_cities_to_win: openapi_gen::RulesetOverlayVictoryCitiesToWin {
-                    additional_properties: self.victory_cities_to_win.iter().map(|(alliance, threshold)| (alliance.get().to_string(), *threshold)).collect(),
-                },
-            },
-            geometry: None,
-            optional_rules: None,
-        }
+        Ok((game_config, strings))
     }
 
     pub fn to_json_pretty(&self) -> Result<String, serde_json::Error> {
-        serde_json::to_string_pretty(&self.to_file())
+        serde_json::to_string_pretty(self)
     }
+}
 
-    pub fn validate(&self) -> Result<(), Vec<ValidateError>> {
-        let mut errors = Vec::new();
-        if let Err(mut catalog_errors) = self.catalogs.validate() {
-            errors.append(&mut catalog_errors);
-        }
-        if let Err(mut ruleset_errors) = self.try_ruleset() {
-            errors.append(&mut ruleset_errors);
-        }
-        if errors.is_empty() { Ok(()) } else { Err(errors) }
-    }
+fn try_ruleset_with_catalogs<'a>(game_config: &'a GameConfig, catalogs: Catalogs<'a>) -> Result<Ruleset<'a>, Vec<ValidateError>> {
+    let mut errors = Vec::new();
+    let edges = pairs_from_openapi_edges(&game_config.ruleset.board.edges, &mut errors);
+    let canals = canals_from_openapi(game_config.ruleset.board.canals.as_ref(), &mut errors);
+    let (victory_cities_to_win, parse_errors) = parse_victory_cities_to_win(&game_config.ruleset.victory_cities_to_win);
+    errors.extend(parse_errors);
 
-    fn from_game_config(file: openapi_gen::GameConfig) -> Result<Self, Vec<ValidateError>> {
-        let mut errors = Vec::new();
-
-        let edges = pairs_from_openapi_edges(&file.ruleset.board.edges, &mut errors);
-        let canals = canals_from_openapi(file.ruleset.board.canals.as_ref(), &mut errors);
-        if !errors.is_empty() {
+    let unit_setup = match crate::domain::api::convert::parse_ruleset_unit_setup(&game_config.ruleset.unit_setup) {
+        Ok(setup) => setup,
+        Err(_) => {
+            errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
             return Err(errors);
         }
-
-        let unit_setup = match crate::domain::api::convert::parse_ruleset_unit_setup(&file.ruleset.unit_setup) {
-            Ok(setup) => setup,
-            Err(_) => {
-                errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
-                return Err(errors);
-            }
-        };
-        let structure_setup = match crate::domain::api::convert::parse_ruleset_structure_setup(&file.ruleset.structure_setup) {
-            Ok(setup) => setup,
-            Err(_) => {
-                errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
-                return Err(errors);
-            }
-        };
-
-        let catalogs = match Catalogs::from_openapi_maps(
-            file.catalogs.alliances,
-            file.catalogs.powers,
-            file.catalogs.units,
-            file.catalogs.territories,
-            file.catalogs.structures,
-        ) {
-            Ok(catalogs) => catalogs,
-            Err(mut catalog_errors) => {
-                errors.append(&mut catalog_errors);
-                return Err(errors);
-            }
-        };
-
-        let (victory_cities_to_win, parse_errors) = parse_victory_cities_to_win(&file.ruleset.victory_cities_to_win);
-        errors.extend(parse_errors);
-
-        let game_config = Self {
-            catalogs,
-            name: file.ruleset.name,
-            unit_setup,
-            structure_setup,
-            victory_cities_to_win,
-            edges,
-            canals,
-        };
-
-        if let Err(mut ruleset_errors) = game_config.try_ruleset() {
-            errors.append(&mut ruleset_errors);
-        }
-        if !errors.is_empty() {
+    };
+    let structure_setup = match crate::domain::api::convert::parse_ruleset_structure_setup(&game_config.ruleset.structure_setup) {
+        Ok(setup) => setup,
+        Err(_) => {
+            errors.push(ValidateError::UnknownTerritory(TerritoryId::new(u16::MAX)));
             return Err(errors);
         }
+    };
 
-        Ok(game_config)
+    errors.extend(validate_wire_setup(&catalogs, &unit_setup, &structure_setup));
+    errors.extend(BoardTopology::validate_edges(&catalogs, &edges));
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+
+    let unit_setup = PlacedUnitStacks::from_wire(&catalogs, &unit_setup).expect("wire setup validated");
+    let structure_setup = PlacedStructures::from_wire(&catalogs, &structure_setup).expect("wire setup validated");
+    let mut board = BoardTopology::new(catalogs.clone(), edges.iter().copied());
+    board.set_canals(canals.iter().map(|canal| canal.resolve(&catalogs)).collect());
+
+    let ruleset = Ruleset {
+        name: game_config.ruleset.name.clone(),
+        board,
+        unit_setup,
+        structure_setup,
+        victory_cities_to_win,
+    };
+    if let Err(mut ruleset_errors) = ruleset.validate(&catalogs) {
+        errors.append(&mut ruleset_errors);
+    }
+    if errors.is_empty() { Ok(ruleset) } else { Err(errors) }
+}
+
+/// Build an OpenAPI game-config document from already-parsed catalog and ruleset pieces.
+///
+/// `catalogs` is a borrowed view used only to clone values into wire maps.
+pub(crate) fn assemble_game_config(
+    catalogs: &Catalogs<'_>,
+    name: impl Into<String>,
+    edges: impl IntoIterator<Item = (TerritoryId, TerritoryId)>,
+    canals: &[CanalSpec],
+    unit_setup: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
+    structure_setup: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
+    victory_cities_to_win: &BTreeMap<AllianceId, u16>,
+) -> GameConfig {
+    let wire_edges = edges
+        .into_iter()
+        .map(|(a, b)| {
+            let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+            vec![lo.get(), hi.get()]
+        })
+        .collect();
+    let canals = {
+        let mut additional_properties = BTreeMap::new();
+        for canal in canals {
+            let (a, b) = if canal.a <= canal.b { (canal.a, canal.b) } else { (canal.b, canal.a) };
+            additional_properties.insert(
+                canal.id.clone(),
+                openapi_gen::Canal {
+                    name: canal.name.clone(),
+                    endpoints: vec![a.get(), b.get()],
+                    controllers: canal.controllers.iter().map(|id| id.get()).collect(),
+                },
+            );
+        }
+        if additional_properties.is_empty() {
+            None
+        } else {
+            Some(openapi_gen::BoardTopologyOverlayCanals { additional_properties })
+        }
+    };
+    GameConfig {
+        catalogs: catalogs.to_openapi_maps(),
+        ruleset: openapi_gen::Ruleset {
+            name: name.into(),
+            board: openapi_gen::BoardTopology { edges: wire_edges, canals },
+            unit_setup: crate::domain::api::convert::ruleset_unit_setup_to_wire(unit_setup),
+            structure_setup: crate::domain::api::convert::ruleset_structure_setup_to_wire(structure_setup),
+            victory_cities_to_win: openapi_gen::RulesetOverlayVictoryCitiesToWin {
+                additional_properties: victory_cities_to_win.iter().map(|(alliance, threshold)| (alliance.get().to_string(), *threshold)).collect(),
+            },
+        },
+        geometry: None,
+        optional_rules: None,
     }
 }
 
@@ -285,15 +243,6 @@ fn parse_victory_cities_to_win(wire: &openapi_gen::RulesetOverlayVictoryCitiesTo
         thresholds.insert(alliance, *threshold);
     }
     (thresholds, errors)
-}
-
-fn canal_to_openapi(canal: &Canal<'_>) -> openapi_gen::Canal {
-    let (a, b) = canal.endpoints();
-    openapi_gen::Canal {
-        name: canal.name.clone(),
-        endpoints: vec![a.id.get(), b.id.get()],
-        controllers: canal.controllers.iter().map(|c| c.id.get()).collect(),
-    }
 }
 
 fn canals_from_openapi(canals: Option<&openapi_gen::BoardTopologyOverlayCanals>, errors: &mut Vec<ValidateError>) -> Vec<CanalSpec> {

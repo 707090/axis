@@ -19,14 +19,14 @@ use axis_engine::random::test::TestCombatRng;
 fn sbr_combat_move_places_bomber_in_structure_airspace() {
     let mut rng = TestCombatRng::new();
     let game_config = sbr_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
             &mut rng,
@@ -42,13 +42,13 @@ fn sbr_combat_move_places_bomber_in_structure_airspace() {
 fn sbr_pending_after_combat_move() {
     let mut rng = TestCombatRng::new();
     let game_config = sbr_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
             &mut rng,
@@ -66,15 +66,15 @@ fn sbr_pending_after_combat_move() {
 fn split_bombers_identical_path_create_regular_and_sbr_pending() {
     let mut rng = TestCombatRng::new();
     let game_config = split_bomber_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     let path = [HOME_A, HOME_B];
     let stack = wire_stack_new(RED, BOMBER, 1);
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(vec![wire_move_new(path, stack.clone())], vec![wire_move_new(path, stack)]),
             &mut rng,
@@ -119,13 +119,13 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
     let mut rng = TestCombatRng::new();
     rng.constant(2);
     let game_config = sbr_config();
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, BOMBER, 1))]),
             &mut rng,
@@ -134,7 +134,7 @@ fn sbr_resolve_applies_structure_damage_without_combat_rounds() {
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
             &mut rng,
@@ -163,15 +163,15 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
         .stacks([(HOME_A, wire_stack_new(RED, SBR_BOMBER, 1)), (HOME_B, wire_stack_new(BLUE, SBR_AAA, 3))])
         .structure_placements([(HOME_B, 0u16)])
         .expect_build("sbr-ground-aaa ruleset");
-    let catalogs = &game_config.catalogs;
+    let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
 
     // Three ground AAA would roll three dice and score three hits on a regular battle.
-    let mut state = GameState::from_game_config(catalogs, &ruleset);
+    let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &combat_move_with_sbr(Vec::new(), vec![wire_move_new([HOME_A, HOME_B], wire_stack_new(RED, SBR_BOMBER, 1))]),
             &mut rng,
@@ -180,7 +180,7 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
 
     state
         .play_wire(
-            catalogs,
+            &catalogs,
             &ruleset,
             &resolve_combat_kind(TerritoryId::new(HOME_B), BattleKind::StrategicBombing),
             &mut rng,

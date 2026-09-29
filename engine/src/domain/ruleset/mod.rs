@@ -353,7 +353,7 @@ impl std::error::Error for ValidateError {}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ruleset<'a> {
-    pub name: &'a str,
+    pub name: String,
     pub board: BoardTopology<'a>,
     pub unit_setup: PlacedUnitStacks<'a>,
     pub structure_setup: PlacedStructures<'a>,
@@ -361,7 +361,7 @@ pub struct Ruleset<'a> {
 }
 
 impl<'a> Ruleset<'a> {
-    pub fn validate(&self, catalogs: &Catalogs) -> Result<(), Vec<ValidateError>> {
+    pub fn validate(&self, catalogs: &Catalogs<'_>) -> Result<(), Vec<ValidateError>> {
         let mut errors = Vec::new();
         errors.extend(self.board.validate_canals());
         errors.extend(self.structure_setup_errors());
@@ -369,7 +369,7 @@ impl<'a> Ruleset<'a> {
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
-    pub(crate) fn victory_cities_errors(catalogs: &Catalogs, thresholds: &BTreeMap<AllianceId, u16>) -> Vec<ValidateError> {
+    pub(crate) fn victory_cities_errors(catalogs: &Catalogs<'_>, thresholds: &BTreeMap<AllianceId, u16>) -> Vec<ValidateError> {
         let mut errors = Vec::new();
         if thresholds.is_empty() {
             errors.push(ValidateError::EmptyVictoryCitiesToWin);
@@ -411,14 +411,14 @@ impl<'a> Ruleset<'a> {
 
 /// Wire-form setup checks (mergible stacks, unknown ids, domain) before resolving into a [`Ruleset`].
 pub(crate) fn validate_wire_setup(
-    catalogs: &Catalogs,
+    catalogs: &Catalogs<'_>,
     unit_setup: &BTreeMap<TerritoryId, openapi_gen::UnitStacks>,
     structure_setup: &BTreeMap<TerritoryId, openapi_gen::StructurePlacement>,
 ) -> Vec<ValidateError> {
     let mut errors = Vec::new();
 
     for (territory_id, stacks) in unit_setup {
-        collect_mergible_setup_errors(*territory_id, stacks, catalogs, &mut errors);
+        collect_mergible_setup_errors(*territory_id, stacks, &catalogs, &mut errors);
         for stack in stacks.iter() {
             if crate::domain::api::convert::wire_stack_count(stack) == 0 {
                 errors.push(ValidateError::ZeroStackCount {
@@ -475,10 +475,10 @@ pub(crate) fn validate_wire_setup(
 }
 
 /// Reject pairs of wire stacks that would merge at runtime.
-fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::UnitStacks, catalogs: &Catalogs, errors: &mut Vec<ValidateError>) {
+fn collect_mergible_setup_errors(territory: TerritoryId, stacks: &openapi_gen::UnitStacks, catalogs: &Catalogs<'_>, errors: &mut Vec<ValidateError>) {
     for (i, stack) in stacks.iter().enumerate() {
         if let Some(cargo) = crate::domain::api::convert::wire_stack_cargo(stack) {
-            collect_mergible_setup_errors(territory, cargo, catalogs, errors);
+            collect_mergible_setup_errors(territory, cargo, &catalogs, errors);
             let carrier_unit = crate::domain::api::convert::wire_stack_unit(stack);
             if let Ok(unit) = UnitDef::from_wire(&catalogs, &(carrier_unit)) {
                 if let Some(profile) = unit.cargo_profile() {
@@ -505,7 +505,7 @@ mod tests {
     use super::*;
 
     use crate::domain::api::convert::test::wire_stack_carrier;
-    use crate::domain::api::game_config::EngineGameConfig;
+    use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
     use crate::domain::catalog::catalogs::test::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
     use crate::domain::ruleset::test::GameConfigBuilder;
@@ -518,40 +518,52 @@ mod tests {
 
     #[test]
     fn example_tiny_is_valid() {
-        let game_config = EngineGameConfig::example_tiny();
+        let game_config = GameConfig::example_tiny();
         game_config.validate().expect("tiny example should validate");
-        assert_eq!(game_config.catalogs.territories.len(), 3);
+        assert_eq!(game_config.catalogs.territories.additional_properties.len(), 3);
         assert_eq!(game_config.ruleset().board.neighbors(TerritoryId::new(0)).len(), 1);
-        let eastland = TerritoryDef::from_wire(&game_config.catalogs, &(TerritoryId::new(0))).unwrap();
+        let eastland = TerritoryDef::from_wire(&game_config.try_catalogs().expect("validated"), &(TerritoryId::new(0))).unwrap();
         assert!(eastland.has_trait(TerritoryTrait::VictoryCity));
     }
 
     #[test]
     fn example_tiny_json_roundtrip() {
-        let game_config = EngineGameConfig::example_tiny();
-        let strings = EngineGameConfig::example_tiny_strings();
+        let game_config = GameConfig::example_tiny();
+        let strings = GameConfig::example_tiny_strings();
         let json = game_config.to_json_pretty().expect("serialize");
         assert!(json.contains("\"structures\""));
         assert!(json.contains("\"unit_setup\""));
         assert!(json.contains("\"structure_setup\""));
         let strings_json = serde_json::to_string(&strings).expect("serialize strings");
-        let (roundtrip, roundtrip_strings) = EngineGameConfig::from_json_with_strings(&json, &strings_json).expect("deserialize");
-        assert_eq!(roundtrip.name, game_config.name);
-        assert_eq!(roundtrip.catalogs.powers.len(), game_config.catalogs.powers.len());
-        assert_eq!(roundtrip.unit_setup.len(), game_config.unit_setup.len());
-        assert_eq!(roundtrip.victory_cities_to_win, game_config.victory_cities_to_win);
+        let (roundtrip, roundtrip_strings) = GameConfig::from_json_with_strings(&json, &strings_json).expect("deserialize");
+        assert_eq!(roundtrip.ruleset.name, game_config.ruleset.name);
+        assert_eq!(
+            roundtrip.catalogs.powers.additional_properties.len(),
+            game_config.catalogs.powers.additional_properties.len()
+        );
+        assert_eq!(
+            roundtrip.ruleset.unit_setup.additional_properties.len(),
+            game_config.ruleset.unit_setup.additional_properties.len()
+        );
+        assert_eq!(roundtrip.ruleset().victory_cities_to_win, game_config.ruleset().victory_cities_to_win);
         assert_eq!(roundtrip_strings, strings);
     }
 
     #[test]
     fn loads_tiny_config() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../test_config/tiny.json");
-        let game_config = EngineGameConfig::from_json_path(&path).expect("load tiny");
-        let example = EngineGameConfig::example_tiny();
-        assert_eq!(game_config.name, example.name);
-        assert_eq!(game_config.catalogs.powers.len(), example.catalogs.powers.len());
-        assert_eq!(game_config.unit_setup.len(), example.unit_setup.len());
-        assert_eq!(game_config.victory_cities_to_win, example.victory_cities_to_win);
+        let game_config = GameConfig::from_json_path(&path).expect("load tiny");
+        let example = GameConfig::example_tiny();
+        assert_eq!(game_config.ruleset.name, example.ruleset.name);
+        assert_eq!(
+            game_config.catalogs.powers.additional_properties.len(),
+            example.catalogs.powers.additional_properties.len()
+        );
+        assert_eq!(
+            game_config.ruleset.unit_setup.additional_properties.len(),
+            example.ruleset.unit_setup.additional_properties.len()
+        );
+        assert_eq!(game_config.ruleset().victory_cities_to_win, example.ruleset().victory_cities_to_win);
     }
 
     #[test]
@@ -784,15 +796,12 @@ mod tests {
     fn game_state_seeds_structure_placements_from_setup() {
         use crate::domain::state::GameState;
 
-        let game_config = EngineGameConfig::example_tiny();
-        let state = GameState::from_game_config(&game_config.catalogs, &game_config.ruleset());
+        let game_config = GameConfig::example_tiny();
+        let state = GameState::from_game_config(&game_config.try_catalogs().expect("validated"), &game_config.ruleset());
         assert_eq!(state.structures.iter().count(), 1);
-        let eastland = TerritoryDef::expect_from_wire(&game_config.catalogs, &(TerritoryId::new(0)));
+        let eastland = TerritoryDef::expect_from_wire(&game_config.try_catalogs().expect("validated"), &(TerritoryId::new(0)));
         let placement = state.structure_at(eastland.id).expect("IC on Eastland");
-        assert_eq!(
-            EngineGameConfig::example_tiny_strings().structure_name(placement.structure.id),
-            "Industrial Complex"
-        );
+        assert_eq!(GameConfig::example_tiny_strings().structure_name(placement.structure.id), "Industrial Complex");
         assert_eq!(placement.damage, 0);
     }
 
