@@ -84,8 +84,6 @@ struct GameEntry {
     master: [u8; 32],
     /// Verifying keys indexed by [`PowerId`](axis_engine::domain::PowerId) / catalog order.
     seat_keys: Vec<VerifyingKey>,
-    /// Wire form of the pubkeys (unpadded base64), echoed on responses.
-    seat_keys_wire: Vec<String>,
     /// Fan-out of serialized `GameWsMessage` JSON (`Snapshot` after commits, `Draft` as edited).
     updates: broadcast::Sender<String>,
     /// Latest live draft for this history length; not persisted. `(history_len, slug, action)`.
@@ -295,7 +293,6 @@ fn game_response(id: Uuid, entry: &GameEntry) -> Result<GameResponse, ConvertErr
         state: convert::game_state_to_openapi(&game.catalogs, &game.state)?,
         history: game.history.clone(),
         roll_log: game.roll_log.iter().map(RollSeed::to_hex).collect(),
-        seat_keys: entry.seat_keys_wire.clone(),
     })
 }
 
@@ -367,7 +364,7 @@ fn persisted_from_entry(id: Uuid, entry: &GameEntry) -> PersistedGame {
     PersistedGame::new(
         id,
         entry.master,
-        entry.seat_keys_wire.clone(),
+        entry.seat_keys.iter().map(|key| STANDARD_NO_PAD.encode(key.as_bytes())).collect(),
         game.history.clone(),
         &game.roll_log,
         entry.derivation.clone(),
@@ -394,7 +391,6 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
             effective.catalogs.powers.additional_properties.len()
         ));
     }
-    let seat_keys_wire = record.seat_keys;
     let history = record.history;
     let derivation = record.derivation;
     let live_game = LiveGame::try_new(effective, |game_config| {
@@ -409,7 +405,6 @@ fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Re
             derivation,
             master,
             seat_keys,
-            seat_keys_wire,
             updates: new_game_updates(),
             latest_draft: None,
         },
@@ -448,7 +443,7 @@ fn decode_verifying_key(wire: &str) -> Result<VerifyingKey, String> {
     VerifyingKey::from_bytes(&bytes).map_err(|err| format!("invalid Ed25519 public key: {err}"))
 }
 
-fn parse_seat_keys(game_config: &GameConfig, request: &CreateGameRequest) -> Result<(Vec<VerifyingKey>, Vec<String>), ErrorBody> {
+fn parse_seat_keys(game_config: &GameConfig, request: &CreateGameRequest) -> Result<Vec<VerifyingKey>, ErrorBody> {
     let expected = game_config.catalogs.powers.additional_properties.len();
     if request.seat_keys.len() != expected {
         return Err(ErrorBody {
@@ -456,13 +451,9 @@ fn parse_seat_keys(game_config: &GameConfig, request: &CreateGameRequest) -> Res
         });
     }
     let mut keys = Vec::with_capacity(expected);
-    let mut wire = Vec::with_capacity(expected);
     for (index, raw) in request.seat_keys.iter().enumerate() {
         match decode_verifying_key(raw) {
-            Ok(key) => {
-                keys.push(key);
-                wire.push(STANDARD_NO_PAD.encode(key.as_bytes()));
-            }
+            Ok(key) => keys.push(key),
             Err(err) => {
                 return Err(ErrorBody {
                     error: format!("seat_keys[{index}]: {err}"),
@@ -470,7 +461,7 @@ fn parse_seat_keys(game_config: &GameConfig, request: &CreateGameRequest) -> Res
             }
         }
     }
-    Ok((keys, wire))
+    Ok(keys)
 }
 
 fn decode_signature(wire: &str) -> Result<Signature, String> {
@@ -594,7 +585,7 @@ impl GamesApi for ApiState {
             Err(error) => return CreateGameResponse::BadRequest(ErrorBody { error }),
         };
         let game_config = Arc::new(game_config);
-        let (seat_keys, seat_keys_wire) = match parse_seat_keys(game_config.as_ref(), &body) {
+        let seat_keys = match parse_seat_keys(game_config.as_ref(), &body) {
             Ok(keys) => keys,
             Err(err) => return CreateGameResponse::BadRequest(err),
         };
@@ -610,7 +601,6 @@ impl GamesApi for ApiState {
             derivation: body.derivation,
             master,
             seat_keys,
-            seat_keys_wire,
             updates: new_game_updates(),
             latest_draft: None,
         };
@@ -1070,7 +1060,7 @@ mod tests {
     fn entry_with_keys(library: &ComponentLibrary, request: &CreateGameRequest) -> GameEntry {
         let (game_config, options, strings) = compose_or_err(library, &request.derivation).expect("compose");
         let effective = Arc::new(game_config);
-        let (seat_keys, seat_keys_wire) = parse_seat_keys(effective.as_ref(), request).unwrap();
+        let seat_keys = parse_seat_keys(effective.as_ref(), request).unwrap();
         let master = [7u8; 32];
         let live_game = LiveGame::new(effective, |loaded| Game::secure_with_options(loaded, master, options));
         GameEntry {
@@ -1079,7 +1069,6 @@ mod tests {
             derivation: request.derivation.clone(),
             master,
             seat_keys,
-            seat_keys_wire,
             updates: new_game_updates(),
             latest_draft: None,
         }
@@ -1089,9 +1078,8 @@ mod tests {
     fn parse_seat_keys_accepts_valid_ed25519() {
         let (_library, game_config) = tiny_test_library();
         let (_signing, request) = sample_keys(game_config.catalogs.powers.additional_properties.len());
-        let (keys, wire) = parse_seat_keys(&game_config, &request).unwrap();
+        let keys = parse_seat_keys(&game_config, &request).unwrap();
         assert_eq!(keys.len(), game_config.catalogs.powers.additional_properties.len());
-        assert_eq!(wire.len(), keys.len());
     }
 
     #[test]
@@ -1369,7 +1357,6 @@ mod tests {
             panic!("get_game after eviction failed");
         };
         assert_eq!(reloaded.history.len(), 1);
-        assert_eq!(reloaded.seat_keys, created.seat_keys);
         assert_eq!(serde_json::to_value(&reloaded.history).unwrap(), serde_json::to_value(&played.history).unwrap());
 
         let action2 = axis_engine::domain::api::convert::test::empty_combat_move();

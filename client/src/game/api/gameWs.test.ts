@@ -14,7 +14,6 @@ const game = {
   history: [],
   state: { phase: 'Purchase' },
   roll_log: [],
-  seat_keys: [],
 } as unknown as GameResponse
 
 const snapshot = parseGameWsMessage(

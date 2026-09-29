@@ -831,8 +831,7 @@ mod tests {
 
         let (status, game) = call(&app, json_req(Method::GET, &format!("/games/{game_id}"), None, None)).await;
         assert_eq!(status, StatusCode::OK, "{game}");
-        assert_eq!(game["seat_keys"][0], games[0]["public_key"]);
-        assert_eq!(game["seat_keys"][1], guest_games[0]["public_key"]);
+        assert_eq!(game["id"], game_id);
 
         let (status, _) = call(&app, json_req(Method::DELETE, &format!("/games/{game_id}"), None, None)).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
