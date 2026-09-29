@@ -27,13 +27,7 @@ pub fn tiny_profile_library() -> ComponentLibrary {
         ..ComponentLibrary::default()
     };
     let base = serde_json::to_value(GameConfig::example_tiny()).expect("serialize tiny base");
-    // Embed example strings as the `en` locale on the base component.
-    let mut base_obj = base.as_object().expect("object").clone();
-    base_obj.insert(
-        "strings".into(),
-        serde_json::to_value(std::collections::BTreeMap::from([("en".to_string(), GameConfig::example_tiny_strings())])).expect("serialize tiny strings"),
-    );
-    library.insert_component("tiny/base", Value::Object(base_obj)).expect("insert tiny/base");
+    library.insert_component("tiny/base", base).expect("insert tiny/base");
     library
         .insert_component(
             "tiny/solo",
@@ -407,6 +401,11 @@ fn edition_base_and_strings() -> (Value, CatalogStrings) {
         &structure_setup,
         &victory_cities_to_win,
     );
+    let mut document = document;
+    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+    document.strings = Some(crate::domain::api::openapi_gen::GameConfigStrings {
+        additional_properties: BTreeMap::from([("en".to_string(), strings.clone())]),
+    });
     document.validate().expect("edition base must be valid");
     let view = document.try_catalogs().expect("edition catalogs");
     strings.validate_against(&view).expect("edition strings must be valid");

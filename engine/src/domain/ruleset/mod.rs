@@ -49,6 +49,10 @@ pub enum ValidateError {
         kind: CatalogKind,
         id_key: String,
     },
+    /// Required locale is missing from `GameConfig.strings`.
+    MissingStringsLocale {
+        locale: String,
+    },
     InvalidCatalogKey {
         kind: CatalogKind,
         key: String,
@@ -208,6 +212,9 @@ impl fmt::Display for ValidateError {
             }
             ValidateError::OrphanStringName { kind, id_key } => {
                 write!(f, "orphan {kind} display name for key `{id_key}`")
+            }
+            ValidateError::MissingStringsLocale { locale } => {
+                write!(f, "composed game config missing strings locale `{locale}`")
             }
             ValidateError::InvalidCatalogKey { kind, key } => {
                 write!(f, "invalid {kind} catalog key `{key}` (expected decimal id)")
@@ -412,7 +419,9 @@ mod tests {
     #[test]
     fn loads_tiny_config() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../test_config/tiny.json");
-        let game_config = GameConfig::from_json_path(&path).expect("load tiny");
+        let json = std::fs::read_to_string(&path).expect("read tiny");
+        let strings_json = serde_json::to_string(&GameConfig::example_tiny_strings()).expect("serialize strings");
+        let (game_config, _) = GameConfig::from_json_with_strings(&json, &strings_json).expect("load tiny");
         let example = GameConfig::example_tiny();
         assert_eq!(game_config.ruleset.name, example.ruleset.name);
         assert_eq!(

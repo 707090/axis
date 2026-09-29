@@ -4,7 +4,7 @@ use std::fmt;
 pub use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::api::openapi_gen::{self};
 use crate::domain::board::{BoardTopology, CanalSpec};
-use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, TerritoryId};
+use crate::domain::catalog::{AllianceId, CatalogResolved, CatalogStrings, Catalogs, GameConfigStrings, TerritoryId};
 use crate::domain::ruleset::{Ruleset, ValidateError};
 use crate::domain::stack::PlacedUnitStacks;
 use crate::domain::structure::PlacedStructures;
@@ -71,11 +71,38 @@ impl GameConfig {
         self.try_ruleset().expect("GameConfig must be validated before calling ruleset()")
     }
 
-    /// Validate catalogs and the ruleset projection.
+    /// Validate catalogs, the ruleset projection, and locale string packs.
     ///
-    /// Display-string checks stay with the caller ([`CatalogStrings::validate_against`]).
+    /// Requires locale `en` (see TODO on request-scoped locale) and validates every present pack
+    /// against catalogs.
     pub fn validate(&self) -> Result<(), Vec<ValidateError>> {
-        self.try_ruleset().map(|_| ())
+        let catalogs = {
+            self.try_ruleset()?;
+            self.try_catalogs()?
+        };
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        Self::validate_strings(&catalogs, self.strings.as_ref(), "en")
+    }
+
+    /// Ensure `required_locale` is present and every pack is complete against `catalogs`.
+    fn validate_strings(catalogs: &Catalogs<'_>, packs: Option<&GameConfigStrings>, required_locale: &str) -> Result<(), Vec<ValidateError>> {
+        let Some(packs) = packs else {
+            return Err(vec![ValidateError::MissingStringsLocale {
+                locale: required_locale.to_string(),
+            }]);
+        };
+        let mut errors = Vec::new();
+        if packs.additional_properties.get(required_locale).is_none() {
+            errors.push(ValidateError::MissingStringsLocale {
+                locale: required_locale.to_string(),
+            });
+        }
+        for pack in packs.additional_properties.values() {
+            if let Err(mut pack_errors) = pack.validate_against(catalogs) {
+                errors.append(&mut pack_errors);
+            }
+        }
+        if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
     /// Deserialize and validate a GameConfig JSON document.
@@ -103,12 +130,13 @@ impl GameConfig {
 
     /// Load GameConfig JSON and validate a companion strings pack against its catalogs.
     pub fn from_json_with_strings(ruleset_json: &str, strings_json: &str) -> Result<(Self, CatalogStrings), GameConfigLoadError> {
-        let game_config = Self::from_json(ruleset_json)?;
+        let mut game_config: GameConfig = serde_json::from_str(ruleset_json).map_err(GameConfigLoadError::Json)?;
         let strings = CatalogStrings::from_json(strings_json).map_err(GameConfigLoadError::Json)?;
-        let catalogs = game_config.try_catalogs().map_err(GameConfigLoadError::Invalid)?;
-        if let Err(errors) = strings.validate_against(&catalogs) {
-            return Err(GameConfigLoadError::Invalid(errors));
-        }
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        game_config.strings = Some(GameConfigStrings {
+            additional_properties: BTreeMap::from([("en".to_string(), strings.clone())]),
+        });
+        game_config.validate().map_err(GameConfigLoadError::Invalid)?;
         Ok((game_config, strings))
     }
 

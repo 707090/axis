@@ -60,7 +60,27 @@ impl GameConfigBuilder {
 
         let victory_cities_to_win = self.victory_cities_to_win.unwrap_or_else(|| catalogs.alliances.keys().map(|&alliance| (alliance, u16::MAX)).collect());
 
-        let game_config = assemble_game_config(&catalogs, self.name, edges, &self.canals, &unit_setup, &structure_setup, &victory_cities_to_win);
+        let mut game_config = assemble_game_config(&catalogs, self.name, edges, &self.canals, &unit_setup, &structure_setup, &victory_cities_to_win);
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        let mut stub = crate::domain::catalog::CatalogStrings::default();
+        for id in catalogs.alliances.keys() {
+            stub.insert_alliance(id.get(), format!("alliance-{}", id.get()));
+        }
+        for id in catalogs.powers.keys() {
+            stub.insert_power(id.get(), format!("power-{}", id.get()));
+        }
+        for id in catalogs.units.keys() {
+            stub.insert_unit(id.get(), format!("unit-{}", id.get()));
+        }
+        for id in catalogs.territories.keys() {
+            stub.insert_territory(id.get(), format!("territory-{}", id.get()));
+        }
+        for id in catalogs.structures.keys() {
+            stub.insert_structure(id.get(), format!("structure-{}", id.get()));
+        }
+        game_config.strings = Some(crate::domain::api::openapi_gen::GameConfigStrings {
+            additional_properties: std::collections::BTreeMap::from([("en".to_string(), stub)]),
+        });
         game_config.validate()?;
         Ok(game_config)
     }

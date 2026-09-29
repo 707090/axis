@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::domain::api::convert::wire_stack_count;
-use crate::domain::api::openapi_gen::{self, Alliance, GameConfig, Power, Structure, Territory, Unit};
+use crate::domain::api::openapi_gen::{self, Alliance, GameConfig, GameConfigStrings, Power, Structure, Territory, Unit};
 use crate::domain::board::CanalSpec;
 use crate::domain::catalog::{AllianceId, CatalogStrings, Catalogs, PowerId, StructureId, TerritoryId, UnitId};
 
@@ -177,12 +177,16 @@ impl GameConfig {
             (TerritoryId::new(EASTLAND), TerritoryId::new(NARROW_SEA)),
             (TerritoryId::new(WESTLAND), TerritoryId::new(NARROW_SEA)),
         ];
-        let game_config = assemble_game_config(&catalogs, "tiny", edges, &[], &unit_setup, &structure_setup, &victory_cities_to_win);
+        let mut game_config = assemble_game_config(&catalogs, "tiny", edges, &[], &unit_setup, &structure_setup, &victory_cities_to_win);
+        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
+        game_config.strings = Some(GameConfigStrings {
+            additional_properties: BTreeMap::from([("en".to_string(), Self::example_tiny_strings())]),
+        });
         game_config.validate().expect("example ruleset must be valid");
         game_config
     }
 
-    /// Display names for [`Self::example_tiny`] catalogs (not stored on the engine config).
+    /// Display names for [`Self::example_tiny`] catalogs.
     pub fn example_tiny_strings() -> CatalogStrings {
         let mut strings = CatalogStrings::default();
         strings.insert_alliance(0, "Axis");

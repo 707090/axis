@@ -5,6 +5,7 @@
 //! and after each successful signed `POST /games/{id}/actions` commit) and `Draft` (ephemeral
 //! in-progress `PhaseAction`, inbound from clients and fanned out to subscribers).
 
+mod game_entry;
 mod lobby;
 mod store;
 
@@ -19,7 +20,7 @@ use async_trait::async_trait;
 use axis_engine::action::NextPhaseError;
 use axis_engine::domain::Game;
 use axis_engine::domain::api::action_signing::action_signing_message;
-use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, load_library, project_composed, project_strings_locale};
+use axis_engine::domain::api::compose::{ComponentLibrary, compose_derivation, expand_profile, load_library, project_strings_locale};
 use axis_engine::domain::api::convert::{self, ConvertError, next_phase_error_to_openapi};
 use axis_engine::domain::api::game_config::GameConfig;
 use axis_engine::domain::api::openapi_gen::server::{
@@ -27,8 +28,8 @@ use axis_engine::domain::api::openapi_gen::server::{
     PlayActionResponse, build_router,
 };
 use axis_engine::domain::api::openapi_gen::{
-    CreateGameRequest, ErrorBody, GameConfigDerivation, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage,
-    GameWsSnapshot, PhaseAction, PlayActionErrorBody, SignedPhaseAction,
+    CreateGameRequest, ErrorBody, GameResponse, GameStateDumpBody, GameStateDumpResponse, GameSummary, GameWsDraft, GameWsMessage, GameWsSnapshot, PhaseAction,
+    PlayActionErrorBody, SignedPhaseAction,
 };
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::random::RollSeed;
@@ -54,53 +55,14 @@ use tracing_subscriber::EnvFilter;
 use uuid::Uuid;
 use webauthn_rs::prelude::Webauthn;
 
+use game_entry::{GameEntry, LiveGame, decode_verifying_key};
 use lobby::{Ceremony, LobbyData, webauthn_from_env};
-use self_cell::self_cell;
 use store::{GameStore, PersistedGame};
 
-/// How many recent WS frames to retain for late subscribers / slow clients.
-const GAME_BROADCAST_CAPACITY: usize = 128;
 /// Interval for WebSocket ping frames (keeps proxies from closing idle seats).
 const WS_PING_INTERVAL: Duration = Duration::from_secs(30);
-
-self_cell!(
-    /// In-memory playing instance: owned [`Arc<GameConfig>`] plus a [`Game`] that borrows its catalogs.
-    struct LiveGame {
-        owner: Arc<GameConfig>,
-
-        #[covariant]
-        dependent: Game,
-    }
-);
-
-struct GameEntry {
-    live_game: LiveGame,
-    /// Recipe that composed this game's ruleset (persisted; resume recomposes it).
-    derivation: GameConfigDerivation,
-    /// Secret master seed (also written to the durable event-log blob; never sent to clients).
-    master: [u8; 32],
-    /// Verifying keys indexed by [`PowerId`](axis_engine::domain::PowerId) / catalog order.
-    seat_keys: Vec<VerifyingKey>,
-    /// Fan-out of serialized `GameWsMessage` JSON (`Snapshot` after commits, `Draft` as edited).
-    updates: broadcast::Sender<String>,
-    /// Latest live draft for this history length; not persisted. `(history_len, slug, action)`.
-    latest_draft: Option<(u64, String, Option<PhaseAction>)>,
-}
-
-impl GameEntry {
-    fn game(&self) -> &Game<'_> {
-        self.live_game.borrow_dependent()
-    }
-
-    fn with_game_mut<R>(&mut self, f: impl FnOnce(&mut Game<'_>) -> R) -> R {
-        self.live_game.with_dependent_mut(|_owner, game| f(game))
-    }
-
-    #[cfg(test)]
-    fn game_config_arc(&self) -> &Arc<GameConfig> {
-        self.live_game.borrow_owner()
-    }
-}
+const GAME_NOT_FOUND: &str = "game not found";
+const INVALID_GAME_ID: &str = "invalid game id";
 
 pub(crate) struct AppState {
     /// Component / profile / strings library loaded from `AXIS_CONFIG_DIR`.
@@ -108,7 +70,7 @@ pub(crate) struct AppState {
     /// Standard composition for lobby seat lists until PR3 (profile `1942` or test `tiny/base`).
     #[cfg_attr(not(test), allow(dead_code))]
     base: Arc<GameConfig>,
-    games: RwLock<HashMap<Uuid, GameEntry>>,
+    game_cache: RwLock<HashMap<Uuid, GameEntry>>,
     store: Arc<dyn GameStore>,
     lobby: RwLock<LobbyData>,
     /// Live room snapshot fans for `GET /lobby/rooms/{id}/ws` (not persisted).
@@ -125,16 +87,6 @@ pub(crate) struct ApiState {
     inner: Arc<AppState>,
 }
 
-fn env_flag_enabled(name: &str) -> bool {
-    match env::var(name) {
-        Ok(value) => {
-            let value = value.trim();
-            value == "1" || value.eq_ignore_ascii_case("true") || value.eq_ignore_ascii_case("yes")
-        }
-        Err(_) => false,
-    }
-}
-
 impl ApiState {
     fn from_parts(library: ComponentLibrary, base: Arc<GameConfig>, store: Arc<dyn GameStore>, dev_auth: bool) -> Self {
         let (webauthn, cookie_secure) = webauthn_from_env();
@@ -142,7 +94,7 @@ impl ApiState {
             inner: Arc::new(AppState {
                 library,
                 base,
-                games: RwLock::new(HashMap::new()),
+                game_cache: RwLock::new(HashMap::new()),
                 store,
                 lobby: RwLock::new(LobbyData::default()),
                 room_updates: RwLock::new(HashMap::new()),
@@ -172,42 +124,22 @@ impl ApiState {
     }
 }
 
-fn compose_or_err(library: &ComponentLibrary, derivation: &GameConfigDerivation) -> Result<axis_engine::domain::api::game_config::GameConfig, String> {
-    let file = compose_derivation(library, derivation).map_err(|err| err.to_string())?;
-    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-    project_composed(file, "en").map_err(|err| err.to_string())
-}
-
 #[cfg(test)]
 fn tiny_test_library() -> (ComponentLibrary, Arc<GameConfig>) {
     let mut library = ComponentLibrary::default();
     let document: serde_json::Value = serde_json::from_str(include_str!("../../test_config/components/tiny/base.json")).expect("tiny/base");
     library.insert_component("tiny/base", document).expect("insert tiny/base");
     let derivation = tiny_derivation();
-    let composed = compose_derivation(&library, &derivation).expect("compose tiny");
-    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-    let game_config = project_composed(composed, "en").expect("project tiny");
+    let game_config = compose_derivation(&library, &derivation).expect("compose tiny");
     (library, Arc::new(game_config))
 }
 
 #[cfg(test)]
-fn tiny_derivation() -> GameConfigDerivation {
+fn tiny_derivation() -> axis_engine::domain::api::openapi_gen::GameConfigDerivation {
     use axis_engine::domain::api::openapi_gen::GameConfigLayer;
-    GameConfigDerivation {
+    axis_engine::domain::api::openapi_gen::GameConfigDerivation {
         layers: vec![GameConfigLayer { component: "tiny/base".into() }],
     }
-}
-
-fn not_found() -> ErrorBody {
-    ErrorBody {
-        error: "game not found".into(),
-    }
-}
-
-fn parse_game_id(id: &str) -> Result<Uuid, ErrorBody> {
-    Uuid::parse_str(id).map_err(|_| ErrorBody {
-        error: "invalid game id".into(),
-    })
 }
 
 fn game_response(id: Uuid, entry: &GameEntry) -> Result<GameResponse, ConvertError> {
@@ -253,8 +185,8 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
     if draft.slug.is_empty() {
         return;
     }
-    let mut games = state.inner.games.write().await;
-    let Some(entry) = games.get_mut(&id) else {
+    let mut game_cache = state.inner.game_cache.write().await;
+    let Some(entry) = game_cache.get_mut(&id) else {
         return;
     };
     let history_len = entry.game().history.len() as u64;
@@ -279,89 +211,30 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
     publish_ws_message(entry, &GameWsMessage::GameWsDraft(draft));
 }
 
-fn new_game_updates() -> broadcast::Sender<String> {
-    broadcast::channel(GAME_BROADCAST_CAPACITY).0
-}
-
-fn persisted_from_entry(id: Uuid, entry: &GameEntry) -> PersistedGame {
-    let game = entry.game();
-    PersistedGame::new(
-        id,
-        entry.master,
-        entry.seat_keys.iter().map(|key| STANDARD_NO_PAD.encode(key.as_bytes())).collect(),
-        game.history.clone(),
-        &game.roll_log,
-        entry.derivation.clone(),
-    )
-}
-
-fn entry_from_persisted(library: &ComponentLibrary, record: PersistedGame) -> Result<(Uuid, GameEntry), String> {
-    if record.v != PersistedGame::VERSION {
-        return Err(format!("unsupported persisted game version {} (expected {})", record.v, PersistedGame::VERSION));
-    }
-    let id = record.parse_id()?;
-    let master = record.parse_master_seed()?;
-    let roll_log = record.parse_roll_log()?;
-    let game_config = compose_or_err(library, &record.derivation)?;
-    let effective = Arc::new(game_config);
-    let mut seat_keys = Vec::with_capacity(record.seat_keys.len());
-    for wire in &record.seat_keys {
-        seat_keys.push(decode_verifying_key(wire)?);
-    }
-    if seat_keys.len() != effective.catalogs.powers.additional_properties.len() {
-        return Err(format!(
-            "persisted seat_keys length {} does not match catalog powers {}",
-            seat_keys.len(),
-            effective.catalogs.powers.additional_properties.len()
-        ));
-    }
-    let history = record.history;
-    let derivation = record.derivation;
-    let live_game = LiveGame::try_new(effective, |game_config| Game::resume_secure(game_config, master, history, roll_log))
-        .map_err(|err| format!("resume failed: {err:?}"))?;
-    Ok((
-        id,
-        GameEntry {
-            live_game,
-            derivation,
-            master,
-            seat_keys,
-            updates: new_game_updates(),
-            latest_draft: None,
-        },
-    ))
-}
-
 impl ApiState {
     async fn persist(&self, id: Uuid, entry: &GameEntry) -> Result<(), String> {
-        self.inner.store.put(&persisted_from_entry(id, entry)).await
+        self.inner.store.put(&PersistedGame::from((id, entry))).await
     }
 
     /// Load from the durable store into the hot cache if missing. Returns false if not found.
     async fn ensure_cached(&self, id: Uuid) -> Result<bool, String> {
         {
-            let games = self.inner.games.read().await;
-            if games.contains_key(&id) {
+            let game_cache = self.inner.game_cache.read().await;
+            if game_cache.contains_key(&id) {
                 return Ok(true);
             }
         }
         let Some(record) = self.inner.store.get(id).await? else {
             return Ok(false);
         };
-        let (loaded_id, entry) = entry_from_persisted(&self.inner.library, record)?;
+        let (loaded_id, entry) = GameEntry::try_from_persisted(&self.inner.library, record)?;
         if loaded_id != id {
             return Err(format!("persisted id {loaded_id} does not match requested {id}"));
         }
-        let mut games = self.inner.games.write().await;
-        games.entry(id).or_insert(entry);
+        let mut game_cache = self.inner.game_cache.write().await;
+        game_cache.entry(id).or_insert(entry);
         Ok(true)
     }
-}
-
-fn decode_verifying_key(wire: &str) -> Result<VerifyingKey, String> {
-    let bytes = STANDARD_NO_PAD.decode(wire.trim()).map_err(|err| format!("invalid seat key encoding: {err}"))?;
-    let bytes: [u8; 32] = bytes.try_into().map_err(|bytes: Vec<u8>| format!("seat key must be 32 bytes, got {}", bytes.len()))?;
-    VerifyingKey::from_bytes(&bytes).map_err(|err| format!("invalid Ed25519 public key: {err}"))
 }
 
 fn parse_seat_keys(game_config: &GameConfig, request: &CreateGameRequest) -> Result<Vec<VerifyingKey>, ErrorBody> {
@@ -391,7 +264,7 @@ fn decode_signature(wire: &str) -> Result<Signature, String> {
     Ok(Signature::from_bytes(&bytes))
 }
 
-fn verify_play_signature(game_id: Uuid, entry: &GameEntry, body: &SignedPhaseAction) -> Result<(), ErrorBody> {
+fn verify_play_signature(game_id: Uuid, entry: &GameEntry, body: SignedPhaseAction) -> Result<PhaseAction, ErrorBody> {
     let game = entry.game();
     let expected_len = game.history.len() as u64;
     if body.history_len != expected_len {
@@ -413,7 +286,7 @@ fn verify_play_signature(game_id: Uuid, entry: &GameEntry, body: &SignedPhaseAct
     verifying_key.verify(&message, &signature).map_err(|_| ErrorBody {
         error: "invalid seat signature".into(),
     })?;
-    Ok(())
+    Ok(body.action)
 }
 
 fn debug_dumps_enabled() -> bool {
@@ -482,8 +355,8 @@ impl GamesApi for ApiState {
     async fn list_games(&self) -> ListGamesServerResponse {
         match self.inner.store.list_ids().await {
             Ok(mut ids) => {
-                let games = self.inner.games.read().await;
-                for id in games.keys() {
+                let game_cache = self.inner.game_cache.read().await;
+                for id in game_cache.keys() {
                     if !ids.contains(id) {
                         ids.push(*id);
                     }
@@ -494,16 +367,16 @@ impl GamesApi for ApiState {
             }
             Err(err) => {
                 tracing::error!(error = %err, "failed to list persisted games; falling back to memory");
-                let games = self.inner.games.read().await;
-                ListGamesServerResponse::Ok(games.keys().copied().map(|id| GameSummary { id: id.to_string() }).collect())
+                let game_cache = self.inner.game_cache.read().await;
+                ListGamesServerResponse::Ok(game_cache.keys().copied().map(|id| GameSummary { id: id.to_string() }).collect())
             }
         }
     }
 
     async fn create_game(&self, body: CreateGameRequest) -> CreateGameResponse {
-        let game_config = match compose_or_err(&self.inner.library, &body.derivation) {
+        let game_config = match compose_derivation(&self.inner.library, &body.derivation) {
             Ok(projected) => projected,
-            Err(error) => return CreateGameResponse::BadRequest(ErrorBody { error }),
+            Err(err) => return CreateGameResponse::BadRequest(ErrorBody { error: err.to_string() }),
         };
         let game_config = Arc::new(game_config);
         let seat_keys = match parse_seat_keys(game_config.as_ref(), &body) {
@@ -516,14 +389,7 @@ impl GamesApi for ApiState {
         let mut master = [0u8; 32];
         OsRng.fill_bytes(&mut master);
         let live_game = LiveGame::new(game_config, |loaded| Game::secure(loaded, master));
-        let entry = GameEntry {
-            live_game,
-            derivation: body.derivation,
-            master,
-            seat_keys,
-            updates: new_game_updates(),
-            latest_draft: None,
-        };
+        let entry = GameEntry::new(live_game, body.derivation, master, seat_keys);
         let body = match game_response(id, &entry) {
             Ok(body) => body,
             Err(err) => panic!("failed to encode created game: {err}"),
@@ -534,20 +400,20 @@ impl GamesApi for ApiState {
                 error: format!("failed to persist game: {err}"),
             });
         }
-        self.inner.games.write().await.insert(id, entry);
+        self.inner.game_cache.write().await.insert(id, entry);
         CreateGameResponse::Ok(body)
     }
 
     async fn get_game_config(&self, id: String, locale: Option<String>) -> GetGameConfigResponse {
-        let id = match parse_game_id(&id) {
+        let id = match Uuid::parse_str(&id) {
             Ok(id) => id,
-            Err(body) => return GetGameConfigResponse::NotFound(body),
+            Err(_) => return GetGameConfigResponse::NotFound(ErrorBody { error: INVALID_GAME_ID.into() }),
         };
         // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
         let locale = locale.unwrap_or_else(|| "en".to_string());
         match self.ensure_cached(id).await {
             Ok(true) => {}
-            Ok(false) => return GetGameConfigResponse::NotFound(not_found()),
+            Ok(false) => return GetGameConfigResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() }),
             Err(err) => {
                 tracing::error!(error = %err, %id, "failed to load game from store");
                 return GetGameConfigResponse::NotFound(ErrorBody {
@@ -555,9 +421,9 @@ impl GamesApi for ApiState {
                 });
             }
         }
-        let games = self.inner.games.read().await;
-        let Some(entry) = games.get(&id) else {
-            return GetGameConfigResponse::NotFound(not_found());
+        let game_cache = self.inner.game_cache.read().await;
+        let Some(entry) = game_cache.get(&id) else {
+            return GetGameConfigResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() });
         };
         match compose_derivation(&self.inner.library, &entry.derivation) {
             Ok(file) => match project_strings_locale(file, &locale) {
@@ -569,13 +435,13 @@ impl GamesApi for ApiState {
     }
 
     async fn get_game(&self, id: String) -> GetGameResponse {
-        let id = match parse_game_id(&id) {
+        let id = match Uuid::parse_str(&id) {
             Ok(id) => id,
-            Err(body) => return GetGameResponse::NotFound(body),
+            Err(_) => return GetGameResponse::NotFound(ErrorBody { error: INVALID_GAME_ID.into() }),
         };
         match self.ensure_cached(id).await {
             Ok(true) => {}
-            Ok(false) => return GetGameResponse::NotFound(not_found()),
+            Ok(false) => return GetGameResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() }),
             Err(err) => {
                 tracing::error!(error = %err, %id, "failed to load game from store");
                 return GetGameResponse::NotFound(ErrorBody {
@@ -583,9 +449,9 @@ impl GamesApi for ApiState {
                 });
             }
         }
-        let games = self.inner.games.read().await;
-        let Some(entry) = games.get(&id) else {
-            return GetGameResponse::NotFound(not_found());
+        let game_cache = self.inner.game_cache.read().await;
+        let Some(entry) = game_cache.get(&id) else {
+            return GetGameResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() });
         };
         match game_response(id, entry) {
             Ok(body) => GetGameResponse::Ok(body),
@@ -599,11 +465,11 @@ impl GamesApi for ApiState {
     }
 
     async fn delete_game(&self, id: String) -> DeleteGameResponse {
-        let id = match parse_game_id(&id) {
+        let id = match Uuid::parse_str(&id) {
             Ok(id) => id,
-            Err(body) => return DeleteGameResponse::NotFound(body),
+            Err(_) => return DeleteGameResponse::NotFound(ErrorBody { error: INVALID_GAME_ID.into() }),
         };
-        let had_mem = self.inner.games.write().await.remove(&id).is_some();
+        let had_mem = self.inner.game_cache.write().await.remove(&id).is_some();
         let had_store = match self.inner.store.get(id).await {
             Ok(record) => record.is_some(),
             Err(err) => {
@@ -612,7 +478,7 @@ impl GamesApi for ApiState {
             }
         };
         if !had_mem && !had_store {
-            return DeleteGameResponse::NotFound(not_found());
+            return DeleteGameResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() });
         }
         if let Err(err) = self.inner.store.delete(id).await {
             tracing::error!(error = %err, %id, "failed to delete persisted game");
@@ -622,14 +488,14 @@ impl GamesApi for ApiState {
     }
 
     async fn play_action(&self, id: String, body: SignedPhaseAction) -> PlayActionResponse {
-        let id = match parse_game_id(&id) {
+        let id = match Uuid::parse_str(&id) {
             Ok(id) => id,
-            Err(body) => return PlayActionResponse::NotFound(body),
+            Err(_) => return PlayActionResponse::NotFound(ErrorBody { error: INVALID_GAME_ID.into() }),
         };
 
         match self.ensure_cached(id).await {
             Ok(true) => {}
-            Ok(false) => return PlayActionResponse::NotFound(not_found()),
+            Ok(false) => return PlayActionResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() }),
             Err(err) => {
                 tracing::error!(error = %err, %id, "failed to load game from store");
                 return PlayActionResponse::InternalServerError(ErrorBody {
@@ -638,10 +504,10 @@ impl GamesApi for ApiState {
             }
         }
 
-        let mut games = self.inner.games.write().await;
+        let mut game_cache = self.inner.game_cache.write().await;
         let record = {
-            let Some(entry) = games.get_mut(&id) else {
-                return PlayActionResponse::NotFound(not_found());
+            let Some(entry) = game_cache.get_mut(&id) else {
+                return PlayActionResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() });
             };
 
             if let TurnPhase::GameOver { victor } = entry.game().state.phase {
@@ -650,11 +516,10 @@ impl GamesApi for ApiState {
                 });
             }
 
-            if let Err(err) = verify_play_signature(id, entry, &body) {
-                return PlayActionResponse::Unauthorized(err);
-            }
-
-            let SignedPhaseAction { action, .. } = body;
+            let action = match verify_play_signature(id, entry, body) {
+                Ok(action) => action,
+                Err(err) => return PlayActionResponse::Unauthorized(err),
+            };
             let play_result = entry.with_game_mut(|game| game.play_wire(action));
             if let Err(err) = play_result {
                 return PlayActionResponse::BadRequest(PlayActionErrorBody {
@@ -662,19 +527,19 @@ impl GamesApi for ApiState {
                 });
             }
             entry.latest_draft = None;
-            persisted_from_entry(id, entry)
+            PersistedGame::from((id, &*entry))
         };
 
         if let Err(err) = self.inner.store.put(&record).await {
             tracing::error!(error = %err, %id, "failed to persist game after action; evicting cache");
-            games.remove(&id);
+            game_cache.remove(&id);
             return PlayActionResponse::InternalServerError(ErrorBody {
                 error: format!("failed to persist game: {err}"),
             });
         }
 
-        let Some(entry) = games.get(&id) else {
-            return PlayActionResponse::NotFound(not_found());
+        let Some(entry) = game_cache.get(&id) else {
+            return PlayActionResponse::NotFound(ErrorBody { error: GAME_NOT_FOUND.into() });
         };
         match game_response(id, entry) {
             Ok(body) => {
@@ -690,7 +555,7 @@ impl GamesApi for ApiState {
 
 /// `GET /games/{id}/ws` — subscribe to `GameWsMessage` frames (`Snapshot` / `Draft`) for a game.
 async fn game_ws_handler(ws: WebSocketUpgrade, Path(id): Path<String>, State(state): State<ApiState>) -> impl IntoResponse {
-    let id = match parse_game_id(&id) {
+    let id = match Uuid::parse_str(&id) {
         Ok(id) => id,
         Err(_) => return StatusCode::NOT_FOUND.into_response(),
     };
@@ -705,8 +570,8 @@ async fn game_ws_handler(ws: WebSocketUpgrade, Path(id): Path<String>, State(sta
     }
 
     let (hello, rx) = {
-        let games = state.inner.games.read().await;
-        let Some(entry) = games.get(&id) else {
+        let game_cache = state.inner.game_cache.read().await;
+        let Some(entry) = game_cache.get(&id) else {
             return StatusCode::NOT_FOUND.into_response();
         };
         let body = match game_response(id, entry) {
@@ -796,9 +661,7 @@ fn load_config_library() -> (ComponentLibrary, Arc<GameConfig>) {
     let profile_id = "1942".to_string();
     let derivation = expand_profile(&library, &profile_id, &std::collections::BTreeMap::new())
         .unwrap_or_else(|err| panic!("failed to expand default profile `{profile_id}`: {err}"));
-    let composed = compose_derivation(&library, &derivation).unwrap_or_else(|err| panic!("failed to compose default profile `{profile_id}`: {err}"));
-    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-    let game_config = project_composed(composed, "en").unwrap_or_else(|err| panic!("failed to project default profile `{profile_id}`: {err}"));
+    let game_config = compose_derivation(&library, &derivation).unwrap_or_else(|err| panic!("failed to compose default profile `{profile_id}`: {err}"));
     (library, Arc::new(game_config))
 }
 
@@ -863,11 +726,7 @@ async fn get_editor_config(State(state): State<ApiState>, Path(id): Path<String>
             return (StatusCode::BAD_REQUEST, Json(ErrorBody { error: err.to_string() })).into_response();
         }
     };
-    // Editor returns the full locale map (compose-all). Play path uses serve-one.
-    // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — validate every locale
-    if let Err(err) = project_composed(file.clone(), "en") {
-        return (StatusCode::BAD_REQUEST, Json(ErrorBody { error: err.to_string() })).into_response();
-    }
+    // Editor returns the full locale map (compose-all). Play path uses serve-one via project_strings_locale.
     Json(EditorConfigBody { config: file }).into_response()
 }
 
@@ -912,7 +771,7 @@ async fn main() {
 
     let store = store::open_from_env().await.unwrap_or_else(|err| panic!("failed to open game store: {err}"));
 
-    let dev_auth = env_flag_enabled("AXIS_DEV_AUTH");
+    let dev_auth = env::var("AXIS_DEV_AUTH").as_deref() == Ok("1");
     if dev_auth {
         tracing::warn!("AXIS_DEV_AUTH enabled: POST /lobby/dev/session accepts name-only login (do not use in production)");
     }
@@ -949,7 +808,7 @@ async fn skip_fly_compression_for_static(request: Request, next: Next) -> Respon
 mod tests {
     use super::*;
     use axis_engine::domain::api::convert::test::{phase_action_combat_move, phase_action_purchase, purchases_from_units, unit_stacks_from_wire};
-    use axis_engine::domain::api::openapi_gen::{DiceMode, GameConfigLayer};
+    use axis_engine::domain::api::openapi_gen::{DiceMode, GameConfigDerivation, GameConfigLayer};
     use ed25519_dalek::{Signer, SigningKey};
 
     fn sample_keys(n: usize) -> (Vec<SigningKey>, CreateGameRequest) {
@@ -974,19 +833,12 @@ mod tests {
     }
 
     fn entry_with_keys(library: &ComponentLibrary, request: &CreateGameRequest) -> GameEntry {
-        let game_config = compose_or_err(library, &request.derivation).expect("compose");
+        let game_config = compose_derivation(library, &request.derivation).expect("compose");
         let effective = Arc::new(game_config);
         let seat_keys = parse_seat_keys(effective.as_ref(), request).unwrap();
         let master = [7u8; 32];
         let live_game = LiveGame::new(effective, |loaded| Game::secure(loaded, master));
-        GameEntry {
-            live_game,
-            derivation: request.derivation.clone(),
-            master,
-            seat_keys,
-            updates: new_game_updates(),
-            latest_draft: None,
-        }
+        GameEntry::new(live_game, request.derivation.clone(), master, seat_keys)
     }
 
     #[test]
@@ -1026,11 +878,11 @@ mod tests {
             signature: STANDARD_NO_PAD.encode(signature.to_bytes()),
             history_len,
         };
-        verify_play_signature(id, &entry, &body).unwrap();
+        verify_play_signature(id, &entry, body.clone()).unwrap();
 
         let mut bad = body.clone();
         bad.history_len = 1;
-        assert!(verify_play_signature(id, &entry, &bad).is_err());
+        assert!(verify_play_signature(id, &entry, bad).is_err());
     }
 
     #[tokio::test]
@@ -1043,11 +895,11 @@ mod tests {
             panic!("create_game failed");
         };
         let game_id = created.id.clone();
-        let uuid = parse_game_id(&game_id).unwrap();
+        let uuid = Uuid::parse_str(&game_id).unwrap();
 
         {
-            let mut games = app_state.inner.games.write().await;
-            let entry = games.get_mut(&uuid).expect("created game");
+            let mut game_cache = app_state.inner.game_cache.write().await;
+            let entry = game_cache.get_mut(&uuid).expect("created game");
             entry.with_game_mut(|game| {
                 game.state.phase = TurnPhase::GameOver { victor: AllianceId::new(0) };
             });
@@ -1083,7 +935,7 @@ mod tests {
             signature: STANDARD_NO_PAD.encode(signature.to_bytes()),
             history_len: 0,
         };
-        assert!(verify_play_signature(id, &entry, &body).is_err());
+        assert!(verify_play_signature(id, &entry, body).is_err());
     }
 
     #[tokio::test]
@@ -1269,7 +1121,7 @@ mod tests {
         assert_eq!(played.roll_log, created.roll_log); // purchase alone mints no batches
 
         // Simulate process restart: drop the hot cache, keep the filesystem store.
-        app_state.inner.games.write().await.clear();
+        app_state.inner.game_cache.write().await.clear();
 
         let GetGameResponse::Ok(reloaded) = app_state.get_game(game_id.clone()).await else {
             panic!("get_game after eviction failed");
@@ -1296,9 +1148,7 @@ mod tests {
     fn edition_fixture_test_state(store: Arc<dyn GameStore>) -> (ApiState, Arc<GameConfig>) {
         let library = axis_engine::domain::ruleset::test::edition_fixture_library();
         let derivation = expand_profile(&library, "edition", &std::collections::BTreeMap::new()).expect("expand");
-        let composed = compose_derivation(&library, &derivation).expect("compose");
-        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-        let game_config = project_composed(composed, "en").expect("project");
+        let game_config = compose_derivation(&library, &derivation).expect("compose");
         let base = Arc::new(game_config);
         let state = ApiState::new_for_tests_with_library(library, Arc::clone(&base), store);
         (state, base)
@@ -1321,11 +1171,11 @@ mod tests {
         let CreateGameResponse::Ok(created) = app_state.create_game(request).await else {
             panic!("create_game with larry_harris failed");
         };
-        let game_id = parse_game_id(&created.id).unwrap();
+        let game_id = Uuid::parse_str(&created.id).unwrap();
 
         {
-            let games = app_state.inner.games.read().await;
-            let entry = games.get(&game_id).expect("cached");
+            let game_cache = app_state.inner.game_cache.read().await;
+            let entry = game_cache.get(&game_id).expect("cached");
             assert!(entry.derivation.layers.iter().any(|layer| layer.component == "edition/larry_harris"));
             assert_ne!(
                 serde_json::to_value(&entry.game_config_arc().ruleset.unit_setup).unwrap(),
@@ -1334,13 +1184,13 @@ mod tests {
             assert!(!Arc::ptr_eq(entry.game_config_arc(), &base));
         }
 
-        app_state.inner.games.write().await.clear();
+        app_state.inner.game_cache.write().await.clear();
         let GetGameResponse::Ok(_) = app_state.get_game(created.id.clone()).await else {
             panic!("resume after eviction failed");
         };
         {
-            let games = app_state.inner.games.read().await;
-            let entry = games.get(&game_id).expect("rehydrated");
+            let game_cache = app_state.inner.game_cache.read().await;
+            let entry = game_cache.get(&game_id).expect("rehydrated");
             assert!(entry.derivation.layers.iter().any(|layer| layer.component == "edition/larry_harris"));
             assert_ne!(
                 serde_json::to_value(&entry.game_config_arc().ruleset.unit_setup).unwrap(),
@@ -1389,7 +1239,7 @@ mod tests {
         let mut document: serde_json::Value = serde_json::from_str(include_str!("../../test_config/components/tiny/base.json")).expect("tiny/base");
         document.as_object_mut().expect("object").remove("strings");
         library.insert_component("tiny/nostings", document).expect("insert");
-        let composed = compose_derivation(
+        let err = compose_derivation(
             &library,
             &GameConfigDerivation {
                 layers: vec![GameConfigLayer {
@@ -1397,9 +1247,7 @@ mod tests {
                 }],
             },
         )
-        .expect("compose");
-        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-        let err = project_composed(composed, "en").expect_err("missing en");
+        .expect_err("missing en");
         assert!(err.to_string().contains("missing strings locale"), "{err}");
     }
 
@@ -1431,10 +1279,10 @@ mod tests {
             panic!("plain create failed");
         };
 
-        let games = app_state.inner.games.read().await;
-        let larry_arc = games.get(&parse_game_id(&larry.id).unwrap()).unwrap().game_config_arc().clone();
-        let straits_arc = games.get(&parse_game_id(&straits.id).unwrap()).unwrap().game_config_arc().clone();
-        let plain_arc = games.get(&parse_game_id(&plain.id).unwrap()).unwrap().game_config_arc().clone();
+        let game_cache = app_state.inner.game_cache.read().await;
+        let larry_arc = game_cache.get(&Uuid::parse_str(&larry.id).unwrap()).unwrap().game_config_arc().clone();
+        let straits_arc = game_cache.get(&Uuid::parse_str(&straits.id).unwrap()).unwrap().game_config_arc().clone();
+        let plain_arc = game_cache.get(&Uuid::parse_str(&plain.id).unwrap()).unwrap().game_config_arc().clone();
         assert!(!Arc::ptr_eq(&larry_arc, &straits_arc));
         assert!(!Arc::ptr_eq(&larry_arc, &base));
         assert!(!Arc::ptr_eq(&straits_arc, &base));
@@ -1525,9 +1373,7 @@ mod tests {
         let config_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../config");
         let library = load_library(&config_dir).expect("load config library");
         let derivation = expand_profile(&library, "1942", &std::collections::BTreeMap::new()).expect("expand 1942");
-        let composed = compose_derivation(&library, &derivation).expect("compose 1942");
-        // TODO: https://trello.com/c/PDb7Gf3m/115-request-scoped-locale-for-game-config-strings — stop hardcoding en
-        let game_config = project_composed(composed, "en").expect("project 1942");
+        let game_config = compose_derivation(&library, &derivation).expect("compose 1942");
         let app = api_router(ApiState::new_for_tests_with_library(
             library,
             Arc::new(game_config),
