@@ -147,7 +147,7 @@ fn try_ruleset_with_catalogs<'a>(game_config: &'a GameConfig, catalogs: Catalogs
 
     let unit_setup = PlacedUnitStacks::from_wire(&catalogs, &unit_setup).expect("wire setup validated");
     let structure_setup = PlacedStructures::from_wire(&catalogs, &structure_setup).expect("wire setup validated");
-    let mut board = BoardTopology::new(catalogs.clone(), edges.iter().copied());
+    let mut board = BoardTopology::new(&catalogs, edges.iter().copied());
     board.set_canals(canals.iter().map(|canal| canal.resolve(&catalogs)).collect());
 
     let ruleset = Ruleset {
