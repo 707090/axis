@@ -96,6 +96,3 @@ mod tests {
         assert!(validate_component_id("1942/base").is_ok());
     }
 }
-
-#[cfg(any(test, feature = "test-support"))]
-pub mod test;
