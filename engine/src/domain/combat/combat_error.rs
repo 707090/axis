@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::domain::catalog::{CatalogStrings, TerritoryId, territory_name};
+use crate::domain::catalog::{CatalogStrings, TerritoryId};
 use crate::domain::combat::BattleKind;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -51,18 +51,18 @@ impl CombatError {
             Self::InvalidSubmerge => "invalid submerge selection".to_string(),
             Self::InvalidRetreat(territory) => format!(
                 "invalid retreat destination `{}` (air-only retreat uses territory null)",
-                territory_name(strings, *territory)
+                strings.territory_name(*territory)
             ),
             Self::LandSeaUnitsRequireRetreatDestination => {
                 "land/sea attackers require a retreat destination (air-only retreat uses territory null)".to_string()
             }
             Self::NoUnitsToRetreat(None) => "no air units to retreat in place".to_string(),
-            Self::NoUnitsToRetreat(Some(territory)) => format!("no land/sea units to retreat to `{}`", territory_name(strings, *territory)),
+            Self::NoUnitsToRetreat(Some(territory)) => format!("no land/sea units to retreat to `{}`", strings.territory_name(*territory)),
             Self::NotContested(territory) => {
-                format!("territory `{}` is not a pending battle", territory_name(strings, *territory))
+                format!("territory `{}` is not a pending battle", strings.territory_name(*territory))
             }
             Self::MustResolveFirst { territory, kind, required } => {
-                let place = territory_name(strings, *territory);
+                let place = strings.territory_name(*territory);
                 match required {
                     BattleKind::Amphibious => format!(
                         "cannot resolve {kind:?} battle in `{place}` while {required} remain. Any sea combats that are a part of an amphibious assault are resolved as part of the land battle, not separately."
@@ -71,18 +71,18 @@ impl CombatError {
                 }
             }
             Self::InvalidBombingTarget(territory) => {
-                format!("territory `{}` has no valid bombing target", territory_name(strings, *territory))
+                format!("territory `{}` has no valid bombing target", strings.territory_name(*territory))
             }
             Self::InvalidBombardmentSelection => "invalid shore bombardment selection".to_string(),
             Self::BombardOverCap { sea, land, selected, cap } => format!(
                 "cannot bombard `{}` from `{}` with {selected} ships: unload cap is {cap}",
-                territory_name(strings, *land),
-                territory_name(strings, *sea)
+                strings.territory_name(*land),
+                strings.territory_name(*sea)
             ),
             Self::BombardBelowMinArrived { sea, land, selected, min } => format!(
                 "bombardment of `{}` from `{}` must include at least {min} arrived ships, got {selected}",
-                territory_name(strings, *land),
-                territory_name(strings, *sea)
+                strings.territory_name(*land),
+                strings.territory_name(*sea)
             ),
         }
     }

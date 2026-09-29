@@ -298,10 +298,10 @@ mod tests {
     use crate::domain::api::convert::test::{wire_move_new, wire_stack_aircraft, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
-    use crate::domain::catalog::catalogs::test::{
-        UNIT_CRUISER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_SUBMARINE, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
+    use crate::domain::catalog::test::{
+        BLUE, FIGHTER, INFANTRY, RED, UNIT_CRUISER, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_SUBMARINE, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red,
+        powers_red_blue,
     };
-    use crate::domain::catalog::ids::test::{BLUE, FIGHTER, INFANTRY, RED};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::UnitStack;
@@ -935,7 +935,7 @@ mod tests {
         };
         builder
             .edges([(0, 1), (0, 2), (1, 2)])
-            .unit(&crate::domain::catalog::catalogs::test::UNIT_DESTROYER)
+            .unit(&crate::domain::catalog::test::UNIT_DESTROYER)
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("canal")
@@ -1027,7 +1027,7 @@ mod tests {
             .land(1, RED)
             .land(1, BLUE)
             .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3)])
-            .unit(&crate::domain::catalog::catalogs::test::UNIT_DESTROYER)
+            .unit(&crate::domain::catalog::test::UNIT_DESTROYER)
             .stack(0, wire_stack_new(RED, 0u16, 1))
             .canal("Suez", (0, 1), [2, 3])
             .expect_build("suez");
@@ -1060,7 +1060,7 @@ mod tests {
             .land(1, BLUE)
             .land(1, RED)
             .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3)])
-            .unit(&crate::domain::catalog::catalogs::test::UNIT_FIGHTER)
+            .unit(&crate::domain::catalog::test::UNIT_FIGHTER)
             .stack(3, wire_stack_aircraft(RED, 0u16, 1, 4))
             .canal("Test Canal", (0, 1), [2])
             .expect_build("air-canal");
@@ -1124,9 +1124,9 @@ mod tests {
             .land(1, RED)
             .land(1, RED)
             .edges([(0, 1), (0, 2), (1, 2), (0, 3), (1, 3), (0, 4), (1, 4)])
-            .unit(&crate::domain::catalog::catalogs::test::UNIT_DESTROYER)
-            .unit(&crate::domain::catalog::catalogs::test::UNIT_BATTLESHIP)
-            .unit(&crate::domain::catalog::catalogs::test::UNIT_FIGHTER)
+            .unit(&crate::domain::catalog::test::UNIT_DESTROYER)
+            .unit(&crate::domain::catalog::test::UNIT_BATTLESHIP)
+            .unit(&crate::domain::catalog::test::UNIT_FIGHTER)
             .stack(0, wire_stack_new(RED, 1u16, 1)) // battleship in West Sea
             .stack(3, wire_stack_aircraft(RED, 2u16, 1, 4)) // fighter on Red West
             .canal("Neutral Straits", (0, 1), [2])

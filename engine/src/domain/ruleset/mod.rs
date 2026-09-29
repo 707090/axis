@@ -507,7 +507,7 @@ mod tests {
     use crate::domain::api::convert::test::wire_stack_carrier;
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
-    use crate::domain::catalog::catalogs::test::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
+    use crate::domain::catalog::test::{UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, power_red, powers_red};
     use crate::domain::ruleset::test::GameConfigBuilder;
     const RED: u16 = 0;
     const INFANTRY: u16 = 0;

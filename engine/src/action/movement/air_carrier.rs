@@ -222,8 +222,7 @@ mod tests {
     use crate::domain::api::convert::test::{empty_purchases, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::TerritoryId;
-    use crate::domain::catalog::catalogs::test::{UNIT_FIGHTER, alliances_axis_allies, carrier_for_fighter, powers_red_blue};
-    use crate::domain::catalog::ids::test::*;
+    use crate::domain::catalog::test::*;
     use crate::domain::combat::BattleKind;
     use crate::domain::phase::TurnPhase;
     use crate::domain::ruleset::test::carrier_sea_setup_with_fighter_in_cargo;

@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn transport_with_infantry_cargo_setup_validates() {
         use crate::domain::api::convert::test::{wire_stack_carrier, wire_stack_new};
-        use crate::domain::catalog::catalogs::test::{UNIT_INFANTRY, UNIT_TRANSPORT};
+        use crate::domain::catalog::test::{UNIT_INFANTRY, UNIT_TRANSPORT};
         use crate::domain::ruleset::test::red_land_sea;
 
         let game_config = red_land_sea()

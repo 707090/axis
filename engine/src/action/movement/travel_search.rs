@@ -246,10 +246,9 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, TerritoryTrait, Unit, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
-    use crate::domain::catalog::catalogs::test::{
-        UNIT_AAA, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
+    use crate::domain::catalog::test::{
+        BLUE, RED, UNIT_AAA, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TANK, alliances_axis, alliances_axis_allies, powers_red, powers_red_blue,
     };
-    use crate::domain::catalog::ids::test::{BLUE, RED};
     use crate::domain::phase::TurnPhase;
     use crate::domain::stack::UnitStack;
     use crate::domain::state::GameState;
@@ -541,7 +540,7 @@ mod tests {
 
     #[test]
     fn empty_hostile_ic_is_sbr_dest_not_assault() {
-        use crate::domain::catalog::ids::test::{BOMBER, HOME_A, HOME_B};
+        use crate::domain::catalog::test::{BOMBER, HOME_A, HOME_B};
         use crate::domain::ruleset::test::sbr_config;
 
         let game_config = sbr_config();
@@ -565,7 +564,7 @@ mod tests {
 
     #[test]
     fn occupied_hostile_ic_is_both_assault_and_sbr() {
-        use crate::domain::catalog::ids::test::{BOMBER, HOME_A, HOME_B};
+        use crate::domain::catalog::test::{BOMBER, HOME_A, HOME_B};
         use crate::domain::ruleset::test::split_bomber_config;
 
         let game_config = split_bomber_config();
@@ -602,7 +601,7 @@ mod tests {
 
     #[test]
     fn sbr_path_respects_fuel_budget() {
-        use crate::domain::catalog::catalogs::test::UNIT_BOMBER;
+        use crate::domain::catalog::test::UNIT_BOMBER;
         use crate::domain::structure::test::industrial_complex;
 
         const BOMBER_UNIT: u16 = 0;

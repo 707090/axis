@@ -224,7 +224,7 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CargoLayout, CargoSlot, UnitFilter, UnitFilterInclude};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag};
-    use crate::domain::catalog::catalogs::test::{
+    use crate::domain::catalog::test::{
         UNIT_ARTILLERY, UNIT_BATTLESHIP, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, powers_red,
         powers_red_blue,
     };

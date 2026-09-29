@@ -71,7 +71,7 @@ impl NextPhaseError {
             Self::Convert(err) => err.format_with_strings(pack),
             Self::InvalidWire(message) => format!("invalid wire action: {message}"),
             Self::GameOver { victor } => {
-                let name = crate::domain::catalog::alliance_name(pack, *victor);
+                let name = pack.alliance_name(*victor);
                 format!("game is over: {name} won")
             }
         }

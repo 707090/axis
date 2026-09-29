@@ -1,5 +1,5 @@
 use crate::domain::api::openapi_gen::UnitDomain;
-use crate::domain::catalog::ids::test::RED;
+use crate::domain::catalog::test::RED;
 use crate::domain::catalog::{PowerDef, PowerId, TerritoryId, UnitDef};
 use crate::domain::state::GameState;
 

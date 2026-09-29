@@ -6,10 +6,7 @@ use axis_engine::domain::api::convert::test::{
 use axis_engine::domain::api::convert::test::{empty_purchases, unit_stacks_single, wire_move_new, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::Territory;
-use axis_engine::domain::catalog::catalogs::test::{
-    HIT, MISS, UNIT_DESTROYER, UNIT_FIGHTER, UNIT_INFANTRY, UNIT_SUBMARINE, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue,
-};
-use axis_engine::domain::catalog::ids::test::*;
+use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId};
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::TurnPhase;

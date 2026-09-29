@@ -219,8 +219,7 @@ mod tests {
     use crate::domain::api::convert::test::{unit_stacks_from_wire, unit_stacks_single, wire_stack_aircraft, wire_stack_carrier, wire_stack_new};
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::UnitDomain;
-    use crate::domain::catalog::catalogs::test::{UNIT_DESTROYER, UNIT_FIGHTER, carrier_for_fighter};
-    use crate::domain::catalog::ids::test::*;
+    use crate::domain::catalog::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryDef, TerritoryId, UnitId};
     use crate::domain::ruleset::test::red_land_sea;
     use crate::domain::state::GameState;

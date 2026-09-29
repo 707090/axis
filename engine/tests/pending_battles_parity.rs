@@ -8,8 +8,7 @@ use axis_engine::domain::api::convert::test::{combat_move, combat_move_with_sbr,
 use axis_engine::domain::api::convert::test::{wire_load, wire_move_new, wire_move_with_actions, wire_stack_carrier, wire_stack_new, wire_travel, wire_unload};
 use axis_engine::domain::api::convert::{game_state_from_openapi, game_state_to_openapi};
 use axis_engine::domain::api::openapi_gen::Territory;
-use axis_engine::domain::catalog::catalogs::test::{UNIT_DESTROYER, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, powers_red_blue};
-use axis_engine::domain::catalog::ids::test::*;
+use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{Catalogs, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::phase::TurnPhase;

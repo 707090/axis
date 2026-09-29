@@ -352,10 +352,7 @@ mod tests {
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
     use crate::domain::catalog::CatalogResolved;
-    use crate::domain::catalog::catalogs::test::{
-        UNIT_BATTLESHIP, UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis, alliances_axis_allies, power_red, powers_red, powers_red_blue,
-    };
-    use crate::domain::catalog::ids::test::*;
+    use crate::domain::catalog::test::*;
     use crate::domain::phase::TurnPhase;
     use crate::random::test::TestCombatRng;
 

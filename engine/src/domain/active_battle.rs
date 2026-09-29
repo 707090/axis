@@ -136,8 +136,7 @@ mod tests {
     use crate::domain::api::convert::test::resolve_combat;
     use crate::domain::api::openapi_gen::GameConfig;
     use crate::domain::api::openapi_gen::Territory;
-    use crate::domain::catalog::catalogs::test::{UNIT_DESTROYER, alliances_axis_allies, powers_red_blue};
-    use crate::domain::catalog::ids::test::*;
+    use crate::domain::catalog::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
     use crate::domain::ruleset::test::contested_land_config;

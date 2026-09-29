@@ -38,8 +38,7 @@ mod tests {
     use crate::domain::api::convert::test::wire_stack_new;
     use crate::domain::api::convert::test::{resolve_combat, select_attacker_submerge_stack, select_defender_submerge_stack};
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitAbilityTag, UnitDomain};
-    use crate::domain::catalog::catalogs::test::{alliances_axis_allies, powers_red_blue};
-    use crate::domain::catalog::ids::test::*;
+    use crate::domain::catalog::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::combat::BattleSide;
     use crate::domain::combat::CombatError;

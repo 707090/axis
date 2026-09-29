@@ -50,6 +50,3 @@ int_id!(PowerId);
 int_id!(UnitId);
 int_id!(TerritoryId);
 int_id!(StructureId);
-
-#[cfg(any(test, feature = "test-support"))]
-pub mod test;

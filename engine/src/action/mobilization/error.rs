@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::domain::catalog::{CatalogStrings, TerritoryId, UnitId, territory_name, unit_name};
+use crate::domain::catalog::{CatalogStrings, TerritoryId, UnitId};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MobilizationError {
@@ -20,39 +20,38 @@ pub enum MobilizationError {
 impl MobilizationError {
     pub fn format_with_strings(&self, strings: &CatalogStrings) -> String {
         match self {
-            Self::NoMobilizeStructure(territory) => format!("territory `{}` has no industrial complex for mobilization", territory_name(strings, *territory)),
-            Self::ExceedsMobilizeCapacity { territory, count, cap } => format!(
-                "mobilization in `{}` places {count} units but cap is {cap}",
-                territory_name(strings, *territory)
-            ),
+            Self::NoMobilizeStructure(territory) => format!("territory `{}` has no industrial complex for mobilization", strings.territory_name(*territory)),
+            Self::ExceedsMobilizeCapacity { territory, count, cap } => {
+                format!("mobilization in `{}` places {count} units but cap is {cap}", strings.territory_name(*territory))
+            }
             Self::InvalidMobilizeDestination { factory, destination } => format!(
                 "cannot mobilize from `{}` into `{}`",
-                territory_name(strings, *factory),
-                territory_name(strings, *destination)
+                strings.territory_name(*factory),
+                strings.territory_name(*destination)
             ),
             Self::PurchaseMismatch => "placements do not match pending purchases".to_string(),
             Self::StructurePurchaseMismatch => "structure placements do not match pending structure purchases".to_string(),
             Self::InvalidStructurePlacement { territory, reason } => {
-                format!("invalid structure placement in `{}`: {reason}", territory_name(strings, *territory))
+                format!("invalid structure placement in `{}`: {reason}", strings.territory_name(*territory))
             }
             Self::UnownedPlacement(territory) => {
-                format!("cannot place on unowned or foreign territory `{}`", territory_name(strings, *territory))
+                format!("cannot place on unowned or foreign territory `{}`", strings.territory_name(*territory))
             }
             Self::NotControlledSinceTurnStart(territory) => {
                 format!(
                     "territory `{}` was not controlled by the active power since turn start",
-                    territory_name(strings, *territory)
+                    strings.territory_name(*territory)
                 )
             }
             Self::DomainMismatch { unit, territory } => format!(
                 "unit `{}` cannot occupy territory `{}` due to domain mismatch",
-                unit_name(strings, *unit),
-                territory_name(strings, *territory)
+                strings.unit_name(*unit),
+                strings.territory_name(*territory)
             ),
             Self::NoSeaLanding { territory, unit } => format!(
                 "cannot mobilize `{}` into sea zone `{}` without carrier deck space",
-                unit_name(strings, *unit),
-                territory_name(strings, *territory)
+                strings.unit_name(*unit),
+                strings.territory_name(*territory)
             ),
             Self::UnitCountOverflow => "unit stack count overflow".to_string(),
         }

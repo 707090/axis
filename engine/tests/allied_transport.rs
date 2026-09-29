@@ -7,8 +7,7 @@ use axis_engine::domain::api::convert::test::{
 };
 use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory};
-use axis_engine::domain::catalog::catalogs::test::{UNIT_INFANTRY, UNIT_TRANSPORT, alliances_axis_allies, power_blue, power_red};
-use axis_engine::domain::catalog::ids::test::*;
+use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
