@@ -51,9 +51,10 @@ export type MobilizationSubviewProps = {
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
   onMobilize: (action: MobilizationAction) => void
-  onDraftChange?: (action: MobilizationAction | null) => void
-  /** Multi-client hydrate when this seat can act. */
-  syncedDraft?: { seq: number; action: MobilizationAction | null } | null
+  /** Local editor emit only (does not run on inbound setDraft). */
+  updateDraft?: (action: MobilizationAction | null) => void
+  /** Inbound hydrate when this seat can act (no emit). */
+  setDraft?: { action: MobilizationAction | null } | null
   /** Notify board highlights / selection (draft overlay uses the draft action). */
   onBoardChromeChange?: (chrome: MobilizationBoardChrome) => void
   /** Parent-driven territory click (units: pick dest; facilities: toggle IC land). */
@@ -84,8 +85,8 @@ export function MobilizationSubview({
   collapsed,
   onExpandedChange,
   onMobilize,
-  onDraftChange,
-  syncedDraft = null,
+  updateDraft,
+  setDraft = null,
   onBoardChromeChange,
   boardClickTerritoryId,
   onBoardClickHandled,
@@ -127,22 +128,22 @@ export function MobilizationSubview({
     setDestId(id)
   }, [inMobilization, state.current_power])
 
-  // Multi-client: apply inbound Mobilization Draft for our acting seat.
+  // Multi-client setDraft: apply inbound payload only (no updateDraft / WS emit).
   useEffect(() => {
-    if (!canAct || !inMobilization || !syncedDraft || !data) return
-    if (syncedDraft.action === null) {
+    if (!canAct || !inMobilization || !setDraft || !data) return
+    if (setDraft.action === null) {
       setCounts({})
       setStructureSelections([])
       return
     }
-    setCounts(countsFromMobilizationPlacements(syncedDraft.action.placements))
+    setCounts(countsFromMobilizationPlacements(setDraft.action.placements))
     setStructureSelections(
       structureSelectionsFromPlacements(
         pendingStructureSlots(data.pendingStructures),
-        syncedDraft.action.structure_placements,
+        setDraft.action.structure_placements,
       ),
     )
-  }, [canAct, inMobilization, syncedDraft, data])
+  }, [canAct, inMobilization, setDraft, data])
 
   const site = sites.find((s) => s.territory === siteId) ?? null
   const dest =
@@ -168,7 +169,11 @@ export function MobilizationSubview({
     const zoneId = boardClickTerritoryId
     if (uiMode === 'facilities') {
       if (eligibleStructures.includes(zoneId)) {
-        setStructureSelections((prev) => toggleStructurePick(prev, zoneId, structureSlotCount))
+        setStructureSelections((prev) => {
+          const next = toggleStructurePick(prev, zoneId, structureSlotCount)
+          emitMobilizationDraft(counts, next)
+          return next
+        })
       }
       onBoardClickHandled?.()
       return
@@ -199,14 +204,16 @@ export function MobilizationSubview({
     }
   }, [sites, pendingUnits, counts, structureSlots, structureSelections])
 
-  useEffect(() => {
-    if (!onDraftChange) return
-    if (!canAct || !inMobilization) {
-      onDraftChange(null)
-      return
-    }
-    onDraftChange(draft)
-  }, [canAct, inMobilization, draft, onDraftChange])
+  function emitMobilizationDraft(
+    nextCounts: Record<string, number>,
+    nextStructures: TerritoryId[],
+  ) {
+    if (!canAct || !inMobilization || !updateDraft) return
+    updateDraft({
+      placements: buildMobilizationPlacements(sites, pendingUnits, nextCounts),
+      structure_placements: buildStructurePlacements(structureSlots, nextStructures),
+    })
+  }
 
   useEffect(() => {
     if (!onBoardChromeChange || !inMobilization) return
@@ -237,23 +244,24 @@ export function MobilizationSubview({
     if (!site || !dest) return
     if (!unitAllowedAt(gameConfig, stack.unit, dest, state, counts)) return
     const key = placementKey(site.territory, dest.id, stack)
-    setCounts((prev) => {
-      const here = prev[key] ?? 0
-      const rem = remainingForUnit(stack, prev)
-      const used = assignedAtSite(site.territory, prev)
-      const remCap = site.capacity - used
-      if (delta > 0) {
-        if (rem <= 0 || remCap <= 0) return prev
-        if (!unitAllowedAt(gameConfig, stack.unit, dest, state, prev)) return prev
-        return { ...prev, [key]: here + 1 }
-      }
-      if (here <= 0) return prev
+    const here = counts[key] ?? 0
+    const rem = remainingForUnit(stack, counts)
+    const used = assignedAtSite(site.territory, counts)
+    const remCap = site.capacity - used
+    let nextCounts: Record<string, number>
+    if (delta > 0) {
+      if (rem <= 0 || remCap <= 0) return
+      if (!unitAllowedAt(gameConfig, stack.unit, dest, state, counts)) return
+      nextCounts = { ...counts, [key]: here + 1 }
+    } else {
+      if (here <= 0) return
       const next = here - 1
-      const copy = { ...prev }
-      if (next <= 0) delete copy[key]
-      else copy[key] = next
-      return copy
-    })
+      nextCounts = { ...counts }
+      if (next <= 0) delete nextCounts[key]
+      else nextCounts[key] = next
+    }
+    setCounts(nextCounts)
+    emitMobilizationDraft(nextCounts, structureSelections)
   }
 
   function selectSite(nextSiteId: TerritoryId) {
@@ -403,7 +411,11 @@ export function MobilizationSubview({
                   disabled={busy || tid === undefined}
                   onClick={() => {
                     if (tid === undefined) return
-                    setStructureSelections((prev) => prev.filter((id) => id !== tid))
+                    setStructureSelections((prev) => {
+                      const next = prev.filter((id) => id !== tid)
+                      emitMobilizationDraft(counts, next)
+                      return next
+                    })
                   }}
                 >
                   {label} {index + 1} → {name}

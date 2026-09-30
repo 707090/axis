@@ -25,15 +25,15 @@ export type DockProps = {
   onPurchaseDraftChange?: (orders: Purchases | null) => void
   /** Opponent purchase draft while observing (read-only dock). */
   observerPurchaseDraft?: Purchases | null
-  /** Multi-client purchase hydrate when this seat can act. */
-  syncedPurchaseDraft?: { seq: number; orders: Purchases | null } | null
+  /** Multi-client purchase hydrate when this seat can act (setDraft; no emit). */
+  syncedPurchaseDraft?: { orders: Purchases | null } | null
   onMobilizationDraftChange?: (action: MobilizationAction | null) => void
-  /** Multi-client mobilization hydrate when this seat can act. */
-  syncedMobilizationDraft?: { seq: number; action: MobilizationAction | null } | null
-  /** Live casualty / press-retreat draft for WebSocket publish. */
+  /** Multi-client mobilization hydrate when this seat can act (setDraft; no emit). */
+  syncedMobilizationDraft?: { action: MobilizationAction | null } | null
+  /** Local combat draft emit (updateDraft). */
   onCombatDraftChange?: (action: PhaseAction | null) => void
-  /** Multi-client combat hydrate when this seat can act. */
-  syncedCombatDraft?: { seq: number; action: PhaseAction | null } | null
+  /** Multi-client combat hydrate when this seat can act (setDraft; no emit). */
+  syncedCombatDraft?: { action: PhaseAction | null } | null
   onExpandedChange?: (expanded: boolean) => void
   /** Select-battle default focus / board selection updates. */
   onSelectTerritory: (id: TerritoryId) => void
@@ -99,9 +99,9 @@ export function Dock({
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onPurchase={onPurchase}
-          onDraftChange={onPurchaseDraftChange}
+          updateDraft={onPurchaseDraftChange}
           observerOrders={observerPurchaseDraft}
-          syncedDraft={syncedPurchaseDraft}
+          setDraft={syncedPurchaseDraft}
         />
       )
       break
@@ -116,8 +116,8 @@ export function Dock({
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onMobilize={onMobilize}
-          onDraftChange={onMobilizationDraftChange}
-          syncedDraft={syncedMobilizationDraft}
+          updateDraft={onMobilizationDraftChange}
+          setDraft={syncedMobilizationDraft}
           onBoardChromeChange={onBoardChromeChange}
           boardClickTerritoryId={boardClickTerritoryId}
           onBoardClickHandled={onBoardClickHandled}
@@ -163,8 +163,8 @@ export function Dock({
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onAction={onAction}
-          onDraftChange={onCombatDraftChange}
-          syncedDraft={syncedCombatDraft}
+          updateDraft={onCombatDraftChange}
+          setDraft={syncedCombatDraft}
         />
       )
       break
@@ -178,8 +178,8 @@ export function Dock({
           collapsed={collapsed}
           onExpandedChange={setExpanded}
           onAction={onAction}
-          onDraftChange={onCombatDraftChange}
-          syncedDraft={syncedCombatDraft}
+          updateDraft={onCombatDraftChange}
+          setDraft={syncedCombatDraft}
           boardClickTerritoryId={boardClickTerritoryId}
           onBoardClickHandled={onBoardClickHandled}
         />

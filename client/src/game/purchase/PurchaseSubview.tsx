@@ -38,12 +38,12 @@ export type PurchaseSubviewProps = {
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
   onPurchase: (orders: Purchases) => void
-  /** Live purchase draft for WebSocket publish (same channel as move drafts). */
-  onDraftChange?: (orders: Purchases | null) => void
+  /** Local editor emit only (does not run on inbound setDraft). */
+  updateDraft?: (orders: Purchases | null) => void
   /** Opponent purchase draft while observing (read-only). */
   observerOrders?: Purchases | null
-  /** Multi-client hydrate when this seat can act (`seq` bumps per inbound Draft). */
-  syncedDraft?: { seq: number; orders: Purchases | null } | null
+  /** Inbound hydrate when this seat can act (no emit). */
+  setDraft?: { orders: Purchases | null } | null
 }
 
 const EMPTY_ORDERS: Purchases = { units: [], structures: [], repairs: {} }
@@ -64,9 +64,9 @@ export function PurchaseSubview({
   collapsed,
   onExpandedChange,
   onPurchase,
-  onDraftChange,
+  updateDraft,
   observerOrders = null,
-  syncedDraft = null,
+  setDraft = null,
 }: PurchaseSubviewProps) {
   const { config: gameConfig, queries } = useGame()
   const unitIds = useMemo(() => catalogEntryIds(gameConfig.catalogs.units), [gameConfig])
@@ -108,74 +108,72 @@ export function PurchaseSubview({
     [currentPower, unitCounts, structureCounts, repairs],
   )
 
-  // Multi-client: apply inbound Draft for our acting seat (echoes dropped in SeatApp via slug).
+  // Multi-client setDraft: apply inbound payload only (no updateDraft / WS emit).
   useEffect(() => {
-    if (!canAct || !inPurchase || !syncedDraft) return
-    if (syncedDraft.orders === null) {
+    if (!canAct || !inPurchase || !setDraft) return
+    if (setDraft.orders === null) {
       setUnitCounts(Array(unitSlotCount).fill(0))
       setStructureCounts(Array(structureSlotCount).fill(0))
       setRepairs({})
       return
     }
-    const next = countsFromPurchaseOrders(syncedDraft.orders, unitSlotCount, structureSlotCount)
+    const next = countsFromPurchaseOrders(setDraft.orders, unitSlotCount, structureSlotCount)
     setUnitCounts(next.unitCounts)
     setStructureCounts(next.structureCounts)
     setRepairs(next.repairs)
-  }, [canAct, inPurchase, syncedDraft, unitSlotCount, structureSlotCount])
+  }, [canAct, inPurchase, setDraft, unitSlotCount, structureSlotCount])
 
-  useEffect(() => {
-    if (!onDraftChange) return
-    if (!canAct || !inPurchase) {
-      onDraftChange(null)
-      return
-    }
-    onDraftChange(draft)
-  }, [canAct, inPurchase, draft, onDraftChange])
+  function emitDraft(
+    nextUnits: number[],
+    nextStructures: number[],
+    nextRepairs: Record<string, number>,
+  ) {
+    if (!canAct || !inPurchase || !updateDraft) return
+    updateDraft(buildPurchaseOrders(currentPower, nextUnits, nextStructures, nextRepairs))
+  }
 
   function adjustUnit(unitId: number, delta: number) {
-    setUnitCounts((prev) => {
-      const current = prev[unitId] ?? 0
-      const cost = gameConfig.unitCost(unitId)
-      const isSea = unitPurchaseCategory(gameConfig, unitId) === 'sea'
-      const spent = purchaseOrdersCost(gameConfig, prev, structureCounts, repairs)
-      const remIpc = bank - spent
-      const caps = deployCapsFromSites(mobilizationSites(queries, state), repairs)
-      const totalSlots = caps.total - unitCountTotal(prev)
-      const seaSlots = caps.sea - seaUnitCount(prev, (id) => gameConfig.unitDomain(id))
-      const max = maxPurchasableCount(current, remIpc, cost, totalSlots, seaSlots, isSea)
-      const nextCount = Math.max(0, Math.min(max, current + delta))
-      if (nextCount === current) return prev
-      const next = prev.slice()
-      next[unitId] = nextCount
-      return next
-    })
+    const current = unitCounts[unitId] ?? 0
+    const cost = gameConfig.unitCost(unitId)
+    const isSea = unitPurchaseCategory(gameConfig, unitId) === 'sea'
+    const spent = purchaseOrdersCost(gameConfig, unitCounts, structureCounts, repairs)
+    const remIpc = bank - spent
+    const caps = deployCapsFromSites(mobilizationSites(queries, state), repairs)
+    const totalSlots = caps.total - unitCountTotal(unitCounts)
+    const seaSlots = caps.sea - seaUnitCount(unitCounts, (id) => gameConfig.unitDomain(id))
+    const max = maxPurchasableCount(current, remIpc, cost, totalSlots, seaSlots, isSea)
+    const nextCount = Math.max(0, Math.min(max, current + delta))
+    if (nextCount === current) return
+    const next = unitCounts.slice()
+    next[unitId] = nextCount
+    setUnitCounts(next)
+    emitDraft(next, structureCounts, repairs)
   }
 
   function adjustStructure(structureId: number, delta: number) {
-    setStructureCounts((prev) => {
-      const current = prev[structureId] ?? 0
-      const cost = gameConfig.structureCost(structureId)
-      const spent = purchaseOrdersCost(gameConfig, unitCounts, prev, repairs)
-      const remIpc = bank - spent
-      const max = maxAffordableCount(current, remIpc, cost)
-      const nextCount = Math.max(0, Math.min(max, current + delta))
-      if (nextCount === current) return prev
-      const next = prev.slice()
-      next[structureId] = nextCount
-      return next
-    })
+    const current = structureCounts[structureId] ?? 0
+    const cost = gameConfig.structureCost(structureId)
+    const spent = purchaseOrdersCost(gameConfig, unitCounts, structureCounts, repairs)
+    const remIpc = bank - spent
+    const max = maxAffordableCount(current, remIpc, cost)
+    const nextCount = Math.max(0, Math.min(max, current + delta))
+    if (nextCount === current) return
+    const next = structureCounts.slice()
+    next[structureId] = nextCount
+    setStructureCounts(next)
+    emitDraft(unitCounts, next, repairs)
   }
 
   function adjustRepair(key: string, damage: number, delta: number) {
-    setRepairs((prev) => {
-      const current = prev[key] ?? 0
-      const spent = purchaseOrdersCost(gameConfig, unitCounts, structureCounts, prev)
-      const remIpc = bank - spent
-      const max = maxRepairPoints(current, damage, remIpc)
-      const nextCount = Math.max(0, Math.min(max, current + delta))
-      if (nextCount === current) return prev
-      return { ...prev, [key]: nextCount }
-    })
+    const current = repairs[key] ?? 0
+    const spent = purchaseOrdersCost(gameConfig, unitCounts, structureCounts, repairs)
+    const remIpc = bank - spent
+    const max = maxRepairPoints(current, damage, remIpc)
+    const nextCount = Math.max(0, Math.min(max, current + delta))
+    if (nextCount === current) return
+    const next = { ...repairs, [key]: nextCount }
+    setRepairs(next)
+    emitDraft(unitCounts, structureCounts, next)
   }
 
   function onAdjust(id: string, delta: number) {
