@@ -41,10 +41,10 @@ export type CombatCasualtiesSubviewProps = {
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
   onAction: (action: PhaseAction) => void | Promise<void>
-  /** Live casualty / decision draft for WebSocket publish. */
-  onDraftChange?: (action: PhaseAction | null) => void
-  /** Multi-client hydrate when this seat can act. */
-  syncedDraft?: { seq: number; action: PhaseAction | null } | null
+  /** Local editor emit only (does not run on inbound setDraft). */
+  updateDraft?: (action: PhaseAction | null) => void
+  /** Inbound hydrate when this seat can act (no emit). */
+  setDraft?: { action: PhaseAction | null } | null
   /** Parent-driven territory click during the press/retreat decision. */
   boardClickTerritoryId?: TerritoryId | null
   onBoardClickHandled?: () => void
@@ -84,8 +84,8 @@ export function CombatCasualtiesSubview({
   collapsed,
   onExpandedChange,
   onAction,
-  onDraftChange,
-  syncedDraft = null,
+  updateDraft,
+  setDraft = null,
   boardClickTerritoryId,
   onBoardClickHandled,
 }: CombatCasualtiesSubviewProps) {
@@ -139,10 +139,10 @@ export function CombatCasualtiesSubview({
     setRetreatTerritory(null)
   }, [state.phase, battleTerritoryId, retreatDestKey])
 
-  // Multi-client: apply inbound casualty / decision Draft for our acting seat.
+  // Multi-client setDraft: apply inbound payload only (no updateDraft / WS emit).
   useEffect(() => {
-    if (!canAct || !syncedDraft) return
-    if (syncedDraft.action === null) {
+    if (!canAct || !setDraft) return
+    if (setDraft.action === null) {
       if (isDecision) {
         setOrderKind('Press')
         setRetreatTerritory(null)
@@ -156,18 +156,18 @@ export function CombatCasualtiesSubview({
       return
     }
     if (isDecision) {
-      const decision = decisionFromAction(syncedDraft.action)
+      const decision = decisionFromAction(setDraft.action)
       if (!decision) return
       setOrderKind(decision.orderKind)
       setRetreatTerritory(decision.retreatTerritory)
       return
     }
-    const stacks = casualtyStacksFromAction(syncedDraft.action)
+    const stacks = casualtyStacksFromAction(setDraft.action)
     if (!stacks) return
     setCounts(countsFromCasualtyStacks(eligible, stacks))
   }, [
     canAct,
-    syncedDraft,
+    setDraft,
     isDecision,
     mustTakeAll,
     assignTotal,
@@ -188,6 +188,15 @@ export function CombatCasualtiesSubview({
     if (next) {
       setOrderKind(next.orderKind)
       setRetreatTerritory(next.retreatTerritory)
+      if (updateDraft) {
+        updateDraft(
+          buildCasualtyAction(
+            state.phase,
+            {},
+            chosenDecisionOrder(next.orderKind, next.retreatTerritory),
+          ),
+        )
+      }
     }
     onBoardClickHandled?.()
   }, [
@@ -197,6 +206,8 @@ export function CombatCasualtiesSubview({
     battleTerritoryId,
     retreatDestinations,
     onBoardClickHandled,
+    updateDraft,
+    state.phase,
   ])
 
   const selectedTotal = Object.values(counts).reduce((sum, count) => sum + count, 0)
@@ -215,18 +226,34 @@ export function CombatCasualtiesSubview({
     return buildCasualtyAction(state.phase, buildCasualtyStacks(eligible, counts), pressOrder())
   }, [isDecision, state.phase, required, eligible, counts, chosenOrder])
 
-  useEffect(() => {
-    if (!onDraftChange) return
-    if (!canAct || !state.active_battle || (!isDecision && !required)) {
-      onDraftChange(null)
+  function emitCasualtyDraft(
+    nextCounts: Record<string, number>,
+    nextOrderKind: DecisionOrderKind,
+    nextRetreat: RetreatDestination | null,
+  ) {
+    if (!canAct || !updateDraft || !state.active_battle) return
+    if (isDecision) {
+      updateDraft(
+        buildCasualtyAction(
+          state.phase,
+          {},
+          chosenDecisionOrder(nextOrderKind, nextRetreat),
+        ),
+      )
       return
     }
-    onDraftChange(draftAction)
-  }, [canAct, state.active_battle, isDecision, required, draftAction, onDraftChange])
-
-  useEffect(() => {
-    return () => onDraftChange?.(null)
-  }, [onDraftChange])
+    if (!required) {
+      updateDraft(null)
+      return
+    }
+    updateDraft(
+      buildCasualtyAction(
+        state.phase,
+        buildCasualtyStacks(eligible, nextCounts),
+        pressOrder(),
+      ),
+    )
+  }
 
   if (!state.active_battle) {
     return null
@@ -267,17 +294,17 @@ export function CombatCasualtiesSubview({
 
   function adjust(key: string, delta: number) {
     if (!canAct || busy || mustTakeAll) return
-    setCounts((prev) => {
-      const stack = eligible.find((row) => row.key === key)
-      if (!stack) return prev
-      const current = prev[key] ?? 0
-      const assigned = Object.values(prev).reduce((sum, count) => sum + count, 0)
-      const rem = assignTotal - assigned
-      const maxAllowed = maxForStack(stack, current, rem, mustTakeAll)
-      const nextCount = Math.max(0, Math.min(maxAllowed, current + delta))
-      if (nextCount === current) return prev
-      return { ...prev, [key]: nextCount }
-    })
+    const stack = eligible.find((row) => row.key === key)
+    if (!stack) return
+    const current = counts[key] ?? 0
+    const assigned = Object.values(counts).reduce((sum, count) => sum + count, 0)
+    const rem = assignTotal - assigned
+    const maxAllowed = maxForStack(stack, current, rem, mustTakeAll)
+    const nextCount = Math.max(0, Math.min(maxAllowed, current + delta))
+    if (nextCount === current) return
+    const next = { ...counts, [key]: nextCount }
+    setCounts(next)
+    emitCasualtyDraft(next, orderKind, retreatTerritory)
   }
 
   async function onConfirm() {
@@ -290,6 +317,7 @@ export function CombatCasualtiesSubview({
     const next = applyDecisionOrderKind(kind, retreatTerritory, retreatDestinations)
     setOrderKind(next.orderKind)
     setRetreatTerritory(next.retreatTerritory)
+    emitCasualtyDraft(counts, next.orderKind, next.retreatTerritory)
   }
 
   function onSelectRetreatDest(territory: RetreatDestination) {
@@ -298,6 +326,7 @@ export function CombatCasualtiesSubview({
     if (!next) return
     setOrderKind(next.orderKind)
     setRetreatTerritory(next.retreatTerritory)
+    emitCasualtyDraft(counts, next.orderKind, next.retreatTerritory)
   }
 
   const progressLeft = `${selectedTotal} / ${assignTotal} hits`

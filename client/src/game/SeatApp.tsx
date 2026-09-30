@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ApiError,
+  createPublishedSlugSet,
   gameWebSocketUrl,
   getGame,
   getGameConfig,
@@ -9,6 +10,7 @@ import {
   playAction,
   serializeGameWsDraft,
 } from './api/games'
+import type { DraftAction } from './api/games'
 import type { GameResponse, PhaseAction, PowerId } from './api/types'
 import { actingSeatPower, isSeatKeyValid, signPhaseAction } from './auth/seatKeys'
 import { isGameOverPhase } from './turnPhase'
@@ -110,23 +112,15 @@ function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) 
   const [configError, setConfigError] = useState<string | null>(null)
   const [remoteDraft, setRemoteDraft] = useState<PhaseAction | null>(null)
   /** Inbound draft when we own the acting seat (multi-client sync). Null = none since last snapshot. */
-  const [ownDraftSync, setOwnDraftSync] = useState<{
-    seq: number
-    action: PhaseAction | null
-  } | null>(null)
+  const [ownDraftSync, setOwnDraftSync] = useState<DraftAction | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const gameRef = useRef<GameResponse | null>(null)
   const queriesRef = useRef<EngineQueries | null>(null)
   const socketRef = useRef<WebSocket | null>(null)
   const ownedPowersRef = useRef<PowerId[]>([])
-  /** Last draft slug this tab published; inbound frames with this slug are echoes. */
-  const lastPublishedSlugRef = useRef<string | null>(null)
-  /**
-   * Slug from an inbound own-seat draft. The next publish reuses it so a hydrate
-   * republish is a no-op at the server (duplicate slug) instead of ping-ponging.
-   */
-  const adoptedSlugRef = useRef<string | null>(null)
+  /** Slugs this tab published; inbound frames with these slugs are in-flight echoes. */
+  const publishedSlugsRef = useRef(createPublishedSlugSet())
 
   const { keysValid, ownedPowers } = useMemo(() => {
     const owned: PowerId[] = []
@@ -179,6 +173,7 @@ function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) 
     setGame(next)
     setRemoteDraft(null)
     setOwnDraftSync(null)
+    publishedSlugsRef.current.clear()
     return true
   }, [])
 
@@ -199,13 +194,13 @@ function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) 
     })
   }, [refresh, keysValid])
 
+  /** Local editor emit only — always mints a new slug. Hydrate never calls this. */
   const publishDraft = useCallback((action: PhaseAction | null) => {
     const current = gameRef.current
     const ws = socketRef.current
     if (!current || !ws || ws.readyState !== WebSocket.OPEN) return
-    const slug = adoptedSlugRef.current ?? newDraftSlug()
-    adoptedSlugRef.current = null
-    lastPublishedSlugRef.current = slug
+    const slug = newDraftSlug()
+    publishedSlugsRef.current.add(slug)
     ws.send(serializeGameWsDraft(current.history.length, slug, action))
   }, [])
 
@@ -238,8 +233,7 @@ function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) 
       await refresh().catch(() => {})
       if (cancelled) return
 
-      lastPublishedSlugRef.current = null
-      adoptedSlugRef.current = null
+      publishedSlugsRef.current.clear()
       const ws = new WebSocket(gameWebSocketUrl(gameId))
       socketRef.current = ws
 
@@ -255,19 +249,17 @@ function SeatGame({ gameId, seatKeys }: { gameId: string; seatKeys: string[] }) 
           applyGame(message.game)
           return
         }
-        // Echo / duplicate of what this tab published — drop at the WS layer.
-        if (message.slug === lastPublishedSlugRef.current) return
+        // Own in-flight echo — drop at the WS layer (ack by removing from the set).
+        if (publishedSlugsRef.current.has(message.slug)) {
+          publishedSlugsRef.current.delete(message.slug)
+          return
+        }
         const current = gameRef.current
         const queries = queriesRef.current
         if (!current || !queries || message.history_len !== current.history.length) return
         const acting = actingSeatPower(queries, current.state)
         if (ownedPowersRef.current.includes(acting)) {
-          // Reuse this slug on the hydrate-triggered republish so the server no-ops.
-          adoptedSlugRef.current = message.slug
-          setOwnDraftSync((prev) => ({
-            seq: (prev?.seq ?? 0) + 1,
-            action: message.action,
-          }))
+          setOwnDraftSync({ slug: message.slug, action: message.action })
           return
         }
         setRemoteDraft(message.action)

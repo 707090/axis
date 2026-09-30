@@ -3,7 +3,7 @@
  *   npx --yes tsx src/game/api/gameWs.test.ts
  */
 import type { GameResponse, PhaseAction } from './types'
-import { parseGameWsMessage, serializeGameWsDraft } from './gameWs'
+import { createPublishedSlugSet, parseGameWsMessage, serializeGameWsDraft } from './gameWs'
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg)
@@ -58,5 +58,18 @@ const cleared = parseGameWsMessage(serializeGameWsDraft(0, 'clear-1', null))
 assert(cleared?.kind === 'Draft', 'cleared draft kind')
 assert(cleared.slug === 'clear-1', 'cleared draft slug')
 assert(cleared.action === null, 'cleared draft action')
+
+const published = createPublishedSlugSet(3)
+published.add('a')
+published.add('b')
+published.add('c')
+assert(published.has('a') && published.has('b') && published.has('c'), 'slug set membership')
+published.add('d')
+assert(!published.has('a'), 'slug set evicts oldest over cap')
+assert(published.has('d'), 'slug set keeps newest')
+published.delete('b')
+assert(!published.has('b'), 'slug set delete')
+published.clear()
+assert(!published.has('c') && !published.has('d'), 'slug set clear')
 
 console.log('gameWs tests ok')
