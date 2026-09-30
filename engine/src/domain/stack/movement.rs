@@ -170,11 +170,15 @@ mod tests {
     }
 
     #[test]
-    fn resolve_rejects_empty_path() {
+    fn resolve_allows_empty_path_for_same_territory_layer_transfer() {
         let game_config = GameConfig::example_tiny();
-        let mv = wire_move_with_actions(0u16, [], wire_stack_new(0u16, 0u16, 1));
-        let err = convert::unit_move_from_openapi(&game_config.try_catalogs().expect("validated"), &mv).unwrap_err();
-        assert_eq!(err, ConvertError::InvalidWire("invalid movement path".to_string()));
+        let catalogs = game_config.try_catalogs().expect("validated");
+        let mut mv = wire_move_with_actions(0u16, [], wire_stack_new(0u16, 0u16, 1));
+        mv.destination_layer = Some(crate::domain::api::openapi_gen::BoardLayer::Retreated);
+        let resolved = convert::unit_move_from_openapi(&catalogs, &mv).unwrap();
+        assert!(resolved.path().is_empty());
+        assert_eq!(resolved.destination().id, TerritoryId::new(0));
+        assert_eq!(resolved.destination_layer, BoardLayer::Retreated);
     }
 
     #[test]
