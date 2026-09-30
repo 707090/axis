@@ -323,27 +323,7 @@ fn attacker_win_captures_territory_and_capital_wallet() {
         // Safety: if pressed into another round, keep resolving.
         if matches!(
             state.phase,
-            TurnPhase::CombatSubmerge {
-                battleside: BattleSide::Attacker
-            } | TurnPhase::CombatSubmerge {
-                battleside: BattleSide::Defender
-            } | TurnPhase::CombatAaaCasualties
-                | TurnPhase::CombatCasualties {
-                    battleside: BattleSide::Defender,
-                    firststrike: true
-                }
-                | TurnPhase::CombatCasualties {
-                    battleside: BattleSide::Attacker,
-                    firststrike: true
-                }
-                | TurnPhase::CombatCasualties {
-                    battleside: BattleSide::Defender,
-                    firststrike: false
-                }
-                | TurnPhase::CombatCasualties {
-                    battleside: BattleSide::Attacker,
-                    firststrike: false
-                }
+            TurnPhase::CombatSubmerge { .. } | TurnPhase::CombatAaaCasualties | TurnPhase::CombatCasualties { .. }
         ) {
             continue;
         }

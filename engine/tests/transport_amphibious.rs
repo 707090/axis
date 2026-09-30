@@ -484,21 +484,7 @@ fn play_to_attacker_decision_on_land<'a>(
                     )
                     .unwrap();
             }
-            TurnPhase::CombatAaaCasualties
-            | TurnPhase::CombatSubmerge {
-                battleside: BattleSide::Attacker,
-            }
-            | TurnPhase::CombatSubmerge {
-                battleside: BattleSide::Defender,
-            }
-            | TurnPhase::CombatCasualties {
-                battleside: BattleSide::Defender,
-                firststrike: true,
-            }
-            | TurnPhase::CombatCasualties {
-                battleside: BattleSide::Attacker,
-                firststrike: true,
-            } => {
+            TurnPhase::CombatAaaCasualties | TurnPhase::CombatSubmerge { .. } | TurnPhase::CombatCasualties { firststrike: true, .. } => {
                 panic!("unexpected phase in land-only beach fight: {:?}", state.phase);
             }
             other => panic!("unexpected phase {other:?}"),
@@ -590,22 +576,6 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
     assert!(!state.board.stacks_in_beaches(land).is_empty(), "beached attackers remain");
     assert!(matches!(
         state.phase,
-        TurnPhase::CombatSubmerge {
-            battleside: BattleSide::Attacker
-        } | TurnPhase::CombatSubmerge {
-            battleside: BattleSide::Defender
-        } | TurnPhase::CombatCasualties {
-            battleside: BattleSide::Defender,
-            firststrike: true
-        } | TurnPhase::CombatCasualties {
-            battleside: BattleSide::Attacker,
-            firststrike: true
-        } | TurnPhase::CombatCasualties {
-            battleside: BattleSide::Defender,
-            firststrike: false
-        } | TurnPhase::CombatCasualties {
-            battleside: BattleSide::Attacker,
-            firststrike: false
-        } | TurnPhase::CombatAttackerDecision
+        TurnPhase::CombatSubmerge { .. } | TurnPhase::CombatCasualties { .. } | TurnPhase::CombatAttackerDecision
     ));
 }
