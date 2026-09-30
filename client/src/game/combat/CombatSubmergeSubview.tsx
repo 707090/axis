@@ -20,6 +20,7 @@ import {
   submergePhaseLabel,
   type SubmergeChipRow,
 } from './submerge'
+import { isCombatSubmergePhase } from '../turnPhase'
 import './CombatSubmergeSubview.css'
 
 export type CombatSubmergeSubviewProps = {
@@ -92,12 +93,15 @@ export function CombatSubmergeSubview({
     return null
   }
 
-  const holderSide = state.phase === 'CombatAttackerSubmerge' ? 'Attacker' : 'Defender'
+  const holderSide =
+    isCombatSubmergePhase(state.phase) && state.phase.battleside === 'Attacker'
+      ? 'Attacker'
+      : 'Defender'
   const aswBlocks = enemyHasAbility(queries, state, holderSide, 'AntiSubmarine')
   const selectedTotal = Object.values(counts).reduce((sum, count) => sum + count, 0)
   const availableTotal = selectable.reduce((sum, stack) => sum + stack.max, 0)
   const battleTerritory = gameConfig.describeTerritory(state.active_battle.territory).name
-  const sideLabel = state.phase === 'CombatAttackerSubmerge' ? 'attacker' : 'defender'
+  const sideLabel = holderSide === 'Attacker' ? 'attacker' : 'defender'
   const title = 'Submerge'
   const phaseLabel = submergePhaseLabel(state.phase)
   const chipMode = compact ? 'mobile' : 'desktop'

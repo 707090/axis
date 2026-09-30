@@ -30,7 +30,9 @@ const HIGHLIGHT_RANK = new Map<Highlight, number>([
 /** Conduct Combat family (not Combat Move): Combat*, CommitInterceptors, StrategicBombing. */
 export function isCombatFamilyPhase(phase: TurnPhase): boolean {
   if (isCommitInterceptorsPhase(phase) || isStrategicBombingPhase(phase)) return true
-  if (typeof phase !== 'string') return false
+  if (typeof phase !== 'string') {
+    return phase.kind === 'CombatSubmerge' || phase.kind === 'CombatCasualties'
+  }
   if (phase === 'CombatMove') return false
   return phase.startsWith('Combat')
 }

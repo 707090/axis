@@ -13,6 +13,7 @@ use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::ruleset::test::transport_config;
+use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::stack::{BoardLayer, UnitStack};
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
@@ -422,7 +423,10 @@ fn play_to_attacker_decision_on_land<'a>(
     state.play_wire(&catalogs, &ruleset, &resolve_combat_kind(land, BattleKind::Amphibious), rng).unwrap();
     while state.phase != TurnPhase::CombatAttackerDecision {
         match state.phase {
-            TurnPhase::CombatDefenderCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Defender,
+                firststrike: false,
+            } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                 let blue_left = state.board.stacks_in(land).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
                 state
@@ -438,7 +442,10 @@ fn play_to_attacker_decision_on_land<'a>(
                     )
                     .unwrap();
             }
-            TurnPhase::CombatAttackerCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Attacker,
+                firststrike: false,
+            } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 let overland = state.board.stacks_in(land).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
                 let beached = state.board.stacks_in_beaches(land).iter().map(|s| s.count).sum::<u16>();
@@ -477,11 +484,7 @@ fn play_to_attacker_decision_on_land<'a>(
                     )
                     .unwrap();
             }
-            TurnPhase::CombatAaaCasualties
-            | TurnPhase::CombatAttackerSubmerge
-            | TurnPhase::CombatDefenderSubmerge
-            | TurnPhase::CombatDefenderFirstStrikeCasualties
-            | TurnPhase::CombatAttackerFirstStrikeCasualties => {
+            TurnPhase::CombatAaaCasualties | TurnPhase::CombatSubmerge { .. } | TurnPhase::CombatCasualties { firststrike: true, .. } => {
                 panic!("unexpected phase in land-only beach fight: {:?}", state.phase);
             }
             other => panic!("unexpected phase {other:?}"),
@@ -573,12 +576,6 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
     assert!(!state.board.stacks_in_beaches(land).is_empty(), "beached attackers remain");
     assert!(matches!(
         state.phase,
-        TurnPhase::CombatAttackerSubmerge
-            | TurnPhase::CombatDefenderSubmerge
-            | TurnPhase::CombatDefenderFirstStrikeCasualties
-            | TurnPhase::CombatAttackerFirstStrikeCasualties
-            | TurnPhase::CombatDefenderCasualties
-            | TurnPhase::CombatAttackerCasualties
-            | TurnPhase::CombatAttackerDecision
+        TurnPhase::CombatSubmerge { .. } | TurnPhase::CombatCasualties { .. } | TurnPhase::CombatAttackerDecision
     ));
 }

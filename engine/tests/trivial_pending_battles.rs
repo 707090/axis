@@ -13,6 +13,7 @@ use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
+use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
 
@@ -225,7 +226,13 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
     assert_eq!(state.owner(TerritoryId::new(2)).map(|p| p.id.get()), Some(BLUE));
 
     state.play_wire(&catalogs, &ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::CombatCasualties {
+            battleside: BattleSide::Defender,
+            firststrike: false
+        }
+    );
     state
         .play_wire(
             &catalogs,
@@ -295,7 +302,13 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
     assert_eq!(state.owner(TerritoryId::new(3)).map(|p| p.id.get()), Some(BLUE));
 
     state.play_wire(&catalogs, &ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::CombatCasualties {
+            battleside: BattleSide::Defender,
+            firststrike: false
+        }
+    );
     state
         .play_wire(
             &catalogs,

@@ -3,6 +3,7 @@ use crate::domain::api::convert::test::{unit_stacks_single, wire_stack_new};
 use crate::domain::catalog::{Catalogs, PowerId, TerritoryId};
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::Ruleset;
+use crate::domain::stack::BattleSide;
 use crate::domain::state::GameState;
 use crate::random::CombatRng;
 
@@ -24,7 +25,10 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
     state.play_wire(&catalogs, &ruleset, &resolve_combat(territory), rng).unwrap();
     while state.active_battle.is_some() {
         match state.phase {
-            TurnPhase::CombatDefenderCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Defender,
+                firststrike: false,
+            } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                 let blue_left = state.board.stacks_in(territory).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
                 state
@@ -40,7 +44,10 @@ pub fn resolve_regular_battle_to_noncombat<'a>(
                     )
                     .unwrap();
             }
-            TurnPhase::CombatAttackerCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Attacker,
+                firststrike: false,
+            } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 let red_left = state.board.stacks_in(territory).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
                 state

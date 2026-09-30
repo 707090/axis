@@ -1,4 +1,5 @@
 use crate::domain::catalog::{AllianceId, PowerId};
+use crate::domain::stack::BattleSide;
 
 /// Casualty step within an active strategic bombing raid (wire / `TurnPhase` context).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
@@ -28,13 +29,16 @@ pub enum TurnPhase {
     CombatBombardCasualties,
     /// Attacker assigns air casualties from defending AAA opening fire (before round 1 combat).
     CombatAaaCasualties,
-    CombatAttackerSubmerge,
-    CombatDefenderSubmerge,
-    CombatDefenderFirstStrikeCasualties,
-    CombatAttackerFirstStrikeCasualties,
-    CombatDefenderCasualties,
-    /// Attacker assigns general-combat casualties (before press/retreat when both sides remain).
-    CombatAttackerCasualties,
+    /// Submersible submerge pause for `battleside` (attacker then defender before first strike).
+    CombatSubmerge {
+        battleside: BattleSide,
+    },
+    /// Casualty assignment for `battleside`; `firststrike` distinguishes opening first-strike from
+    /// general-combat casualties.
+    CombatCasualties {
+        battleside: BattleSide,
+        firststrike: bool,
+    },
     /// Attacker chooses press or retreat after casualties; only reached while both sides remain.
     CombatAttackerDecision,
     /// Active strategic bombing raid at the given casualty step.

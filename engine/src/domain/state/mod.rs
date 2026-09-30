@@ -162,10 +162,15 @@ impl<'a> GameState<'a> {
     /// has stranded defending fighters on the board; all other phases use [`Self::current_power`].
     pub fn acting_power(&self) -> PowerDef<'a> {
         use crate::domain::phase::{SbrRaidStep, TurnPhase};
+        use crate::domain::stack::BattleSide;
         match self.phase {
-            TurnPhase::CombatDefenderSubmerge
-            | TurnPhase::CombatDefenderFirstStrikeCasualties
-            | TurnPhase::CombatDefenderCasualties
+            TurnPhase::CombatSubmerge {
+                battleside: BattleSide::Defender,
+            }
+            | TurnPhase::CombatCasualties {
+                battleside: BattleSide::Defender,
+                ..
+            }
             | TurnPhase::CombatBombardCasualties
             | TurnPhase::StrategicBombing {
                 step: SbrRaidStep::DefenderCasualties,

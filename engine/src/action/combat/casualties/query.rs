@@ -16,14 +16,18 @@ pub fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], side: BattleSidePred<'a
 pub fn required_casualty_selection(phase: TurnPhase, battle: &ActiveBattle<'_>) -> Option<RequiredCasualtySelection> {
     let (side, hits) = match phase {
         TurnPhase::CombatBombardCasualties
-        | TurnPhase::CombatDefenderFirstStrikeCasualties
-        | TurnPhase::CombatDefenderCasualties
+        | TurnPhase::CombatCasualties {
+            battleside: BattleSide::Defender,
+            ..
+        }
         | TurnPhase::StrategicBombing {
             step: SbrRaidStep::DefenderCasualties,
         } => (BattleSide::Defender, &battle.attacker_hits),
         TurnPhase::CombatAaaCasualties
-        | TurnPhase::CombatAttackerFirstStrikeCasualties
-        | TurnPhase::CombatAttackerCasualties
+        | TurnPhase::CombatCasualties {
+            battleside: BattleSide::Attacker,
+            ..
+        }
         | TurnPhase::StrategicBombing {
             step: SbrRaidStep::AttackerCasualties | SbrRaidStep::FacilityAaaCasualties,
         } => (BattleSide::Attacker, &battle.defender_hits),

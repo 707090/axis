@@ -16,6 +16,7 @@ use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::ruleset::test::contested_land_config;
+use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
 use axis_engine::random::{RecordingRng, RollSeed};
@@ -162,7 +163,13 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
     // Vanilla AAA is 0/0, so it does not add general-combat hits. Remaining fight is 2 infantry
     // (atk 1) vs 1 infantry (def 2); forced 1s hit, so the defender must assign 2 hits and the
     // attacker will later assign the 1 infantry return-fire hit.
-    assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::CombatCasualties {
+            battleside: BattleSide::Defender,
+            firststrike: false
+        }
+    );
     assert_eq!(state.active_battle.as_ref().unwrap().attacker_hits.total(), 2);
     assert_eq!(state.active_battle.as_ref().unwrap().defender_hits.total(), 1);
 }
@@ -203,7 +210,10 @@ fn aaa_skipped_on_later_rounds() {
     // Advance through empty first-strike / general until decision, then press.
     while state.active_battle.is_some() {
         match state.phase {
-            TurnPhase::CombatDefenderCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Defender,
+                firststrike: false,
+            } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                 state
                     .play_wire(
@@ -218,7 +228,10 @@ fn aaa_skipped_on_later_rounds() {
                     )
                     .unwrap();
             }
-            TurnPhase::CombatAttackerCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Attacker,
+                firststrike: false,
+            } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 state
                     .play_wire(
@@ -272,7 +285,10 @@ fn attacker_win_captures_territory_and_capital_wallet() {
     // Walk the pipeline: no FS on infantry → general roll.
     loop {
         match state.phase {
-            TurnPhase::CombatDefenderCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Defender,
+                firststrike: false,
+            } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                 let casualties = if hits > 0 {
                     unit_stacks_single(wire_stack_new(BLUE, INFANTRY, hits))
@@ -281,7 +297,10 @@ fn attacker_win_captures_territory_and_capital_wallet() {
                 };
                 state.play_wire(&catalogs, &ruleset, &select_defender_casualties(casualties), &mut rng).unwrap();
             }
-            TurnPhase::CombatAttackerCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Attacker,
+                firststrike: false,
+            } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 let casualties = if hits > 0 {
                     unit_stacks_single(wire_stack_new(RED, INFANTRY, hits))
@@ -304,13 +323,7 @@ fn attacker_win_captures_territory_and_capital_wallet() {
         // Safety: if pressed into another round, keep resolving.
         if matches!(
             state.phase,
-            TurnPhase::CombatAttackerSubmerge
-                | TurnPhase::CombatDefenderSubmerge
-                | TurnPhase::CombatAaaCasualties
-                | TurnPhase::CombatDefenderFirstStrikeCasualties
-                | TurnPhase::CombatAttackerFirstStrikeCasualties
-                | TurnPhase::CombatDefenderCasualties
-                | TurnPhase::CombatAttackerCasualties
+            TurnPhase::CombatSubmerge { .. } | TurnPhase::CombatAaaCasualties | TurnPhase::CombatCasualties { .. }
         ) {
             continue;
         }
@@ -566,7 +579,13 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
         .unwrap();
     state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap();
 
-    assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::CombatCasualties {
+            battleside: BattleSide::Defender,
+            firststrike: false
+        }
+    );
     let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
     assert!(hits >= 1);
     state
@@ -579,7 +598,10 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
         .unwrap();
 
     match state.phase {
-        TurnPhase::CombatAttackerCasualties => {
+        TurnPhase::CombatCasualties {
+            battleside: BattleSide::Attacker,
+            firststrike: false,
+        } => {
             let def_hits = state.active_battle.as_ref().unwrap().defender_hits.total();
             state
                 .play_wire(
@@ -628,7 +650,10 @@ fn same_master_seed_replays_the_same_combat() {
         };
         while state.active_battle.is_some() {
             match state.phase {
-                TurnPhase::CombatDefenderCasualties => {
+                TurnPhase::CombatCasualties {
+                    battleside: BattleSide::Defender,
+                    firststrike: false,
+                } => {
                     let hits = state.active_battle.as_ref().unwrap().attacker_hits.total().min(infantry_left(&state, BLUE));
                     state
                         .play_wire(
@@ -643,7 +668,10 @@ fn same_master_seed_replays_the_same_combat() {
                         )
                         .unwrap();
                 }
-                TurnPhase::CombatAttackerCasualties => {
+                TurnPhase::CombatCasualties {
+                    battleside: BattleSide::Attacker,
+                    firststrike: false,
+                } => {
                     let hits = state.active_battle.as_ref().unwrap().defender_hits.total().min(infantry_left(&state, RED));
                     state
                         .play_wire(
