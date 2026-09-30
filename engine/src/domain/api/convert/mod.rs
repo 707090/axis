@@ -810,13 +810,9 @@ pub fn phase_action_from_openapi<'a>(
         openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(action) => PhaseAction::AttackerCombatDecision {
             order: attack_order_from_openapi(catalogs, &action.order)?,
         },
-        openapi_gen::PhaseAction::PhaseActionStrandedAircraftLanding(action) => {
+        openapi_gen::PhaseAction::PhaseActionMove(action) => {
             validate_wire_moves(&action.moves)?;
-            PhaseAction::StrandedAircraftLanding(unit_moves_from_openapi(catalogs, &action.moves)?)
-        }
-        openapi_gen::PhaseAction::PhaseActionNoncombatMove(action) => {
-            validate_wire_moves(&action.moves)?;
-            PhaseAction::NoncombatMove(unit_moves_from_openapi(catalogs, &action.moves)?)
+            PhaseAction::Move(unit_moves_from_openapi(catalogs, &action.moves)?)
         }
         openapi_gen::PhaseAction::PhaseActionMobilization(action) => {
             let placements = parse_mobilization_placements(&action.placements)?;

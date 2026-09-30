@@ -149,12 +149,16 @@ pub fn phase_action_combat_move_disengaged(moves: Vec<openapi_gen::UnitMove>, di
     openapi_gen::PhaseAction::PhaseActionCombatMove(openapi_gen::PhaseActionCombatMove { moves, disengaged_territories })
 }
 
+pub fn phase_action_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionMove(openapi_gen::PhaseActionMove { moves })
+}
+
 pub fn phase_action_noncombat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionNoncombatMove(openapi_gen::PhaseActionNoncombatMove { moves })
+    phase_action_move(moves)
 }
 
 pub fn phase_action_stranded_aircraft_landing(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionStrandedAircraftLanding(openapi_gen::PhaseActionStrandedAircraftLanding { moves })
+    phase_action_move(moves)
 }
 
 pub fn phase_action_resolve_combat(territory: TerritoryId, kind: BattleKind) -> openapi_gen::PhaseAction {

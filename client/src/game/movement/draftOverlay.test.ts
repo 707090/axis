@@ -84,7 +84,7 @@ assert(
   'purchase is not a move draft',
 )
 assert(
-  movesFromPhaseAction({ kind: 'NoncombatMove', moves: [twoInfantry] }).length === 1,
+  movesFromPhaseAction({ kind: 'Move', moves: [twoInfantry] }).length === 1,
   'noncombat moves',
 )
 assert(

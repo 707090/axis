@@ -5,17 +5,12 @@ export type { DraftSlotKey, StackDraftKey } from './types'
 
 type MoveDraftAction =
   | Extract<PhaseAction, { kind: 'CombatMove' }>
-  | Extract<PhaseAction, { kind: 'NoncombatMove' }>
-  | Extract<PhaseAction, { kind: 'StrandedAircraftLanding' }>
+  | Extract<PhaseAction, { kind: 'Move' }>
 
 export function isMoveDraftAction(
   action: PhaseAction | null | undefined,
 ): action is MoveDraftAction {
-  return (
-    action?.kind === 'CombatMove' ||
-    action?.kind === 'NoncombatMove' ||
-    action?.kind === 'StrandedAircraftLanding'
-  )
+  return action?.kind === 'CombatMove' || action?.kind === 'Move'
 }
 
 /** Flat UnitMoves from the draft action. */

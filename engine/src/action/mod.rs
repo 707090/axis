@@ -36,8 +36,9 @@ pub enum PhaseAction<'a> {
     AttackerCombatDecision {
         order: AttackOrder<'a>,
     },
-    StrandedAircraftLanding(UnitMoves<'a>),
-    NoncombatMove(UnitMoves<'a>),
+    /// Relocation for Noncombat Move or Stranded Aircraft Landing. Semantics come from
+    /// [`TurnPhase`], not from this action. Combat Move stays [`Self::CombatMove`].
+    Move(UnitMoves<'a>),
     Mobilization(MobilizationAction<'a>),
 }
 
@@ -69,8 +70,7 @@ impl<'a> PhaseAction<'a> {
                     step: CombatStep::AttackerDecision,
                 },
             )
-            | (Self::StrandedAircraftLanding(_), TurnPhase::StrandedAircraftLanding)
-            | (Self::NoncombatMove(_), TurnPhase::NoncombatMove)
+            | (Self::Move(_), TurnPhase::StrandedAircraftLanding | TurnPhase::NoncombatMove)
             | (Self::Mobilization(_), TurnPhase::Mobilization) => true,
             _ => false,
         }
