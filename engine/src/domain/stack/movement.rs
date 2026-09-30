@@ -25,12 +25,15 @@ pub struct UnitMove<'a> {
 }
 
 impl<'a> UnitMove<'a> {
-    fn validate_path_len(len: usize) -> Result<(), MovementError> {
-        if len <= MAX_UNIT_MOVE_PATH_LEN {
-            Ok(())
-        } else {
-            Err(MovementError::InvalidPath)
+    /// Empty path is only legal for same-territory layer transfers (non-default `destination_layer`).
+    fn validate_path_len(len: usize, destination_layer: BoardLayer) -> Result<(), MovementError> {
+        if len > MAX_UNIT_MOVE_PATH_LEN {
+            return Err(MovementError::InvalidPath);
         }
+        if len == 0 && destination_layer == BoardLayer::Default {
+            return Err(MovementError::InvalidPath);
+        }
+        Ok(())
     }
 
     fn validate_path_carrier_actions(path: &[MoveAction<'a>], stack: &UnitStack<'a>) -> Result<(), MovementError> {
@@ -42,7 +45,7 @@ impl<'a> UnitMove<'a> {
     }
 
     pub(crate) fn new(origin: TerritoryDef<'a>, path: Vec<MoveAction<'a>>, stack: UnitStack<'a>, destination_layer: BoardLayer) -> Result<Self, MovementError> {
-        Self::validate_path_len(path.len())?;
+        Self::validate_path_len(path.len(), destination_layer)?;
         Self::validate_path_carrier_actions(&path, &stack)?;
         Ok(Self {
             origin,
@@ -179,6 +182,14 @@ mod tests {
         assert!(resolved.path().is_empty());
         assert_eq!(resolved.destination().id, TerritoryId::new(0));
         assert_eq!(resolved.destination_layer, BoardLayer::Retreated);
+    }
+
+    #[test]
+    fn resolve_rejects_empty_path_on_default_destination_layer() {
+        let game_config = GameConfig::example_tiny();
+        let mv = wire_move_with_actions(0u16, [], wire_stack_new(0u16, 0u16, 1));
+        let err = convert::unit_move_from_openapi(&game_config.try_catalogs().expect("validated"), &mv).unwrap_err();
+        assert_eq!(err, ConvertError::InvalidWire("invalid movement path".to_string()));
     }
 
     #[test]

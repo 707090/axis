@@ -4,12 +4,17 @@ use super::path::is_blitzable_territory;
 use crate::action::combat::decision::capture_territory;
 use crate::domain::board::BoardTopology;
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
+use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
 
 fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, unit_move: &UnitMove<'a>, phase: TurnPhase) -> Result<(), MovementError> {
     if phase == TurnPhase::CombatMove {
         state.turn_history.record_combat_unit_move(unit_move);
+    }
+    // Same-territory layer transfer (submerge → retreated, interceptors → airspace, …).
+    // Uses combat-style take (ignores `moved`) so battle participants can still relocate layers.
+    if unit_move.path().is_empty() {
+        return state.board.transfer_stack_board_layer(unit_move.origin, BoardLayer::Default, unit_move.destination_layer, unit_move.stack.clone());
     }
     let origin = unit_move.origin;
     let final_dest = unit_move.destination().id;

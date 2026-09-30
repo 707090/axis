@@ -8,9 +8,6 @@ use crate::domain::state::GameState;
 
 pub(super) fn plan_noncombat_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement: &UnitMoves<'_>) -> Result<(), MovementError> {
     for unit_move in &movement.moves {
-        if unit_move.path().is_empty() {
-            return Err(MovementError::InvalidPath);
-        }
         if unit_move.destination_layer != crate::domain::stack::BoardLayer::Default {
             return Err(MovementError::InvalidDestinationLayer {
                 layer: unit_move.destination_layer,

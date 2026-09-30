@@ -138,14 +138,11 @@ fn validate_all_sbrs_contain_at_least_one_bomber(movement: &UnitMoves<'_>) -> Re
     Ok(())
 }
 
-/// Split combat-move paths by `destination_layer`. Rejects beaches / retreated / empty paths.
+/// Split combat-move paths by `destination_layer`. Rejects beaches / retreated.
 fn split_combat_moves<'a>(movement: &UnitMoves<'a>) -> Result<(UnitMoves<'a>, UnitMoves<'a>), MovementError> {
     let mut assault = Vec::new();
     let mut strategic_bombing = Vec::new();
     for unit_move in &movement.moves {
-        if unit_move.path().is_empty() {
-            return Err(MovementError::InvalidPath);
-        }
         match unit_move.destination_layer {
             BoardLayer::Default => assault.push(unit_move.clone()),
             BoardLayer::StructureAirspace => strategic_bombing.push(unit_move.clone()),
