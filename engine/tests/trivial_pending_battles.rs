@@ -14,6 +14,7 @@ use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
+use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
 
@@ -239,7 +240,13 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
             &mut rng,
         )
         .unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::CombatCasualties {
+            battleside: BattleSide::Defender,
+            firststrike: false
+        }
+    );
     state
         .play_wire(
             &catalogs,
@@ -319,7 +326,13 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
             &mut rng,
         )
         .unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::CombatCasualties {
+            battleside: BattleSide::Defender,
+            firststrike: false
+        }
+    );
     state
         .play_wire(
             &catalogs,

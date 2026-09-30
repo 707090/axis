@@ -10,7 +10,7 @@ import type {
   UnitStack,
   UnitStacks,
 } from '../api/types'
-import { isStrategicBombingPhase } from '../turnPhase'
+import { isCombatCasualtiesPhase, isCombatSubmergePhase, isStrategicBombingPhase } from '../turnPhase'
 import { RETREAT_IN_PLACE } from '../engine'
 
 export { RETREAT_IN_PLACE }
@@ -59,23 +59,20 @@ export function casualtyPhaseLabel(phase: TurnPhase): string {
         return 'Escort / bomber casualties'
     }
   }
+  if (isCombatSubmergePhase(phase)) {
+    return phase.battleside === 'Attacker' ? 'Attacker submerge' : 'Defender submerge'
+  }
+  if (isCombatCasualtiesPhase(phase)) {
+    const side = phase.battleside === 'Attacker' ? 'Attacker' : 'Defender'
+    return phase.firststrike
+      ? `${side} first-strike casualties`
+      : `${side} casualties`
+  }
   switch (phase) {
     case 'CombatBombardCasualties':
       return 'Shore bombardment casualties'
     case 'CombatAaaCasualties':
       return 'Anti-aircraft casualties'
-    case 'CombatAttackerSubmerge':
-      return 'Attacker submerge'
-    case 'CombatDefenderSubmerge':
-      return 'Defender submerge'
-    case 'CombatDefenderFirstStrikeCasualties':
-      return 'Defender first-strike casualties'
-    case 'CombatAttackerFirstStrikeCasualties':
-      return 'Attacker first-strike casualties'
-    case 'CombatDefenderCasualties':
-      return 'Defender casualties'
-    case 'CombatAttackerCasualties':
-      return 'Attacker casualties'
     case 'CombatAttackerDecision':
       return 'Attacker decision'
     default:
@@ -372,72 +369,27 @@ export function buildCasualtyAction(
   stacks: LayeredUnitStacks,
   order: AttackOrder = pressOrder(),
 ): PhaseAction | null {
-  if (isStrategicBombingPhase(phase)) {
-    switch (phase.step) {
-      case 'FacilityAaaCasualties':
-        return {
-          kind: 'SelectStrategicBombingAaaCasualties',
-          SelectStrategicBombingAaaCasualties: stacks,
-        }
-      case 'DefenderCasualties':
-        return {
-          kind: 'SelectStrategicBombingDefenderCasualties',
-          SelectStrategicBombingDefenderCasualties: stacks,
-        }
-      case 'AttackerCasualties':
-        return {
-          kind: 'SelectStrategicBombingAttackerCasualties',
-          SelectStrategicBombingAttackerCasualties: stacks,
-        }
+  if (phase === 'CombatAttackerDecision') {
+    return {
+      kind: 'AttackerCombatDecision',
+      order,
     }
   }
-  switch (phase) {
-    case 'CombatBombardCasualties':
-      return { kind: 'SelectBombardCasualties', SelectBombardCasualties: stacks }
-    case 'CombatAaaCasualties':
-      return { kind: 'SelectAaaCasualties', SelectAaaCasualties: stacks }
-    case 'CombatDefenderFirstStrikeCasualties':
-      return {
-        kind: 'SelectDefenderFirstStrikeCasualties',
-        SelectDefenderFirstStrikeCasualties: stacks,
-      }
-    case 'CombatAttackerFirstStrikeCasualties':
-      return {
-        kind: 'SelectAttackerFirstStrikeCasualties',
-        SelectAttackerFirstStrikeCasualties: stacks,
-      }
-    case 'CombatDefenderCasualties':
-      return { kind: 'SelectDefenderCasualties', SelectDefenderCasualties: stacks }
-    case 'CombatAttackerCasualties':
-      return { kind: 'SelectAttackerCasualties', SelectAttackerCasualties: stacks }
-    case 'CombatAttackerDecision':
-      return {
-        kind: 'AttackerCombatDecision',
-        order,
-      }
-    default:
-      return null
+  if (
+    isStrategicBombingPhase(phase) ||
+    isCombatCasualtiesPhase(phase) ||
+    phase === 'CombatBombardCasualties' ||
+    phase === 'CombatAaaCasualties'
+  ) {
+    return { kind: 'SelectStacks', SelectStacks: stacks }
   }
+  return null
 }
 
 /** Wire casualty stack payload from a live combat draft action. */
 export function casualtyStacksFromAction(action: PhaseAction): LayeredUnitStacks | null {
-  switch (action.kind) {
-    case 'SelectBombardCasualties':
-      return action.SelectBombardCasualties
-    case 'SelectAaaCasualties':
-      return action.SelectAaaCasualties
-    case 'SelectDefenderFirstStrikeCasualties':
-      return action.SelectDefenderFirstStrikeCasualties
-    case 'SelectAttackerFirstStrikeCasualties':
-      return action.SelectAttackerFirstStrikeCasualties
-    case 'SelectDefenderCasualties':
-      return action.SelectDefenderCasualties
-    case 'SelectAttackerCasualties':
-      return action.SelectAttackerCasualties
-    default:
-      return null
-  }
+  if (action.kind === 'SelectStacks') return action.SelectStacks
+  return null
 }
 
 /** Inverse of `buildCasualtyStacks` for multi-client draft hydrate. */
@@ -491,12 +443,7 @@ export function decisionFromAction(action: PhaseAction): {
 export function isCombatDraftAction(action: PhaseAction): boolean {
   return (
     action.kind === 'SelectBombardment' ||
-    action.kind === 'SelectBombardCasualties' ||
-    action.kind === 'SelectAaaCasualties' ||
-    action.kind === 'SelectDefenderFirstStrikeCasualties' ||
-    action.kind === 'SelectAttackerFirstStrikeCasualties' ||
-    action.kind === 'SelectDefenderCasualties' ||
-    action.kind === 'SelectAttackerCasualties' ||
+    action.kind === 'SelectStacks' ||
     action.kind === 'AttackerCombatDecision'
   )
 }

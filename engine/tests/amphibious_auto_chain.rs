@@ -26,6 +26,7 @@ use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
+use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
 
@@ -57,7 +58,14 @@ fn build(name: &str, territories: Vec<Territory>, edges: Vec<(u16, u16)>, stacks
 /// call that answers the previous one. The next fight's dice are rolled inside that same call,
 /// so re-force rolls *before* answering when the chained battle's die count differs.
 fn answer_defender_casualties<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>, rng: &mut TestCombatRng) {
-    assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties, "expected a defender-casualties prompt");
+    assert_eq!(
+        state.phase,
+        TurnPhase::CombatCasualties {
+            battleside: BattleSide::Defender,
+            firststrike: false
+        },
+        "expected a defender-casualties prompt"
+    );
     let battle = state.active_battle.as_ref().expect("defender casualties phase implies an active battle");
     let hits = battle.attacker_hits.total();
     let territory = battle.territory.id;
@@ -139,7 +147,13 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
         TerritoryId::new(1),
         "opens the Channel sea battle first"
     );
-    assert_eq!(state.phase, TurnPhase::CombatDefenderCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::CombatCasualties {
+            battleside: BattleSide::Defender,
+            firststrike: false
+        }
+    );
 
     // Answering Channel's defender casualties auto-chains straight into the land battle — no
     // second `ResolveCombat` was issued. Land is 2 infantry (atk 1) vs 1 infantry (def 2).
@@ -155,7 +169,10 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
     );
     assert_eq!(
         state.phase,
-        TurnPhase::CombatDefenderCasualties,
+        TurnPhase::CombatCasualties {
+            battleside: BattleSide::Defender,
+            firststrike: false
+        },
         "no bombard commitment here, straight to round 1"
     );
 

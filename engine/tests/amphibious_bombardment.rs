@@ -20,6 +20,7 @@ use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
+use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::stack::BoardLayer;
 use axis_engine::domain::stack::UnitStack;
 use axis_engine::domain::state::GameState;
@@ -246,7 +247,10 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
     state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &select_aaa_casualty(RED, FIGHTER, 1), &mut rng).unwrap();
     while state.active_battle.is_some() {
         match state.phase {
-            TurnPhase::CombatDefenderCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Defender,
+                firststrike: false,
+            } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                 let stack = state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == blue).cloned();
                 let casualties = match stack {
@@ -255,7 +259,10 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
                 };
                 state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &select_defender_casualties(casualties), &mut rng).unwrap();
             }
-            TurnPhase::CombatAttackerCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Attacker,
+                firststrike: false,
+            } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 // Prefer the spare fighter as the casualty so assignment stays unambiguous.
                 let fighter_stack =

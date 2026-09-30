@@ -17,8 +17,8 @@ use crate::domain::phase::TurnPhase;
 use crate::domain::purchases::Purchases;
 use crate::domain::ruleset::Ruleset;
 use crate::domain::stack::{
-    BoardLayer, BoardPlacements, LayeredUnitStacks, MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves, UnitStack,
-    UnitStacks, empty_board_placements,
+    BattleSide, BoardLayer, BoardPlacements, LayeredUnitStacks, MAX_UNIT_MOVE_PATH_LEN, MoveAction, PlacedUnitStacks, StackError, UnitMove, UnitMoves,
+    UnitStack, UnitStacks, empty_board_placements,
 };
 use crate::domain::state::GameState;
 use crate::domain::structure::{PlacedStructures, StructurePlacement};
@@ -44,16 +44,15 @@ fn turn_phase_to_openapi(phase: TurnPhase) -> openapi_gen::TurnPhase {
         TurnPhase::CombatSelectBombardment => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatSelectBombardment),
         TurnPhase::CombatBombardCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatBombardCasualties),
         TurnPhase::CombatAaaCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatAaaCasualties),
-        TurnPhase::CombatAttackerSubmerge => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatAttackerSubmerge),
-        TurnPhase::CombatDefenderSubmerge => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatDefenderSubmerge),
-        TurnPhase::CombatDefenderFirstStrikeCasualties => {
-            openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatDefenderFirstStrikeCasualties)
-        }
-        TurnPhase::CombatAttackerFirstStrikeCasualties => {
-            openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatAttackerFirstStrikeCasualties)
-        }
-        TurnPhase::CombatDefenderCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatDefenderCasualties),
-        TurnPhase::CombatAttackerCasualties => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatAttackerCasualties),
+        TurnPhase::CombatSubmerge { battleside } => openapi_gen::TurnPhase::TurnPhaseCombatSubmerge(openapi_gen::TurnPhaseCombatSubmerge {
+            kind: openapi_gen::TurnPhaseCombatSubmergeKind::CombatSubmerge,
+            battleside: battle_side_to_openapi(battleside),
+        }),
+        TurnPhase::CombatCasualties { battleside, firststrike } => openapi_gen::TurnPhase::TurnPhaseCombatCasualties(openapi_gen::TurnPhaseCombatCasualties {
+            kind: openapi_gen::TurnPhaseCombatCasualtiesKind::CombatCasualties,
+            battleside: battle_side_to_openapi(battleside),
+            firststrike,
+        }),
         TurnPhase::CombatAttackerDecision => openapi_gen::TurnPhase::TurnPhaseLive(openapi_gen::TurnPhaseLive::CombatAttackerDecision),
         TurnPhase::StrategicBombing { step } => openapi_gen::TurnPhase::TurnPhaseStrategicBombing(openapi_gen::TurnPhaseStrategicBombing {
             kind: openapi_gen::TurnPhaseStrategicBombingKind::StrategicBombing,
@@ -78,12 +77,6 @@ pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhas
             openapi_gen::TurnPhaseLive::CombatSelectBombardment => TurnPhase::CombatSelectBombardment,
             openapi_gen::TurnPhaseLive::CombatBombardCasualties => TurnPhase::CombatBombardCasualties,
             openapi_gen::TurnPhaseLive::CombatAaaCasualties => TurnPhase::CombatAaaCasualties,
-            openapi_gen::TurnPhaseLive::CombatAttackerSubmerge => TurnPhase::CombatAttackerSubmerge,
-            openapi_gen::TurnPhaseLive::CombatDefenderSubmerge => TurnPhase::CombatDefenderSubmerge,
-            openapi_gen::TurnPhaseLive::CombatDefenderFirstStrikeCasualties => TurnPhase::CombatDefenderFirstStrikeCasualties,
-            openapi_gen::TurnPhaseLive::CombatAttackerFirstStrikeCasualties => TurnPhase::CombatAttackerFirstStrikeCasualties,
-            openapi_gen::TurnPhaseLive::CombatDefenderCasualties => TurnPhase::CombatDefenderCasualties,
-            openapi_gen::TurnPhaseLive::CombatAttackerCasualties => TurnPhase::CombatAttackerCasualties,
             openapi_gen::TurnPhaseLive::CombatAttackerDecision => TurnPhase::CombatAttackerDecision,
             openapi_gen::TurnPhaseLive::StrandedAircraftLanding => TurnPhase::StrandedAircraftLanding,
             openapi_gen::TurnPhaseLive::NoncombatMove => TurnPhase::NoncombatMove,
@@ -91,6 +84,13 @@ pub(crate) fn turn_phase_from_openapi(phase: openapi_gen::TurnPhase) -> TurnPhas
         },
         openapi_gen::TurnPhase::TurnPhaseCommitInterceptors(commit) => TurnPhase::CommitInterceptors {
             power: PowerId::new(commit.power),
+        },
+        openapi_gen::TurnPhase::TurnPhaseCombatSubmerge(submerge) => TurnPhase::CombatSubmerge {
+            battleside: battle_side_from_openapi(submerge.battleside),
+        },
+        openapi_gen::TurnPhase::TurnPhaseCombatCasualties(casualties) => TurnPhase::CombatCasualties {
+            battleside: battle_side_from_openapi(casualties.battleside),
+            firststrike: casualties.firststrike,
         },
         openapi_gen::TurnPhase::TurnPhaseStrategicBombing(sbr) => TurnPhase::StrategicBombing {
             step: sbr_raid_step_from_openapi(sbr.step),
@@ -114,6 +114,20 @@ fn sbr_raid_step_from_openapi(step: openapi_gen::SbrRaidStep) -> crate::domain::
         openapi_gen::SbrRaidStep::DefenderCasualties => crate::domain::phase::SbrRaidStep::DefenderCasualties,
         openapi_gen::SbrRaidStep::AttackerCasualties => crate::domain::phase::SbrRaidStep::AttackerCasualties,
         openapi_gen::SbrRaidStep::FacilityAaaCasualties => crate::domain::phase::SbrRaidStep::FacilityAaaCasualties,
+    }
+}
+
+fn battle_side_to_openapi(side: BattleSide) -> openapi_gen::BattleSide {
+    match side {
+        BattleSide::Attacker => openapi_gen::BattleSide::Attacker,
+        BattleSide::Defender => openapi_gen::BattleSide::Defender,
+    }
+}
+
+fn battle_side_from_openapi(side: openapi_gen::BattleSide) -> BattleSide {
+    match side {
+        openapi_gen::BattleSide::Attacker => BattleSide::Attacker,
+        openapi_gen::BattleSide::Defender => BattleSide::Defender,
     }
 }
 
@@ -755,42 +769,12 @@ pub fn phase_action_from_openapi<'a>(
             }
             PhaseAction::SelectBombardment(selections)
         }
-        openapi_gen::PhaseAction::PhaseActionSelectBombardCasualties(action) => {
-            PhaseAction::SelectBombardCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_bombard_casualties)?)
-        }
-        openapi_gen::PhaseAction::PhaseActionSelectAaaCasualties(action) => {
-            PhaseAction::SelectAaaCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_aaa_casualties)?)
-        }
-        openapi_gen::PhaseAction::PhaseActionSelectAttackerSubmerge(action) => {
-            PhaseAction::SelectAttackerSubmerge(layered_unit_stacks_from_openapi(catalogs, &action.select_attacker_submerge)?)
-        }
-        openapi_gen::PhaseAction::PhaseActionSelectDefenderSubmerge(action) => {
-            PhaseAction::SelectDefenderSubmerge(layered_unit_stacks_from_openapi(catalogs, &action.select_defender_submerge)?)
-        }
-        openapi_gen::PhaseAction::PhaseActionSelectDefenderFirstStrikeCasualties(action) => {
-            PhaseAction::SelectDefenderFirstStrikeCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_defender_first_strike_casualties)?)
-        }
-        openapi_gen::PhaseAction::PhaseActionSelectAttackerFirstStrikeCasualties(action) => {
-            PhaseAction::SelectAttackerFirstStrikeCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_attacker_first_strike_casualties)?)
-        }
-        openapi_gen::PhaseAction::PhaseActionSelectDefenderCasualties(action) => {
-            PhaseAction::SelectDefenderCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_defender_casualties)?)
-        }
-        openapi_gen::PhaseAction::PhaseActionSelectAttackerCasualties(action) => {
-            PhaseAction::SelectAttackerCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_attacker_casualties)?)
+        openapi_gen::PhaseAction::PhaseActionSelectStacks(action) => {
+            PhaseAction::SelectStacks(layered_unit_stacks_from_openapi(catalogs, &action.select_stacks)?)
         }
         openapi_gen::PhaseAction::PhaseActionAttackerCombatDecision(action) => PhaseAction::AttackerCombatDecision {
             order: attack_order_from_openapi(catalogs, &action.order)?,
         },
-        openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingDefenderCasualties(action) => PhaseAction::SelectStrategicBombingDefenderCasualties(
-            layered_unit_stacks_from_openapi(catalogs, &action.select_strategic_bombing_defender_casualties)?,
-        ),
-        openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingAttackerCasualties(action) => PhaseAction::SelectStrategicBombingAttackerCasualties(
-            layered_unit_stacks_from_openapi(catalogs, &action.select_strategic_bombing_attacker_casualties)?,
-        ),
-        openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingAaaCasualties(action) => {
-            PhaseAction::SelectStrategicBombingAaaCasualties(layered_unit_stacks_from_openapi(catalogs, &action.select_strategic_bombing_aaa_casualties)?)
-        }
         openapi_gen::PhaseAction::PhaseActionStrandedAircraftLanding(action) => {
             validate_wire_moves(&action.moves)?;
             PhaseAction::StrandedAircraftLanding(unit_moves_from_openapi(catalogs, &action.moves)?)

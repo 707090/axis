@@ -7,7 +7,7 @@ mod transition;
 
 use crate::domain::catalog::TerritoryDef;
 use crate::domain::combat::BattleKind;
-use crate::domain::phase::{SbrRaidStep, TurnPhase};
+use crate::domain::phase::TurnPhase;
 use crate::domain::stack::{LayeredUnitStacks, PlacedUnitStacks, UnitMoves};
 
 use movement::{BombardSelection, CombatMoveOrders};
@@ -30,20 +30,12 @@ pub enum PhaseAction<'a> {
         kind: BattleKind,
     },
     SelectBombardment(Vec<BombardSelection<'a>>),
-    SelectBombardCasualties(LayeredUnitStacks<'a>),
-    SelectAaaCasualties(LayeredUnitStacks<'a>),
-    SelectAttackerSubmerge(LayeredUnitStacks<'a>),
-    SelectDefenderSubmerge(LayeredUnitStacks<'a>),
-    SelectDefenderFirstStrikeCasualties(LayeredUnitStacks<'a>),
-    SelectAttackerFirstStrikeCasualties(LayeredUnitStacks<'a>),
-    SelectDefenderCasualties(LayeredUnitStacks<'a>),
-    SelectAttackerCasualties(LayeredUnitStacks<'a>),
+    /// Stack selection for any stack-shaped combat pause (casualties, submerge, bombard/AAA, SBR).
+    /// Semantics come from [`TurnPhase`], not from this action.
+    SelectStacks(LayeredUnitStacks<'a>),
     AttackerCombatDecision {
         order: AttackOrder<'a>,
     },
-    SelectStrategicBombingDefenderCasualties(LayeredUnitStacks<'a>),
-    SelectStrategicBombingAttackerCasualties(LayeredUnitStacks<'a>),
-    SelectStrategicBombingAaaCasualties(LayeredUnitStacks<'a>),
     StrandedAircraftLanding(UnitMoves<'a>),
     NoncombatMove(UnitMoves<'a>),
     Mobilization(MobilizationAction<'a>),
@@ -59,33 +51,12 @@ impl<'a> PhaseAction<'a> {
             | (Self::CommitInterceptors(_), TurnPhase::CommitInterceptors { .. })
             | (Self::ResolveCombat { .. }, TurnPhase::CombatSelectBattle)
             | (Self::SelectBombardment(_), TurnPhase::CombatSelectBombardment)
-            | (Self::SelectBombardCasualties(_), TurnPhase::CombatBombardCasualties)
-            | (Self::SelectAaaCasualties(_), TurnPhase::CombatAaaCasualties)
-            | (Self::SelectAttackerSubmerge(_), TurnPhase::CombatAttackerSubmerge)
-            | (Self::SelectDefenderSubmerge(_), TurnPhase::CombatDefenderSubmerge)
-            | (Self::SelectDefenderFirstStrikeCasualties(_), TurnPhase::CombatDefenderFirstStrikeCasualties)
-            | (Self::SelectAttackerFirstStrikeCasualties(_), TurnPhase::CombatAttackerFirstStrikeCasualties)
-            | (Self::SelectDefenderCasualties(_), TurnPhase::CombatDefenderCasualties)
-            | (Self::SelectAttackerCasualties(_), TurnPhase::CombatAttackerCasualties)
+            | (Self::SelectStacks(_), TurnPhase::CombatBombardCasualties)
+            | (Self::SelectStacks(_), TurnPhase::CombatAaaCasualties)
+            | (Self::SelectStacks(_), TurnPhase::CombatSubmerge { .. })
+            | (Self::SelectStacks(_), TurnPhase::CombatCasualties { .. })
+            | (Self::SelectStacks(_), TurnPhase::StrategicBombing { .. })
             | (Self::AttackerCombatDecision { .. }, TurnPhase::CombatAttackerDecision)
-            | (
-                Self::SelectStrategicBombingDefenderCasualties(_),
-                TurnPhase::StrategicBombing {
-                    step: SbrRaidStep::DefenderCasualties,
-                },
-            )
-            | (
-                Self::SelectStrategicBombingAttackerCasualties(_),
-                TurnPhase::StrategicBombing {
-                    step: SbrRaidStep::AttackerCasualties,
-                },
-            )
-            | (
-                Self::SelectStrategicBombingAaaCasualties(_),
-                TurnPhase::StrategicBombing {
-                    step: SbrRaidStep::FacilityAaaCasualties,
-                },
-            )
             | (Self::StrandedAircraftLanding(_), TurnPhase::StrandedAircraftLanding)
             | (Self::NoncombatMove(_), TurnPhase::NoncombatMove)
             | (Self::Mobilization(_), TurnPhase::Mobilization) => true,

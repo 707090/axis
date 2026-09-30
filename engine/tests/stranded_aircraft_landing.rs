@@ -13,6 +13,7 @@ use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
+use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
 use std::collections::BTreeMap;
@@ -71,7 +72,10 @@ fn resolve_sink_carrier_fighter_survives<'a>(
 
     while state.active_battle.is_some() {
         match state.phase {
-            TurnPhase::CombatDefenderCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Defender,
+                firststrike: false,
+            } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                 assert!(hits >= 1, "expected at least one attacker hit to sink the carrier");
                 state
@@ -84,7 +88,10 @@ fn resolve_sink_carrier_fighter_survives<'a>(
                     )
                     .unwrap();
             }
-            TurnPhase::CombatAttackerCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Attacker,
+                firststrike: false,
+            } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 assert!(hits >= 1, "expected defender hit to remove the destroyer");
                 state
@@ -340,7 +347,10 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
         state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &resolve_combat(TerritoryId::new(sea)), &mut rng).unwrap();
         while state.active_battle.is_some() {
             match state.phase {
-                TurnPhase::CombatDefenderCasualties => {
+                TurnPhase::CombatCasualties {
+                    battleside: BattleSide::Defender,
+                    firststrike: false,
+                } => {
                     state
                         .play_wire(
                             &catalogs,
@@ -351,7 +361,10 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
                         )
                         .unwrap();
                 }
-                TurnPhase::CombatAttackerCasualties => {
+                TurnPhase::CombatCasualties {
+                    battleside: BattleSide::Attacker,
+                    firststrike: false,
+                } => {
                     state
                         .play_wire(
                             &catalogs,

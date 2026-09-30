@@ -1,0 +1,12 @@
+type: object
+required: [kind, battleside]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [CombatSubmerge]
+  battleside:
+    $ref: './BattleSide.yaml'
+description: >
+  Submersible submerge pause for the given battle side.
+  Wire: {"kind":"CombatSubmerge","battleside":"Attacker"}.

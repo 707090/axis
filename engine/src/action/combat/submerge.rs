@@ -113,7 +113,12 @@ mod tests {
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
         state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
-        assert_eq!(state.phase, TurnPhase::CombatAttackerSubmerge);
+        assert_eq!(
+            state.phase,
+            TurnPhase::CombatSubmerge {
+                battleside: BattleSide::Attacker
+            }
+        );
 
         state
             .play_wire(

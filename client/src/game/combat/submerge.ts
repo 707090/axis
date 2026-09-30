@@ -7,6 +7,7 @@ import type {
   UnitId,
   UnitStack,
 } from '../api/types'
+import { isCombatSubmergePhase } from '../turnPhase'
 import {
   buildShipCountStacks,
   cloneAbilities,
@@ -26,18 +27,12 @@ export type SubmergeChipRow = EligibleCasualtyStack & {
 }
 
 export function isSubmergePhase(phase: TurnPhase): boolean {
-  return phase === 'CombatAttackerSubmerge' || phase === 'CombatDefenderSubmerge'
+  return isCombatSubmergePhase(phase)
 }
 
 export function submergePhaseLabel(phase: TurnPhase): string {
-  switch (phase) {
-    case 'CombatAttackerSubmerge':
-      return 'Attacker submerge'
-    case 'CombatDefenderSubmerge':
-      return 'Defender submerge'
-    default:
-      return 'Submerge'
-  }
+  if (!isCombatSubmergePhase(phase)) return 'Submerge'
+  return phase.battleside === 'Attacker' ? 'Attacker submerge' : 'Defender submerge'
 }
 
 /** Flatten WASM `submergeSelection` into chip rows. */
@@ -49,14 +44,8 @@ export function buildSubmergeAction(
   phase: TurnPhase,
   stacks: LayeredUnitStacks,
 ): PhaseAction | null {
-  switch (phase) {
-    case 'CombatAttackerSubmerge':
-      return { kind: 'SelectAttackerSubmerge', SelectAttackerSubmerge: stacks }
-    case 'CombatDefenderSubmerge':
-      return { kind: 'SelectDefenderSubmerge', SelectDefenderSubmerge: stacks }
-    default:
-      return null
-  }
+  if (!isCombatSubmergePhase(phase)) return null
+  return { kind: 'SelectStacks', SelectStacks: stacks }
 }
 
 export function buildSubmergeStacks(
@@ -77,15 +66,13 @@ export function stackOnSubmergeSide(
   currentPower: PowerId,
   powerAlliance: (power: PowerId) => AllianceId | null | undefined,
 ): boolean {
-  if (phase === 'CombatAttackerSubmerge') {
+  if (!isCombatSubmergePhase(phase)) return false
+  if (phase.battleside === 'Attacker') {
     return stack.power === currentPower
   }
-  if (phase === 'CombatDefenderSubmerge') {
-    const attackerAlliance = powerAlliance(currentPower)
-    if (attackerAlliance === null || attackerAlliance === undefined) return false
-    return powerAlliance(stack.power) !== attackerAlliance
-  }
-  return false
+  const attackerAlliance = powerAlliance(currentPower)
+  if (attackerAlliance === null || attackerAlliance === undefined) return false
+  return powerAlliance(stack.power) !== attackerAlliance
 }
 
 /**

@@ -194,6 +194,7 @@ mod tests {
     use crate::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::phase::TurnPhase;
+    use crate::domain::stack::BattleSide;
     use crate::domain::stack::BoardLayer;
     use crate::random::test::TestCombatRng;
     use std::collections::BTreeSet;
@@ -472,7 +473,10 @@ mod tests {
 
         while state.active_battle.as_ref().map(|b| b.territory.id) == Some(TerritoryId::new(CHANNEL)) {
             match state.phase {
-                TurnPhase::CombatDefenderCasualties => {
+                TurnPhase::CombatCasualties {
+                    battleside: BattleSide::Defender,
+                    firststrike: false,
+                } => {
                     let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                     let blue_left =
                         state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
@@ -490,7 +494,10 @@ mod tests {
                         )
                         .unwrap();
                 }
-                TurnPhase::CombatAttackerCasualties => {
+                TurnPhase::CombatCasualties {
+                    battleside: BattleSide::Attacker,
+                    firststrike: false,
+                } => {
                     let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                     let red_left =
                         state.board.stacks_in(TerritoryId::new(CHANNEL)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
