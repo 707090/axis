@@ -775,6 +775,7 @@ export function Board({
               },
             },
             this.mobilizationDraft,
+            this.draftMoves.map((entry) => entry.move),
           )
         } catch (err) {
           console.error('Token layer sync failed', err)

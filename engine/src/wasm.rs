@@ -8,7 +8,7 @@ use crate::queries::{
     combat_roll_preview_json, enemy_has_ability_json, format_next_phase_error_json, is_territory_attackable_json, is_territory_friendly_json,
     is_territory_hostile_json, legal_load_cargo_json, legal_load_destinations_json, legal_retreat_destinations_json, legal_strategic_bombing_destinations_json,
     legal_travel_destinations_json, legal_unload_destinations_json, load_game_config_json, mobilization_sites_json, pending_battles_json,
-    resolvable_battles_json, shortest_strategic_bombing_path_json, shortest_travel_path_json, submerge_selection_json,
+    resolvable_battles_json, shortest_travel_path_json, submerge_selection_json,
 };
 use crate::random::{RollSeed, dice_from_seed};
 
@@ -137,38 +137,48 @@ impl WasmQueries {
     /// Travel-only legal destinations for `origin` + OpenAPI `UnitStack` JSON.
     ///
     /// `phase_json` is an OpenAPI `TurnPhase` JSON string (e.g. `"CombatMove"`).
+    /// `other_moves_json` is an OpenAPI `UnitMove[]` for air landing ACC (`"[]"` when none).
     /// Returns a JSON array of territory ids (excluding origin).
     #[wasm_bindgen]
-    pub fn legal_travel_destinations(&self, state_json: &str, origin: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
-        let dests = legal_travel_destinations_json(&self.game_config, state_json, origin, stack_json, phase_json).map_err(to_js_err)?;
+    pub fn legal_travel_destinations(
+        &self,
+        state_json: &str,
+        origin: u16,
+        stack_json: &str,
+        phase_json: &str,
+        other_moves_json: &str,
+    ) -> Result<String, JsValue> {
+        let dests = legal_travel_destinations_json(&self.game_config, state_json, origin, stack_json, phase_json, other_moves_json).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
     }
 
     /// Shortest Travel-only path including `origin`, as JSON `null` or `number[]`.
     ///
-    /// `phase_json` is an OpenAPI `TurnPhase` JSON string. Client Travel hops are `path[1..]`.
+    /// Topology-generic. `phase_json` is an OpenAPI `TurnPhase` JSON string.
+    /// `other_moves_json` is an OpenAPI `UnitMove[]` for air landing. Client Travel hops are `path[1..]`.
     #[wasm_bindgen]
-    pub fn shortest_travel_path(&self, state_json: &str, origin: u16, destination: u16, stack_json: &str, phase_json: &str) -> Result<String, JsValue> {
-        let path = shortest_travel_path_json(&self.game_config, state_json, origin, destination, stack_json, phase_json).map_err(to_js_err)?;
+    pub fn shortest_travel_path(
+        &self,
+        state_json: &str,
+        origin: u16,
+        destination: u16,
+        stack_json: &str,
+        phase_json: &str,
+        other_moves_json: &str,
+    ) -> Result<String, JsValue> {
+        let path =
+            shortest_travel_path_json(&self.game_config, state_json, origin, destination, stack_json, phase_json, other_moves_json).map_err(to_js_err)?;
         serde_json::to_string(&path).map_err(to_js_err)
     }
 
     /// Legal strategic bombing destinations for `origin` + OpenAPI `UnitStack` JSON.
     ///
+    /// `other_moves_json` is an OpenAPI `UnitMove[]` for air landing ACC (`"[]"` when none).
     /// Returns a JSON array of territory ids (excluding origin). Empty for non-bombers.
     #[wasm_bindgen]
-    pub fn legal_strategic_bombing_destinations(&self, state_json: &str, origin: u16, stack_json: &str) -> Result<String, JsValue> {
-        let dests = legal_strategic_bombing_destinations_json(&self.game_config, state_json, origin, stack_json).map_err(to_js_err)?;
+    pub fn legal_strategic_bombing_destinations(&self, state_json: &str, origin: u16, stack_json: &str, other_moves_json: &str) -> Result<String, JsValue> {
+        let dests = legal_strategic_bombing_destinations_json(&self.game_config, state_json, origin, stack_json, other_moves_json).map_err(to_js_err)?;
         serde_json::to_string(&dests).map_err(to_js_err)
-    }
-
-    /// Shortest SBR Travel path including `origin`, as JSON `null` or `number[]`.
-    ///
-    /// Client Travel hops are `path[1..]`.
-    #[wasm_bindgen]
-    pub fn shortest_strategic_bombing_path(&self, state_json: &str, origin: u16, destination: u16, stack_json: &str) -> Result<String, JsValue> {
-        let path = shortest_strategic_bombing_path_json(&self.game_config, state_json, origin, destination, stack_json).map_err(to_js_err)?;
-        serde_json::to_string(&path).map_err(to_js_err)
     }
 
     /// Legal load lands adjacent to `at` for a carrier stack in `phase`.

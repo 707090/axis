@@ -1,8 +1,8 @@
 //! Client-facing query helpers over OpenAPI JSON (used by the WASM ABI).
 
 use crate::action::movement::load::{carrier_can_accept_cargoes, legal_load_cargo, legal_load_destinations, legal_unload_destinations};
-use crate::action::movement::{legal_strategic_bombing_destinations, legal_travel_destinations, shortest_strategic_bombing_path, shortest_travel_path};
-use crate::domain::api::convert::{ConvertError, game_state_from_openapi, next_phase_error_from_openapi, turn_phase_from_openapi};
+use crate::action::movement::{legal_strategic_bombing_destinations, legal_travel_destinations, shortest_travel_path};
+use crate::domain::api::convert::{ConvertError, game_state_from_openapi, next_phase_error_from_openapi, turn_phase_from_openapi, unit_moves_from_openapi};
 use crate::domain::api::game_config::GameConfigLoadError;
 use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::GameConfig;
@@ -391,24 +391,35 @@ fn decode_travel_search_inputs<'a>(
     Ok((live, TerritoryId::new(origin), stack, phase))
 }
 
+fn decode_other_moves<'a>(game_config: &'a openapi_gen::GameConfig, other_moves_json: &str) -> Result<crate::domain::stack::UnitMoves<'a>, QueryError> {
+    let catalogs = game_config.try_catalogs()?;
+    let wire: Vec<openapi_gen::UnitMove> = serde_json::from_str(other_moves_json)?;
+    Ok(unit_moves_from_openapi(&catalogs, &wire)?)
+}
+
 /// Travel-only legal destinations for `origin` + wire `UnitStack` in `phase`.
 ///
 /// `phase_json` is an OpenAPI `TurnPhase` JSON string (e.g. `"CombatMove"`).
-/// Returns territory ids (excluding origin). Air landing across a batch is not checked.
+/// `other_moves_json` is an OpenAPI `UnitMove[]` (sibling draft moves for ACC; use `"[]"` when none).
+/// Returns territory ids (excluding origin). Aircraft landing is checked.
 pub fn legal_travel_destinations_json(
     game_config: &openapi_gen::GameConfig,
     state_json: &str,
     origin: u16,
     stack_json: &str,
     phase_json: &str,
+    other_moves_json: &str,
 ) -> Result<Vec<u16>, QueryError> {
     let (live, origin, stack, phase) = decode_travel_search_inputs(game_config, state_json, origin, stack_json, phase_json)?;
-    Ok(legal_travel_destinations(&live, &game_config.ruleset().board, origin, &stack, phase).into_iter().map(|id| id.get()).collect())
+    let other_moves = decode_other_moves(game_config, other_moves_json)?;
+    Ok(legal_travel_destinations(&live, &game_config.ruleset().board, origin, &stack, phase, &other_moves).into_iter().map(|id| id.get()).collect())
 }
 
 /// Shortest Travel-only path including `origin`, or `None` if unreachable / invalid dest.
 ///
-/// `phase_json` is an OpenAPI `TurnPhase` JSON string. Client Travel hops are `path[1..]`.
+/// Topology-generic (not assault/SBR destination gated). `phase_json` is an OpenAPI `TurnPhase`
+/// JSON string. `other_moves_json` is an OpenAPI `UnitMove[]` for air landing. Client Travel hops
+/// are `path[1..]`.
 pub fn shortest_travel_path_json(
     game_config: &openapi_gen::GameConfig,
     state_json: &str,
@@ -416,14 +427,22 @@ pub fn shortest_travel_path_json(
     destination: u16,
     stack_json: &str,
     phase_json: &str,
+    other_moves_json: &str,
 ) -> Result<Option<Vec<u16>>, QueryError> {
     let catalogs = game_config.try_catalogs()?;
     let (live, origin, stack, phase) = decode_travel_search_inputs(game_config, state_json, origin, stack_json, phase_json)?;
     let _ = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(destination)))?;
-    Ok(
-        shortest_travel_path(&live, &game_config.ruleset().board, origin, TerritoryId::new(destination), &stack, phase)
-            .map(|path| path.into_iter().map(|id| id.get()).collect()),
+    let other_moves = decode_other_moves(game_config, other_moves_json)?;
+    Ok(shortest_travel_path(
+        &live,
+        &game_config.ruleset().board,
+        origin,
+        TerritoryId::new(destination),
+        &stack,
+        phase,
+        &other_moves,
     )
+    .map(|path| path.into_iter().map(|id| id.get()).collect()))
 }
 
 fn decode_sbr_search_inputs<'a>(
@@ -442,32 +461,18 @@ fn decode_sbr_search_inputs<'a>(
 
 /// Legal strategic bombing destinations for `origin` + wire `UnitStack` (Combat Move).
 ///
-/// Returns territory ids (excluding origin). Empty for non-bombers. Air landing is not checked.
+/// Returns territory ids (excluding origin). Empty for non-bombers. Aircraft landing is checked
+/// using `other_moves_json` (OpenAPI `UnitMove[]`; `"[]"` when none).
 pub fn legal_strategic_bombing_destinations_json(
     game_config: &openapi_gen::GameConfig,
     state_json: &str,
     origin: u16,
     stack_json: &str,
+    other_moves_json: &str,
 ) -> Result<Vec<u16>, QueryError> {
     let (live, origin, stack) = decode_sbr_search_inputs(game_config, state_json, origin, stack_json)?;
-    Ok(legal_strategic_bombing_destinations(&live, &game_config.ruleset().board, origin, &stack).into_iter().map(|id| id.get()).collect())
-}
-
-/// Shortest SBR Travel path including `origin`, or `None` if unreachable / invalid dest.
-pub fn shortest_strategic_bombing_path_json(
-    game_config: &openapi_gen::GameConfig,
-    state_json: &str,
-    origin: u16,
-    destination: u16,
-    stack_json: &str,
-) -> Result<Option<Vec<u16>>, QueryError> {
-    let catalogs = game_config.try_catalogs()?;
-    let (live, origin, stack) = decode_sbr_search_inputs(game_config, state_json, origin, stack_json)?;
-    let _ = TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(destination)))?;
-    Ok(
-        shortest_strategic_bombing_path(&live, &game_config.ruleset().board, origin, TerritoryId::new(destination), &stack)
-            .map(|path| path.into_iter().map(|id| id.get()).collect()),
-    )
+    let other_moves = decode_other_moves(game_config, other_moves_json)?;
+    Ok(legal_strategic_bombing_destinations(&live, &game_config.ruleset().board, origin, &stack, &other_moves).into_iter().map(|id| id.get()).collect())
 }
 
 fn decode_load_search_inputs<'a>(
