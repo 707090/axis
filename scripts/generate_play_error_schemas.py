@@ -281,15 +281,13 @@ enum:
     # NextPhaseError top level
     (ROOT / "NextPhaseErrorWrongPhase.yaml").write_text(
         f"""type: object
-required: [kind, expected, got]
+required: [kind, expected]
 additionalProperties: false
 properties:
   kind:
     type: string
     enum: [WrongPhase]
   expected:
-    $ref: '{REF_TURN_PHASE}'
-  got:
     $ref: '{REF_TURN_PHASE}'
 """,
         encoding="utf-8",

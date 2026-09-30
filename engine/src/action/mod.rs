@@ -5,7 +5,7 @@ pub mod movement;
 pub mod purchase;
 mod transition;
 
-use crate::domain::catalog::{PowerId, TerritoryDef};
+use crate::domain::catalog::TerritoryDef;
 use crate::domain::combat::BattleKind;
 use crate::domain::phase::{SbrRaidStep, TurnPhase};
 use crate::domain::stack::{LayeredUnitStacks, PlacedUnitStacks, UnitMoves};
@@ -90,39 +90,6 @@ impl<'a> PhaseAction<'a> {
             | (Self::NoncombatMove(_), TurnPhase::NoncombatMove)
             | (Self::Mobilization(_), TurnPhase::Mobilization) => true,
             _ => false,
-        }
-    }
-
-    /// Representative phase for [`NextPhaseError::WrongPhase`] `got` (display only).
-    pub(crate) fn wrong_phase_got(&self) -> TurnPhase {
-        match self {
-            Self::Purchase(_) => TurnPhase::Purchase,
-            Self::CombatMove(_) => TurnPhase::CombatMove,
-            // Wire CommitInterceptors carries no power; placeholder is display-only.
-            Self::CommitInterceptors(_) => TurnPhase::CommitInterceptors { power: PowerId::new(0) },
-            Self::ResolveCombat { .. } => TurnPhase::CombatSelectBattle,
-            Self::SelectBombardment(_) => TurnPhase::CombatSelectBombardment,
-            Self::SelectBombardCasualties(_) => TurnPhase::CombatBombardCasualties,
-            Self::SelectAaaCasualties(_) => TurnPhase::CombatAaaCasualties,
-            Self::SelectAttackerSubmerge(_) => TurnPhase::CombatAttackerSubmerge,
-            Self::SelectDefenderSubmerge(_) => TurnPhase::CombatDefenderSubmerge,
-            Self::SelectDefenderFirstStrikeCasualties(_) => TurnPhase::CombatDefenderFirstStrikeCasualties,
-            Self::SelectAttackerFirstStrikeCasualties(_) => TurnPhase::CombatAttackerFirstStrikeCasualties,
-            Self::SelectDefenderCasualties(_) => TurnPhase::CombatDefenderCasualties,
-            Self::SelectAttackerCasualties(_) => TurnPhase::CombatAttackerCasualties,
-            Self::AttackerCombatDecision { .. } => TurnPhase::CombatAttackerDecision,
-            Self::SelectStrategicBombingDefenderCasualties(_) => TurnPhase::StrategicBombing {
-                step: SbrRaidStep::DefenderCasualties,
-            },
-            Self::SelectStrategicBombingAttackerCasualties(_) => TurnPhase::StrategicBombing {
-                step: SbrRaidStep::AttackerCasualties,
-            },
-            Self::SelectStrategicBombingAaaCasualties(_) => TurnPhase::StrategicBombing {
-                step: SbrRaidStep::FacilityAaaCasualties,
-            },
-            Self::StrandedAircraftLanding(_) => TurnPhase::StrandedAircraftLanding,
-            Self::NoncombatMove(_) => TurnPhase::NoncombatMove,
-            Self::Mobilization(_) => TurnPhase::Mobilization,
         }
     }
 }

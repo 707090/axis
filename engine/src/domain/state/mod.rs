@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::active_battle::ActiveBattle;
 use super::board::BoardTopology;
@@ -188,19 +188,16 @@ impl<'a> GameState<'a> {
             return Vec::new();
         }
         let attacker = self.current_power;
-        let mut owners = Vec::new();
+        let mut owners = BTreeSet::new();
         for (territory, airspace) in self.board.layer(BoardLayer::StructureAirspace).iter() {
             if !airspace.filter_units(BattleSide::attacking(attacker)).has_any() {
                 continue;
             }
             for stack in self.board.stacks_in(territory.id).filter_units(BattleSide::defending(attacker) & UnitAbilityTag::BomberInterceptor) {
-                if !owners.iter().any(|power: &PowerDef<'a>| power.id == stack.power.id) {
-                    owners.push(stack.power);
-                }
+                owners.insert(stack.power);
             }
         }
-        owners.sort_by_key(|power| power.id);
-        owners
+        owners.into_iter().collect()
     }
 
     pub fn next_sbr_interceptor_commit_power(&self) -> Option<PowerDef<'a>> {
@@ -536,13 +533,7 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         let err = state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap_err();
-        assert_eq!(
-            err,
-            NextPhaseError::WrongPhase {
-                expected: TurnPhase::Purchase,
-                got: TurnPhase::CombatMove,
-            }
-        );
+        assert_eq!(err, NextPhaseError::WrongPhase { expected: TurnPhase::Purchase });
     }
 
     #[test]

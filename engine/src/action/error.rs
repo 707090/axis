@@ -13,7 +13,6 @@ use crate::domain::phase::TurnPhase;
 pub enum NextPhaseError {
     WrongPhase {
         expected: TurnPhase,
-        got: TurnPhase,
     },
     MovementError(MovementError),
     Mobilization(MobilizationError),
@@ -63,7 +62,7 @@ impl NextPhaseError {
             return self.to_string();
         };
         match self {
-            Self::WrongPhase { expected, got } => format!("wrong phase action: expected {expected:?}, got {got:?}"),
+            Self::WrongPhase { expected } => format!("wrong phase action: expected {expected:?}"),
             Self::MovementError(err) => err.format_with_strings(pack),
             Self::Mobilization(err) => err.format_with_strings(pack),
             Self::Purchase(err) => err.format_with_strings(pack),
@@ -81,8 +80,8 @@ impl NextPhaseError {
 impl fmt::Display for NextPhaseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::WrongPhase { expected, got } => {
-                write!(f, "wrong phase action: expected {expected:?}, got {got:?}")
+            Self::WrongPhase { expected } => {
+                write!(f, "wrong phase action: expected {expected:?}")
             }
             Self::MovementError(err) => err.fmt(f),
             Self::Mobilization(err) => err.fmt(f),

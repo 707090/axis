@@ -33,10 +33,7 @@ impl<'a> GameState<'a> {
         }
 
         if !action.valid_for(self.phase) {
-            return Err(NextPhaseError::WrongPhase {
-                expected: self.phase,
-                got: action.wrong_phase_got(),
-            });
+            return Err(NextPhaseError::WrongPhase { expected: self.phase });
         }
 
         let board = &ruleset.board;
@@ -154,12 +151,7 @@ impl<'a> GameState<'a> {
 
     fn attempt_commit_interceptors(&mut self, board: &BoardTopology<'a>, committed: PlacedUnitStacks<'a>) -> Result<TurnPhase, NextPhaseError> {
         let TurnPhase::CommitInterceptors { power: acting_id } = self.phase else {
-            return Err(NextPhaseError::WrongPhase {
-                expected: self.phase,
-                got: TurnPhase::CommitInterceptors {
-                    power: crate::domain::catalog::PowerId::new(0),
-                },
-            });
+            return Err(NextPhaseError::WrongPhase { expected: self.phase });
         };
         let Some(acting) = self.powers_needing_sbr_interceptor_commit().into_iter().find(|power| power.id == acting_id) else {
             return Err(CombatError::InvalidUnitMovement.into());

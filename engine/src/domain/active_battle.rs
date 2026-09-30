@@ -186,7 +186,6 @@ mod tests {
             err,
             NextPhaseError::WrongPhase {
                 expected: TurnPhase::CombatAttackerDecision,
-                got: TurnPhase::CombatSelectBattle,
             }
         );
     }

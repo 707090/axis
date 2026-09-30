@@ -666,9 +666,8 @@ fn convert_error_from_openapi(err: openapi_gen::ConvertError) -> ConvertError {
 
 pub fn next_phase_error_to_openapi(err: NextPhaseError) -> openapi_gen::NextPhaseError {
     match err {
-        NextPhaseError::WrongPhase { expected, got } => openapi_gen::NextPhaseError::NextPhaseErrorWrongPhase(openapi_gen::NextPhaseErrorWrongPhase {
+        NextPhaseError::WrongPhase { expected } => openapi_gen::NextPhaseError::NextPhaseErrorWrongPhase(openapi_gen::NextPhaseErrorWrongPhase {
             expected: turn_phase_to_openapi(expected),
-            got: turn_phase_to_openapi(got),
         }),
         NextPhaseError::MovementError(err) => openapi_gen::NextPhaseError::NextPhaseErrorMovement(openapi_gen::NextPhaseErrorMovement {
             error: movement_error_to_openapi(err),
@@ -696,7 +695,6 @@ pub fn next_phase_error_from_openapi(err: openapi_gen::NextPhaseError) -> NextPh
     match err {
         openapi_gen::NextPhaseError::NextPhaseErrorWrongPhase(inner) => NextPhaseError::WrongPhase {
             expected: turn_phase_from_openapi(inner.expected),
-            got: turn_phase_from_openapi(inner.got),
         },
         openapi_gen::NextPhaseError::NextPhaseErrorMovement(inner) => NextPhaseError::MovementError(movement_error_from_openapi(inner.error)),
         openapi_gen::NextPhaseError::NextPhaseErrorMobilization(inner) => NextPhaseError::Mobilization(mobilization_error_from_openapi(inner.error)),
