@@ -80,8 +80,11 @@ impl<'a> GameState<'a> {
                 _ => return Err(NextPhaseError::WrongPhase { expected: self.phase }),
             },
             PhaseAction::AttackerCombatDecision { order } => self.attempt_attacker_combat_decision(board, order, dice_mode, escorts_allowed, rng)?,
-            PhaseAction::StrandedAircraftLanding(movement) => self.attempt_stranded_aircraft_landing(board, movement)?,
-            PhaseAction::NoncombatMove(movement) => self.attempt_noncombat_move(board, movement, &catalogs, ruleset)?,
+            PhaseAction::Move(movement) => match self.phase {
+                TurnPhase::StrandedAircraftLanding => self.attempt_stranded_aircraft_landing(board, movement)?,
+                TurnPhase::NoncombatMove => self.attempt_noncombat_move(board, movement, &catalogs, ruleset)?,
+                _ => return Err(NextPhaseError::WrongPhase { expected: self.phase }),
+            },
             PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action, &catalogs, ruleset)?,
         };
         Ok(())

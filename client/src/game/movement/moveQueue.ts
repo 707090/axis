@@ -48,8 +48,7 @@ export type SelectedStack = {
 
 export type MoveDraftAction =
   | Extract<PhaseAction, { kind: 'CombatMove' }>
-  | Extract<PhaseAction, { kind: 'NoncombatMove' }>
-  | Extract<PhaseAction, { kind: 'StrandedAircraftLanding' }>
+  | Extract<PhaseAction, { kind: 'Move' }>
 
 export type CargoPickState = {
   landId: TerritoryId
@@ -151,10 +150,7 @@ export function emptyMoveDraft(phase: MovePhase): MoveDraftAction {
   if (phase === 'CombatMove') {
     return { kind: 'CombatMove', moves: [], disengaged_territories: [] }
   }
-  if (phase === 'StrandedAircraftLanding') {
-    return { kind: 'StrandedAircraftLanding', moves: [] }
-  }
-  return { kind: 'NoncombatMove', moves: [] }
+  return { kind: 'Move', moves: [] }
 }
 
 function stackMatchesMoveIdentity(stack: UnitStack, moveStack: UnitStack): boolean {
@@ -215,8 +211,7 @@ export function slotsFromMoveDraft(
 
 export function moveDraftMatchesPhase(phase: GameState['phase'], action: MoveDraftAction): boolean {
   if (phase === 'CombatMove') return action.kind === 'CombatMove'
-  if (phase === 'NoncombatMove') return action.kind === 'NoncombatMove'
-  if (phase === 'StrandedAircraftLanding') return action.kind === 'StrandedAircraftLanding'
+  if (phase === 'NoncombatMove' || phase === 'StrandedAircraftLanding') return action.kind === 'Move'
   return false
 }
 

@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
     "name": "Axis Server",
-    "description": "Basic interaction with `axis-server`:\n\n1. Create a game\n2. Purchase 2 Infantry\n3. Empty combat move\n4. Empty noncombat move\n5. Mobilize 2 Infantry onto Russia (territory id 135)\n\nEach move in a `CombatMove` / `NoncombatMove` action is a `UnitMove` with an `origin` territory, a `path` of travel/load/unload actions after that origin, and a full `stack` (`UnitStack`), not separate `unit` / `count` fields. Example entry:\n\n```json\n{\n  \"origin\": 135,\n  \"path\": [{\"kind\": \"Travel\", \"territory\": 136}],\n  \"stack\": {\n    \"kind\": \"Generic\",\n    \"power\": 0,\n    \"unit\": 0,\n    \"count\": 2\n  }\n}\n```\n\nStart the server first (from the repo root):\n\n```bash\ncargo run -p axis-server\n```\n\nSelect the **Axis Server Local** environment (`baseUrl` defaults to `http://127.0.0.1:3000`). Run the **Demo turn** folder in order — Create Game saves `gameId` for later requests.",
+    "description": "Basic interaction with `axis-server`:\n\n1. Create a game\n2. Purchase 2 Infantry\n3. Empty combat move\n4. Empty noncombat move\n5. Mobilize 2 Infantry onto Russia (territory id 135)\n\nEach move in a `CombatMove` / `Move` action is a `UnitMove` with an `origin` territory, a `path` of travel/load/unload actions after that origin, and a full `stack` (`UnitStack`), not separate `unit` / `count` fields. Example entry:\n\n```json\n{\n  \"origin\": 135,\n  \"path\": [{\"kind\": \"Travel\", \"territory\": 136}],\n  \"stack\": {\n    \"kind\": \"Generic\",\n    \"power\": 0,\n    \"unit\": 0,\n    \"count\": 2\n  }\n}\n```\n\nStart the server first (from the repo root):\n\n```bash\ncargo run -p axis-server\n```\n\nSelect the **Axis Server Local** environment (`baseUrl` defaults to `http://127.0.0.1:3000`). Run the **Demo turn** folder in order — Create Game saves `gameId` for later requests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -273,7 +273,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"kind\": \"NoncombatMove\",\n  \"moves\": []\n}\n"
+              "raw": "{\n  \"kind\": \"Move\",\n  \"moves\": []\n}\n"
             },
             "url": "{{baseUrl}}/games/{{gameId}}/actions",
             "description": "Empty noncombat move.\n\nNon-empty `moves` use the same `UnitMove` wire shape as combat move: `{ \"origin\": territoryId, \"path\": [MoveAction, ...], \"stack\": UnitStack }`."

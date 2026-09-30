@@ -6,8 +6,7 @@ oneOf:
   - $ref: './PhaseActionSelectBombardment.yaml'
   - $ref: './PhaseActionSelectStacks.yaml'
   - $ref: './PhaseActionAttackerCombatDecision.yaml'
-  - $ref: './PhaseActionStrandedAircraftLanding.yaml'
-  - $ref: './PhaseActionNoncombatMove.yaml'
+  - $ref: './PhaseActionMove.yaml'
   - $ref: './PhaseActionMobilization.yaml'
 discriminator:
   propertyName: kind
@@ -19,10 +18,10 @@ discriminator:
     SelectBombardment: './PhaseActionSelectBombardment.yaml'
     SelectStacks: './PhaseActionSelectStacks.yaml'
     AttackerCombatDecision: './PhaseActionAttackerCombatDecision.yaml'
-    StrandedAircraftLanding: './PhaseActionStrandedAircraftLanding.yaml'
-    NoncombatMove: './PhaseActionNoncombatMove.yaml'
+    Move: './PhaseActionMove.yaml'
     Mobilization: './PhaseActionMobilization.yaml'
 description: >
   Internally tagged union keyed by `kind` (e.g. {"kind":"Purchase","orders":[...]}).
   Stack-shaped combat pauses (casualties, submerge, bombard/AAA, SBR) all use SelectStacks;
-  TurnPhase carries which selection is expected.
+  Noncombat Move and Stranded Aircraft Landing both use Move — TurnPhase carries which
+  relocation rules apply. Combat Move stays its own kind (includes disengaged_territories).
