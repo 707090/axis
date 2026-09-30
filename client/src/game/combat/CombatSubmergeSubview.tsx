@@ -94,7 +94,7 @@ export function CombatSubmergeSubview({
   }
 
   const holderSide =
-    isCombatSubmergePhase(state.phase) && state.phase.battleside === 'Attacker'
+    isCombatSubmergePhase(state.phase) && state.phase.step.battleside === 'Attacker'
       ? 'Attacker'
       : 'Defender'
   const aswBlocks = enemyHasAbility(queries, state, holderSide, 'AntiSubmarine')

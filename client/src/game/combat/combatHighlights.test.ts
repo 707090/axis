@@ -28,13 +28,13 @@ function battle(
 }
 
 assert(isCombatFamilyPhase('CombatSelectBattle'), 'select battle is combat family')
-assert(isCombatFamilyPhase('CombatAttackerDecision'), 'decision is combat family')
+assert(isCombatFamilyPhase({ kind: 'Combat', step: 'AttackerDecision' }), 'decision is combat family')
 assert(
-  isCombatFamilyPhase({ kind: 'CombatSubmerge', battleside: 'Attacker' }),
+  isCombatFamilyPhase({ kind: 'Combat', step: { kind: 'Submerge', battleside: 'Attacker' } }),
   'submerge is combat family',
 )
 assert(
-  isCombatFamilyPhase({ kind: 'CombatCasualties', battleside: 'Defender', firststrike: false }),
+  isCombatFamilyPhase({ kind: 'Combat', step: { kind: 'Casualties', battleside: 'Defender', firststrike: false } }),
   'casualties is combat family',
 )
 assert(
@@ -143,7 +143,7 @@ const trivial = combatHighlights({
 assert(!trivial.has(8), 'trivial resolvable battles are not player-selectable highlights')
 
 const inBattle = combatHighlights({
-  phase: { kind: 'CombatCasualties', battleside: 'Defender', firststrike: false },
+  phase: { kind: 'Combat', step: { kind: 'Casualties', battleside: 'Defender', firststrike: false } },
   pending: [],
   resolvable: [],
   selectedTerritoryId: null,
@@ -156,7 +156,7 @@ assert(inBattle.get(50) === SELECTED_HIGHLIGHT, 'active amphib seas stay highlig
 assert(!inBattle.has(10), 'retreat dests are not highlighted outside the decision phase')
 
 const decision = combatHighlights({
-  phase: 'CombatAttackerDecision',
+  phase: { kind: 'Combat', step: 'AttackerDecision' },
   pending: [],
   resolvable: [],
   selectedTerritoryId: null,

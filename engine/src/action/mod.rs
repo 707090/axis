@@ -7,7 +7,7 @@ mod transition;
 
 use crate::domain::catalog::TerritoryDef;
 use crate::domain::combat::BattleKind;
-use crate::domain::phase::TurnPhase;
+use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{LayeredUnitStacks, PlacedUnitStacks, UnitMoves};
 
 use movement::{BombardSelection, CombatMoveOrders};
@@ -50,13 +50,25 @@ impl<'a> PhaseAction<'a> {
             | (Self::CombatMove(_), TurnPhase::CombatMove)
             | (Self::CommitInterceptors(_), TurnPhase::CommitInterceptors { .. })
             | (Self::ResolveCombat { .. }, TurnPhase::CombatSelectBattle)
-            | (Self::SelectBombardment(_), TurnPhase::CombatSelectBombardment)
-            | (Self::SelectStacks(_), TurnPhase::CombatBombardCasualties)
-            | (Self::SelectStacks(_), TurnPhase::CombatAaaCasualties)
-            | (Self::SelectStacks(_), TurnPhase::CombatSubmerge { .. })
-            | (Self::SelectStacks(_), TurnPhase::CombatCasualties { .. })
+            | (
+                Self::SelectBombardment(_),
+                TurnPhase::Combat {
+                    step: CombatStep::SelectBombardment,
+                },
+            )
+            | (
+                Self::SelectStacks(_),
+                TurnPhase::Combat {
+                    step: CombatStep::BombardCasualties | CombatStep::AaaCasualties | CombatStep::Submerge { .. } | CombatStep::Casualties { .. },
+                },
+            )
             | (Self::SelectStacks(_), TurnPhase::StrategicBombing { .. })
-            | (Self::AttackerCombatDecision { .. }, TurnPhase::CombatAttackerDecision)
+            | (
+                Self::AttackerCombatDecision { .. },
+                TurnPhase::Combat {
+                    step: CombatStep::AttackerDecision,
+                },
+            )
             | (Self::StrandedAircraftLanding(_), TurnPhase::StrandedAircraftLanding)
             | (Self::NoncombatMove(_), TurnPhase::NoncombatMove)
             | (Self::Mobilization(_), TurnPhase::Mobilization) => true,

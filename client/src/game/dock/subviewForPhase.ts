@@ -1,6 +1,10 @@
 import type { TurnPhase } from '../api/types'
 import {
+  isCombatAaaCasualtiesPhase,
+  isCombatAttackerDecisionPhase,
+  isCombatBombardCasualtiesPhase,
   isCombatCasualtiesPhase,
+  isCombatSelectBombardmentPhase,
   isCombatSubmergePhase,
   isCommitInterceptorsPhase,
   isGameOverPhase,
@@ -25,6 +29,14 @@ export function subviewForPhase(phase: TurnPhase): DockSubviewId | null {
   if (isCommitInterceptorsPhase(phase)) return 'commit-interceptors'
   if (isStrategicBombingPhase(phase) || isCombatCasualtiesPhase(phase)) return 'combat-casualties'
   if (isCombatSubmergePhase(phase)) return 'combat-submerge'
+  if (isCombatSelectBombardmentPhase(phase)) return 'combat-bombard'
+  if (
+    isCombatBombardCasualtiesPhase(phase) ||
+    isCombatAaaCasualtiesPhase(phase) ||
+    isCombatAttackerDecisionPhase(phase)
+  ) {
+    return 'combat-casualties'
+  }
   switch (phase) {
     case 'Purchase':
       return 'purchase'
@@ -36,11 +48,7 @@ export function subviewForPhase(phase: TurnPhase): DockSubviewId | null {
       return 'move'
     case 'CombatSelectBattle':
       return 'combat-select-battle'
-    case 'CombatSelectBombardment':
-      return 'combat-bombard'
-    case 'CombatBombardCasualties':
-    case 'CombatAaaCasualties':
-    case 'CombatAttackerDecision':
-      return 'combat-casualties'
+    default:
+      return null
   }
 }

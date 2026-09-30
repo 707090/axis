@@ -1,7 +1,7 @@
 use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{HitConstraint, UnitDomain};
 use crate::domain::combat::{BattleKind, BattleSide};
-use crate::domain::phase::{SbrRaidStep, TurnPhase};
+use crate::domain::phase::{CombatStep, SbrRaidStep, TurnPhase};
 use crate::domain::stack::{BattleSidePred, BoardLayer, LayeredUnitStacks, UnitStack, UnitStackSlice, UnitStacks};
 use crate::domain::state::GameState;
 
@@ -15,18 +15,26 @@ pub fn eligible_casualties<'a>(stacks: &[UnitStack<'a>], side: BattleSidePred<'a
 /// Phase-driven required casualty assignment for the UI / WASM query ABI.
 pub fn required_casualty_selection(phase: TurnPhase, battle: &ActiveBattle<'_>) -> Option<RequiredCasualtySelection> {
     let (side, hits) = match phase {
-        TurnPhase::CombatBombardCasualties
-        | TurnPhase::CombatCasualties {
-            battleside: BattleSide::Defender,
-            ..
+        TurnPhase::Combat {
+            step: CombatStep::BombardCasualties,
+        }
+        | TurnPhase::Combat {
+            step: CombatStep::Casualties {
+                battleside: BattleSide::Defender,
+                ..
+            },
         }
         | TurnPhase::StrategicBombing {
             step: SbrRaidStep::DefenderCasualties,
         } => (BattleSide::Defender, &battle.attacker_hits),
-        TurnPhase::CombatAaaCasualties
-        | TurnPhase::CombatCasualties {
-            battleside: BattleSide::Attacker,
-            ..
+        TurnPhase::Combat {
+            step: CombatStep::AaaCasualties,
+        }
+        | TurnPhase::Combat {
+            step: CombatStep::Casualties {
+                battleside: BattleSide::Attacker,
+                ..
+            },
         }
         | TurnPhase::StrategicBombing {
             step: SbrRaidStep::AttackerCasualties | SbrRaidStep::FacilityAaaCasualties,
@@ -54,10 +62,11 @@ pub fn eligible_casualty_stacks<'a>(state: &'a GameState<'a>) -> LayeredUnitStac
     let attacker = state.current_power();
     let aaa_phase = matches!(
         state.phase,
-        TurnPhase::CombatAaaCasualties
-            | TurnPhase::StrategicBombing {
-                step: SbrRaidStep::FacilityAaaCasualties
-            }
+        TurnPhase::Combat {
+            step: CombatStep::AaaCasualties
+        } | TurnPhase::StrategicBombing {
+            step: SbrRaidStep::FacilityAaaCasualties
+        }
     );
 
     let layers = if battle.kind == BattleKind::StrategicBombing {

@@ -161,17 +161,23 @@ impl<'a> GameState<'a> {
     /// [`TurnPhase::StrandedAircraftLanding`] uses the lowest-id power that still
     /// has stranded defending fighters on the board; all other phases use [`Self::current_power`].
     pub fn acting_power(&self) -> PowerDef<'a> {
-        use crate::domain::phase::{SbrRaidStep, TurnPhase};
+        use crate::domain::phase::{CombatStep, SbrRaidStep, TurnPhase};
         use crate::domain::stack::BattleSide;
         match self.phase {
-            TurnPhase::CombatSubmerge {
-                battleside: BattleSide::Defender,
+            TurnPhase::Combat {
+                step: CombatStep::Submerge {
+                    battleside: BattleSide::Defender,
+                },
             }
-            | TurnPhase::CombatCasualties {
-                battleside: BattleSide::Defender,
-                ..
+            | TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Defender,
+                    ..
+                },
             }
-            | TurnPhase::CombatBombardCasualties
+            | TurnPhase::Combat {
+                step: CombatStep::BombardCasualties,
+            }
             | TurnPhase::StrategicBombing {
                 step: SbrRaidStep::DefenderCasualties,
             } => self.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(self.current_power),

@@ -6,7 +6,7 @@ use crate::domain::api::openapi_gen::{UnitAbility, UnitAbilityTag};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, PowerId, UnitId};
 use crate::domain::combat::BattleKind;
-use crate::domain::phase::TurnPhase;
+use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, BoardPlacements, UnitPred, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::turn_history::TurnHistory;
@@ -145,7 +145,9 @@ fn dice_slots_for_phase(
     bombard: &[CombatRollGroup<'_>],
 ) -> Vec<CombatDiceSlot> {
     match state.phase {
-        TurnPhase::CombatBombardCasualties => flatten_dice(bombard, |_| true),
+        TurnPhase::Combat {
+            step: CombatStep::BombardCasualties,
+        } => flatten_dice(bombard, |_| true),
         TurnPhase::StrategicBombing {
             step: crate::domain::phase::SbrRaidStep::FacilityAaaCasualties,
         } => {
@@ -160,7 +162,9 @@ fn dice_slots_for_phase(
                 })
                 .collect()
         }
-        TurnPhase::CombatAaaCasualties => aaa_opening_fire_dice(stacks, attacker)
+        TurnPhase::Combat {
+            step: CombatStep::AaaCasualties,
+        } => aaa_opening_fire_dice(stacks, attacker)
             .into_iter()
             .map(|stack| CombatDiceSlot {
                 side: BattleSide::Defender,
@@ -169,10 +173,12 @@ fn dice_slots_for_phase(
                 threshold: 1,
             })
             .collect(),
-        TurnPhase::CombatCasualties { firststrike: true, .. } => flatten_dice(groups, |group| group.active_abilities.contains(&UnitAbilityTag::FirstStrike)),
-        TurnPhase::CombatCasualties { firststrike: false, .. } | TurnPhase::CombatAttackerDecision => {
-            flatten_dice(groups, |group| !group.active_abilities.contains(&UnitAbilityTag::FirstStrike))
-        }
+        TurnPhase::Combat {
+            step: CombatStep::Casualties { firststrike: true, .. },
+        } => flatten_dice(groups, |group| group.active_abilities.contains(&UnitAbilityTag::FirstStrike)),
+        TurnPhase::Combat {
+            step: CombatStep::Casualties { firststrike: false, .. } | CombatStep::AttackerDecision,
+        } => flatten_dice(groups, |group| !group.active_abilities.contains(&UnitAbilityTag::FirstStrike)),
         _ => Vec::new(),
     }
 }
@@ -257,9 +263,11 @@ mod tests {
         state.board.add_stack(land, UnitStack::new(red, infantry, 3)).unwrap();
         state.board.add_stack(land, UnitStack::new(red, artillery, 1)).unwrap();
         state.board.add_stack(land, UnitStack::new(blue, infantry, 1)).unwrap();
-        state.phase = TurnPhase::CombatCasualties {
-            battleside: BattleSide::Defender,
-            firststrike: false,
+        state.phase = TurnPhase::Combat {
+            step: CombatStep::Casualties {
+                battleside: BattleSide::Defender,
+                firststrike: false,
+            },
         };
         state.active_battle = Some(ActiveBattle::new(land, BattleKind::Regular, blue, None));
 
@@ -305,9 +313,11 @@ mod tests {
         let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(1)));
         state.board.add_stack(sea, UnitStack::new(red, destroyer, 1)).unwrap();
         state.board.add_stack(sea, UnitStack::new(blue, sub, 1)).unwrap();
-        state.phase = TurnPhase::CombatCasualties {
-            battleside: BattleSide::Defender,
-            firststrike: false,
+        state.phase = TurnPhase::Combat {
+            step: CombatStep::Casualties {
+                battleside: BattleSide::Defender,
+                firststrike: false,
+            },
         };
         state.active_battle = Some(ActiveBattle::new(sea, BattleKind::Regular, blue, None));
 

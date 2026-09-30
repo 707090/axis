@@ -74,7 +74,7 @@ function sources(overrides: Partial<BoardHighlightSources> = {}): BoardHighlight
 const moveState = { phase: 'CombatMove' } as GameState
 const selectState = { phase: 'CombatSelectBattle' } as GameState
 const mobState = { phase: 'Mobilization' } as GameState
-const decisionState = { phase: 'CombatAttackerDecision' } as GameState
+const decisionState = { phase: { kind: 'Combat', step: 'AttackerDecision' } } as GameState
 
 const moveMapped = boardTerritoryHighlights(moveState, sources())
 assert(moveMapped.size === 2 && moveMapped.get(9) === MOVE_HIGHLIGHT, 'combat-move dests paint as move')
@@ -160,7 +160,7 @@ assert(selectWired.get(3) === QUEUED_HIGHLIGHT, 'wired select: later regular que
 assert(!selectWired.has(9), 'wired combat chrome wins over combat-move dests')
 
 const decisionChrome = combatHighlights({
-  phase: 'CombatAttackerDecision',
+  phase: { kind: 'Combat', step: 'AttackerDecision' },
   pending: [],
   resolvable: [],
   selectedTerritoryId: null,

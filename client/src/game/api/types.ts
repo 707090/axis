@@ -13,6 +13,7 @@ export type {
   CatalogStringMaps,
   CatalogStrings,
   CombatHits,
+  CombatStep,
   CombatStats,
   CreateGameRequest,
   ErrorBody as ApiErrorBody,

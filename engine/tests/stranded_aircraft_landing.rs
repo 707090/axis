@@ -10,7 +10,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, UnitDomain};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
-use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
@@ -71,9 +71,11 @@ fn resolve_sink_carrier_fighter_survives<'a>(
 
     while state.active_battle.is_some() {
         match state.phase {
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Defender,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Defender,
+                    firststrike: false,
+                },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                 assert!(hits >= 1, "expected at least one attacker hit to sink the carrier");
@@ -86,9 +88,11 @@ fn resolve_sink_carrier_fighter_survives<'a>(
                     )
                     .unwrap();
             }
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Attacker,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Attacker,
+                    firststrike: false,
+                },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 assert!(hits >= 1, "expected defender hit to remove the destroyer");
@@ -101,7 +105,9 @@ fn resolve_sink_carrier_fighter_survives<'a>(
                     )
                     .unwrap();
             }
-            TurnPhase::CombatAttackerDecision => {
+            TurnPhase::Combat {
+                step: CombatStep::AttackerDecision,
+            } => {
                 state.play_wire(&catalogs, ruleset, &press(), &mut rng).unwrap();
             }
             other => panic!("unexpected phase {other:?}"),
@@ -343,9 +349,12 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
         state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(sea)), &mut rng).unwrap();
         while state.active_battle.is_some() {
             match state.phase {
-                TurnPhase::CombatCasualties {
-                    battleside: BattleSide::Defender,
-                    firststrike: false,
+                TurnPhase::Combat {
+                    step:
+                        CombatStep::Casualties {
+                            battleside: BattleSide::Defender,
+                            firststrike: false,
+                        },
                 } => {
                     state
                         .play_wire(
@@ -356,9 +365,12 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
                         )
                         .unwrap();
                 }
-                TurnPhase::CombatCasualties {
-                    battleside: BattleSide::Attacker,
-                    firststrike: false,
+                TurnPhase::Combat {
+                    step:
+                        CombatStep::Casualties {
+                            battleside: BattleSide::Attacker,
+                            firststrike: false,
+                        },
                 } => {
                     state
                         .play_wire(
@@ -369,7 +381,9 @@ fn two_powers_each_get_stranded_landing_before_attacker_noncombat() {
                         )
                         .unwrap();
                 }
-                TurnPhase::CombatAttackerDecision => {
+                TurnPhase::Combat {
+                    step: CombatStep::AttackerDecision,
+                } => {
                     state.play_wire(&catalogs, &ruleset, &press(), &mut rng).unwrap();
                 }
                 other => panic!("unexpected phase {other:?} for sea {sea}"),

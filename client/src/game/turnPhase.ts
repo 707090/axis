@@ -1,4 +1,4 @@
-import type { TurnPhase } from './api/types'
+import type { CombatStep, TurnPhase } from './api/types'
 
 /** Concluded game: live phases stay JSON strings; game over is `{ kind: 'GameOver', victor }`. */
 export function isGameOverPhase(
@@ -19,26 +19,58 @@ export function isStrategicBombingPhase(
   return typeof phase !== 'string' && phase.kind === 'StrategicBombing'
 }
 
-export function isCombatSubmergePhase(
+export function isCombatPhase(
   phase: TurnPhase,
-): phase is Extract<TurnPhase, { kind: 'CombatSubmerge' }> {
-  return typeof phase !== 'string' && phase.kind === 'CombatSubmerge'
+): phase is Extract<TurnPhase, { kind: 'Combat' }> {
+  return typeof phase !== 'string' && phase.kind === 'Combat'
 }
 
+export function isCombatSubmergeStep(
+  step: CombatStep,
+): step is Extract<CombatStep, { kind: 'Submerge' }> {
+  return typeof step !== 'string' && step.kind === 'Submerge'
+}
+
+export function isCombatCasualtiesStep(
+  step: CombatStep,
+): step is Extract<CombatStep, { kind: 'Casualties' }> {
+  return typeof step !== 'string' && step.kind === 'Casualties'
+}
+
+/** Active Combat nest paused on a Submerge step. */
+export function isCombatSubmergePhase(
+  phase: TurnPhase,
+): phase is { kind: 'Combat'; step: Extract<CombatStep, { kind: 'Submerge' }> } {
+  return isCombatPhase(phase) && isCombatSubmergeStep(phase.step)
+}
+
+/** Active Combat nest paused on a Casualties step. */
 export function isCombatCasualtiesPhase(
   phase: TurnPhase,
-): phase is Extract<TurnPhase, { kind: 'CombatCasualties' }> {
-  return typeof phase !== 'string' && phase.kind === 'CombatCasualties'
+): phase is { kind: 'Combat'; step: Extract<CombatStep, { kind: 'Casualties' }> } {
+  return isCombatPhase(phase) && isCombatCasualtiesStep(phase.step)
+}
+
+export function isCombatAttackerDecisionPhase(phase: TurnPhase): boolean {
+  return isCombatPhase(phase) && phase.step === 'AttackerDecision'
+}
+
+export function isCombatSelectBombardmentPhase(phase: TurnPhase): boolean {
+  return isCombatPhase(phase) && phase.step === 'SelectBombardment'
+}
+
+export function isCombatBombardCasualtiesPhase(phase: TurnPhase): boolean {
+  return isCombatPhase(phase) && phase.step === 'BombardCasualties'
+}
+
+export function isCombatAaaCasualtiesPhase(phase: TurnPhase): boolean {
+  return isCombatPhase(phase) && phase.step === 'AaaCasualties'
 }
 
 const PHASE_LABELS: Record<string, string> = {
   Purchase: 'Purchase',
   CombatMove: 'Combat Move',
   CombatSelectBattle: 'Select Battle',
-  CombatSelectBombardment: 'Select Bombardment',
-  CombatBombardCasualties: 'Bombard Casualties',
-  CombatAaaCasualties: 'AAA Casualties',
-  CombatAttackerDecision: 'Attacker Decision',
   StrandedAircraftLanding: 'Stranded Aircraft',
   NoncombatMove: 'Noncombat Move',
   Mobilization: 'Mobilization',
@@ -50,17 +82,28 @@ const SBR_STEP_LABELS: Record<string, string> = {
   FacilityAaaCasualties: 'SBR AA Casualties',
 }
 
+const COMBAT_LIVE_STEP_LABELS: Record<string, string> = {
+  SelectBombardment: 'Select Bombardment',
+  BombardCasualties: 'Bombard Casualties',
+  AaaCasualties: 'AAA Casualties',
+  AttackerDecision: 'Attacker Decision',
+}
+
 /** Human-readable turn phase for header chrome, dock titles, and similar UI. */
 export function formatTurnPhase(phase: TurnPhase): string {
   if (isGameOverPhase(phase)) return 'Game over'
   if (isCommitInterceptorsPhase(phase)) return 'Commit Interceptors'
   if (isStrategicBombingPhase(phase)) return SBR_STEP_LABELS[phase.step] ?? 'Strategic Bombing'
-  if (isCombatSubmergePhase(phase)) {
-    return phase.battleside === 'Attacker' ? 'Attacker Submerge' : 'Defender Submerge'
-  }
-  if (isCombatCasualtiesPhase(phase)) {
-    const side = phase.battleside === 'Attacker' ? 'Attacker' : 'Defender'
-    return phase.firststrike ? `${side} First Strike` : `${side} Casualties`
+  if (isCombatPhase(phase)) {
+    const step = phase.step
+    if (isCombatSubmergeStep(step)) {
+      return step.battleside === 'Attacker' ? 'Attacker Submerge' : 'Defender Submerge'
+    }
+    if (isCombatCasualtiesStep(step)) {
+      const side = step.battleside === 'Attacker' ? 'Attacker' : 'Defender'
+      return step.firststrike ? `${side} First Strike` : `${side} Casualties`
+    }
+    return COMBAT_LIVE_STEP_LABELS[step] ?? 'Combat'
   }
   return PHASE_LABELS[phase] ?? String(phase)
 }

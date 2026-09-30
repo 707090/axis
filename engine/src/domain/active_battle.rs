@@ -138,7 +138,7 @@ mod tests {
     use crate::domain::api::openapi_gen::Territory;
     use crate::domain::catalog::test::*;
     use crate::domain::catalog::{CatalogResolved, PowerId, TerritoryId, UnitDef, UnitId};
-    use crate::domain::phase::TurnPhase;
+    use crate::domain::phase::{CombatStep, TurnPhase};
     use crate::domain::ruleset::test::contested_land_config;
     use crate::domain::stack::UnitStack;
     use crate::random::test::TestCombatRng;
@@ -172,7 +172,9 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.phase = TurnPhase::CombatAttackerDecision;
+        state.phase = TurnPhase::Combat {
+            step: CombatStep::AttackerDecision,
+        };
         let defender = PowerDef::expect_from_wire(&catalogs, &(PowerId::new(BLUE)));
         state.active_battle = Some(ActiveBattle::new(
             TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(HOME_A))),
@@ -185,7 +187,9 @@ mod tests {
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {
-                expected: TurnPhase::CombatAttackerDecision,
+                expected: TurnPhase::Combat {
+                    step: CombatStep::AttackerDecision
+                },
             }
         );
     }

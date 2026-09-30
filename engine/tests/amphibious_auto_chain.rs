@@ -22,7 +22,7 @@ use axis_engine::domain::catalog::test::{
 use axis_engine::domain::catalog::{Catalogs, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::pending_battle::PendingBattle;
-use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
@@ -59,9 +59,11 @@ fn build(name: &str, territories: Vec<Territory>, edges: Vec<(u16, u16)>, stacks
 fn answer_defender_casualties<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'a>, ruleset: &Ruleset<'a>, rng: &mut TestCombatRng) {
     assert_eq!(
         state.phase,
-        TurnPhase::CombatCasualties {
-            battleside: BattleSide::Defender,
-            firststrike: false
+        TurnPhase::Combat {
+            step: CombatStep::Casualties {
+                battleside: BattleSide::Defender,
+                firststrike: false
+            }
         },
         "expected a defender-casualties prompt"
     );
@@ -138,9 +140,11 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
     );
     assert_eq!(
         state.phase,
-        TurnPhase::CombatCasualties {
-            battleside: BattleSide::Defender,
-            firststrike: false
+        TurnPhase::Combat {
+            step: CombatStep::Casualties {
+                battleside: BattleSide::Defender,
+                firststrike: false
+            }
         }
     );
 
@@ -158,9 +162,11 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
     );
     assert_eq!(
         state.phase,
-        TurnPhase::CombatCasualties {
-            battleside: BattleSide::Defender,
-            firststrike: false
+        TurnPhase::Combat {
+            step: CombatStep::Casualties {
+                battleside: BattleSide::Defender,
+                firststrike: false
+            }
         },
         "no bombard commitment here, straight to round 1"
     );
@@ -421,7 +427,9 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
     );
     assert_eq!(
         state.phase,
-        TurnPhase::CombatSelectBombardment,
+        TurnPhase::Combat {
+            step: CombatStep::SelectBombardment
+        },
         "the battleship in the untouched Home Sea is eligible after the Channel sea battle"
     );
 
@@ -434,7 +442,12 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
             &mut rng,
         )
         .unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::BombardCasualties
+        }
+    );
 }
 
 #[test]
@@ -483,7 +496,9 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
     );
     assert_eq!(
         state.phase,
-        TurnPhase::CombatSelectBombardment,
+        TurnPhase::Combat {
+            step: CombatStep::SelectBombardment
+        },
         "bombard select is offered on the very first action, no chain needed"
     );
     state
@@ -494,5 +509,10 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
             &mut rng,
         )
         .unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::BombardCasualties
+        }
+    );
 }

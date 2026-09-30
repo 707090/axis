@@ -32,7 +32,7 @@ export function isSubmergePhase(phase: TurnPhase): boolean {
 
 export function submergePhaseLabel(phase: TurnPhase): string {
   if (!isCombatSubmergePhase(phase)) return 'Submerge'
-  return phase.battleside === 'Attacker' ? 'Attacker submerge' : 'Defender submerge'
+  return phase.step.battleside === 'Attacker' ? 'Attacker submerge' : 'Defender submerge'
 }
 
 /** Flatten WASM `submergeSelection` into chip rows. */
@@ -67,7 +67,7 @@ export function stackOnSubmergeSide(
   powerAlliance: (power: PowerId) => AllianceId | null | undefined,
 ): boolean {
   if (!isCombatSubmergePhase(phase)) return false
-  if (phase.battleside === 'Attacker') {
+  if (phase.step.battleside === 'Attacker') {
     return stack.power === currentPower
   }
   const attackerAlliance = powerAlliance(currentPower)

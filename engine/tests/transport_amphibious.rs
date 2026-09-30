@@ -9,7 +9,7 @@ use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
-use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::ruleset::test::transport_config;
@@ -421,11 +421,17 @@ fn play_to_attacker_decision_on_land<'a>(
 ) {
     rng.constant(MISS);
     state.play_wire(&catalogs, &ruleset, &resolve_combat_kind(land, BattleKind::Amphibious), rng).unwrap();
-    while state.phase != TurnPhase::CombatAttackerDecision {
+    while state.phase
+        != (TurnPhase::Combat {
+            step: CombatStep::AttackerDecision,
+        })
+    {
         match state.phase {
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Defender,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Defender,
+                    firststrike: false,
+                },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                 let blue_left = state.board.stacks_in(land).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum::<u16>();
@@ -442,9 +448,11 @@ fn play_to_attacker_decision_on_land<'a>(
                     )
                     .unwrap();
             }
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Attacker,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Attacker,
+                    firststrike: false,
+                },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 let overland = state.board.stacks_in(land).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum::<u16>();
@@ -484,7 +492,15 @@ fn play_to_attacker_decision_on_land<'a>(
                     )
                     .unwrap();
             }
-            TurnPhase::CombatAaaCasualties | TurnPhase::CombatSubmerge { .. } | TurnPhase::CombatCasualties { firststrike: true, .. } => {
+            TurnPhase::Combat {
+                step: CombatStep::AaaCasualties,
+            }
+            | TurnPhase::Combat {
+                step: CombatStep::Submerge { .. },
+            }
+            | TurnPhase::Combat {
+                step: CombatStep::Casualties { firststrike: true, .. },
+            } => {
                 panic!("unexpected phase in land-only beach fight: {:?}", state.phase);
             }
             other => panic!("unexpected phase {other:?}"),
@@ -576,6 +592,12 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
     assert!(!state.board.stacks_in_beaches(land).is_empty(), "beached attackers remain");
     assert!(matches!(
         state.phase,
-        TurnPhase::CombatSubmerge { .. } | TurnPhase::CombatCasualties { .. } | TurnPhase::CombatAttackerDecision
+        TurnPhase::Combat {
+            step: CombatStep::Submerge { .. }
+        } | TurnPhase::Combat {
+            step: CombatStep::Casualties { .. }
+        } | TurnPhase::Combat {
+            step: CombatStep::AttackerDecision
+        }
     ));
 }

@@ -4,9 +4,9 @@ additionalProperties: false
 properties:
   kind:
     type: string
-    enum: [CombatSubmerge]
+    enum: [Submerge]
   battleside:
     $ref: './BattleSide.yaml'
 description: >
   Submersible submerge pause for the given battle side.
-  Wire: {"kind":"CombatSubmerge","battleside":"Attacker"}.
+  Wire (as TurnPhaseCombat.step): {"kind":"Submerge","battleside":"Attacker"}.

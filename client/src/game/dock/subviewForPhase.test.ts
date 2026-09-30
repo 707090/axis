@@ -15,26 +15,29 @@ assert(
   'select battle routes to combat-select-battle',
 )
 assert(
-  subviewForPhase('CombatSelectBombardment') === 'combat-bombard',
+  subviewForPhase({ kind: 'Combat', step: 'SelectBombardment' }) === 'combat-bombard',
   'shore bombardment routes to combat-bombard',
 )
-for (const phase of [
-  'CombatBombardCasualties',
-  'CombatAaaCasualties',
-  'CombatAttackerDecision',
-] as const) {
-  assert(subviewForPhase(phase) === 'combat-casualties', `${phase} routes to combat-casualties`)
+for (const step of ['BombardCasualties', 'AaaCasualties', 'AttackerDecision'] as const) {
+  assert(
+    subviewForPhase({ kind: 'Combat', step }) === 'combat-casualties',
+    `Combat ${step} routes to combat-casualties`,
+  )
 }
 for (const battleside of ['Attacker', 'Defender'] as const) {
   for (const firststrike of [true, false] as const) {
     assert(
-      subviewForPhase({ kind: 'CombatCasualties', battleside, firststrike }) === 'combat-casualties',
-      `CombatCasualties ${battleside} firststrike=${firststrike} routes to combat-casualties`,
+      subviewForPhase({
+        kind: 'Combat',
+        step: { kind: 'Casualties', battleside, firststrike },
+      }) === 'combat-casualties',
+      `Combat Casualties ${battleside} firststrike=${firststrike} routes to combat-casualties`,
     )
   }
   assert(
-    subviewForPhase({ kind: 'CombatSubmerge', battleside }) === 'combat-submerge',
-    `CombatSubmerge ${battleside} routes to combat-submerge`,
+    subviewForPhase({ kind: 'Combat', step: { kind: 'Submerge', battleside } }) ===
+      'combat-submerge',
+    `Combat Submerge ${battleside} routes to combat-submerge`,
   )
 }
 for (const step of ['FacilityAaaCasualties', 'DefenderCasualties', 'AttackerCasualties'] as const) {

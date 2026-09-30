@@ -21,8 +21,8 @@ function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg)
 }
 
-const attackerSubmerge = { kind: 'CombatSubmerge', battleside: 'Attacker' } as const
-const defenderSubmerge = { kind: 'CombatSubmerge', battleside: 'Defender' } as const
+const attackerSubmerge = { kind: 'Combat', step: { kind: 'Submerge', battleside: 'Attacker' } } as const
+const defenderSubmerge = { kind: 'Combat', step: { kind: 'Submerge', battleside: 'Defender' } } as const
 
 assert(isSubmergePhase(attackerSubmerge), 'attacker submerge is a submerge phase')
 assert(isSubmergePhase(defenderSubmerge), 'defender submerge is a submerge phase')

@@ -42,7 +42,7 @@ mod tests {
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryId, UnitDef, UnitId};
     use crate::domain::combat::BattleSide;
     use crate::domain::combat::CombatError;
-    use crate::domain::phase::TurnPhase;
+    use crate::domain::phase::{CombatStep, TurnPhase};
     use crate::domain::stack::BoardLayer;
     use crate::domain::stack::{LayeredUnitStacks, UnitStack, UnitStacks};
     use crate::domain::state::GameState;
@@ -114,8 +114,10 @@ mod tests {
         state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
         assert_eq!(
             state.phase,
-            TurnPhase::CombatSubmerge {
-                battleside: BattleSide::Attacker
+            TurnPhase::Combat {
+                step: CombatStep::Submerge {
+                    battleside: BattleSide::Attacker
+                }
             }
         );
 
