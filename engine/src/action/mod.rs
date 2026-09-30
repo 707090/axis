@@ -50,18 +50,56 @@ pub enum PhaseAction<'a> {
 }
 
 impl<'a> PhaseAction<'a> {
-    /// Phase this action belongs to, borrowing context from `current` when the wire action is
-    /// context-free (`CommitInterceptors` carries no power id).
-    pub fn phase_in(&self, current: TurnPhase) -> TurnPhase {
+    /// Whether this action is legal for the current turn phase (ignores contextual payloads such as
+    /// [`TurnPhase::CommitInterceptors`]` power`).
+    pub fn valid_for(&self, phase: TurnPhase) -> bool {
+        match (self, phase) {
+            (Self::Purchase(_), TurnPhase::Purchase)
+            | (Self::CombatMove(_), TurnPhase::CombatMove)
+            | (Self::CommitInterceptors(_), TurnPhase::CommitInterceptors { .. })
+            | (Self::ResolveCombat { .. }, TurnPhase::CombatSelectBattle)
+            | (Self::SelectBombardment(_), TurnPhase::CombatSelectBombardment)
+            | (Self::SelectBombardCasualties(_), TurnPhase::CombatBombardCasualties)
+            | (Self::SelectAaaCasualties(_), TurnPhase::CombatAaaCasualties)
+            | (Self::SelectAttackerSubmerge(_), TurnPhase::CombatAttackerSubmerge)
+            | (Self::SelectDefenderSubmerge(_), TurnPhase::CombatDefenderSubmerge)
+            | (Self::SelectDefenderFirstStrikeCasualties(_), TurnPhase::CombatDefenderFirstStrikeCasualties)
+            | (Self::SelectAttackerFirstStrikeCasualties(_), TurnPhase::CombatAttackerFirstStrikeCasualties)
+            | (Self::SelectDefenderCasualties(_), TurnPhase::CombatDefenderCasualties)
+            | (Self::SelectAttackerCasualties(_), TurnPhase::CombatAttackerCasualties)
+            | (Self::AttackerCombatDecision { .. }, TurnPhase::CombatAttackerDecision)
+            | (
+                Self::SelectStrategicBombingDefenderCasualties(_),
+                TurnPhase::StrategicBombing {
+                    step: SbrRaidStep::DefenderCasualties,
+                },
+            )
+            | (
+                Self::SelectStrategicBombingAttackerCasualties(_),
+                TurnPhase::StrategicBombing {
+                    step: SbrRaidStep::AttackerCasualties,
+                },
+            )
+            | (
+                Self::SelectStrategicBombingAaaCasualties(_),
+                TurnPhase::StrategicBombing {
+                    step: SbrRaidStep::FacilityAaaCasualties,
+                },
+            )
+            | (Self::StrandedAircraftLanding(_), TurnPhase::StrandedAircraftLanding)
+            | (Self::NoncombatMove(_), TurnPhase::NoncombatMove)
+            | (Self::Mobilization(_), TurnPhase::Mobilization) => true,
+            _ => false,
+        }
+    }
+
+    /// Representative phase for [`NextPhaseError::WrongPhase`] `got` (display only).
+    pub(crate) fn wrong_phase_got(&self) -> TurnPhase {
         match self {
             Self::Purchase(_) => TurnPhase::Purchase,
             Self::CombatMove(_) => TurnPhase::CombatMove,
-            Self::CommitInterceptors(_) => TurnPhase::CommitInterceptors {
-                power: match current {
-                    TurnPhase::CommitInterceptors { power } => power,
-                    _ => PowerId::new(0),
-                },
-            },
+            // Wire CommitInterceptors carries no power; placeholder is display-only.
+            Self::CommitInterceptors(_) => TurnPhase::CommitInterceptors { power: PowerId::new(0) },
             Self::ResolveCombat { .. } => TurnPhase::CombatSelectBattle,
             Self::SelectBombardment(_) => TurnPhase::CombatSelectBombardment,
             Self::SelectBombardCasualties(_) => TurnPhase::CombatBombardCasualties,

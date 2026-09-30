@@ -181,8 +181,8 @@ impl<'a> GameState<'a> {
         }
     }
 
-    /// Powers that own BomberInterceptor fighters on Default in a pending-SBR territory
-    /// (excluding the current attacker). Ordered by lowest [`PowerId`](crate::domain::catalog::PowerId) first.
+    /// Powers that own BomberInterceptor fighters on Default in a pending-SBR territory on the
+    /// defending side (enemy of the current attacker). Ordered by lowest [`PowerId`] first.
     pub fn powers_needing_sbr_interceptor_commit(&self) -> Vec<PowerDef<'a>> {
         if !self.sbr_escorts_interceptors {
             return Vec::new();
@@ -193,13 +193,7 @@ impl<'a> GameState<'a> {
             if !airspace.filter_units(BattleSide::attacking(attacker)).has_any() {
                 continue;
             }
-            for stack in self.board.stacks_in(territory.id) {
-                if stack.power.id == attacker.id {
-                    continue;
-                }
-                if !stack.unit.has_ability(UnitAbilityTag::BomberInterceptor) {
-                    continue;
-                }
+            for stack in self.board.stacks_in(territory.id).filter_units(BattleSide::defending(attacker) & UnitAbilityTag::BomberInterceptor) {
                 if !owners.iter().any(|power: &PowerDef<'a>| power.id == stack.power.id) {
                     owners.push(stack.power);
                 }

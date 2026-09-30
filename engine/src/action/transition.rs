@@ -32,10 +32,10 @@ impl<'a> GameState<'a> {
             return Err(NextPhaseError::GameOver { victor });
         }
 
-        if action.phase_in(self.phase) != self.phase {
+        if !action.valid_for(self.phase) {
             return Err(NextPhaseError::WrongPhase {
                 expected: self.phase,
-                got: action.phase_in(self.phase),
+                got: action.wrong_phase_got(),
             });
         }
 
