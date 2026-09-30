@@ -76,7 +76,6 @@ assert(
   isMoveDraftAction({
     kind: 'CombatMove',
     moves: [],
-    strategic_bombing_moves: [],
     disengaged_territories: [],
   }),
   'combat move',
@@ -96,8 +95,7 @@ assert(
 
 const combatWithSbr = {
   kind: 'CombatMove' as const,
-  moves: [twoInfantry],
-  strategic_bombing_moves: [tankMove],
+  moves: [twoInfantry, { ...tankMove, destination_layer: 'structure_airspace' as const }],
   disengaged_territories: [] as number[],
 }
 assert(movesFromPhaseAction(combatWithSbr).length === 2, 'includes SBR moves')

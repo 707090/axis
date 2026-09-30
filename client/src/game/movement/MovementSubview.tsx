@@ -65,9 +65,7 @@ export type DockMovementProps = {
 
 function queuedCount(draft: MoveDraftAction | null): number {
   if (!draft) return 0
-  const assault = draft.moves.length
-  const sbr = draft.kind === 'CombatMove' ? draft.strategic_bombing_moves.length : 0
-  return assault + sbr
+  return draft.moves.length
 }
 
 function confirmLabel(phase: GameState['phase'], count: number): string {

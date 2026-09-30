@@ -103,7 +103,14 @@ pub fn wire_move_with_actions(
         origin: origin.into().get(),
         path: path.into_iter().collect(),
         stack: Box::new(stack),
+        destination_layer: None,
     }
+}
+
+pub fn wire_move_sbr(territories: impl IntoIterator<Item = impl Into<TerritoryId>>, stack: openapi_gen::UnitStack) -> openapi_gen::UnitMove {
+    let mut mv = wire_move_new(territories, stack);
+    mv.destination_layer = Some(openapi_gen::BoardLayer::StructureAirspace);
+    mv
 }
 
 pub fn empty_purchases() -> openapi_gen::Purchases {
@@ -130,24 +137,16 @@ pub fn phase_action_purchase(orders: openapi_gen::Purchases) -> openapi_gen::Pha
     openapi_gen::PhaseAction::PhaseActionPurchase(openapi_gen::PhaseActionPurchase { orders })
 }
 
-pub fn phase_action_combat_move(moves: Vec<openapi_gen::UnitMove>, strategic_bombing_moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
-    phase_action_combat_move_disengaged(moves, strategic_bombing_moves, Vec::new())
+pub fn phase_action_combat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
+    phase_action_combat_move_disengaged(moves, Vec::new())
 }
 
 pub fn phase_action_commit_interceptors(stacks: openapi_gen::TerritoryUnitStacks) -> openapi_gen::PhaseAction {
     openapi_gen::PhaseAction::PhaseActionCommitInterceptors(openapi_gen::PhaseActionCommitInterceptors { commit_interceptors: stacks })
 }
 
-pub fn phase_action_combat_move_disengaged(
-    moves: Vec<openapi_gen::UnitMove>,
-    strategic_bombing_moves: Vec<openapi_gen::UnitMove>,
-    disengaged_territories: Vec<u16>,
-) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionCombatMove(openapi_gen::PhaseActionCombatMove {
-        moves,
-        strategic_bombing_moves,
-        disengaged_territories,
-    })
+pub fn phase_action_combat_move_disengaged(moves: Vec<openapi_gen::UnitMove>, disengaged_territories: Vec<u16>) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionCombatMove(openapi_gen::PhaseActionCombatMove { moves, disengaged_territories })
 }
 
 pub fn phase_action_noncombat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
@@ -285,15 +284,22 @@ pub fn purchase_stack(power: u16, unit: u16, count: u16) -> openapi_gen::PhaseAc
 }
 
 pub fn combat_move(moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
-    phase_action_combat_move(moves, Vec::new())
+    phase_action_combat_move(moves)
 }
 
 pub fn combat_move_disengaged(moves: Vec<openapi_gen::UnitMove>, disengaged_territories: Vec<u16>) -> openapi_gen::PhaseAction {
-    phase_action_combat_move_disengaged(moves, Vec::new(), disengaged_territories)
+    phase_action_combat_move_disengaged(moves, disengaged_territories)
 }
 
 pub fn combat_move_with_sbr(moves: Vec<openapi_gen::UnitMove>, strategic_bombing_moves: Vec<openapi_gen::UnitMove>) -> openapi_gen::PhaseAction {
-    phase_action_combat_move(moves, strategic_bombing_moves)
+    let mut all = moves;
+    for mut sbr in strategic_bombing_moves {
+        if sbr.destination_layer.is_none() {
+            sbr.destination_layer = Some(openapi_gen::BoardLayer::StructureAirspace);
+        }
+        all.push(sbr);
+    }
+    phase_action_combat_move(all)
 }
 
 pub fn commit_interceptors(stacks: openapi_gen::TerritoryUnitStacks) -> openapi_gen::PhaseAction {

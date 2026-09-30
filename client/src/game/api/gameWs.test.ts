@@ -32,7 +32,6 @@ assert(parseGameWsMessage('{') === null, 'invalid json')
 const draftJson = serializeGameWsDraft(3, 'slug-a', {
   kind: 'CombatMove',
   moves: [],
-  strategic_bombing_moves: [],
   disengaged_territories: [],
 } as PhaseAction)
 const draft = parseGameWsMessage(draftJson)

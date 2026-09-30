@@ -90,8 +90,10 @@ export function parseDraftSlotKey(key: DraftSlotKey): {
 }
 
 function channelMoves(action: MoveDraftAction, channel: CombatOrderKind): UnitMove[] {
-  if (action.kind !== 'CombatMove' || channel === 'assault') return action.moves
-  return action.strategic_bombing_moves
+  if (action.kind !== 'CombatMove') {
+    return channel === 'assault' ? action.moves : []
+  }
+  return action.moves.filter((move) => moveChannel(move) === channel)
 }
 
 /** Draft moves in `channel` excluding any belonging to `origin`:`stackIndex`. */
@@ -112,20 +114,42 @@ export function siblingChannelMoves(
   return channelMoves(action, channel).filter((_, i) => !skip.has(i))
 }
 
+/** Assault vs SBR channel from a move's destination_layer. */
+export function moveChannel(move: UnitMove): CombatOrderKind {
+  return move.destination_layer === 'structure_airspace' ? 'sbr' : 'assault'
+}
+
+function withMoveChannel(move: UnitMove, channel: CombatOrderKind): UnitMove {
+  if (channel === 'sbr') {
+    return { ...move, destination_layer: 'structure_airspace' }
+  }
+  if (move.destination_layer === undefined || move.destination_layer === 'default') {
+    return move
+  }
+  const { destination_layer: _removed, ...rest } = move
+  return rest
+}
+
 function withChannelMoves(
   action: MoveDraftAction,
   channel: CombatOrderKind,
   moves: UnitMove[],
 ): MoveDraftAction {
-  if (action.kind !== 'CombatMove' || channel === 'assault') {
+  if (action.kind !== 'CombatMove') {
     return { ...action, moves }
   }
-  return { ...action, strategic_bombing_moves: moves }
+  const otherChannel: CombatOrderKind = channel === 'assault' ? 'sbr' : 'assault'
+  const other = channelMoves(action, otherChannel)
+  const tagged = moves.map((move) => withMoveChannel(move, channel))
+  return {
+    ...action,
+    moves: channel === 'assault' ? [...tagged, ...other] : [...other, ...tagged],
+  }
 }
 
 export function emptyMoveDraft(phase: MovePhase): MoveDraftAction {
   if (phase === 'CombatMove') {
-    return { kind: 'CombatMove', moves: [], strategic_bombing_moves: [], disengaged_territories: [] }
+    return { kind: 'CombatMove', moves: [], disengaged_territories: [] }
   }
   if (phase === 'StrandedAircraftLanding') {
     return { kind: 'StrandedAircraftLanding', moves: [] }
@@ -181,8 +205,8 @@ export function slotsFromMoveDraft(
   }
 
   if (action.kind === 'CombatMove') {
-    addChannel(action.moves, 'assault')
-    addChannel(action.strategic_bombing_moves, 'sbr')
+    addChannel(channelMoves(action, 'assault'), 'assault')
+    addChannel(channelMoves(action, 'sbr'), 'sbr')
   } else {
     addChannel(action.moves, 'assault')
   }
@@ -653,7 +677,7 @@ export function useMoveDraft(
     const stack = stacksAt(state, territoryId, layer)[stackIndex]
     if (
       !stack ||
-      !isMovableStack(queries, gameConfig, state, { territoryId, layer, stackIndex, selectedCount: 1 }, action ? channelMoves(action, 'assault').concat(action.kind === 'CombatMove' ? action.strategic_bombing_moves : []) : [])
+      !isMovableStack(queries, gameConfig, state, { territoryId, layer, stackIndex, selectedCount: 1 }, action ? action.moves : [])
     ) {
       return
     }

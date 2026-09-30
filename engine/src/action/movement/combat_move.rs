@@ -16,18 +16,14 @@ pub struct BombardSelection<'a> {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CombatMoveOrders<'a> {
-    pub assault: UnitMoves<'a>,
-    pub strategic_bombing: UnitMoves<'a>,
+    /// Assault and strategic-bombing paths; distinguished by each move's `destination_layer`.
+    pub moves: UnitMoves<'a>,
     /// Territories opted out of Passive-only combat this Combat Move (default engage).
     pub disengaged_territories: BTreeSet<TerritoryDef<'a>>,
 }
 
 impl<'a> CombatMoveOrders<'a> {
-    pub fn new(assault: UnitMoves<'a>, strategic_bombing: UnitMoves<'a>, disengaged_territories: BTreeSet<TerritoryDef<'a>>) -> Self {
-        Self {
-            assault,
-            strategic_bombing,
-            disengaged_territories,
-        }
+    pub fn new(moves: UnitMoves<'a>, disengaged_territories: BTreeSet<TerritoryDef<'a>>) -> Self {
+        Self { moves, disengaged_territories }
     }
 }

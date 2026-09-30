@@ -1,6 +1,7 @@
 use std::fmt;
 
 use crate::domain::catalog::{CatalogStrings, TerritoryId, UnitId};
+use crate::domain::stack::BoardLayer;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MovementError {
@@ -21,6 +22,10 @@ pub enum MovementError {
     },
     PassedHostileTerritory(TerritoryId),
     InvalidMovementDestination(TerritoryId),
+    /// `UnitMove.destination_layer` is not allowed for this phase / move kind.
+    InvalidDestinationLayer {
+        layer: BoardLayer,
+    },
     ExceedsMovement {
         unit: UnitId,
         hops: u16,
@@ -162,6 +167,7 @@ impl MovementError {
             ),
             Self::PassedHostileTerritory(territory) => format!("movement path passes through hostile territory `{}`", strings.territory_name(*territory)),
             Self::InvalidMovementDestination(territory) => format!("territory `{}` is not a valid movement destination", strings.territory_name(*territory)),
+            Self::InvalidDestinationLayer { layer } => format!("board layer `{layer}` is not a valid movement destination layer"),
             Self::ExceedsMovement { unit, hops, movement_limit } => format!(
                 "unit `{}` path has {hops} hops but movement limit is {movement_limit}",
                 strings.unit_name(*unit)
@@ -276,6 +282,7 @@ impl fmt::Display for MovementError {
             }
             Self::PassedHostileTerritory(territory) => write!(f, "movement path passes through hostile territory `{territory}`"),
             Self::InvalidMovementDestination(territory) => write!(f, "territory `{territory}` is not a valid movement destination"),
+            Self::InvalidDestinationLayer { layer } => write!(f, "board layer `{layer}` is not a valid movement destination layer"),
             Self::ExceedsMovement { unit, hops, movement_limit } => write!(f, "unit `{unit}` path has {hops} hops but movement limit is {movement_limit}"),
             Self::InsufficientFuel { unit, need, have } => write!(f, "unit `{unit}` path requires {need} fuel but only {have} remaining"),
             Self::MissingFuelAbility(unit) => {

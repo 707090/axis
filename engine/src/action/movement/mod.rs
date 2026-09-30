@@ -23,8 +23,8 @@ pub use travel_search::{legal_strategic_bombing_destinations, legal_travel_desti
 ///
 /// Movement is atomic: assault paths, SBR paths, cross-list stack supply, and
 /// per-destination bomber rules are fully validated before any board mutation.
-/// Commit relocates assault stacks on the board and places raiders in structure
-/// airspace only when planning succeeds.
+/// Commit relocates stacks according to each move's `destination_layer` only when
+/// planning succeeds.
 pub fn apply_combat_move_orders<'a>(
     state: &mut GameState<'a>,
     board: &BoardTopology<'_>,
@@ -33,8 +33,7 @@ pub fn apply_combat_move_orders<'a>(
 ) -> Result<(), MovementError> {
     combat::plan_combat_move_orders(state, board, orders, escorts_allowed)?;
     state.turn_history.disengaged_territories = orders.disengaged_territories.iter().map(|territory| territory.id).collect();
-    commit::commit_relocation(state, board, &orders.assault, TurnPhase::CombatMove)?;
-    commit::commit_sbr_relocation(&mut state.board, &mut state.turn_history, &orders.strategic_bombing)
+    commit::commit_relocation(state, board, &orders.moves, TurnPhase::CombatMove)
 }
 
 /// Apply noncombat-move orders atomically.

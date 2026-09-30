@@ -238,6 +238,7 @@ export function replaceStrategicBombingMove(
     origin,
     path: path.slice(1).map((territory) => ({ kind: 'Travel' as const, territory })),
     stack,
+    destination_layer: 'structure_airspace',
   }
 }
 

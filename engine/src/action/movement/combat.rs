@@ -10,7 +10,7 @@ use crate::domain::api::openapi_gen::{TerritoryKind, UnitAbilityTag, UnitDomain}
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{BattleSide, BoardPlacements, UnitMoves, UnitStackSlice};
+use crate::domain::stack::{BattleSide, BoardLayer, BoardPlacements, UnitMoves, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::structure::has_bombing_target;
 
@@ -114,21 +114,35 @@ fn plan_assault_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement
     check_bombard_arrival_caps(&state.board, movement)
 }
 
-fn validate_all_sbrs_contain_at_least_one_bomber(orders: &CombatMoveOrders<'_>) -> Result<(), MovementError> {
+fn validate_all_sbrs_contain_at_least_one_bomber(movement: &UnitMoves<'_>) -> Result<(), MovementError> {
     let mut bomber_destinations: BTreeSet<TerritoryDef<'_>> = BTreeSet::new();
     // Track all destinations with participating bombers.
-    for unit_move in &orders.strategic_bombing.moves {
+    for unit_move in &movement.moves {
         if unit_move.stack.unit.has_ability(UnitAbilityTag::StrategicBomber) {
             bomber_destinations.insert(unit_move.destination());
         }
     }
     // Check all stack moves to make sure the destination has a participating bomber.
-    for unit_move in &orders.strategic_bombing.moves {
+    for unit_move in &movement.moves {
         if !bomber_destinations.contains(&unit_move.destination()) {
             return Err(MovementError::NotBombingTarget(unit_move.destination().id));
         }
     }
     Ok(())
+}
+
+/// Split combat-move paths by `destination_layer`. Rejects beaches / retreated.
+fn split_combat_moves<'a>(movement: &UnitMoves<'a>) -> Result<(UnitMoves<'a>, UnitMoves<'a>), MovementError> {
+    let mut assault = Vec::new();
+    let mut strategic_bombing = Vec::new();
+    for unit_move in &movement.moves {
+        match unit_move.destination_layer {
+            BoardLayer::Default => assault.push(unit_move.clone()),
+            BoardLayer::StructureAirspace => strategic_bombing.push(unit_move.clone()),
+            layer => return Err(MovementError::InvalidDestinationLayer { layer }),
+        }
+    }
+    Ok((UnitMoves::new(assault), UnitMoves::new(strategic_bombing)))
 }
 
 fn plan_strategic_bombing_moves(
@@ -171,22 +185,20 @@ pub(super) fn plan_combat_move_orders(
     orders: &CombatMoveOrders<'_>,
     escorts_allowed: bool,
 ) -> Result<(), MovementError> {
-    plan_assault_moves(state, board, &orders.assault)?;
-    plan_strategic_bombing_moves(state, board, &orders.strategic_bombing, escorts_allowed)?;
-    validate_all_sbrs_contain_at_least_one_bomber(orders)?;
+    let (assault, strategic_bombing) = split_combat_moves(&orders.moves)?;
+    plan_assault_moves(state, board, &assault)?;
+    plan_strategic_bombing_moves(state, board, &strategic_bombing, escorts_allowed)?;
+    validate_all_sbrs_contain_at_least_one_bomber(&strategic_bombing)?;
     let mut scratch = state.clone();
-    for unit_move in &orders.strategic_bombing.moves {
-        scratch.board.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
-    }
-    for unit_move in &orders.assault.moves {
+    for unit_move in &orders.moves.moves {
         scratch.board.take_stack_for_move(unit_move.origin.id, &unit_move.stack)?;
     }
     // Re-apply assault moves onto a second scratch to validate disengage eligibility against
     // post-Combat-Move positions (supply check above only removes stacks from origins).
     let mut post_move = state.clone();
-    super::commit::commit_relocation(&mut post_move, board, &orders.assault, TurnPhase::CombatMove)?;
+    super::commit::commit_relocation(&mut post_move, board, &assault, TurnPhase::CombatMove)?;
     validate_disengaged_territories(&post_move.board, post_move.current_power(), &orders.disengaged_territories)?;
-    validate_amphibious_ignored_sub_warship(&post_move, &orders.assault, &orders.disengaged_territories)?;
+    validate_amphibious_ignored_sub_warship(&post_move, &assault, &orders.disengaged_territories)?;
     Ok(())
 }
 

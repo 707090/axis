@@ -196,10 +196,6 @@ impl<'a> BoardPlacements<'a> {
         self.layer_mut(layer).merge(destination, stack)
     }
 
-    pub(crate) fn add_stack_to_airspace(&mut self, destination: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), MovementError> {
-        self.add_stack_to_layer(BoardLayer::StructureAirspace, destination, stack)
-    }
-
     /// Take `stack` from `from_layer` at `territory` and merge it into `to_layer`.
     pub(crate) fn transfer_stack_board_layer(
         &mut self,

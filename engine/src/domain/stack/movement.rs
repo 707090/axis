@@ -1,6 +1,7 @@
 use std::iter::FusedIterator;
 use std::slice;
 
+use super::board_placements::BoardLayer;
 use super::unit_stack::UnitStack;
 use crate::action::MovementError;
 use crate::domain::catalog::TerritoryDef;
@@ -19,6 +20,8 @@ pub struct UnitMove<'a> {
     pub origin: TerritoryDef<'a>,
     path: Vec<MoveAction<'a>>,
     pub stack: UnitStack<'a>,
+    /// Board layer where the stack is placed after the path completes.
+    pub destination_layer: BoardLayer,
 }
 
 impl<'a> UnitMove<'a> {
@@ -39,9 +42,23 @@ impl<'a> UnitMove<'a> {
     }
 
     pub(crate) fn new(origin: TerritoryDef<'a>, path: Vec<MoveAction<'a>>, stack: UnitStack<'a>) -> Result<Self, MovementError> {
+        Self::with_destination_layer(origin, path, stack, BoardLayer::Default)
+    }
+
+    pub(crate) fn with_destination_layer(
+        origin: TerritoryDef<'a>,
+        path: Vec<MoveAction<'a>>,
+        stack: UnitStack<'a>,
+        destination_layer: BoardLayer,
+    ) -> Result<Self, MovementError> {
         Self::validate_path_len(path.len())?;
         Self::validate_path_carrier_actions(&path, &stack)?;
-        Ok(Self { origin, path, stack })
+        Ok(Self {
+            origin,
+            path,
+            stack,
+            destination_layer,
+        })
     }
 
     pub fn path(&self) -> &[MoveAction<'a>] {

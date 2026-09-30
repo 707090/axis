@@ -18,13 +18,16 @@ export function isMoveDraftAction(
   )
 }
 
-/** Flat UnitMoves from both assault and SBR arrays (assault first). */
+function moveChannel(move: UnitMove): CombatOrderKind {
+  return move.destination_layer === 'structure_airspace' ? 'sbr' : 'assault'
+}
+
+/** Flat UnitMoves from the draft action. */
 export function movesFromPhaseAction(
   action: PhaseAction | null | undefined,
 ): readonly UnitMove[] {
   if (!isMoveDraftAction(action)) return []
-  if (action.kind !== 'CombatMove') return action.moves
-  return [...action.moves, ...action.strategic_bombing_moves]
+  return action.moves
 }
 
 /** Channel-tagged moves for trail rendering and observer queues. */
@@ -35,13 +38,7 @@ export function trailMovesFromPhaseAction(
   if (action.kind !== 'CombatMove') {
     return action.moves.map((move) => ({ move, channel: 'assault' as const }))
   }
-  return [
-    ...action.moves.map((move) => ({ move, channel: 'assault' as const })),
-    ...action.strategic_bombing_moves.map((move) => ({
-      move,
-      channel: 'sbr' as const,
-    })),
-  ]
+  return action.moves.map((move) => ({ move, channel: moveChannel(move) }))
 }
 
 /** Map wire moves onto origin stacks so observer chips show queued counts. */

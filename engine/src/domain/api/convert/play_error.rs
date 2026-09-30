@@ -10,7 +10,9 @@ use crate::domain::catalog::{AllianceId, PowerId, StructureId, TerritoryId, Unit
 use crate::domain::combat::CombatError;
 use crate::domain::structure::StructureRepairReason;
 
-use super::{battle_kind_from_openapi, battle_kind_to_openapi, turn_phase_from_openapi, turn_phase_to_openapi};
+use super::{
+    battle_kind_from_openapi, battle_kind_to_openapi, board_layer_from_openapi, board_layer_to_openapi, turn_phase_from_openapi, turn_phase_to_openapi,
+};
 
 fn structure_repair_reason_to_openapi(reason: StructureRepairReason) -> openapi_gen::StructureRepairReason {
     match reason {
@@ -96,6 +98,11 @@ fn movement_error_to_openapi(err: MovementError) -> openapi_gen::MovementError {
         MovementError::InvalidMovementDestination(territory) => {
             openapi_gen::MovementError::MovementErrorInvalidMovementDestination(openapi_gen::MovementErrorInvalidMovementDestination {
                 territory: territory.get(),
+            })
+        }
+        MovementError::InvalidDestinationLayer { layer } => {
+            openapi_gen::MovementError::MovementErrorInvalidDestinationLayer(openapi_gen::MovementErrorInvalidDestinationLayer {
+                layer: board_layer_to_openapi(layer),
             })
         }
         MovementError::ExceedsMovement { unit, hops, movement_limit } => {
@@ -268,6 +275,9 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
         openapi_gen::MovementError::MovementErrorInvalidMovementDestination(inner) => {
             MovementError::InvalidMovementDestination(TerritoryId::from(inner.territory))
         }
+        openapi_gen::MovementError::MovementErrorInvalidDestinationLayer(inner) => MovementError::InvalidDestinationLayer {
+            layer: board_layer_from_openapi(&inner.layer),
+        },
         openapi_gen::MovementError::MovementErrorExceedsMovement(inner) => MovementError::ExceedsMovement {
             unit: UnitId::from(inner.unit),
             hops: inner.hops,
