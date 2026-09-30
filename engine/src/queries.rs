@@ -637,7 +637,10 @@ mod combat_roll_query_tests {
         state.board.add_stack(land, UnitStack::new(red, infantry, 3)).unwrap();
         state.board.add_stack(land, UnitStack::new(red, artillery, 1)).unwrap();
         state.board.add_stack(land, UnitStack::new(blue, infantry, 1)).unwrap();
-        state.phase = TurnPhase::CombatDefenderCasualties;
+        state.phase = TurnPhase::CombatCasualties {
+            battleside: BattleSide::Defender,
+            firststrike: false,
+        };
         state.active_battle = Some(ActiveBattle::new(land, BattleKind::Regular, blue, None));
         let state_json = serde_json::to_string(&game_state_to_openapi(&catalogs, &state).unwrap()).unwrap();
 
@@ -664,7 +667,10 @@ mod combat_roll_query_tests {
         let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(1)));
         state.board.add_stack(sea, UnitStack::new(red, destroyer, 1)).unwrap();
         state.board.add_stack(sea, UnitStack::new(blue, sub, 1)).unwrap();
-        state.phase = TurnPhase::CombatDefenderCasualties;
+        state.phase = TurnPhase::CombatCasualties {
+            battleside: BattleSide::Defender,
+            firststrike: false,
+        };
         state.active_battle = Some(ActiveBattle::new(sea, BattleKind::Regular, blue, None));
         let state_json = serde_json::to_string(&game_state_to_openapi(&catalogs, &state).unwrap()).unwrap();
         let sub_json = serde_json::to_string(&UnitStack::to_wire(&catalogs, &UnitStack::new(blue, sub, 1))).unwrap();

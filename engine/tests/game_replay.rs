@@ -13,6 +13,7 @@ use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::game::ReplayError;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::red_blue;
+use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::RollSeed;
 use axis_engine::random::test::TestCombatRng;
@@ -49,11 +50,17 @@ fn fight_out_home_a(game: &mut Game<'_>) -> Vec<openapi_gen::PhaseAction> {
     while game.state.active_battle.is_some() {
         let battle = game.state.active_battle.as_ref().unwrap();
         let action = match game.state.phase {
-            TurnPhase::CombatDefenderCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Defender,
+                firststrike: false,
+            } => {
                 let hits = battle.attacker_hits.total().min(infantry_left(&game.state, BLUE));
                 select_defender_casualties(casualty_stacks(BLUE, hits))
             }
-            TurnPhase::CombatAttackerCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Attacker,
+                firststrike: false,
+            } => {
                 let hits = battle.defender_hits.total().min(infantry_left(&game.state, RED));
                 select_attacker_casualties(casualty_stacks(RED, hits))
             }
@@ -104,11 +111,17 @@ fn a_press_prompt_publishes_no_seed_for_the_round_it_is_deciding() {
     while game.state.phase != TurnPhase::CombatAttackerDecision {
         let battle = game.state.active_battle.as_ref().expect("battle still running");
         let action = match game.state.phase {
-            TurnPhase::CombatDefenderCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Defender,
+                firststrike: false,
+            } => {
                 let hits = battle.attacker_hits.total().min(infantry_left(&game.state, BLUE));
                 select_defender_casualties(casualty_stacks(BLUE, hits))
             }
-            TurnPhase::CombatAttackerCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Attacker,
+                firststrike: false,
+            } => {
                 let hits = battle.defender_hits.total().min(infantry_left(&game.state, RED));
                 select_attacker_casualties(casualty_stacks(RED, hits))
             }

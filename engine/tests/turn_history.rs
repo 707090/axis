@@ -12,6 +12,7 @@ use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
+use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
 use axis_engine::domain::structure::StructurePlacement;
 use axis_engine::random::test::TestCombatRng;
@@ -338,12 +339,18 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
     state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA_B)), &mut rng).unwrap();
     while state.active_battle.is_some() {
         match state.phase {
-            TurnPhase::CombatDefenderCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Defender,
+                firststrike: false,
+            } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                 let available: u16 = state.board.stacks_in(TerritoryId::new(SEA_B)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
                 state.play_wire(&catalogs, &ruleset, &select_defender_casualty(BLUE, DESTROYER, hits.min(available)), &mut rng).unwrap();
             }
-            TurnPhase::CombatAttackerCasualties => {
+            TurnPhase::CombatCasualties {
+                battleside: BattleSide::Attacker,
+                firststrike: false,
+            } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 let available: u16 = state.board.stacks_in(TerritoryId::new(SEA_B)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();
                 state.play_wire(&catalogs, &ruleset, &select_attacker_casualty(RED, DESTROYER, hits.min(available)), &mut rng).unwrap();

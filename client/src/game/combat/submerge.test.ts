@@ -21,26 +21,29 @@ function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg)
 }
 
-assert(isSubmergePhase('CombatAttackerSubmerge'), 'attacker submerge is a submerge phase')
-assert(isSubmergePhase('CombatDefenderSubmerge'), 'defender submerge is a submerge phase')
+const attackerSubmerge = { kind: 'CombatSubmerge', battleside: 'Attacker' } as const
+const defenderSubmerge = { kind: 'CombatSubmerge', battleside: 'Defender' } as const
+
+assert(isSubmergePhase(attackerSubmerge), 'attacker submerge is a submerge phase')
+assert(isSubmergePhase(defenderSubmerge), 'defender submerge is a submerge phase')
 assert(!isSubmergePhase('CombatSelectBattle'), 'select-battle is not submerge')
 
 assert(
-  stackOnSubmergeSide({ power: 1 }, 'CombatAttackerSubmerge', 1, () => 0),
+  stackOnSubmergeSide({ power: 1 }, attackerSubmerge, 1, () => 0),
   'attacker phase: current power is on side',
 )
 assert(
-  !stackOnSubmergeSide({ power: 3 }, 'CombatAttackerSubmerge', 1, () => 0),
+  !stackOnSubmergeSide({ power: 3 }, attackerSubmerge, 1, () => 0),
   'attacker phase: allied other power is not on side',
 )
 
 const alliances: Record<number, number> = { 0: 1, 1: 0, 2: 1, 3: 0 }
 assert(
-  stackOnSubmergeSide({ power: 0 }, 'CombatDefenderSubmerge', 1, (p) => alliances[p]),
+  stackOnSubmergeSide({ power: 0 }, defenderSubmerge, 1, (p) => alliances[p]),
   'defender phase: opposite alliance is on side',
 )
 assert(
-  !stackOnSubmergeSide({ power: 3 }, 'CombatDefenderSubmerge', 1, (p) => alliances[p]),
+  !stackOnSubmergeSide({ power: 3 }, defenderSubmerge, 1, (p) => alliances[p]),
   'defender phase: same alliance as attacker is not on side',
 )
 
@@ -52,7 +55,7 @@ const board: UnitStack[] = [
 
 const candidates = catalogSubmersibleCandidates(
   board,
-  'CombatAttackerSubmerge',
+  attackerSubmerge,
   1,
   (p) => alliances[p],
   (unit) => unit === 6,
@@ -101,22 +104,20 @@ const flat = eligibleSubmergeStacks({
 assert(flat.length === 1 && flat[0]?.max === 2, 'eligibleSubmergeStacks flattens selection')
 
 const action = buildSubmergeAction(
-  'CombatAttackerSubmerge',
+  attackerSubmerge,
   buildSubmergeStacks(eligibleRows, { [eligibleRows[0]!.key]: 1 }),
 )
-assert(action?.kind === 'SelectAttackerSubmerge', 'attacker confirm builds SelectAttackerSubmerge')
+assert(action?.kind === 'SelectStacks', 'attacker confirm builds SelectStacks')
 assert(
-  action?.kind === 'SelectAttackerSubmerge' &&
-    action.SelectAttackerSubmerge.default?.[0]?.count === 1,
+  action?.kind === 'SelectStacks' && action.SelectStacks.default?.[0]?.count === 1,
   'partial submerge count is encoded',
 )
 
-const stay = buildSubmergeAction('CombatDefenderSubmerge', buildSubmergeStacks(eligibleRows, {}))
-assert(stay?.kind === 'SelectDefenderSubmerge', 'all-zero still builds defender submerge action')
+const stay = buildSubmergeAction(defenderSubmerge, buildSubmergeStacks(eligibleRows, {}))
+assert(stay?.kind === 'SelectStacks', 'all-zero still builds defender submerge action')
 assert(
-  stay?.kind === 'SelectDefenderSubmerge' &&
-    (stay.SelectDefenderSubmerge.default === undefined ||
-      stay.SelectDefenderSubmerge.default.length === 0),
+  stay?.kind === 'SelectStacks' &&
+    (stay.SelectStacks.default === undefined || stay.SelectStacks.default.length === 0),
   'all-zero encodes empty selection (stay surfaced)',
 )
 

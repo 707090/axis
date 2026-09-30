@@ -112,7 +112,12 @@ mod tests {
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
         state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
-        assert_eq!(state.phase, TurnPhase::CombatAttackerSubmerge);
+        assert_eq!(
+            state.phase,
+            TurnPhase::CombatSubmerge {
+                battleside: BattleSide::Attacker
+            }
+        );
 
         state.play_wire(&catalogs, &ruleset, &select_attacker_submerge_stack(RED, SUB, 2), &mut rng).unwrap();
         assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power.id != PowerId::new(RED)));

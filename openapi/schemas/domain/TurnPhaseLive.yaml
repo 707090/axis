@@ -6,16 +6,11 @@ enum:
   - CombatSelectBombardment
   - CombatBombardCasualties
   - CombatAaaCasualties
-  - CombatAttackerSubmerge
-  - CombatDefenderSubmerge
-  - CombatDefenderFirstStrikeCasualties
-  - CombatAttackerFirstStrikeCasualties
-  - CombatDefenderCasualties
-  - CombatAttackerCasualties
   - CombatAttackerDecision
   - StrandedAircraftLanding
   - NoncombatMove
   - Mobilization
 description: >
   Context-free live turn phases. Encoded as JSON strings.
-  CommitInterceptors, StrategicBombing, and GameOver are separate object variants on TurnPhase.
+  CommitInterceptors, CombatSubmerge, CombatCasualties, StrategicBombing, and GameOver
+  are separate object variants on TurnPhase.

@@ -1,0 +1,13 @@
+type: object
+required: [kind, SelectStacks]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [SelectStacks]
+  SelectStacks:
+    $ref: './LayeredUnitStacks.yaml'
+    description: >
+      Stack selection for the current stack-shaped turn phase (casualty assignment,
+      submerge, bombard/AAA casualties, or SBR raid casualties). Semantics come from
+      TurnPhase, not from this action.

@@ -1,0 +1,15 @@
+type: object
+required: [kind, battleside, firststrike]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [CombatCasualties]
+  battleside:
+    $ref: './BattleSide.yaml'
+  firststrike:
+    type: boolean
+    description: True when assigning first-strike casualties; false for general-combat casualties.
+description: >
+  Casualty assignment pause for the given battle side and strike kind.
+  Wire: {"kind":"CombatCasualties","battleside":"Defender","firststrike":true}.

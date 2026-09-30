@@ -36,18 +36,20 @@ const stacks: LayeredUnitStacks = {
 }
 
 const bombard = buildCasualtyAction('CombatBombardCasualties', stacks)
-assert(bombard?.kind === 'SelectBombardCasualties', 'bombard phase maps to SelectBombardCasualties')
+assert(bombard?.kind === 'SelectStacks', 'bombard phase maps to SelectStacks')
 assert(
-  bombard?.kind === 'SelectBombardCasualties' &&
-    bombard.SelectBombardCasualties.default?.[0]?.count === 2,
+  bombard?.kind === 'SelectStacks' && bombard.SelectStacks.default?.[0]?.count === 2,
   'bombard payload is the assigned stacks',
 )
 
 const aaa = buildCasualtyAction('CombatAaaCasualties', stacks)
-assert(aaa?.kind === 'SelectAaaCasualties', 'AAA phase maps to SelectAaaCasualties')
+assert(aaa?.kind === 'SelectStacks', 'AAA phase maps to SelectStacks')
 
-const defender = buildCasualtyAction('CombatDefenderCasualties', stacks)
-assert(defender?.kind === 'SelectDefenderCasualties', 'defender casualties mapping')
+const defender = buildCasualtyAction(
+  { kind: 'CombatCasualties', battleside: 'Defender', firststrike: false },
+  stacks,
+)
+assert(defender?.kind === 'SelectStacks', 'defender casualties mapping')
 
 assert(
   buildCasualtyAction('CombatSelectBattle', stacks) === null,

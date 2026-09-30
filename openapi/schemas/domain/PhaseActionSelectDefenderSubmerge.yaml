@@ -1,9 +1,0 @@
-type: object
-required: [kind, SelectDefenderSubmerge]
-additionalProperties: false
-properties:
-  kind:
-    type: string
-    enum: [SelectDefenderSubmerge]
-  SelectDefenderSubmerge:
-    $ref: './LayeredUnitStacks.yaml'

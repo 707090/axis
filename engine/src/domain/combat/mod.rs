@@ -63,8 +63,12 @@ pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState<'
     use crate::domain::stack::LayeredUnitStacks;
 
     let side = match state.phase {
-        TurnPhase::CombatAttackerSubmerge => BattleSide::attacking(state.current_power()),
-        TurnPhase::CombatDefenderSubmerge => BattleSide::defending(state.current_power()),
+        TurnPhase::CombatSubmerge {
+            battleside: BattleSide::Attacker,
+        } => BattleSide::attacking(state.current_power()),
+        TurnPhase::CombatSubmerge {
+            battleside: BattleSide::Defender,
+        } => BattleSide::defending(state.current_power()),
         _ => return LayeredUnitStacks::new(),
     };
     let Some(battle_stacks) = state.active_battle_stacks() else {

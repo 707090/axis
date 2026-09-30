@@ -169,10 +169,8 @@ fn dice_slots_for_phase(
                 threshold: 1,
             })
             .collect(),
-        TurnPhase::CombatDefenderFirstStrikeCasualties | TurnPhase::CombatAttackerFirstStrikeCasualties => {
-            flatten_dice(groups, |group| group.active_abilities.contains(&UnitAbilityTag::FirstStrike))
-        }
-        TurnPhase::CombatDefenderCasualties | TurnPhase::CombatAttackerCasualties | TurnPhase::CombatAttackerDecision => {
+        TurnPhase::CombatCasualties { firststrike: true, .. } => flatten_dice(groups, |group| group.active_abilities.contains(&UnitAbilityTag::FirstStrike)),
+        TurnPhase::CombatCasualties { firststrike: false, .. } | TurnPhase::CombatAttackerDecision => {
             flatten_dice(groups, |group| !group.active_abilities.contains(&UnitAbilityTag::FirstStrike))
         }
         _ => Vec::new(),
@@ -259,7 +257,10 @@ mod tests {
         state.board.add_stack(land, UnitStack::new(red, infantry, 3)).unwrap();
         state.board.add_stack(land, UnitStack::new(red, artillery, 1)).unwrap();
         state.board.add_stack(land, UnitStack::new(blue, infantry, 1)).unwrap();
-        state.phase = TurnPhase::CombatDefenderCasualties;
+        state.phase = TurnPhase::CombatCasualties {
+            battleside: BattleSide::Defender,
+            firststrike: false,
+        };
         state.active_battle = Some(ActiveBattle::new(land, BattleKind::Regular, blue, None));
 
         let preview = combat_roll_preview(&state, &ruleset.board);
@@ -304,7 +305,10 @@ mod tests {
         let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(1)));
         state.board.add_stack(sea, UnitStack::new(red, destroyer, 1)).unwrap();
         state.board.add_stack(sea, UnitStack::new(blue, sub, 1)).unwrap();
-        state.phase = TurnPhase::CombatDefenderCasualties;
+        state.phase = TurnPhase::CombatCasualties {
+            battleside: BattleSide::Defender,
+            firststrike: false,
+        };
         state.active_battle = Some(ActiveBattle::new(sea, BattleKind::Regular, blue, None));
 
         let stacks = state.active_battle_stacks_owned().unwrap();

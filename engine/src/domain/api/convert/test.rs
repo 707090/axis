@@ -204,56 +204,44 @@ impl IntoBoardLayerKey for String {
     }
 }
 
+pub fn phase_action_select_stacks(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
+    openapi_gen::PhaseAction::PhaseActionSelectStacks(openapi_gen::PhaseActionSelectStacks { select_stacks: stacks })
+}
+
 pub fn phase_action_select_bombard_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectBombardCasualties(openapi_gen::PhaseActionSelectBombardCasualties {
-        select_bombard_casualties: stacks,
-    })
+    phase_action_select_stacks(stacks)
 }
 
 pub fn phase_action_select_aaa_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectAaaCasualties(openapi_gen::PhaseActionSelectAaaCasualties { select_aaa_casualties: stacks })
+    phase_action_select_stacks(stacks)
 }
 
 pub fn phase_action_select_attacker_submerge(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectAttackerSubmerge(openapi_gen::PhaseActionSelectAttackerSubmerge {
-        select_attacker_submerge: stacks,
-    })
+    phase_action_select_stacks(stacks)
 }
 
 pub fn phase_action_select_defender_submerge(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectDefenderSubmerge(openapi_gen::PhaseActionSelectDefenderSubmerge {
-        select_defender_submerge: stacks,
-    })
+    phase_action_select_stacks(stacks)
 }
 
 pub fn phase_action_select_defender_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectDefenderCasualties(openapi_gen::PhaseActionSelectDefenderCasualties {
-        select_defender_casualties: stacks,
-    })
+    phase_action_select_stacks(stacks)
 }
 
 pub fn phase_action_select_attacker_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectAttackerCasualties(openapi_gen::PhaseActionSelectAttackerCasualties {
-        select_attacker_casualties: stacks,
-    })
+    phase_action_select_stacks(stacks)
 }
 
 pub fn phase_action_select_strategic_bombing_defender_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingDefenderCasualties(openapi_gen::PhaseActionSelectStrategicBombingDefenderCasualties {
-        select_strategic_bombing_defender_casualties: stacks,
-    })
+    phase_action_select_stacks(stacks)
 }
 
 pub fn phase_action_select_strategic_bombing_attacker_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingAttackerCasualties(openapi_gen::PhaseActionSelectStrategicBombingAttackerCasualties {
-        select_strategic_bombing_attacker_casualties: stacks,
-    })
+    phase_action_select_stacks(stacks)
 }
 
 pub fn phase_action_select_strategic_bombing_aaa_casualties(stacks: openapi_gen::LayeredUnitStacks) -> openapi_gen::PhaseAction {
-    openapi_gen::PhaseAction::PhaseActionSelectStrategicBombingAaaCasualties(openapi_gen::PhaseActionSelectStrategicBombingAaaCasualties {
-        select_strategic_bombing_aaa_casualties: stacks,
-    })
+    phase_action_select_stacks(stacks)
 }
 
 pub fn phase_action_attacker_press() -> openapi_gen::PhaseAction {

@@ -30,6 +30,14 @@ function battle(
 assert(isCombatFamilyPhase('CombatSelectBattle'), 'select battle is combat family')
 assert(isCombatFamilyPhase('CombatAttackerDecision'), 'decision is combat family')
 assert(
+  isCombatFamilyPhase({ kind: 'CombatSubmerge', battleside: 'Attacker' }),
+  'submerge is combat family',
+)
+assert(
+  isCombatFamilyPhase({ kind: 'CombatCasualties', battleside: 'Defender', firststrike: false }),
+  'casualties is combat family',
+)
+assert(
   isCombatFamilyPhase({ kind: 'CommitInterceptors', power: 1 }),
   'commit interceptors is combat family',
 )
@@ -135,7 +143,7 @@ const trivial = combatHighlights({
 assert(!trivial.has(8), 'trivial resolvable battles are not player-selectable highlights')
 
 const inBattle = combatHighlights({
-  phase: 'CombatDefenderCasualties',
+  phase: { kind: 'CombatCasualties', battleside: 'Defender', firststrike: false },
   pending: [],
   resolvable: [],
   selectedTerritoryId: null,

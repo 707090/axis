@@ -143,7 +143,7 @@ pub fn in_domain(domain: UnitDomain) -> UnitPredicate {
 }
 
 /// Attacker or defender role in a battle (relative to the attacking power).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
 pub enum BattleSide {
     Attacker,
     Defender,

@@ -1,9 +1,0 @@
-type: object
-required: [kind, SelectDefenderFirstStrikeCasualties]
-additionalProperties: false
-properties:
-  kind:
-    type: string
-    enum: [SelectDefenderFirstStrikeCasualties]
-  SelectDefenderFirstStrikeCasualties:
-    $ref: './LayeredUnitStacks.yaml'

@@ -19,6 +19,18 @@ export function isStrategicBombingPhase(
   return typeof phase !== 'string' && phase.kind === 'StrategicBombing'
 }
 
+export function isCombatSubmergePhase(
+  phase: TurnPhase,
+): phase is Extract<TurnPhase, { kind: 'CombatSubmerge' }> {
+  return typeof phase !== 'string' && phase.kind === 'CombatSubmerge'
+}
+
+export function isCombatCasualtiesPhase(
+  phase: TurnPhase,
+): phase is Extract<TurnPhase, { kind: 'CombatCasualties' }> {
+  return typeof phase !== 'string' && phase.kind === 'CombatCasualties'
+}
+
 const PHASE_LABELS: Record<string, string> = {
   Purchase: 'Purchase',
   CombatMove: 'Combat Move',
@@ -26,12 +38,6 @@ const PHASE_LABELS: Record<string, string> = {
   CombatSelectBombardment: 'Select Bombardment',
   CombatBombardCasualties: 'Bombard Casualties',
   CombatAaaCasualties: 'AAA Casualties',
-  CombatAttackerSubmerge: 'Attacker Submerge',
-  CombatDefenderSubmerge: 'Defender Submerge',
-  CombatDefenderFirstStrikeCasualties: 'Defender First Strike',
-  CombatAttackerFirstStrikeCasualties: 'Attacker First Strike',
-  CombatDefenderCasualties: 'Defender Casualties',
-  CombatAttackerCasualties: 'Attacker Casualties',
   CombatAttackerDecision: 'Attacker Decision',
   StrandedAircraftLanding: 'Stranded Aircraft',
   NoncombatMove: 'Noncombat Move',
@@ -49,5 +55,12 @@ export function formatTurnPhase(phase: TurnPhase): string {
   if (isGameOverPhase(phase)) return 'Game over'
   if (isCommitInterceptorsPhase(phase)) return 'Commit Interceptors'
   if (isStrategicBombingPhase(phase)) return SBR_STEP_LABELS[phase.step] ?? 'Strategic Bombing'
+  if (isCombatSubmergePhase(phase)) {
+    return phase.battleside === 'Attacker' ? 'Attacker Submerge' : 'Defender Submerge'
+  }
+  if (isCombatCasualtiesPhase(phase)) {
+    const side = phase.battleside === 'Attacker' ? 'Attacker' : 'Defender'
+    return phase.firststrike ? `${side} First Strike` : `${side} Casualties`
+  }
   return PHASE_LABELS[phase] ?? String(phase)
 }
