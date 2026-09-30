@@ -17,7 +17,7 @@ use crate::domain::state::GameState;
 pub use combat_move::{BombardSelection, CombatMoveOrders};
 pub use error::MovementError;
 pub use stranded::{aircraft_can_safely_land_here, apply_stranded_aircraft_landing, restow_non_active_aircraft_onto_carriers, stranded_aircraft_owners};
-pub use travel_search::{legal_strategic_bombing_destinations, legal_travel_destinations, shortest_strategic_bombing_path, shortest_travel_path};
+pub use travel_search::{legal_strategic_bombing_destinations, legal_travel_destinations, shortest_travel_path};
 
 /// Apply combat-move and strategic-bombing orders atomically.
 ///

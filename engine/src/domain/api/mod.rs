@@ -5,7 +5,5 @@ pub mod game_config;
 mod impls;
 pub mod openapi_gen;
 
-pub use compose::{
-    ComponentLibrary, ComposeError, compose_derivation, expand_profile, load_library, merge_component_json, project_strings_locale,
-};
+pub use compose::{ComponentLibrary, ComposeError, compose_derivation, expand_profile, load_library, merge_component_json, project_strings_locale};
 pub use game_config::{GameConfig, GameConfigLoadError};

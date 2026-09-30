@@ -5,6 +5,7 @@ import type {
   MobilizationAction,
   StructureId,
   TerritoryId,
+  UnitMove,
   UnitStackIds,
 } from '../api/types'
 import {
@@ -377,6 +378,7 @@ export function syncTokenLayer(
   draftedByStack: ReadonlyMap<StackDraftKey, number>,
   handlers: TokenLayerHandlers,
   mobilizationDraft?: MobilizationAction | null,
+  otherMoves: readonly UnitMove[] = [],
 ): void {
   layer.shapes.clear()
   for (const text of layer.texts) {
@@ -443,7 +445,7 @@ export function syncTokenLayer(
           layer: boardLayer,
           stackIndex,
           selectedCount: 1,
-        })
+        }, otherMoves)
         // Fully queued land units stay visible but are not re-selectable.
         // Transports remain selectable so further load/travel/unload can be queued.
         const selectable = movable && canSelectStackAfterDraft(stack, remaining, drafted)

@@ -214,6 +214,7 @@ export function PlayerGameView({
               moveDraft.selectedStack,
               moveDraft.selectedDraftMove,
               moveDraft.combatOrderKind,
+              moveDraft.siblingMovesForSelected,
             )
           : [],
         moveDraft.combatOrderKind === 'sbr' ? SBR_MOVE_HIGHLIGHT : MOVE_HIGHLIGHT,
@@ -226,6 +227,7 @@ export function PlayerGameView({
       moveDraft.selectedStack,
       moveDraft.selectedDraftMove,
       moveDraft.combatOrderKind,
+      moveDraft.siblingMovesForSelected,
     ],
   )
   // Observers keep combat chrome (informational); do not gate on canAct.
