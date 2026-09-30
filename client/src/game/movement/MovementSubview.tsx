@@ -147,7 +147,7 @@ export function MovementSubview({
   const selectedIsBomber =
     phase === 'CombatMove' &&
     selectedUnit !== null &&
-    gameConfig.unitCanStrategicBomb(selectedUnit.stack.unit, state.sbr_escorts_interceptors) &&
+    gameConfig.unitCanStrategicBomb(selectedUnit.stack.unit, gameConfig.sbrEscortsInterceptors) &&
     !isCarrierStack(selectedUnit.stack)
 
   const peelItem: ChipItem | null = selectedUnit

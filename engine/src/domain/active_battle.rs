@@ -129,6 +129,7 @@ pub fn choose_defender_actor_from_stacks<'a>(stacks: &[UnitStack<'a>], attacker:
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::game_options::GameOptions;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use super::*;
@@ -161,7 +162,15 @@ mod tests {
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
 
-        let err = state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_B)), &mut rng).unwrap_err();
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameOptions::default(),
+                &resolve_combat(TerritoryId::new(HOME_B)),
+                &mut rng,
+            )
+            .unwrap_err();
         assert_eq!(err, NextPhaseError::Combat(CombatError::NotContested(TerritoryId::new(HOME_B))));
     }
 
@@ -183,7 +192,15 @@ mod tests {
             None,
         ));
 
-        let err = state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(HOME_A)), &mut rng).unwrap_err();
+        let err = state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameOptions::default(),
+                &resolve_combat(TerritoryId::new(HOME_A)),
+                &mut rng,
+            )
+            .unwrap_err();
         assert_eq!(
             err,
             NextPhaseError::WrongPhase {

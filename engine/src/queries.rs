@@ -8,6 +8,7 @@ use crate::domain::api::openapi_gen;
 use crate::domain::api::openapi_gen::GameConfig;
 use crate::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleKind;
+use crate::domain::game_options::GameOptions;
 use crate::domain::phase::TurnPhase;
 use crate::domain::ruleset::ValidateError;
 use crate::domain::stack::{ActiveAbilityPred, BattleSide, UnitPred, UnitStack, enemy_has_suppressor};
@@ -356,12 +357,15 @@ pub(crate) fn bombard_selection_json(game_config: &openapi_gen::GameConfig, stat
     })
 }
 
+fn escorts_allowed(game_config: &openapi_gen::GameConfig) -> bool {
+    GameOptions::from_optional_rules(game_config.optional_rules.as_ref()).sbr_escorts_interceptors
+}
+
 /// PowerId of the seat entitled to submit the next action.
 pub fn acting_power_json(game_config: &openapi_gen::GameConfig, state_json: &str) -> Result<u16, QueryError> {
     let catalogs = game_config.try_catalogs()?;
-    let _ = game_config;
     let live = decode_live_state(&catalogs, state_json)?;
-    Ok(live.acting_power().id.get())
+    Ok(live.acting_power(escorts_allowed(game_config)).id.get())
 }
 
 /// Canonical bytes to Ed25519-sign for `playAction`.
@@ -472,7 +476,12 @@ pub fn legal_strategic_bombing_destinations_json(
 ) -> Result<Vec<u16>, QueryError> {
     let (live, origin, stack) = decode_sbr_search_inputs(game_config, state_json, origin, stack_json)?;
     let other_moves = decode_other_moves(game_config, other_moves_json)?;
-    Ok(legal_strategic_bombing_destinations(&live, &game_config.ruleset().board, origin, &stack, &other_moves).into_iter().map(|id| id.get()).collect())
+    Ok(
+        legal_strategic_bombing_destinations(&live, &game_config.ruleset().board, origin, &stack, &other_moves, escorts_allowed(game_config))
+            .into_iter()
+            .map(|id| id.get())
+            .collect(),
+    )
 }
 
 fn decode_load_search_inputs<'a>(

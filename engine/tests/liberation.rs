@@ -7,6 +7,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::api::openapi_gen::{Power, Territory, TerritoryTrait};
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
+use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
@@ -71,6 +72,7 @@ fn uk_takes_ukraine_trivial<'a>(state: &mut GameState<'a>, catalogs: &Catalogs<'
         .play_wire(
             &catalogs,
             ruleset,
+            &GameOptions::default(),
             &combat_move(vec![wire_move_new([BRITAIN, UKRAINE], wire_stack_new(UK, INFANTRY, 1))]),
             &mut rng,
         )
@@ -178,6 +180,7 @@ fn enemy_non_capital_conquest_assigns_current_power() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![wire_move_new([2u16, 1u16], wire_stack_new(UK, INFANTRY, 1))]),
             &mut rng,
         )
@@ -213,6 +216,7 @@ fn blitz_intermediate_liberates_ally_original_when_capital_free() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![wire_move_new([BRITAIN, UKRAINE, 3u16], wire_stack_new(UK, TANK, 1))]),
             &mut rng,
         )
@@ -249,6 +253,7 @@ fn blitz_intermediate_captures_ally_original_when_capital_held() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![wire_move_new([BRITAIN, UKRAINE, 3u16], wire_stack_new(UK, TANK, 1))]),
             &mut rng,
         )
@@ -281,17 +286,17 @@ fn capital_held_skips_purchase_mobilization_and_income() {
     // Finish UK's turn so Germany becomes active with capital held → skip Purchase.
     begin_as_power(&mut state, &catalogs, UK);
     state.phase = TurnPhase::Purchase;
-    state.play_wire(&catalogs, &ruleset, &empty_purchase(), &mut rng).unwrap();
-    state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
-    state.play_wire(&catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
-    state.play_wire(&catalogs, &ruleset, &empty_mobilization(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_purchase(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_mobilization(), &mut rng).unwrap();
 
     assert_eq!(state.current_power().id, PowerId::new(GERMANY));
     assert_eq!(state.phase, TurnPhase::CombatMove, "capital held skips Purchase");
 
     let germany_ipc_before = ipc(&state, &catalogs, GERMANY);
-    state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
-    state.play_wire(&catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
 
     assert_eq!(state.current_power().id, PowerId::new(UK));
     assert_eq!(state.phase, TurnPhase::Purchase);

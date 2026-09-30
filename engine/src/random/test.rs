@@ -5,9 +5,9 @@ use super::{CombatRng, RollSeed, SecureMasterRng};
 /// ```ignore
 /// let mut rng = TestCombatRng::new();
 /// rng.constant(1);
-/// state.play_wire(&catalogs, ruleset, &resolve_combat(sea), &mut rng)?;  // AAA hits with every die
+/// state.play_wire(&catalogs, ruleset, &GameOptions::default(), &resolve_combat(sea), &mut rng)?;  // AAA hits with every die
 /// rng.constant(6);
-/// state.play_wire(&catalogs, ruleset, &select_aaa_casualty(..), &mut rng)?; // max bombing damage
+/// state.play_wire(&catalogs, ruleset, &GameOptions::default(), &select_aaa_casualty(..), &mut rng)?; // max bombing damage
 /// ```
 #[derive(Clone, Debug)]
 pub struct TestCombatRng {

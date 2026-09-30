@@ -216,6 +216,7 @@ pub fn stow_aircraft_on_carriers_for(board: &mut BoardPlacements<'_>, power: Pow
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::game_options::GameOptions;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use crate::domain::api::convert::test::{empty_combat_move, empty_noncombat_move, purchase_orders, resolve_combat_kind};
@@ -241,7 +242,7 @@ mod tests {
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(4));
         assert_eq!(air_fuel_on_map(&state, 1), None);
 
-        state.play_wire(&catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_orders(empty_purchases()), &mut rng).unwrap();
 
         assert_eq!(state.phase, TurnPhase::CombatMove);
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), None);
@@ -281,14 +282,15 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-        state.play_wire(&catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         assert_eq!(air_fuel_in_carrier_cargo(&state, CHANNEL), Some(4));
 
         state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &resolve_combat_kind(TerritoryId::new(CHANNEL), BattleKind::Regular),
                 &mut rng,
             )
@@ -306,11 +308,11 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
 
-        state.play_wire(&catalogs, &ruleset, &purchase_orders(empty_purchases()), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &purchase_orders(empty_purchases()), &mut rng).unwrap();
         assert_eq!(air_fuel_on_map(&state, 1), Some(4));
 
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
-        state.play_wire(&catalogs, &ruleset, &empty_noncombat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_noncombat_move(), &mut rng).unwrap();
 
         assert_eq!(air_fuel_on_map(&state, 1), None);
         assert_eq!(air_fuel_in_carrier_cargo(&state, 1), Some(4));
