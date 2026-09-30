@@ -10,7 +10,7 @@ use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerId, StructureDef, StructureId, TerritoryDef, TerritoryId};
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::game_options::GameOptions;
-use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
@@ -160,7 +160,12 @@ fn retreat_rejects_destination_not_used_as_attack_source() {
             &mut rng,
         )
         .unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::AttackerDecision
+        }
+    );
 
     let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat(TerritoryId::new(LAND_C)), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(LAND_C))));
@@ -200,7 +205,12 @@ fn retreat_allows_destination_matching_combat_move_origin() {
             &mut rng,
         )
         .unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::AttackerDecision
+        }
+    );
 
     state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
 
@@ -262,7 +272,12 @@ fn retreat_rejects_air_only_attack_source() {
             &mut rng,
         )
         .unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::AttackerDecision
+        }
+    );
 
     let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat(TerritoryId::new(LAND_C)), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::InvalidRetreat(TerritoryId::new(LAND_C))));
@@ -278,7 +293,12 @@ fn resolve_sea_to_attacker_decision<'a>(
 ) {
     rng.constant(MISS);
     state.play_wire(&catalogs, ruleset, &GameOptions::default(), &resolve_combat(battle), rng).unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::AttackerDecision
+        }
+    );
 }
 
 #[test]
@@ -372,9 +392,11 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
     state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &resolve_combat(TerritoryId::new(SEA_B)), &mut rng).unwrap();
     while state.active_battle.is_some() {
         match state.phase {
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Defender,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Defender,
+                    firststrike: false,
+                },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                 let available: u16 = state.board.stacks_in(TerritoryId::new(SEA_B)).iter().filter(|s| s.power.id == PowerId::new(BLUE)).map(|s| s.count).sum();
@@ -388,9 +410,11 @@ fn sea_retreat_rejects_zone_cleared_earlier_this_turn_if_hostile_at_start() {
                     )
                     .unwrap();
             }
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Attacker,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Attacker,
+                    firststrike: false,
+                },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 let available: u16 = state.board.stacks_in(TerritoryId::new(SEA_B)).iter().filter(|s| s.power.id == PowerId::new(RED)).map(|s| s.count).sum();

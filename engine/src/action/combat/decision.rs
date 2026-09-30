@@ -2,7 +2,7 @@ use crate::domain::active_battle::ActiveBattle;
 use crate::domain::api::openapi_gen::{TerritoryKind, UnitDomain};
 use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
-use crate::domain::phase::TurnPhase;
+use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{BoardLayer, UnitStack, UnitStackSlice};
 use crate::domain::state::GameState;
 
@@ -85,9 +85,14 @@ fn validate_retreat_location<'a>(
 ///
 /// Each entry is either `Some(territory)` (Default-layer land/sea move to an attack source) or
 /// `None` (air-only in-place retreat onto the Retreated overlay). Empty outside
-/// [`TurnPhase::CombatAttackerDecision`], or when no option is legal.
+/// [`TurnPhase::Combat`] with [`CombatStep::AttackerDecision`], or when no option is legal.
 pub fn legal_retreat_destinations(state: &GameState<'_>, board: &BoardTopology<'_>) -> Vec<Option<TerritoryId>> {
-    if state.phase != TurnPhase::CombatAttackerDecision {
+    if !matches!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::AttackerDecision
+        }
+    ) {
         return Vec::new();
     }
     let Some(battle) = state.active_battle.as_ref() else {

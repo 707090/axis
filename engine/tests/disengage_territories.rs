@@ -15,7 +15,7 @@ use axis_engine::domain::catalog::{PowerId, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::pending_battle::PendingBattle;
-use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::state::GameState;
 use axis_engine::random::test::TestCombatRng;
@@ -222,7 +222,12 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
             &mut rng,
         )
         .unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatSelectBombardment);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::SelectBombardment
+        }
+    );
     assert_eq!(state.active_battle.as_ref().map(|b| b.territory.id), Some(TerritoryId::new(2)));
 }
 
@@ -283,7 +288,12 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
     assert_eq!(state.active_battle.as_ref().map(|b| b.territory.id), Some(TerritoryId::new(1)));
     // Concluded only after the sea battle ends (`end_battle`), not when it opens.
     assert!(!state.turn_history.has_combat_concluded(TerritoryId::new(1)));
-    assert_ne!(state.phase, TurnPhase::CombatSelectBombardment);
+    assert_ne!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::SelectBombardment
+        }
+    );
 }
 
 #[test]

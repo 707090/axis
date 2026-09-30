@@ -4,7 +4,7 @@ additionalProperties: false
 properties:
   kind:
     type: string
-    enum: [CombatCasualties]
+    enum: [Casualties]
   battleside:
     $ref: './BattleSide.yaml'
   firststrike:
@@ -12,4 +12,4 @@ properties:
     description: True when assigning first-strike casualties; false for general-combat casualties.
 description: >
   Casualty assignment pause for the given battle side and strike kind.
-  Wire: {"kind":"CombatCasualties","battleside":"Defender","firststrike":true}.
+  Wire (as TurnPhaseCombat.step): {"kind":"Casualties","battleside":"Defender","firststrike":true}.

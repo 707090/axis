@@ -7,7 +7,7 @@ use crate::domain::board::BoardTopology;
 use crate::domain::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
-use crate::domain::phase::TurnPhase;
+use crate::domain::phase::{CombatStep, TurnPhase};
 use crate::domain::stack::{BoardPlacements, UnitStack};
 use crate::domain::state::GameState;
 use crate::domain::turn_history::TurnHistory;
@@ -25,7 +25,11 @@ pub struct BombardSeaOption<'a> {
 ///
 /// Returns `None` outside that phase or when there is no amphibious land battle open.
 pub fn bombard_selection_options<'a>(state: &'a GameState<'a>, board: &BoardTopology<'a>) -> Option<(TerritoryDef<'a>, Vec<BombardSeaOption<'a>>)> {
-    if state.phase != TurnPhase::CombatSelectBombardment {
+    if state.phase
+        != (TurnPhase::Combat {
+            step: CombatStep::SelectBombardment,
+        })
+    {
         return None;
     }
     let battle = state.active_battle.as_ref()?;
@@ -193,7 +197,7 @@ mod tests {
     use crate::domain::api::openapi_gen::{CombatStats, HitConstraint, Territory, Unit, UnitAbility, UnitDomain};
     use crate::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_DESTROYER, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
-    use crate::domain::phase::TurnPhase;
+    use crate::domain::phase::{CombatStep, TurnPhase};
     use crate::domain::stack::BattleSide;
     use crate::domain::stack::BoardLayer;
     use crate::random::test::TestCombatRng;
@@ -276,7 +280,12 @@ mod tests {
                 &mut rng,
             )
             .unwrap();
-        assert_eq!(state.phase, TurnPhase::CombatSelectBombardment);
+        assert_eq!(
+            state.phase,
+            TurnPhase::Combat {
+                step: CombatStep::SelectBombardment
+            }
+        );
         assert_eq!(state.acting_power(false).id, power(&game_config, RED).id);
     }
 
@@ -301,8 +310,18 @@ mod tests {
             .unwrap();
 
         state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &select_bombardment(Vec::new()), &mut rng).unwrap();
-        assert_ne!(state.phase, TurnPhase::CombatSelectBombardment);
-        assert_ne!(state.phase, TurnPhase::CombatBombardCasualties);
+        assert_ne!(
+            state.phase,
+            TurnPhase::Combat {
+                step: CombatStep::SelectBombardment
+            }
+        );
+        assert_ne!(
+            state.phase,
+            TurnPhase::Combat {
+                step: CombatStep::BombardCasualties
+            }
+        );
         let staying = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP)).unwrap();
         assert!(!staying.moved);
         assert_eq!(staying.abilities.bombarded, Some(false));
@@ -343,7 +362,12 @@ mod tests {
         let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP)).unwrap();
         assert!(fired.moved);
         assert_eq!(fired.abilities.bombarded, Some(true));
-        assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
+        assert_eq!(
+            state.phase,
+            TurnPhase::Combat {
+                step: CombatStep::BombardCasualties
+            }
+        );
     }
 
     #[test]
@@ -442,8 +466,18 @@ mod tests {
                 &mut rng,
             )
             .unwrap();
-        assert_ne!(state.phase, TurnPhase::CombatSelectBombardment);
-        assert_ne!(state.phase, TurnPhase::CombatBombardCasualties);
+        assert_ne!(
+            state.phase,
+            TurnPhase::Combat {
+                step: CombatStep::SelectBombardment
+            }
+        );
+        assert_ne!(
+            state.phase,
+            TurnPhase::Combat {
+                step: CombatStep::BombardCasualties
+            }
+        );
     }
 
     #[test]
@@ -473,9 +507,12 @@ mod tests {
 
         while state.active_battle.as_ref().map(|b| b.territory.id) == Some(TerritoryId::new(CHANNEL)) {
             match state.phase {
-                TurnPhase::CombatCasualties {
-                    battleside: BattleSide::Defender,
-                    firststrike: false,
+                TurnPhase::Combat {
+                    step:
+                        CombatStep::Casualties {
+                            battleside: BattleSide::Defender,
+                            firststrike: false,
+                        },
                 } => {
                     let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                     let blue_left =
@@ -494,9 +531,12 @@ mod tests {
                         )
                         .unwrap();
                 }
-                TurnPhase::CombatCasualties {
-                    battleside: BattleSide::Attacker,
-                    firststrike: false,
+                TurnPhase::Combat {
+                    step:
+                        CombatStep::Casualties {
+                            battleside: BattleSide::Attacker,
+                            firststrike: false,
+                        },
                 } => {
                     let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                     let red_left =
@@ -515,7 +555,9 @@ mod tests {
                         )
                         .unwrap();
                 }
-                TurnPhase::CombatAttackerDecision => {
+                TurnPhase::Combat {
+                    step: CombatStep::AttackerDecision,
+                } => {
                     state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &press(), &mut rng).unwrap();
                 }
                 other => panic!("unexpected sea-battle phase {other:?}"),
@@ -523,7 +565,12 @@ mod tests {
         }
 
         assert!(state.turn_history.has_combat_concluded(TerritoryId::new(CHANNEL)));
-        assert_ne!(state.phase, TurnPhase::CombatSelectBombardment);
+        assert_ne!(
+            state.phase,
+            TurnPhase::Combat {
+                step: CombatStep::SelectBombardment
+            }
+        );
     }
 
     #[test]
@@ -582,7 +629,12 @@ mod tests {
         assert!(fired.moved);
         assert_eq!(unfired.count, 1);
         assert!(!unfired.moved);
-        assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
+        assert_eq!(
+            state.phase,
+            TurnPhase::Combat {
+                step: CombatStep::BombardCasualties
+            }
+        );
     }
 
     #[test]
@@ -683,7 +735,12 @@ mod tests {
                 &mut rng,
             )
             .unwrap();
-        assert_eq!(state.phase, TurnPhase::CombatSelectBombardment);
+        assert_eq!(
+            state.phase,
+            TurnPhase::Combat {
+                step: CombatStep::SelectBombardment
+            }
+        );
 
         let fired = state.board.stacks_in(channel.id).iter().find(|s| s.unit.id == UnitId::new(BATTLESHIP) && s.abilities.bombarded == Some(true)).unwrap();
         let fired_err = state
@@ -708,7 +765,12 @@ mod tests {
                 &mut rng,
             )
             .unwrap();
-        assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
+        assert_eq!(
+            state.phase,
+            TurnPhase::Combat {
+                step: CombatStep::BombardCasualties
+            }
+        );
         assert!(state.board.stacks_in(channel.id).iter().all(|s| s.unit.id != UnitId::new(BATTLESHIP) || s.abilities.bombarded == Some(true)));
     }
 }

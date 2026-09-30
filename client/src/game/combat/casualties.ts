@@ -10,7 +10,7 @@ import type {
   UnitStack,
   UnitStacks,
 } from '../api/types'
-import { isCombatCasualtiesPhase, isCombatSubmergePhase, isStrategicBombingPhase } from '../turnPhase'
+import { isCombatAaaCasualtiesPhase, isCombatAttackerDecisionPhase, isCombatBombardCasualtiesPhase, isCombatCasualtiesPhase, isCombatSubmergePhase, isStrategicBombingPhase } from '../turnPhase'
 import { RETREAT_IN_PLACE } from '../engine'
 
 export { RETREAT_IN_PLACE }
@@ -60,24 +60,18 @@ export function casualtyPhaseLabel(phase: TurnPhase): string {
     }
   }
   if (isCombatSubmergePhase(phase)) {
-    return phase.battleside === 'Attacker' ? 'Attacker submerge' : 'Defender submerge'
+    return phase.step.battleside === 'Attacker' ? 'Attacker submerge' : 'Defender submerge'
   }
   if (isCombatCasualtiesPhase(phase)) {
-    const side = phase.battleside === 'Attacker' ? 'Attacker' : 'Defender'
-    return phase.firststrike
+    const side = phase.step.battleside === 'Attacker' ? 'Attacker' : 'Defender'
+    return phase.step.firststrike
       ? `${side} first-strike casualties`
       : `${side} casualties`
   }
-  switch (phase) {
-    case 'CombatBombardCasualties':
-      return 'Shore bombardment casualties'
-    case 'CombatAaaCasualties':
-      return 'Anti-aircraft casualties'
-    case 'CombatAttackerDecision':
-      return 'Attacker decision'
-    default:
-      return 'Casualties'
-  }
+  if (isCombatBombardCasualtiesPhase(phase)) return 'Shore bombardment casualties'
+  if (isCombatAaaCasualtiesPhase(phase)) return 'Anti-aircraft casualties'
+  if (isCombatAttackerDecisionPhase(phase)) return 'Attacker decision'
+  return 'Casualties'
 }
 
 function sustainKey(abilities: AbilityState): string {
@@ -369,7 +363,7 @@ export function buildCasualtyAction(
   stacks: LayeredUnitStacks,
   order: AttackOrder = pressOrder(),
 ): PhaseAction | null {
-  if (phase === 'CombatAttackerDecision') {
+  if (isCombatAttackerDecisionPhase(phase)) {
     return {
       kind: 'AttackerCombatDecision',
       order,
@@ -378,8 +372,8 @@ export function buildCasualtyAction(
   if (
     isStrategicBombingPhase(phase) ||
     isCombatCasualtiesPhase(phase) ||
-    phase === 'CombatBombardCasualties' ||
-    phase === 'CombatAaaCasualties'
+    isCombatBombardCasualtiesPhase(phase) ||
+    isCombatAaaCasualtiesPhase(phase)
   ) {
     return { kind: 'SelectStacks', SelectStacks: stacks }
   }

@@ -12,7 +12,7 @@ use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::pending_battle::PendingBattle;
-use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
@@ -242,9 +242,11 @@ fn amphibious_with_contested_sea_is_not_trivial_until_sea_clears() {
         .unwrap();
     assert_eq!(
         state.phase,
-        TurnPhase::CombatCasualties {
-            battleside: BattleSide::Defender,
-            firststrike: false
+        TurnPhase::Combat {
+            step: CombatStep::Casualties {
+                battleside: BattleSide::Defender,
+                firststrike: false
+            }
         }
     );
     state
@@ -328,9 +330,11 @@ fn amphibious_blocks_trivial_regular_until_resolved_then_auto_drains() {
         .unwrap();
     assert_eq!(
         state.phase,
-        TurnPhase::CombatCasualties {
-            battleside: BattleSide::Defender,
-            firststrike: false
+        TurnPhase::Combat {
+            step: CombatStep::Casualties {
+                battleside: BattleSide::Defender,
+                firststrike: false
+            }
         }
     );
     state

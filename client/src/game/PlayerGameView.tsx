@@ -20,7 +20,7 @@ import {
   isCombatFamilyPhase,
   relatedSeaIdsForLand,
 } from './combat/combatHighlights'
-import { isCommitInterceptorsPhase, isGameOverPhase } from './turnPhase'
+import { isCombatAttackerDecisionPhase, isCommitInterceptorsPhase, isGameOverPhase } from './turnPhase'
 import { Dock } from './dock/Dock'
 import {
   legalRetreatDestinations,
@@ -100,7 +100,7 @@ export function PlayerGameView({
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
   const inMobilization = phase === 'Mobilization'
-  const inAttackerDecision = phase === 'CombatAttackerDecision'
+  const inAttackerDecision = isCombatAttackerDecisionPhase(phase)
 
   useEffect(() => {
     setListFilter(NO_LIST_FILTER)
@@ -249,8 +249,7 @@ export function PlayerGameView({
         pending: inSelect || inCommitInterceptors ? pendingBattles(queries, game.state) : [],
         resolvable: inSelect ? resolvableBattles(queries, game.state) : [],        selectedTerritoryId,
         activeTerritoryId,
-        retreatDestinationIds:
-          phase === 'CombatAttackerDecision'
+        retreatDestinationIds: isCombatAttackerDecisionPhase(phase)
             ? legalRetreatDestinations(queries, game.state).filter(
                 (id): id is TerritoryId => typeof id === 'number',
               )

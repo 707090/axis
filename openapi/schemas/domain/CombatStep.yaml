@@ -1,0 +1,8 @@
+oneOf:
+  - $ref: './CombatStepLive.yaml'
+  - $ref: './CombatStepSubmerge.yaml'
+  - $ref: './CombatStepCasualties.yaml'
+description: >
+  Step within an active Combat nest. Context-free steps are JSON strings
+  (e.g. "SelectBombardment"). Submerge and Casualties carry context as
+  internally tagged objects.

@@ -12,6 +12,26 @@ pub enum SbrRaidStep {
     FacilityAaaCasualties,
 }
 
+/// Step within an active in-battle combat nest (wire / `TurnPhase` context).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
+pub enum CombatStep {
+    /// Attacker assigns shore-bombardment firers for the land step of an amphibious assault
+    /// (Conduct Combat step 2), before opening-fire rolls.
+    SelectBombardment,
+    /// Defender assigns land casualties from attacker shore-bombardment opening fire (before AAA
+    /// and before round 1 combat). Reached after a successful `SelectBombardment` that scored hits.
+    BombardCasualties,
+    /// Attacker assigns air casualties from defending AAA opening fire (before round 1 combat).
+    AaaCasualties,
+    /// Submersible submerge pause for `battleside` (attacker then defender before first strike).
+    Submerge { battleside: BattleSide },
+    /// Casualty assignment for `battleside`; `firststrike` distinguishes opening first-strike from
+    /// general-combat casualties.
+    Casualties { battleside: BattleSide, firststrike: bool },
+    /// Attacker chooses press or retreat after casualties; only reached while both sides remain.
+    AttackerDecision,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TurnPhase {
     Purchase,
@@ -21,26 +41,10 @@ pub enum TurnPhase {
         power: PowerId,
     },
     CombatSelectBattle,
-    /// Attacker assigns shore-bombardment firers for the land step of an amphibious assault
-    /// (Conduct Combat step 2), before opening-fire rolls.
-    CombatSelectBombardment,
-    /// Defender assigns land casualties from attacker shore-bombardment opening fire (before AAA
-    /// and before round 1 combat). Reached after a successful `SelectBombardment` that scored hits.
-    CombatBombardCasualties,
-    /// Attacker assigns air casualties from defending AAA opening fire (before round 1 combat).
-    CombatAaaCasualties,
-    /// Submersible submerge pause for `battleside` (attacker then defender before first strike).
-    CombatSubmerge {
-        battleside: BattleSide,
+    /// Active in-battle combat nest at the given step.
+    Combat {
+        step: CombatStep,
     },
-    /// Casualty assignment for `battleside`; `firststrike` distinguishes opening first-strike from
-    /// general-combat casualties.
-    CombatCasualties {
-        battleside: BattleSide,
-        firststrike: bool,
-    },
-    /// Attacker chooses press or retreat after casualties; only reached while both sides remain.
-    CombatAttackerDecision,
     /// Active strategic bombing raid at the given casualty step.
     StrategicBombing {
         step: SbrRaidStep,

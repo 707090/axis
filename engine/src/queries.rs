@@ -611,6 +611,7 @@ mod combat_roll_query_tests {
     };
     use crate::domain::catalog::{PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
+    use crate::domain::phase::CombatStep;
     use crate::domain::ruleset::test::GameConfigBuilder;
     use crate::domain::state::GameState;
 
@@ -646,9 +647,11 @@ mod combat_roll_query_tests {
         state.board.add_stack(land, UnitStack::new(red, infantry, 3)).unwrap();
         state.board.add_stack(land, UnitStack::new(red, artillery, 1)).unwrap();
         state.board.add_stack(land, UnitStack::new(blue, infantry, 1)).unwrap();
-        state.phase = TurnPhase::CombatCasualties {
-            battleside: BattleSide::Defender,
-            firststrike: false,
+        state.phase = TurnPhase::Combat {
+            step: CombatStep::Casualties {
+                battleside: BattleSide::Defender,
+                firststrike: false,
+            },
         };
         state.active_battle = Some(ActiveBattle::new(land, BattleKind::Regular, blue, None));
         let state_json = serde_json::to_string(&game_state_to_openapi(&catalogs, &state).unwrap()).unwrap();
@@ -676,9 +679,11 @@ mod combat_roll_query_tests {
         let sub = UnitDef::expect_from_wire(&catalogs, &(UnitId::new(1)));
         state.board.add_stack(sea, UnitStack::new(red, destroyer, 1)).unwrap();
         state.board.add_stack(sea, UnitStack::new(blue, sub, 1)).unwrap();
-        state.phase = TurnPhase::CombatCasualties {
-            battleside: BattleSide::Defender,
-            firststrike: false,
+        state.phase = TurnPhase::Combat {
+            step: CombatStep::Casualties {
+                battleside: BattleSide::Defender,
+                firststrike: false,
+            },
         };
         state.active_battle = Some(ActiveBattle::new(sea, BattleKind::Regular, blue, None));
         let state_json = serde_json::to_string(&game_state_to_openapi(&catalogs, &state).unwrap()).unwrap();
@@ -699,6 +704,7 @@ mod bombard_selection_query_tests {
     use crate::domain::catalog::test::{BLUE, RED, UNIT_INFANTRY, alliances_axis_allies, powers_red_blue};
     use crate::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, UnitDef, UnitId};
     use crate::domain::combat::BattleKind;
+    use crate::domain::phase::CombatStep;
     use crate::domain::ruleset::test::GameConfigBuilder;
     use crate::domain::stack::BoardLayer;
     use crate::domain::state::GameState;
@@ -751,7 +757,9 @@ mod bombard_selection_query_tests {
         state.board.layer_mut(BoardLayer::Default).merge(channel, UnitStack::new(red, bb, 1).with_moved(true)).unwrap();
         state.board.layer_mut(BoardLayer::Default).merge(channel, UnitStack::new(red, ca, 1).with_moved(false)).unwrap();
         state.turn_history.combat_unloads = vec![(TerritoryId::new(CHANNEL), TerritoryId::new(BEACH), 2)];
-        state.phase = TurnPhase::CombatSelectBombardment;
+        state.phase = TurnPhase::Combat {
+            step: CombatStep::SelectBombardment,
+        };
         state.active_battle = Some(ActiveBattle::new(beach, BattleKind::Amphibious, blue, None));
         let state_json = serde_json::to_string(&game_state_to_openapi(&catalogs, &state).unwrap()).unwrap();
 

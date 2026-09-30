@@ -3,6 +3,7 @@ import type { AttackOrder, GameState, PhaseAction, TerritoryId } from '../api/ty
 import type { GameConfig } from '../board/gameConfig'
 import { casualtySelection, legalRetreatDestinations } from '../engine'
 import { useGame } from '../GameContext'
+import { isCombatAttackerDecisionPhase } from '../turnPhase'
 import { DockBreakout } from '../ui/DockBreakout'
 import { Chip, chipFromUnit } from '../ui/Chip'
 import { DockHeader } from '../ui/DockHeader'
@@ -89,7 +90,7 @@ export function CombatCasualtiesSubview({
   onBoardClickHandled,
 }: CombatCasualtiesSubviewProps) {
   const { config: gameConfig, queries } = useGame()
-  const isDecision = state.phase === 'CombatAttackerDecision'
+  const isDecision = isCombatAttackerDecisionPhase(state.phase)
   const selection = useMemo(() => casualtySelection(queries, state), [queries, state])
   const required = selection.required ?? null
   const battleTerritoryId = state.active_battle?.territory

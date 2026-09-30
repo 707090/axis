@@ -1,5 +1,6 @@
 import type { AbilityState, PhaseAction, TurnPhase, UnitStack } from '../api/types'
 import type { BombardSelectionQuery } from '../engine/bombardSelection'
+import { isCombatSelectBombardmentPhase } from '../turnPhase'
 import { cloneAbilities } from './casualties'
 
 /** Tooltip when a combat-moved firer is locked (canvas combat-dock-v2 wording). */
@@ -26,7 +27,7 @@ export type BombardSeaSection = {
 }
 
 export function isBombardSelectPhase(phase: TurnPhase): boolean {
-  return phase === 'CombatSelectBombardment'
+  return isCombatSelectBombardmentPhase(phase)
 }
 
 export function bombardChipKey(

@@ -18,7 +18,7 @@ use axis_engine::domain::catalog::test::{BLUE, HIT, MISS, RED, UNIT_AAA, UNIT_FI
 use axis_engine::domain::catalog::{CatalogResolved, PowerDef, PowerId, TerritoryDef, TerritoryId, UnitDef, UnitId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::game_options::GameOptions;
-use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::stack::BoardLayer;
@@ -92,7 +92,12 @@ fn play_select_battleships<'a>(
     rng: &mut TestCombatRng,
     selections: Vec<(TerritoryDef<'a>, TerritoryDef<'a>, u16)>,
 ) {
-    assert_eq!(state.phase, TurnPhase::CombatSelectBombardment);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::SelectBombardment
+        }
+    );
     let catalogs = game_config.try_catalogs().expect("validated");
     let ruleset = game_config.ruleset();
     let wire = select_bombardment(selections.into_iter().map(|(sea, land, count)| battleship_selection(game_config, state, sea, land, count)).collect());
@@ -131,7 +136,13 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
         .unwrap();
     play_select_battleships(&game_config, &mut state, &mut rng, vec![(channel, blue_beach, 1)]);
 
-    assert_eq!(state.phase, TurnPhase::CombatBombardCasualties, "bombard must fire before AAA/round 1");
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::BombardCasualties
+        },
+        "bombard must fire before AAA/round 1"
+    );
     assert_eq!(state.acting_power(false), blue, "defender selects bombard casualties");
     assert_eq!(
         state.active_battle.as_ref().unwrap().attacker_hits.total(),
@@ -166,7 +177,13 @@ fn bombard_fires_before_aaa_and_casualty_selection_clears_hits() {
         state.active_battle.is_none() || state.active_battle.as_ref().unwrap().staged_casualties.is_empty(),
         "staged casualty resolved once round 1 ran"
     );
-    assert_ne!(state.phase, TurnPhase::CombatBombardCasualties, "bombard is one-shot, not re-entered");
+    assert_ne!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::BombardCasualties
+        },
+        "bombard is one-shot, not re-entered"
+    );
 }
 
 /// A bombard casualty must remain a live participant — present on the board and eligible to roll
@@ -213,7 +230,12 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
         )
         .unwrap();
     play_select_battleships(&game_config, &mut state, &mut rng, vec![(channel, blue_beach, 1)]);
-    assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::BombardCasualties
+        }
+    );
 
     state
         .play_wire(
@@ -224,7 +246,13 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
             &mut rng,
         )
         .unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatAaaCasualties, "AAA still gets its chance after bombard resolves");
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::AaaCasualties
+        },
+        "AAA still gets its chance after bombard resolves"
+    );
 
     let blue_infantry_before_round_one: u16 = state
         .board
@@ -247,9 +275,11 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
     state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &select_aaa_casualty(RED, FIGHTER, 1), &mut rng).unwrap();
     while state.active_battle.is_some() {
         match state.phase {
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Defender,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Defender,
+                    firststrike: false,
+                },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                 let stack = state.board.stacks_in(TerritoryId::new(BLUE_BEACH)).iter().find(|s| s.power == blue).cloned();
@@ -259,9 +289,11 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
                 };
                 state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &select_defender_casualties(casualties), &mut rng).unwrap();
             }
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Attacker,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Attacker,
+                    firststrike: false,
+                },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 // Prefer the spare fighter as the casualty so assignment stays unambiguous.
@@ -288,10 +320,14 @@ fn bombard_casualty_stays_on_board_until_round_one_resolves() {
                     )
                     .unwrap();
             }
-            TurnPhase::CombatAttackerDecision => {
+            TurnPhase::Combat {
+                step: CombatStep::AttackerDecision,
+            } => {
                 state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &press(), &mut rng).unwrap();
             }
-            TurnPhase::CombatSelectBombardment => panic!("bombard selection should already have been submitted"),
+            TurnPhase::Combat {
+                step: CombatStep::SelectBombardment,
+            } => panic!("bombard selection should already have been submitted"),
             other => panic!("unexpected battle phase {other:?}"),
         }
     }
@@ -345,7 +381,12 @@ fn bombard_then_aaa_still_fires() {
         )
         .unwrap();
     play_select_battleships(&game_config, &mut state, &mut rng, vec![(channel, blue_beach, 1)]);
-    assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::BombardCasualties
+        }
+    );
 
     state
         .play_wire(
@@ -357,7 +398,13 @@ fn bombard_then_aaa_still_fires() {
         )
         .unwrap();
 
-    assert_eq!(state.phase, TurnPhase::CombatAaaCasualties, "AAA still gets its chance after bombard resolves");
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::AaaCasualties
+        },
+        "AAA still gets its chance after bombard resolves"
+    );
     assert_eq!(state.acting_power(false), red, "attacker selects AAA casualties");
     assert_eq!(
         state.active_battle.as_ref().unwrap().defender_hits.total(),
@@ -395,12 +442,16 @@ fn no_bombard_capable_ship_skips_bombard_phase() {
 
     assert_ne!(
         state.phase,
-        TurnPhase::CombatSelectBombardment,
+        TurnPhase::Combat {
+            step: CombatStep::SelectBombardment
+        },
         "no bombard-capable ship means bombard select is skipped"
     );
     assert_ne!(
         state.phase,
-        TurnPhase::CombatBombardCasualties,
+        TurnPhase::Combat {
+            step: CombatStep::BombardCasualties
+        },
         "no bombard-capable ship means bombard never fires"
     );
 }
@@ -437,7 +488,12 @@ fn bombard_cap_limits_firing_ships_to_unloaded_land_units() {
         .unwrap();
     play_select_battleships(&game_config, &mut state, &mut rng, vec![(channel, blue_beach, 1)]);
 
-    assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::BombardCasualties
+        }
+    );
     assert_eq!(
         state.active_battle.as_ref().unwrap().attacker_hits.total(),
         1,
@@ -486,7 +542,12 @@ fn bombard_cap_is_per_sea_zone_not_shared_across_zones() {
         .unwrap();
     play_select_battleships(&game_config, &mut state, &mut rng, vec![(channel, blue_beach, 1), (red_sea, blue_beach, 1)]);
 
-    assert_eq!(state.phase, TurnPhase::CombatBombardCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::BombardCasualties
+        }
+    );
     assert_eq!(
         state.active_battle.as_ref().unwrap().attacker_hits.total(),
         2,

@@ -11,7 +11,7 @@ use axis_engine::domain::api::openapi_gen::GameConfig;
 use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::game::ReplayError;
-use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::test::red_blue;
 use axis_engine::domain::stack::BattleSide;
 use axis_engine::domain::state::GameState;
@@ -50,21 +50,27 @@ fn fight_out_home_a(game: &mut Game<'_>) -> Vec<openapi_gen::PhaseAction> {
     while game.state.active_battle.is_some() {
         let battle = game.state.active_battle.as_ref().unwrap();
         let action = match game.state.phase {
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Defender,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Defender,
+                    firststrike: false,
+                },
             } => {
                 let hits = battle.attacker_hits.total().min(infantry_left(&game.state, BLUE));
                 select_defender_casualties(casualty_stacks(BLUE, hits))
             }
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Attacker,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Attacker,
+                    firststrike: false,
+                },
             } => {
                 let hits = battle.defender_hits.total().min(infantry_left(&game.state, RED));
                 select_attacker_casualties(casualty_stacks(RED, hits))
             }
-            TurnPhase::CombatAttackerDecision => press(),
+            TurnPhase::Combat {
+                step: CombatStep::AttackerDecision,
+            } => press(),
             other => panic!("unexpected battle phase {other:?}"),
         };
         game.play_wire(action.clone()).unwrap();
@@ -108,19 +114,27 @@ fn a_press_prompt_publishes_no_seed_for_the_round_it_is_deciding() {
     }
 
     // Clear round 1's casualties without ending the battle, to reach the decision.
-    while game.state.phase != TurnPhase::CombatAttackerDecision {
+    while game.state.phase
+        != (TurnPhase::Combat {
+            step: CombatStep::AttackerDecision,
+        })
+    {
         let battle = game.state.active_battle.as_ref().expect("battle still running");
         let action = match game.state.phase {
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Defender,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Defender,
+                    firststrike: false,
+                },
             } => {
                 let hits = battle.attacker_hits.total().min(infantry_left(&game.state, BLUE));
                 select_defender_casualties(casualty_stacks(BLUE, hits))
             }
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Attacker,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Attacker,
+                    firststrike: false,
+                },
             } => {
                 let hits = battle.defender_hits.total().min(infantry_left(&game.state, RED));
                 select_attacker_casualties(casualty_stacks(RED, hits))

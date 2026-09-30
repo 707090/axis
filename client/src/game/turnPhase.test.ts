@@ -29,5 +29,21 @@ assert(
   formatTurnPhase({ kind: 'StrategicBombing', step: 'FacilityAaaCasualties' }) === 'SBR AA Casualties',
   'SBR AA step label',
 )
+assert(
+  formatTurnPhase({ kind: 'Combat', step: 'SelectBombardment' }) === 'Select Bombardment',
+  'combat select bombardment label',
+)
+assert(
+  formatTurnPhase({ kind: 'Combat', step: { kind: 'Submerge', battleside: 'Attacker' } }) ===
+    'Attacker Submerge',
+  'combat submerge label',
+)
+assert(
+  formatTurnPhase({
+    kind: 'Combat',
+    step: { kind: 'Casualties', battleside: 'Defender', firststrike: true },
+  }) === 'Defender First Strike',
+  'combat first-strike casualties label',
+)
 
 console.log('turnPhase tests passed')

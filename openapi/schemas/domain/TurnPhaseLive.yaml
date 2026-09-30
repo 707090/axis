@@ -3,14 +3,10 @@ enum:
   - Purchase
   - CombatMove
   - CombatSelectBattle
-  - CombatSelectBombardment
-  - CombatBombardCasualties
-  - CombatAaaCasualties
-  - CombatAttackerDecision
   - StrandedAircraftLanding
   - NoncombatMove
   - Mobilization
 description: >
   Context-free live turn phases. Encoded as JSON strings.
-  CommitInterceptors, CombatSubmerge, CombatCasualties, StrategicBombing, and GameOver
-  are separate object variants on TurnPhase.
+  CommitInterceptors, Combat, StrategicBombing, and GameOver are separate
+  object variants on TurnPhase. In-battle combat pauses live under Combat.step.

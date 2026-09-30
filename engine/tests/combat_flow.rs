@@ -13,7 +13,7 @@ use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::combat::test::resolve_regular_battle_to_noncombat;
 use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::pending_battle::PendingBattle;
-use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::phase::{CombatStep, TurnPhase};
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::ruleset::test::contested_land_config;
@@ -72,7 +72,12 @@ fn resolve_combat_enters_attacker_decision_when_no_first_strike() {
         .unwrap();
 
     // Infantry has no FirstStrike; forced 6s miss at attack 1 / defense 2, so both sides survive.
-    assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::AttackerDecision
+        }
+    );
     assert!(state.active_battle.is_some());
     assert_eq!(state.active_battle.as_ref().unwrap().territory.id, TerritoryId::new(HOME_A));
 }
@@ -175,7 +180,12 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
     state.phase = TurnPhase::CombatSelectBattle;
     state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &resolve_combat(TerritoryId::new(LAND)), &mut rng).unwrap();
 
-    assert_eq!(state.phase, TurnPhase::CombatAaaCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::AaaCasualties
+        }
+    );
     assert_eq!(state.active_battle.as_ref().unwrap().defender_hits.total(), 2);
 
     let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &select_aaa_casualty(RED, INFANTRY, 2), &mut rng).unwrap_err();
@@ -190,9 +200,11 @@ fn aaa_fires_immediately_on_resolve_and_requires_air_casualties() {
     // attacker will later assign the 1 infantry return-fire hit.
     assert_eq!(
         state.phase,
-        TurnPhase::CombatCasualties {
-            battleside: BattleSide::Defender,
-            firststrike: false
+        TurnPhase::Combat {
+            step: CombatStep::Casualties {
+                battleside: BattleSide::Defender,
+                firststrike: false
+            }
         }
     );
     assert_eq!(state.active_battle.as_ref().unwrap().attacker_hits.total(), 2);
@@ -228,16 +240,22 @@ fn aaa_skipped_on_later_rounds() {
 
     // Forced 6s: AAA opening fire (threshold 1) misses, then general combat (fighter 3 / infantry 2)
     // misses. Vanilla AAA is 0/0 and does not roll a general-combat hit.
-    if state.phase == TurnPhase::CombatAaaCasualties {
+    if state.phase
+        == (TurnPhase::Combat {
+            step: CombatStep::AaaCasualties,
+        })
+    {
         let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
         state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &select_aaa_casualty(RED, FIGHTER, hits), &mut rng).unwrap();
     }
     // Advance through empty first-strike / general until decision, then press.
     while state.active_battle.is_some() {
         match state.phase {
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Defender,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Defender,
+                    firststrike: false,
+                },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                 state
@@ -254,9 +272,11 @@ fn aaa_skipped_on_later_rounds() {
                     )
                     .unwrap();
             }
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Attacker,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Attacker,
+                    firststrike: false,
+                },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 state
@@ -273,11 +293,15 @@ fn aaa_skipped_on_later_rounds() {
                     )
                     .unwrap();
             }
-            TurnPhase::CombatAttackerDecision => {
+            TurnPhase::Combat {
+                step: CombatStep::AttackerDecision,
+            } => {
                 state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &press(), &mut rng).unwrap();
                 break;
             }
-            TurnPhase::CombatAaaCasualties => {
+            TurnPhase::Combat {
+                step: CombatStep::AaaCasualties,
+            } => {
                 panic!("AAA must not fire after round 1");
             }
             other => panic!("unexpected phase {other:?}"),
@@ -285,7 +309,12 @@ fn aaa_skipped_on_later_rounds() {
     }
 
     if state.active_battle.is_some() {
-        assert_ne!(state.phase, TurnPhase::CombatAaaCasualties);
+        assert_ne!(
+            state.phase,
+            TurnPhase::Combat {
+                step: CombatStep::AaaCasualties
+            }
+        );
     }
 }
 
@@ -320,9 +349,11 @@ fn attacker_win_captures_territory_and_capital_wallet() {
     // Walk the pipeline: no FS on infantry → general roll.
     loop {
         match state.phase {
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Defender,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Defender,
+                    firststrike: false,
+                },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
                 let casualties = if hits > 0 {
@@ -332,9 +363,11 @@ fn attacker_win_captures_territory_and_capital_wallet() {
                 };
                 state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &select_defender_casualties(casualties), &mut rng).unwrap();
             }
-            TurnPhase::CombatCasualties {
-                battleside: BattleSide::Attacker,
-                firststrike: false,
+            TurnPhase::Combat {
+                step: CombatStep::Casualties {
+                    battleside: BattleSide::Attacker,
+                    firststrike: false,
+                },
             } => {
                 let hits = state.active_battle.as_ref().unwrap().defender_hits.total();
                 let casualties = if hits > 0 {
@@ -344,7 +377,9 @@ fn attacker_win_captures_territory_and_capital_wallet() {
                 };
                 state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &select_attacker_casualties(casualties), &mut rng).unwrap();
             }
-            TurnPhase::CombatAttackerDecision => {
+            TurnPhase::Combat {
+                step: CombatStep::AttackerDecision,
+            } => {
                 state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &press(), &mut rng).unwrap();
                 if state.phase == TurnPhase::NoncombatMove || state.phase == TurnPhase::CombatSelectBattle {
                     break;
@@ -358,7 +393,13 @@ fn attacker_win_captures_territory_and_capital_wallet() {
         // Safety: if pressed into another round, keep resolving.
         if matches!(
             state.phase,
-            TurnPhase::CombatSubmerge { .. } | TurnPhase::CombatAaaCasualties | TurnPhase::CombatCasualties { .. }
+            TurnPhase::Combat {
+                step: CombatStep::Submerge { .. }
+            } | TurnPhase::Combat {
+                step: CombatStep::AaaCasualties
+            } | TurnPhase::Combat {
+                step: CombatStep::Casualties { .. }
+            }
         ) {
             continue;
         }
@@ -439,7 +480,12 @@ fn retreat_moves_attackers_to_adjacent_territory() {
         )
         .unwrap();
 
-    assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::AttackerDecision
+        }
+    );
     state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
 
     assert!(state.active_battle.is_none());
@@ -490,7 +536,12 @@ fn retreat_leaves_air_in_battle_territory() {
             &mut rng,
         )
         .unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::AttackerDecision
+        }
+    );
 
     state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap();
 
@@ -564,7 +615,12 @@ fn air_only_retreat_in_place_without_destination() {
             &mut rng,
         )
         .unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::AttackerDecision
+        }
+    );
     assert_eq!(axis_engine::action::legal_retreat_destinations(&state, &ruleset.board), vec![None]);
 
     let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat(TerritoryId::new(HOME_A)), &mut rng).unwrap_err();
@@ -618,7 +674,12 @@ fn land_retreat_rejects_omitted_destination() {
             &mut rng,
         )
         .unwrap();
-    assert_eq!(state.phase, TurnPhase::CombatAttackerDecision);
+    assert_eq!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::AttackerDecision
+        }
+    );
 
     let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat_in_place(), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::LandSeaUnitsRequireRetreatDestination));
@@ -661,9 +722,11 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
 
     assert_eq!(
         state.phase,
-        TurnPhase::CombatCasualties {
-            battleside: BattleSide::Defender,
-            firststrike: false
+        TurnPhase::Combat {
+            step: CombatStep::Casualties {
+                battleside: BattleSide::Defender,
+                firststrike: false
+            }
         }
     );
     let hits = state.active_battle.as_ref().unwrap().attacker_hits.total();
@@ -679,9 +742,11 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
         .unwrap();
 
     match state.phase {
-        TurnPhase::CombatCasualties {
-            battleside: BattleSide::Attacker,
-            firststrike: false,
+        TurnPhase::Combat {
+            step: CombatStep::Casualties {
+                battleside: BattleSide::Attacker,
+                firststrike: false,
+            },
         } => {
             let def_hits = state.active_battle.as_ref().unwrap().defender_hits.total();
             state
@@ -699,12 +764,19 @@ fn wiped_defenders_skip_press_retreat_after_attacker_casualties() {
                 .unwrap();
         }
         TurnPhase::NoncombatMove | TurnPhase::CombatSelectBattle => {}
-        TurnPhase::CombatAttackerDecision => panic!("press/retreat must not be offered after defenders are wiped"),
+        TurnPhase::Combat {
+            step: CombatStep::AttackerDecision,
+        } => panic!("press/retreat must not be offered after defenders are wiped"),
         other => panic!("unexpected phase {other:?}"),
     }
 
     assert!(state.active_battle.is_none());
-    assert_ne!(state.phase, TurnPhase::CombatAttackerDecision);
+    assert_ne!(
+        state.phase,
+        TurnPhase::Combat {
+            step: CombatStep::AttackerDecision
+        }
+    );
     assert_eq!(state.owner(TerritoryId::new(HOME_B)).unwrap().id, PowerId::new(RED));
 }
 
@@ -732,9 +804,12 @@ fn same_master_seed_replays_the_same_combat() {
         };
         while state.active_battle.is_some() {
             match state.phase {
-                TurnPhase::CombatCasualties {
-                    battleside: BattleSide::Defender,
-                    firststrike: false,
+                TurnPhase::Combat {
+                    step:
+                        CombatStep::Casualties {
+                            battleside: BattleSide::Defender,
+                            firststrike: false,
+                        },
                 } => {
                     let hits = state.active_battle.as_ref().unwrap().attacker_hits.total().min(infantry_left(&state, BLUE));
                     state
@@ -751,9 +826,12 @@ fn same_master_seed_replays_the_same_combat() {
                         )
                         .unwrap();
                 }
-                TurnPhase::CombatCasualties {
-                    battleside: BattleSide::Attacker,
-                    firststrike: false,
+                TurnPhase::Combat {
+                    step:
+                        CombatStep::Casualties {
+                            battleside: BattleSide::Attacker,
+                            firststrike: false,
+                        },
                 } => {
                     let hits = state.active_battle.as_ref().unwrap().defender_hits.total().min(infantry_left(&state, RED));
                     state
@@ -770,7 +848,9 @@ fn same_master_seed_replays_the_same_combat() {
                         )
                         .unwrap();
                 }
-                TurnPhase::CombatAttackerDecision => {
+                TurnPhase::Combat {
+                    step: CombatStep::AttackerDecision,
+                } => {
                     state.play_wire(&catalogs, ruleset, &GameOptions::default(), &press(), &mut rng).unwrap();
                 }
                 other => panic!("unexpected phase {other:?}"),

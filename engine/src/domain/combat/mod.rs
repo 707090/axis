@@ -58,11 +58,14 @@ impl CombatHits {
 ///
 /// Empty outside submerge phases or when no active battle / no eligible subs.
 pub fn eligible_submerge_stacks<'a>(state: &'a crate::domain::state::GameState<'a>) -> crate::domain::stack::LayeredUnitStacks<'a> {
-    use crate::domain::phase::TurnPhase;
+    use crate::domain::phase::{CombatStep, TurnPhase};
     use crate::domain::stack::BoardLayer;
     use crate::domain::stack::LayeredUnitStacks;
 
-    let TurnPhase::CombatSubmerge { battleside } = state.phase else {
+    let TurnPhase::Combat {
+        step: CombatStep::Submerge { battleside },
+    } = state.phase
+    else {
         return LayeredUnitStacks::new();
     };
     let side = battleside.relative_to(state.current_power());

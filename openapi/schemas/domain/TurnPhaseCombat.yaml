@@ -1,0 +1,14 @@
+type: object
+required: [kind, step]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [Combat]
+  step:
+    $ref: './CombatStep.yaml'
+description: >
+  Active in-battle combat nest. Wire examples:
+  {"kind":"Combat","step":"SelectBombardment"},
+  {"kind":"Combat","step":{"kind":"Submerge","battleside":"Attacker"}},
+  {"kind":"Combat","step":{"kind":"Casualties","battleside":"Defender","firststrike":true}}.
