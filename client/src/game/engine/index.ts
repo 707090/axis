@@ -12,6 +12,7 @@ import type {
   PowerId,
   TerritoryId,
   UnitAbilityTag,
+  UnitMove,
   UnitStack,
 } from '../api/types'
 import type { CombatRollPreview } from './combatRollPreview'
@@ -44,6 +45,7 @@ type WasmQueriesCtor = new (gameConfigJson: string) => {
     origin: number,
     stackJson: string,
     phaseJson: string,
+    otherMovesJson: string,
   ): string
   shortest_travel_path(
     stateJson: string,
@@ -51,17 +53,13 @@ type WasmQueriesCtor = new (gameConfigJson: string) => {
     destination: number,
     stackJson: string,
     phaseJson: string,
+    otherMovesJson: string,
   ): string
   legal_strategic_bombing_destinations(
     stateJson: string,
     origin: number,
     stackJson: string,
-  ): string
-  shortest_strategic_bombing_path(
-    stateJson: string,
-    origin: number,
-    destination: number,
-    stackJson: string,
+    otherMovesJson: string,
   ): string
   legal_load_destinations(
     stateJson: string,
@@ -216,6 +214,7 @@ export function actionSigningMessage(
 
 /**
  * Travel-only legal destinations for `origin` + `stack` in a move phase.
+ * `otherMoves` are sibling draft moves used for air landing ACC (default none).
  */
 export function legalTravelDestinations(
   queries: EngineQueries,
@@ -223,6 +222,7 @@ export function legalTravelDestinations(
   origin: TerritoryId,
   stack: UnitStack,
   phase: MovePhase,
+  otherMoves: readonly UnitMove[] = [],
 ): TerritoryId[] {
   return JSON.parse(
     queries.legal_travel_destinations(
@@ -230,13 +230,14 @@ export function legalTravelDestinations(
       origin,
       JSON.stringify(stack),
       JSON.stringify(phase),
+      JSON.stringify(otherMoves),
     ),
   ) as TerritoryId[]
 }
 
 /**
  * Shortest Travel-only path including `origin`, or `null` if unreachable.
- * Client Travel hops are `path.slice(1)`.
+ * Topology-generic (not assault/SBR destination gated). Client Travel hops are `path.slice(1)`.
  */
 export function shortestTravelPath(
   queries: EngineQueries,
@@ -245,6 +246,7 @@ export function shortestTravelPath(
   destination: TerritoryId,
   stack: UnitStack,
   phase: MovePhase,
+  otherMoves: readonly UnitMove[] = [],
 ): TerritoryId[] | null {
   return JSON.parse(
     queries.shortest_travel_path(
@@ -253,48 +255,30 @@ export function shortestTravelPath(
       destination,
       JSON.stringify(stack),
       JSON.stringify(phase),
+      JSON.stringify(otherMoves),
     ),
   ) as TerritoryId[] | null
 }
 
 /**
  * Legal strategic bombing destinations for `origin` + bomber stack (Combat Move).
- * Empty for non-bombers.
+ * Empty for non-bombers. `otherMoves` are sibling SBR draft moves for air landing ACC.
  */
 export function legalStrategicBombingDestinations(
   queries: EngineQueries,
   state: GameState,
   origin: TerritoryId,
   stack: UnitStack,
+  otherMoves: readonly UnitMove[] = [],
 ): TerritoryId[] {
   return JSON.parse(
     queries.legal_strategic_bombing_destinations(
       JSON.stringify(state),
       origin,
       JSON.stringify(stack),
+      JSON.stringify(otherMoves),
     ),
   ) as TerritoryId[]
-}
-
-/**
- * Shortest SBR Travel path including `origin`, or `null` if unreachable.
- * Client Travel hops are `path.slice(1)`.
- */
-export function shortestStrategicBombingPath(
-  queries: EngineQueries,
-  state: GameState,
-  origin: TerritoryId,
-  destination: TerritoryId,
-  stack: UnitStack,
-): TerritoryId[] | null {
-  return JSON.parse(
-    queries.shortest_strategic_bombing_path(
-      JSON.stringify(state),
-      origin,
-      destination,
-      JSON.stringify(stack),
-    ),
-  ) as TerritoryId[] | null
 }
 
 /** Legal load lands adjacent to `at` for a carrier stack. */
