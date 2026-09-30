@@ -114,7 +114,14 @@ fn plan_assault_moves(state: &GameState<'_>, board: &BoardTopology<'_>, movement
     check_bombard_arrival_caps(&state.board, movement)
 }
 
+/// Per-destination bomber presence for strategic-bombing moves only.
+///
+/// Caller must pass the StructureAirspace partition from [`split_combat_moves`].
 fn validate_all_sbrs_contain_at_least_one_bomber(movement: &UnitMoves<'_>) -> Result<(), MovementError> {
+    debug_assert!(
+        movement.moves.iter().all(|unit_move| unit_move.destination_layer == BoardLayer::StructureAirspace),
+        "validate_all_sbrs_contain_at_least_one_bomber expects only structure_airspace moves",
+    );
     let mut bomber_destinations: BTreeSet<TerritoryDef<'_>> = BTreeSet::new();
     // Track all destinations with participating bombers.
     for unit_move in &movement.moves {

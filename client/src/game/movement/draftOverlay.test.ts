@@ -67,10 +67,10 @@ const unmatched = draftedByStackFromMoves(state, [
 ])
 assert(unmatched.size === 0, 'foreign stack does not match origin chips')
 
-const entries = draftEntriesFromMoves([{ move: twoInfantry, channel: 'assault' }])
+const entries = draftEntriesFromMoves([{ move: twoInfantry }])
 assert(entries.length === 1, 'one draft entry')
 assert(entries[0]?.move.origin === 10, 'entry keeps origin')
-assert(entries[0]?.channel === 'assault', 'assault channel')
+assert(entries[0]?.key.endsWith(':default'), 'default destination layer key')
 
 assert(
   isMoveDraftAction({
@@ -101,15 +101,15 @@ const combatWithSbr = {
 assert(movesFromPhaseAction(combatWithSbr).length === 2, 'includes SBR moves')
 const trails = trailMovesFromPhaseAction(combatWithSbr)
 assert(trails.length === 2, 'two trail moves')
-assert(trails[0]?.channel === 'assault', 'first assault')
-assert(trails[1]?.channel === 'sbr', 'second sbr')
+assert(trails[0]?.move.destination_layer !== 'structure_airspace', 'first assault')
+assert(trails[1]?.move.destination_layer === 'structure_airspace', 'second sbr')
 assert(
   draftedByStackFromMoves(state, movesFromPhaseAction(combatWithSbr)).get('10:0') === 2,
-  'SBR+assault count both channels',
+  'SBR+assault count both layers',
 )
 
 const sbrEntries = draftEntriesFromMoves(trails)
-assert(sbrEntries[1]?.key.endsWith(':sbr'), 'SBR entry key suffix')
-assert(sbrEntries[0]?.key.endsWith(':assault'), 'assault entry key suffix')
+assert(sbrEntries[1]?.key.endsWith(':structure_airspace'), 'SBR entry key suffix')
+assert(sbrEntries[0]?.key.endsWith(':default'), 'assault entry key suffix')
 
 console.log('draftOverlay.test.ts: ok')

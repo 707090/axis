@@ -410,7 +410,7 @@ mod tests {
         let carrier_stack = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
         let sea_a = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_A)));
         let sea_b = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_B)));
-        let carrier_move = UnitMove::new(sea_a, vec![MoveAction::Travel(sea_b)], carrier_stack).expect("carrier move");
+        let carrier_move = UnitMove::new(sea_a, vec![MoveAction::Travel(sea_b)], carrier_stack, Default::default()).expect("carrier move");
         let orders = UnitMoves::new(vec![carrier_move]);
 
         let capacity = compute_potential_acc_landing_capacity(&state, &ruleset.board, power, fighter, &orders);
@@ -442,7 +442,7 @@ mod tests {
         moving.count = 1;
         let sea_a = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_A)));
         let sea_b = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_B)));
-        let carrier_move = UnitMove::new(sea_a, vec![MoveAction::Travel(sea_b)], moving).expect("carrier move");
+        let carrier_move = UnitMove::new(sea_a, vec![MoveAction::Travel(sea_b)], moving, Default::default()).expect("carrier move");
         let orders = UnitMoves::new(vec![carrier_move]);
 
         let capacity = compute_potential_acc_landing_capacity(&state, &ruleset.board, power, fighter, &orders);
@@ -464,7 +464,7 @@ mod tests {
         let carrier_stack = state.board.stacks_in(TerritoryId::new(SEA_A))[0].clone();
         let sea_a = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_A)));
         let sea_b = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(SEA_B)));
-        let carrier_move = UnitMove::new(sea_a, vec![MoveAction::Travel(sea_b)], carrier_stack).expect("carrier move");
+        let carrier_move = UnitMove::new(sea_a, vec![MoveAction::Travel(sea_b)], carrier_stack, Default::default()).expect("carrier move");
         let orders = UnitMoves::new(vec![carrier_move]);
 
         assert!(!is_acc_landing_zone(&state.board, power, fighter, sea_b, 1));

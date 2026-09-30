@@ -1,7 +1,7 @@
 import type { GameState, PhaseAction, TerritoryId, UnitMove } from '../api/types'
-import type { CombatOrderKind, DraftSlotKey, DraftTrailMove, StackDraftKey } from './types'
+import type { DraftSlotKey, DraftTrailMove, MoveDestinationLayer, StackDraftKey } from './types'
 
-export type { CombatOrderKind, DraftSlotKey, DraftTrailMove, StackDraftKey } from './types'
+export type { DraftSlotKey, DraftTrailMove, MoveDestinationLayer, StackDraftKey } from './types'
 
 type MoveDraftAction =
   | Extract<PhaseAction, { kind: 'CombatMove' }>
@@ -18,10 +18,6 @@ export function isMoveDraftAction(
   )
 }
 
-function moveChannel(move: UnitMove): CombatOrderKind {
-  return move.destination_layer === 'structure_airspace' ? 'sbr' : 'assault'
-}
-
 /** Flat UnitMoves from the draft action. */
 export function movesFromPhaseAction(
   action: PhaseAction | null | undefined,
@@ -30,15 +26,12 @@ export function movesFromPhaseAction(
   return action.moves
 }
 
-/** Channel-tagged moves for trail rendering and observer queues. */
+/** Moves for trail rendering and observer queues. */
 export function trailMovesFromPhaseAction(
   action: PhaseAction | null | undefined,
 ): readonly DraftTrailMove[] {
   if (!isMoveDraftAction(action)) return []
-  if (action.kind !== 'CombatMove') {
-    return action.moves.map((move) => ({ move, channel: 'assault' as const }))
-  }
-  return action.moves.map((move) => ({ move, channel: moveChannel(move) }))
+  return action.moves.map((move) => ({ move }))
 }
 
 /** Map wire moves onto origin stacks so observer chips show queued counts. */
@@ -75,8 +68,8 @@ export function draftedByStackFromMoves(
 
 export function draftEntriesFromMoves(
   moves: readonly DraftTrailMove[],
-): { key: DraftSlotKey; move: UnitMove; channel: CombatOrderKind }[] {
-  return moves.map(({ move, channel }, index) => {
+): { key: DraftSlotKey; move: UnitMove }[] {
+  return moves.map(({ move }, index) => {
     let dest: TerritoryId = move.origin
     for (let i = move.path.length - 1; i >= 0; i--) {
       const step = move.path[i]
@@ -85,10 +78,11 @@ export function draftEntriesFromMoves(
         break
       }
     }
+    const layer: MoveDestinationLayer =
+      move.destination_layer === 'structure_airspace' ? 'structure_airspace' : 'default'
     return {
-      key: `${move.origin}:${index}:${dest}:${channel}` as DraftSlotKey,
+      key: `${move.origin}:${index}:${dest}:${layer}` as DraftSlotKey,
       move,
-      channel,
     }
   })
 }

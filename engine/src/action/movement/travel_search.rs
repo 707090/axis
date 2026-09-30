@@ -191,7 +191,7 @@ fn travel_unit_move<'a>(board: &BoardTopology<'a>, path: &[TerritoryId], stack: 
     }
     let origin = board.territory(path[0]);
     let actions: Vec<_> = path[1..].iter().map(|&id| MoveAction::Travel(board.territory(id))).collect();
-    UnitMove::new(origin, actions, stack.clone()).ok()
+    UnitMove::new(origin, actions, stack.clone(), Default::default()).ok()
 }
 
 fn needs_air_landing_check(stack: &UnitStack<'_>, phase: TurnPhase) -> bool {

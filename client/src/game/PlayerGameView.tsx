@@ -213,11 +213,11 @@ export function PlayerGameView({
               game.state,
               moveDraft.selectedStack,
               moveDraft.selectedDraftMove,
-              moveDraft.combatOrderKind,
+              moveDraft.destinationLayer,
               moveDraft.siblingMovesForSelected,
             )
           : [],
-        moveDraft.combatOrderKind === 'sbr' ? SBR_MOVE_HIGHLIGHT : MOVE_HIGHLIGHT,
+        moveDraft.destinationLayer === 'structure_airspace' ? SBR_MOVE_HIGHLIGHT : MOVE_HIGHLIGHT,
       ),
     [
       canAct,
@@ -226,7 +226,7 @@ export function PlayerGameView({
       game.state,
       moveDraft.selectedStack,
       moveDraft.selectedDraftMove,
-      moveDraft.combatOrderKind,
+      moveDraft.destinationLayer,
       moveDraft.siblingMovesForSelected,
     ],
   )
@@ -280,7 +280,7 @@ export function PlayerGameView({
     draft: canAct ? moveDraft.draft : observerMoveDraft,
     draftEntries: canAct ? moveDraft.draftEntries : remoteDraftEntries,
     remainingCount: moveDraft.remainingCount,
-    combatOrderKind: canAct ? moveDraft.combatOrderKind : 'assault',
+    destinationLayer: canAct ? moveDraft.destinationLayer : 'default',
     onSelectStack: (stack) => {
       if (!canAct) return
       moveDraft.setSelectedStack(stack)
@@ -290,9 +290,9 @@ export function PlayerGameView({
       if (!canAct) return
       moveDraft.adjustSelectedCount(territoryId, layer, stackIndex, delta)
     },
-    onSetCombatOrderKind: (kind) => {
+    onSetDestinationLayer: (layer) => {
       if (!canAct) return
-      moveDraft.setCombatOrderKind(kind)
+      moveDraft.setDestinationLayer(layer)
     },
     onRemoveDraftMove: moveDraft.removeDraftMove,
     onTruncateDraftMoveAt: moveDraft.truncateDraftMoveAt,

@@ -4,7 +4,7 @@ use super::path::is_blitzable_territory;
 use crate::action::combat::decision::capture_territory;
 use crate::domain::board::BoardTopology;
 use crate::domain::phase::TurnPhase;
-use crate::domain::stack::{BoardLayer, MoveAction, UnitMove, UnitMoves};
+use crate::domain::stack::{MoveAction, UnitMove, UnitMoves};
 use crate::domain::state::GameState;
 
 fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, unit_move: &UnitMove<'a>, phase: TurnPhase) -> Result<(), MovementError> {
@@ -59,10 +59,6 @@ fn commit_unit_move<'a>(state: &mut GameState<'a>, board: &BoardTopology<'_>, un
     } else {
         moving
     };
-    if unit_move.destination_layer == BoardLayer::StructureAirspace {
-        // Air attack sources are skipped by `record_combat_unit_move`; SBR still needs them.
-        state.turn_history.record_attack_source(final_dest, origin.id);
-    }
     state.board.add_stack_to_layer(unit_move.destination_layer, current, placed)?;
     Ok(())
 }

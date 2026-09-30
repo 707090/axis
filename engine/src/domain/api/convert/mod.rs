@@ -689,8 +689,8 @@ pub fn unit_move_from_openapi<'a>(catalogs: &Catalogs<'a>, mv: &openapi_gen::Uni
     for step in &mv.path {
         path.push(move_action_from_openapi(catalogs, step)?);
     }
-    let destination_layer = mv.destination_layer.as_ref().map(board_layer_from_openapi).unwrap_or(BoardLayer::Default);
-    UnitMove::with_destination_layer(origin, path, stack, destination_layer).map_err(ConvertError::from_movement_wire)
+    let destination_layer = mv.destination_layer.as_ref().map(board_layer_from_openapi).unwrap_or_default();
+    UnitMove::new(origin, path, stack, destination_layer).map_err(ConvertError::from_movement_wire)
 }
 
 fn bombard_selection_from_openapi<'a>(catalogs: &Catalogs<'a>, selection: &openapi_gen::BombardSelection) -> Result<BombardSelection<'a>, ConvertError> {

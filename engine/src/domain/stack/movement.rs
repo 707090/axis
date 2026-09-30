@@ -41,16 +41,7 @@ impl<'a> UnitMove<'a> {
         Ok(())
     }
 
-    pub(crate) fn new(origin: TerritoryDef<'a>, path: Vec<MoveAction<'a>>, stack: UnitStack<'a>) -> Result<Self, MovementError> {
-        Self::with_destination_layer(origin, path, stack, BoardLayer::Default)
-    }
-
-    pub(crate) fn with_destination_layer(
-        origin: TerritoryDef<'a>,
-        path: Vec<MoveAction<'a>>,
-        stack: UnitStack<'a>,
-        destination_layer: BoardLayer,
-    ) -> Result<Self, MovementError> {
+    pub(crate) fn new(origin: TerritoryDef<'a>, path: Vec<MoveAction<'a>>, stack: UnitStack<'a>, destination_layer: BoardLayer) -> Result<Self, MovementError> {
         Self::validate_path_len(path.len())?;
         Self::validate_path_carrier_actions(&path, &stack)?;
         Ok(Self {

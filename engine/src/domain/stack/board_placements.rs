@@ -30,6 +30,12 @@ pub enum BoardLayer {
     Retreated = 3,
 }
 
+impl Default for BoardLayer {
+    fn default() -> Self {
+        Self::Default
+    }
+}
+
 impl BoardLayer {
     pub const COUNT: usize = BOARD_LAYER_COUNT;
 
