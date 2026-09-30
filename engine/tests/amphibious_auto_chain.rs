@@ -21,6 +21,7 @@ use axis_engine::domain::catalog::test::{
 };
 use axis_engine::domain::catalog::{Catalogs, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
+use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
@@ -75,6 +76,7 @@ fn answer_defender_casualties<'a>(state: &mut GameState<'a>, catalogs: &Catalogs
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &select_defender_casualties(unit_stacks_single(wire_stack_new(BLUE, defender_unit, hits.min(available)))),
             rng,
         )
@@ -114,6 +116,7 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![wire_move_with_actions(
                 3u16,
                 [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_travel(1u16), wire_unload(2u16)],
@@ -130,7 +133,15 @@ fn sea_battle_auto_chains_into_land_battle_without_a_second_action() {
         "the assault is one pending battle keyed by the invaded land, not the sea zone"
     );
 
-    state.play_wire(&catalogs, &ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameOptions::default(),
+            &resolve_combat_kind(2u16, BattleKind::Amphibious),
+            &mut rng,
+        )
+        .unwrap();
     assert_eq!(
         state.active_battle.as_ref().unwrap().territory.id,
         TerritoryId::new(1),
@@ -211,6 +222,7 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![
                 wire_move_with_actions(
                     4u16,
@@ -233,7 +245,15 @@ fn two_invading_sea_zones_auto_chain_before_the_land_battle() {
         "both invading sea zones are subsumed into the single land-keyed pending battle"
     );
 
-    state.play_wire(&catalogs, &ruleset, &resolve_combat_kind(3u16, BattleKind::Amphibious), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameOptions::default(),
+            &resolve_combat_kind(3u16, BattleKind::Amphibious),
+            &mut rng,
+        )
+        .unwrap();
     let first_sea = state.active_battle.as_ref().unwrap().territory.id;
     assert_eq!(first_sea, TerritoryId::new(1), "lowest territory id resolves first (TODO: player choice)");
 
@@ -293,6 +313,7 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![
                 wire_move_with_actions(
                     4u16,
@@ -314,7 +335,15 @@ fn shared_sea_zone_auto_continues_only_the_selected_lands_assault() {
     assert!(pending.contains(&PendingBattle::new(3u16, BattleKind::Amphibious)));
 
     // Pick land A; this opens the (shared) Channel battle.
-    state.play_wire(&catalogs, &ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameOptions::default(),
+            &resolve_combat_kind(2u16, BattleKind::Amphibious),
+            &mut rng,
+        )
+        .unwrap();
     assert_eq!(state.active_battle.as_ref().unwrap().territory.id, TerritoryId::new(1));
     // Land A is 2 infantry vs 1; those dice are rolled as this answer auto-chains.
     rng.force_rolls_cycling([HIT, MISS, MISS]);
@@ -381,6 +410,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![
                 wire_move_with_actions(
                     4u16,
@@ -403,7 +433,15 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
         "Home Sea is uncontested so only Channel gates the assault"
     );
 
-    state.play_wire(&catalogs, &ruleset, &resolve_combat_kind(3u16, BattleKind::Amphibious), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameOptions::default(),
+            &resolve_combat_kind(3u16, BattleKind::Amphibious),
+            &mut rng,
+        )
+        .unwrap();
     assert_eq!(
         state.active_battle.as_ref().unwrap().territory.id,
         TerritoryId::new(1),
@@ -430,6 +468,7 @@ fn bombard_fires_after_the_auto_chained_sea_battle() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &select_bombardment(vec![bombard_selection(2u16, 3u16, wire_stack_new(RED, BATTLESHIP, 1))]),
             &mut rng,
         )
@@ -460,6 +499,7 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, INFANTRY, 2)), wire_unload(2u16)],
@@ -473,7 +513,15 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
     // the same `attempt_resolve_combat` path as every other step, just with zero hops first.
     assert_eq!(state.pending_battles(&ruleset.board), vec![PendingBattle::new(2u16, BattleKind::Amphibious)]);
 
-    state.play_wire(&catalogs, &ruleset, &resolve_combat_kind(2u16, BattleKind::Amphibious), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameOptions::default(),
+            &resolve_combat_kind(2u16, BattleKind::Amphibious),
+            &mut rng,
+        )
+        .unwrap();
     let battle = state.active_battle.as_ref().unwrap();
     assert_eq!(battle.territory.id, TerritoryId::new(2));
     assert_eq!(battle.kind, BattleKind::Amphibious);
@@ -490,6 +538,7 @@ fn bombard_fires_immediately_when_no_sea_combat_is_needed() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &select_bombardment(vec![bombard_selection(1u16, 2u16, wire_stack_new(RED, BATTLESHIP, 1))]),
             &mut rng,
         )

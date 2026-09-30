@@ -272,7 +272,7 @@ pub(super) fn check_stack_ownership(current: PowerDef<'_>, unit_move: &UnitMove<
 pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology<'_>, unit_move: &UnitMove<'_>, phase: TurnPhase) -> Result<(), MovementError> {
     // Stranded landing is submitted by the fighter's owner (`acting_power`), not the turn holder.
     let mover = if phase == TurnPhase::StrandedAircraftLanding {
-        state.acting_power()
+        state.acting_power(false)
     } else {
         state.current_power()
     };
@@ -291,6 +291,7 @@ pub(super) fn plan_unit_move_path(state: &GameState<'_>, board: &BoardTopology<'
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::game_options::GameOptions;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use crate::action::{MovementError, NextPhaseError};
@@ -339,6 +340,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_aircraft(RED, FIGHTER, 1, 4))]),
                 &mut rng,
             )
@@ -354,13 +356,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
             )
@@ -376,13 +379,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
             )
@@ -398,13 +402,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
             )
@@ -437,6 +442,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_aircraft(RED, AIR_FIGHTER, 1, 4))]),
                 &mut rng,
             )
@@ -488,6 +494,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
                 &mut rng,
             )
@@ -521,6 +528,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
                 &mut rng,
             )
@@ -548,6 +556,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &combat_move(vec![wire_move_new([0u16, 1u16, 0u16], wire_stack_new(RED, TANK, 1))]),
                 &mut rng,
             )
@@ -582,6 +591,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
             )
@@ -598,13 +608,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
                 &mut rng,
             )
@@ -621,13 +632,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
                 &mut rng,
             )
@@ -644,13 +656,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, INFANTRY, 1))]),
                 &mut rng,
             )
@@ -683,6 +696,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, TANK, 1))]),
                 &mut rng,
             )
@@ -721,6 +735,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16, 3u16], wire_stack_new(RED, TANK, 1))]),
                 &mut rng,
             )
@@ -763,6 +778,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, SUB, 1))]),
                 &mut rng,
             )
@@ -790,6 +806,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &combat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, SUB, 1))]),
                 &mut rng,
             )
@@ -807,13 +824,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, SUB, 1))]),
                 &mut rng,
             )
@@ -833,13 +851,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, SUB, 1))]),
                 &mut rng,
             )
@@ -858,13 +877,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, SUB, 1))]),
                 &mut rng,
             )
@@ -883,13 +903,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, SUB, 1))]),
                 &mut rng,
             )
@@ -913,13 +934,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16, 2u16], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
             )
@@ -949,13 +971,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
             )
@@ -972,13 +995,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
             )
@@ -1002,13 +1026,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
             )
@@ -1035,13 +1060,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
             )
@@ -1068,13 +1094,14 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([3u16, 0u16, 1u16, 3u16], wire_stack_aircraft(RED, 0u16, 1, 4))]),
                 &mut rng,
             )
@@ -1097,13 +1124,14 @@ mod tests {
         state.control.insert(bank, red);
 
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let err = state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
             )
@@ -1136,13 +1164,14 @@ mod tests {
         let mut rng = TestCombatRng::new();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatMove;
-        state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
         state.phase = TurnPhase::NoncombatMove;
 
         let west_to_east = state
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([0u16, 1u16], wire_stack_new(RED, 1u16, 1))]),
                 &mut rng,
             )
@@ -1166,6 +1195,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([1u16, 0u16], wire_stack_new(RED, 0u16, 1))]),
                 &mut rng,
             )
@@ -1184,6 +1214,7 @@ mod tests {
             .play_wire(
                 &catalogs,
                 &ruleset,
+                &GameOptions::default(),
                 &noncombat_move(vec![wire_move_new([3u16, 0u16, 1u16, 4u16], wire_stack_aircraft(RED, 2u16, 1, 4))]),
                 &mut rng,
             )

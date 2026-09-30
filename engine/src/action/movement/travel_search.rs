@@ -162,8 +162,8 @@ fn bfs_strategic_bombing_travel<'a>(
     board: &BoardTopology<'_>,
     origin: TerritoryId,
     stack: &UnitStack<'a>,
+    escorts_allowed: bool,
 ) -> (Vec<TerritoryId>, HashMap<TerritoryId, TerritoryId>) {
-    let escorts_allowed = state.sbr_escorts_interceptors;
     let is_bomber = stack.unit.has_ability(UnitAbilityTag::StrategicBomber);
     let is_escort = escorts_allowed && stack.unit.has_ability(UnitAbilityTag::BomberEscort);
     if !is_bomber && !is_escort {
@@ -317,8 +317,9 @@ pub fn legal_strategic_bombing_destinations<'a>(
     origin: TerritoryId,
     stack: &UnitStack<'a>,
     other_moves: &UnitMoves<'a>,
+    escorts_allowed: bool,
 ) -> Vec<TerritoryId> {
-    let (destinations, parent) = bfs_strategic_bombing_travel(state, board, origin, stack);
+    let (destinations, parent) = bfs_strategic_bombing_travel(state, board, origin, stack, escorts_allowed);
     filter_air_landing_destinations(state, board, origin, stack, TurnPhase::CombatMove, other_moves, destinations, &parent)
 }
 
@@ -722,7 +723,7 @@ mod tests {
 
         assert!(legal_travel_destinations(&state, board, TerritoryId::new(HOME_A), &stack, TurnPhase::CombatMove, &other).is_empty());
         assert_eq!(
-            legal_strategic_bombing_destinations(&state, board, TerritoryId::new(HOME_A), &stack, &other),
+            legal_strategic_bombing_destinations(&state, board, TerritoryId::new(HOME_A), &stack, &other, false),
             vec![TerritoryId::new(HOME_B)]
         );
         // Topology-generic shortest path reaches the SBR target; assault legal list stays empty.
@@ -758,7 +759,7 @@ mod tests {
             vec![TerritoryId::new(HOME_B)]
         );
         assert_eq!(
-            legal_strategic_bombing_destinations(&state, board, TerritoryId::new(HOME_A), &stack, &other),
+            legal_strategic_bombing_destinations(&state, board, TerritoryId::new(HOME_A), &stack, &other, false),
             vec![TerritoryId::new(HOME_B)]
         );
     }
@@ -775,7 +776,7 @@ mod tests {
         let stack = aircraft_from_wire(&catalogs, RED, 0, 1, 4);
         let other = no_moves();
 
-        assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &stack, &other).is_empty());
+        assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &stack, &other, false).is_empty());
     }
 
     #[test]
@@ -802,12 +803,12 @@ mod tests {
         let other = no_moves();
 
         // Adjacent empty hostile has no IC; two-hop IC needs 2 fuel to reach.
-        assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &stack, &other).is_empty());
+        assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &stack, &other, false).is_empty());
         assert!(shortest_travel_path(&state, board, TerritoryId::new(0), TerritoryId::new(2), &stack, TurnPhase::CombatMove, &other).is_none());
 
         // Fuel 2 reaches the IC but leaves no reserve to return to ally land — excluded.
         let no_reserve = aircraft_from_wire(&catalogs, RED, BOMBER_UNIT, 1, 2);
-        assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &no_reserve, &other).is_empty());
+        assert!(legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &no_reserve, &other, false).is_empty());
         assert!(
             shortest_travel_path(
                 &state,
@@ -824,7 +825,7 @@ mod tests {
         // Fuel 4: 2 hops out, 2 back to origin landing.
         let fueled = aircraft_from_wire(&catalogs, RED, BOMBER_UNIT, 1, 4);
         assert_eq!(
-            legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &fueled, &other),
+            legal_strategic_bombing_destinations(&state, board, TerritoryId::new(0), &fueled, &other, false),
             vec![TerritoryId::new(2)]
         );
         assert_eq!(

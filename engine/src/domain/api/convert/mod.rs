@@ -314,7 +314,6 @@ pub fn game_state_to_openapi(catalogs: &Catalogs<'_>, state: &GameState<'_>) -> 
         pending_purchases: Purchases::to_wire(&catalogs, &state.pending_purchases),
         active_battle: state.active_battle.as_ref().map(|battle| active_battle_to_openapi(catalogs, battle)),
         turn_history: turn_history_to_openapi(&state.turn_history),
-        sbr_escorts_interceptors: Some(state.sbr_escorts_interceptors),
     })
 }
 
@@ -424,7 +423,7 @@ pub fn game_state_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &openapi_gen::
     let active_battle = wire.active_battle.as_ref().map(|battle| active_battle_from_openapi(catalogs, battle)).transpose()?;
     let turn_history = turn_history_from_openapi(&catalogs, &wire.turn_history)?;
 
-    let mut state = GameState::from_parts(
+    let state = GameState::from_parts(
         control,
         board,
         structures,
@@ -435,7 +434,6 @@ pub fn game_state_from_openapi<'a>(catalogs: &Catalogs<'a>, wire: &openapi_gen::
         active_battle,
         turn_history,
     );
-    state.sbr_escorts_interceptors = wire.sbr_escorts_interceptors.unwrap_or(false);
     Ok(state)
 }
 

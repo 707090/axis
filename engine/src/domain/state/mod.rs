@@ -8,7 +8,6 @@ use super::stack::{BattleSide, BoardLayer, BoardPlacements, UnitStack, UnitStack
 use super::structure::{PlacedStructures, StructurePlacement};
 use super::territory_status;
 use super::turn_history::TurnHistory;
-use crate::domain::api::openapi_gen::DiceMode;
 use crate::domain::api::openapi_gen::{TerritoryKind, TerritoryTrait, UnitAbilityTag};
 use crate::domain::combat::BattleKind;
 use crate::domain::combat::CombatError;
@@ -27,10 +26,6 @@ pub struct GameState<'a> {
     pub pending_purchases: Purchases<'a>,
     pub active_battle: Option<ActiveBattle<'a>>,
     pub turn_history: TurnHistory<'a>,
-    /// Combat hit resolution mode (from [`crate::domain::GameOptions`]; not part of wire GameState).
-    pub dice_mode: DiceMode,
-    /// When true, SBR escorts/interceptors optional rule is active (from GameOptions).
-    pub sbr_escorts_interceptors: bool,
 }
 
 impl<'a> GameState<'a> {
@@ -66,8 +61,6 @@ impl<'a> GameState<'a> {
             pending_purchases: Purchases::new(),
             active_battle: None,
             turn_history,
-            dice_mode: DiceMode::default(),
-            sbr_escorts_interceptors: false,
         }
     }
 
@@ -93,8 +86,6 @@ impl<'a> GameState<'a> {
             pending_purchases,
             active_battle,
             turn_history,
-            dice_mode: DiceMode::default(),
-            sbr_escorts_interceptors: false,
         }
     }
 
@@ -160,7 +151,7 @@ impl<'a> GameState<'a> {
     /// [`TurnPhase::CommitInterceptors`] uses the power embedded in the phase;
     /// [`TurnPhase::StrandedAircraftLanding`] uses the lowest-id power that still
     /// has stranded defending fighters on the board; all other phases use [`Self::current_power`].
-    pub fn acting_power(&self) -> PowerDef<'a> {
+    pub fn acting_power(&self, escorts_allowed: bool) -> PowerDef<'a> {
         use crate::domain::phase::{SbrRaidStep, TurnPhase};
         use crate::domain::stack::BattleSide;
         match self.phase {
@@ -176,7 +167,7 @@ impl<'a> GameState<'a> {
                 step: SbrRaidStep::DefenderCasualties,
             } => self.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(self.current_power),
             TurnPhase::CommitInterceptors { power } => self
-                .powers_needing_sbr_interceptor_commit()
+                .powers_needing_sbr_interceptor_commit(escorts_allowed)
                 .into_iter()
                 .find(|p| p.id == power)
                 .or_else(|| self.control.values().copied().find(|p| p.id == power))
@@ -188,8 +179,8 @@ impl<'a> GameState<'a> {
 
     /// Powers that own BomberInterceptor fighters on Default in a pending-SBR territory on the
     /// defending side (enemy of the current attacker). Ordered by lowest [`PowerId`] first.
-    pub fn powers_needing_sbr_interceptor_commit(&self) -> Vec<PowerDef<'a>> {
-        if !self.sbr_escorts_interceptors {
+    pub fn powers_needing_sbr_interceptor_commit(&self, escorts_allowed: bool) -> Vec<PowerDef<'a>> {
+        if !escorts_allowed {
             return Vec::new();
         }
         let attacker = self.current_power;
@@ -205,10 +196,10 @@ impl<'a> GameState<'a> {
         owners.into_iter().collect()
     }
 
-    pub fn next_sbr_interceptor_commit_power(&self) -> Option<PowerDef<'a>> {
+    pub fn next_sbr_interceptor_commit_power(&self, escorts_allowed: bool) -> Option<PowerDef<'a>> {
         match self.phase {
-            TurnPhase::CommitInterceptors { power } => self.powers_needing_sbr_interceptor_commit().into_iter().find(|p| p.id == power),
-            _ => self.powers_needing_sbr_interceptor_commit().into_iter().next(),
+            TurnPhase::CommitInterceptors { power } => self.powers_needing_sbr_interceptor_commit(escorts_allowed).into_iter().find(|p| p.id == power),
+            _ => self.powers_needing_sbr_interceptor_commit(escorts_allowed).into_iter().next(),
         }
     }
 
@@ -381,6 +372,7 @@ impl<'a> GameState<'a> {
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::game_options::GameOptions;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use super::super::catalog::{PowerId, TerritoryId, UnitId};
@@ -537,7 +529,7 @@ mod tests {
         let catalogs = game_config.try_catalogs().expect("validated");
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        let err = state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap_err();
+        let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap_err();
         assert_eq!(err, NextPhaseError::WrongPhase { expected: TurnPhase::Purchase });
     }
 
