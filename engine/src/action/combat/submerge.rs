@@ -32,6 +32,7 @@ pub fn apply<'a>(
 
 #[cfg(test)]
 mod tests {
+    use crate::domain::game_options::GameOptions;
     use crate::domain::ruleset::test::GameConfigBuilder;
 
     use super::apply;
@@ -72,7 +73,7 @@ mod tests {
         let ruleset = game_config.ruleset();
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
-        state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
 
         let blue = PowerDef::expect_from_wire(&catalogs, &PowerId::new(BLUE));
         let sub = UnitDef::expect_from_wire(&catalogs, &UnitId::new(SUB));
@@ -111,16 +112,32 @@ mod tests {
 
         let mut state = GameState::from_game_config(&catalogs, &ruleset);
         state.phase = TurnPhase::CombatSelectBattle;
-        state.play_wire(&catalogs, &ruleset, &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
+        state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &resolve_combat(TerritoryId::new(SEA)), &mut rng).unwrap();
         assert_eq!(state.phase, TurnPhase::CombatAttackerSubmerge);
 
-        state.play_wire(&catalogs, &ruleset, &select_attacker_submerge_stack(RED, SUB, 2), &mut rng).unwrap();
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameOptions::default(),
+                &select_attacker_submerge_stack(RED, SUB, 2),
+                &mut rng,
+            )
+            .unwrap();
         assert!(state.board.stacks_in(TerritoryId::new(SEA)).iter().all(|s| s.power.id != PowerId::new(RED)));
         let retreated = state.board.stacks_in_layer(BoardLayer::Retreated, TerritoryId::new(SEA));
         assert_eq!(retreated.iter().map(|s| s.count).sum::<u16>(), 2);
         assert!(retreated.iter().all(|s| s.moved), "a sub that stays and submerges still participated");
 
-        state.play_wire(&catalogs, &ruleset, &select_defender_submerge_stack(BLUE, SUB, 1), &mut rng).unwrap();
+        state
+            .play_wire(
+                &catalogs,
+                &ruleset,
+                &GameOptions::default(),
+                &select_defender_submerge_stack(BLUE, SUB, 1),
+                &mut rng,
+            )
+            .unwrap();
 
         // Sole pending battle ended → flatten_overlays_to_default merges Retreated into Default.
         assert!(state.active_battle.is_none());

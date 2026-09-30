@@ -318,7 +318,7 @@ export function legalMoveDestinations(
 ): TerritoryId[] {
   if (!isMovePhase(state.phase)) return []
   if (channel === 'sbr') {
-    if (state.phase !== 'CombatMove' || !gameConfig.unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)) return []
+    if (state.phase !== 'CombatMove' || !gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors)) return []
     return legalStrategicBombingLands(queries, state, origin, stack, otherMoves)
   }
   if (existing && existing.path.length > 0) {
@@ -329,7 +329,7 @@ export function legalMoveDestinations(
       if (
         channel === 'assault' ||
         state.phase !== 'CombatMove' ||
-        !gameConfig.unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)
+        !gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors)
       ) {
         return travel
       }
@@ -348,7 +348,7 @@ export function legalMoveDestinations(
   if (
     channel === 'assault' ||
     state.phase !== 'CombatMove' ||
-    !gameConfig.unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)
+    !gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors)
   ) {
     return travel
   }
@@ -580,7 +580,7 @@ export function useMoveDraft(
       setCargoPick(null)
       return
     }
-    if (combatOrderKind === 'sbr' && !gameConfig.unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors)) {
+    if (combatOrderKind === 'sbr' && !gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors)) {
       setCombatOrderKind('assault')
     }
     const remaining = remainingForStack(
@@ -682,7 +682,7 @@ export function useMoveDraft(
     const orderChannel: CombatOrderKind =
       state.phase === 'CombatMove' &&
       combatOrderKind === 'sbr' &&
-      gameConfig.unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors) &&
+      gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors) &&
       !isCarrierStack(stack)
         ? 'sbr'
         : 'assault'
@@ -857,7 +857,7 @@ export function useMoveDraft(
     const orderChannel: CombatOrderKind =
       state.phase === 'CombatMove' &&
       combatOrderKind === 'sbr' &&
-      gameConfig.unitCanStrategicBomb(stack.unit, state.sbr_escorts_interceptors) &&
+      gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors) &&
       !isCarrierStack(stack)
         ? 'sbr'
         : 'assault'

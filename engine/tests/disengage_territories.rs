@@ -13,6 +13,7 @@ use axis_engine::domain::catalog::test::{
 };
 use axis_engine::domain::catalog::{PowerId, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
+use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::pending_battle::PendingBattle;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
@@ -60,7 +61,7 @@ fn default_engage_opens_regular_pending_for_passive_only_sea() {
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
-    state.play_wire(&catalogs, &ruleset, &empty_combat_move(), &mut rng).unwrap();
+    state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &empty_combat_move(), &mut rng).unwrap();
 
     assert_eq!(
         state.pending_battles(&ruleset.board),
@@ -78,7 +79,15 @@ fn disengage_suppresses_passive_only_sea_battle() {
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
-    state.play_wire(&catalogs, &ruleset, &combat_move_disengaged(Vec::new(), vec![1u16]), &mut rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameOptions::default(),
+            &combat_move_disengaged(Vec::new(), vec![1u16]),
+            &mut rng,
+        )
+        .unwrap();
 
     assert!(state.pending_battles(&ruleset.board).is_empty());
     assert_eq!(state.phase, TurnPhase::NoncombatMove);
@@ -101,6 +110,7 @@ fn mixed_stop_and_pass_engages_destination_and_stop_sea() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![wire_move_new([3u16, 1u16, 4u16], wire_stack_new(RED, DESTROYER, 1))]),
             &mut rng,
         )
@@ -137,7 +147,15 @@ fn rejects_disengage_of_hostile_sea() {
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
-    let err = state.play_wire(&catalogs, &ruleset, &combat_move_disengaged(Vec::new(), vec![0u16]), &mut rng).unwrap_err();
+    let err = state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameOptions::default(),
+            &combat_move_disengaged(Vec::new(), vec![0u16]),
+            &mut rng,
+        )
+        .unwrap_err();
     assert_eq!(
         err,
         NextPhaseError::MovementError(MovementError::DisengageNotEligible {
@@ -176,6 +194,7 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move_disengaged(
                 vec![wire_move_with_actions(
                     1u16,
@@ -198,6 +217,7 @@ fn amphibious_disengage_skips_sea_step_and_keeps_bombard_eligible() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &axis_engine::domain::api::convert::test::resolve_combat_kind(TerritoryId::new(2), BattleKind::Amphibious),
             &mut rng,
         )
@@ -236,6 +256,7 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, INF, 1)), wire_unload(2u16)],
@@ -254,6 +275,7 @@ fn amphibious_default_engage_opens_sea_step_and_blocks_bombard() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &axis_engine::domain::api::convert::test::resolve_combat_kind(TerritoryId::new(2), BattleKind::Amphibious),
             &mut rng,
         )
@@ -282,7 +304,15 @@ fn rejects_disengage_with_no_attackers_present() {
     let mut state = GameState::from_game_config(&catalogs, &ruleset);
     state.phase = TurnPhase::CombatMove;
 
-    let err = state.play_wire(&catalogs, &ruleset, &combat_move_disengaged(Vec::new(), vec![0u16]), &mut rng).unwrap_err();
+    let err = state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameOptions::default(),
+            &combat_move_disengaged(Vec::new(), vec![0u16]),
+            &mut rng,
+        )
+        .unwrap_err();
     assert_eq!(
         err,
         NextPhaseError::MovementError(MovementError::DisengageNoAttackers {
@@ -319,6 +349,7 @@ fn amphibious_disengage_with_ignored_subs_rejects_transport_only() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move_disengaged(
                 vec![wire_move_with_actions(
                     1u16,
@@ -365,6 +396,7 @@ fn amphibious_disengage_with_ignored_subs_allows_own_sub_as_warship() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move_disengaged(
                 vec![wire_move_with_actions(
                     1u16,
@@ -411,6 +443,7 @@ fn amphibious_disengage_transports_only_allows_without_warship() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move_disengaged(
                 vec![wire_move_with_actions(
                     1u16,
@@ -465,6 +498,7 @@ fn amphibious_disengage_ally_warship_does_not_satisfy_gate() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move_disengaged(
                 vec![wire_move_with_actions(
                     1u16,

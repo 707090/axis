@@ -42,9 +42,3 @@ properties:
       - $ref: './ActiveBattle.yaml'
   turn_history:
     $ref: './TurnHistory.yaml'
-  sbr_escorts_interceptors:
-    type: boolean
-    description: >
-      When true, the optional SBR escort/interceptor rule is active for this game.
-      Mirrored from Session GameOptions so client WASM queries see the same flag.
-    default: false

@@ -54,9 +54,7 @@ impl<'a> Game<'a> {
         let catalogs = game_config.try_catalogs().expect("GameConfig must be validated before Game::with_rng");
         let ruleset = game_config.ruleset();
         let options = GameOptions::from_optional_rules(game_config.optional_rules.as_ref());
-        let mut state = GameState::from_game_config(&catalogs, &ruleset);
-        state.dice_mode = options.dice_mode.clone();
-        state.sbr_escorts_interceptors = options.sbr_escorts_interceptors;
+        let state = GameState::from_game_config(&catalogs, &ruleset);
         Self {
             catalogs,
             ruleset,
@@ -81,10 +79,11 @@ impl<'a> Game<'a> {
             state,
             roll_log,
             rng,
+            options,
             ..
         } = self;
         let mut recording = RecordingRng { inner: rng, log: roll_log };
-        state.next_phase(&catalogs, ruleset, action, &mut recording)
+        state.next_phase(&catalogs, ruleset, options, action, &mut recording)
     }
 
     /// Resolve a wire action, apply it, and append the wire payload to history on success.
@@ -198,14 +197,13 @@ mod tests {
     }
 
     #[test]
-    fn game_options_plumb_sbr_escorts_flag_onto_state() {
+    fn game_options_project_from_optional_rules() {
         let mut game_config = tiny();
         game_config.optional_rules = Some(openapi_gen::GameConfigOptionalRules {
             dice_mode: None,
             sbr_escorts_interceptors: Some(true),
         });
         let game = Game::from_game_config(&game_config);
-        assert!(game.state.sbr_escorts_interceptors);
         assert!(game.options.sbr_escorts_interceptors);
     }
 

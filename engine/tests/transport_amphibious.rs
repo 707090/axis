@@ -9,6 +9,7 @@ use axis_engine::domain::catalog::test::*;
 use axis_engine::domain::catalog::{CatalogResolved, Catalogs, PowerDef, PowerId, TerritoryDef, TerritoryId};
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
+use axis_engine::domain::game_options::GameOptions;
 use axis_engine::domain::phase::TurnPhase;
 use axis_engine::domain::ruleset::Ruleset;
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
@@ -31,6 +32,7 @@ fn transport_load_and_unload_noncombat() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
@@ -95,6 +97,7 @@ fn noncombat_unload_onto_ally_land_succeeds() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
@@ -125,6 +128,7 @@ fn noncombat_unload_onto_land_captured_this_turn_succeeds() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(3u16)],
@@ -150,6 +154,7 @@ fn noncombat_unload_onto_neutral_land_fails() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(4u16)],
@@ -177,6 +182,7 @@ fn noncombat_unload_onto_enemy_land_fails() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &noncombat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(3u16)],
@@ -205,6 +211,7 @@ fn combat_unload_onto_friendly_land_fails() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
@@ -257,6 +264,7 @@ fn combat_unload_onto_neutral_land_fails() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1)), wire_unload(2u16)],
@@ -312,6 +320,7 @@ fn combat_unload_places_cargo_on_beaches() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_unload(2u16)],
@@ -352,6 +361,7 @@ fn combat_amphibious_unload_classifies_contested_sea_battle() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![wire_move_with_actions(
                 3u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_travel(1u16), wire_unload(2u16)],
@@ -377,6 +387,7 @@ fn rejects_combat_transport_without_hostile_unload() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 1))],
@@ -419,7 +430,15 @@ fn play_to_attacker_decision_on_land<'a>(
     rng: &mut TestCombatRng,
 ) {
     rng.constant(MISS);
-    state.play_wire(&catalogs, &ruleset, &resolve_combat_kind(land, BattleKind::Amphibious), rng).unwrap();
+    state
+        .play_wire(
+            &catalogs,
+            &ruleset,
+            &GameOptions::default(),
+            &resolve_combat_kind(land, BattleKind::Amphibious),
+            rng,
+        )
+        .unwrap();
     while state.phase != TurnPhase::CombatAttackerDecision {
         match state.phase {
             TurnPhase::CombatDefenderCasualties => {
@@ -429,6 +448,7 @@ fn play_to_attacker_decision_on_land<'a>(
                     .play_wire(
                         &catalogs,
                         &ruleset,
+                        &GameOptions::default(),
                         &select_defender_casualties(if hits > 0 && blue_left > 0 {
                             unit_stacks_single(wire_stack_new(BLUE, 0u16, hits.min(blue_left)))
                         } else {
@@ -472,6 +492,7 @@ fn play_to_attacker_decision_on_land<'a>(
                     .play_wire(
                         &catalogs,
                         &ruleset,
+                        &GameOptions::default(),
                         &axis_engine::domain::api::convert::test::phase_action_select_attacker_casualties(casualties),
                         rng,
                     )
@@ -504,6 +525,7 @@ fn pure_beach_retreat_is_rejected() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![wire_move_with_actions(
                 1u16,
                 [wire_load(0u16, wire_stack_new(RED, 0u16, 2)), wire_unload(2u16)],
@@ -515,7 +537,7 @@ fn pure_beach_retreat_is_rejected() {
 
     let land = TerritoryId::new(2);
     play_to_attacker_decision_on_land(&mut state, &catalogs, &ruleset, land, &mut rng);
-    let err = state.play_wire(&catalogs, &ruleset, &retreat(TerritoryId::new(0)), &mut rng).unwrap_err();
+    let err = state.play_wire(&catalogs, &ruleset, &GameOptions::default(), &retreat(TerritoryId::new(0)), &mut rng).unwrap_err();
     assert_eq!(err, NextPhaseError::Combat(CombatError::NoUnitsToRetreat(Some(TerritoryId::new(0)))));
     assert!(state.active_battle.is_some());
     assert!(!state.board.stacks_in_beaches(land).is_empty());
@@ -533,6 +555,7 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &combat_move(vec![
                 wire_move_with_actions(
                     1u16,
@@ -560,6 +583,7 @@ fn mixed_retreat_leaves_beaches_and_continues_battle() {
         .play_wire(
             &catalogs,
             &ruleset,
+            &GameOptions::default(),
             &axis_engine::domain::api::convert::test::phase_action_attacker_retreat(Some(TerritoryId::new(3))),
             &mut rng,
         )
