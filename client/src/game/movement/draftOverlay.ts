@@ -1,7 +1,7 @@
 import type { GameState, PhaseAction, TerritoryId, UnitMove } from '../api/types'
-import type { DraftSlotKey, DraftTrailMove, MoveDestinationLayer, StackDraftKey } from './types'
+import type { DraftSlotKey, StackDraftKey } from './types'
 
-export type { DraftSlotKey, DraftTrailMove, MoveDestinationLayer, StackDraftKey } from './types'
+export type { DraftSlotKey, StackDraftKey } from './types'
 
 type MoveDraftAction =
   | Extract<PhaseAction, { kind: 'CombatMove' }>
@@ -24,14 +24,6 @@ export function movesFromPhaseAction(
 ): readonly UnitMove[] {
   if (!isMoveDraftAction(action)) return []
   return action.moves
-}
-
-/** Moves for trail rendering and observer queues. */
-export function trailMovesFromPhaseAction(
-  action: PhaseAction | null | undefined,
-): readonly DraftTrailMove[] {
-  if (!isMoveDraftAction(action)) return []
-  return action.moves.map((move) => ({ move }))
 }
 
 /** Map wire moves onto origin stacks so observer chips show queued counts. */
@@ -67,9 +59,9 @@ export function draftedByStackFromMoves(
 }
 
 export function draftEntriesFromMoves(
-  moves: readonly DraftTrailMove[],
+  moves: readonly UnitMove[],
 ): { key: DraftSlotKey; move: UnitMove }[] {
-  return moves.map(({ move }, index) => {
+  return moves.map((move, index) => {
     let dest: TerritoryId = move.origin
     for (let i = move.path.length - 1; i >= 0; i--) {
       const step = move.path[i]
@@ -78,10 +70,8 @@ export function draftEntriesFromMoves(
         break
       }
     }
-    const layer: MoveDestinationLayer =
-      move.destination_layer === 'structure_airspace' ? 'structure_airspace' : 'default'
     return {
-      key: `${move.origin}:${index}:${dest}:${layer}` as DraftSlotKey,
+      key: `${move.origin}:${index}:${dest}:${move.destination_layer ?? 'default'}` as DraftSlotKey,
       move,
     }
   })

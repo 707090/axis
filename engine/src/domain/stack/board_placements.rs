@@ -20,20 +20,15 @@ pub struct BoardPlacements<'a> {
 ///
 /// Overlay layers (`StructureAirspace`, `Beaches`, `Retreated`) flatten into [`Self::Default`]
 /// only on combat phase exit.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
 #[repr(u8)]
 pub enum BoardLayer {
+    #[default]
     Default = 0,
     StructureAirspace = 1,
     Beaches = 2,
     /// Left the battle strip but still in the space: submerged subs, retreated attacking air.
     Retreated = 3,
-}
-
-impl Default for BoardLayer {
-    fn default() -> Self {
-        Self::Default
-    }
 }
 
 impl BoardLayer {

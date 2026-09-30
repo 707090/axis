@@ -11,9 +11,10 @@ import type {
   GameState,
   MobilizationAction,
   TerritoryId,
+  UnitMove,
 } from '../api/types'
 import type { Highlight } from './boardHighlights'
-import type { DraftTrailMove, SelectedStack, StackDraftKey } from '../movement/moveQueue'
+import type { SelectedStack, StackDraftKey } from '../movement/moveQueue'
 import {
   canSelectStackAfterDraft,
   stackDraftKey,
@@ -160,7 +161,7 @@ type BoardProps = {
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
   draftedByStack: ReadonlyMap<StackDraftKey, number>
-  draftMoves: readonly DraftTrailMove[]
+  draftMoves: readonly UnitMove[]
   /** Overlay paints (combat-move dests, combat family, mobilization dests). */
   territoryHighlights: ReadonlyMap<TerritoryId, Highlight>
   /** Live mobilization draft action; board extracts destination stacks for overlay. */
@@ -190,7 +191,7 @@ type BoardRuntime = {
   selectedId: TerritoryId | null
   selectedStack: SelectedStack | null
   draftedByStack: ReadonlyMap<StackDraftKey, number>
-  draftMoves: readonly DraftTrailMove[]
+  draftMoves: readonly UnitMove[]
   territoryHighlights: ReadonlyMap<TerritoryId, Highlight>
   mobilizationDraft: MobilizationAction | null
   state: GameState | null
@@ -775,7 +776,7 @@ export function Board({
               },
             },
             this.mobilizationDraft,
-            this.draftMoves.map((entry) => entry.move),
+            this.draftMoves,
           )
         } catch (err) {
           console.error('Token layer sync failed', err)

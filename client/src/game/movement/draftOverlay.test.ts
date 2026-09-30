@@ -8,7 +8,6 @@ import {
   draftedByStackFromMoves,
   isMoveDraftAction,
   movesFromPhaseAction,
-  trailMovesFromPhaseAction,
 } from './draftOverlay'
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -67,7 +66,7 @@ const unmatched = draftedByStackFromMoves(state, [
 ])
 assert(unmatched.size === 0, 'foreign stack does not match origin chips')
 
-const entries = draftEntriesFromMoves([{ move: twoInfantry }])
+const entries = draftEntriesFromMoves([twoInfantry])
 assert(entries.length === 1, 'one draft entry')
 assert(entries[0]?.move.origin === 10, 'entry keeps origin')
 assert(entries[0]?.key.endsWith(':default'), 'default destination layer key')
@@ -99,16 +98,15 @@ const combatWithSbr = {
   disengaged_territories: [] as number[],
 }
 assert(movesFromPhaseAction(combatWithSbr).length === 2, 'includes SBR moves')
-const trails = trailMovesFromPhaseAction(combatWithSbr)
-assert(trails.length === 2, 'two trail moves')
-assert(trails[0]?.move.destination_layer !== 'structure_airspace', 'first assault')
-assert(trails[1]?.move.destination_layer === 'structure_airspace', 'second sbr')
+const moves = movesFromPhaseAction(combatWithSbr)
+assert(moves[0]?.destination_layer !== 'structure_airspace', 'first assault')
+assert(moves[1]?.destination_layer === 'structure_airspace', 'second sbr')
 assert(
-  draftedByStackFromMoves(state, movesFromPhaseAction(combatWithSbr)).get('10:0') === 2,
+  draftedByStackFromMoves(state, moves).get('10:0') === 2,
   'SBR+assault count both layers',
 )
 
-const sbrEntries = draftEntriesFromMoves(trails)
+const sbrEntries = draftEntriesFromMoves(moves)
 assert(sbrEntries[1]?.key.endsWith(':structure_airspace'), 'SBR entry key suffix')
 assert(sbrEntries[0]?.key.endsWith(':default'), 'assault entry key suffix')
 

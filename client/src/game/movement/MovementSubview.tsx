@@ -21,7 +21,6 @@ import {
   stacksAt,
   type CargoPickState,
   type DraftSlotKey,
-  type MoveDestinationLayer,
   type MoveDraftAction,
   type SelectedStack,
 } from './moveQueue'
@@ -45,7 +44,7 @@ export type DockMovementProps = {
   draft: MoveDraftAction | null
   draftEntries: readonly { key: DraftSlotKey; move: UnitMove }[]
   remainingCount: (origin: TerritoryId, stackIndex: number) => number
-  destinationLayer: MoveDestinationLayer
+  destinationLayer: BoardLayer
   onSelectStack: (stack: SelectedStack | null) => void
   onAdjustSelectedCount: (
     territoryId: TerritoryId,
@@ -53,7 +52,7 @@ export type DockMovementProps = {
     stackIndex: number,
     delta: number,
   ) => void
-  onSetDestinationLayer: (layer: MoveDestinationLayer) => void
+  onSetDestinationLayer: (layer: BoardLayer) => void
   onRemoveDraftMove: (key: DraftSlotKey) => void
   onTruncateDraftMoveAt: (key: DraftSlotKey, pathIndex: number) => void
   onConfirmCargoLoad: (counts: Record<string, number>) => boolean

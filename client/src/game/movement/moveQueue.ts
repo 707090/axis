@@ -33,9 +33,9 @@ import {
   replaceStrategicBombingMove,
   replaceTravelMove,
 } from './movePath'
-import type { DraftSlotKey, DraftTrailMove, MoveDestinationLayer, StackDraftKey } from './types'
+import type { DraftSlotKey, StackDraftKey } from './types'
 
-export type { DraftSlotKey, DraftTrailMove, MoveDestinationLayer, StackDraftKey } from './types'
+export type { DraftSlotKey, StackDraftKey } from './types'
 
 export type { MovePhase }
 
@@ -68,7 +68,7 @@ export function draftSlotKey(
   origin: TerritoryId,
   stackIndex: number,
   destination: TerritoryId,
-  destinationLayer: MoveDestinationLayer = 'default',
+  destinationLayer: BoardLayer = 'default',
 ): DraftSlotKey {
   return `${origin}:${stackIndex}:${destination}:${destinationLayer}`
 }
@@ -77,19 +77,19 @@ export function parseDraftSlotKey(key: DraftSlotKey): {
   origin: TerritoryId
   stackIndex: number
   destination: TerritoryId
-  destinationLayer: MoveDestinationLayer
+  destinationLayer: BoardLayer
 } | null {
-  const match = /^(\d+):(\d+):(\d+):(default|structure_airspace)$/.exec(key)
+  const match = /^(\d+):(\d+):(\d+):(default|structure_airspace|beaches|retreated)$/.exec(key)
   if (!match) return null
   return {
     origin: Number(match[1]) as TerritoryId,
     stackIndex: Number(match[2]),
     destination: Number(match[3]) as TerritoryId,
-    destinationLayer: match[4] as MoveDestinationLayer,
+    destinationLayer: match[4] as BoardLayer,
   }
 }
 
-function layerMoves(action: MoveDraftAction, destinationLayer: MoveDestinationLayer): UnitMove[] {
+function layerMoves(action: MoveDraftAction, destinationLayer: BoardLayer): UnitMove[] {
   if (action.kind !== 'CombatMove') {
     return destinationLayer === 'default' ? action.moves : []
   }
@@ -106,7 +106,7 @@ export function siblingLayerMoves(
   slots: Record<DraftSlotKey, number>,
   origin: TerritoryId,
   stackIndex: number,
-  destinationLayer: MoveDestinationLayer,
+  destinationLayer: BoardLayer,
 ): UnitMove[] {
   const prefix = `${origin}:${stackIndex}:`
   const skip = new Set<number>()
@@ -118,7 +118,7 @@ export function siblingLayerMoves(
   return layerMoves(action, destinationLayer).filter((_, i) => !skip.has(i))
 }
 
-function withDestinationLayer(move: UnitMove, destinationLayer: MoveDestinationLayer): UnitMove {
+function withDestinationLayer(move: UnitMove, destinationLayer: BoardLayer): UnitMove {
   if (destinationLayer === 'structure_airspace') {
     return { ...move, destination_layer: 'structure_airspace' }
   }
@@ -131,13 +131,13 @@ function withDestinationLayer(move: UnitMove, destinationLayer: MoveDestinationL
 
 function withLayerMoves(
   action: MoveDraftAction,
-  destinationLayer: MoveDestinationLayer,
+  destinationLayer: BoardLayer,
   moves: UnitMove[],
 ): MoveDraftAction {
   if (action.kind !== 'CombatMove') {
     return { ...action, moves }
   }
-  const otherLayer: MoveDestinationLayer =
+  const otherLayer: BoardLayer =
     destinationLayer === 'default' ? 'structure_airspace' : 'default'
   const other = layerMoves(action, otherLayer)
   const tagged = moves.map((move) => withDestinationLayer(move, destinationLayer))
@@ -192,7 +192,7 @@ export function slotsFromMoveDraft(
     return null
   }
 
-  const addLayer = (moves: readonly UnitMove[], destinationLayer: MoveDestinationLayer) => {
+  const addLayer = (moves: readonly UnitMove[], destinationLayer: BoardLayer) => {
     for (let index = 0; index < moves.length; index++) {
       const move = moves[index]
       if (!move) continue
@@ -305,7 +305,7 @@ export function moveTargetIds(
   state: GameState,
   selected: SelectedStack | null,
   existing?: UnitMove | null,
-  destinationLayer?: MoveDestinationLayer,
+  destinationLayer?: BoardLayer,
   otherMoves: readonly UnitMove[] = [],
 ): TerritoryId[] {
   if (!isMovePhase(state.phase) || selected === null || selected.layer !== 'default') {
@@ -337,7 +337,7 @@ export function legalMoveDestinations(
   origin: TerritoryId,
   stack: UnitStack,
   existing?: UnitMove | null,
-  destinationLayer?: MoveDestinationLayer,
+  destinationLayer?: BoardLayer,
   otherMoves: readonly UnitMove[] = [],
 ): TerritoryId[] {
   if (!isMovePhase(state.phase)) return []
@@ -479,7 +479,7 @@ function draftMoveForDestination(
   origin: TerritoryId,
   stack: UnitStack,
   destination: TerritoryId,
-  destinationLayer: MoveDestinationLayer,
+  destinationLayer: BoardLayer,
   otherMoves: readonly UnitMove[] = [],
 ): UnitMove | null {
   if (!isMovePhase(state.phase) || destination === origin) return null
@@ -494,10 +494,10 @@ function movesForStack(
   slots: Record<DraftSlotKey, number>,
   origin: TerritoryId,
   stackIndex: number,
-  destinationLayer?: MoveDestinationLayer,
-): { key: DraftSlotKey; move: UnitMove; destinationLayer: MoveDestinationLayer }[] {
+  destinationLayer?: BoardLayer,
+): { key: DraftSlotKey; move: UnitMove; destinationLayer: BoardLayer }[] {
   const prefix = `${origin}:${stackIndex}:`
-  const out: { key: DraftSlotKey; move: UnitMove; destinationLayer: MoveDestinationLayer }[] = []
+  const out: { key: DraftSlotKey; move: UnitMove; destinationLayer: BoardLayer }[] = []
   for (const [key, index] of Object.entries(slots) as [DraftSlotKey, number][]) {
     if (!key.startsWith(prefix)) continue
     const parsed = parseDraftSlotKey(key)
@@ -515,8 +515,8 @@ function primaryStackDraft(
   slots: Record<DraftSlotKey, number>,
   origin: TerritoryId,
   stackIndex: number,
-  destinationLayer: MoveDestinationLayer = 'default',
-): { key: DraftSlotKey; move: UnitMove; destinationLayer: MoveDestinationLayer } | undefined {
+  destinationLayer: BoardLayer = 'default',
+): { key: DraftSlotKey; move: UnitMove; destinationLayer: BoardLayer } | undefined {
   return movesForStack(action, slots, origin, stackIndex, destinationLayer)[0]
 }
 
@@ -581,7 +581,7 @@ export function useMoveDraft(
   const [slots, setSlots] = useState<Record<DraftSlotKey, number>>({})
   const [selectedStack, setSelectedStack] = useState<SelectedStack | null>(null)
   const [cargoPick, setCargoPick] = useState<CargoPickState | null>(null)
-  const [destinationLayer, setDestinationLayer] = useState<MoveDestinationLayer>('default')
+  const [destinationLayer, setDestinationLayer] = useState<BoardLayer>('default')
 
   useEffect(() => {
     if (phase && isMovePhase(phase)) {
@@ -615,8 +615,8 @@ export function useMoveDraft(
       selectedStack.stackIndex,
     )
     if (remaining < 1) {
-      const preferred: MoveDestinationLayer = destinationLayer === 'structure_airspace' ? 'structure_airspace' : 'default'
-      const fallback: MoveDestinationLayer = preferred === 'structure_airspace' ? 'default' : 'structure_airspace'
+      const preferred: BoardLayer = destinationLayer === 'structure_airspace' ? 'structure_airspace' : 'default'
+      const fallback: BoardLayer = preferred === 'structure_airspace' ? 'default' : 'structure_airspace'
       const primary =
         primaryStackDraft(
           action,
@@ -662,7 +662,7 @@ export function useMoveDraft(
       return next
     })
   }, [])
-  const onSetDestinationLayer = useCallback((layer: MoveDestinationLayer) => {
+  const onSetDestinationLayer = useCallback((layer: BoardLayer) => {
     setDestinationLayer(layer)
     setCargoPick(null)
   }, [])
@@ -703,7 +703,7 @@ export function useMoveDraft(
     destination: TerritoryId | '',
   ) => {
     if (!state || action === null || !isMovePhase(state.phase)) return
-    const orderLayer: MoveDestinationLayer =
+    const orderLayer: BoardLayer =
       state.phase === 'CombatMove' &&
       destinationLayer === 'structure_airspace' &&
       gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors) &&
@@ -878,7 +878,7 @@ export function useMoveDraft(
     const stack = stackAtSelection(state, selectedStack)
     if (!stack) return false
 
-    const orderLayer: MoveDestinationLayer =
+    const orderLayer: BoardLayer =
       state.phase === 'CombatMove' &&
       destinationLayer === 'structure_airspace' &&
       gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors) &&
@@ -1286,16 +1286,15 @@ export function useMoveDraft(
     [draftedByStack],
   )
 
-  const draftMoves = useMemo((): DraftTrailMove[] => {
+  const draftMoves = useMemo((): UnitMove[] => {
     if (action === null) return []
     return (Object.entries(slots) as [DraftSlotKey, number][])
       .map(([key, index]) => {
         const parsed = parseDraftSlotKey(key)
         if (!parsed) return null
-        const move = layerMoves(action, parsed.destinationLayer)[index]
-        return move ? { move } : null
+        return layerMoves(action, parsed.destinationLayer)[index] ?? null
       })
-      .filter((entry): entry is DraftTrailMove => entry !== null)
+      .filter((move): move is UnitMove => move !== null)
   }, [action, slots])
 
   const draftEntries = useMemo(() => {
@@ -1356,7 +1355,7 @@ export function useMoveDraft(
   const destinationsForStack = useCallback((
     origin: TerritoryId,
     stackIndex: number,
-    destinationLayer?: MoveDestinationLayer,
+    destinationLayer?: BoardLayer,
   ): TerritoryId[] => {
     if (action === null) return []
     const dests: TerritoryId[] = []

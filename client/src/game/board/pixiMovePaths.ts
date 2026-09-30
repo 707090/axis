@@ -1,7 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js'
-import type { TerritoryId, UnitMove } from '../api/types'
-import type { BoardLayer } from '../api/types'
-import type { DraftTrailMove } from '../movement/types'
+import type { BoardLayer, TerritoryId, UnitMove } from '../api/types'
 import type { GameConfig } from './gameConfig'
 import type { Geometry } from './geometry'
 
@@ -107,11 +105,10 @@ function pathTerritoriesAndKinds(move: UnitMove): {
  * Collapse drafted UnitMoves that share the same path vertices and destination layer into
  * one trail with a summed unit count.
  */
-export function groupMoveTrails(draftMoves: readonly DraftTrailMove[]): MoveTrail[] {
+export function groupMoveTrails(draftMoves: readonly UnitMove[]): MoveTrail[] {
   const byPath = new Map<string, MoveTrail>()
-  for (const { move } of draftMoves) {
-    const destinationLayer: BoardLayer =
-      move.destination_layer === 'structure_airspace' ? 'structure_airspace' : 'default'
+  for (const move of draftMoves) {
+    const destinationLayer = move.destination_layer ?? 'default'
     const { territories, kinds } = pathTerritoriesAndKinds(move)
     if (territories.length < 2) continue
     const key = `${destinationLayer}|` + territories.join(':') + '|' + kinds.join(':')
@@ -269,7 +266,7 @@ function drawPolyline(
  */
 export function syncMovePathLayer(
   layer: MovePathLayer,
-  draftMoves: readonly DraftTrailMove[],
+  draftMoves: readonly UnitMove[],
   onSelectEdge?: (from: TerritoryId, to: TerritoryId) => void,
 ): void {
   const graphics = layer.shapes
@@ -364,7 +361,7 @@ export function syncMovePathLayer(
 
   if (onSelectEdge) {
     const seen = new Set<string>()
-    for (const { move } of draftMoves) {
+    for (const move of draftMoves) {
       let tip = move.origin
       for (const step of move.path) {
         if (step.kind !== 'Travel') continue
