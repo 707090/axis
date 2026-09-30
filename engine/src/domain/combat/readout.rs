@@ -146,7 +146,9 @@ fn dice_slots_for_phase(
 ) -> Vec<CombatDiceSlot> {
     match state.phase {
         TurnPhase::CombatBombardCasualties => flatten_dice(bombard, |_| true),
-        TurnPhase::StrategicBombingAaaCasualties => {
+        TurnPhase::StrategicBombing {
+            step: crate::domain::phase::SbrRaidStep::FacilityAaaCasualties,
+        } => {
             let bombers = stacks.filter_units(attacker & UnitAbilityTag::StrategicBomber).count_units();
             let power = state.active_battle.as_ref().map(|battle| battle.defender_actor.id).unwrap_or(attacker.id);
             (0..bombers)

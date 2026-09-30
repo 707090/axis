@@ -128,7 +128,6 @@ fn turn_history_wire_round_trips() {
         combat_attack_sources: sources,
         concluded_combats: BTreeSet::from([sea.id]),
         disengaged_territories: BTreeSet::new(),
-        sbr_interceptor_commit_done: BTreeSet::new(),
     };
     let wire = game_state_to_openapi(&catalogs, &{
         let mut state = GameState::from_game_config(&catalogs, &game_config.ruleset());
@@ -164,7 +163,6 @@ fn turn_history_rejects_unknown_control_territory_key() {
         },
         concluded_combats: Vec::new(),
         disengaged_territories: Vec::new(),
-        sbr_interceptor_commit_done: Vec::new(),
     };
     let err = turn_history_from_openapi(&game_config.try_catalogs().expect("validated"), &wire).unwrap_err();
     assert!(matches!(

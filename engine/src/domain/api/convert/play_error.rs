@@ -384,6 +384,8 @@ fn movement_error_from_openapi(err: openapi_gen::MovementError) -> MovementError
 fn combat_error_to_openapi(err: CombatError) -> openapi_gen::CombatError {
     match err {
         CombatError::BadCasualties => openapi_gen::CombatError::CombatErrorBadCasualties(openapi_gen::CombatErrorBadCasualties {}),
+        CombatError::InvalidUnitMovement => openapi_gen::CombatError::CombatErrorInvalidUnitMovement(openapi_gen::CombatErrorInvalidUnitMovement {}),
+        CombatError::NonActingPowerUnits => openapi_gen::CombatError::CombatErrorNonActingPowerUnits(openapi_gen::CombatErrorNonActingPowerUnits {}),
         CombatError::TransportBeforeWarship => openapi_gen::CombatError::CombatErrorTransportBeforeWarship(openapi_gen::CombatErrorTransportBeforeWarship {}),
         CombatError::NoActiveBattle => openapi_gen::CombatError::CombatErrorNoActiveBattle(openapi_gen::CombatErrorNoActiveBattle {}),
         CombatError::NoDefenderActor => openapi_gen::CombatError::CombatErrorNoDefenderActor(openapi_gen::CombatErrorNoDefenderActor {}),
@@ -436,6 +438,8 @@ fn combat_error_to_openapi(err: CombatError) -> openapi_gen::CombatError {
 fn combat_error_from_openapi(err: openapi_gen::CombatError) -> CombatError {
     match err {
         openapi_gen::CombatError::CombatErrorBadCasualties(_) => CombatError::BadCasualties,
+        openapi_gen::CombatError::CombatErrorInvalidUnitMovement(_) => CombatError::InvalidUnitMovement,
+        openapi_gen::CombatError::CombatErrorNonActingPowerUnits(_) => CombatError::NonActingPowerUnits,
         openapi_gen::CombatError::CombatErrorTransportBeforeWarship(_) => CombatError::TransportBeforeWarship,
         openapi_gen::CombatError::CombatErrorNoActiveBattle(_) => CombatError::NoActiveBattle,
         openapi_gen::CombatError::CombatErrorNoDefenderActor(_) => CombatError::NoDefenderActor,

@@ -1,11 +1,24 @@
-use crate::domain::catalog::AllianceId;
+use crate::domain::catalog::{AllianceId, PowerId};
+
+/// Casualty step within an active strategic bombing raid (wire / `TurnPhase` context).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
+pub enum SbrRaidStep {
+    /// Attacker air fire scored hits; defender assigns interceptor casualties.
+    DefenderCasualties,
+    /// Interceptor return fire scored hits; attacker assigns escort/bomber casualties.
+    AttackerCasualties,
+    /// Facility AA scored hits; attacker assigns bomber casualties.
+    FacilityAaaCasualties,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TurnPhase {
     Purchase,
     CombatMove,
-    /// Defenders commit fighters as SBR interceptors after Combat Move (optional escorts rule).
-    CommitInterceptors,
+    /// Defender `power` commits fighters as SBR interceptors after Combat Move (optional escorts rule).
+    CommitInterceptors {
+        power: PowerId,
+    },
     CombatSelectBattle,
     /// Attacker assigns shore-bombardment firers for the land step of an amphibious assault
     /// (Conduct Combat step 2), before opening-fire rolls.
@@ -24,12 +37,10 @@ pub enum TurnPhase {
     CombatAttackerCasualties,
     /// Attacker chooses press or retreat after casualties; only reached while both sides remain.
     CombatAttackerDecision,
-    /// Defender assigns interceptor casualties during an SBR air duel.
-    StrategicBombingDefenderCasualties,
-    /// Attacker assigns escort/bomber casualties during an SBR air duel.
-    StrategicBombingAttackerCasualties,
-    /// Attacker assigns bomber casualties from facility AA during an SBR.
-    StrategicBombingAaaCasualties,
+    /// Active strategic bombing raid at the given casualty step.
+    StrategicBombing {
+        step: SbrRaidStep,
+    },
     /// Defending fighters stranded after combat (carrier destroyed, or SBR interceptors whose home
     /// was captured) take their one-space landing before the active player's Noncombat Move.
     /// [`GameState::acting_power`](crate::domain::state::GameState::acting_power) is the owner of

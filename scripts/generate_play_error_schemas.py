@@ -210,6 +210,8 @@ enum:
 
     combat = [
         ("BadCasualties", []),
+        ("InvalidUnitMovement", []),
+        ("NonActingPowerUnits", []),
         ("TransportBeforeWarship", []),
         ("NoActiveBattle", []),
         ("NoDefenderActor", []),

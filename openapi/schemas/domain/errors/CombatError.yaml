@@ -1,5 +1,7 @@
 oneOf:
   - $ref: './CombatErrorBadCasualties.yaml'
+  - $ref: './CombatErrorInvalidUnitMovement.yaml'
+  - $ref: './CombatErrorNonActingPowerUnits.yaml'
   - $ref: './CombatErrorTransportBeforeWarship.yaml'
   - $ref: './CombatErrorNoActiveBattle.yaml'
   - $ref: './CombatErrorNoDefenderActor.yaml'
@@ -18,6 +20,8 @@ discriminator:
   propertyName: kind
   mapping:
     BadCasualties: './CombatErrorBadCasualties.yaml'
+    InvalidUnitMovement: './CombatErrorInvalidUnitMovement.yaml'
+    NonActingPowerUnits: './CombatErrorNonActingPowerUnits.yaml'
     TransportBeforeWarship: './CombatErrorTransportBeforeWarship.yaml'
     NoActiveBattle: './CombatErrorNoActiveBattle.yaml'
     NoDefenderActor: './CombatErrorNoDefenderActor.yaml'

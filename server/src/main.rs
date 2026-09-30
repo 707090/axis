@@ -203,7 +203,7 @@ async fn apply_inbound_ws_text(state: &ApiState, id: Uuid, text: &str) {
         let Ok(engine_action) = convert::phase_action_from_openapi(&game.catalogs, &game.ruleset, action) else {
             return;
         };
-        if engine_action.phase() != game.state.phase {
+        if engine_action.phase_in(game.state.phase) != game.state.phase {
             return;
         }
     }

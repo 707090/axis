@@ -1,0 +1,11 @@
+type: object
+required: [kind, step]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [StrategicBombing]
+  step:
+    $ref: './SbrRaidStep.yaml'
+description: >
+  Active SBR raid casualty step. Wire: {"kind":"StrategicBombing","step":"DefenderCasualties"}.

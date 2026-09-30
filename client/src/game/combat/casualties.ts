@@ -10,6 +10,7 @@ import type {
   UnitStack,
   UnitStacks,
 } from '../api/types'
+import { isStrategicBombingPhase } from '../turnPhase'
 import { RETREAT_IN_PLACE } from '../engine'
 
 export { RETREAT_IN_PLACE }
@@ -48,17 +49,21 @@ export function maxCountsForEligible(
 }
 
 export function casualtyPhaseLabel(phase: TurnPhase): string {
+  if (isStrategicBombingPhase(phase)) {
+    switch (phase.step) {
+      case 'FacilityAaaCasualties':
+        return 'Strategic bombing AA casualties'
+      case 'DefenderCasualties':
+        return 'Interceptor casualties'
+      case 'AttackerCasualties':
+        return 'Escort / bomber casualties'
+    }
+  }
   switch (phase) {
     case 'CombatBombardCasualties':
       return 'Shore bombardment casualties'
     case 'CombatAaaCasualties':
       return 'Anti-aircraft casualties'
-    case 'StrategicBombingAaaCasualties':
-      return 'Strategic bombing AA casualties'
-    case 'StrategicBombingDefenderCasualties':
-      return 'Interceptor casualties'
-    case 'StrategicBombingAttackerCasualties':
-      return 'Escort / bomber casualties'
     case 'CombatAttackerSubmerge':
       return 'Attacker submerge'
     case 'CombatDefenderSubmerge':
@@ -367,26 +372,30 @@ export function buildCasualtyAction(
   stacks: LayeredUnitStacks,
   order: AttackOrder = pressOrder(),
 ): PhaseAction | null {
+  if (isStrategicBombingPhase(phase)) {
+    switch (phase.step) {
+      case 'FacilityAaaCasualties':
+        return {
+          kind: 'SelectStrategicBombingAaaCasualties',
+          SelectStrategicBombingAaaCasualties: stacks,
+        }
+      case 'DefenderCasualties':
+        return {
+          kind: 'SelectStrategicBombingDefenderCasualties',
+          SelectStrategicBombingDefenderCasualties: stacks,
+        }
+      case 'AttackerCasualties':
+        return {
+          kind: 'SelectStrategicBombingAttackerCasualties',
+          SelectStrategicBombingAttackerCasualties: stacks,
+        }
+    }
+  }
   switch (phase) {
     case 'CombatBombardCasualties':
       return { kind: 'SelectBombardCasualties', SelectBombardCasualties: stacks }
     case 'CombatAaaCasualties':
       return { kind: 'SelectAaaCasualties', SelectAaaCasualties: stacks }
-    case 'StrategicBombingAaaCasualties':
-      return {
-        kind: 'SelectStrategicBombingAaaCasualties',
-        SelectStrategicBombingAaaCasualties: stacks,
-      }
-    case 'StrategicBombingDefenderCasualties':
-      return {
-        kind: 'SelectStrategicBombingDefenderCasualties',
-        SelectStrategicBombingDefenderCasualties: stacks,
-      }
-    case 'StrategicBombingAttackerCasualties':
-      return {
-        kind: 'SelectStrategicBombingAttackerCasualties',
-        SelectStrategicBombingAttackerCasualties: stacks,
-      }
     case 'CombatDefenderFirstStrikeCasualties':
       return {
         kind: 'SelectDefenderFirstStrikeCasualties',

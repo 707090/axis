@@ -26,7 +26,7 @@ type EligibleRow = {
 }
 
 /**
- * Defender dock: commit BomberEscort fighters on pending SBR territories into airspace.
+ * Defender dock: commit BomberInterceptor fighters on pending SBR territories into airspace.
  * Empty commit (all zeros) is allowed and advances this power's turn in the phase.
  */
 export function CommitInterceptorsSubview({
@@ -52,7 +52,7 @@ export function CommitInterceptorsSubview({
       const stacks = state.board.default[String(territory)] ?? []
       for (const stack of stacks) {
         if (stack.power !== actor) continue
-        if (!gameConfig.unitIsBomberEscort(stack.unit)) continue
+        if (!gameConfig.unitIsBomberInterceptor(stack.unit)) continue
         const max = stack.count
         if (max < 1) continue
         rows.push({

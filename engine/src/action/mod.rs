@@ -5,9 +5,9 @@ pub mod movement;
 pub mod purchase;
 mod transition;
 
-use crate::domain::catalog::TerritoryDef;
+use crate::domain::catalog::{PowerId, TerritoryDef};
 use crate::domain::combat::BattleKind;
-use crate::domain::phase::TurnPhase;
+use crate::domain::phase::{SbrRaidStep, TurnPhase};
 use crate::domain::stack::{LayeredUnitStacks, PlacedUnitStacks, UnitMoves};
 
 use movement::{BombardSelection, CombatMoveOrders};
@@ -50,11 +50,18 @@ pub enum PhaseAction<'a> {
 }
 
 impl<'a> PhaseAction<'a> {
-    pub fn phase(&self) -> TurnPhase {
+    /// Phase this action belongs to, borrowing context from `current` when the wire action is
+    /// context-free (`CommitInterceptors` carries no power id).
+    pub fn phase_in(&self, current: TurnPhase) -> TurnPhase {
         match self {
             Self::Purchase(_) => TurnPhase::Purchase,
             Self::CombatMove(_) => TurnPhase::CombatMove,
-            Self::CommitInterceptors(_) => TurnPhase::CommitInterceptors,
+            Self::CommitInterceptors(_) => TurnPhase::CommitInterceptors {
+                power: match current {
+                    TurnPhase::CommitInterceptors { power } => power,
+                    _ => PowerId::new(0),
+                },
+            },
             Self::ResolveCombat { .. } => TurnPhase::CombatSelectBattle,
             Self::SelectBombardment(_) => TurnPhase::CombatSelectBombardment,
             Self::SelectBombardCasualties(_) => TurnPhase::CombatBombardCasualties,
@@ -66,9 +73,15 @@ impl<'a> PhaseAction<'a> {
             Self::SelectDefenderCasualties(_) => TurnPhase::CombatDefenderCasualties,
             Self::SelectAttackerCasualties(_) => TurnPhase::CombatAttackerCasualties,
             Self::AttackerCombatDecision { .. } => TurnPhase::CombatAttackerDecision,
-            Self::SelectStrategicBombingDefenderCasualties(_) => TurnPhase::StrategicBombingDefenderCasualties,
-            Self::SelectStrategicBombingAttackerCasualties(_) => TurnPhase::StrategicBombingAttackerCasualties,
-            Self::SelectStrategicBombingAaaCasualties(_) => TurnPhase::StrategicBombingAaaCasualties,
+            Self::SelectStrategicBombingDefenderCasualties(_) => TurnPhase::StrategicBombing {
+                step: SbrRaidStep::DefenderCasualties,
+            },
+            Self::SelectStrategicBombingAttackerCasualties(_) => TurnPhase::StrategicBombing {
+                step: SbrRaidStep::AttackerCasualties,
+            },
+            Self::SelectStrategicBombingAaaCasualties(_) => TurnPhase::StrategicBombing {
+                step: SbrRaidStep::FacilityAaaCasualties,
+            },
             Self::StrandedAircraftLanding(_) => TurnPhase::StrandedAircraftLanding,
             Self::NoncombatMove(_) => TurnPhase::NoncombatMove,
             Self::Mobilization(_) => TurnPhase::Mobilization,

@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::catalog::{PowerDef, PowerId, TerritoryDef, TerritoryId};
+use super::catalog::{PowerDef, TerritoryDef, TerritoryId};
 use super::stack::{BoardPlacements, MoveAction, UnitMove};
 use super::territory_status::is_territory_friendly;
 use crate::domain::api::openapi_gen::TerritoryKind;
@@ -23,8 +23,6 @@ pub struct TurnHistory<'a> {
     pub concluded_combats: BTreeSet<TerritoryId>,
     /// Territories the attacker opted out of Air-only combat during Combat Move.
     pub disengaged_territories: BTreeSet<TerritoryId>,
-    /// Defending powers that have submitted CommitInterceptors this turn (including empty).
-    pub sbr_interceptor_commit_done: BTreeSet<PowerId>,
 }
 
 impl<'a> TurnHistory<'a> {
@@ -48,7 +46,6 @@ impl<'a> TurnHistory<'a> {
             combat_attack_sources: BTreeMap::new(),
             concluded_combats: BTreeSet::new(),
             disengaged_territories: BTreeSet::new(),
-            sbr_interceptor_commit_done: BTreeSet::new(),
         }
     }
 
@@ -80,10 +77,6 @@ impl<'a> TurnHistory<'a> {
 
     pub fn set_disengaged_territories(&mut self, territories: BTreeSet<TerritoryId>) {
         self.disengaged_territories = territories;
-    }
-
-    pub fn mark_sbr_interceptor_commit_done(&mut self, power: PowerId) {
-        self.sbr_interceptor_commit_done.insert(power);
     }
 
     pub fn record_combat_unit_move(&mut self, unit_move: &UnitMove<'a>) {

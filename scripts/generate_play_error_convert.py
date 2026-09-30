@@ -70,6 +70,8 @@ MOVEMENT = [
 
 COMBAT = [
     ("BadCasualties", []),
+    ("InvalidUnitMovement", []),
+    ("NonActingPowerUnits", []),
     ("TransportBeforeWarship", []),
     ("NoActiveBattle", []),
     ("NoDefenderActor", []),
@@ -227,8 +229,17 @@ def from_wire_expr(fname: str, ftype: str, prefix: str = "inner.") -> str:
     return v
 
 
+def to_snake(name: str) -> str:
+    out = []
+    for i, ch in enumerate(name):
+        if ch.isupper() and i > 0:
+            out.append("_")
+        out.append(ch.lower())
+    return "".join(out)
+
+
 def gen_enum_to_openapi(domain_enum: str, wire_enum: str, variants: list) -> str:
-    lines = [f"fn {domain_enum[0].lower()}{domain_enum[1:]}_to_openapi(err: {domain_enum}) -> openapi_gen::{wire_enum} {{"]
+    lines = [f"fn {to_snake(domain_enum)}_to_openapi(err: {domain_enum}) -> openapi_gen::{wire_enum} {{"]
     lines.append("    match err {")
     for variant, fields in variants:
         pat = domain_arm_pattern(domain_enum, variant, fields)
@@ -294,16 +305,16 @@ def domain_arm_pattern(domain_enum: str, variant: str, fields: list) -> str:
         return f"{domain_enum}::MissingFuelAbility(unit)"
     if variant == "NoUnitsToRetreat":
         return f"{domain_enum}::NoUnitsToRetreat(territory)"
+    if variant == "MustResolveFirst":
+        return "CombatError::MustResolveFirst { territory, kind, required }"
+    if variant == "MissingFuelAbility":
+        return f"{domain_enum}::MissingFuelAbility(unit)"
     inner = ", ".join(f"{n}" for n, _ in fields)
-        if variant == "MustResolveFirst":
-            return "CombatError::MustResolveFirst { territory, kind, required }"
-        if variant == "MissingFuelAbility":
-            return f"{domain_enum}::MissingFuelAbility(unit)"
-        return f"{domain_enum}::{variant} {{ {inner} }}"
+    return f"{domain_enum}::{variant} {{ {inner} }}"
 
 
 def gen_enum_from_openapi(domain_enum: str, wire_enum: str, variants: list) -> str:
-    fn = f"{domain_enum[0].lower()}{domain_enum[1:]}_from_openapi"
+    fn = f"{to_snake(domain_enum)}_from_openapi"
     lines = [f"fn {fn}(err: openapi_gen::{wire_enum}) -> {domain_enum} {{"]
     lines.append("    match err {")
     for variant, fields in variants:

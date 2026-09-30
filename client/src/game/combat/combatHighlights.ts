@@ -1,4 +1,5 @@
 import type { PendingBattle, TerritoryId, TurnPhase } from '../api/types'
+import { isCommitInterceptorsPhase, isStrategicBombingPhase } from '../turnPhase'
 import {
   CHOOSABLE_HIGHLIGHT,
   EMPTY_HIGHLIGHTS,
@@ -26,15 +27,12 @@ const HIGHLIGHT_RANK = new Map<Highlight, number>([
   [SELECTED_HIGHLIGHT, 3],
 ])
 
-/** Conduct Combat family (not Combat Move): Combat*, CommitInterceptors, StrategicBombing*. */
+/** Conduct Combat family (not Combat Move): Combat*, CommitInterceptors, StrategicBombing. */
 export function isCombatFamilyPhase(phase: TurnPhase): boolean {
+  if (isCommitInterceptorsPhase(phase) || isStrategicBombingPhase(phase)) return true
   if (typeof phase !== 'string') return false
   if (phase === 'CombatMove') return false
-  return (
-    phase.startsWith('Combat') ||
-    phase === 'CommitInterceptors' ||
-    phase.startsWith('StrategicBombing')
-  )
+  return phase.startsWith('Combat')
 }
 
 /**
@@ -89,7 +87,7 @@ export function combatHighlights(input: CombatHighlightInput): ReadonlyMap<Terri
         for (const sea of input.relatedSeaIds) setHighlight(sea, SELECTED_HIGHLIGHT)
       }
     }
-  } else if (input.phase === 'CommitInterceptors') {
+  } else if (isCommitInterceptorsPhase(input.phase)) {
     for (const battle of input.pending) {
       if (battle.kind === 'StrategicBombing') {
         setHighlight(battle.territory, CHOOSABLE_HIGHLIGHT)

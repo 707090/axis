@@ -157,42 +157,47 @@ impl<'a> GameState<'a> {
     /// Seat entitled to submit the next phase action (for auth / client signing).
     ///
     /// Defender-controlled combat phases use [`ActiveBattle::defender_actor`];
-    /// [`TurnPhase::CommitInterceptors`] uses the next power that still needs to commit SBR
-    /// interceptors; [`TurnPhase::StrandedAircraftLanding`] uses the lowest-id power that still
+    /// [`TurnPhase::CommitInterceptors`] uses the power embedded in the phase;
+    /// [`TurnPhase::StrandedAircraftLanding`] uses the lowest-id power that still
     /// has stranded defending fighters on the board; all other phases use [`Self::current_power`].
     pub fn acting_power(&self) -> PowerDef<'a> {
-        use crate::domain::phase::TurnPhase;
+        use crate::domain::phase::{SbrRaidStep, TurnPhase};
         match self.phase {
             TurnPhase::CombatDefenderSubmerge
             | TurnPhase::CombatDefenderFirstStrikeCasualties
             | TurnPhase::CombatDefenderCasualties
             | TurnPhase::CombatBombardCasualties
-            | TurnPhase::StrategicBombingDefenderCasualties => self.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(self.current_power),
-            TurnPhase::CommitInterceptors => self.next_sbr_interceptor_commit_power().unwrap_or(self.current_power),
+            | TurnPhase::StrategicBombing {
+                step: SbrRaidStep::DefenderCasualties,
+            } => self.active_battle.as_ref().map(|battle| battle.defender_actor).unwrap_or(self.current_power),
+            TurnPhase::CommitInterceptors { power } => self
+                .powers_needing_sbr_interceptor_commit()
+                .into_iter()
+                .find(|p| p.id == power)
+                .or_else(|| self.control.values().copied().find(|p| p.id == power))
+                .unwrap_or(self.current_power),
             TurnPhase::StrandedAircraftLanding => self.next_stranded_aircraft_owner().unwrap_or(self.current_power),
             _ => self.current_power,
         }
     }
 
-    /// Powers that own BomberEscort fighters on Default in a pending-SBR territory and have not yet
-    /// submitted [`TurnPhase::CommitInterceptors`] this turn (excluding the current attacker).
-    /// Ordered by lowest [`PowerId`](crate::domain::catalog::PowerId) first.
+    /// Powers that own BomberInterceptor fighters on Default in a pending-SBR territory
+    /// (excluding the current attacker). Ordered by lowest [`PowerId`](crate::domain::catalog::PowerId) first.
     pub fn powers_needing_sbr_interceptor_commit(&self) -> Vec<PowerDef<'a>> {
         if !self.sbr_escorts_interceptors {
             return Vec::new();
         }
         let attacker = self.current_power;
-        let done = &self.turn_history.sbr_interceptor_commit_done;
         let mut owners = Vec::new();
         for (territory, airspace) in self.board.layer(BoardLayer::StructureAirspace).iter() {
             if !airspace.filter_units(BattleSide::attacking(attacker)).has_any() {
                 continue;
             }
             for stack in self.board.stacks_in(territory.id) {
-                if stack.power.id == attacker.id || done.contains(&stack.power.id) {
+                if stack.power.id == attacker.id {
                     continue;
                 }
-                if !stack.unit.has_ability(UnitAbilityTag::BomberEscort) {
+                if !stack.unit.has_ability(UnitAbilityTag::BomberInterceptor) {
                     continue;
                 }
                 if !owners.iter().any(|power: &PowerDef<'a>| power.id == stack.power.id) {
@@ -205,7 +210,10 @@ impl<'a> GameState<'a> {
     }
 
     pub fn next_sbr_interceptor_commit_power(&self) -> Option<PowerDef<'a>> {
-        self.powers_needing_sbr_interceptor_commit().into_iter().next()
+        match self.phase {
+            TurnPhase::CommitInterceptors { power } => self.powers_needing_sbr_interceptor_commit().into_iter().find(|p| p.id == power),
+            _ => self.powers_needing_sbr_interceptor_commit().into_iter().next(),
+        }
     }
 
     /// Powers that own stranded defending aircraft (cannot safely remain where they are), in

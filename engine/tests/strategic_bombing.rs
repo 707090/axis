@@ -4,12 +4,12 @@ use axis_engine::domain::api::convert::test::{
 };
 use axis_engine::domain::api::openapi_gen::Territory;
 use axis_engine::domain::catalog::test::*;
-use axis_engine::domain::catalog::{TerritoryId, UnitId};
+use axis_engine::domain::catalog::{PowerId, TerritoryId, UnitId};
 use axis_engine::domain::check_battle_order;
 use axis_engine::domain::combat::BattleKind;
 use axis_engine::domain::combat::CombatError;
 use axis_engine::domain::pending_battle::PendingBattle;
-use axis_engine::domain::phase::TurnPhase;
+use axis_engine::domain::phase::{SbrRaidStep, TurnPhase};
 use axis_engine::domain::ruleset::test::GameConfigBuilder;
 use axis_engine::domain::ruleset::test::{sbr_config, sbr_escorts_config, split_bomber_config};
 use axis_engine::domain::stack::BoardLayer;
@@ -199,7 +199,12 @@ fn sbr_uses_facility_aa_not_ground_aaa() {
         .unwrap();
 
     // Facility AA rolls one die per bomber (not three from ground guns), so exactly one hit lands.
-    assert_eq!(state.phase, TurnPhase::StrategicBombingAaaCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::StrategicBombing {
+            step: SbrRaidStep::FacilityAaaCasualties
+        }
+    );
     assert_eq!(state.active_battle.as_ref().unwrap().defender_hits.total(), 1);
 }
 #[test]
@@ -256,7 +261,7 @@ fn escort_sbr_move_and_commit_when_flag_on() {
         )
         .unwrap();
 
-    assert_eq!(state.phase, TurnPhase::CommitInterceptors);
+    assert_eq!(state.phase, TurnPhase::CommitInterceptors { power: PowerId::new(BLUE) });
     assert_eq!(state.board.stacks_in_airspace(TerritoryId::new(HOME_B)).iter().map(|s| s.count).sum::<u16>(), 2);
 
     state
@@ -318,7 +323,12 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
         )
         .unwrap();
 
-    assert_eq!(state.phase, TurnPhase::StrategicBombingDefenderCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::StrategicBombing {
+            step: SbrRaidStep::DefenderCasualties
+        }
+    );
     // Kill one interceptor; the other returns fire @2.
     state
         .play_wire(
@@ -329,7 +339,12 @@ fn sbr_air_duel_phases_then_escorts_retreated_before_aa() {
         )
         .unwrap();
 
-    assert_eq!(state.phase, TurnPhase::StrategicBombingAttackerCasualties);
+    assert_eq!(
+        state.phase,
+        TurnPhase::StrategicBombing {
+            step: SbrRaidStep::AttackerCasualties
+        }
+    );
     // Escort spent 1 fuel on the raid path; wire identity must include remaining fuel.
     state
         .play_wire(

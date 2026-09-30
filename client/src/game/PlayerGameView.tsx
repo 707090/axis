@@ -20,7 +20,7 @@ import {
   isCombatFamilyPhase,
   relatedSeaIdsForLand,
 } from './combat/combatHighlights'
-import { isGameOverPhase } from './turnPhase'
+import { isCommitInterceptorsPhase, isGameOverPhase } from './turnPhase'
 import { Dock } from './dock/Dock'
 import {
   legalRetreatDestinations,
@@ -232,7 +232,7 @@ export function PlayerGameView({
   const combatChrome = useMemo((): CombatBoardChrome | null => {
     if (!isCombatFamilyPhase(phase)) return null
     const inSelect = phase === 'CombatSelectBattle'
-    const inCommitInterceptors = phase === 'CommitInterceptors'
+    const inCommitInterceptors = isCommitInterceptorsPhase(phase)
     const active = game.state.active_battle
     const activeTerritoryId = active?.territory ?? null
     const landForSeas =

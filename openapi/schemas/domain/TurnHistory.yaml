@@ -75,14 +75,6 @@ properties:
       Territories the attacker opted out of Passive-only combat during this
       turn's Combat Move. Pending battles skip Passive-only contests in these
       territories until the next turn begins.
-  sbr_interceptor_commit_done:
-    type: array
-    uniqueItems: true
-    items:
-      $ref: '../game_config/catalogs/PowerId.yaml'
-    description: >
-      Defending powers that have already submitted CommitInterceptors this turn
-      (including an empty commit). Cleared at the start of each turn.
 description: >
   Per-turn derived history used by rules that depend on combat-move paths,
   start-of-turn control, and start-of-turn sea friendliness (amphibious

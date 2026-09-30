@@ -111,6 +111,11 @@
             "ability": {
               "ability": "BomberEscort"
             }
+          },
+          {
+            "ability": {
+              "ability": "BomberInterceptor"
+            }
           }
         ]
       },

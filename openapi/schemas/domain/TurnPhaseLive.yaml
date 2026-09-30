@@ -2,7 +2,6 @@ type: string
 enum:
   - Purchase
   - CombatMove
-  - CommitInterceptors
   - CombatSelectBattle
   - CombatSelectBombardment
   - CombatBombardCasualties
@@ -14,10 +13,9 @@ enum:
   - CombatDefenderCasualties
   - CombatAttackerCasualties
   - CombatAttackerDecision
-  - StrategicBombingDefenderCasualties
-  - StrategicBombingAttackerCasualties
-  - StrategicBombingAaaCasualties
   - StrandedAircraftLanding
   - NoncombatMove
   - Mobilization
-description: Live (non-terminal) turn phases. Encoded as JSON strings.
+description: >
+  Context-free live turn phases. Encoded as JSON strings.
+  CommitInterceptors, StrategicBombing, and GameOver are separate object variants on TurnPhase.

@@ -136,6 +136,10 @@ export class GameConfig {
     return this.unitHasAbility(id, 'BomberEscort')
   }
 
+  unitIsBomberInterceptor(id: UnitId): boolean {
+    return this.unitHasAbility(id, 'BomberInterceptor')
+  }
+
   /** Units that may enter the SBR combat-move channel (bombers, or escorts when the option is on). */
   unitCanStrategicBomb(id: UnitId, sbrEscortsInterceptors: boolean | undefined): boolean {
     return this.unitIsStrategicBomber(id) || (Boolean(sbrEscortsInterceptors) && this.unitIsBomberEscort(id))

@@ -6,6 +6,10 @@ use crate::domain::combat::BattleKind;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CombatError {
     BadCasualties,
+    /// Stack transfer / take / place failed outside casualty assignment validation.
+    InvalidUnitMovement,
+    /// Action referenced units belonging to a power other than the acting seat.
+    NonActingPowerUnits,
     /// A transport was chosen as a casualty while other warships could still absorb hits.
     TransportBeforeWarship,
     NoActiveBattle,
@@ -45,6 +49,8 @@ impl CombatError {
     pub fn format_with_strings(&self, strings: &CatalogStrings) -> String {
         match self {
             Self::BadCasualties => "invalid casualty selection".to_string(),
+            Self::InvalidUnitMovement => "invalid unit movement".to_string(),
+            Self::NonActingPowerUnits => "cannot move another power's units".to_string(),
             Self::TransportBeforeWarship => "transports must be taken as casualties after all other warships".to_string(),
             Self::NoActiveBattle => "no active battle".to_string(),
             Self::NoDefenderActor => "no defending power present for battle".to_string(),
@@ -92,6 +98,8 @@ impl fmt::Display for CombatError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::BadCasualties => write!(f, "invalid casualty selection"),
+            Self::InvalidUnitMovement => write!(f, "invalid unit movement"),
+            Self::NonActingPowerUnits => write!(f, "cannot move another power's units"),
             Self::TransportBeforeWarship => write!(f, "transports must be taken as casualties after all other warships"),
             Self::NoActiveBattle => write!(f, "no active battle"),
             Self::NoDefenderActor => write!(f, "no defending power present for battle"),
