@@ -1030,7 +1030,7 @@ mod tests {
             assert_eq!(hello_json["kind"], "Snapshot");
         }
 
-        let wrong_phase = phase_action_combat_move(Vec::new(), Vec::new());
+        let wrong_phase = phase_action_combat_move(Vec::new());
         let wrong_json = serde_json::to_string(&ws_draft_message(0, "wrong-phase".into(), Some(wrong_phase))).unwrap();
         ws_a.send(WsMessage::Text(wrong_json.into())).await.expect("send mismatched-phase draft");
 

@@ -20,9 +20,10 @@ pub struct BoardPlacements<'a> {
 ///
 /// Overlay layers (`StructureAirspace`, `Beaches`, `Retreated`) flatten into [`Self::Default`]
 /// only on combat phase exit.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
 #[repr(u8)]
 pub enum BoardLayer {
+    #[default]
     Default = 0,
     StructureAirspace = 1,
     Beaches = 2,
@@ -194,10 +195,6 @@ impl<'a> BoardPlacements<'a> {
 
     pub(crate) fn add_stack_to_layer(&mut self, layer: BoardLayer, destination: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), MovementError> {
         self.layer_mut(layer).merge(destination, stack)
-    }
-
-    pub(crate) fn add_stack_to_airspace(&mut self, destination: TerritoryDef<'a>, stack: UnitStack<'a>) -> Result<(), MovementError> {
-        self.add_stack_to_layer(BoardLayer::StructureAirspace, destination, stack)
     }
 
     /// Take `stack` from `from_layer` at `territory` and merge it into `to_layer`.

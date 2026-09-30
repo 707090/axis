@@ -1,7 +1,6 @@
 import type { GameState, MoveAction, TerritoryId, UnitMove, UnitStack } from '../api/types'
 import { type GameConfig } from '../board/gameConfig'
 import { useGame } from '../GameContext'
-import type { CombatOrderKind } from './types'
 import bombSvg from './icons/bomb.svg?raw'
 import loadSvg from './icons/load.svg?raw'
 import unloadSvg from './icons/unload.svg?raw'
@@ -131,7 +130,6 @@ function PathStepChip({
 export type PathMinisProps = {
   state: GameState
   move: UnitMove
-  channel: CombatOrderKind
   /**
    * Truncate inclusive of this index into `move.path` (keeps `path.slice(0, pathIndex)`).
    * Origin chip and the first path step both use `0` (clears the move).
@@ -143,8 +141,8 @@ export type PathMinisProps = {
  * Origin + path steps as chips (travel / load / unload).
  * SBR marks the final chip with a bomb icon.
  */
-export function PathMinis({ state, move, channel, onTruncateAt }: PathMinisProps) {
-  const sbr = channel === 'sbr'
+export function PathMinis({ state, move, onTruncateAt }: PathMinisProps) {
+  const sbr = move.destination_layer === 'structure_airspace'
   const chips: {
     key: string
     kind: ChipKind

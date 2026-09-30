@@ -11,3 +11,11 @@ properties:
       $ref: './MoveAction.yaml'
   stack:
     $ref: '../game_config/catalogs/UnitStack.yaml'
+  destination_layer:
+    allOf:
+      - $ref: './BoardLayer.yaml'
+    default: default
+    description: >
+      Board layer where the stack is placed after the path completes.
+      Omit or `default` for normal relocation. Combat Move strategic bombing
+      uses `structure_airspace`. `beaches` and `retreated` are rejected for now.

@@ -20,7 +20,6 @@ import {
   parseDraftSlotKey,
   stacksAt,
   type CargoPickState,
-  type CombatOrderKind,
   type DraftSlotKey,
   type MoveDraftAction,
   type SelectedStack,
@@ -43,9 +42,9 @@ export type DockMovementProps = {
   selectedStack: SelectedStack | null
   cargoPick: CargoPickState | null
   draft: MoveDraftAction | null
-  draftEntries: readonly { key: DraftSlotKey; move: UnitMove; channel: CombatOrderKind }[]
+  draftEntries: readonly { key: DraftSlotKey; move: UnitMove }[]
   remainingCount: (origin: TerritoryId, stackIndex: number) => number
-  combatOrderKind: CombatOrderKind
+  destinationLayer: BoardLayer
   onSelectStack: (stack: SelectedStack | null) => void
   onAdjustSelectedCount: (
     territoryId: TerritoryId,
@@ -53,7 +52,7 @@ export type DockMovementProps = {
     stackIndex: number,
     delta: number,
   ) => void
-  onSetCombatOrderKind: (kind: CombatOrderKind) => void
+  onSetDestinationLayer: (layer: BoardLayer) => void
   onRemoveDraftMove: (key: DraftSlotKey) => void
   onTruncateDraftMoveAt: (key: DraftSlotKey, pathIndex: number) => void
   onConfirmCargoLoad: (counts: Record<string, number>) => boolean
@@ -65,9 +64,7 @@ export type DockMovementProps = {
 
 function queuedCount(draft: MoveDraftAction | null): number {
   if (!draft) return 0
-  const assault = draft.moves.length
-  const sbr = draft.kind === 'CombatMove' ? draft.strategic_bombing_moves.length : 0
-  return assault + sbr
+  return draft.moves.length
 }
 
 function confirmLabel(phase: GameState['phase'], count: number): string {
@@ -97,10 +94,10 @@ export function MovementSubview({
   draft,
   draftEntries,
   remainingCount,
-  combatOrderKind,
+  destinationLayer,
   onSelectStack,
   onAdjustSelectedCount,
-  onSetCombatOrderKind,
+  onSetDestinationLayer,
   onRemoveDraftMove,
   onTruncateDraftMoveAt,
   onConfirmCargoLoad,
@@ -242,7 +239,7 @@ export function MovementSubview({
       <p className="movement-dock-empty muted">No moves match this filter.</p>
     ) : (
       <ul className="movement-dock-queue">
-        {visibleEntries.map(({ key, move, channel }) => {
+        {visibleEntries.map(({ key, move }) => {
           const budget = moveTravelBudget(gameConfig, move)
           const parsed = parseDraftSlotKey(key)
           const isRowSel =
@@ -286,7 +283,6 @@ export function MovementSubview({
                   <PathMinis
                     state={state}
                     move={move}
-                    channel={channel}
                     onTruncateAt={
                       canAct && !busy
                         ? (pathIndex) => {
@@ -389,26 +385,26 @@ export function MovementSubview({
               <button
                 type="button"
                 className={
-                  combatOrderKind === 'assault'
+                  destinationLayer === 'default'
                     ? 'movement-dock-pill is-active'
                     : 'movement-dock-pill'
                 }
                 disabled={busy}
-                aria-pressed={combatOrderKind === 'assault'}
-                onClick={() => onSetCombatOrderKind('assault')}
+                aria-pressed={destinationLayer === 'default'}
+                onClick={() => onSetDestinationLayer('default')}
               >
                 Assault
               </button>
               <button
                 type="button"
                 className={
-                  combatOrderKind === 'sbr'
+                  destinationLayer === 'structure_airspace'
                     ? 'movement-dock-pill is-active'
                     : 'movement-dock-pill'
                 }
                 disabled={busy}
-                aria-pressed={combatOrderKind === 'sbr'}
-                onClick={() => onSetCombatOrderKind('sbr')}
+                aria-pressed={destinationLayer === 'structure_airspace'}
+                onClick={() => onSetDestinationLayer('structure_airspace')}
               >
                 Strategic bombing
               </button>

@@ -1,6 +1,6 @@
 import type { TerritoryId, UnitMove } from '../api/types'
 import type { GameConfig } from '../board/gameConfig'
-import type { CombatOrderKind, DraftSlotKey } from './types'
+import type { DraftSlotKey } from './types'
 
 /** Queued-move list filter driven by board clicks (territory / stack / travel edge). */
 export type ListFilter =
@@ -49,7 +49,6 @@ function moveTouchesEdge(move: UnitMove, from: TerritoryId, to: TerritoryId): bo
 export type DraftEntry = {
   key: DraftSlotKey
   move: UnitMove
-  channel: CombatOrderKind
 }
 
 /** Filter queued draft rows for the move dock list. */

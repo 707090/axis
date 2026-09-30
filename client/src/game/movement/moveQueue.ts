@@ -33,9 +33,9 @@ import {
   replaceStrategicBombingMove,
   replaceTravelMove,
 } from './movePath'
-import type { CombatOrderKind, DraftSlotKey, DraftTrailMove, StackDraftKey } from './types'
+import type { DraftSlotKey, StackDraftKey } from './types'
 
-export type { CombatOrderKind, DraftSlotKey, DraftTrailMove, StackDraftKey } from './types'
+export type { DraftSlotKey, StackDraftKey } from './types'
 
 export type { MovePhase }
 
@@ -68,64 +68,88 @@ export function draftSlotKey(
   origin: TerritoryId,
   stackIndex: number,
   destination: TerritoryId,
-  channel: CombatOrderKind = 'assault',
+  destinationLayer: BoardLayer = 'default',
 ): DraftSlotKey {
-  return `${origin}:${stackIndex}:${destination}:${channel}`
+  return `${origin}:${stackIndex}:${destination}:${destinationLayer}`
 }
 
 export function parseDraftSlotKey(key: DraftSlotKey): {
   origin: TerritoryId
   stackIndex: number
   destination: TerritoryId
-  channel: CombatOrderKind
+  destinationLayer: BoardLayer
 } | null {
-  const match = /^(\d+):(\d+):(\d+):(assault|sbr)$/.exec(key)
+  const match = /^(\d+):(\d+):(\d+):(default|structure_airspace|beaches|retreated)$/.exec(key)
   if (!match) return null
   return {
     origin: Number(match[1]) as TerritoryId,
     stackIndex: Number(match[2]),
     destination: Number(match[3]) as TerritoryId,
-    channel: match[4] as CombatOrderKind,
+    destinationLayer: match[4] as BoardLayer,
   }
 }
 
-function channelMoves(action: MoveDraftAction, channel: CombatOrderKind): UnitMove[] {
-  if (action.kind !== 'CombatMove' || channel === 'assault') return action.moves
-  return action.strategic_bombing_moves
+function layerMoves(action: MoveDraftAction, destinationLayer: BoardLayer): UnitMove[] {
+  if (action.kind !== 'CombatMove') {
+    return destinationLayer === 'default' ? action.moves : []
+  }
+  return action.moves.filter((move) =>
+    destinationLayer === 'structure_airspace'
+      ? move.destination_layer === 'structure_airspace'
+      : move.destination_layer !== 'structure_airspace',
+  )
 }
 
-/** Draft moves in `channel` excluding any belonging to `origin`:`stackIndex`. */
-export function siblingChannelMoves(
+/** Draft moves for `destinationLayer` excluding any belonging to `origin`:`stackIndex`. */
+export function siblingLayerMoves(
   action: MoveDraftAction,
   slots: Record<DraftSlotKey, number>,
   origin: TerritoryId,
   stackIndex: number,
-  channel: CombatOrderKind,
+  destinationLayer: BoardLayer,
 ): UnitMove[] {
   const prefix = `${origin}:${stackIndex}:`
   const skip = new Set<number>()
   for (const [key, index] of Object.entries(slots) as [DraftSlotKey, number][]) {
     if (!key.startsWith(prefix)) continue
     const parsed = parseDraftSlotKey(key)
-    if (parsed?.channel === channel) skip.add(index)
+    if (parsed?.destinationLayer === destinationLayer) skip.add(index)
   }
-  return channelMoves(action, channel).filter((_, i) => !skip.has(i))
+  return layerMoves(action, destinationLayer).filter((_, i) => !skip.has(i))
 }
 
-function withChannelMoves(
+function withDestinationLayer(move: UnitMove, destinationLayer: BoardLayer): UnitMove {
+  if (destinationLayer === 'structure_airspace') {
+    return { ...move, destination_layer: 'structure_airspace' }
+  }
+  if (move.destination_layer === undefined || move.destination_layer === 'default') {
+    return move
+  }
+  const { destination_layer: _removed, ...rest } = move
+  return rest
+}
+
+function withLayerMoves(
   action: MoveDraftAction,
-  channel: CombatOrderKind,
+  destinationLayer: BoardLayer,
   moves: UnitMove[],
 ): MoveDraftAction {
-  if (action.kind !== 'CombatMove' || channel === 'assault') {
+  if (action.kind !== 'CombatMove') {
     return { ...action, moves }
   }
-  return { ...action, strategic_bombing_moves: moves }
+  const otherLayer: BoardLayer =
+    destinationLayer === 'default' ? 'structure_airspace' : 'default'
+  const other = layerMoves(action, otherLayer)
+  const tagged = moves.map((move) => withDestinationLayer(move, destinationLayer))
+  return {
+    ...action,
+    moves: destinationLayer === 'default' ? [...tagged, ...other] : [...other, ...tagged],
+  }
 }
 
 export function emptyMoveDraft(phase: MovePhase): MoveDraftAction {
   if (phase === 'CombatMove') {
-    return { kind: 'CombatMove', moves: [], strategic_bombing_moves: [], disengaged_territories: [] }
+    return { kind: 'CombatMove', moves: [], disengaged_territories: [] }
   }
   if (phase === 'StrandedAircraftLanding') {
     return { kind: 'StrandedAircraftLanding', moves: [] }
@@ -168,7 +192,7 @@ export function slotsFromMoveDraft(
     return null
   }
 
-  const addChannel = (moves: readonly UnitMove[], channel: CombatOrderKind) => {
+  const addLayer = (moves: readonly UnitMove[], destinationLayer: BoardLayer) => {
     for (let index = 0; index < moves.length; index++) {
       const move = moves[index]
       if (!move) continue
@@ -176,15 +200,15 @@ export function slotsFromMoveDraft(
       if (destination === null) continue
       const stackIndex = claimStackIndex(move)
       if (stackIndex === null) continue
-      slots[draftSlotKey(move.origin, stackIndex, destination, channel)] = index
+      slots[draftSlotKey(move.origin, stackIndex, destination, destinationLayer)] = index
     }
   }
 
   if (action.kind === 'CombatMove') {
-    addChannel(action.moves, 'assault')
-    addChannel(action.strategic_bombing_moves, 'sbr')
+    addLayer(layerMoves(action, 'default'), 'default')
+    addLayer(layerMoves(action, 'structure_airspace'), 'structure_airspace')
   } else {
-    addChannel(action.moves, 'assault')
+    addLayer(action.moves, 'default')
   }
   return slots
 }
@@ -273,7 +297,7 @@ const NO_MOVE_TARGETS: TerritoryId[] = []
  * Territories a selected stack may still move into during a move phase
  * (Combat Move, Noncombat Move, Stranded Aircraft Landing).
  * Empty outside those phases, or when no default-layer stack is selected.
- * Pass `channel` so Combat Move map highlights match Assault vs Strategic bombing.
+ * Pass `destinationLayer` so Combat Move map highlights match default vs structure_airspace.
  */
 export function moveTargetIds(
   queries: EngineQueries,
@@ -281,7 +305,7 @@ export function moveTargetIds(
   state: GameState,
   selected: SelectedStack | null,
   existing?: UnitMove | null,
-  channel?: CombatOrderKind,
+  destinationLayer?: BoardLayer,
   otherMoves: readonly UnitMove[] = [],
 ): TerritoryId[] {
   if (!isMovePhase(state.phase) || selected === null || selected.layer !== 'default') {
@@ -296,14 +320,14 @@ export function moveTargetIds(
     selected.territoryId,
     stack,
     existing,
-    channel,
+    destinationLayer,
     otherMoves,
   )
 }
 
 /**
  * Destinations for the panel/map queue.
- * When `channel` is omitted, returns the union of assault travel dests and (for bombers
+ * When `destinationLayer` is omitted, returns the union of default travel dests and (for bombers
  * in Combat Move) SBR dests so empty-factory-only bombers remain selectable.
  */
 export function legalMoveDestinations(
@@ -313,11 +337,11 @@ export function legalMoveDestinations(
   origin: TerritoryId,
   stack: UnitStack,
   existing?: UnitMove | null,
-  channel?: CombatOrderKind,
+  destinationLayer?: BoardLayer,
   otherMoves: readonly UnitMove[] = [],
 ): TerritoryId[] {
   if (!isMovePhase(state.phase)) return []
-  if (channel === 'sbr') {
+  if (destinationLayer === 'structure_airspace') {
     if (state.phase !== 'CombatMove' || !gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors)) return []
     return legalStrategicBombingLands(queries, state, origin, stack, otherMoves)
   }
@@ -327,7 +351,7 @@ export function legalMoveDestinations(
     const travel = carrierTravelLands(queries, gameConfig, state, existing, state.phase, otherMoves)
     if (!isCarrierStack(stack)) {
       if (
-        channel === 'assault' ||
+        destinationLayer === 'default' ||
         state.phase !== 'CombatMove' ||
         !gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors)
       ) {
@@ -346,7 +370,7 @@ export function legalMoveDestinations(
     return [...new Set([...travel, ...loads, ...unloads])]
   }
   if (
-    channel === 'assault' ||
+    destinationLayer === 'default' ||
     state.phase !== 'CombatMove' ||
     !gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors)
   ) {
@@ -367,7 +391,7 @@ function draftedCountForStack(
     if (!key.startsWith(prefix)) continue
     const parsed = parseDraftSlotKey(key)
     if (!parsed) continue
-    const move = channelMoves(action, parsed.channel)[index]
+    const move = layerMoves(action, parsed.destinationLayer)[index]
     if (move) total += move.stack.count
   }
   return total
@@ -395,8 +419,8 @@ function upsertDraftMove(
     return removeDraftSlot(action, slots, key)
   }
   const parsed = parseDraftSlotKey(key)
-  const channel = parsed?.channel ?? 'assault'
-  const moves = [...channelMoves(action, channel)]
+  const destinationLayer = parsed?.destinationLayer ?? 'default'
+  const moves = [...layerMoves(action, destinationLayer)]
   const existing = slots[key]
   const nextSlots = { ...slots }
   if (existing !== undefined) {
@@ -406,7 +430,7 @@ function upsertDraftMove(
     moves.push(move)
   }
   return {
-    action: withChannelMoves(action, channel, moves),
+    action: withLayerMoves(action, destinationLayer, moves),
     slots: nextSlots,
   }
 }
@@ -419,19 +443,19 @@ function removeDraftSlot(
   const index = slots[key]
   if (index === undefined) return { action, slots }
   const parsed = parseDraftSlotKey(key)
-  const channel = parsed?.channel ?? 'assault'
-  const moves = channelMoves(action, channel).filter((_, i) => i !== index)
+  const destinationLayer = parsed?.destinationLayer ?? 'default'
+  const moves = layerMoves(action, destinationLayer).filter((_, i) => i !== index)
   const nextSlots: Record<DraftSlotKey, number> = {}
   for (const [slotKey, slotIndex] of Object.entries(slots) as [DraftSlotKey, number][]) {
     if (slotKey === key) continue
     const slotParsed = parseDraftSlotKey(slotKey)
-    if (slotParsed?.channel === channel && slotIndex > index) {
+    if (slotParsed?.destinationLayer === destinationLayer && slotIndex > index) {
       nextSlots[slotKey] = slotIndex - 1
     } else {
       nextSlots[slotKey] = slotIndex
     }
   }
-  return { action: withChannelMoves(action, channel, moves), slots: nextSlots }
+  return { action: withLayerMoves(action, destinationLayer, moves), slots: nextSlots }
 }
 
 function removeDraftSlotsForStack(
@@ -455,11 +479,11 @@ function draftMoveForDestination(
   origin: TerritoryId,
   stack: UnitStack,
   destination: TerritoryId,
-  channel: CombatOrderKind,
+  destinationLayer: BoardLayer,
   otherMoves: readonly UnitMove[] = [],
 ): UnitMove | null {
   if (!isMovePhase(state.phase) || destination === origin) return null
-  if (channel === 'sbr') {
+  if (destinationLayer === 'structure_airspace') {
     return replaceStrategicBombingMove(queries, state, origin, stack, destination, otherMoves)
   }
   return replaceTravelMove(queries, state, origin, stack, destination, state.phase, otherMoves)
@@ -470,17 +494,17 @@ function movesForStack(
   slots: Record<DraftSlotKey, number>,
   origin: TerritoryId,
   stackIndex: number,
-  channel?: CombatOrderKind,
-): { key: DraftSlotKey; move: UnitMove; channel: CombatOrderKind }[] {
+  destinationLayer?: BoardLayer,
+): { key: DraftSlotKey; move: UnitMove; destinationLayer: BoardLayer }[] {
   const prefix = `${origin}:${stackIndex}:`
-  const out: { key: DraftSlotKey; move: UnitMove; channel: CombatOrderKind }[] = []
+  const out: { key: DraftSlotKey; move: UnitMove; destinationLayer: BoardLayer }[] = []
   for (const [key, index] of Object.entries(slots) as [DraftSlotKey, number][]) {
     if (!key.startsWith(prefix)) continue
     const parsed = parseDraftSlotKey(key)
     if (!parsed) continue
-    if (channel !== undefined && parsed.channel !== channel) continue
-    const move = channelMoves(action, parsed.channel)[index]
-    if (move) out.push({ key, move, channel: parsed.channel })
+    if (destinationLayer !== undefined && parsed.destinationLayer !== destinationLayer) continue
+    const move = layerMoves(action, parsed.destinationLayer)[index]
+    if (move) out.push({ key, move, destinationLayer: parsed.destinationLayer })
   }
   return out
 }
@@ -491,9 +515,9 @@ function primaryStackDraft(
   slots: Record<DraftSlotKey, number>,
   origin: TerritoryId,
   stackIndex: number,
-  channel: CombatOrderKind = 'assault',
-): { key: DraftSlotKey; move: UnitMove; channel: CombatOrderKind } | undefined {
-  return movesForStack(action, slots, origin, stackIndex, channel)[0]
+  destinationLayer: BoardLayer = 'default',
+): { key: DraftSlotKey; move: UnitMove; destinationLayer: BoardLayer } | undefined {
+  return movesForStack(action, slots, origin, stackIndex, destinationLayer)[0]
 }
 
 function baseMoveForSelection(
@@ -559,7 +583,7 @@ export function useMoveDraft(
   const [slots, setSlots] = useState<Record<DraftSlotKey, number>>({})
   const [selectedStack, setSelectedStack] = useState<SelectedStack | null>(null)
   const [cargoPick, setCargoPick] = useState<CargoPickState | null>(null)
-  const [combatOrderKind, setCombatOrderKind] = useState<CombatOrderKind>('assault')
+  const [destinationLayer, setDestinationLayer] = useState<BoardLayer>('default')
   const onDraftUpdateRef = useRef(onDraftUpdate)
   onDraftUpdateRef.current = onDraftUpdate
 
@@ -578,7 +602,7 @@ export function useMoveDraft(
     setSlots({})
     setSelectedStack(null)
     setCargoPick(null)
-    setCombatOrderKind('assault')
+    setDestinationLayer('default')
   }, [phase, currentPower])
 
   // Drop or clamp selection when the live stack / remaining pool changes.
@@ -590,8 +614,8 @@ export function useMoveDraft(
       setCargoPick(null)
       return
     }
-    if (combatOrderKind === 'sbr' && !gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors)) {
-      setCombatOrderKind('assault')
+    if (destinationLayer === 'structure_airspace' && !gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors)) {
+      setDestinationLayer('default')
     }
     const remaining = remainingForStack(
       state,
@@ -601,8 +625,8 @@ export function useMoveDraft(
       selectedStack.stackIndex,
     )
     if (remaining < 1) {
-      const preferred: CombatOrderKind = combatOrderKind === 'sbr' ? 'sbr' : 'assault'
-      const fallback: CombatOrderKind = preferred === 'sbr' ? 'assault' : 'sbr'
+      const preferred: BoardLayer = destinationLayer === 'structure_airspace' ? 'structure_airspace' : 'default'
+      const fallback: BoardLayer = preferred === 'structure_airspace' ? 'default' : 'structure_airspace'
       const primary =
         primaryStackDraft(
           action,
@@ -631,7 +655,7 @@ export function useMoveDraft(
     if (selectedStack.selectedCount > remaining) {
       setSelectedStack({ ...selectedStack, selectedCount: remaining })
     }
-  }, [state, gameConfig, selectedStack, action, slots, combatOrderKind])
+  }, [state, gameConfig, selectedStack, action, slots, destinationLayer])
 
   const selectStack = useCallback((next: SelectedStack | null) => {
     setCargoPick(null)
@@ -648,8 +672,8 @@ export function useMoveDraft(
       return next
     })
   }, [])
-  const setOrderKind = useCallback((kind: CombatOrderKind) => {
-    setCombatOrderKind(kind)
+  const onSetDestinationLayer = useCallback((layer: BoardLayer) => {
+    setDestinationLayer(layer)
     setCargoPick(null)
   }, [])
 
@@ -663,7 +687,7 @@ export function useMoveDraft(
     const stack = stacksAt(state, territoryId, layer)[stackIndex]
     if (
       !stack ||
-      !isMovableStack(queries, gameConfig, state, { territoryId, layer, stackIndex, selectedCount: 1 }, action ? channelMoves(action, 'assault').concat(action.kind === 'CombatMove' ? action.strategic_bombing_moves : []) : [])
+      !isMovableStack(queries, gameConfig, state, { territoryId, layer, stackIndex, selectedCount: 1 }, action ? action.moves : [])
     ) {
       return
     }
@@ -689,14 +713,14 @@ export function useMoveDraft(
     destination: TerritoryId | '',
   ) => {
     if (!state || action === null || !isMovePhase(state.phase)) return
-    const orderChannel: CombatOrderKind =
+    const orderLayer: BoardLayer =
       state.phase === 'CombatMove' &&
-      combatOrderKind === 'sbr' &&
+      destinationLayer === 'structure_airspace' &&
       gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors) &&
       !isCarrierStack(stack)
-        ? 'sbr'
-        : 'assault'
-    const otherMoves = siblingChannelMoves(action, slots, origin, stackIndex, orderChannel)
+        ? 'structure_airspace'
+        : 'default'
+    const otherMoves = siblingLayerMoves(action, slots, origin, stackIndex, orderLayer)
 
     if (destination === '') {
       const next = removeDraftSlotsForStack(action, slots, origin, stackIndex)
@@ -710,11 +734,11 @@ export function useMoveDraft(
     }
 
     const remaining = remainingForStack(state, action, slots, origin, stackIndex)
-    const primary = primaryStackDraft(action, slots, origin, stackIndex, orderChannel)
+    const primary = primaryStackDraft(action, slots, origin, stackIndex, orderLayer)
 
     if (isCarrierStack(stack)) {
       const existing = primary?.move
-      const key = primary?.key ?? draftSlotKey(origin, stackIndex, destination, 'assault')
+      const key = primary?.key ?? draftSlotKey(origin, stackIndex, destination, 'default')
       const tip = existing ? pathSeaTip(existing) : origin
       const carrier = existing ? carrierAfterPath(existing) : stack
       const kind = classifyCarrierDestination(queries, state, tip, carrier, destination, state.phase, otherMoves)
@@ -787,9 +811,9 @@ export function useMoveDraft(
       return
     }
 
-    const stackMoves = movesForStack(action, slots, origin, stackIndex, orderChannel)
+    const stackMoves = movesForStack(action, slots, origin, stackIndex, orderLayer)
 
-    // Dropdown change with nothing left unassigned: retarget the sole draft on this channel.
+    // Dropdown change with nothing left unassigned: retarget the sole draft on this destination layer.
     if (stackMoves.length === 1 && remaining === 0) {
       const only = stackMoves[0]!
       const onlyDest = unitMoveDestination(only.move)
@@ -801,14 +825,14 @@ export function useMoveDraft(
           origin,
           stackWithCount(stack, only.move.stack.count),
           destination,
-          orderChannel,
+          orderLayer,
           otherMoves,
         )
         if (!move) return
         next = upsertDraftMove(
           next.action,
           next.slots,
-          draftSlotKey(origin, stackIndex, destination, orderChannel),
+          draftSlotKey(origin, stackIndex, destination, orderLayer),
           move,
         )
         setLocalAction(next.action)
@@ -828,12 +852,12 @@ export function useMoveDraft(
       : remaining
     if (peel < 1) return
 
-    const key = draftSlotKey(origin, stackIndex, destination, orderChannel)
+    const key = draftSlotKey(origin, stackIndex, destination, orderLayer)
     const existingIndex = slots[key]
     const existingMove =
       existingIndex === undefined
         ? undefined
-        : channelMoves(action, orderChannel)[existingIndex]
+        : layerMoves(action, orderLayer)[existingIndex]
     const existingCount = existingMove?.stack.count ?? 0
     const count = existingCount + peel
     const move = draftMoveForDestination(
@@ -842,7 +866,7 @@ export function useMoveDraft(
       origin,
       stackWithCount(stack, count),
       destination,
-      orderChannel,
+      orderLayer,
       otherMoves,
     )
     if (!move) return
@@ -856,7 +880,7 @@ export function useMoveDraft(
       stack.count - draftedCountForStack(next.action, next.slots, origin, stackIndex),
     )
     setSelectedStack((prev) => applyRemainingSelection(prev, origin, stackIndex, nextRemaining))
-  }, [state, gameConfig, action, slots, selectedStack, combatOrderKind])
+  }, [state, gameConfig, action, slots, selectedStack, destinationLayer])
 
   const queueToDestination = useCallback((destination: TerritoryId): boolean => {
     if (!state || selectedStack === null || action === null) return false
@@ -864,19 +888,19 @@ export function useMoveDraft(
     const stack = stackAtSelection(state, selectedStack)
     if (!stack) return false
 
-    const orderChannel: CombatOrderKind =
+    const orderLayer: BoardLayer =
       state.phase === 'CombatMove' &&
-      combatOrderKind === 'sbr' &&
+      destinationLayer === 'structure_airspace' &&
       gameConfig.unitCanStrategicBomb(stack.unit, gameConfig.sbrEscortsInterceptors) &&
       !isCarrierStack(stack)
-        ? 'sbr'
-        : 'assault'
-    const otherMoves = siblingChannelMoves(
+        ? 'structure_airspace'
+        : 'default'
+    const otherMoves = siblingLayerMoves(
       action,
       slots,
       selectedStack.territoryId,
       selectedStack.stackIndex,
-      orderChannel,
+      orderLayer,
     )
     if (!isMovableStack(queries, gameConfig, state, selectedStack, otherMoves)) return false
 
@@ -894,13 +918,13 @@ export function useMoveDraft(
         slots,
         selectedStack.territoryId,
         selectedStack.stackIndex,
-        'assault',
+        'default',
       )
       const key = primary?.key ?? draftSlotKey(
         selectedStack.territoryId,
         selectedStack.stackIndex,
         destination,
-        'assault',
+        'default',
       )
       const base = baseMoveForSelection(state, selectedStack, primary?.move, remaining)
       if (!base) return false
@@ -977,7 +1001,7 @@ export function useMoveDraft(
 
     if (remaining < 1) return false
 
-    // Ignore right-clicks outside the active channel's legal destinations.
+    // Ignore right-clicks outside the active destination layer's legal destinations.
     const legal = legalMoveDestinations(
       queries,
       gameConfig,
@@ -985,7 +1009,7 @@ export function useMoveDraft(
       selectedStack.territoryId,
       stack,
       null,
-      orderChannel,
+      orderLayer,
       otherMoves,
     )
     if (!legal.includes(destination)) return false
@@ -994,13 +1018,13 @@ export function useMoveDraft(
       selectedStack.territoryId,
       selectedStack.stackIndex,
       destination,
-      orderChannel,
+      orderLayer,
     )
     const existingIndex = slots[key]
     const existingMove =
       existingIndex === undefined
         ? undefined
-        : channelMoves(action, orderChannel)[existingIndex]
+        : layerMoves(action, orderLayer)[existingIndex]
     const existingCount = existingMove?.stack.count ?? 0
 
     const peel = Math.max(1, Math.min(selectedStack.selectedCount, remaining))
@@ -1011,7 +1035,7 @@ export function useMoveDraft(
       selectedStack.territoryId,
       stackWithCount(stack, totalCount),
       destination,
-      orderChannel,
+      orderLayer,
       otherMoves,
     )
     if (!move) return false
@@ -1040,7 +1064,7 @@ export function useMoveDraft(
       })
     }
     return true
-  }, [state, gameConfig, selectedStack, action, slots, combatOrderKind])
+  }, [state, gameConfig, selectedStack, action, slots, destinationLayer])
 
   const confirmCargoLoad = useCallback((counts: Record<string, number>): boolean => {
     if (!state || selectedStack === null || action === null || cargoPick === null) return false
@@ -1057,13 +1081,13 @@ export function useMoveDraft(
       slots,
       selectedStack.territoryId,
       selectedStack.stackIndex,
-      'assault',
+      'default',
     )
     const key = primary?.key ?? draftSlotKey(
       selectedStack.territoryId,
       selectedStack.stackIndex,
       cargoPick.landId,
-      'assault',
+      'default',
     )
     const base = baseMoveForSelection(state, selectedStack, primary?.move, remaining)
     if (!base) return false
@@ -1108,7 +1132,7 @@ export function useMoveDraft(
       slots,
       selectedStack.territoryId,
       selectedStack.stackIndex,
-      'assault',
+      'default',
     )
     const base = baseMoveForSelection(state, selectedStack, primary?.move, remaining)
     if (!base) return false
@@ -1136,13 +1160,13 @@ export function useMoveDraft(
       slots,
       selectedStack.territoryId,
       selectedStack.stackIndex,
-      'assault',
+      'default',
     )
     const key = primary?.key ?? draftSlotKey(
       selectedStack.territoryId,
       selectedStack.stackIndex,
       landId,
-      'assault',
+      'default',
     )
     const base = baseMoveForSelection(state, selectedStack, primary?.move, remaining)
     if (!base) return false
@@ -1166,8 +1190,8 @@ export function useMoveDraft(
     const index = slots[key]
     if (index === undefined) return
     const parsed = parseDraftSlotKey(key)
-    const channel = parsed?.channel ?? 'assault'
-    const existing = channelMoves(action, channel)[index]
+    const destinationLayer = parsed?.destinationLayer ?? 'default'
+    const existing = layerMoves(action, destinationLayer)[index]
     if (!existing) return
     const truncated = truncateMovePathAt(existing, pathIndex)
     if (!truncated) {
@@ -1186,8 +1210,8 @@ export function useMoveDraft(
     const index = slots[key]
     if (index === undefined) return
     const parsed = parseDraftSlotKey(key)
-    const channel = parsed?.channel ?? 'assault'
-    const existing = channelMoves(action, channel)[index]
+    const destinationLayer = parsed?.destinationLayer ?? 'default'
+    const existing = layerMoves(action, destinationLayer)[index]
     if (!existing || existing.path.length === 0) return
     truncateDraftMoveAt(key, existing.path.length - 1)
   }, [action, slots, truncateDraftMoveAt])
@@ -1230,7 +1254,7 @@ export function useMoveDraft(
     }
     setSlots({})
     setCargoPick(null)
-    setCombatOrderKind('assault')
+    setDestinationLayer('default')
   }, [phase])
 
   /** Multi-client hydrate from an inbound move Draft (or clear when null). No emit. */
@@ -1259,7 +1283,7 @@ export function useMoveDraft(
     for (const [key, index] of Object.entries(slots) as [DraftSlotKey, number][]) {
       const parsed = parseDraftSlotKey(key)
       if (!parsed) continue
-      const move = channelMoves(action, parsed.channel)[index]
+      const move = layerMoves(action, parsed.destinationLayer)[index]
       if (!move) continue
       const stackKey = `${parsed.origin}:${parsed.stackIndex}` as StackDraftKey
       map.set(stackKey, (map.get(stackKey) ?? 0) + move.stack.count)
@@ -1272,33 +1296,29 @@ export function useMoveDraft(
     [draftedByStack],
   )
 
-  const draftMoves = useMemo((): DraftTrailMove[] => {
+  const draftMoves = useMemo((): UnitMove[] => {
     if (action === null) return []
     return (Object.entries(slots) as [DraftSlotKey, number][])
       .map(([key, index]) => {
         const parsed = parseDraftSlotKey(key)
         if (!parsed) return null
-        const move = channelMoves(action, parsed.channel)[index]
-        return move ? { move, channel: parsed.channel } : null
+        return layerMoves(action, parsed.destinationLayer)[index] ?? null
       })
-      .filter((entry): entry is DraftTrailMove => entry !== null)
+      .filter((move): move is UnitMove => move !== null)
   }, [action, slots])
 
   const draftEntries = useMemo(() => {
     if (action === null) {
-      return [] as { key: DraftSlotKey; move: UnitMove; channel: CombatOrderKind }[]
+      return [] as { key: DraftSlotKey; move: UnitMove }[]
     }
     return (Object.entries(slots) as [DraftSlotKey, number][])
       .map(([key, index]) => {
         const parsed = parseDraftSlotKey(key)
         if (!parsed) return null
-        const move = channelMoves(action, parsed.channel)[index]
-        return move ? { key, move, channel: parsed.channel } : null
+        const move = layerMoves(action, parsed.destinationLayer)[index]
+        return move ? { key, move } : null
       })
-      .filter(
-        (entry): entry is { key: DraftSlotKey; move: UnitMove; channel: CombatOrderKind } =>
-          entry !== null,
-      )
+      .filter((entry): entry is { key: DraftSlotKey; move: UnitMove } => entry !== null)
   }, [action, slots])
 
   const moveForSlot = useCallback((key: DraftSlotKey): UnitMove | undefined => {
@@ -1306,34 +1326,30 @@ export function useMoveDraft(
     const index = slots[key]
     if (index === undefined) return undefined
     const parsed = parseDraftSlotKey(key)
-    return channelMoves(action, parsed?.channel ?? 'assault')[index]
+    return layerMoves(action, parsed?.destinationLayer ?? 'default')[index]
   }, [action, slots])
 
   const selectedDraftMove = useMemo(() => {
     if (!selectedStack || action === null) return undefined
-    const channel: CombatOrderKind =
-      combatOrderKind === 'sbr' ? 'sbr' : 'assault'
     return primaryStackDraft(
       action,
       slots,
       selectedStack.territoryId,
       selectedStack.stackIndex,
-      channel,
+      destinationLayer,
     )?.move
-  }, [selectedStack, action, slots, combatOrderKind])
+  }, [selectedStack, action, slots, destinationLayer])
 
   const siblingMovesForSelected = useMemo((): UnitMove[] => {
     if (!selectedStack || action === null) return []
-    const channel: CombatOrderKind =
-      combatOrderKind === 'sbr' ? 'sbr' : 'assault'
-    return siblingChannelMoves(
+    return siblingLayerMoves(
       action,
       slots,
       selectedStack.territoryId,
       selectedStack.stackIndex,
-      channel,
+      destinationLayer,
     )
-  }, [selectedStack, action, slots, combatOrderKind])
+  }, [selectedStack, action, slots, destinationLayer])
 
   const remainingCount = useCallback((
     origin: TerritoryId,
@@ -1349,11 +1365,11 @@ export function useMoveDraft(
   const destinationsForStack = useCallback((
     origin: TerritoryId,
     stackIndex: number,
-    channel?: CombatOrderKind,
+    destinationLayer?: BoardLayer,
   ): TerritoryId[] => {
     if (action === null) return []
     const dests: TerritoryId[] = []
-    for (const { move } of movesForStack(action, slots, origin, stackIndex, channel)) {
+    for (const { move } of movesForStack(action, slots, origin, stackIndex, destinationLayer)) {
       const dest = unitMoveDestination(move)
       if (dest !== null) dests.push(dest)
     }
@@ -1374,8 +1390,8 @@ export function useMoveDraft(
     selectedDraftMove,
     siblingMovesForSelected,
     cargoPick,
-    combatOrderKind,
-    setCombatOrderKind: setOrderKind,
+    destinationLayer,
+    setDestinationLayer: onSetDestinationLayer,
     selectStack,
     setSelectedStack,
     adjustSelectedCount,

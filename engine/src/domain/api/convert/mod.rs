@@ -168,6 +168,24 @@ fn battle_kind_to_openapi(kind: BattleKind) -> openapi_gen::BattleKind {
     }
 }
 
+fn board_layer_from_openapi(layer: &openapi_gen::BoardLayer) -> BoardLayer {
+    match layer {
+        openapi_gen::BoardLayer::Default => BoardLayer::Default,
+        openapi_gen::BoardLayer::StructureAirspace => BoardLayer::StructureAirspace,
+        openapi_gen::BoardLayer::Beaches => BoardLayer::Beaches,
+        openapi_gen::BoardLayer::Retreated => BoardLayer::Retreated,
+    }
+}
+
+fn board_layer_to_openapi(layer: BoardLayer) -> openapi_gen::BoardLayer {
+    match layer {
+        BoardLayer::Default => openapi_gen::BoardLayer::Default,
+        BoardLayer::StructureAirspace => openapi_gen::BoardLayer::StructureAirspace,
+        BoardLayer::Beaches => openapi_gen::BoardLayer::Beaches,
+        BoardLayer::Retreated => openapi_gen::BoardLayer::Retreated,
+    }
+}
+
 pub(crate) fn combat_hits_to_openapi(hits: &CombatHits) -> openapi_gen::CombatHits {
     let mut additional_properties = BTreeMap::new();
     for (unit_id, count) in &hits.by_unit {
@@ -671,7 +689,8 @@ pub fn unit_move_from_openapi<'a>(catalogs: &Catalogs<'a>, mv: &openapi_gen::Uni
     for step in &mv.path {
         path.push(move_action_from_openapi(catalogs, step)?);
     }
-    UnitMove::new(origin, path, stack).map_err(ConvertError::from_movement_wire)
+    let destination_layer = mv.destination_layer.as_ref().map(board_layer_from_openapi).unwrap_or_default();
+    UnitMove::new(origin, path, stack, destination_layer).map_err(ConvertError::from_movement_wire)
 }
 
 fn bombard_selection_from_openapi<'a>(catalogs: &Catalogs<'a>, selection: &openapi_gen::BombardSelection) -> Result<BombardSelection<'a>, ConvertError> {
@@ -711,11 +730,7 @@ pub fn combat_move_orders_from_openapi<'a>(catalogs: &Catalogs<'a>, action: &ope
     for &id in &action.disengaged_territories {
         disengaged.insert(TerritoryDef::from_wire(&catalogs, &(TerritoryId::new(id))).map_err(ConvertError::from_validate)?);
     }
-    Ok(CombatMoveOrders::new(
-        unit_moves_from_openapi(catalogs, &action.moves)?,
-        unit_moves_from_openapi(catalogs, &action.strategic_bombing_moves)?,
-        disengaged,
-    ))
+    Ok(CombatMoveOrders::new(unit_moves_from_openapi(catalogs, &action.moves)?, disengaged))
 }
 
 /// Resolve wire purchase orders into catalog borrows from `catalogs`.
@@ -773,7 +788,6 @@ pub fn phase_action_from_openapi<'a>(
         openapi_gen::PhaseAction::PhaseActionPurchase(action) => PhaseAction::Purchase(purchase_action_from_openapi(catalogs, &action.orders)?),
         openapi_gen::PhaseAction::PhaseActionCombatMove(action) => {
             validate_wire_moves(&action.moves)?;
-            validate_wire_moves(&action.strategic_bombing_moves)?;
             PhaseAction::CombatMove(combat_move_orders_from_openapi(catalogs, action)?)
         }
         openapi_gen::PhaseAction::PhaseActionCommitInterceptors(action) => {
@@ -919,6 +933,7 @@ mod tests {
             origin: 0,
             path,
             stack: Box::new(wire_stack_new(0u16, 0u16, 1)),
+            destination_layer: None,
         };
         let err = validate_wire_move(&mv).unwrap_err();
         assert!(err.to_string().contains("too long"));

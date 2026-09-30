@@ -1,0 +1,10 @@
+type: object
+required: [kind, layer]
+additionalProperties: false
+properties:
+  kind:
+    type: string
+    enum: [InvalidDestinationLayer]
+  layer:
+    $ref: '../BoardLayer.yaml'
+    description: Board layer that is not allowed as a UnitMove destination_layer in this phase.

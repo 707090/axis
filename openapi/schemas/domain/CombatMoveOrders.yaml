@@ -1,15 +1,13 @@
 type: object
-required: [moves, strategic_bombing_moves, disengaged_territories]
+required: [moves, disengaged_territories]
 properties:
   moves:
     type: array
     items:
       $ref: './UnitMove.yaml'
-  strategic_bombing_moves:
-    type: array
-    items:
-      $ref: './UnitMove.yaml'
-    default: []
+    description: >
+      Combat Move paths. Assault relocates to `destination_layer` default;
+      strategic bombing sets `destination_layer` to `structure_airspace`.
   disengaged_territories:
     type: array
     uniqueItems: true
@@ -24,5 +22,6 @@ properties:
       are rejected when any non-Passive defender is present or no attackers
       of the active power end in the territory.
 description: >
-  Combat Move assault paths, strategic-bombing paths, and optional Passive-only
-  disengage list (without the PhaseAction `kind` tag).
+  Combat Move paths (assault vs strategic bombing distinguished by each move's
+  `destination_layer`) and optional Passive-only disengage list (without the
+  PhaseAction `kind` tag).

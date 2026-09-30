@@ -194,7 +194,7 @@ mod tests {
         let east = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(EASTLAND)));
         let west = TerritoryDef::expect_from_wire(&catalogs, &(TerritoryId::new(WESTLAND)));
         let stack = state.board.stacks_in(east.id)[0].clone();
-        let unit_move = UnitMove::new(east, vec![MoveAction::Travel(west)], stack).expect("move");
+        let unit_move = UnitMove::new(east, vec![MoveAction::Travel(west)], stack, Default::default()).expect("move");
 
         let mut history = TurnHistory::begin_turn(&state.control, &state.board, state.current_power(), catalogs.iter_territories());
         history.record_combat_unit_move(&unit_move);

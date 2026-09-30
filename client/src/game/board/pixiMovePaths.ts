@@ -1,6 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js'
-import type { TerritoryId, UnitMove } from '../api/types'
-import type { CombatOrderKind, DraftTrailMove } from '../movement/types'
+import type { BoardLayer, TerritoryId, UnitMove } from '../api/types'
 import type { GameConfig } from './gameConfig'
 import type { Geometry } from './geometry'
 
@@ -70,9 +69,9 @@ export type MoveTrail = {
   territories: TerritoryId[]
   /** Kind per vertex (aligned with territories). */
   kinds: PathVertexKind[]
-  /** Total units sharing this full path + channel. */
+  /** Total units sharing this full path + destination layer. */
   count: number
-  channel: CombatOrderKind
+  destinationLayer: BoardLayer
 }
 
 function pathTerritoriesAndKinds(move: UnitMove): {
@@ -103,20 +102,21 @@ function pathTerritoriesAndKinds(move: UnitMove): {
 }
 
 /**
- * Collapse drafted UnitMoves that share the same path vertices and channel into
+ * Collapse drafted UnitMoves that share the same path vertices and destination layer into
  * one trail with a summed unit count.
  */
-export function groupMoveTrails(draftMoves: readonly DraftTrailMove[]): MoveTrail[] {
+export function groupMoveTrails(draftMoves: readonly UnitMove[]): MoveTrail[] {
   const byPath = new Map<string, MoveTrail>()
-  for (const { move, channel } of draftMoves) {
+  for (const move of draftMoves) {
+    const destinationLayer = move.destination_layer ?? 'default'
     const { territories, kinds } = pathTerritoriesAndKinds(move)
     if (territories.length < 2) continue
-    const key = `${channel}|` + territories.join(':') + '|' + kinds.join(':')
+    const key = `${destinationLayer}|` + territories.join(':') + '|' + kinds.join(':')
     const existing = byPath.get(key)
     if (existing) {
       existing.count += move.stack.count
     } else {
-      byPath.set(key, { territories, kinds, count: move.stack.count, channel })
+      byPath.set(key, { territories, kinds, count: move.stack.count, destinationLayer })
     }
   }
   return [...byPath.values()]
@@ -149,8 +149,8 @@ function insetPoint(
   return [fromX + dx * t, fromY + dy * t]
 }
 
-function trailStyle(channel: CombatOrderKind): { color: number; width: number; dashed: boolean } {
-  if (channel === 'sbr') {
+function trailStyle(destinationLayer: BoardLayer): { color: number; width: number; dashed: boolean } {
+  if (destinationLayer === 'structure_airspace') {
     return { color: SBR_TRAIL_COLOR, width: SBR_TRAIL_WIDTH, dashed: true }
   }
   return { color: TRAIL_COLOR, width: TRAIL_WIDTH, dashed: false }
@@ -197,9 +197,9 @@ function drawArrow(
   y0: number,
   x1: number,
   y1: number,
-  channel: CombatOrderKind,
+  destinationLayer: BoardLayer,
 ): void {
-  const { color, width, dashed } = trailStyle(channel)
+  const { color, width, dashed } = trailStyle(destinationLayer)
   const dx = x1 - x0
   const dy = y1 - y0
   const len = Math.hypot(dx, dy)
@@ -225,10 +225,10 @@ function drawArrow(
 function drawPolyline(
   g: Graphics,
   points: readonly (readonly [number, number])[],
-  channel: CombatOrderKind,
+  destinationLayer: BoardLayer,
 ): void {
   if (points.length < 2) return
-  const { color, width, dashed } = trailStyle(channel)
+  const { color, width, dashed } = trailStyle(destinationLayer)
   for (let i = 0; i < points.length - 2; i++) {
     const a = points[i]!
     const b = points[i + 1]!
@@ -266,7 +266,7 @@ function drawPolyline(
  */
 export function syncMovePathLayer(
   layer: MovePathLayer,
-  draftMoves: readonly DraftTrailMove[],
+  draftMoves: readonly UnitMove[],
   onSelectEdge?: (from: TerritoryId, to: TerritoryId) => void,
 ): void {
   const graphics = layer.shapes
@@ -307,9 +307,9 @@ export function syncMovePathLayer(
     points.push([x1, y1])
 
     if (points.length === 2) {
-      drawArrow(graphics, points[0]![0], points[0]![1], points[1]![0], points[1]![1], trail.channel)
+      drawArrow(graphics, points[0]![0], points[0]![1], points[1]![0], points[1]![1], trail.destinationLayer)
     } else {
-      drawPolyline(graphics, points, trail.channel)
+      drawPolyline(graphics, points, trail.destinationLayer)
     }
 
     for (let i = 0; i < trail.kinds.length; i++) {
@@ -330,7 +330,7 @@ export function syncMovePathLayer(
       const next = points[Math.floor((points.length - 1) / 2) + 1] ?? mid
       const midX = (mid[0] + next[0]) / 2
       const midY = (mid[1] + next[1]) / 2
-      const badgeColor = trailStyle(trail.channel).color
+      const badgeColor = trailStyle(trail.destinationLayer).color
       const label = new Text({
         text: String(trail.count),
         resolution: pathTextResolution,
@@ -361,7 +361,7 @@ export function syncMovePathLayer(
 
   if (onSelectEdge) {
     const seen = new Set<string>()
-    for (const { move } of draftMoves) {
+    for (const move of draftMoves) {
       let tip = move.origin
       for (const step of move.path) {
         if (step.kind !== 'Travel') continue

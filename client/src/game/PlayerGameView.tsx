@@ -35,7 +35,6 @@ import {
   draftedByStackFromMoves,
   isMoveDraftAction,
   movesFromPhaseAction,
-  trailMovesFromPhaseAction,
 } from './movement/draftOverlay'
 import { listFilterActive, NO_LIST_FILTER, type ListFilter } from './movement/listFilter'
 import { isMovePhase, moveTargetIds, useMoveDraft } from './movement/moveQueue'
@@ -118,17 +117,13 @@ export function PlayerGameView({
     () => (canAct ? [] : movesFromPhaseAction(remoteDraft)),
     [canAct, remoteDraft],
   )
-  const remoteTrailMoves = useMemo(
-    () => (canAct ? [] : trailMovesFromPhaseAction(remoteDraft)),
-    [canAct, remoteDraft],
-  )
   const remoteDraftedByStack = useMemo(
     () => (canAct ? new Map() : draftedByStackFromMoves(game.state, remoteMoves)),
     [canAct, game.state, remoteMoves],
   )
   const remoteDraftEntries = useMemo(
-    () => (canAct ? [] : draftEntriesFromMoves(remoteTrailMoves)),
-    [canAct, remoteTrailMoves],
+    () => (canAct ? [] : draftEntriesFromMoves(remoteMoves)),
+    [canAct, remoteMoves],
   )
   const observerMoveDraft = !canAct && isMoveDraftAction(remoteDraft) ? remoteDraft : null
   const observerPurchaseDraft =
@@ -209,11 +204,11 @@ export function PlayerGameView({
               game.state,
               moveDraft.selectedStack,
               moveDraft.selectedDraftMove,
-              moveDraft.combatOrderKind,
+              moveDraft.destinationLayer,
               moveDraft.siblingMovesForSelected,
             )
           : [],
-        moveDraft.combatOrderKind === 'sbr' ? SBR_MOVE_HIGHLIGHT : MOVE_HIGHLIGHT,
+        moveDraft.destinationLayer === 'structure_airspace' ? SBR_MOVE_HIGHLIGHT : MOVE_HIGHLIGHT,
       ),
     [
       canAct,
@@ -222,7 +217,7 @@ export function PlayerGameView({
       game.state,
       moveDraft.selectedStack,
       moveDraft.selectedDraftMove,
-      moveDraft.combatOrderKind,
+      moveDraft.destinationLayer,
       moveDraft.siblingMovesForSelected,
     ],
   )
@@ -276,7 +271,7 @@ export function PlayerGameView({
     draft: canAct ? moveDraft.draft : observerMoveDraft,
     draftEntries: canAct ? moveDraft.draftEntries : remoteDraftEntries,
     remainingCount: moveDraft.remainingCount,
-    combatOrderKind: canAct ? moveDraft.combatOrderKind : 'assault',
+    destinationLayer: canAct ? moveDraft.destinationLayer : 'default',
     onSelectStack: (stack) => {
       if (!canAct) return
       moveDraft.setSelectedStack(stack)
@@ -286,9 +281,9 @@ export function PlayerGameView({
       if (!canAct) return
       moveDraft.adjustSelectedCount(territoryId, layer, stackIndex, delta)
     },
-    onSetCombatOrderKind: (kind) => {
+    onSetDestinationLayer: (layer) => {
       if (!canAct) return
-      moveDraft.setCombatOrderKind(kind)
+      moveDraft.setDestinationLayer(layer)
     },
     onRemoveDraftMove: moveDraft.removeDraftMove,
     onTruncateDraftMoveAt: moveDraft.truncateDraftMoveAt,
@@ -324,7 +319,7 @@ export function PlayerGameView({
               selectedId={boardSelectedId}
               selectedStack={canAct ? moveDraft.selectedStack : null}
               draftedByStack={canAct ? moveDraft.draftedByStack : remoteDraftedByStack}
-              draftMoves={canAct ? moveDraft.draftMoves : remoteTrailMoves}
+              draftMoves={canAct ? moveDraft.draftMoves : remoteMoves}
               territoryHighlights={territoryHighlights}
               mobilizationDraft={
                 inMobilization && canAct ? mobilizationDraft : null

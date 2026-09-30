@@ -44,8 +44,8 @@ const moveB: UnitMove = {
 }
 
 const entries: DraftEntry[] = [
-  { key: '10:0:12:assault' as DraftSlotKey, move: moveA, channel: 'assault' },
-  { key: '20:1:11:assault' as DraftSlotKey, move: moveB, channel: 'assault' },
+  { key: '10:0:12:default' as DraftSlotKey, move: moveA },
+  { key: '20:1:11:default' as DraftSlotKey, move: moveB },
 ]
 
 assert(!listFilterActive(NO_LIST_FILTER), 'none inactive')
