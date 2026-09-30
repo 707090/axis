@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { GameState, PhaseAction, TerritoryId, UnitStack } from '../api/types'
+import type { GameState, PhaseAction, TerritoryId, UnitMove, UnitStack } from '../api/types'
 import { actingPower, pendingBattles } from '../engine'
 import { useGame } from '../GameContext'
 import { formatTurnPhase } from '../turnPhase'
@@ -91,15 +91,18 @@ export function CommitInterceptorsSubview({
 
   async function confirm() {
     if (!canAct || busy) return
-    const commit: Record<string, UnitStack[]> = {}
+    const moves: UnitMove[] = []
     for (const row of eligible) {
       const count = counts[row.key] ?? 0
       if (count < 1) continue
-      const list = commit[String(row.territory)] ?? []
-      list.push({ ...row.stack, count })
-      commit[String(row.territory)] = list
+      moves.push({
+        origin: row.territory,
+        path: [],
+        stack: { ...row.stack, count },
+        destination_layer: 'structure_airspace',
+      })
     }
-    await onAction({ kind: 'CommitInterceptors', CommitInterceptors: commit })
+    await onAction({ kind: 'Move', moves })
   }
 
   const chips = eligible.map((row) => {

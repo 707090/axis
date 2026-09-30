@@ -14,7 +14,7 @@ use crate::domain::combat::{with_active_first_strike, with_active_submersible};
 use crate::domain::game_options::GameOptions;
 use crate::domain::phase::{CombatStep, SbrRaidStep, TurnPhase};
 use crate::domain::ruleset::Ruleset;
-use crate::domain::stack::{BattleSide, BoardLayer, LayeredUnitStacks, PlacedUnitStacks, UnitMoves, UnitStackSlice};
+use crate::domain::stack::{BattleSide, BoardLayer, LayeredUnitStacks, UnitMoves, UnitStackSlice};
 use crate::domain::state::GameState;
 use crate::domain::turn_history::TurnHistory;
 use crate::random::CombatRng;
@@ -46,7 +46,6 @@ impl<'a> GameState<'a> {
         self.phase = match action {
             PhaseAction::Purchase(action) => self.attempt_purchase(board, action)?,
             PhaseAction::CombatMove(movement) => self.attempt_combat_move(board, movement, escorts_allowed)?,
-            PhaseAction::CommitInterceptors(committed) => self.attempt_commit_interceptors(board, committed, escorts_allowed)?,
             PhaseAction::ResolveCombat { territory, kind } => self.attempt_resolve_combat(board, territory, kind, dice_mode, escorts_allowed, rng)?,
             PhaseAction::SelectBombardment(commitments) => self.attempt_select_bombardment(board, &commitments, dice_mode, escorts_allowed, rng)?,
             PhaseAction::SelectStacks(stacks) => match self.phase {
@@ -56,9 +55,6 @@ impl<'a> GameState<'a> {
                 TurnPhase::Combat {
                     step: CombatStep::AaaCasualties,
                 } => self.attempt_aaa_casualties(board, &stacks, dice_mode, escorts_allowed, rng)?,
-                TurnPhase::Combat {
-                    step: CombatStep::Submerge { battleside },
-                } => self.attempt_submerge(board, &stacks, battleside, dice_mode, escorts_allowed, rng)?,
                 TurnPhase::Combat {
                     step: CombatStep::Casualties { battleside, firststrike: true },
                 } => self.attempt_first_strike_casualties(board, &stacks, battleside, dice_mode, escorts_allowed, rng)?,
@@ -83,6 +79,10 @@ impl<'a> GameState<'a> {
             PhaseAction::Move(movement) => match self.phase {
                 TurnPhase::StrandedAircraftLanding => self.attempt_stranded_aircraft_landing(board, movement)?,
                 TurnPhase::NoncombatMove => self.attempt_noncombat_move(board, movement, &catalogs, ruleset)?,
+                TurnPhase::CommitInterceptors { .. } => self.attempt_commit_interceptors(board, movement, escorts_allowed)?,
+                TurnPhase::Combat {
+                    step: CombatStep::Submerge { battleside },
+                } => self.attempt_submerge(board, &movement, battleside, dice_mode, escorts_allowed, rng)?,
                 _ => return Err(NextPhaseError::WrongPhase { expected: self.phase }),
             },
             PhaseAction::Mobilization(action) => self.attempt_mobilization(board, action, &catalogs, ruleset)?,
@@ -174,12 +174,7 @@ impl<'a> GameState<'a> {
         }
     }
 
-    fn attempt_commit_interceptors(
-        &mut self,
-        board: &BoardTopology<'a>,
-        committed: PlacedUnitStacks<'a>,
-        escorts_allowed: bool,
-    ) -> Result<TurnPhase, NextPhaseError> {
+    fn attempt_commit_interceptors(&mut self, board: &BoardTopology<'a>, movement: UnitMoves<'a>, escorts_allowed: bool) -> Result<TurnPhase, NextPhaseError> {
         let TurnPhase::CommitInterceptors { power: acting_id } = self.phase else {
             return Err(NextPhaseError::WrongPhase { expected: self.phase });
         };
@@ -191,27 +186,31 @@ impl<'a> GameState<'a> {
             self.pending_battles(board).into_iter().filter(|battle| battle.kind == BattleKind::StrategicBombing).map(|battle| battle.territory).collect();
 
         let mut scratch = self.board.layer(BoardLayer::Default).clone();
-        for (territory, stacks) in &committed {
-            if !pending_sbr.contains(&territory.id) {
-                return Err(CombatError::NotContested(territory.id).into());
+        for unit_move in &movement.moves {
+            if unit_move.destination_layer != BoardLayer::StructureAirspace {
+                return Err(CombatError::InvalidUnitMovement.into());
             }
-            for stack in stacks.iter() {
-                if stack.power.id != acting.id {
-                    return Err(CombatError::NonActingPowerUnits.into());
-                }
-                if !stack.unit.has_ability(UnitAbilityTag::BomberInterceptor) {
-                    return Err(CombatError::InvalidUnitMovement.into());
-                }
-                let Some(default_stacks) = scratch.get_mut(&territory.id) else {
-                    return Err(CombatError::InvalidUnitMovement.into());
-                };
-                default_stacks.take_unit(stack).map_err(|_| CombatError::InvalidUnitMovement)?;
+            if !unit_move.path().is_empty() {
+                return Err(CombatError::InvalidUnitMovement.into());
             }
+            if !pending_sbr.contains(&unit_move.origin.id) {
+                return Err(CombatError::NotContested(unit_move.origin.id).into());
+            }
+            if unit_move.stack.power.id != acting.id {
+                return Err(CombatError::NonActingPowerUnits.into());
+            }
+            if !unit_move.stack.unit.has_ability(UnitAbilityTag::BomberInterceptor) {
+                return Err(CombatError::InvalidUnitMovement.into());
+            }
+            let Some(default_stacks) = scratch.get_mut(&unit_move.origin.id) else {
+                return Err(CombatError::InvalidUnitMovement.into());
+            };
+            default_stacks.take_unit(&unit_move.stack).map_err(|_| CombatError::InvalidUnitMovement)?;
         }
 
-        for (territory, stacks) in committed {
+        for unit_move in &movement.moves {
             self.board
-                .transfer_stacks_board_layer(territory, BoardLayer::Default, BoardLayer::StructureAirspace, stacks)
+                .transfer_stack_board_layer(unit_move.origin, BoardLayer::Default, BoardLayer::StructureAirspace, unit_move.stack.clone())
                 .map_err(|_| CombatError::InvalidUnitMovement)?;
         }
 
@@ -446,7 +445,7 @@ impl<'a> GameState<'a> {
     fn attempt_submerge(
         &mut self,
         board: &BoardTopology<'a>,
-        selection: &LayeredUnitStacks<'a>,
+        movement: &UnitMoves<'a>,
         side: BattleSide,
         dice_mode: &DiceMode,
         escorts_allowed: bool,
@@ -454,7 +453,7 @@ impl<'a> GameState<'a> {
     ) -> Result<TurnPhase, NextPhaseError> {
         let current = self.current_power();
         let battle = self.active_battle.as_ref().ok_or(crate::domain::combat::CombatError::NoActiveBattle)?;
-        combat::submerge::apply(battle, &mut self.board, current, selection, side)?;
+        combat::submerge::apply(battle, &mut self.board, current, movement, side)?;
         match side {
             BattleSide::Attacker => self.determine_defender_submersibles(board, dice_mode, escorts_allowed, rng),
             BattleSide::Defender => self.execute_first_strike(board, dice_mode, escorts_allowed, rng),

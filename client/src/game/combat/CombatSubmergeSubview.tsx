@@ -150,8 +150,12 @@ export function CombatSubmergeSubview({
   }
 
   async function onConfirm() {
-    if (!canAct) return
-    const action = buildSubmergeAction(state.phase, buildSubmergeStacks(selectable, counts))
+    if (!canAct || battleTerritoryId === undefined) return
+    const action = buildSubmergeAction(
+      state.phase,
+      battleTerritoryId,
+      buildSubmergeStacks(selectable, counts),
+    )
     if (!action) return
     await onAction(action)
   }

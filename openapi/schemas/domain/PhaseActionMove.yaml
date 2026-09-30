@@ -6,3 +6,9 @@ allOf:
       kind:
         type: string
         enum: [Move]
+    description: >
+      Relocation for Noncombat Move, Stranded Aircraft Landing, Submerge, or
+      Commit Interceptors. TurnPhase selects which rules apply. Payload is
+      moves only (no disengaged_territories — that remains Combat Move–only).
+      Submerge / interceptors are same-territory moves: empty path, with
+      destination_layer `retreated` or `structure_airspace` respectively.

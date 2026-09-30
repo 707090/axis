@@ -26,7 +26,7 @@ pub struct UnitMove<'a> {
 
 impl<'a> UnitMove<'a> {
     fn validate_path_len(len: usize) -> Result<(), MovementError> {
-        if (1..=MAX_UNIT_MOVE_PATH_LEN).contains(&len) {
+        if len <= MAX_UNIT_MOVE_PATH_LEN {
             Ok(())
         } else {
             Err(MovementError::InvalidPath)

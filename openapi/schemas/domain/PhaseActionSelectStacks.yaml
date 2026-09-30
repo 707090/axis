@@ -9,5 +9,5 @@ properties:
     $ref: './LayeredUnitStacks.yaml'
     description: >
       Stack selection for the current stack-shaped turn phase (casualty assignment,
-      submerge, bombard/AAA casualties, or SBR raid casualties). Semantics come from
-      TurnPhase, not from this action.
+      bombard/AAA casualties, or SBR raid casualties). Semantics come from
+      TurnPhase, not from this action. Submerge uses Move instead.

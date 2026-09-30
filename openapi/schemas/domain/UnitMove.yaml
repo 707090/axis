@@ -5,10 +5,15 @@ properties:
     $ref: '../game_config/catalogs/TerritoryId.yaml'
   path:
     type: array
-    minItems: 1
+    minItems: 0
     maxItems: 65536
     items:
       $ref: './MoveAction.yaml'
+    description: >
+      Post-origin travel/load/unload steps. Empty path means same-territory
+      relocation (used with a non-default `destination_layer` for submerge and
+      interceptor commit). Ordinary Combat/Noncombat/stranded moves require at
+      least one step.
   stack:
     $ref: '../game_config/catalogs/UnitStack.yaml'
   destination_layer:
@@ -18,4 +23,5 @@ properties:
     description: >
       Board layer where the stack is placed after the path completes.
       Omit or `default` for normal relocation. Combat Move strategic bombing
-      uses `structure_airspace`. `beaches` and `retreated` are rejected for now.
+      and Commit Interceptors use `structure_airspace`. Submerge uses
+      `retreated`. `beaches` is rejected for now.

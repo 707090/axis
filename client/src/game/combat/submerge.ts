@@ -3,8 +3,10 @@ import type {
   LayeredUnitStacks,
   PhaseAction,
   PowerId,
+  TerritoryId,
   TurnPhase,
   UnitId,
+  UnitMove,
   UnitStack,
 } from '../api/types'
 import { isCombatSubmergePhase } from '../turnPhase'
@@ -40,12 +42,20 @@ export function eligibleSubmergeStacks(selection: LayeredUnitStacks): EligibleCa
   return flattenEligibleStacks(selection)
 }
 
+/** Same-territory retreated-layer moves for the active battle territory. */
 export function buildSubmergeAction(
   phase: TurnPhase,
+  battleTerritory: TerritoryId,
   stacks: LayeredUnitStacks,
 ): PhaseAction | null {
   if (!isCombatSubmergePhase(phase)) return null
-  return { kind: 'SelectStacks', SelectStacks: stacks }
+  const moves: UnitMove[] = (stacks.default ?? []).map((stack) => ({
+    origin: battleTerritory,
+    path: [],
+    stack,
+    destination_layer: 'retreated',
+  }))
+  return { kind: 'Move', moves }
 }
 
 export function buildSubmergeStacks(
