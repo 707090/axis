@@ -4,6 +4,53 @@ export type ParsedGameWsMessage =
   | { kind: 'Snapshot'; game: GameResponse }
   | { kind: 'Draft'; history_len: number; slug: string; action: PhaseAction | null }
 
+/**
+ * SeatApp / PlayerGameView sync + publish boundary. Dock does not take this type.
+ * Inbound WS sets `slug`; local `updateDraft` publishes with `slug: null` (minted on send).
+ */
+export type DraftAction = {
+  slug: string | null
+  action: PhaseAction | null
+}
+
+const PUBLISHED_SLUG_CAP = 64
+
+/** Bounded set of draft slugs this tab has published (in-flight echo suppression). */
+export type PublishedSlugSet = {
+  has(slug: string): boolean
+  add(slug: string): void
+  delete(slug: string): void
+  clear(): void
+}
+
+export function createPublishedSlugSet(cap = PUBLISHED_SLUG_CAP): PublishedSlugSet {
+  const order: string[] = []
+  const set = new Set<string>()
+  return {
+    has(slug: string) {
+      return set.has(slug)
+    },
+    add(slug: string) {
+      if (set.has(slug)) return
+      set.add(slug)
+      order.push(slug)
+      while (order.length > cap) {
+        const oldest = order.shift()
+        if (oldest !== undefined) set.delete(oldest)
+      }
+    },
+    delete(slug: string) {
+      if (!set.delete(slug)) return
+      const index = order.indexOf(slug)
+      if (index >= 0) order.splice(index, 1)
+    },
+    clear() {
+      set.clear()
+      order.length = 0
+    },
+  }
+}
+
 export function normalizeGame(game: GameResponse): GameResponse {
   return {
     ...game,

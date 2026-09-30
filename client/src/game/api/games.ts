@@ -20,8 +20,13 @@ import type {
 } from './types'
 import { normalizeGame } from './gameWs'
 
-export { parseGameWsMessage, serializeGameWsDraft, newDraftSlug } from './gameWs'
-export type { ParsedGameWsMessage } from './gameWs'
+export {
+  parseGameWsMessage,
+  serializeGameWsDraft,
+  newDraftSlug,
+  createPublishedSlugSet,
+} from './gameWs'
+export type { ParsedGameWsMessage, DraftAction, PublishedSlugSet } from './gameWs'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 

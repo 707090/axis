@@ -40,10 +40,10 @@ export type CombatBombardSubviewProps = {
   collapsed: boolean
   onExpandedChange: (expanded: boolean) => void
   onAction: (action: PhaseAction) => void | Promise<void>
-  /** Live firer draft for WebSocket publish (same pattern as casualties). */
-  onDraftChange?: (action: PhaseAction | null) => void
-  /** Multi-client hydrate when this seat can act. */
-  syncedDraft?: { seq: number; action: PhaseAction | null } | null
+  /** Local editor emit only (does not run on inbound setDraft). */
+  updateDraft?: (action: PhaseAction | null) => void
+  /** Inbound hydrate when this seat can act (no emit). */
+  setDraft?: { action: PhaseAction | null } | null
 }
 
 /** Catalog `Bombard.attack` for default-fill ordering (0 when missing). */
@@ -83,8 +83,8 @@ export function CombatBombardSubview({
   collapsed,
   onExpandedChange,
   onAction,
-  onDraftChange,
-  syncedDraft = null,
+  updateDraft,
+  setDraft = null,
 }: CombatBombardSubviewProps) {
   const { config: gameConfig, queries } = useGame()
   const inBombard = isBombardSelectPhase(state.phase)
@@ -116,15 +116,15 @@ export function CombatBombardSubview({
     setFocusedId(null)
   }, [state.phase, landId, sectionKey])
 
-  // Multi-client: apply inbound SelectBombardment Draft for our acting seat.
+  // Multi-client setDraft: apply inbound payload only (no updateDraft / WS emit).
   useEffect(() => {
-    if (!canAct || !inBombard || !syncedDraft) return
-    if (syncedDraft.action === null) {
+    if (!canAct || !inBombard || !setDraft) return
+    if (setDraft.action === null) {
       setCounts(defaultFillCounts(sections))
       return
     }
-    setCounts(countsFromBombardAction(sections, syncedDraft.action))
-  }, [canAct, inBombard, syncedDraft, sections])
+    setCounts(countsFromBombardAction(sections, setDraft.action))
+  }, [canAct, inBombard, setDraft, sections])
 
   const draftAction = useMemo(() => {
     if (!inBombard || landId === undefined) return null
@@ -132,18 +132,14 @@ export function CombatBombardSubview({
     return buildBombardAction(landId, sections, counts)
   }, [inBombard, landId, sections, counts])
 
-  useEffect(() => {
-    if (!onDraftChange) return
-    if (!canAct || !inBombard) {
-      onDraftChange(null)
+  function emitBombardDraft(nextCounts: Record<string, number>) {
+    if (!canAct || !inBombard || !updateDraft || landId === undefined) return
+    if (!bombardSelectionValid(sections, nextCounts)) {
+      updateDraft(null)
       return
     }
-    onDraftChange(draftAction)
-  }, [canAct, inBombard, draftAction, onDraftChange])
-
-  useEffect(() => {
-    return () => onDraftChange?.(null)
-  }, [onDraftChange])
+    updateDraft(buildBombardAction(landId, sections, nextCounts))
+  }
 
   if (!inBombard || !state.active_battle || landId === undefined) {
     return null
@@ -159,7 +155,9 @@ export function CombatBombardSubview({
 
   function adjust(key: string, delta: number) {
     if (!canAct || busy) return
-    setCounts((prev) => adjustBombardCount(sections, prev, key, delta))
+    const next = adjustBombardCount(sections, counts, key, delta)
+    setCounts(next)
+    emitBombardDraft(next)
   }
 
   async function onConfirm() {

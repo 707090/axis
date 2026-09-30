@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { DraftAction } from './api/games'
 import type {
   GameResponse,
   MobilizationAction,
@@ -20,7 +21,7 @@ import {
   isCombatFamilyPhase,
   relatedSeaIdsForLand,
 } from './combat/combatHighlights'
-import { isCombatAttackerDecisionPhase, isCommitInterceptorsPhase, isGameOverPhase } from './turnPhase'
+import { isCombatAttackerDecisionPhase, isGameOverPhase } from './turnPhase'
 import { Dock } from './dock/Dock'
 import {
   legalRetreatDestinations,
@@ -36,7 +37,7 @@ import {
   movesFromPhaseAction,
 } from './movement/draftOverlay'
 import { listFilterActive, NO_LIST_FILTER, type ListFilter } from './movement/listFilter'
-import { isMovePhase, moveTargetIds, useMoveDraft, type MoveDraftAction } from './movement/moveQueue'
+import { isMovePhase, moveTargetIds, useMoveDraft } from './movement/moveQueue'
 import type { DockMovementProps } from './movement/MovementSubview'
 import type { MobilizationBoardChrome } from './mobilization/MobilizationSubview'
 import { isCombatDraftAction } from './combat/casualties'
@@ -54,9 +55,10 @@ export type PlayerGameViewProps = {
   remoteDraft?: PhaseAction | null
   /**
    * Inbound draft when this client owns the acting seat (multi-client sync).
-   * `null` means none since the last snapshot; otherwise `seq` bumps on each WS Draft.
+   * `null` means none since the last snapshot. Hydrate via setDraft only — never publish.
    */
-  ownDraftSync?: { seq: number; action: PhaseAction | null } | null
+  ownDraftSync?: DraftAction | null
+  /** Local editor emit → SeatApp mint+send. */
   onDraftChange?: (action: PhaseAction | null) => void
   onAction: (action: PhaseAction) => void | Promise<void>
 }
@@ -81,55 +83,35 @@ export function PlayerGameView({
   const [selectedTerritoryId, setSelectedTerritoryId] = useState<TerritoryId | null>(null)
   /** Mobile dock expanded — board taps dismiss it. */
   const [dockExpanded, setDockExpanded] = useState(false)
-  /** Purchase-phase draft published over the game WebSocket (move drafts use `moveDraft`). */
-  const [purchaseDraft, setPurchaseDraft] = useState<Purchases | null>(null)
+  /** Mobilization board overlay (updated by local updateDraft and inbound setDraft). */
   const [mobilizationDraft, setMobilizationDraft] = useState<MobilizationAction | null>(null)
-  /** Casualty / decision draft (already a full PhaseAction). */
-  const [combatDraft, setCombatDraft] = useState<PhaseAction | null>(null)
   const [mobilizationChrome, setMobilizationChrome] = useState<MobilizationBoardChrome | null>(
     null,
   )
   const [boardClickTerritoryId, setBoardClickTerritoryId] = useState<TerritoryId | null>(null)
   /** Queued-move list filter (board-driven; cleared on empty-board click). */
   const [listFilter, setListFilter] = useState<ListFilter>(NO_LIST_FILTER)
-  const moveDraft = useMoveDraft(queries, gameConfig, game.state)
+
+  const onDraftChangeRef = useRef(onDraftChange)
+  onDraftChangeRef.current = onDraftChange
+  const canActRef = useRef(false)
 
   const acting = actingSeatPower(queries, game.state)
   const phase = game.state.phase
   const concluded = isGameOverPhase(phase)
   const canAct = !concluded && ownedPowers.includes(acting)
+  canActRef.current = canAct
   const inMobilization = phase === 'Mobilization'
   const inAttackerDecision = isCombatAttackerDecisionPhase(phase)
+
+  const moveDraft = useMoveDraft(queries, gameConfig, game.state, (action) => {
+    if (!canActRef.current) return
+    onDraftChangeRef.current?.(action)
+  })
 
   useEffect(() => {
     setListFilter(NO_LIST_FILTER)
   }, [phase])
-
-  useEffect(() => {
-    if (!canAct || !onDraftChange) return
-    onDraftChange(moveDraft.draft)
-  }, [canAct, moveDraft.draft, onDraftChange])
-
-  useEffect(() => {
-    if (!canAct || !onDraftChange) return
-    onDraftChange(
-      purchaseDraft === null ? null : { kind: 'Purchase', orders: purchaseDraft },
-    )
-  }, [canAct, purchaseDraft, onDraftChange])
-
-  useEffect(() => {
-    if (!canAct || !onDraftChange) return
-    onDraftChange(
-      mobilizationDraft === null
-        ? null
-        : { kind: 'Mobilization', ...mobilizationDraft },
-    )
-  }, [canAct, mobilizationDraft, onDraftChange])
-
-  useEffect(() => {
-    if (!canAct || !onDraftChange) return
-    onDraftChange(combatDraft)
-  }, [canAct, combatDraft, onDraftChange])
 
   const remoteMoves = useMemo(
     () => (canAct ? [] : movesFromPhaseAction(remoteDraft)),
@@ -146,34 +128,23 @@ export function PlayerGameView({
   const observerMoveDraft = !canAct && isMoveDraftAction(remoteDraft) ? remoteDraft : null
   const observerPurchaseDraft =
     !canAct && remoteDraft?.kind === 'Purchase' ? remoteDraft.orders : null
+
+  // Inbound own-seat hydrate: setDraft only (no WS emit).
   const syncedPurchaseDraft = useMemo(() => {
     if (!canAct || !ownDraftSync) return null
-    if (ownDraftSync.action === null) {
-      return { seq: ownDraftSync.seq, orders: null as Purchases | null }
-    }
+    if (ownDraftSync.action === null) return { orders: null as Purchases | null }
     if (ownDraftSync.action.kind === 'Purchase') {
-      return { seq: ownDraftSync.seq, orders: ownDraftSync.action.orders }
-    }
-    return null
-  }, [canAct, ownDraftSync])
-  const syncedMoveDraft = useMemo(() => {
-    if (!canAct || !ownDraftSync) return null
-    if (ownDraftSync.action === null) {
-      return { seq: ownDraftSync.seq, action: null as MoveDraftAction | null }
-    }
-    if (isMoveDraftAction(ownDraftSync.action)) {
-      return { seq: ownDraftSync.seq, action: ownDraftSync.action }
+      return { orders: ownDraftSync.action.orders }
     }
     return null
   }, [canAct, ownDraftSync])
   const syncedMobilizationDraft = useMemo(() => {
     if (!canAct || !ownDraftSync) return null
     if (ownDraftSync.action === null) {
-      return { seq: ownDraftSync.seq, action: null as MobilizationAction | null }
+      return { action: null as MobilizationAction | null }
     }
     if (ownDraftSync.action.kind === 'Mobilization') {
       return {
-        seq: ownDraftSync.seq,
         action: {
           placements: ownDraftSync.action.placements,
           structure_placements: ownDraftSync.action.structure_placements,
@@ -184,19 +155,44 @@ export function PlayerGameView({
   }, [canAct, ownDraftSync])
   const syncedCombatDraft = useMemo(() => {
     if (!canAct || !ownDraftSync) return null
-    if (ownDraftSync.action === null) {
-      return { seq: ownDraftSync.seq, action: null as PhaseAction | null }
-    }
+    if (ownDraftSync.action === null) return { action: null as PhaseAction | null }
     if (isCombatDraftAction(ownDraftSync.action)) {
-      return { seq: ownDraftSync.seq, action: ownDraftSync.action }
+      return { action: ownDraftSync.action }
     }
     return null
   }, [canAct, ownDraftSync])
 
   useEffect(() => {
-    if (!syncedMoveDraft) return
-    moveDraft.replaceDraft(syncedMoveDraft.action)
-  }, [syncedMoveDraft, moveDraft.replaceDraft])
+    if (!canAct || !ownDraftSync) return
+    if (ownDraftSync.action === null) {
+      moveDraft.replaceDraft(null)
+      setMobilizationDraft(null)
+      return
+    }
+    if (isMoveDraftAction(ownDraftSync.action)) {
+      moveDraft.replaceDraft(ownDraftSync.action)
+      return
+    }
+    if (ownDraftSync.action.kind === 'Mobilization') {
+      setMobilizationDraft({
+        placements: ownDraftSync.action.placements,
+        structure_placements: ownDraftSync.action.structure_placements,
+      })
+    }
+  }, [canAct, ownDraftSync, moveDraft.replaceDraft])
+
+  function updatePurchaseDraft(orders: Purchases | null) {
+    onDraftChange?.(orders === null ? null : { kind: 'Purchase', orders })
+  }
+
+  function updateMobilizationDraft(action: MobilizationAction | null) {
+    setMobilizationDraft(action)
+    onDraftChange?.(action === null ? null : { kind: 'Mobilization', ...action })
+  }
+
+  function updateCombatDraft(action: PhaseAction | null) {
+    onDraftChange?.(action)
+  }
 
   const combatMoveHighlights = useMemo(
     () =>
@@ -229,7 +225,6 @@ export function PlayerGameView({
   const combatChrome = useMemo((): CombatBoardChrome | null => {
     if (!isCombatFamilyPhase(phase)) return null
     const inSelect = phase === 'CombatSelectBattle'
-    const inCommitInterceptors = isCommitInterceptorsPhase(phase)
     const active = game.state.active_battle
     const activeTerritoryId = active?.territory ?? null
     const landForSeas =
@@ -241,8 +236,9 @@ export function PlayerGameView({
     return {
       highlights: combatHighlights({
         phase,
-        pending: inSelect || inCommitInterceptors ? pendingBattles(queries, game.state) : [],
-        resolvable: inSelect ? resolvableBattles(queries, game.state) : [],        selectedTerritoryId,
+        pending: inSelect ? pendingBattles(queries, game.state) : [],
+        resolvable: inSelect ? resolvableBattles(queries, game.state) : [],
+        selectedTerritoryId,
         activeTerritoryId,
         retreatDestinationIds: isCombatAttackerDecisionPhase(phase)
             ? legalRetreatDestinations(queries, game.state).filter(
@@ -402,12 +398,12 @@ export function PlayerGameView({
             busy={busy}
             canAct={canAct}
             onAction={onAction}
-            onPurchaseDraftChange={setPurchaseDraft}
+            onPurchaseDraftChange={updatePurchaseDraft}
             observerPurchaseDraft={observerPurchaseDraft}
             syncedPurchaseDraft={syncedPurchaseDraft}
-            onMobilizationDraftChange={setMobilizationDraft}
+            onMobilizationDraftChange={updateMobilizationDraft}
             syncedMobilizationDraft={syncedMobilizationDraft}
-            onCombatDraftChange={setCombatDraft}
+            onCombatDraftChange={updateCombatDraft}
             syncedCombatDraft={syncedCombatDraft}
             onExpandedChange={setDockExpanded}
             onSelectTerritory={setSelectedTerritoryId}

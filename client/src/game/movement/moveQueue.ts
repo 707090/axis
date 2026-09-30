@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   BoardLayer,
   GameState,
@@ -574,20 +574,30 @@ export function useMoveDraft(
   queries: EngineQueries,
   gameConfig: GameConfig,
   state: GameState | null,
+  /** Local editor emit only — not called from replaceDraft / phase reset. */
+  onDraftUpdate?: (action: MoveDraftAction | null) => void,
 ) {
   const phase = state?.phase
   const currentPower = state?.current_power
-  const [action, setAction] = useState<MoveDraftAction | null>(null)
+  const [action, setActionState] = useState<MoveDraftAction | null>(null)
   const [slots, setSlots] = useState<Record<DraftSlotKey, number>>({})
   const [selectedStack, setSelectedStack] = useState<SelectedStack | null>(null)
   const [cargoPick, setCargoPick] = useState<CargoPickState | null>(null)
   const [destinationLayer, setDestinationLayer] = useState<BoardLayer>('default')
+  const onDraftUpdateRef = useRef(onDraftUpdate)
+  onDraftUpdateRef.current = onDraftUpdate
+
+  /** Local mutation: update state and emit for WS publish. */
+  const setLocalAction = useCallback((next: MoveDraftAction | null) => {
+    setActionState(next)
+    onDraftUpdateRef.current?.(next)
+  }, [])
 
   useEffect(() => {
     if (phase && isMovePhase(phase)) {
-      setAction(emptyMoveDraft(phase))
+      setActionState(emptyMoveDraft(phase))
     } else {
-      setAction(null)
+      setActionState(null)
     }
     setSlots({})
     setSelectedStack(null)
@@ -714,7 +724,7 @@ export function useMoveDraft(
 
     if (destination === '') {
       const next = removeDraftSlotsForStack(action, slots, origin, stackIndex)
-      setAction(next.action)
+      setLocalAction(next.action)
       setSlots(next.slots)
       setCargoPick(null)
       setSelectedStack((prev) =>
@@ -765,7 +775,7 @@ export function useMoveDraft(
         const base = existing ?? emptyUnitMove(origin, stackWithCount(stack, count))
         const move = appendUnloadToMove(base, destination)
         const next = upsertDraftMove(action, slots, key, move)
-        setAction(next.action)
+        setLocalAction(next.action)
         setSlots(next.slots)
         setCargoPick(null)
         keepSelected(move.stack.count)
@@ -792,7 +802,7 @@ export function useMoveDraft(
         }
         if (!move) return
         const next = upsertDraftMove(action, slots, key, move)
-        setAction(next.action)
+        setLocalAction(next.action)
         setSlots(next.slots)
         setCargoPick(null)
         keepSelected(move.stack.count)
@@ -825,7 +835,7 @@ export function useMoveDraft(
           draftSlotKey(origin, stackIndex, destination, orderLayer),
           move,
         )
-        setAction(next.action)
+        setLocalAction(next.action)
         setSlots(next.slots)
         setCargoPick(null)
       }
@@ -861,7 +871,7 @@ export function useMoveDraft(
     )
     if (!move) return
     const next = upsertDraftMove(action, slots, key, move)
-    setAction(next.action)
+    setLocalAction(next.action)
     setSlots(next.slots)
     setCargoPick(null)
 
@@ -931,7 +941,7 @@ export function useMoveDraft(
       if (kind === 'unload') {
         const move = appendUnloadToMove(base, destination)
         const next = upsertDraftMove(action, slots, key, move)
-        setAction(next.action)
+        setLocalAction(next.action)
         setSlots(next.slots)
         setCargoPick(null)
         setSelectedStack({
@@ -977,7 +987,7 @@ export function useMoveDraft(
         }
         if (!move) return false
         const next = upsertDraftMove(action, slots, key, move)
-        setAction(next.action)
+        setLocalAction(next.action)
         setSlots(next.slots)
         setCargoPick(null)
         setSelectedStack({
@@ -1031,7 +1041,7 @@ export function useMoveDraft(
     if (!move) return false
 
     const next = upsertDraftMove(action, slots, key, move)
-    setAction(next.action)
+    setLocalAction(next.action)
     setSlots(next.slots)
     setCargoPick(null)
 
@@ -1092,7 +1102,7 @@ export function useMoveDraft(
     const move = appendLoadsToMove(queries, base, cargoPick.landId, cargos)
     if (!move) return false
     const next = upsertDraftMove(action, slots, key, move)
-    setAction(next.action)
+    setLocalAction(next.action)
     setSlots(next.slots)
     setCargoPick(null)
     setSelectedStack({
@@ -1165,7 +1175,7 @@ export function useMoveDraft(
     if (!carrierUnloadLands(queries, state, tip, carrier, state.phase).includes(landId)) return false
     const move = appendUnloadToMove(base, landId)
     const next = upsertDraftMove(action, slots, key, move)
-    setAction(next.action)
+    setLocalAction(next.action)
     setSlots(next.slots)
     setCargoPick(null)
     setSelectedStack({
@@ -1186,12 +1196,12 @@ export function useMoveDraft(
     const truncated = truncateMovePathAt(existing, pathIndex)
     if (!truncated) {
       const next = removeDraftSlot(action, slots, key)
-      setAction(next.action)
+      setLocalAction(next.action)
       setSlots(next.slots)
       return
     }
     const next = upsertDraftMove(action, slots, key, truncated)
-    setAction(next.action)
+    setLocalAction(next.action)
     setSlots(next.slots)
   }, [action, slots])
 
@@ -1209,7 +1219,7 @@ export function useMoveDraft(
   const removeDraftMove = useCallback((key: DraftSlotKey) => {
     if (action === null) return
     const next = removeDraftSlot(action, slots, key)
-    setAction(next.action)
+    setLocalAction(next.action)
     setSlots(next.slots)
     setCargoPick(null)
 
@@ -1238,28 +1248,28 @@ export function useMoveDraft(
 
   const clearDraft = useCallback(() => {
     if (phase && isMovePhase(phase)) {
-      setAction(emptyMoveDraft(phase))
+      setLocalAction(emptyMoveDraft(phase))
     } else {
-      setAction(null)
+      setLocalAction(null)
     }
     setSlots({})
     setCargoPick(null)
     setDestinationLayer('default')
   }, [phase])
 
-  /** Multi-client hydrate from an inbound move Draft (or clear when null). */
+  /** Multi-client hydrate from an inbound move Draft (or clear when null). No emit. */
   const replaceDraft = useCallback(
     (next: MoveDraftAction | null) => {
       if (!state || !phase || !isMovePhase(phase)) return
       if (next === null) {
-        setAction(emptyMoveDraft(phase))
+        setActionState(emptyMoveDraft(phase))
         setSlots({})
         setCargoPick(null)
         setSelectedStack(null)
         return
       }
       if (!moveDraftMatchesPhase(phase, next)) return
-      setAction(next)
+      setActionState(next)
       setSlots(slotsFromMoveDraft(state, next))
       setCargoPick(null)
       setSelectedStack(null)
